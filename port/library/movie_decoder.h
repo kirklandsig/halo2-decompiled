@@ -132,16 +132,16 @@ static int film_load_pair(const char *folder, const struct film_pair *pair)
 	return codec ? -1 : 0;
 }
 
-/* Return 1 if a pair in folder works. Set *found to 1 if a pair loads
+/* Return 1 if a pair in folder works. Set *found_unusable to 1 if a pair loads
    but lacks a required function or decoder. Leave earlier failures recorded. */
-static int film_search_folder(const char *folder, int *found)
+static int film_search_folder(const char *folder, int *found_unusable)
 {
 	for (unsigned i = 0; i < sizeof(film_pairs) / sizeof(film_pairs[0]); ++i) {
 		int result = film_load_pair(folder, &film_pairs[i]);
 		if (result > 0)
 			return 1;
 		if (result < 0)
-			*found = 1;
+			*found_unusable = 1;
 	}
 	return 0;
 }
@@ -172,8 +172,8 @@ static int film_program_folder(char *folder, size_t size)
 static const char *film_library_load(void)
 {
 	char folder[1024];
-	int found = 0;
-	if (film_program_folder(folder, sizeof(folder)) && film_search_folder(folder, &found))
+	int found_unusable = 0;
+	if (film_program_folder(folder, sizeof(folder)) && film_search_folder(folder, &found_unusable))
 		return NULL;
 #ifdef _WIN32
 	unsigned (__stdcall *system_folder)(char *, unsigned) = NULL;
@@ -181,9 +181,9 @@ static const char *film_library_load(void)
 	if (kernel)
 		*(void **)&system_folder = dlsym(kernel, "GetSystemDirectoryA");
 	unsigned length = system_folder ? system_folder(folder, sizeof(folder)) : 0;
-	if (length && length < sizeof(folder) && film_search_folder(folder, &found))
+	if (length && length < sizeof(folder) && film_search_folder(folder, &found_unusable))
 		return NULL;
-	return found ? "the avcodec and avutil files here have no decoder for the films. Put the two files that came "
+	return found_unusable ? "the avcodec and avutil files here have no decoder for the films. Put the two files that came "
 		"with the port beside the program again"
 		: "the two files of the films' decoder (avcodec and avutil, which come with the port) are not "
 		"beside the program";
@@ -194,15 +194,15 @@ static const char *film_library_load(void)
 			return NULL;
 		if (codec)
 			dlclose(codec);
-		found |= codec != NULL;
+		found_unusable |= codec != NULL;
 	}
 #ifdef __ANDROID__
-	return found ? "no film decoder in libavcodec" : "no libavcodec in the app";
+	return found_unusable ? "no film decoder in libavcodec" : "no libavcodec in the app";
 #elif defined(__APPLE__)
-	return found ? "the libavcodec here has no decoder for the films. Install Homebrew's: brew install ffmpeg"
+	return found_unusable ? "the libavcodec here has no decoder for the films. Install Homebrew's: brew install ffmpeg"
 		: "libavcodec is not here. Install it with Homebrew: brew install ffmpeg";
 #else
-	return found ? "the 32-bit libavcodec here has no decoder for the films. On Fedora install "
+	return found_unusable ? "the 32-bit libavcodec here has no decoder for the films. On Fedora install "
 		"libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
 		: "the 32-bit libavcodec is not installed. Install libavcodec60:i386 on Ubuntu 24.04 and Mint 22 "
 		"(another number on other releases and on Debian), libavcodec-free.i686 on Fedora, "

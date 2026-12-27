@@ -41,6 +41,10 @@ static void __stdcall put_memory(void *)
 	++callbacks;
 }
 
+// The flags the game passes in movie_player.cpp.
+static const unsigned long open_during_map_copy = 0x08002000;
+static const unsigned long copy_32bit_high_bit = 0x80000000ul | 3;
+
 int main()
 {
 	/* setting up, and a film that is not there */
@@ -52,7 +56,7 @@ int main()
 	CHECK("no sound handle", !bink_on_direct_sound_open(&device) && device == 23);
 	g_movie_player_state.movie = bink_open_movie("test.movie", 0);
 	CHECK("ordinary open fails", !g_movie_player_state.movie && !bink_playback_has_open_movie());
-	CHECK("large open fails", !bink_open_movie("test.movie", 0x8002000));
+	CHECK("large open fails", !bink_open_movie("test.movie", open_during_map_copy));
 	CHECK("no name fails", !bink_open_movie(0, 0));
 
 	/* the calls on no film */
@@ -60,7 +64,7 @@ int main()
 	CHECK("no frame is skipped", bink_decode_current_frame(0) == 0);
 	bink_advance_movie_frame(0);
 	byte pixels[] = { 15, 31, 47 };
-	CHECK("no frame copy", bink_copy_decoded_frame(0, pixels + 1, 1, 1, 0, 0, 0x80000003) == 0);
+	CHECK("no frame copy", bink_copy_decoded_frame(0, pixels + 1, 1, 1, 0, 0, copy_32bit_high_bit) == 0);
 	CHECK("destination intact", pixels[0] == 15 && pixels[1] == 31 && pixels[2] == 47);
 	unsigned long bins[] = { 0, 1, 4, 5 };
 	long volumes[] = { 12, 13, 14, 15 };

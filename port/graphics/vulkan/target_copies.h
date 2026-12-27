@@ -36,9 +36,10 @@ static struct port_vulkan_texture *port_vk_copy_kept(struct port_sampler const *
 static struct port_vulkan_texture *port_vk_copy_make(struct port_sampler const *s, struct port_vulkan_image const *held,
 	uint64_t draw, DWORD format, int kind)
 {
+	enum { base_bytes_per_pixel = 4, bytes_per_pixel_with_mips = 6 };
 	DWORD const levels = kind == PORT_VK_COPY_LEVELS ? s->mip_levels : 1;
-	struct port_vulkan_texture *texture =
-		port_vk_texture_room((size_t)held->width * held->height * (levels > 1 ? 6 : 4), draw);
+	size_t const estimate = levels > 1 ? bytes_per_pixel_with_mips : base_bytes_per_pixel;
+	struct port_vulkan_texture *texture = port_vk_texture_room((size_t)held->width * held->height * estimate, draw);
 	VkImageCreateInfo image_info;
 	VkImageViewCreateInfo view_info;
 	VkMemoryRequirements requirements;
@@ -104,7 +105,22 @@ static struct port_vulkan_texture *port_vk_copy_make(struct port_sampler const *
 	return texture;
 }
 
-/* Record a copy of the whole target into mip level level of texture.
+/* Reuse a matching copy or make room for one. Return NULL if allocation fails. */
+static inline __attribute__((always_inline)) struct port_vulkan_texture *port_vk_copy_texture(
+	struct port_sampler const *s, struct port_vulkan_image const *held, uint64_t draw, DWORD format, int kind)
+{
+	struct port_vulkan_texture *texture = port_vk_copy_kept(s, held, kind);
+	return texture ? texture : port_vk_copy_make(s, held, draw, format, kind);
+}
+
+/* Returns 1 if another stage of this draw already copied this image into the texture. */
+static inline __attribute__((always_inline)) int port_vk_copy_used_by_draw(struct port_vulkan_texture const *texture,
+	struct port_vulkan_image const *held, uint64_t draw)
+{
+	return texture && texture->snapshot_of == held && texture->snapshot_at == draw && texture->used_at == draw;
+}
+
+/* Copy the whole target to the requested mip level of the texture.
    The layout barriers order successive copies into the same texture. */
 static void port_vk_copy_level(struct port_vulkan_image *image, struct port_vulkan_texture *texture, DWORD level)
 {
@@ -133,11 +149,8 @@ static void port_vk_copy_level(struct port_vulkan_image *image, struct port_vulk
 static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler const *s,
 	struct port_vulkan_image *held, uint64_t draw, DWORD format)
 {
-	struct port_vulkan_texture *texture = port_vk_copy_kept(s, held, PORT_VK_COPY_TARGET);
-	if (!texture)
-		texture = port_vk_copy_make(s, held, draw, format, PORT_VK_COPY_TARGET);
-	/* another stage of this draw already has the copy */
-	if (texture && texture->snapshot_of == held && texture->snapshot_at == draw && texture->used_at == draw)
+	struct port_vulkan_texture *texture = port_vk_copy_texture(s, held, draw, format, PORT_VK_COPY_TARGET);
+	if (port_vk_copy_used_by_draw(texture, held, draw))
 		return texture;
 	/* what the game wrote into the target's memory goes to its image first */
 	if (!texture || !port_vk_bring_memory(held) || !port_vk_begin())
@@ -177,9 +190,7 @@ static struct port_vulkan_texture *port_vk_target_levels(struct port_sampler con
 	for (level = 0; level < s->mip_levels; level++)
 		if (!port_vk_bring_memory(images[level]))
 			return NULL;
-	texture = port_vk_copy_kept(s, held, PORT_VK_COPY_LEVELS);
-	if (!texture)
-		texture = port_vk_copy_make(s, held, draw, format, PORT_VK_COPY_LEVELS);
+	texture = port_vk_copy_texture(s, held, draw, format, PORT_VK_COPY_LEVELS);
 	if (!texture || !port_vk_begin())
 		return NULL;
 	/* (the stamps are one clock's, so the latest stands for them all) */
@@ -223,11 +234,8 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 		port_vk_depth_reads_of[raw].left++;
 		return NULL;
 	}
-	texture = port_vk_copy_kept(s, held, kind);
-	if (!texture)
-		texture = port_vk_copy_make(s, held, draw, format, kind);
-	/* another stage of this draw already has it */
-	if (texture && texture->snapshot_of == held && texture->snapshot_at == draw && texture->used_at == draw)
+	texture = port_vk_copy_texture(s, held, draw, format, kind);
+	if (port_vk_copy_used_by_draw(texture, held, draw))
 		return texture;
 	/* what the game wrote into the depth buffer's memory goes to its
 	   image first */

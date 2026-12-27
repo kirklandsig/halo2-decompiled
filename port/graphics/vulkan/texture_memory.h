@@ -66,7 +66,7 @@ static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
    texture. It must be no, and the notes count each yes. A software driver reads
    an image that was let go without a complaint, so a wait left out would show in
    no picture */
-static int port_vk_texture_read_yet(struct port_vulkan_texture const *texture)
+static int port_vk_texture_may_still_be_read(struct port_vulkan_texture const *texture)
 {
 	int k;
 	if (port_vk_recording && texture->used_at >= port_vk_draws_given_last)
@@ -113,7 +113,8 @@ static uint64_t port_vk_block_refused;           /* failed request's second plus
 static unsigned long port_vk_block_counts[3];    /* blocks obtained, given back, reservations for images */
 static uint64_t port_vk_second;
 
-static int port_vk_block_size(void)
+/* Return the configured block size in bytes, or zero when blocks are disabled. */
+static VkDeviceSize port_vk_block_bytes(void)
 {
 	if (port_vk_block_megabytes < 0)
 	{
@@ -122,7 +123,7 @@ static int port_vk_block_size(void)
 		if (port_vk_block_megabytes > 64)
 			port_vk_block_megabytes = 64;
 	}
-	return port_vk_block_megabytes;
+	return (VkDeviceSize)port_vk_block_megabytes << 20;
 }
 
 static void port_vk_block_free(struct port_vk_block *block)
@@ -162,7 +163,7 @@ static struct port_vk_block *port_vk_block_more(uint32_t kinds)
 		return NULL;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-	info.allocationSize = (VkDeviceSize)port_vk_block_size() << 20;
+	info.allocationSize = port_vk_block_bytes();
 	block->units = (unsigned)(info.allocationSize / PORT_VK_BLOCK_UNIT);
 	block->busy = calloc(block->units, 1);
 	for (i = 0; block->busy && i < port_vk_memory.memoryTypeCount && i < 32; i++)
@@ -187,7 +188,7 @@ static struct port_vk_block *port_vk_block_more(uint32_t kinds)
    allocation. A nonzero block means the bind failed after reservation. */
 static int port_vk_block_take(struct port_vulkan_texture *texture, VkMemoryRequirements const *wanted)
 {
-	VkDeviceSize const most = (VkDeviceSize)port_vk_block_size() << 18;
+	VkDeviceSize const most = port_vk_block_bytes() / 4;
 	unsigned const units = (unsigned)((wanted->size + PORT_VK_BLOCK_UNIT - 1) / PORT_VK_BLOCK_UNIT);
 	unsigned const step = wanted->alignment > PORT_VK_BLOCK_UNIT ? (unsigned)(wanted->alignment / PORT_VK_BLOCK_UNIT) : 1;
 	struct port_vk_block *block;
@@ -259,7 +260,7 @@ static void port_vk_texture_destroy(struct port_vulkan_texture *texture)
 		return;
 	/* nothing recorded or not finished may still read it */
 	port_vk_texture_settle(texture);
-	port_vk_texture_lets[PORT_VULKAN_SETTLES] += (unsigned long)port_vk_texture_read_yet(texture);
+	port_vk_texture_lets[PORT_VULKAN_SETTLES] += (unsigned long)port_vk_texture_may_still_be_read(texture);
 	if (texture->view)
 		vkDestroyImageView(port_vk_device, texture->view, NULL);
 	if (texture->image && !texture->target)

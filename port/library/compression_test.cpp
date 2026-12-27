@@ -4,23 +4,20 @@
    byte-at-a-time input. search_depth checks whether a deeper search finds
    an older match that makes the packed stream smaller. */
 #include "zlib_inflate_streams.h"
-#include "loop_allocator.h"
+#include "loop_allocator_zlib.h"
 #include <string.h>
 #include "checks.h"
 
 dword __stdcall zlib_output_checksum_update(dword, const byte *, dword);
-long __stdcall zlib_pack_buffer(byte *, long *, const byte *, long, long, block_allocate, block_free, void *);
-long __stdcall zlib_unpack_buffer(byte *, long *, const byte *, long, block_allocate, block_free, void *);
 long zlib_inflate_stream_initialize(s_inflate_stream *, long, const char *, long);
 long zlib_inflate_stream_reset(s_inflate_stream *);
 long zlib_inflate_stream_free(s_inflate_stream *);
-void *__stdcall loop_allocator_zalloc(void *, long, long);
-void __stdcall loop_allocator_zfree(void *, void *);
 
 // More than one stored block (65,535 bytes) and more than two windows (32 KB).
 static byte source[70001], decoded[sizeof(source) + 1], wire[sizeof(source) + 128];
 // Match the game's packing and unpacking pools. Each reserves 0x50 bytes
 // for the allocator header and alignment before loop_allocator_initialize.
+enum { pool_overhead = 0x50 };
 static byte game_pool[0x4b000] __attribute__((aligned(16)));
 static byte read_pool[0x10000] __attribute__((aligned(16)));
 
@@ -44,7 +41,7 @@ static void round_trip(int level)
 	// Pack bytes that repeat every 29, with the game's pool for the workspace.
 	memset(game_pool, 0x5c, sizeof(game_pool));
 	s_loop_allocator *pool = (s_loop_allocator *)game_pool;
-	loop_allocator_initialize(pool, 0x4afb0, "test", 0);
+	loop_allocator_initialize(pool, sizeof(game_pool) - pool_overhead, "test", 0);
 	pool->disables_compaction = pool->reuses_gaps = true;
 	for (unsigned i = 0; i < sizeof(source); ++i)
 		source[i] = (byte)((i % 29) * 9);
@@ -67,7 +64,7 @@ static void round_trip(int level)
 	long length = sizeof(source);
 	memset(read_pool, 0xc5, sizeof(read_pool));
 	s_loop_allocator *reader_pool = (s_loop_allocator *)read_pool;
-	loop_allocator_initialize(reader_pool, 0xffb0, "test", 0);
+	loop_allocator_initialize(reader_pool, sizeof(read_pool) - pool_overhead, "test", 0);
 	reader_pool->disables_compaction = reader_pool->reuses_gaps = true;
 	status = zlib_unpack_buffer(decoded, &length, wire, used,
 		loop_allocator_zalloc, loop_allocator_zfree, &reader_pool);
@@ -82,11 +79,11 @@ static void round_trip(int level)
 		zlib_pack_buffer(wire, &exact, source, sizeof(source), level, 0, 0, 0) == 0 && exact == used);
 	wire[used - 1] ^= 1;
 	length = sizeof(source);
-	CHECK("game rejects changed trailer", zlib_unpack_buffer(decoded, &length, wire, used, 0, 0, 0) == -3);
+	CHECK("game rejects changed trailer", zlib_unpack_buffer(decoded, &length, wire, used, 0, 0, 0) == _zlib_data_error);
 	long short_room = used - 1;
 	wire[short_room] = 0x5a;
 	CHECK("one byte short", zlib_pack_buffer(wire, &short_room, source, sizeof(source), level,
-		loop_allocator_zalloc, loop_allocator_zfree, &pool) == -5);
+		loop_allocator_zalloc, loop_allocator_zfree, &pool) == _zlib_buffer_error);
 	CHECK("short buffer keeps length and guard", short_room == used - 1 && wire[short_room] == 0x5a);
 	CHECK("short buffer releases workspace", pool->free == pool->size);
 }
@@ -139,40 +136,42 @@ static void examples()
 	room = 3;
 	decoded[3] = 0xa5;
 	CHECK("decoder short output",
-		zlib_unpack_buffer(decoded, &room, dynamic_stream, sizeof(dynamic_stream), 0, 0, 0) == -5 &&
+		zlib_unpack_buffer(decoded, &room, dynamic_stream, sizeof(dynamic_stream), 0, 0, 0) == _zlib_buffer_error &&
 		decoded[3] == 0xa5);
 	room = 4;
 	bool truncated = true;
 	for (unsigned n = 0; n < sizeof(dynamic_stream); ++n)
-		truncated &= zlib_unpack_buffer(decoded, &room, dynamic_stream, n, 0, 0, 0) == -5;
+		truncated &= zlib_unpack_buffer(decoded, &room, dynamic_stream, n, 0, 0, 0) == _zlib_buffer_error;
 	CHECK("every truncated prefix", truncated);
 	memcpy(wire, stored_abc, sizeof(stored_abc));
 	wire[5] ^= 1;
-	CHECK("bad stored length", zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == -3);
+	CHECK("bad stored length", zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == _zlib_data_error);
 	wire[2] = 7;
-	CHECK("reserved block", zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == -3);
+	CHECK("reserved block", zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == _zlib_data_error);
 	// Fixed length three and distance one before any literal.
 	wire[2] = 3;
 	wire[3] = 2;
 	wire[4] = 0;
-	CHECK("distance before start", zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == -3);
+	CHECK("distance before start",
+		zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == _zlib_data_error);
 
 	// What the writer refuses.
 	long calls = 0;
 	length = sizeof(wire);
 	CHECK("encoder allocation failure",
-		zlib_pack_buffer(wire, &length, abc, 3, 3, refuse, count_release, &calls) == -4 && calls == 1);
-	CHECK("unpaired callback", zlib_pack_buffer(wire, &length, abc, 3, 3, refuse, 0, &calls) == -2 && calls == 1);
-	CHECK("bad level", zlib_pack_buffer(wire, &length, abc, 3, 10, 0, 0, 0) == -2);
-	CHECK("missing source", zlib_pack_buffer(wire, &length, 0, 3, 3, 0, 0, 0) == -2);
-	CHECK("negative size", zlib_pack_buffer(wire, &length, abc, -1, 3, 0, 0, 0) == -2);
+		zlib_pack_buffer(wire, &length, abc, 3, 3, refuse, count_release, &calls) == _zlib_memory_error && calls == 1);
+	CHECK("unpaired callback",
+		zlib_pack_buffer(wire, &length, abc, 3, 3, refuse, 0, &calls) == _zlib_stream_error && calls == 1);
+	CHECK("bad level", zlib_pack_buffer(wire, &length, abc, 3, 10, 0, 0, 0) == _zlib_stream_error);
+	CHECK("missing source", zlib_pack_buffer(wire, &length, 0, 3, 3, 0, 0, 0) == _zlib_stream_error);
+	CHECK("negative size", zlib_pack_buffer(wire, &length, abc, -1, 3, 0, 0, 0) == _zlib_stream_error);
 }
 
 // A stream that is stopped and begun again, then fed and emptied a byte at a time.
 static void fragments()
 {
 	s_inflate_stream stream = {};
-	CHECK("stream setup", zlib_inflate_stream_initialize(&stream, 15, "1", sizeof(stream)) == 0);
+	CHECK("stream setup", zlib_inflate_stream_initialize(&stream, k_zlib_max_window_bits, "1", sizeof(stream)) == 0);
 	if (!stream.state)
 		return;
 	stream.input = dynamic_stream;
@@ -190,11 +189,11 @@ static void fragments()
 		if (!stream.output_size && stream.total_output < 4)
 			stream.output_size = 1;
 		result = zlib_inflate_stream_run(&stream, 0);
-		if (result < 0 && result != -5)
+		if (result < 0 && result != _zlib_buffer_error)
 			break;
 	}
 	CHECK("bytewise streaming finishes",
-		result == 1 && stream.total_input == sizeof(dynamic_stream) && stream.total_output == 4);
+		result == _zlib_stream_end && stream.total_input == sizeof(dynamic_stream) && stream.total_output == 4);
 	CHECK("bytewise streaming result", !memcmp(decoded, "AAAA", 4) && stream.output == decoded + 4);
 	CHECK("decoder teardown", zlib_inflate_stream_free(&stream) == 0 && !stream.state);
 }
@@ -219,28 +218,32 @@ static void large_blocks()
 	// 258 bytes from distance 32768, then ends before two spare input bytes.
 	const byte suffix[] = {0x1b, 0xbd, 0xff, 0x1f, 0, 0xa5, 0x5a};
 	const byte begin[] = {0, 0, 0x80, 0xff, 0x7f};
+	enum { window_size = 1 << k_zlib_max_window_bits, short_window_bits = k_zlib_max_window_bits - 1 };
+	enum { match_length = 258, copied = 5 };
+	const unsigned suffix_offset = sizeof(begin) + window_size;
 	memcpy(wire, begin, sizeof(begin));
-	memcpy(wire + 5, source, 32768);
-	memcpy(wire + 32773, suffix, sizeof(suffix));
-	for (long bits = 14; bits <= 15; ++bits) {
+	memcpy(wire + sizeof(begin), source, window_size);
+	memcpy(wire + suffix_offset, suffix, sizeof(suffix));
+	for (long bits = short_window_bits; bits <= k_zlib_max_window_bits; ++bits) {
 		s_inflate_stream stream = {};
 		CHECK("raw setup", zlib_inflate_stream_initialize(&stream, -bits, "1", sizeof(stream)) == 0);
 		if (!stream.state)
 			return;
 		stream.input = wire;
-		stream.input_left = 32773 + sizeof(suffix);
+		stream.input_left = suffix_offset + sizeof(suffix);
 		stream.output = decoded;
-		stream.output_size = 32768 + 5;
+		stream.output_size = window_size + copied;
 		long status = zlib_inflate_stream_run(&stream, 0);
-		if (bits == 14) {
-			CHECK("distance exceeds configured window", status == -3);
+		if (bits == short_window_bits) {
+			CHECK("distance exceeds configured window", status == _zlib_data_error);
 		} else {
-			CHECK("pause inside a wrapped match", status == 0 && stream.total_output == 32773);
-			stream.output_size = 253;
-			CHECK("raw finish keeps following bytes", zlib_inflate_stream_run(&stream, 4) == 1 &&
+			CHECK("pause inside a wrapped match", status == 0 && stream.total_output == window_size + copied);
+			stream.output_size = match_length - copied;
+			CHECK("raw finish keeps following bytes",
+				zlib_inflate_stream_run(&stream, _zlib_finish) == _zlib_stream_end &&
 				stream.input_left == 2 && *stream.input == 0xa5);
 			CHECK("full distance survives wrapping",
-				!memcmp(source, decoded, 32768) && !memcmp(source, decoded + 32768, 258));
+				!memcmp(source, decoded, window_size) && !memcmp(source, decoded + window_size, match_length));
 		}
 		CHECK("raw teardown", zlib_inflate_stream_free(&stream) == 0);
 	}

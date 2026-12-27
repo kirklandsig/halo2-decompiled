@@ -142,23 +142,10 @@ static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t fo
    depth buffer's depths, then its stencils (port_vk_copy_regions) */
 static int port_vk_image_staging(struct port_vulkan_image *image)
 {
-	VkBufferCreateInfo info;
-	VkMemoryRequirements requirements;
-	void *mapped = NULL;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	info.size = image->depth ? (VkDeviceSize)image->width * image->height * 5 : (VkDeviceSize)image->pitch * image->height;
-	info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	if (vkCreateBuffer(port_vk_device, &info, NULL, &image->staging) != VK_SUCCESS)
-		return 0;
-	vkGetBufferMemoryRequirements(port_vk_device, image->staging, &requirements);
-	if (!port_vk_allocate_read(&requirements, 1, &image->staging_memory) ||
-		vkBindBufferMemory(port_vk_device, image->staging, image->staging_memory, 0) != VK_SUCCESS ||
-		vkMapMemory(port_vk_device, image->staging_memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS || !mapped)
-		return 0;
-	image->staging_bytes = mapped;
-	return 1;
+	VkDeviceSize const size = image->depth ? (VkDeviceSize)image->width * image->height * (sizeof(uint32_t) + 1) :
+		(VkDeviceSize)image->pitch * image->height;
+	return port_vk_host_buffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+		PORT_VK_FOR_PROCESSOR, &image->staging, &image->staging_memory, &image->staging_bytes);
 }
 
 /* Creates an empty target image and returns 1 on success. In check mode it also
@@ -515,7 +502,7 @@ static int port_vk_bring_memory(struct port_vulkan_image *image)
 	if (!image->memory_newer && !image->shadow)
 		return 1;
 	port_time_enter(PORT_TIME_MEMORY);
-	done = image->memory_newer ? port_vk_upload(image) : image->shadow ? port_vk_upload_changes(image) : 1;
+	done = image->memory_newer ? port_vk_upload(image) : port_vk_upload_changes(image);
 	port_time_leave();
 	return done;
 }

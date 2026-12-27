@@ -415,7 +415,6 @@ static long surface_pitch, surface_rows;
 static int surface_kept(const struct record *r, long x, long y)
 {
     long row, column, span = surface_pitch < 0 ? -surface_pitch : surface_pitch;
-    const uint8_t *top = surface - (surface_pitch < 0 ? (surface_rows - 1 + edge_rows) * span : edge_rows * span);
     for (row = -edge_rows; row < surface_rows + edge_rows; ++row) {
         const uint8_t *bytes = surface + row * surface_pitch;
         long film_row = row - y;
@@ -429,7 +428,6 @@ static int surface_kept(const struct record *r, long x, long y)
                 return 0;
         }
     }
-    (void)top;
     return 1;
 }
 
@@ -472,74 +470,108 @@ static void show(const struct record *r, unsigned shown, unsigned number, int pa
     printf("\n");
 }
 
-static int play(void)
+enum { full_gain = 0x8000, rear_gain = 0x5472, fade_steps = 8, frames_per_ms = sound_output_rate / 1000 };
+static const unsigned long copy_32bit_high_bit = 0x80000000ul | 3;
+static unsigned long speakers[] = {speaker_front_left, speaker_front_right, speaker_rear_left, speaker_rear_right};
+
+/* Set the game's front and optional rear speakers and report both calls. */
+static void set_speakers(void *movie)
 {
-    static unsigned long two[2] = {0, 1}, four[4] = {0, 1, 4, 5};
-    static long speaker_levels[4] = {0x8000, 0x8000, 0x5472, 0x5472};
-    double began = seconds(), decode_seconds = 0, copy_seconds = 0;
-    unsigned shown = 0, decodes = 0, passed_total = 0;
-    void *movie;
-    struct record *r;
+    long gains[] = {full_gain, full_gain, rear_gain, rear_gain};
+    unsigned count = options.surround ? 4 : 2;
+    printf("outputs %d\n", film_outputs(movie, 0, speakers, count));
+    printf("levels %d\n", film_levels(movie, 0, speakers, gains, count));
+}
+
+/* Allocate the guarded rows and point surface at the first row in display order. */
+static uint8_t *allocate_surface(const struct record *r)
+{
     long span, rows;
-    int due = 0, finished = 0, copied, passed;
     uint8_t *whole;
-
-    movie = film_open(options.path, 0);
-    printf("open %s\n", movie ? "yes" : "no");
-    if (!movie)
-        return 0;
-    r = movie;
-    printf("record width=%u height=%u frames=%u number=%u rate=%u divisor=%u\n", r->width, r->height, r->frames,
-           r->number, r->rate, r->rate_divisor);
-    printf("outputs %d\n", film_outputs(movie, 0, options.surround ? four : two, options.surround ? 4 : 2));
-    printf("levels %d\n", film_levels(movie, 0, options.surround ? four : two,
-                                     speaker_levels, options.surround ? 4 : 2));
-
     surface_pitch = options.pitch ? options.pitch : (long)r->width * 4;
     surface_rows = options.surface_rows ? options.surface_rows : (long)r->height;
     span = labs(surface_pitch);
     rows = surface_rows + 2 * edge_rows;
     whole = malloc((size_t)(span * rows));
     if (!whole)
-        return 1;
+        return NULL;
     memset(whole, guard, (size_t)(span * rows));
     surface = whole + (surface_pitch < 0 ? (surface_rows - 1 + edge_rows) * span : edge_rows * span);
+    return whole;
+}
 
-    /* as the game does on opening: the first picture at once */
-    passed = film_decode(movie);
+struct play_times {
+    double decode_seconds, copy_seconds;
+    unsigned passed_total;
+};
+
+/* Decode, advance, copy and show one picture. The first picture has no timing sample. */
+static void play_picture(struct record *movie, unsigned shown, double began, struct play_times *times)
+{
+    double before = times ? worked() : 0;
+    int passed = film_decode(movie);
+    double between = times ? worked() : 0;
     film_next(movie);
-    copied = film_copy(movie, surface, surface_pitch, surface_rows, options.x, options.y, 3 | 0x80000000ul);
-    show(r, ++shown, r->last_number, passed, began, copied);
-    ++decodes;
+    int copied = film_copy(movie, surface, surface_pitch, surface_rows, options.x, options.y, copy_32bit_high_bit);
+    if (times) {
+        times->decode_seconds += between - before;
+        times->copy_seconds += worked() - between;
+        times->passed_total += (unsigned)passed;
+    }
+    show(movie, shown, movie->last_number, passed, began, copied);
+}
+
+/* Change output delay, simulate sleep or step the fade after the requested picture. */
+static void apply_playback_events(void *movie, unsigned shown)
+{
+    if (options.away_at && shown == options.away_at)
+        device.behind = options.away_ms * frames_per_ms;
+    if (options.asleep_at && shown == options.asleep_at)
+        film_clock_ahead(options.asleep_ms);
+    if (options.fade_at && shown >= options.fade_at && shown < options.fade_at + fade_steps) {
+        long level[2];
+        level[0] = level[1] = full_gain - (long)(shown - options.fade_at + 1) * (full_gain / fade_steps);
+        film_levels(movie, 0, speakers, level, 2);
+    }
+}
+
+/* Report the whole play and average the timed pictures only. */
+static void report_play(const struct record *r, unsigned shown, int finished, double began,
+                        const struct play_times *times)
+{
+    printf("end shown=%u number=%u last=%u finished=%d seconds=%.4f decode_ms=%.4f copy_ms=%.4f passed=%u\n", shown,
+           r->number, r->last_number, finished, seconds() - began,
+           shown > 1 ? times->decode_seconds * 1e3 / (shown - 1) : 0,
+           shown > 1 ? times->copy_seconds * 1e3 / (shown - 1) : 0, times->passed_total);
+}
+
+/* Play one film, showing the first picture immediately and waiting before each subsequent picture. */
+static int play(void)
+{
+    double began = seconds();
+    struct play_times times = {0};
+    unsigned shown = 0;
+    int finished = 0;
+    uint8_t *whole;
+    struct record *movie = film_open(options.path, 0);
+    printf("open %s\n", movie ? "yes" : "no");
+    if (!movie)
+        return 0;
+    printf("record width=%u height=%u frames=%u number=%u rate=%u divisor=%u\n",
+           movie->width, movie->height, movie->frames, movie->number, movie->rate, movie->rate_divisor);
+    set_speakers(movie);
+    whole = allocate_surface(movie);
+    if (!whole)
+        return 1;
+
+    play_picture(movie, ++shown, began, NULL);
     for (;;) {
-        if (due) {
-            double before = worked(), between;
-            passed = film_decode(movie);
-            between = worked();
-            film_next(movie);
-            copied = film_copy(movie, surface, surface_pitch, surface_rows, options.x, options.y, 3 | 0x80000000ul);
-            decode_seconds += between - before;
-            copy_seconds += worked() - between;
-            ++decodes;
-            passed_total += (unsigned)passed;
-            show(r, ++shown, r->last_number, passed, began, copied);
-            if (options.away_at && shown == options.away_at)
-                device.behind = options.away_ms * 48;
-            if (options.asleep_at && shown == options.asleep_at)
-                film_clock_ahead(options.asleep_ms);
-            if (options.fade_at && shown >= options.fade_at && shown < options.fade_at + 8) {
-                long level[2];
-                level[0] = level[1] = 0x8000 - (long)(shown - options.fade_at + 1) * 0x1000;
-                film_levels(movie, 0, two, level, 2);
-            }
-        }
         if (options.pass_ms > 0) {
             struct timespec pause = {0, (long)(options.pass_ms * 1e6)};
             nanosleep(&pause, NULL);
         }
         while (film_wait(movie))
             ;
-        due = 1;
         if ((options.skip_at && shown >= options.skip_at) || finished ||
             (options.close_after >= 0 && seconds() - began >= options.close_after)) {
             if (!finished || !options.loop)
@@ -550,25 +582,22 @@ static int play(void)
         }
         /* The number is for the next decode. Show the last picture
            before acting on finished at the next poll. */
-        if (r->number == r->frames)
+        if (movie->number == movie->frames)
             finished = 1;
+        play_picture(movie, ++shown, began, &times);
+        apply_playback_events(movie, shown);
     }
-    printf("end shown=%u number=%u last=%u finished=%d seconds=%.4f decode_ms=%.4f copy_ms=%.4f passed=%u\n", shown,
-           r->number, r->last_number, finished, seconds() - began,
-           decodes > 1 ? decode_seconds * 1e3 / (decodes - 1) : 0,
-           decodes > 1 ? copy_seconds * 1e3 / (decodes - 1) : 0, passed_total);
+    report_play(movie, shown, finished, began, &times);
     holdings("open", 0);
     film_close(movie);
     free(whole);
     return 0;
 }
 
-int main(int argc, char **argv)
+/* Read the film path and test options. Return 2 for a missing path or unknown option. */
+static int parse_options(int argc, char **argv)
 {
-    unsigned round;
-    int i, status = 0;
-    setvbuf(stdout, NULL, _IOLBF, 0);
-    threads_at_start = entries("/proc/self/task");
+    int i;
     for (i = 1; i < argc; ++i) {
         const char *a = argv[i], *v = strchr(a, '=');
         if (!v)
@@ -607,10 +636,11 @@ int main(int argc, char **argv)
             options.loop = atoi(v + 1);
         else if (!strncmp(a, "fade=", 5))
             options.fade_at = (unsigned)atoi(v + 1);
-        else if (!strncmp(a, "behind=", 7)) /* behind=100:20:300 changes the delay from 100 to 300 ms after picture 20 */
-            sscanf(v + 1, "%u:%u:%u", &device.behind, &options.away_at, &options.away_ms),
-            device.behind *= 48;
-        else if (!strncmp(a, "asleep=", 7)) /* asleep=20:600000 advances the clock ten minutes after picture 20 */
+        else if (!strncmp(a, "behind=", 7)) {
+            /* behind=100:20:300 changes the delay from 100 to 300 ms after picture 20 */
+            sscanf(v + 1, "%u:%u:%u", &device.behind, &options.away_at, &options.away_ms);
+            device.behind *= frames_per_ms;
+        } else if (!strncmp(a, "asleep=", 7)) /* asleep=20:600000 advances the clock ten minutes after picture 20 */
             sscanf(v + 1, "%u:%u", &options.asleep_at, &options.asleep_ms);
         else if (!strcmp(a, "clock=host"))
             film_clock_host();
@@ -627,8 +657,12 @@ int main(int argc, char **argv)
             return 2;
         }
     }
-    if (!options.path)
-        return 2;
+    return options.path ? 0 : 2;
+}
+
+/* Open the optional sample file and register the requested memory and sound callbacks. */
+static int setup_fixture(void)
+{
     device.speed = options.speed;
     if (options.played && (device.played = fopen(options.played, "wb")) == NULL)
         return 2;
@@ -638,13 +672,12 @@ int main(int argc, char **argv)
     }
     if (options.with_device)
         select_sound(sound_opener, &the_device);
-    for (round = 0; round < options.repeat && !status; ++round) {
-        /* For repeated plays, measure the baseline after the first play
-           so it includes the decoder libraries that stay loaded. */
-        if (round == 1 || options.repeat == 1)
-            holdings("before", 1);
-        status = play();
-    }
+    return 0;
+}
+
+/* Print the final resource counts, sound settings and memory use in the order movie_test.py reads them. */
+static void report_results(void)
+{
     holdings("after", 1);
     printf("device streams=%u open=%u packets=%u refused=%u thrown=%u frames=%llu played=%llu pauses=%u resumes=%u "
            "releases=%u rate=%u channels=%u\n", device.streams, device.open_streams, device.packets, device.refused,
@@ -656,5 +689,23 @@ int main(int argc, char **argv)
     if (device.played)
         fclose(device.played);
     printf("DONE\n");
+}
+
+int main(int argc, char **argv)
+{
+    unsigned round;
+    int status = 0;
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    threads_at_start = entries("/proc/self/task");
+    if (parse_options(argc, argv) || setup_fixture())
+        return 2;
+    for (round = 0; round < options.repeat && !status; ++round) {
+        /* For repeated plays, measure the baseline after the first play
+           so it includes the decoder libraries that stay loaded. */
+        if (round == 1 || options.repeat == 1)
+            holdings("before", 1);
+        status = play();
+    }
+    report_results();
     return status;
 }

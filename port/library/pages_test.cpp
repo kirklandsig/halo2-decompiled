@@ -23,8 +23,8 @@ extern "C" void __cdecl observe_page_delete(void *block)
 
 s_network_heap_globals g_network_heap;
 void *network_heap_allocate(long size);
-static byte arena[0x25000] __attribute__((aligned(4096)));
-static byte tiny[0x2000] __attribute__((aligned(4096)));
+static byte arena[0x25000] __attribute__((aligned(k_page_heap_page_size)));
+static byte tiny[2 * k_page_heap_page_size] __attribute__((aligned(k_page_heap_page_size)));
 
 static void query_and_release(s_allocator_globals *g, void *block, long expected)
 {
@@ -53,8 +53,8 @@ static void normal_heap()
 	CHECK("game allocation counts both", a && b && a != b && g->count == 2);
 	if (!a || !b)
 		return;
-	CHECK("both blocks belong to page heap", a >= arena + 4096 && a + 13 <= arena + sizeof(arena) &&
-		b >= arena + 4096 && b + 15 <= arena + sizeof(arena));
+	CHECK("both blocks belong to page heap", a >= arena + k_page_heap_page_size && a + 13 <= arena + sizeof(arena) &&
+		b >= arena + k_page_heap_page_size && b + 15 <= arena + sizeof(arena));
 	CHECK("one page serves both requests", *counter == 1);
 	memset(a, 0x35, 13);
 	memset(b, 0xa6, 15);
@@ -130,10 +130,12 @@ static void exhaustion()
 	for (unsigned i = 0; i < 128; ++i)
 		allocator_globals_release(g, blocks[i]);
 	CHECK("empty span is cached for its class", !g->count && *counter == 1);
-	byte *whole = (byte *)network_heap_allocate(4096);
-	CHECK("game compact and retry lends the page to another class", whole == tiny + 4096 && g->count == 1 && *counter == 1);
-	CHECK("oversize fails without losing existing block", !network_heap_allocate(4097) && g->allocator->get_info(whole, 0));
-	query_and_release(g, whole, 4096);
+	byte *whole = (byte *)network_heap_allocate(k_page_heap_page_size);
+	CHECK("game compact and retry lends the page to another class",
+		whole == tiny + k_page_heap_page_size && g->count == 1 && *counter == 1);
+	CHECK("oversize fails without losing existing block",
+		!network_heap_allocate(k_page_heap_page_size + 1) && g->allocator->get_info(whole, 0));
+	query_and_release(g, whole, k_page_heap_page_size);
 	g->~s_allocator_globals();
 	CHECK("small heap balanced at teardown", !*counter);
 	g_network_heap.allocator = 0;

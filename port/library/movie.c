@@ -79,6 +79,9 @@ struct film_record {
 enum { film_slots = 128, film_slot_frames = 512 };
 /* Limit catch-up work so the game can poll the buttons between steps. */
 enum { film_skip_limit = 30 };
+enum { film_slot_poll_ns = 4000000, film_picture_poll_ns = 1000000 };
+#define FILM_MAX_STALL_SECONDS_PER_POLL 0.05
+#define FILM_SLEEP_THRESHOLD_SECONDS 0.002
 /* Seconds of slack beyond one packet and of waiting for a stalled device. */
 #define FILM_CLOCK_SLACK 0.010
 #define FILM_DEVICE_PATIENCE 1.0
@@ -294,7 +297,7 @@ static int film_sound_send(struct film *film)
 /* Wait for the oldest slot to become free, or for close to stop us. */
 static int16_t *film_wait_for_slot(struct film *film)
 {
-    static const struct timespec moment = {0, 4000000};
+    static const struct timespec moment = {0, film_slot_poll_ns};
     for (;;) {
         unsigned slot, pending;
         int stop;
@@ -440,6 +443,14 @@ static LONG film_level(long volume)
 void *__stdcall bink_on_direct_sound_open(void *device)
     __asm__("?bink_on_direct_sound_open@@Y" PORT_CC("G") "PAXPAX@Z");
 
+/* Send the selected speakers to the stream. Keep PORT_STORE in each caller so the app
+   names that caller if the address does not fit. */
+static void film_apply_outputs(struct film *film, PORT_ADDRESS(DSMIXBINVOLUMEPAIR *) pairs)
+{
+    DSMIXBINS outputs = {film->output_count, pairs};
+    IDirectSoundStream_SetMixBins(film->stream, &outputs);
+}
+
 /* Reserve slot space only if both the decoder and the device open.
    Either failure leaves the film playable without sound. */
 static void film_sound_make(struct film *film, size_t *buffer_bytes)
@@ -500,8 +511,7 @@ static void film_sound_make(struct film *film, size_t *buffer_bytes)
     film->outputs[0].dwMixBin = 0;
     film->outputs[1].dwMixBin = 1;
     film->output_count = 2;
-    DSMIXBINS outputs = {film->output_count, PORT_STORE(film->outputs)};
-    IDirectSoundStream_SetMixBins(film->stream, &outputs);
+    film_apply_outputs(film, PORT_STORE(film->outputs));
     *buffer_bytes += (size_t)film_slots * film_slot_frames * film->channels * sizeof(int16_t);
 }
 
@@ -544,7 +554,7 @@ static double film_follow_sound(struct film *film, double step, double time)
         if (played != film->last_played || !pending) {
             film->last_played = played;
             film->waited = 0;
-        } else if ((film->waited += fmin(step, 0.05)) > FILM_DEVICE_PATIENCE) {
+        } else if ((film->waited += fmin(step, FILM_MAX_STALL_SECONDS_PER_POLL)) > FILM_DEVICE_PATIENCE) {
             film->device_stalled = 1;
             film_report_once(film->name, "the sound device takes none of its sound: the film goes on by the clock");
         }
@@ -802,8 +812,7 @@ int __stdcall bink_track_set_mix_bins(void *movie, DWORD track, DWORD *bins, DWO
         film->outputs[i].lVolume = 0;
     }
     film->output_count = (unsigned)count;
-    DSMIXBINS outputs = {film->output_count, PORT_STORE(film->outputs)};
-    IDirectSoundStream_SetMixBins(film->stream, &outputs);
+    film_apply_outputs(film, PORT_STORE(film->outputs));
     return 1;
 }
 
@@ -836,7 +845,7 @@ int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, 
 int __stdcall bink_is_frame_pending(void *movie) __asm__("?bink_is_frame_pending@@Y" PORT_CC("G") "HPAX@Z");
 int __stdcall bink_is_frame_pending(void *movie)
 {
-    static const struct timespec moment = {0, 1000000};
+    static const struct timespec moment = {0, film_picture_poll_ns};
     struct film *film = film_from_handle(movie);
     double left;
     if (!film || film->ended || film->wrapped)
@@ -846,7 +855,7 @@ int __stdcall bink_is_frame_pending(void *movie)
     left = (double)(film->record.number - 1) * film->period - film_now(film);
     if (left <= 0)
         return 0;
-    if (left > 0.002)
+    if (left > FILM_SLEEP_THRESHOLD_SECONDS)
         nanosleep(&moment, NULL);
     return 1;
 }
@@ -872,7 +881,7 @@ int __stdcall bink_decode_current_frame(void *movie)
             most = number + film_skip_limit;
         due = pictures >= (double)most ? most : (uint32_t)pictures + 1;
         if (due > number)
-            target = due < most ? due : most;
+            target = due;
     } else if (!film->running && number > 1) {
         film_start(film); /* a caller that never waits still hears the film */
     }

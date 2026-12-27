@@ -12,9 +12,10 @@ typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
 typedef dword (__stdcall *block_checksum)(dword, const byte *, dword);
 
-dword __stdcall zlib_output_checksum_update(dword, const byte *, dword)
+dword __stdcall zlib_output_checksum_update(dword checksum, const byte *buffer, dword size)
 	__asm__("?zlib_output_checksum_update@@Y" PORT_CC("G") "KKPBEK@Z");
-long __stdcall zlib_pack_buffer(byte *, long *, const byte *, long, long, block_allocate, block_free, void *)
+long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, const byte *source, long source_size,
+	long level, block_allocate allocate, block_free release, void *opaque)
 	__asm__("?zlib_pack_buffer@@Y" PORT_CC("G") "JPAEPAJPBEJJP6"
 		PORT_CC("G") "PAXPAXJJ@ZP6" PORT_CC("G") "X33@Z3@Z");
 
