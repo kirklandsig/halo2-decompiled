@@ -2689,7 +2689,7 @@ void __stdcall hs_definition_predict_resources(short function_index, long thread
 		if (definition_index != NONE)
 			predicted_resources_request((s_predicted_resource_block const *)
 				&((s_object_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes)->preload_list,
-				_predicted_resources_textures_only_predicted);
+				_predicted_resources_prioritize_textures);
 		hs_thread_return_value(thread_index, 0);
 	}
 }

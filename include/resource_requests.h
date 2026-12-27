@@ -17,7 +17,7 @@ enum e_predicted_resource_mode
 	   of each model region. Each version is called a permutation. */
 	_predicted_resources_without_bitmaps = 1,
 	/* Request ordinary textures at full size and raised priority without waiting. Other requests still run. */
-	_predicted_resources_textures_only_predicted = 2,
+	_predicted_resources_prioritize_textures = 2,
 	/* Skip structure instance geometry but still request its lighting. */
 	_predicted_resources_without_instances = 3,
 };

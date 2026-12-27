@@ -247,7 +247,7 @@ void c_session_state_pre_game::enter(long previous_state, long data_size, long d
 	}
 	last_countdown_seconds = NONE;
 	countdown_tick_time = 0;
-	unknown1c = 0;
+	unused_pre_game_value = 0;
 }
 
 // Advances the party toward play and returns true when the host switches to in-game mode

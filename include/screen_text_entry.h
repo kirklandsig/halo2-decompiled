@@ -49,7 +49,7 @@ enum e_virtual_keyboard_type
    field holds 16 words including the terminating zero.
    Opening the keyboard can shorten a name. Cancel restores only as much of the original text
    as the current length limit allows. */
-void __fastcall virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
+void __fastcall virtual_keyboard_open(long controller, long type, word *text, long maximum_count);
 
 /* Opens the keyboard to name a game variant. type is the e_virtual_keyboard_type of a new, saved or copied
    variant. save_type is the e_saved_game_type whose names can conflict. A new or saved variant can keep its

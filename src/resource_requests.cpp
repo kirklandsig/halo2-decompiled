@@ -725,7 +725,7 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 		case _predicted_resource_bitmap:
 			if (mode != _predicted_resources_without_bitmaps)
 			{
-				if (mode == _predicted_resources_textures_only_predicted)
+				if (mode == _predicted_resources_prioritize_textures)
 				{
 					s_bitmap_tag *group =
 						g_tag_instances[resource->tag_index & k_tag_index_mask].bitmap;
@@ -906,9 +906,9 @@ void render_model_request_resources(long tag_index, long section_index)
 }
 
 /* Returns the tag that a reference names, by the low 16 bits of its index. The tag group is ignored. */
-static inline void *bitmap_request_get_tag(dword group_tag, long tag_index)
+static inline s_bitmap_tag *bitmap_request_get_tag(dword group_tag, long tag_index)
 {
-	return g_tag_instances[tag_index & k_tag_index_mask].bytes;
+	return g_tag_instances[tag_index & k_tag_index_mask].bitmap;
 }
 
 struct s_bitmap_tag_reference_list
@@ -929,7 +929,7 @@ void bitmap_references_request_textures(s_bitmap_tag_reference_list const *block
 
 		if (entry->tag_index != NONE)
 		{
-			s_bitmap_tag *group = (s_bitmap_tag *)bitmap_request_get_tag(entry->group_tag, entry->tag_index);
+			s_bitmap_tag *group = bitmap_request_get_tag(entry->group_tag, entry->tag_index);
 			long bitmap_index;
 
 			for (bitmap_index = 0; bitmap_index < group->bitmap_count; bitmap_index++)

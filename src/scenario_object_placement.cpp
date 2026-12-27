@@ -7,6 +7,7 @@
 
 #include "saved_game_variant_types.h"
 #include "object_kinds.h"
+#include "object_datum.h"
 #include "object_placement_data.h"
 #include "base_definitions.h"
 #include "model_tag.h"
@@ -452,7 +453,7 @@ bool object_can_use_bsp_transition(long object_index, long key)
 
 				if (object_index != NONE &&
 					trigger_volume_contains_point(trigger_volume_index,
-						&((s_placement_object_header *)objects->data)
+						&((s_object_header_datum *)objects->data)
 							[object_index & k_object_pool_index_mask].object->bounds_center))
 				{
 					result = true;

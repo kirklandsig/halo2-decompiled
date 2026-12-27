@@ -28,8 +28,8 @@
 #include "liquids.h"
 #include "particle_tag_interface.h"
 
-void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
-	dword draw, t_transparent_draw_callback callback, void *context, point3f const *position);
+void render_queue_add_surface(short group, long tag, long unused_part_type, real screen_size, t_record_fill fill,
+	dword draw, t_transparent_draw_callback callback, void *geometry_handle, point3f const *position);
 
 enum { k_object_widget_capacity = 0x40 };
 

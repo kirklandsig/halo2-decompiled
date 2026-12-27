@@ -138,7 +138,7 @@ enum
 	_text_lobby_maps_missing = 0x0f0001fc,
 	_text_lobby_has_guests = 0x1c0001f6,
 	_text_lobby_checking_maps = 0x0f000206,
-	_text_lobby_level_too_low = 0x1a000207
+	_text_lobby_access_level_too_low = 0x1a000207
 };
 
 // Returns true if it writes the active session's selected campaign and map IDs.
@@ -234,18 +234,21 @@ bool session_mode_is_custom_game(long mode)
 		mode == _lobby_mode_online_custom_game;
 }
 
+// Returns true when the lobby is set to a custom game on any network or locally.
 // @retail 0x199967
 bool session_lobby_is_custom_game(void)
 {
 	return session_mode_is_custom_game(session_lobby_get_mode());
 }
 
+// Returns true when the lobby is set to matchmaking.
 // @retail 0x199971
 bool session_lobby_is_matchmaking(void)
 {
 	return session_lobby_get_mode() == _lobby_mode_matchmaking;
 }
 
+// Returns true for a campaign on any network or locally.
 // @retail 0x19997f
 bool session_mode_is_campaign(long mode)
 {
@@ -253,36 +256,42 @@ bool session_mode_is_campaign(long mode)
 		mode == _lobby_mode_online_campaign;
 }
 
+// Returns true when the lobby is set to campaign play.
 // @retail 0x199994
 bool session_lobby_is_campaign(void)
 {
 	return session_mode_is_campaign(session_lobby_get_mode());
 }
 
+// Returns true for a local campaign or custom game.
 // @retail 0x19999e
 bool session_mode_is_offline(long mode)
 {
 	return mode == _lobby_mode_local_campaign || mode == _lobby_mode_local_custom_game;
 }
 
+// Returns true when the lobby is set to local play.
 // @retail 0x1999b3
 bool session_lobby_is_offline(void)
 {
 	return session_mode_is_offline(session_lobby_get_mode());
 }
 
+// Returns true for a campaign or custom game over System Link, the local network.
 // @retail 0x1999bf
 bool session_mode_is_system_link(long mode)
 {
 	return mode == _lobby_mode_system_link_campaign || mode == _lobby_mode_system_link_custom_game;
 }
 
+// Returns true for a System Link lobby with a known game type.
 // @retail 0x1999d7
 bool session_lobby_is_system_link(void)
 {
 	return session_mode_is_system_link(session_lobby_get_mode());
 }
 
+// Returns true for Xbox Live campaign play, custom games and matchmaking.
 // @retail 0x1999e3
 bool session_mode_is_online(long mode)
 {
@@ -290,6 +299,7 @@ bool session_mode_is_online(long mode)
 		mode == _lobby_mode_matchmaking;
 }
 
+// Returns true when the lobby uses an Xbox Live mode.
 // @retail 0x1999f9
 bool session_lobby_is_online(void)
 {
@@ -1976,8 +1986,8 @@ long session_lobby_status_string(long status)
 	case _lobby_status_playlist_checking_maps:
 		result = _text_lobby_checking_maps;
 		break;
-	case _lobby_status_playlist_level_too_low:
-		result = _text_lobby_level_too_low;
+	case _lobby_status_playlist_access_level_too_low:
+		result = _text_lobby_access_level_too_low;
 		break;
 	}
 
@@ -2178,8 +2188,8 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 	{
 		if (status == _lobby_status_ready)
 		{
-			if (network_session_manager_is_leader() && network_session_interface_start_countdown(user_index, true,
-				countdown, _countdown_delay_none))
+			if (network_session_manager_is_leader() &&
+				network_session_interface_request_countdown_change(user_index, true, countdown, _countdown_delay_none))
 			{
 				result = true;
 			}
@@ -2188,7 +2198,7 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 		{
 			long seconds = session_lobby_countdown_seconds();
 
-			if (seconds > minimum && network_session_interface_start_countdown(user_index, true,
+			if (seconds > minimum && network_session_interface_request_countdown_change(user_index, true,
 				seconds - k_countdown_step_seconds, _countdown_delay_none))
 			{
 				result = true;
@@ -2210,7 +2220,7 @@ bool session_lobby_interrupt_countdown(long controller, long seconds)
 	if (user_index != NONE && network_session_interface_get_countdown_seconds() != NONE)
 	{
 		bool start;
-		long delay = _countdown_delay_none;
+		long delay_mode = _countdown_delay_none;
 
 		if (network_session_manager_is_leader())
 		{
@@ -2223,9 +2233,9 @@ bool session_lobby_interrupt_countdown(long controller, long seconds)
 				goto done;
 			}
 			start = true;
-			delay = _countdown_delay_by_player;
+			delay_mode = _countdown_delay_by_player;
 		}
-		if (network_session_interface_start_countdown(user_index, start, seconds, delay))
+		if (network_session_interface_request_countdown_change(user_index, start, seconds, delay_mode))
 		{
 			result = true;
 		}
@@ -2299,7 +2309,7 @@ long session_lobby_hopper_status(long eligibility)
 		{ _hopper_refusal_guest, _lobby_status_playlist_has_guests },
 		{ _hopper_refusal_player_without_account, _lobby_status_playlist_player_without_account },
 		{ _hopper_refusal_maps_unchecked, _lobby_status_playlist_checking_maps },
-		{ _hopper_refusal_access_level, _lobby_status_playlist_level_too_low },
+		{ _hopper_refusal_access_level, _lobby_status_playlist_access_level_too_low },
 	};
 	for (dword i = 0; i < k_hopper_eligibility_count; i++)
 	{
@@ -2521,7 +2531,7 @@ void session_lobby_select_campaign(void)
 // Sets up the lobby for a new e_lobby_game. The first signed-in player names both the machine and the session.
 // The leader then selects the campaign map at normal difficulty or restores the custom game.
 // @retail 0x199a03
-void session_lobby_initialize_game(long mode)
+void session_lobby_initialize_game(long game)
 {
 	long index;
 
@@ -2535,12 +2545,12 @@ void session_lobby_initialize_game(long mode)
 			break;
 		}
 	}
-	if (mode == _lobby_game_campaign)
+	if (game == _lobby_game_campaign)
 	{
 		network_session_interface_set_lobby_mode(_party_purpose_own_game);
 		session_lobby_select_campaign();
 	}
-	else if (mode == _lobby_game_custom)
+	else if (game == _lobby_game_custom)
 	{
 		network_session_interface_set_lobby_mode(_party_purpose_own_game);
 		session_lobby_restore_custom_game();

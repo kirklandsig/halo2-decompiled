@@ -317,13 +317,13 @@ public:
 	byte is_initialized;
 	byte can_send;
 	byte has_allocation_error;  /* stops writing items and makes subsequent reads fail */
-	byte unknown0b;
+	byte unused0b;  /* Initialization and reset leave this untouched. Its original purpose is unknown. */
 	long view_index;  /* slot in the world's table of remote machines */
 	long view_bit;    /* this view's bit in deletion_views */
 	s_replication_entity_table *table;
 	s_replication_sent_packet *sent_packets;  /* oldest first */
 	s_replication_sent_packet *open_packet;   /* receives items until write_terminator */
-	long unknown20;
+	long unused20;  /* Initialization and reset leave this untouched. Its original purpose is unknown. */
 	s_replication_channel_entity entries[k_entity_slot_count];
 	long first_active_index;  /* NONE for an empty list */
 

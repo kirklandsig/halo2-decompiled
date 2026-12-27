@@ -376,7 +376,7 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
    until the keyboard closes. For a clan name, description, motto or URL, the keyboard switches
    to the corresponding field in its own clan record when it builds the prompt. */
 // @retail 0x238c21
-void virtual_keyboard_open(long controller, long type, word *name, long maximum_count)
+void virtual_keyboard_open(long controller, long type, word *text, long maximum_count)
 {
 	s_screen_parameters parameters;
 	c_virtual_keyboard_screen *keyboard;
@@ -386,7 +386,7 @@ void virtual_keyboard_open(long controller, long type, word *name, long maximum_
 		k_window_channel_shared_window, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = type;
-	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
+	virtual_keyboard_set_string(keyboard, text, (short)maximum_count);
 }
 
 /* Opens the keyboard to name a new, saved or copied variant, as type says. save_type is the type of saved file

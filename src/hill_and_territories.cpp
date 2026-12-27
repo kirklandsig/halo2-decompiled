@@ -59,8 +59,8 @@
 #include "value_limits.h"
 #include "port_differences.h"
 
-void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
-	dword draw, t_transparent_draw_callback callback, void *context, point3f const *position);
+void render_queue_add_surface(short group, long tag, long unused_part_type, real screen_size, t_record_fill fill,
+	dword draw, t_transparent_draw_callback callback, void *geometry_handle, point3f const *position);
 void __stdcall hill_on_ring_pass(long, long, long, long, long, long, void *);
 
 enum

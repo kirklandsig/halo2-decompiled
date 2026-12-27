@@ -307,8 +307,8 @@ static void host(const char *directory, long map_id)
 	take_the_variant();
 	frames(1000, NULL);
 	session_status("map and variant set");
-	step("host: the countdown (network_session_interface_start_countdown 0x64900, 5 s)");
-	check(network_session_interface_start_countdown(0, true, 5, _countdown_delay_none), "the countdown starts");
+	step("host: the countdown (network_session_interface_request_countdown_change 0x64900, 5 s)");
+	check(network_session_interface_request_countdown_change(0, true, 5, _countdown_delay_none), "the countdown starts");
 	to_the_map(directory, 30000);
 	if (port_link_test_setting_number("PORT_TEST_SECOND_GAME", 1) != 0 && back_in_the_menu && to_the_lobby())
 	{
@@ -316,8 +316,8 @@ static void host(const char *directory, long map_id)
 		frames(2000, NULL);
 		game_number = 2;
 		session_status("before the second game");
-		step("host: the countdown again (network_session_interface_start_countdown 0x64900, 5 s)");
-		check(network_session_interface_start_countdown(0, true, 5, _countdown_delay_none), "the countdown starts again");
+		step("host: the countdown again (network_session_interface_request_countdown_change 0x64900, 5 s)");
+		check(network_session_interface_request_countdown_change(0, true, 5, _countdown_delay_none), "the countdown starts again");
 		to_the_map(directory, 30000);
 	}
 	/* a client's session would end with the host's */

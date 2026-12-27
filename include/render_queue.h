@@ -107,8 +107,8 @@ struct s_transparent_material_item
 		long tag;
 		long beam_index;
 	};
-	void *context;
-	byte payload_tail[0x64 - 0x2c];  /* rest of the callback payload after tag and context */
+	void *geometry_handle;
+	byte payload_tail[0x64 - 0x2c];  /* rest of the callback payload after tag and geometry_handle */
 	point3f position;
 };
 CHECK_SIZE(s_transparent_material_item, 0x70);
@@ -143,11 +143,11 @@ void __fastcall render_queues_dispose(void);
 
 /* Queues a material with the callbacks that build and draw its records. The size on the screen in pixels, given in
    screen_size_or_pass, selects the group of passes by detail, and the number of that group then takes its place there.
-   The material draws in the stages (group's stages & and_mask) | or_mask. Skips group NONE and full queues. Ignores kind.
-   The last argument becomes handle in t_record_fill. The callback gets the queue number in context. */
+   The material draws in the stages (group's stages & and_mask) | or_mask. Skips group NONE and full queues. Ignores the part type.
+   geometry_handle becomes handle in t_record_fill. The callback gets the queue number in context. */
 void __fastcall render_queue_add_material(
-	short group, long tag, real screen_size_or_pass, long detail_level, long kind,
-	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *context);
+	short group, long tag, real screen_size_or_pass, long detail_level, long unused_part_type,
+	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *geometry_handle);
 
 /* Queues a part of visible geometry entry index. weight is a quarter of its projected diameter in pixels,
    rounded down and clamped to a byte. NONE for material_override keeps the part's own material.

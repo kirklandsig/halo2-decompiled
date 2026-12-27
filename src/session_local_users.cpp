@@ -455,6 +455,7 @@ bool network_session_interface_get_map_selection(long *campaign_id, long *map_id
 	return result;
 }
 
+// Returns the multiplayer rules as bytes, or NULL outside a live session.
 static inline byte *session_get_live_rules(c_network_game_session *session)
 {
 	byte *result = 0;
@@ -483,6 +484,7 @@ byte *network_session_interface_get_game_variant(void)
 	return result;
 }
 
+// Returns the campaign difficulty, or NONE outside a live session.
 static inline short session_get_campaign_difficulty(c_network_game_session *session)
 {
 	short result = NONE;
@@ -541,6 +543,7 @@ long network_session_interface_get_countdown_mode(void)
 	return result;
 }
 
+// Returns the ID of the player delaying the countdown, or NULL for any other countdown state.
 static inline byte *session_get_delaying_player_id(c_network_game_session *session)
 {
 	byte *result = 0;
@@ -632,6 +635,7 @@ long network_session_interface_get_network_type(void)
 	return result;
 }
 
+// Returns the player in an occupied roster slot, or NULL for an empty slot.
 static inline s_network_session_player *session_get_player(c_network_game_session *session, dword index)
 {
 	s_network_session_player *result = 0;
@@ -781,6 +785,7 @@ long network_session_interface_get_members_status(long *progress)
 	return status;
 }
 
+// Returns the session privacy setting, defaulting to public until the session is live.
 static inline long session_get_privacy(c_network_game_session *session)
 {
 	long result = _network_session_privacy_public;
@@ -789,6 +794,7 @@ static inline long session_get_privacy(c_network_game_session *session)
 	return result;
 }
 
+// Returns the player limit, defaulting to the full roster size until the session is live.
 static inline long session_get_maximum_player_count(c_network_game_session *session)
 {
 	long result = MAXIMUM_PLAYERS_PER_SESSION;
@@ -1056,9 +1062,11 @@ bool network_session_interface_request_end(void)
 }
 
 // Returns true if this machine requests a change to the party's countdown for a valid local user.
+// countdown gives the seconds and delay_mode the reason for a delay (e_countdown_delay).
 // The leader starts or stops the countdown. A delay by a player names the player who asked for it.
+// The host can leave the timer unchanged even when the request succeeds.
 // @retail 0x64900
-bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long delay)
+bool network_session_interface_request_countdown_change(long user_index, bool start, long countdown, long delay_mode)
 {
 	bool result = false;
 	c_network_game_session *session = session_interface_get_open_party();
@@ -1067,7 +1075,7 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 		s_session_interface_user *user = &g_network_session_interface_globals.users[user_index];
 		if (user->valid)
 		{
-			if (network_session_request_countdown_change(session, start, countdown, delay, (const long *)&user->xuid))
+			if (network_session_request_countdown_change(session, start, countdown, delay_mode, (const long *)&user->xuid))
 				result = true;
 		}
 	}
@@ -1159,6 +1167,7 @@ struct s_session_member_latency
 	long maximum;
 };
 
+// Returns the channel index for a member, or NONE for a missing member or channel.
 static inline long session_member_channel_get(c_network_game_session *session, long member_index)
 {
 	long result = NONE;
@@ -1167,6 +1176,7 @@ static inline long session_member_channel_get(c_network_game_session *session, l
 	return result;
 }
 
+// Copies the connection probe results and returns true if they are valid on an established channel.
 static inline bool observer_channel_get_qos(s_network_observer *observer, long channel_index, s_qos_result *qos)
 {
 	bool result = false;
@@ -1180,6 +1190,7 @@ static inline bool observer_channel_get_qos(s_network_observer *observer, long c
 	return result;
 }
 
+// Returns true if it obtains connection quality measurements for this member.
 static inline bool session_member_get_qos(s_network_observer *observer, c_network_game_session *session,
 	long member_index, s_qos_result *qos)
 {

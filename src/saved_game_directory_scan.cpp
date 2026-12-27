@@ -1,4 +1,5 @@
 // The storage scan identifies saves by the files in each directory and collects their display names.
+// Device 0 is the hard disk. Devices 1 through 8 are the controllers' memory units.
 // A separate count includes directories with no recognized save file.
 // The path helpers build a device's root path and the path to a save's data file.
 
@@ -18,10 +19,10 @@
 
 // Formats the root path of a storage device or returns an empty string if the device has no drive letter.
 // @retail 0x216400
-char *saved_game_storage_get_root(long memory_unit, char *buffer, short capacity)
+char *saved_game_storage_get_root(long device_index, char *buffer, short capacity)
 {
 	char drive_letter;
-	if (memory_unit_get_drive_letter(memory_unit, &drive_letter))
+	if (memory_unit_get_drive_letter(device_index, &drive_letter))
 		string_format_bounded(buffer, capacity, "%c:\\", drive_letter);
 	else
 		buffer[0] = 0;
@@ -51,12 +52,12 @@ struct s_storage_file_reference
 
 // Counts all save directories on the storage device regardless of file type.
 // @retail 0x217590
-long saved_game_storage_count_directories(long memory_unit)
+long saved_game_storage_count_directories(long device_index)
 {
 	char root[k_drive_root_capacity] = "";
 	char drive_letter;
 	long count = 0;
-	if (memory_unit_get_drive_letter(memory_unit, &drive_letter))
+	if (memory_unit_get_drive_letter(device_index, &drive_letter))
 		string_format_bounded(root, sizeof(root), "%c:\\", drive_letter);
 	else
 		root[0] = 0;
@@ -91,14 +92,14 @@ struct s_saved_game_list_appender
 /* Append the first file found in each directory, trying names in e_saved_game_type order.
    The scan leaves existing entries in the list and stops when another match will not fit. */
 // @retail 0x2164c0
-void saved_game_storage_list_files(long memory_unit, s_saved_game_location_table *list)
+void saved_game_storage_list_files(long device_index, s_saved_game_location_table *list)
 {
 	char drive;
-	if (memory_unit_get_drive_letter(memory_unit, &drive))
+	if (memory_unit_get_drive_letter(device_index, &drive))
 	{
 		s_saved_game_list_appender appender(list);
 		char root[k_drive_root_capacity] = "";
-		saved_game_storage_get_root(memory_unit, root, sizeof(root));
+		saved_game_storage_get_root(device_index, root, sizeof(root));
 		XGAME_FIND_DATA data;
 		HANDLE find = XFindFirstSaveGame(root, &data);
 		if (find != INVALID_HANDLE_VALUE)

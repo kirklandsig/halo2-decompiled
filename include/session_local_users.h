@@ -229,9 +229,9 @@ bool __fastcall network_session_interface_request_end(void);
 
 /* Returns true if this machine requests a countdown change for a valid local user.
    The countdown is in seconds. Only the leader can start or stop it.
-   Other players can request a delay (e_countdown_delay). */
-bool __fastcall network_session_interface_start_countdown(
-	long user_index, bool start, long countdown, long delay);
+   Other players can request a delay. delay_mode gives the reason (e_countdown_delay). */
+bool __fastcall network_session_interface_request_countdown_change(
+	long user_index, bool start, long countdown, long delay_mode);
 
 /* Brings one session up to date with this machine. Until it starts leaving a live session, it reports its
    settings and checks local users against the roster. The host also assigns player settings. Reuse of a session slot

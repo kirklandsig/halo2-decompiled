@@ -270,7 +270,7 @@ public:
 	class c_session_state_matchmaking *matchmaking;
 	long countdown_tick_time; /* Network time in ms at the last change. */
 	long last_countdown_seconds; /* NONE while idle. */
-	long unknown1c; /* Cleared on entry and never read. */
+	long unused_pre_game_value; /* Cleared on entry and never read. */
 };
 
 /* The party can search for a match or host one. Timers and durations here use milliseconds
@@ -308,7 +308,7 @@ public:
 	/* The search runs from here to selected_session (s_session_search, src/online_session_search.cpp). */
 	byte is_search_active;
 	byte unknown97d[3];
-	dword search_start_tick;
+	dword query_start_time;        /* Reset for each query that starts successfully. */
 	long search_state;              /* an e_session_search_state */
 	/* The number of results so far, then what the party and its hopper ask for (total_result_count to language) */
 	byte search_criteria[0x9ec - 0x988];
@@ -333,7 +333,7 @@ public:
 	long unused_hosting_value;      /* cleared when hosting begins and never read */
 	byte is_timing_search;
 	byte unknowna79[3];
-	long search_start_time;
+	long search_start_time;        /* Start of the whole search attempt. */
 	long hosting_attempt_count;
 	long hosting_success_count;
 	long successful_hosting_time;
@@ -349,7 +349,7 @@ public:
    ratings in roster order, with NONE for guests. */
 struct s_matchmaking_setup
 {
-	byte unknown00[0x18];
+	byte state_and_setup_flag[0x18];
 	long hopper_index;
 	byte hopper_definition[sizeof(s_matchmaking_hopper)];
 	/* The s_session_summary starts at party_list and ends just before player_limit.

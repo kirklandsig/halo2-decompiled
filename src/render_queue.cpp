@@ -215,14 +215,14 @@ D3DTexture *bitmap_predict_texture(s_bitmap_data *bitmap)
 
 /* A material in a render queue. fill makes its record for a stage, or returns false when there is nothing
    to draw; draw is the address of the function that draws the record. Bit n of flags is set when it draws
-   in stage n. key is the material's tag, context the handle of its geometry, pass_index its group of
-   passes and stage_entry_index the place in the list of each stage. */
+   in stage n. key is the material's tag. geometry_handle identifies what to draw. pass_index selects
+   the group of passes and stage_entry_index the place in the list of each stage. */
 struct s_record_source
 {
 	bool (__stdcall *fill)(long, void *, long, long, long, void *, s_sort_record *);
 	dword draw;
 	long key;
-	void *context;
+	void *geometry_handle;
 	dword flags;
 	byte stage_entry_index;
 	byte pass_index;
@@ -465,7 +465,7 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 // entry is the place of its shader pass in the list of each stage.
 // @retail 0x3b9d0
 bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, dword and_mask, dword or_mask,
-	t_record_fill fill, dword draw, void *context, byte entry)
+	t_record_fill fill, dword draw, void *geometry_handle, byte entry)
 {
 	bool result = false;
 	if (data->count < (long)data->capacity)
@@ -476,7 +476,7 @@ bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, 
 		s_record_source *source = &data->sources[data->count++];
 		source->fill = fill;
 		source->draw = draw;
-		source->context = context;
+		source->geometry_handle = geometry_handle;
 		source->key = tag_index;
 		source->stage_entry_index = entry;
 		source->pass_index = (byte)pass;
@@ -622,6 +622,7 @@ typedef void (__stdcall *t_record_draw)(long, void *, long, long, long, void *, 
 
 // Asks each source of the current batch that draws in a stage for its record, sorts the records and returns their
 // number. They are sorted by shader, in the light transfer stage by group.
+// Each callback gets the queue number in context and the source's geometry handle separately.
 // @retail 0x3bab0
 long render_queue_collect_records(s_record_sources *data, void *context, long mode, s_sort_record *out)
 {
@@ -640,7 +641,7 @@ long render_queue_collect_records(s_record_sources *data, void *context, long mo
 			s_sort_record *record = &out[count++];
 			record->index = (word)i;
 			record->key = (word)source->key;
-			if (!source->fill(key, context, pass_index, mode, source->stage_entry_index, source->context, record))
+			if (!source->fill(key, context, pass_index, mode, source->stage_entry_index, source->geometry_handle, record))
 				--count;
 		}
 	}
@@ -670,7 +671,7 @@ void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
 			{
 				t_record_draw callback = (t_record_draw)source->draw;
 				callback(source->key, *context_reference, source->pass_index, mode,
-					source->stage_entry_index, source->context, record);
+					source->stage_entry_index, source->geometry_handle, record);
 			}
 			count = remaining;
 			++record;
@@ -686,7 +687,7 @@ void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
 struct s_material_submission
 {
 	long tag;
-	long context;  /* the handle that fill and submit get */
+	long geometry_handle;
 };
 
 // Builds and draws at once a record for each shader pass that a material has in the transparent stage. The passes come
@@ -703,8 +704,8 @@ void material_draw_transparent_layers(void *submission, surface_render_test fill
 	for (long i = 0; i < count; ++i)
 	{
 		s_sort_record record;
-		if (fill(source->tag, 0, 0, _render_mode_transparent, i, source->context, &record))
-			submit(source->tag, 0, 0, _render_mode_transparent, i, source->context, &record);
+		if (fill(source->tag, 0, 0, _render_mode_transparent, i, source->geometry_handle, &record))
+			submit(source->tag, 0, 0, _render_mode_transparent, i, source->geometry_handle, &record);
 	}
 }
 
@@ -902,8 +903,8 @@ enum
    its stages if it has one of those above. In the view's queue, a transparent stage also gets an item of its own,
    sorted by the depth of position. The size on the screen selects the group of passes. */
 // @retail 0x41490
-void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
-	dword draw, t_transparent_draw_callback callback, void *context, point3f const *position)
+void render_queue_add_surface(short group, long tag, long unused_part_type, real screen_size, t_record_fill fill,
+	dword draw, t_transparent_draw_callback callback, void *geometry_handle, point3f const *position)
 {
 	s_material_shader *definition = material_get_shader(tag);
 	long pass;
@@ -911,10 +912,10 @@ void render_queue_add_surface(short group, long tag, long kind, real screen_size
 	s_shader_pass_tables *tables = material_get_pass_tables(tag);
 	dword flags = pass_tables_get_stage_mask(tables, pass);
 	// The all-ones AND mask and zero OR mask keep every stage of the chosen group.
-// render_queue_add_material selects the first shader pass in each stage.
+	// render_queue_add_material selects the first shader pass in each stage.
 	if (flags & k_render_modes_of_queued_surface)
-		render_queue_add_material(group, tag, screen_size, material_shader_get_detail_level(definition), kind,
-			0xffffffff, 0, fill, draw, context);
+		render_queue_add_material(group, tag, screen_size, material_shader_get_detail_level(definition), unused_part_type,
+			0xffffffff, 0, fill, draw, geometry_handle);
 	if ((flags & RENDER_MODE_FLAG(_render_mode_transparent)) && group == _render_queue_view)
 	{
 		s_transparent_material_item *record = (s_transparent_material_item *)transparent_queue_new_item();
@@ -922,7 +923,7 @@ void render_queue_add_surface(short group, long tag, long kind, real screen_size
 		{
 			vector3f delta;
 			vector3d_from_points3d(&g_frame_storage.camera.position, position, &delta);
-			record->context = context;
+			record->geometry_handle = geometry_handle;
 			record->tag = tag;
 			record->type = material_shader_get_sort_type(definition);
 			record->flags = 0;
@@ -1326,7 +1327,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 			vector3f delta;
 			vector3d_from_points3d(&g_frame_storage.camera.position, &context->position, &delta);
 			record->tag = material;
-			record->context = (void *)handle;
+			record->geometry_handle = (void *)handle;
 			record->type = material_shader_get_sort_type(definition);
 			record->flags = 0;
 			record->callback = visible_part_draw_transparent;
@@ -1614,15 +1615,16 @@ bool __stdcall water_render(bool render, bool clear)
 // Queues a material with the callbacks that build and draw its records. The size on the screen selects its group of
 // passes, whose number then replaces the size in the same word. Skips group NONE.
 // @retail 0x40e30
-void render_queue_add_material(short group, long tag, real screen_size_or_pass, long detail_level, long kind,
-	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *context)
+void render_queue_add_material(short group, long tag, real screen_size_or_pass, long detail_level, long unused_part_type,
+	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *geometry_handle)
 {
 	long const *level_reference = &detail_level;
-	long const *kind_reference = &kind;
-	(void)*kind_reference;
+	// Taking the address of the discarded part type matches the original code.
+	long const *part_type_reference = &unused_part_type;
+	(void)*part_type_reference;
 	if (group != NONE && material_choose_detail_pass(*level_reference, tag, screen_size_or_pass, (long *)&screen_size_or_pass))
 		render_queue_add_source(&g_render_queues.groups[group], tag, *(long *)&screen_size_or_pass,
-			and_mask, or_mask, fill, draw, context, 0);
+			and_mask, or_mask, fill, draw, geometry_handle, 0);
 }
 
 s_water_transform g_water_transform;
@@ -1706,7 +1708,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 			s_light_transfer_definition *resource = model->light_transfer;
 			long key = VISIBLE_ENTRY_OBJECT(entry)->object_index;
 			// resource holds model->light_transfer. The cast reads it as model->coefficients,
-// the other member of the union, without reading the union twice.
+			// the other member of the union, without reading the union twice.
 			light_transfer_set_shader_constants(key, (s_coefficient_layout const *)resource, VISIBLE_ENTRY_REGION(entry->flags));
 			light_transfer = light_transfer_get_vertex_stream(key, resource, VISIBLE_ENTRY_SECTION(entry->flags));
 		}

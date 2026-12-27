@@ -600,7 +600,7 @@ static bool start_the_game(long map_id, const char *map_path)
 		objective_take_teams();
 		frames(3000, NULL);
 	}
-	ok = network_session_interface_start_countdown(0, true, 5, 0) && ok;
+	ok = network_session_interface_request_countdown_change(0, true, 5, 0) && ok;
 	check(ok, "the session takes the map, the variant and the countdown");
 	return ok;
 }

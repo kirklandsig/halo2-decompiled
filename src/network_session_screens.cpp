@@ -996,7 +996,7 @@ bool session_state_text_is_pulsing(long status)
 	case _lobby_status_playlist_too_little_bandwidth:
 	case _lobby_status_playlist_maps_missing:
 	case _lobby_status_playlist_has_guests:
-	case _lobby_status_playlist_level_too_low:
+	case _lobby_status_playlist_access_level_too_low:
 		result = true;
 		break;
 	}

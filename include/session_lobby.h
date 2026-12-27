@@ -87,7 +87,7 @@ enum e_lobby_status
 	_lobby_status_playlist_has_guests,
 	_lobby_status_playlist_player_without_account,
 	_lobby_status_playlist_checking_maps,
-	_lobby_status_playlist_level_too_low
+	_lobby_status_playlist_access_level_too_low
 };
 
 /* The matchmaking screen shows a search step while the search runs and its outcome when it ends. */
@@ -388,7 +388,7 @@ void __fastcall session_party_return_to_lobby(void);
 
 /* Sets up the lobby for a new e_lobby_game. The first available player name becomes both machine and session name.
    For campaign the leader chooses a level and Normal difficulty. A custom game restores its map and rules.
-   Other modes only set names. */
-void __fastcall session_lobby_initialize_game(long mode);
+   Matchmaking and NONE only set names. */
+void __fastcall session_lobby_initialize_game(long game);
 
 #endif

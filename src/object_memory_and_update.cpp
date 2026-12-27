@@ -154,7 +154,7 @@ bool object_definition_request_resources(long definition_index, bool skip_bitmap
 		else
 		{
 			s_predicted_resource_block const *block = OBJECT_PRELOAD_LIST(definition_index);
-			result = predicted_resources_request(block, _predicted_resources_textures_only_predicted);
+			result = predicted_resources_request(block, _predicted_resources_prioritize_textures);
 		}
 	}
 	return result;
@@ -434,7 +434,7 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	if (definition_index != NONE)
 	{
 		s_predicted_resource_block const *block = OBJECT_PRELOAD_LIST(definition_index);
-		result = predicted_resources_request(block, _predicted_resources_textures_only_predicted);
+		result = predicted_resources_request(block, _predicted_resources_prioritize_textures);
 	}
 	return result;
 }
