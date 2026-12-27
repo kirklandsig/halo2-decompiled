@@ -352,7 +352,8 @@ static void fake_switch_state(const fake_switch_pad &pad, volatile unsigned char
 	to[1] = (unsigned char)pad.reads;
 	to[2] = 0x8e;
 	to[3] = pad.sits == 1 ? 0 : pad.keys[0];
-	to[4] = pad.keys[1];
+	/* (minus, the left stick and the picture key are the left half's; plus, the right stick and home the right one's) */
+	to[4] = pad.keys[1] & (pad.sits == 1 ? 0x29 : pad.sits == 2 ? 0x16 : 0xff);
 	to[5] = pad.sits == 2 ? 0 : pad.keys[2];
 	for (int i = 0; i < 2; i++)
 	{

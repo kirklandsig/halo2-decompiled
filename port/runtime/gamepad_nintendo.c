@@ -32,7 +32,7 @@
    The Joy-Con are a gamepad in two halves. Each half is a device of its own
    that sends the same reports with its own side filled in: the left one has
    the direction pad, minus, L, ZL and the left stick, the right one the rest.
-   gamepad_reports.c makes one gamepad of the two. A half's short reports are
+   gamepad_reports_halves.c makes one gamepad of the two. A half's short reports are
    made for one that is held on its side and played alone, so they are not
    used. Its two small buttons, SL and SR (the fifth and sixth bit of its byte
    of keys), do nothing, since the console's pad has none like them. In the

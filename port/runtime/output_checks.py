@@ -683,9 +683,11 @@ def gamepad_line_checks(output, errors, mode):
             r"the Joy-Con \(057e:2006\) in port 2 is shown to Windows as an Xbox pad too",
             r"nothing comes from the Joy-Con \(057e:20\w\w\) any more", ""))
         wanted = {
-            "halves": HalvesCounts(waiting=16, paired=11, disconnected=3, total=30),
+            "halves": HalvesCounts(waiting=14, paired=11, disconnected=3, total=28),
+            "halves-together": HalvesCounts(paired=2, total=2),
+            "halves-mute": HalvesCounts(paired=1, total=2),
             "halves-grip": HalvesCounts(waiting=2, paired=2, silent_grip=1, silent_half=1, total=6),
-            "halves-beside": HalvesCounts(waiting=1, paired=1, beside_xbox=1, also_xbox=1, total=4),
+            "halves-beside": HalvesCounts(paired=1, beside_xbox=1, also_xbox=1, total=3),
         }[mode]
         return [("PASS" if said == wanted else "FAIL", "port_report_pads_search", "what is said of the halves (one waits: %d, two "
                  "play: %d, a side of the grip is silent: %d, a half is: %d, they may be an Xbox pad: %d, they are one: %d, one fell silent: %d, all lines: %d)"
@@ -702,6 +704,7 @@ def gamepad_line_checks(output, errors, mode):
             ("it fell silent", r"nothing comes from the PlayStation gamepad \(054c:0ce6\) any more"))]
         wanted = {
             "playstation": PlayStationCounts(playing=6, motors_held=1, motors_refused=1),
+            "playstation-order": PlayStationCounts(playing=3),
             "playstation-beside": PlayStationCounts(playing=5, beside_xbox=3, also_xbox=1),
             "playstation-form": PlayStationCounts(playing=1, unknown_format=1),
             "playstation-wireless": PlayStationCounts(playing=6, disconnected=2),

@@ -851,6 +851,7 @@ static const struct
 	{"joypads-form", true, run_with_forms},
 	{"joypads-sticks", true, run_with_two_sticks},
 	{"playstation", true, run_playstation},
+	{"playstation-order", true, run_playstation_order},
 	{"playstation-form", true, run_playstation_form},
 	{"playstation-kept", true, run_playstation_kept},
 	{"playstation-beside", true, run_playstation_beside},
@@ -864,6 +865,8 @@ static const struct
 	{"switch-end", true, run_switch_end},
 	{"switch-crash", true, run_switch_end},
 	{"halves", true, run_halves},
+	{"halves-together", true, run_halves_together},
+	{"halves-mute", true, run_halves_mute},
 	{"halves-grip", true, run_halves_grip},
 	{"halves-beside", true, run_halves_beside},
 };

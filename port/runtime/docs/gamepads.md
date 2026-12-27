@@ -13,23 +13,26 @@ PlayStation pad are devices of their own with the pad's numbers and none of its 
 read a pad (the group `input`, or the desktop's access list); the log names one without it. Until a device first tells
 of its sticks the kernel says 0 for them, on many pads the far left and up: such a pad counts as at rest.
 
-**Which port a pad gets.** The first one connected gets the lowest free port. A returning pad gets its old port if free:
-Linux knows it by its number and socket, then by its number alone, and two pads that report the same of both can trade
-places. Windows tells only which of four places a pad has. One that went alone comes back into its own; of several, the
-first one back may get the lowest free one. If players have changed places, plug all pads in again in the right order.
+**Which port a pad gets.** The first one connected gets the lowest free port. Of several that are there at the start
+the order is the system's, whichever is ready first, so each player has the same number at the next start; on Windows
+Xbox pads come before the others. A returning pad gets its old port if free: Linux knows it by its number and socket,
+then by its number alone, and two pads that report the same of both can trade places. Windows tells only which of four
+places a pad has. One that went alone comes back into its own; of several, the first one back may get the lowest free
+one. If players have changed places, plug all pads in again in the right order.
 
 **Who is player one.** The game remembers the last profile of each of its ports. The keyboard has the first one, since
 the window opens before the game looks for its pads, and a pad comes behind it. So whoever first presses start or A at
 the title gets the game's first place, and the one that was there takes the other (`input.c`). The keyboard keeps a
-place with nobody at it too: of two gamepads the second is then the game's third. A press that ends a film does not
-count, and a gamepad script has an order of its own.
+place with nobody at it too: of two gamepads the second is then the game's third. With four gamepads there from the
+start nobody trades places: each has a port of its own, as on the console, and the fourth one's is the first, beside
+the keyboard. A press that ends a film does not count, and a gamepad script has an order of its own.
 
 **A gamepad in two halves.** The kernel shows each half of a pair of Nintendo's Joy-Con as a device of its own. A left
 and a right half play as one gamepad: new ones in the order they come, and two that have played together find each
-other again. One alone waits without a port, and the log says so. To join two that played with others, hold L and R on
-them at once. When one half goes, the gamepad is gone for the game. The small buttons on each half's edge do nothing.
-A line for one half, as launchers hand on in their lists, does not count: it would play alone, with one stick. The
-player's own does (`HALO2_PORT_GAMEPAD_MAP` or its file).
+other again. One alone waits without a port, and the log says so. To join two that played with others, switch those
+others off and hold L and R on the two at once. When one half goes, the gamepad is gone for the game. The small
+buttons on each half's edge do nothing. A line for one half, as launchers hand on in their lists, does not count: it
+would play alone, with one stick. The player's own does (`HALO2_PORT_GAMEPAD_MAP` or its file).
 
 **A pad shown twice.** On Linux a program such as Steam can present a second, virtual copy of a real pad.
 A virtual pad beside a real one waits for a press that the real one does not share, and the log says so. It can take
@@ -157,13 +160,14 @@ driver. Another thread looks for new pads once a second and for returning ones f
 speeds even on a change of focus. At exit the runtime sends the stop itself before it returns.
 
 **Pads read by their own reports.** The library leaves out PlayStation 4 and 5 pads, the Switch Pro Controller and the
-Joy-Con. `gamepad_reports.c` reads them, wired or wireless, and drives their motors; `gamepad_playstation.c` and
-`gamepad_nintendo.c` know each kind's reports, in the forms of open drivers. No real pad was tried on Windows. A pad
-takes a port with its first readable report. During play the runtime sends reports without waiting for them to
-finish. At shutdown it waits up to 100 ms for the last reports. After three refusals the motors are left alone
-until the pad wakes. A pad sending steady reports (Nintendo's
-full reports or a PlayStation pad's long ones) leaves its port after two silent seconds even if the runtime cannot write
-to it. A Nintendo pad that wakes with short reports is asked for its measures and full reports again.
+Joy-Con. `gamepad_reports.c` reads them, wired or wireless; the files named after it drive their motors, join two
+halves and find a pad that is shown twice; `gamepad_playstation.c` and `gamepad_nintendo.c` know each kind's reports,
+in the forms of open drivers. No real pad was tried on Windows. A pad takes a port with its first readable report.
+During play the runtime sends reports without waiting for them to finish. At shutdown it waits up to 100 ms for the
+last reports. After three refusals the motors are left alone until the pad wakes. A pad sending steady reports
+(Nintendo's full reports or a PlayStation pad's long ones) leaves its port after two silent seconds even if the
+runtime cannot write to it. A Nintendo pad that wakes with short reports is asked for its measures and full reports
+again.
 
 - **PlayStation.** A wireless pad changes to a longer form with the first motor report from any program, and is read
   in both. The game sends none before its first rumble, and repeats held speeds every two seconds. The PlayStation 4
@@ -172,9 +176,9 @@ to it. A Nintendo pad that wakes with short reports is asked for its measures an
   for the measures of its sticks and for full reports. A wireless one that does not answer is read by its short
   reports, without measures, and as the program ends each goes back to those. Held speeds are repeated 20 times a
   second. One to four of its lamps show its port, as on a Linux PC; left alone, a wireless one's blink on.
-- **Joy-Con.** Windows remembers pairs by device path for this run. A spare half can step in when one goes.
-  To join halves that played with others, hold L and R on them at once. The left half has the strong motor.
-  SL and SR do nothing. Each side of the charging grip is asked which half sits there.
+- **Joy-Con.** New halves that come together are paired in the order of the system's list, once each has said which
+  one it is or five seconds are over. Windows remembers pairs by device path for this run. A spare half can step in
+  when one goes. The left half has the strong motor. Each side of the charging grip is asked which half sits there.
 - **Shown twice.** If an Xbox pad already plays, such a pad waits for a press of its own, unless it had a port before
   and the Xbox pad stayed while it was away. If the Xbox pad comes later, press times and sticks are compared: after
   twelve matching presses at nearly the same delay, at least four with a stick pushed, the Xbox copy takes the port.

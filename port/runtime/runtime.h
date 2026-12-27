@@ -347,7 +347,7 @@ void port_windows_gamepads_start(void);
 /* gamepad_reports.c reads gamepads directly from their device reports
    when the Windows gamepad library does not provide them. Windows can
    also present the same pad through both routes. gamepad_windows.c calls
-   these four functions.
+   these four functions. The two that send are in gamepad_reports_send.c.
 
    port_report_pads_search looks for new pads. Pass the same library as
    to port_host_other_gamepads (host_windows.h).
@@ -372,7 +372,7 @@ int port_gamepad_ending(void);
    total press count in *presses.
 
    port_windows_gamepad_moves moves a library pad to another port if it
-   can claim that port. gamepad_reports.c calls both functions. */
+   can claim that port. gamepad_reports_twice.c calls both functions. */
 int port_windows_gamepad_like(const short stick[4], long long since, long long *when, unsigned *presses);
 void port_windows_gamepad_moves(int number, int port);
 

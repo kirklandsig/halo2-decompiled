@@ -318,6 +318,35 @@ static int run_playstation(const char *, void *library)
 	return test_done();
 }
 
+/* "playstation-order": three pads that are there at the start have their ports
+   in the order of the system's list, though the first of them is the last to
+   say something */
+static int run_playstation_order(const char *, void *library)
+{
+	if (!report_pads_there(library))
+		return 1;
+	g_report_pads[0].silent = 1;
+	for (int pad = 0; pad < 3; pad++)
+		report_pad_in(pad);
+	XInitDevices(3, g_device_types);
+	report_reads_reach(1, 3);
+	report_reads_reach(2, 3);
+	TEST_CHECK("XGetDeviceChanges", "the pads behind one that has said nothing yet wait for it", nothing_changes(300));
+	/* (the second is quiet as the first one speaks, and still comes before the third) */
+	g_report_pads[1].silent = 1;
+	set_report(1, 128, 128, 128, 128, 0, 0, 8, 2); /* A held */
+	reports_pass(2);
+	g_report_pads[0].silent = 0;
+	TEST_CHECK("XGetDeviceChanges", "then it plays, and the third waits for the second", changes_are(1, 0) && nothing_changes(300));
+	g_report_pads[1].silent = 0;
+	TEST_CHECK("XGetDeviceChanges", "which brings both in", changes_are(6, 0));
+	HANDLE second = open_port(1);
+	TEST_CHECK("XInputGetState", "each in the port of its place in the list", second && read_state(second) && buttons_are(0, 0, 0xff));
+	if (second)
+		XInputClose(second);
+	return test_done();
+}
+
 /* "playstation-form": a pad in a form nobody can read. It gets no port, and the
    log names it once (output_checks.py reads that), until it is switched off and on */
 static int run_playstation_form(const char *, void *library)
