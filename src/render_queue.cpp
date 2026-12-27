@@ -289,9 +289,9 @@ PRIVATE __forceinline s_shader_pass_program_view *material_get_pass_variants(lon
 	return ((s_shader_pass_tag *)g_tag_instances[pass_tag & k_tag_index_mask].bytes)->definition->variants;
 }
 
-// The next three functions fill the draw records of the repeated models, quads and triangles that the level keeps in
-// batches (placement_table.h). PLACEMENT_HANDLE_BATCH takes the number of the batch from the handle. The geometry of a
-// batch lies on a page that the geometry cache loads.
+// Three callbacks build draw records for batches of repeated models, quads and triangles (placement_table.h).
+// PLACEMENT_HANDLE_BATCH takes the number of the batch from the handle. The geometry of a batch lies on a page
+// that the geometry cache loads.
 
 // Builds a draw record for placed flat shapes and returns true if the batch has loaded geometry,
 // vertices and a usable vertex program. It may wait for the geometry to load.
@@ -757,7 +757,7 @@ bool material_choose_detail_pass(long level, long tag, real screen_size, long *o
 		screen_size *= 2.0f;
 	if (level != _material_detail_always_best)
 	{
-		real threshold = g_material_detail_scales[level] * screen_size;
+		real scaled_screen_size = g_material_detail_scales[level] * screen_size;
 		for (selected = 0; selected < count; ++selected)
 		{
 			// The lookup of material_get_pass_tables is written out here to match the original's code.
@@ -779,7 +779,7 @@ bool material_choose_detail_pass(long level, long tag, real screen_size, long *o
 				template_index = &((s_material_shader *)g_tag_instances[*tag_pointer & k_tag_index_mask].bytes)->data->template_index;
 			s_shader_pass_tables *tables = ((s_material_shader_template *)g_tag_instances[*template_index & k_tag_index_mask].bytes)->tables;
 			s_shader_stage_group *entries = tables->groups;
-			if (threshold >= entries[selected].detail_threshold)
+			if (scaled_screen_size >= entries[selected].detail_threshold)
 				break;
 		}
 	}
@@ -917,7 +917,7 @@ void render_queue_add_surface(short group, long tag, long unused_part_type, real
 	// render_queue_add_material selects the first shader pass in each stage.
 	if (flags & k_render_modes_of_queued_surface)
 		render_queue_add_material(group, tag, screen_size, material_shader_get_detail_level(definition), unused_part_type,
-			0xffffffff, 0, fill, draw, geometry_handle);
+			(unsigned int)k_keep_all_pass_flags, k_add_no_pass_flags, fill, draw, geometry_handle);
 	if ((flags & RENDER_MODE_FLAG(_render_mode_transparent)) && group == _render_queue_view)
 	{
 		s_transparent_material_item *record = (s_transparent_material_item *)transparent_queue_new_item();
@@ -953,6 +953,8 @@ enum
 #define k_water_near_step -12.0f
 #define k_water_angle_step_fraction 0.04f
 #define k_water_maximum_half_angle 0.7806858f
+#define k_water_minimum_wave_divisor 0.0001f
+#define k_water_widescreen_aspect_scale 1.5f
 #define k_water_width_margin 1.13f
 #define k_water_vertex_mode 1
 #define k_water_full_detail_scale 100000.0f
@@ -1007,9 +1009,9 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 	real parameters[k_water_wave_parameter_count];
 	memcpy(parameters, state->wave_parameters, sizeof(parameters));
 	// The last two wave parameters become reciprocals only when safely above zero.
-	if (parameters[2] > 0.0001f)
+	if (parameters[2] > k_water_minimum_wave_divisor)
 		parameters[2] = 1.0f / parameters[2];
-	if (parameters[3] > 0.0001f)
+	if (parameters[3] > k_water_minimum_wave_divisor)
 		parameters[3] = 1.0f / parameters[3];
 	parameters[1] = 0.0f - state->wave_parameters[1];
 	D3DDevice_SetVertexShaderConstant(k_water_constant_waves, parameters, 1);
@@ -1203,7 +1205,7 @@ void water_update_transform(s_water_plane_view const *state)
 	real aspect = ((real)(short)g_frame_storage.right - (real)(short)g_frame_storage.left) / ((short)g_frame_storage.bottom - (short)g_frame_storage.top);
 	real tangent = tanf(state->mesh_angle * 0.5f) * state->width_scale;
 	if (render_is_widescreen())
-		aspect *= 1.5f;
+		aspect *= k_water_widescreen_aspect_scale;
 	real half_angle = MIN(g_frame_storage.camera.angle * 0.5f, k_water_maximum_half_angle);
 	real view_tangent = tanf(half_angle) * aspect;
 	// The width above leaves out the screen's margins, which a television hid and a PC's display shows. So the mesh
@@ -1272,6 +1274,10 @@ enum
 	k_render_modes_drawn_late = RENDER_MODE_FLAG(_render_mode_last_before_lights) | RENDER_MODE_FLAG(_render_mode_transparent),
 };
 
+#define k_visible_part_index_bits 8
+#define k_visible_part_entry_bits 16
+#define k_visible_part_weight_shift 24
+
 // Queues a visible part for the view, where its transparent stage gets an item of its own unless force is set,
 // or for a light, where it can be both a receiver and a caster. _render_queue_lit_only excludes casters.
 // The weight is a quarter of the size on the screen, before the priority and detail scales apply. The handle packs it
@@ -1284,8 +1290,8 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 	s_visible_geometry_entry const *entry = &g_visible_geometry.visible_geometry_entries[(short)index];
 	s_draw_geometry const *geometry = visible_entry_geometry((short)index);
 	s_geometry_part_range const *part = TABLE_ENTRY(s_geometry_part_range, geometry->parts, part_index);
-	dword handle = (((dword)weight << 16) | index) << 8 | part_index;
-	real priority = weight * context->priority * g_render_detail_scale * 4.0f;
+	dword handle = (((dword)weight << k_visible_part_entry_bits) | index) << k_visible_part_index_bits | part_index;
+	real priority = weight * context->priority * g_render_detail_scale * k_pixels_per_screen_size_weight;
 	long kind = part->type;
 	if (kind == _geometry_part_not_drawn || kind == _geometry_part_not_drawn_without_lightmap || context->material == NONE)
 		return;
@@ -1346,8 +1352,11 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 /* The handle of a visible part holds the part in the low 8 bits, the entry in the next 16 and the weight, a
    quarter of the size on the screen, in the top 8. */
 #define VISIBLE_PART_HANDLE_PART(handle) ((handle) & 0xff)
-#define VISIBLE_PART_HANDLE_ENTRY(handle) ((handle) >> 8)
-#define VISIBLE_PART_HANDLE_WEIGHT(handle) ((handle) >> 24)
+#define VISIBLE_PART_HANDLE_ENTRY(handle) ((handle) >> k_visible_part_index_bits)
+#define VISIBLE_PART_HANDLE_WEIGHT(handle) ((handle) >> k_visible_part_weight_shift)
+
+#define k_default_material_transparent_variant 2
+#define k_planar_fog_with_layers_variant 2
 
 // The section occupies bits 0 through 8 of the geometry sort key. Bits 9 and 10 stay clear.
 #define k_geometry_key_model_shift 11
@@ -1401,7 +1410,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 				if (!(pass_entry->stage_mask & RENDER_MODE_FLAG(_render_mode_transparent)))
 					variant = object->camouflage >= k_visible_entry_full_camouflage;
 				else
-					variant = 2;
+					variant = k_default_material_transparent_variant;
 			}
 		}
 		break;
@@ -1415,7 +1424,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			pass = 0;
 			s_shader_input_context *object = VISIBLE_ENTRY_OBJECT(source);
 			// The default material is already selected. For late fog sheets, an object below
-// full camouflage selects variant 0. Otherwise the earlier variant stays in effect.
+			// full camouflage selects variant 0. Otherwise the earlier variant stays in effect.
 			if (object && g_render_view_storage.view_context.sheets_tag_index != NONE &&
 				!g_render_view_storage.view_context.draws_sheets_early &&
 				(g_render_view_storage.view_context.minimum_sheet_amount >
@@ -1438,7 +1447,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			if ((bits >> _visible_entry_is_outside_planar_fog_bit) & 1)
 				variant = layers_with_plane ? NONE : 1;
 			else
-				variant = layers_with_plane ? 2 : 0;
+				variant = layers_with_plane ? k_planar_fog_with_layers_variant : 0;
 		}
 		else
 			variant = NONE;
@@ -1490,11 +1499,11 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 				}
 			}
 		}
-		s_geometry_part_range *geometry_entry = TABLE_ENTRY(s_geometry_part_range, geometry->parts, (short)part_index);
+		s_geometry_part_range *part = TABLE_ENTRY(s_geometry_part_range, geometry->parts, (short)part_index);
 		dword variant_index = out->material_variant;
 		out->shader_block = (dword)TABLE_ENTRY(s_shader_pass_program_view, material_get_pass_variants(tag, pass, stage, entry_index), variant_index);
 		// A lightmapped part uses a different vertex program from a part without a lightmap.
-		word part_type = geometry_entry->type;
+		word part_type = part->type;
 		bool use_lightmapped_program;
 		switch (part_type)
 		{

@@ -837,7 +837,7 @@ long __stdcall ai_build_object_list(long ai_index);
 short __stdcall ai_board_squad_vehicles(long ai_index);
 
 /* Return the live flock index or NONE if AI is inactive or the name is absent. */
-long flock_find_by_name(long name);
+long flock_find_by_name(long name_id);
 
 /* Try to transfer the current command script to the first selected actor.
    The current actor's script ends even if no other actor takes it.

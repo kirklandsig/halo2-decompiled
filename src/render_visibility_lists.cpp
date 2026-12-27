@@ -9,6 +9,8 @@
 #include "bit_vector.h"
 #include "model_tag.h"
 #include "object_datum.h"
+#include "scenery_animation.h"
+#include <limits.h>
 #include "object_kinds.h"
 #include "object_tag_definitions.h"
 #include "bitmap_sequences.h"
@@ -73,7 +75,6 @@
 #include "physical_memory_stages.h"
 
 #define k_decal_vertex_size_shift 4  // Each s_decal_quad_vertex occupies 16 bytes.
-#define k_placement_cell_width 8.0f
 
 long g_placement_visible_node_count;
 
@@ -439,7 +440,8 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
 				{
 					g_decal_current_bitmap_tag_index = definition->bitmap_index;
 					g_decal_current_bitmap_index = entry->signed_bitmap_index;
-					texture_stage_bind_typed_bitmap(0, _bitmap_type_flat, g_decal_current_bitmap_tag_index, 1, (short)g_decal_current_bitmap_index, 0.0f);
+					texture_stage_bind_typed_bitmap(0, _bitmap_type_flat, g_decal_current_bitmap_tag_index,
+						k_default_flat_bitmap_index, (short)g_decal_current_bitmap_index, 0.0f);
 					texture_stages_apply();
 				}
 				// The comparison and copy use the four color bytes as one packed value.
@@ -522,8 +524,8 @@ bool object_is_in_first_person_view(long object_index)
 	{
 		if (g_render_view_storage.view_context.local_user != NONE && !camera_get_view_type(g_render_view_storage.view_context.local_user))
 		{
-			long parent = object_get_root(object_index);
-			s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[parent & k_object_pool_index_mask];
+			long root_index = object_get_root(object_index);
+			s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[root_index & k_object_pool_index_mask];
 			if (header->type == _object_kind_biped)
 			{
 				s_unit_record *object = (s_unit_record *)header->object;
@@ -1119,15 +1121,6 @@ PRIVATE inline s_player_control_view *zoom_requesting_player_controls_get()
 	return NULL;
 }
 
-/* The batch reads only the low word of s_scenery_object_datum::lightmap_entry_index. */
-struct s_scenery_lightmap_view
-{
-	s_object_common_datum object;
-	byte unknown12c[0x134 - 0x12c];
-	short lightmap_entry_index;
-};
-CHECK_OFFSET(s_scenery_lightmap_view, lightmap_entry_index, 0x134);
-
 /* Packs the drawable models into consecutive slots with their sections, matrices and lighting.
    First-person models always get fresh matrices. Other models can reuse matrices from this frame and
    view at the requested detail level if no region needed a fallback. */
@@ -1149,7 +1142,8 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 	short lightmap_index = NONE;
 	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	if (header->type == _object_kind_scenery)
-		lightmap_index = ((s_scenery_lightmap_view *)header->object)->lightmap_entry_index;
+		// The batch reads only the signed low half of the scenery's 32-bit lightmap index.
+		lightmap_index = *(short const *)&((s_scenery_object_datum *)header->object)->lightmap_entry_index;
 	batch->scenery_lightmap_index = lightmap_index;
 	for (long index = 0; index < model_count; ++index)
 	{
@@ -1267,7 +1261,7 @@ void decals_draw_layer(long layer)
 {
 	decal_layer_set_render_state(layer);
 	// All 16 bits set also select clusters with no flags.
-	masked_list_iterate(g_visibility_camera_query.legacy_lists.clusters, 0xffff, decals_draw_cluster);
+	masked_list_iterate(g_visibility_camera_query.legacy_lists.clusters, (int)USHRT_MAX, decals_draw_cluster);
 	g_render_state_cache[_render_state_solid_offset_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 }

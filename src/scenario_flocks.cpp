@@ -348,7 +348,7 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 
 /* Finds a flock definition in the scenario by name and returns its index, or NONE. */
 // @retail 0x295860
-short flock_definition_find(long name)
+short flock_definition_find(long name_id)
 {
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	short result = NONE;
@@ -356,7 +356,7 @@ short flock_definition_find(long name)
 	for (short i = 0; i < scenario->flock_count; i++)
 	{
 		s_scenario_flock *flock = &scenario->flocks[i];
-		if (flock->name == name)
+		if (flock->name_id == name_id)
 		{
 			result = i;
 			break;
@@ -466,7 +466,7 @@ void flock_on_nearby_event(point3f const *point)
 /* Finds a live flock by name and returns its pool index. Scripts get NONE if the AI is inactive or no live
    flock has this name. The iterator is passed by pointer to match the original's code. */
 // @retail 0x2958a0
-long flock_find_by_name(long name)
+long flock_find_by_name(long name_id)
 {
 	long result = NONE;
 	s_flock_datum_walk flocks;
@@ -474,7 +474,7 @@ long flock_find_by_name(long name)
 	s_flock *flock;
 	while ((flock = flock_datum_walk_next(&flocks, g_ai_shared_state->active)) != NULL)
 	{
-		if (((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index].name == name)
+		if (((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index].name_id == name_id)
 		{
 			result = flocks.flock_index;
 			break;
@@ -493,11 +493,11 @@ __forceinline real ai_wander_random_real(real lower, real upper)
 }
 
 // Blends between random wander directions over a random interval, optionally in the horizontal plane.
-// Each random component ranges from -magnitude to magnitude. The vector can be longer than magnitude.
+// Each random component ranges from -component_limit to component_limit. The vector can be longer.
 // The time limits are in seconds. The wander state counts ticks. A new member starts with
 // duration NONE so it picks its first direction immediately.
 // @retail 0x295600
-void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magnitude,
+void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real component_limit,
 	real minimum_time, real maximum_time, vector3f *result)
 {
 	real blend = 0.0f;
@@ -505,12 +505,12 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 	if (state->elapsed > state->duration)
 	{
 		state->previous = state->current;
-		state->current.i = ai_wander_random_real(-magnitude, magnitude);
-		state->current.j = ai_wander_random_real(-magnitude, magnitude);
+		state->current.i = ai_wander_random_real(-component_limit, component_limit);
+		state->current.j = ai_wander_random_real(-component_limit, component_limit);
 		if (planar)
 			state->current.k = 0.0f;
 		else
-			state->current.k = ai_wander_random_real(-magnitude, magnitude);
+			state->current.k = ai_wander_random_real(-component_limit, component_limit);
 		real time = ai_wander_random_real(minimum_time, maximum_time);
 		state->duration = (short)(real_to_long(g_game_time_globals->ticks_per_second * time) < 1 ? 1 :
 			real_to_long(g_game_time_globals->ticks_per_second * time));

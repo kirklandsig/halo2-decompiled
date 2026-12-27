@@ -345,7 +345,7 @@ long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, lo
 			block->definition_index = type;
 			block->count = decoded_count;
 			if (decoded_count > 0)
-				memcpy(block->data, payload, decoded_count * (long)sizeof(s_replication_payload_item));
+				memcpy(block->items, payload, decoded_count * (long)sizeof(s_replication_payload_item));
 			// Events use the first two 32-bit slots in the shared reference array for handles.
 			((dword *)block->event_references)[0] = handles[0];
 			((dword *)block->event_references)[1] = handles[1];
@@ -362,8 +362,9 @@ void c_replication_event_channel::apply_block(s_replication_receive_block *block
 	// Read the argument from its stack slot before dispatch.
 	s_replication_receive_block *volatile *block_address = &block;
 	s_replication_receive_block *received = *block_address;
+	// The dispatch interface takes both the entity handles and the payload items as 32-bit words.
 	owner->manager->apply_event(received->definition_index, (dword *)&received->event_references[0],
-		received->count, (dword *)received->data);
+		received->count, (dword *)received->items);
 }
 
 // Frees the record of the events that a packet carried.
@@ -441,8 +442,8 @@ void c_replication_event_channel::packet_retired(long key, bool is_delivered)
 	settle_packet_events(key, is_delivered);
 }
 
-// Collects the observers of a view: the places and aims of up to four players on that machine, by which changes are
-// rated. A player without a unit can use the previous unit. The view of a host has none.
+// Returns the positions and aim directions used to rate changes for up to four players on the client machine.
+// A player without a unit can use the previous unit. The view of a host has no observers.
 // @retail 0x97830
 s_replication_observer_set *c_replication_relevance_source::collect_observers()
 {
@@ -455,8 +456,8 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 	{
 		observers.is_unsynchronized = view->is_synchronized == 0;
 		observers.player_mask = view->player_mask;
-		s_current_game *options = g_current_game;
-		if (options != 0 && options->is_running != 0)
+		s_current_game *current_game = g_current_game;
+		if (current_game != 0 && current_game->is_running != 0)
 		{
 			s_record_pool *headers = g_object_headers;
 			for (long user_index = 0; user_index < MAXIMUM_PLAYERS_PER_MACHINE; user_index++)

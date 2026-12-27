@@ -70,6 +70,10 @@ void __fastcall cluster_predict_adjacent_resources(long cluster_index);
 /* Clears the visible nodes of placed objects when a new level section becomes active. */
 void placement_visible_nodes_clear(void);
 
+/* Each cell of the placement tree is a cube measured in world units. */
+#define k_placement_cell_width 8.0f
+#define k_placement_cell_half_width 4.0f
+
 /* Decodes 10-bit x and y and 12-bit z into offsets from 0 to 8 world units within the cell. Returns out. */
 point3f *__fastcall placement_unpack_position(dword packed_x, dword packed_y, dword packed_z, point3f *out);
 

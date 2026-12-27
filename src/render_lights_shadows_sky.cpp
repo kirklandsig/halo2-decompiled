@@ -19,6 +19,7 @@
 #include "model_tag.h"
 #include "light_beams.h"
 #include "weather_particles.h"
+#include "sound_random_parameters.h"  // k_maximum_random_word
 #include "object_bounds.h"
 #include "screen_transition.h"
 #include "render_globals_definition.h"
@@ -260,7 +261,13 @@ inline void weather_definition_initialize(s_weather_groups *state)
 	}
 }
 
-real g_render_detail_scale = 0.85f;
+#define k_single_view_detail_scale 0.85f
+#define k_two_or_three_view_detail_scale 0.3f
+#define k_two_or_three_view_object_scale 0.8f
+#define k_four_view_detail_scale 0.25f
+#define k_four_view_object_scale 0.7f
+
+real g_render_detail_scale = k_single_view_detail_scale;
 
 // Gives the value of a curve at one of its ends, an input of 0 or 1. A curve of numbers runs between the minimum
 // and maximum in its header.
@@ -540,31 +547,31 @@ void render_set_split_screen_detail(long view_count)
 	switch (view_count)
 	{
 	case 2:
-		g_render_detail_scale = 0.3f;
+		g_render_detail_scale = k_two_or_three_view_detail_scale;
 		g_render_split_screen_share = 0.5f;
-		object_screen_size_scale = 0.8f;
+		object_screen_size_scale = k_two_or_three_view_object_scale;
 		g_render_object_detail_level_limit = 3;
 		enabled = false;
 		g_render_split_screen_active = true;
 		break;
 	case 3:
-		g_render_detail_scale = 0.3f;
+		g_render_detail_scale = k_two_or_three_view_detail_scale;
 		g_render_split_screen_share = 0.5f;
-		object_screen_size_scale = 0.8f;
+		object_screen_size_scale = k_two_or_three_view_object_scale;
 		g_render_object_detail_level_limit = 3;
 		enabled = false;
 		g_render_split_screen_active = true;
 		break;
 	case 4:
-		g_render_detail_scale = 0.25f;
+		g_render_detail_scale = k_four_view_detail_scale;
 		g_render_split_screen_share = 0.25f;
-		object_screen_size_scale = 0.7f;
+		object_screen_size_scale = k_four_view_object_scale;
 		g_render_object_detail_level_limit = 2;
 		enabled = false;
 		g_render_split_screen_active = true;
 		break;
 	default:
-		g_render_detail_scale = 0.85f;
+		g_render_detail_scale = k_single_view_detail_scale;
 		object_screen_size_scale = 1.0f;
 		enabled = true;
 		g_render_split_screen_active = false;
@@ -573,7 +580,7 @@ void render_set_split_screen_detail(long view_count)
 		break;
 	}
 	// The walls' cheaper forms are chosen by this scale: that of one view, if the player asks for it.
-	PORT_SET_IF(split_screen_has_full_detail(), g_render_detail_scale, 0.85f);
+	PORT_SET_IF(split_screen_has_full_detail(), g_render_detail_scale, k_single_view_detail_scale);
 	g_render_shadows_enabled = enabled;
 	g_render_pass_before_lights_enabled = enabled;
 	g_render_glow_pass_enabled = enabled;
@@ -886,6 +893,8 @@ long vertex_element_get_size(long format)
 #define k_placement_direction_xy_mask 2047
 #define k_placement_direction_y_shift 11
 #define k_placement_direction_z_shift 22
+#define k_placement_ten_bit_scale (1.0f / 1023.0f)
+#define k_placement_eleven_bit_scale (1.0f / 2047.0f)
 
 // Unpacks a vector, each component from -1 to 1, out of three 4-bit fields.
 // @retail 0x4dcd0
@@ -907,9 +916,9 @@ vector3f *placement_unpack_up_vector(vector3f *out, dword packed)
 vector3f *placement_unpack_direction(vector3f *out, dword packed)
 {
 	vector3f value;
-	value.i = (packed & k_placement_direction_xy_mask) * (1.0f / 2047.0f);
-	value.j = ((packed >> k_placement_direction_y_shift) & k_placement_direction_xy_mask) * (1.0f / 2047.0f);
-	value.k = (packed >> k_placement_direction_z_shift) * (1.0f / 1023.0f);
+	value.i = (packed & k_placement_direction_xy_mask) * k_placement_eleven_bit_scale;
+	value.j = ((packed >> k_placement_direction_y_shift) & k_placement_direction_xy_mask) * k_placement_eleven_bit_scale;
+	value.k = (packed >> k_placement_direction_z_shift) * k_placement_ten_bit_scale;
 	value.i = value.i * 2.0f - 1.0f;
 	value.j = value.j * 2.0f - 1.0f;
 	value.k = value.k * 2.0f - 1.0f;
@@ -1029,7 +1038,7 @@ inline real real_random_step_clamped(real mean, real spread, real minimum, real 
 	real const *spread_reference = &spread;
 	real const *minimum_reference = &minimum;
 	dword sample = random_next(&g_random_seeds->seed);
-	real random = (real)sample * (1.0f / 65535.0f);
+	real random = (real)sample * (1.0f / k_maximum_random_word);
 	real result = (random + random - 1.0f) * *spread_reference + *mean_reference;
 	if (result < *minimum_reference)
 		return *minimum_reference;
@@ -1038,7 +1047,7 @@ inline real real_random_step_clamped(real mean, real spread, real minimum, real 
 	return result;
 }
 
-real g_placement_unpack_xy_scale = 1.0f / 1023.0f;
+real g_placement_unpack_xy_scale = k_placement_ten_bit_scale;
 real g_placement_unpack_z_scale = 1.0f / 4095.0f;
 
 // Limits the change of one part of a color to the range from lower to upper.
@@ -1521,7 +1530,7 @@ void weather_fog_layers_initialize(byte *state)
 	{
 		static __forceinline real evaluate(s_random_globals *state)
 		{
-			real fraction = (real)random_next(&state->seed) * (1.0f / 65535.0f);
+			real fraction = (real)random_next(&state->seed) * (1.0f / k_maximum_random_word);
 			return fraction * 2.0f - 1.0f;
 		}
 	};
@@ -1572,10 +1581,13 @@ void weather_fog_layers_initialize(byte *state)
 	}
 }
 
-/* A field of the s_screen_quad_parameters, which the code reads as a row of numbers. index counts the entries
-   of offsets and scales, which hold two numbers each, and of weights. */
-#define SCREEN_QUAD_VALUE(field) (parameters[offsetof(s_screen_quad_parameters, field) / sizeof(real)])
-#define SCREEN_QUAD_ENTRY(field, place) (parameters[offsetof(s_screen_quad_parameters, field) / sizeof(real) + (place)])
+// The vertex callback receives the address of the draw's s_screen_quad_parameters as a row of reals.
+#define SCREEN_QUAD_PARAMETERS ((s_screen_quad_parameters const *)parameters)
+
+// Each offset or scale is a point with two reals. Flat indexing preserves the addressing instructions.
+#define SCREEN_QUAD_COMPONENT(field, index, axis) \
+	(parameters[offsetof(s_screen_quad_parameters, field) / sizeof(real) + \
+		((long)offsetof(point2f, axis) / (long)sizeof(real) + (index) * 2)])
 
 // Writes the requested attribute of a screen quad or grid vertex and returns true if it is available.
 // The attribute is the position, texture coordinates or plain coordinates. Texture coordinates are
@@ -1591,9 +1603,9 @@ bool __stdcall screen_quad_get_vertex_attribute(long attribute, real const *rect
 	switch (attribute)
 	{
 	case _screen_quad_position:
-		screen_quad_get_vertex_position(rectangle, coordinates, out, SCREEN_QUAD_VALUE(depth));
+		screen_quad_get_vertex_position(rectangle, coordinates, out, SCREEN_QUAD_PARAMETERS->depth);
 		{
-			real const &multiplier = SCREEN_QUAD_VALUE(scale);
+			real const &multiplier = SCREEN_QUAD_PARAMETERS->scale;
 			out[0] *= multiplier;
 			out[1] *= multiplier;
 		}
@@ -1602,42 +1614,47 @@ bool __stdcall screen_quad_get_vertex_attribute(long attribute, real const *rect
 	case _screen_quad_second_texture:
 	case _screen_quad_third_texture:
 	case _screen_quad_fourth_texture:
-		if (index >= ((s_screen_quad_parameters const *)parameters)->count)
+		if (index >= SCREEN_QUAD_PARAMETERS->count)
 			return false;
 		out[0] = (rectangle[1] - rectangle[0]) * coordinates[0] + rectangle[0];
 		out[1] = (rectangle[3] - rectangle[2]) * coordinates[1] + rectangle[2];
 		out[2] = 0.0f;
 		out[3] = 1.0f;
-		if (SCREEN_QUAD_ENTRY(weights, index) != 0.0f)
+		if (SCREEN_QUAD_PARAMETERS->weights[index] != 0.0f)
 		{
 			// The weight moves the sample toward the center, or away for a negative weight.
 			// With or without a weight, texture indices 0 and 2 shift left, 1 and 3 right.
 			// Indices 0 and 1 subtract half the distortion from y, 2 and 3 add it.
-			real weight = SCREEN_QUAD_ENTRY(weights, index);
-			if (SCREEN_QUAD_VALUE(low) != SCREEN_QUAD_VALUE(high))
+			real weight = SCREEN_QUAD_PARAMETERS->weights[index];
+			if (SCREEN_QUAD_PARAMETERS->low != SCREEN_QUAD_PARAMETERS->high)
 			{
 				real radius = (real)sqrt(PIN((coordinates[1] * 2.0f - 1.0f) * (coordinates[1] * 2.0f - 1.0f) + (coordinates[0] * 2.0f - 1.0f) * (coordinates[0] * 2.0f - 1.0f), 0.0f, 1.0f));
-				real fraction = PIN((radius - SCREEN_QUAD_VALUE(low)) / (SCREEN_QUAD_VALUE(high) - SCREEN_QUAD_VALUE(low)), 0.0f, 1.0f);
+				real fraction = PIN((radius - SCREEN_QUAD_PARAMETERS->low) /
+					(SCREEN_QUAD_PARAMETERS->high - SCREEN_QUAD_PARAMETERS->low), 0.0f, 1.0f);
 				weight *= fraction;
 			}
 			real x_sign = -0.5f;
 			if (index & 1)
 				x_sign = 0.5f;
-			out[0] = ((SCREEN_QUAD_VALUE(distortion) * x_sign + weight * center_x) + (1.0f - weight) * out[0]) * SCREEN_QUAD_ENTRY(scales, index * 2);
+			out[0] = ((SCREEN_QUAD_PARAMETERS->distortion * x_sign + weight * center_x) + (1.0f - weight) * out[0]) *
+				SCREEN_QUAD_COMPONENT(scales, index, x);
 			real y_sign = !(index & ~1) ? -0.5f : 0.5f;
-			out[1] = ((1.0f - weight) * out[1] + SCREEN_QUAD_VALUE(distortion) * y_sign + weight * center_y) * SCREEN_QUAD_ENTRY(scales, 1 + index * 2);
+			out[1] = ((1.0f - weight) * out[1] + SCREEN_QUAD_PARAMETERS->distortion * y_sign + weight * center_y) *
+				SCREEN_QUAD_COMPONENT(scales, index, y);
 		}
 		else
 		{
 			real x_sign = -0.5f;
 			if (index & 1)
 				x_sign = 0.5f;
-			out[0] = (SCREEN_QUAD_VALUE(distortion) * x_sign + out[0]) * SCREEN_QUAD_ENTRY(scales, index * 2);
+			out[0] = (SCREEN_QUAD_PARAMETERS->distortion * x_sign + out[0]) *
+				SCREEN_QUAD_COMPONENT(scales, index, x);
 			real y_sign = (index & ~1) ? 0.5f : -0.5f;
-			out[1] = (SCREEN_QUAD_VALUE(distortion) * y_sign + out[1]) * SCREEN_QUAD_ENTRY(scales, 1 + index * 2);
+			out[1] = (SCREEN_QUAD_PARAMETERS->distortion * y_sign + out[1]) *
+				SCREEN_QUAD_COMPONENT(scales, index, y);
 		}
-		out[0] += SCREEN_QUAD_ENTRY(offsets, index * 2);
-		out[1] += SCREEN_QUAD_ENTRY(offsets, 1 + index * 2);
+		out[0] += SCREEN_QUAD_COMPONENT(offsets, index, x);
+		out[1] += SCREEN_QUAD_COMPONENT(offsets, index, y);
 		return true;
 	case _screen_quad_plain_coordinates:
 		out[0] = coordinates[0];
@@ -1647,6 +1664,9 @@ bool __stdcall screen_quad_get_vertex_attribute(long attribute, real const *rect
 		return false;
 	}
 }
+
+#undef SCREEN_QUAD_COMPONENT
+#undef SCREEN_QUAD_PARAMETERS
 
 /* Computes (direction x right) x direction. For a unit direction this is the component of
    the camera's right axis perpendicular to that direction. */
@@ -2055,9 +2075,7 @@ void sky_queue_light_flares()
 	}
 }
 
-#define k_placement_cell_width 8.0f
-#define k_placement_cell_half_width 4.0f
-
+#define k_placement_leaf_radius_tolerance 0.0001f
 real g_placement_octree_leaf_radius;
 // A placement handle selects one of the visible cells by its low byte.
 CHECK_SIZE(s_octree_output, 0x10);
@@ -2132,7 +2150,7 @@ void c_placement_octree::octree_gather_visible_leaves(short index, plane3f const
 		bounds[2] > center->y + radius || center->y - radius > bounds[3] ||
 		bounds[4] > center->z + radius || center->z - radius > bounds[5]) return;
 	real delta = radius - g_placement_octree_leaf_radius;
-	if (0.0001f > delta && delta > -0.0001f)
+	if (k_placement_leaf_radius_tolerance > delta && delta > -k_placement_leaf_radius_tolerance)
 	{
 		if (cube_is_outside_planes(planes, center, radius))
 			return;
@@ -2184,8 +2202,10 @@ void c_placement_octree::octree_gather_visible_leaves(short index, plane3f const
 /* Returns a random fraction from 0 to 1. The double return type matches the original's code. */
 PRIVATE __forceinline double random_unit_fraction(s_random_globals *random)
 {
-	return (real)random_next(&random->seed) * (1.0f / 65535.0f);
+	return (real)random_next(&random->seed) * (1.0f / k_maximum_random_word);
 }
+
+#define k_weather_minimum_usable_divisor 0.0001f
 
 // Initializes the first particle block if present and always returns true.
 // Randomizes each particle's position, size, direction, jitter and response to wind.
@@ -2205,8 +2225,8 @@ bool weather_particles_initialize(byte *state)
 			s_weather_particle_motion *motion = TABLE_ENTRY(s_weather_particle_motion, group->particles, i);
 			entry->color = NONE;
 			// An unusable wind range falls back to the defaults.
-			if ((0.0001f > ((s_weather_particle_volume *)state)->minimum_wind_divisor &&
-				0.0001f > ((s_weather_particle_volume *)state)->maximum_wind_divisor) ||
+			if ((k_weather_minimum_usable_divisor > ((s_weather_particle_volume *)state)->minimum_wind_divisor &&
+				k_weather_minimum_usable_divisor > ((s_weather_particle_volume *)state)->maximum_wind_divisor) ||
 				((s_weather_particle_volume *)state)->minimum_wind_divisor > ((s_weather_particle_volume *)state)->maximum_wind_divisor)
 			{
 				((s_weather_particle_volume *)state)->minimum_wind_divisor = k_weather_default_minimum_wind_divisor;
@@ -2222,7 +2242,7 @@ bool weather_particles_initialize(byte *state)
 			motion->velocity.k = (real)(random_unit_fraction(g_random_seeds) *
 				((s_weather_particle_volume *)state)->initial_velocity.k);
 			real length = (real)sqrt(length_sq3f(&motion->velocity));
-			if (!(fabs(length) < 0.0001f))
+			if (!(fabs(length) < k_real_math_minimum_length))
 				for (long component = 0; component < 3; ++component)
 					motion->velocity.n[component] *= 1.0f / length;
 			entry->size = (real)(random_unit_fraction(g_random_seeds) *
@@ -2230,11 +2250,11 @@ bool weather_particles_initialize(byte *state)
 				((s_weather_particle_volume *)state)->minimum_size);
 			motion->age = 0.0f;
 			// At spawn each dimension measures from the center to one face.
-			if (0.0001f > ((s_weather_particle_volume *)state)->extent.width)
+			if (k_real_math_minimum_length > ((s_weather_particle_volume *)state)->extent.width)
 				((s_weather_particle_volume *)state)->extent.width = 1.0f;
-			if (0.0001f > ((s_weather_particle_volume *)state)->extent.height)
+			if (k_real_math_minimum_length > ((s_weather_particle_volume *)state)->extent.height)
 				((s_weather_particle_volume *)state)->extent.height = 1.0f;
-			if (0.0001f > ((s_weather_particle_volume *)state)->extent.depth)
+			if (k_real_math_minimum_length > ((s_weather_particle_volume *)state)->extent.depth)
 				((s_weather_particle_volume *)state)->extent.depth = 1.0f;
 			real sample = (real)random_unit_fraction(g_random_seeds);
 			entry->position.x = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.depth;
@@ -2252,6 +2272,9 @@ bool weather_particles_initialize(byte *state)
 	return true;
 }
 
+#define k_approach_maximum_length 10.0f
+#define k_approach_parallel_dot 0.9999f
+
 // Turns current toward target and adjusts its length. Divides each vector by its length clamped to
 // [0.0001, 10]. The turn is step times the arccosine of the resulting dot product.
 // Moves the clamped current length toward the clamped target length by at most step, then multiplies
@@ -2261,13 +2284,14 @@ bool weather_particles_initialize(byte *state)
 // @retail 0x3e5a0
 void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step)
 {
-	real current_length = PIN(magnitude3d(current), 0.0001f, 10.0f);
-	real target_length = PIN(magnitude3d(target), 0.0001f, 10.0f);
+	real current_length = PIN(magnitude3d(current), k_real_math_minimum_length, k_approach_maximum_length);
+	real target_length = PIN(magnitude3d(target), k_real_math_minimum_length, k_approach_maximum_length);
 	vector3f first, second;
 	vector3f_scale(current, 1.0f / current_length, &first);
 	vector3f_scale(target, 1.0f / target_length, &second);
 	real dot = dot3f(&second, &first);
-	if (fabs(dot) < 0.9999f && current_length > 0.0001f && target_length > 0.0001f)
+	if (fabs(dot) < k_approach_parallel_dot && current_length > k_real_math_minimum_length &&
+		target_length > k_real_math_minimum_length)
 	{
 		real angle = (real)acos(dot) * step;
 		vector3f axis;
@@ -2696,7 +2720,7 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *def
 }
 
 /* Reads the two sides of an s_structure_portal by index.
-   clusters[0] is back_cluster_index and clusters[1] is front_cluster_index. */
+   clusters[0] is back_cluster_index and clusters[1] is front_cluster_index. The same plane_index follows both. */
 struct s_weather_portal
 {
 	short clusters[2];
@@ -3011,7 +3035,7 @@ typedef void (__stdcall *t_placement_draw)(long, long, long, long, long, dword, 
 
 // Draws _placement_quads_third. It does the same as placement_draw_second_quads.
 void __stdcall placement_draw_third_quads(long tag, long context, long group, long stage,
-	long pass, dword handle, byte *material);
+	long pass, dword handle, byte *sort_record);
 
 real g_placement_draw_distance_table[3];
 
@@ -3470,6 +3494,10 @@ PRIVATE inline signed char object_get_cached_detail_level(long object_index)
 	return result;
 }
 
+#define k_maximum_detail_fraction 0.9999f
+#define k_nearer_detail_retention_limit 0.8f
+#define k_farther_detail_retention_limit 0.2f
+
 // Chooses detail from 0 (farthest) to 5 (nearest) by the model's settings, or by distances of 10, 8, 6,
 // 4, 2 and 0 without sensible ones.
 // The fraction runs from 0 at the far end to 0.9999 near the next threshold, or stays at 0.9999 for
@@ -3480,7 +3508,7 @@ long object_choose_detail_level(long object_index, real distance, s_model_distan
 	real defaults[k_render_model_level_count] = { 10.0f, 8.0f, 6.0f, 4.0f, 2.0f, 0.0f };
 	real thresholds[k_render_model_level_count];
 	real upper;
-	*fraction = 0.9999f;
+	*fraction = k_maximum_detail_fraction;
 	real const *distances = settings->detail_distances;
 	bool valid = settings && distances[0] > 0.0f && distances[0] >= distances[1]
 		&& distances[1] >= distances[2] && distances[2] >= distances[3]
@@ -3505,7 +3533,7 @@ long object_choose_detail_level(long object_index, real distance, s_model_distan
 			{
 				if (!(upper > lower))
 				{
-					*fraction = 0.9999f;
+					*fraction = k_maximum_detail_fraction;
 					break;
 				}
 			}
@@ -3516,8 +3544,8 @@ long object_choose_detail_level(long object_index, real distance, s_model_distan
 			real value = offset / range;
 			if (value < 0.0f)
 				value = 0.0f;
-			else if (value > 0.9999f)
-				value = 0.9999f;
+			else if (value > k_maximum_detail_fraction)
+				value = k_maximum_detail_fraction;
 			*fraction = value;
 			break;
 		}
@@ -3533,9 +3561,9 @@ long object_choose_detail_level(long object_index, real distance, s_model_distan
 		long absolute = abs(difference);
 		if (absolute == 1)
 		{
-			if (difference == absolute && *fraction < 0.8f)
+			if (difference == absolute && *fraction < k_nearer_detail_retention_limit)
 				++level;
-			else if (difference == -1 && *fraction > 0.2f)
+			else if (difference == -1 && *fraction > k_farther_detail_retention_limit)
 				--level;
 		}
 	}
@@ -3635,7 +3663,7 @@ PRIVATE __forceinline void render_mode_draw_configured(long mode)
 PRIVATE inline short visible_item_list_find(c_entry_list const *list, long item_index)
 {
 	long i;
-	for (i = 0; i < (word)list->count; i++)
+	for (i = 0; i < list->unsigned_count; i++)
 	{
 		if (list->item_indices[i] == item_index)
 		{
@@ -4088,6 +4116,24 @@ PRIVATE __forceinline real screen_transition_get_game_time()
 	return result;
 }
 
+// Each pair turns in opposite directions. The angles are radians per unit of phase before scaling.
+enum { k_transition_layer_pairs = 3 };
+#define k_transition_rotation_threshold 0.15f
+#define k_transition_acceleration_scale 1.1f
+#define k_transition_extra_seconds_per_pair 0.5f
+#define k_transition_first_layer_alpha 0.20392157f
+#define k_transition_second_layer_alpha 0.26666668f
+#define k_transition_first_layer_angle 0.41887903f
+#define k_transition_second_layer_angle -0.62831855f
+#define k_transition_angle_scale 1.1f
+#define k_transition_initial_layer_size 0.71999997f
+#define k_transition_layer_growth 0.7f
+
+#define k_transition_color_blend 0.7f
+#define k_transition_zoom_step 0.05f
+#define k_transition_midpoint_dimming 0.66f
+#define k_transition_final_fade_exponent 3.0f
+#define k_transition_final_fade_offset 0.25f
 #define k_transition_slide_y (-14)  /* pixels from the center */
 #define k_transition_screen_width 640.0f
 #define k_transition_screen_height 480.0f
@@ -4110,11 +4156,11 @@ bool screen_transition_render()
 		g_screen_transition_drawing.state.is_blur_enabled = 1;
 		g_screen_transition_drawing.state.is_distortion_enabled = 0;
 		g_screen_transition_drawing.state.color = g_color_argb_white->rgb;
-		g_screen_transition_drawing.state.blend_red = 0.7f;
-		g_screen_transition_drawing.state.blend_green = 0.7f;
-		g_screen_transition_drawing.state.blend_blue = 0.7f;
-		g_screen_transition_drawing.state.zoom_step_x = 0.05f;
-		g_screen_transition_drawing.state.zoom_step_y = 0.05f;
+		g_screen_transition_drawing.state.blend_red = k_transition_color_blend;
+		g_screen_transition_drawing.state.blend_green = k_transition_color_blend;
+		g_screen_transition_drawing.state.blend_blue = k_transition_color_blend;
+		g_screen_transition_drawing.state.zoom_step_x = k_transition_zoom_step;
+		g_screen_transition_drawing.state.zoom_step_y = k_transition_zoom_step;
 		g_screen_transition_drawing.state.distortion_scale_x = 0.0f;
 		g_screen_transition_drawing.state.distortion_scale_y = 0.0f;
 		if (g_screen_transition.state.first_frame)
@@ -4160,7 +4206,7 @@ bool screen_transition_render()
 				fraction = ratio;
 		}
 		g_screen_transition_drawing.state.progress = screen_transition_smooth_progress(fraction);
-		if (g_screen_transition_drawing.state.progress > 0.15f &&
+		if (g_screen_transition_drawing.state.progress > k_transition_rotation_threshold &&
 			g_screen_transition.state.threshold_time.value == 0.0f)
 			g_screen_transition.state.threshold_time.value = screen_transition_get_game_time();
 		// The whole screen, and the part of the rings bitmap to sample. That part slides to the left, so the
@@ -4184,24 +4230,26 @@ bool screen_transition_render()
 		sliding[2] = 0.0f;
 		sliding[1] = slide_x + k_transition_screen_width;
 		sliding[3] = k_transition_screen_height;
-		g_screen_transition_drawing.state.final_fade = pow(g_screen_transition_drawing.state.progress, 3.0f) - 0.25f;
+		g_screen_transition_drawing.state.final_fade = pow(g_screen_transition_drawing.state.progress,
+			k_transition_final_fade_exponent) - k_transition_final_fade_offset;
 		real c = g_screen_transition_drawing.state.progress * 2.0f - 1.0f;
 		real center = 1.0f - c * c;
-		g_screen_transition_drawing.state.initial_fade = 1.0f - center * center * 0.66f;
+		g_screen_transition_drawing.state.initial_fade = 1.0f - center * center * k_transition_midpoint_dimming;
 		// Draw the background, three pairs of turning layers and the moving rings.
 		// The layers start turning when smoothed progress exceeds 0.15.
 		// The first pair speeds up for 1.1 times the time it takes to reach that threshold.
 		// Each successive pair takes half a second longer to reach its steady speed.
 		screen_transition_draw_bitmap(first_tag, 0, rectangle, rectangle, 0, &g_color_argb_white->rgb, 1.0f, false, false, false, false, false, false);
-		real second_alpha = fade * 0.26666668f, first_alpha = fade * 0.20392157f;
-		for (long i = 0; i < 3; ++i)
+		real second_alpha = fade * k_transition_second_layer_alpha, first_alpha = fade * k_transition_first_layer_alpha;
+		for (long i = 0; i < k_transition_layer_pairs; ++i)
 		{
 			real phase = 0.0f;
 			real started = g_screen_transition.state.threshold_time.value;
 			if (started != 0.0f)
 			{
 				phase = screen_transition_get_game_time() - started < 0.0f ? 0.0f : screen_transition_get_game_time() - started;
-				real period = (started - g_screen_transition.state.start.value) * 1.1f + (real)i * 0.5f;
+				real period = (started - g_screen_transition.state.start.value) * k_transition_acceleration_scale +
+					(real)i * k_transition_extra_seconds_per_pair;
 				if (period > 0.0f)
 				{
 					if (period >= phase)
@@ -4212,16 +4260,18 @@ bool screen_transition_render()
 				else
 					phase *= 2.0f;
 			}
-			real size = 0.71999997f / (1.0f - g_screen_transition_drawing.state.progress * 0.7f) / (1.0f + (real)i * g_screen_transition_drawing.state.progress * 2.0f);
+			real size = k_transition_initial_layer_size /
+				(1.0f - g_screen_transition_drawing.state.progress * k_transition_layer_growth) /
+				(1.0f + (real)i * g_screen_transition_drawing.state.progress * 2.0f);
 			screen_transition_draw_rotating_layers(
 				last_tag,
 				0,
 				first_alpha,
-				(phase * 0.41887903f) * ((real)i + 1.0f) * 1.1f,
+				(phase * k_transition_first_layer_angle) * ((real)i + 1.0f) * k_transition_angle_scale,
 				size,
 				1,
 				second_alpha,
-				(phase * -0.62831855f) * ((real)i + 1.0f) * 1.1f,
+				(phase * k_transition_second_layer_angle) * ((real)i + 1.0f) * k_transition_angle_scale,
 				size,
 				false);
 		}
@@ -4321,9 +4371,9 @@ bool __stdcall object_shadow_render(long object_index, real input_alpha)
 						vector3f_normalize_get_length(&g_shadow_light.forward);
 						real largest = object_shadow_absolute_value(g_shadow_light.forward.i) > object_shadow_absolute_value(g_shadow_light.forward.j)
 							? object_shadow_absolute_value(g_shadow_light.forward.i) : object_shadow_absolute_value(g_shadow_light.forward.j);
-						real diameter = axial * 2.0f;
-						real far_distance = (diameter + largest) + axial;
-						real near_distance = (diameter + largest);
+						real cylinder_length = axial * 2.0f;
+						real far_distance = (cylinder_length + largest) + axial;
+						real near_distance = (cylinder_length + largest);
 						g_shadow_light_definition.cone.far_distance = far_distance - axial;
 						g_shadow_light_definition.cone.near_distance = near_distance - axial;
 						real cone_width = radial * 2.0f;
