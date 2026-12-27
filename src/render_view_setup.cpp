@@ -18,14 +18,15 @@
 #include "render_visibility_lists.h"
 
 /* The start of s_render_frame_view up to the histogram. Keep both camera addresses
-   as byte arrays for the original compiler. The frame camera extends through unknownc0. */
+   as byte arrays for the original compiler. The frame camera extends through
+   clipping_crop_and_screen_offsets. The projection code calls this camera s_view_camera_fields. */
 struct s_render_view_setup
 {
 	long is_interface_view, view_index, local_player_index;
 	byte camera[sizeof(s_camera_storage)];
 	byte frame_camera[offsetof(s_camera_storage, top)];
 	short_rectangle2d viewport, safe_area;
-	byte unknownc0[0x34];
+	byte clipping_crop_and_screen_offsets[0x34];
 };
 CHECK_OFFSET(s_render_view_setup, camera, 0xc);
 CHECK_OFFSET(s_render_view_setup, frame_camera, 0x80);
@@ -33,14 +34,15 @@ CHECK_OFFSET(s_render_view_setup, viewport, 0xb0);
 CHECK_OFFSET(s_render_view_setup, safe_area, 0xb8);
 CHECK_SIZE(s_render_view_setup, 0xf4);
 
-/* The view of a local player (s_view_setup in camera_observer_motion.h) */
+/* The view of a local player (s_view_setup in camera_observer_motion.h).
+   view_camera_from_placement takes the same layout as s_camera_placement. */
 struct s_render_camera_source
 {
 	point3f position;
 	s_location location;
 	vector3f velocity;
 	vector3f forward, up;
-	byte unknown38[0x54 - 0x38];
+	byte field_of_view_and_screen_shift[0x54 - 0x38];
 };
 CHECK_SIZE(s_render_camera_source, 0x54);
 

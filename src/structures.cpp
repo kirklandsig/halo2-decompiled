@@ -271,7 +271,6 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 
 #include "collision_model_lookup.h"
 
-struct s_mesh_vertex_source;
 struct s_vertex_position_bounds;
 
 // Finds the triangle at a collision with an object. Searches the section that the object shows for the region
@@ -376,7 +375,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			long vertex = 0;
 			do
 			{
-				render_model_read_vertex_position((s_mesh_vertex_source const *)section_mesh, indices[vertex],
+				render_model_read_vertex_position(&section_mesh->geometry, indices[vertex],
 					bounds, &vertices[vertex], &vertex_node);
 				++vertex;
 			} while (vertex < k_triangle_vertex_count);

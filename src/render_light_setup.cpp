@@ -42,7 +42,7 @@ void __stdcall object_shadow_bounds_extend(
 {
 	if (object_index != NONE)
 	{
-		s_object_common_datum *object = (s_object_common_datum *)OBJECT_DATUM_AT(object_index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		vector3f perpendicular;
 		vector3f parallel;
 		vector3f delta;
@@ -251,6 +251,7 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 		scale = &g_render_view_storage.projection.scale;
 
 	// Both ends of the displacement move into camera space.
+	// The vector addition treats the three coordinates of each point as a displacement from the origin.
 	point3f moved_point;
 	vector3f_add_scaled((vector3f const *)point, displacement, 1.f, (vector3f *)&moved_point);
 
@@ -466,6 +467,7 @@ real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 
 /* Marks what a light found as lit or not and as casting a shadow or not: the clusters and instances with
    update_geometry, and with refresh_objects the objects with one of the two indices, or all for NONE. */
+// The word pointers let the flag operations work on the bits of signed short entries.
 static __forceinline void light_update_visibility_flags(s_visibility_object_lists *lists, long parent_index,
 	long root_index, bool refresh_objects, bool update_geometry, bool casts_shadow, bool is_lit)
 {
@@ -519,6 +521,7 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 // all objects if either index is NONE. Any carrier flag of the light marks the carrier anew, also where the
 // light excludes object shadows. The carrier then gets both light and shadow. Only with
 // k_light_treats_carrier_apart_flag do the other two carrier flags take away its light or its shadow.
+// A full shadow over several clusters sets shadow opacity to one. The caller's casts_shadow stays unchanged.
 // @retail 0x31660
 void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibility_object_lists *lists,
 	long parent_index, long root_index, bool is_spherical, bool *casts_shadow)

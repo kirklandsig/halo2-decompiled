@@ -21,6 +21,8 @@
 #include "vertex_inputs.h"
 #include "bitmap_sequences.h"
 
+#define k_flat_bitmap_fallback_index 1
+
 /* Values of device states that only the shadow map needs */
 enum
 {
@@ -137,6 +139,7 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 	real scale_x = 1.0f / (right - left);
 	real scale_y = 1.0f / (bottom - top);
 
+	// The shader takes k_shadow_map_size as a real on each axis.
 	g_shadow_map_vertex_constants[k_shadow_row_map_size] = 512.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_map_size + 1] = 512.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window] = scale_x;
@@ -169,6 +172,7 @@ void shadow_map_states_begin(void)
 	g_render_state_cache[_render_state_solid_offset_enabled] = 1;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
 	// Pushes the depths back a little so that a lit surface does not shadow itself.
+	// The device takes the bits of each floating-point offset as a dword.
 	real z_offset = 550.0f;
 	g_render_state_cache[_render_state_polygon_offset] = *(dword *)&z_offset;
 	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, *(dword *)&z_offset);
@@ -275,11 +279,12 @@ void texture_stage_set_sampler_flags(short stage, byte flags)
 /* Requests a flat (two-dimensional) bitmap for a texture stage and returns true if the request yields no
    texture yet. In that case the sampler settings stay unchanged. Otherwise it sets them and returns false.
    The index wraps at the bitmap count. A tag of NONE selects round_spot. For an explicit tag, an empty
-   group or a ready bitmap of a different type selects bitmap 1 of the default flat bitmap tag. */
+   group or a ready bitmap of a different type selects bitmap 1 of the default flat bitmap tag.
+   The round spot has no such fallback. Even a missing round spot sets the sampler and returns false. */
 // @retail 0x47fd0
 bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)
 {
-	bool result = tag != NONE ? texture_stage_try_typed_bitmap(stage, tag, _bitmap_type_flat, 1, index) :
+	bool result = tag != NONE ? texture_stage_try_typed_bitmap(stage, tag, _bitmap_type_flat, k_flat_bitmap_fallback_index, index) :
 		texture_stage_try_tag_bitmap(render_globals_get()->round_spot.tag_index, stage, index);
 	if (!result)
 		texture_stage_set_sampler_flags(stage, flags);

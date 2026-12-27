@@ -18,6 +18,7 @@
 
 #define k_real_epsilon 0.0001f
 
+// Returns the model definition stored in the tag data.
 PRIVATE inline s_render_model_tag_view *render_model_view_get(long render_model_index)
 {
 	return (s_render_model_tag_view *)g_tag_instances[render_model_index & k_tag_index_mask].bytes;
@@ -47,7 +48,7 @@ long render_model_marker_group_index(long render_model_index, long marker_name)
 	return result;
 }
 
-/* Tells whether the marker's region shows the marker's permutation. A marker in no region always counts as
+/* Tells whether the marker belongs to the visible version (permutation) of its region. A marker in no region always counts as
    shown, and so does every marker when there is no table of region permutations. */
 PRIVATE __forceinline bool marker_permutation_visible(byte const *region_permutations, s_render_model_marker const *marker)
 {
@@ -64,7 +65,7 @@ PRIVATE __forceinline bool marker_permutation_visible(byte const *region_permuta
 // scale separately.
 PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *marker_matrix, point3f const *translation, quaternionf const *rotation)
 {
-	matrix3x3_from_quaternion((matrix3x3 *)&marker_matrix->forward, rotation);
+	matrix3x3_from_quaternion(&marker_matrix->rotation, rotation);
 	marker_matrix->position.x = 0.0f;
 	marker_matrix->position.y = 0.0f;
 	marker_matrix->position.z = 0.0f;
@@ -73,7 +74,8 @@ PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *ma
 }
 
 /* The cursor tracks the current marker by index and by byte offset within the group.
-   The address at marker_offset is also &marker_group->markers[marker_index]. */
+   The address at marker_offset is also &marker_group->markers[marker_index].
+   The separate byte cursor preserves the original loop over marker addresses. */
 struct s_render_model_marker_cursor
 {
 	long marker_offset;
@@ -182,6 +184,7 @@ short render_model_get_named_markers(long render_model_index, long marker_name, 
 	long const *model_node_count_reference = &model_node_count;
 	long const *node_matrix_capacity_reference = &node_matrix_capacity;
 	long marker_group_index = render_model_marker_group_index(render_model_index, marker_name);
+	// s_first_person_marker adds no fields to s_object_marker (first_person_users.cpp).
 	return render_model_get_group_markers(marker_group_index, render_model_index, *region_permutations_reference,
 		*node_remapping_reference, *node_matrices_reference, *mirrored_reference,
 		(s_object_marker *)*markers_reference, *count_reference);

@@ -17,7 +17,15 @@
 s_render_target g_render_targets[k_render_target_count];
 
 /* A row of pixels takes a multiple of 64 of them, with four bytes a pixel. */
-#define RENDER_TARGET_ROW_PIXELS(width) (((width) + 63) & ~63)
+#define k_target_row_alignment_mask 63
+#define RENDER_TARGET_ROW_PIXELS(width) (((width) + k_target_row_alignment_mask) & ~k_target_row_alignment_mask)
+#define k_target_bytes_per_pixel 4
+
+/* The packed size stores width in the low 12 bits, height in the next 12 and pitch in the top byte.
+   Each field holds one less than its value. Pitch counts 64-byte units per row. */
+#define k_target_pitch_unit_bytes 64
+#define k_target_height_shift 12
+#define k_target_pitch_shift 24
 
 enum
 {
@@ -35,6 +43,7 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 // @retail 0x1db10
 bool render_target_create_permanent(long index, long width, long height, long unused, bool is_depth)
 {
+	// The unused read and the parameter addresses follow the original code.
 	(void)&index;
 	(void)&width;
 	(void)&is_depth;
@@ -43,7 +52,7 @@ bool render_target_create_permanent(long index, long width, long height, long un
 	(void)ignored;
 	long allocator_index = g_physical_memory_stages.heap_depth;
 	long allocation_top = g_physical_memory_stages.stage_tops[allocator_index];
-	long size = ((RENDER_TARGET_ROW_PIXELS(width) * height * 4) + (k_physical_page_size - 1)) & ~(k_physical_page_size - 1);
+	long size = ((RENDER_TARGET_ROW_PIXELS(width) * height * k_target_bytes_per_pixel) + (k_physical_page_size - 1)) & ~(k_physical_page_size - 1);
 	long address = allocation_top - size;
 	void *data = 0;
 	if (address >= g_physical_memory_stages.stage_bottoms[allocator_index])
@@ -71,6 +80,8 @@ void __stdcall render_target_release(void *unused, long index)
 	s_render_target *entry = &g_render_targets[index];
 	if (entry->data)
 	{
+		// After the lookup, index counts busy checks. The inclusive test allows one more than the limit.
+		// The texture and each level begin with a device resource header.
 		index = 0;
 		bool busy;
 		do
@@ -185,8 +196,8 @@ bool render_target_get_size(long index, long *width, long *height)
 void render_target_set_size(long index, dword width, dword height)
 {
 	s_render_target *entry = &g_render_targets[index];
-	long pitch_in_64_byte_units = width * sizeof(dword) / 64;
-	long packed_size = ((pitch_in_64_byte_units - 1) << 24) | ((height - 1) << 12) | (width - 1);
+	long pitch_in_64_byte_units = width * sizeof(dword) / k_target_pitch_unit_bytes;
+	long packed_size = ((pitch_in_64_byte_units - 1) << k_target_pitch_shift) | ((height - 1) << k_target_height_shift) | (width - 1);
 	packed_size = entry->is_linear ? packed_size : 0;
 	entry->width = width;
 	entry->height = height;
@@ -237,14 +248,15 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 			entry->sub_header[_resource_header_lock] = 0;
 			entry->is_linear = linear;
 			entry->sub_header[_resource_header_common] = k_texture_header_common;
-			long pitch_in_64_byte_units = width * sizeof(dword) / 64;
-			long packed = ((pitch_in_64_byte_units - 1) << 24) | ((height - 1) << 12) | (width - 1);
+			long pitch_in_64_byte_units = width * sizeof(dword) / k_target_pitch_unit_bytes;
+			long packed = ((pitch_in_64_byte_units - 1) << k_target_pitch_shift) | ((height - 1) << k_target_height_shift) | (width - 1);
 			entry->sub_header[_resource_header_size] = linear ? packed : 0;
 			entry->sub_header[_resource_header_format] = texture_pack_format(linear, is_depth, mipmap_count, width, height);
+			// The device registers the texture header, then each smaller level gets a surface in the same memory.
 			D3DResource_Register((D3DResource *)entry->sub_header, data);
 			for (long i = 0; i < entry->element_count; ++i)
 			{
-				long bytes = (RENDER_TARGET_ROW_PIXELS(width) * height * 4) >> (i * 2);
+				long bytes = (RENDER_TARGET_ROW_PIXELS(width) * height * k_target_bytes_per_pixel) >> (i * 2);
 				entry->elements[i][_resource_header_common] = k_surface_header_common;
 				entry->elements[i][_resource_header_data] = entry->sub_header[_resource_header_data] + offset;
 				entry->elements[i][_resource_header_lock] = entry->sub_header[_resource_header_lock];
@@ -270,10 +282,10 @@ bool render_target_create_temporary(long index, long width, long height)
 {
 	(void)&width;
 	(void)&height;
-	long size = RENDER_TARGET_ROW_PIXELS(width) * height * 4;
+	long size = RENDER_TARGET_ROW_PIXELS(width) * height * k_target_bytes_per_pixel;
 	long is_unused_mode = g_frame_parameters.mode >= k_first_unused_frame_mode &&
 		g_frame_parameters.mode <= k_last_unused_frame_mode;
-	void *data = (void *)texture_cache_borrow_memory_with_timeout((long)((byte)is_unused_mode != 0) + 1,
+	void *data = (void *)texture_cache_borrow_memory_with_timeout((long)((byte)is_unused_mode != 0) + (long)_texture_loan_wait_shortly,
 		size, index, 0, (long)render_target_release);
 	if (data)
 		XPhysicalProtect(data, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
@@ -310,6 +322,8 @@ void render_targets_update(void)
 		entry->allocation_kind = _render_target_memory_none;
 	entry_in_use:;
 	}
+
+	// Cutscenes and object cameras reserve space for a copy of the screen.
 	bool needed = false;
 	if (g_cutscene_globals && g_cutscene_globals->is_playing)
 		needed = true;
@@ -335,10 +349,10 @@ PRIVATE __forceinline void *allocate_entry_bytes(long index, long size)
 /* Allocation sizes in bytes. Rows round up to a multiple of 64 pixels, so a 160-pixel row takes 192. */
 enum
 {
-	k_object_shadow_bytes = k_object_shadow_map_size * k_object_shadow_map_size * 4,
-	k_quarter_size_bytes = 192 * 120 * 4,
-	k_half_size_bytes = 320 * 240 * 4,
-	k_reflection_bytes = 512 * 256 * 4,
+	k_object_shadow_bytes = k_object_shadow_map_size * k_object_shadow_map_size * k_target_bytes_per_pixel,
+	k_quarter_size_bytes = 192 * 120 * k_target_bytes_per_pixel,
+	k_half_size_bytes = 320 * 240 * k_target_bytes_per_pixel,
+	k_reflection_bytes = 512 * 256 * k_target_bytes_per_pixel,
 };
 
 /* Creates the targets that stay for the whole game and returns true if every creation call returns true.

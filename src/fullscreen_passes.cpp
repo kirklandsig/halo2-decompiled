@@ -521,7 +521,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	g_render_player_view_count = players;
 	g_render_split_screen_layout = layout;
 	g_render_memory_arena.workspace.size = 0;
-	g_render_memory_arena.count = 0;
+	g_render_memory_arena.unused_frame_count = 0;
 	g_render_memory_arena.unused_frame_value = 0;
 	memset(g_visible_cluster_mask.bits, 0, sizeof(g_visible_cluster_mask.bits));
 	g_render_active_frame_mode = mode;
@@ -562,14 +562,14 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 void render_memory_initialize(void)
 {
 	g_render_memory_arena.workspace.size = 0;
-	g_render_memory_arena.count = 0;
+	g_render_memory_arena.unused_frame_count = 0;
 	memset(g_render_memory_arena.workspace.data, 0, sizeof(g_render_memory_arena.workspace.data));
-	g_render_memory_arena.active = false;
+	g_render_memory_arena.unused_initial_active = false;
 	g_render_memory_arena.unused_initial_value_a = 0;
 	g_render_memory_arena.unused_frame_value = 0;
 	g_render_memory_arena.unused_initial_value_b = 0;
-	g_render_memory_arena.record_count = 0;
-	memset(g_render_memory_arena.records, 0, sizeof(g_render_memory_arena.records));
+	g_render_memory_arena.unused_initial_record_count = 0;
+	memset(g_render_memory_arena.unused_initial_records, 0, sizeof(g_render_memory_arena.unused_initial_records));
 	g_render_memory_arena.initialized = true;
 }
 

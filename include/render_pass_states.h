@@ -10,6 +10,9 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+/* The scale argument of light_begin_rendering is unused for both world and first-person lights. */
+#define k_unused_light_render_scale 1024.0f
+
 enum
 {
 	k_shadow_filter_mode_none = 2,  /* in shadow_filter_mode */
@@ -308,7 +311,8 @@ void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
 /* Requests a flat (two-dimensional) bitmap for a texture stage and returns true if the request yields no
    texture yet. In that case the sampler settings stay unchanged. Otherwise it sets them and returns false.
    The index wraps at the bitmap count. A tag of NONE selects the round spot. For an explicit tag, an empty
-   group or a ready bitmap of a different type selects bitmap 1 of the default flat bitmap tag. */
+   group or a ready bitmap of a different type selects bitmap 1 of the default flat bitmap tag.
+   The round spot has no such fallback. Even a missing round spot sets the sampler and returns false. */
 bool __fastcall texture_stage_set_bitmap(long tag, short stage, short index, byte flags);
 
 #endif
