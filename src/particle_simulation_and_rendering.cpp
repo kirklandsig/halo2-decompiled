@@ -136,8 +136,8 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long stage
 // The pragmas around the function match the original's code.
 #pragma optimize("p", on)
 
-// Draws the particles of a location for a shader pass. If the system's cluster lacks the planar fog of the view,
-// that fog is off for this draw.
+// Draws the particles of a location for a shader pass. If the system's cluster (a region of the level)
+// lacks the planar fog of the view, that fog is off for this draw.
 // @retail 0x174f80
 void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, s_particle_location_datum *location,
 	long stage, long pass)
@@ -922,6 +922,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 // Queues a system and its children for the first person pass when view_pass is true, or the world pass
 // otherwise. camera_relative asks for a camera transform and bypasses culling. For menu effects,
 // force_visible bypasses cluster and frustum checks but keeps distance fading outside the sky.
+// Each visible cluster can have several frustums, the volumes visible through different openings.
 // @retail 0x174420
 void __stdcall particle_system_queue_tree(long system_index, bool view_pass, bool camera_relative, bool force_visible)
 {
@@ -987,7 +988,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 							(1 << (cluster & k_bit_vector_dword_mask))) != 0;
 						if (force_visible || TEST_FIELD_BIT(definition->ignores_cluster_visibility) || cluster_in_view || in_sky)
 						{
-							// Test the bounds against the cluster frustum or the main camera.
+							// The bounds are tested against the cluster's frustums or the main camera.
 							if (!in_sky && !force_visible)
 							{
 								if (!TEST_FIELD_BIT(definition->ignores_cluster_visibility))
@@ -995,9 +996,9 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 									bool contained = false;
 									// The original sign-extends the one-byte position of the cluster in the visible
 									// cluster list.
-									long frustum = ((signed char *)g_visibility_camera_query.indices)[cluster];
+									long cluster_position = ((signed char *)g_visibility_camera_query.indices)[cluster];
 									draw = frustum_set_test_sphere(g_visibility_camera_query.context,
-										frustum,
+										cluster_position,
 										&request.location->bounds_center, request.location->bounds_radius, &contained);
 								}
 								else

@@ -610,7 +610,7 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, s_pa
 			}
 			else
 			{
-				short node_binding_index = path_get_object_node_index(hit->struck_object_index, hit->bsp_key);
+				short node_binding_index = path_get_object_node_binding_index(hit->struck_object_index, hit->bsp_key);
 				if (node_binding_index == NONE)
 				{
 					output->point = hit->point;

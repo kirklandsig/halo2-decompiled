@@ -20,7 +20,7 @@ bool path_point_from_ground_contact(point3f const *point, long object_index, lon
 		return true;
 	}
 
-	short binding_index = path_get_object_node_index(object_index, bsp_key);
+	short binding_index = path_get_object_node_binding_index(object_index, bsp_key);
 
 	if (binding_index == NONE)
 	{

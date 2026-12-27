@@ -29,7 +29,7 @@ struct s_path_settings
 	long flags; /* Allowed surface types, one bit per type. */
 	long marker_flags; /* Movement markers the character can use. */
 	long jump_type_mask; /* One bit per allowed jump height class. */
-	bool ignores_jump_mask;
+	bool skips_jump_mask_overlap_test; /* The trajectory test still uses jump_type_mask. */
 	byte unknown0d;
 	short max_ignore_priority;
 	short max_smash_priority;
@@ -138,7 +138,7 @@ struct s_path_search_state
 	byte destination_storage[0x6c - 0x55];
 	real destination_radius;
 	s_path_location location;
-	void *pathfinding; /* Current structure's sector data, or NULL. */
+	struct s_pathfinding_data *pathfinding; /* Current structure's sector data, or NULL. */
 	short closest_node_index; /* NONE until a candidate is found. */
 	byte closest_storage[0xac - 0x92];
 	bool forces_obstacle_avoidance;

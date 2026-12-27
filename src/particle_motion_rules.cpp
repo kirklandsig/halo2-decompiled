@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* How the simulation moves an emitter's particles after they are spawned. A motion rule tag lists the rules
-   for gravity and drag, collisions with the level and its objects, flocking or wind. Start at
-   particle_apply_motion_rules, which runs each rule over the emitter's particle chain.
+   for gravity and drag, collisions with the level and its objects, flocking or wind. Flocking adjusts each particle's
+   heading and spacing relative to its nearest neighbor.
+   Start at particle_apply_motion_rules, which runs each rule over the emitter's particle chain.
    particle_impact_set also records the direction and surface for birth and collision effects. */
 
 #include <stddef.h>
@@ -243,8 +244,8 @@ real device_tick_length(); /* the length of a game tick in seconds, from src/dev
 
 enum { k_particle_wind_sample_flags = 8 };
 
-// Lets the wind of the cluster push the particles and change their spin, in gusts to and fro. The spin changes even
-// without wind. Dead and resting particles are skipped.
+// Lets gusts of wind in a cluster (a region of the level) push the particles and change their spin.
+// The spin changes even without wind. Dead and resting particles are skipped.
 // @retail 0x2ba100
 void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_system_datum *system, long first, real step_seconds)
 {
@@ -360,6 +361,7 @@ PRIVATE __forceinline vector3f *particle_velocity_normalize(vector3f *v)
 	return v;
 }
 
+// Makes a nonzero velocity a unit vector before the speed limit is applied.
 PRIVATE __forceinline void particle_speed_normalize(vector3f *v)
 {
 	real k = v->k;

@@ -363,8 +363,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 
 	// Sector traces use path coordinates. Obstacle tests use world coordinates.
 	// Read actor->path_location.sector_index by byte displacement to keep the point
-	// address calculation after the node lookup.
-	short node_index = path_get_sector_node_index(
+	// address calculation after the binding lookup.
+	short binding_index = path_get_sector_binding_index(
 		*(long *)((byte *)actor + (long)offsetof(s_actor_view, path_location.sector_index)));
 	point3f *path_position = &actor->path_location.point.point;
 	vector3f trace_direction;
@@ -373,8 +373,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	// trace_direction holds the left axis in path coordinates here. At each step it
 	// becomes the direction from the current center point to the next one.
 	vector3f path_forward;
-	path_node_vector_from_world(node_index, facing, &path_forward);
-	path_node_vector_from_world(node_index, left, &trace_direction);
+	path_node_vector_from_world(binding_index, facing, &path_forward);
+	path_node_vector_from_world(binding_index, left, &trace_direction);
 	point3f path_circle_center;
 	if (turn->uses_left_circle)
 	{

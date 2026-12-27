@@ -611,10 +611,11 @@ bool player_action_input_has_valid_values(s_player_action const *action)
 	s_player_action_target const *target = &action->target;
 	if (!target)
 		return false;
-	short type = (short)target->reference.type;
-	if (type < 0 || type >= k_interaction_kind_count)
+	// The low half of type is reference.kind. Reading it directly narrows the original 32-bit load.
+	short kind = (short)target->reference.type;
+	if (kind < 0 || kind >= k_interaction_kind_count)
 		return false;
-	if (type != _interaction_none && target->reference.index == NONE)
+	if (kind != _interaction_none && target->reference.index == NONE)
 		return false;
 	return true;
 }
@@ -1223,7 +1224,7 @@ bool __stdcall player_spawn_unit(long player_index)
 			player_get_representation(player_index, &tag_index, &model_variant);
 			short location_index = (short)player_choose_spawn_location(player_index, tag_index, true, false);
 			// Campaign levels are made for two players. If no starting location is available,
-// the port can use the first location and move a new player beside a teammate.
+			// the port can use the first location and move a new player beside a teammate.
 			PORT_ONLY(starts_beside_teammate |= campaign_share_starting_place(player_index, &location_index);)
 			if (location_index != NONE && tag_index != NONE)
 			{
@@ -2653,6 +2654,7 @@ void players_late_update(void)
 							s_damage_event damage;
 							damage.material_index = NONE;
 							damage_event_initialize(&damage, ((s_falling_damage_settings *)g_globals_tag->falling_damage)->fatal_fall_damage_index);
+							// The console declares the category as bool. A byte store preserves the damage kind.
 							*(byte *)&damage.attack_category = k_teleporter_attack_category;
 							damage.flags |= (long)k_damage_kill_outright;
 							object_get_damage_owner(player->unit_index, &damage.owner);

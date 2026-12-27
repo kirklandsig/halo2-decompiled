@@ -49,6 +49,7 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_online_messag
 	*count = 0;
 	if (online_logon_connected() && SUCCEEDED(XOnlineMessageEnumerate(controller_index, summaries, &summary_count)))
 	{
+		// The service summary view splits the sender and context IDs into 32-bit halves.
 		for (DWORD i = 0; i < summary_count; i++)
 			online_message_entry_from_summary((s_online_message_service_summary *)&summaries[i], &entries[i]);
 		*count = summary_count;
