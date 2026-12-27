@@ -18,6 +18,7 @@ static int committed;
 int port_parent_exists(const char *path) { return 1; }
 void port_save_file_done(const char *path) { committed++; }
 int port_save_file_whole(const char *path) { return 1; }
+int port_save_file_signed(const char *path) { return 1; }
 void port_drive_fault(char drive, int e, enum port_drive_use use) { abort(); }
 char port_path_drive(const char *path) { return 'u'; }
 int port_host_path(const char *path, char *out, size_t size)

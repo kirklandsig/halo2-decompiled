@@ -252,43 +252,54 @@ static int port_same_save(const char *a, const char *b)
 /* whether the side file SIDE should replace the game's file, which is
    missing, not whole, older or different in the same clock tick. A side file
    that begins as a copy and still is the same save may be another program's,
-   which has just begun to write it */
+   which has just begun to write it. -1 where one of the two cannot be read
+   just now: it may be the newer one */
 static int port_side_is_last(const char *side, const char *host_path)
 {
 	struct stat made, there;
-	if (stat(side, &made) != 0 || !port_save_file_whole(side))
-		return 0;
+	int is_signed;
+	if (stat(side, &made) != 0)
+		return errno == ENOENT ? 0 : -1;
+	is_signed = port_save_file_signed(side);
+	if (is_signed <= 0)
+		return is_signed;
 	if (lstat(host_path, &there) != 0)
-		return errno == ENOENT;
+		return errno == ENOENT ? 1 : -1;
 	if (!S_ISREG(there.st_mode))
 		return 0;
-	if (!port_save_file_whole(host_path))
-		return 1;
+	is_signed = port_save_file_signed(host_path);
+	if (is_signed <= 0)
+		return is_signed ? -1 : 1;
 	return (made.st_mtim.tv_sec > there.st_mtim.tv_sec ||
 		(made.st_mtim.tv_sec == there.st_mtim.tv_sec && made.st_mtim.tv_nsec >= there.st_mtim.tv_nsec)) &&
 		!port_same_save(side, host_path);
 }
 
 /* Claim the name just as a writer does. Even our own side file may be
-   ready now if a scanner held it past close. */
-static void port_side_settle(const char *path, const char *host_path)
+   ready now if a scanner held it past close. 0, or -1 while it still waits */
+static int port_side_settle(const char *path, const char *host_path)
 {
 	struct port_file claim = {0};
+	int last;
 	if (!port_side_enter(&claim, host_path))
-		return;
-	if (port_side_is_last(path, host_path))
-		port_whole_in_place(path, host_path, 0);
+		return -1; /* the game writes it just now */
+	last = port_side_is_last(path, host_path);
+	if (last > 0 && port_whole_in_place(path, host_path, 0) == 0)
+		last = 0;
 	port_side_forget(&claim);
+	return last ? -1 : 0;
 }
 
-void port_save_settle(const char *folder)
+/* Puts what ended programs left in its place, each file on its own: one that cannot go stops no other. */
+int port_save_settle(const char *folder)
 {
 	const size_t end = sizeof(PORT_SAVE_WHOLE) - 1;
 	DIR *directory = opendir(folder);
 	struct dirent *entry;
+	int result = 0;
 	if (!directory)
-		return;
-	while ((entry = readdir(directory)) != NULL)
+		return -1;
+	while (errno = 0, (entry = readdir(directory)) != NULL)
 	{
 		char path[PORT_PATH_SIZE + 256], newest[PORT_SAVE_PATH_SIZE];
 		const size_t length = strlen(entry->d_name);
@@ -296,14 +307,22 @@ void port_save_settle(const char *folder)
 		if (side && snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name) < PORT_PATH_SIZE)
 		{
 			snprintf(newest, sizeof(newest), "%s/%.*s", folder, (int)(side - entry->d_name), entry->d_name);
-			port_side_settle(path, newest);
+			if (port_side_settle(path, newest) != 0)
+				result = -1;
 		}
 		if (length <= end || strcmp(entry->d_name + length - end, PORT_SAVE_WHOLE) != 0)
 			continue;
 		if (snprintf(path, sizeof(path), "%s/%.*s", folder, (int)(length - end), entry->d_name) < PORT_PATH_SIZE)
+		{
 			port_file_settle(path, newest, sizeof(newest));
+			if (strcmp(newest, path) != 0)
+				result = -1;
+		}
 	}
+	if (errno)
+		result = -1; /* the list may have ended early */
 	closedir(directory);
+	return result;
 }
 
 /* Removes numbered side files for this target whose modification times

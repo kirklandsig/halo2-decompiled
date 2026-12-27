@@ -250,8 +250,8 @@ static int port_save_name_change(const char *folder, const WCHAR *old, const WCH
 	char beside[PORT_PATH_SIZE + 288];
 	const int renamed = !port_save_same_name(old, name);
 	int inside;
-	port_save_settle(folder); /* (a newer file that waits there would bring the old name back) */
-	if (port_save_own_read(folder, &own) != 0)
+	/* (a newer file that still waits there would bring the old name back) */
+	if (port_save_settle(folder) != 0 || port_save_own_read(folder, &own) != 0)
 		return -1;
 	inside = port_save_own_change(&own, name, changed);
 	/* Both files are written before the first takes its place: a full disk cannot stop the change halfway then. */

@@ -282,12 +282,67 @@ static void names_that_cannot_change()
 	port_saves_start();
 	unwatch();
 	TEST_CHECK("XFindFirstSaveGame", "a save whose file another program holds keeps the name beside it too", still_alike(2));
+#ifdef __ELF__
+	char host[1100];
+	port_host_path(g_second.folder, host, sizeof(host));
+	chmod(host, 0300);
+	port_saves_start();
+	chmod(host, 0700);
+	TEST_CHECK("XFindFirstSaveGame", "a save whose folder cannot be listed keeps the name beside its file", still_alike(2));
+#endif
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "and gets the new one in both places later", told_apart(2));
 	neither_left();
 }
 
 /* ---- what else lies in the folder ---- */
+
+/* a new file that an ended program left without its last name: the save's own under NAME, with NUMBER */
+static void waiting_file(const char *name, DWORD number)
+{
+	own_bytes(g_second, number, g_second.copied);
+	make_file_in(g_second, name, g_data, own_file_size(g_second) + MARK);
+}
+
+/* The name must go into the file that counts, and that may still be a new one beside the old. */
+static void newer_files_that_wait()
+{
+	const char *const side = "profile.port-new-00000abc";
+	copied_save(g_first, 1);
+	copied_save(g_second, 2);
+	waiting_file("profile.port-whole", 3);
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "a copy whose newer file still waits gets the name in that one", told_apart(3));
+
+	copied_save(g_second, 2);
+	waiting_file(side, 3);
+	g_scanned_until = seconds_now() + 3600;
+	port_saves_start();
+	g_scanned_until = 0;
+	TEST_CHECK("XFindFirstSaveGame", "while a scanner holds that one, both saves stay as they are", is_there(file_in(g_second, side)) &&
+		file_agrees(g_second, 2, g_second.copied));
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "and then the name goes into it", told_apart(3) && !is_there(file_in(g_second, side)));
+
+	copied_save(g_second, 2);
+	make_file_in(g_second, "profile", "words", 5);
+	waiting_file(side, 3);
+	g_scanned_until = seconds_now() + 3600;
+	port_saves_start();
+	g_scanned_until = 0;
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "the same beside a damaged file", told_apart(3));
+
+	char host[1100];
+	waiting_file(side, 2);
+	port_host_path(file_in(g_second, side), host, sizeof(host));
+	host_age(host, 1000000000);
+	g_held = "/profile";
+	list();
+	unwatch();
+	TEST_CHECK("XFindFirstSaveGame", "an older file does not replace one that cannot be read", told_apart(3));
+	neither_left();
+}
 
 /* Files of other names: a damaged one, one in capitals and a player's own copies. */
 static void files_of_other_names()
@@ -381,6 +436,7 @@ static void names()
 	saves_of_two_players();
 	a_copy_that_comes_late();
 	names_that_cannot_change();
+	newer_files_that_wait();
 	files_of_other_names();
 	saves_with_the_longest_name();
 	names_that_differ();

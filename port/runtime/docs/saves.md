@@ -14,7 +14,7 @@ game lists the profiles in one order on every system.
   the new file even if the last rename to `NAME` has to wait. If another program holds the old name, the runtime
   retries for a second, then copies the file over the old one; a copy cut off is made again at the next start. A new
   file that a virus scanner holds for longer than six seconds gets its place when the game next opens the save or lists
-  the saves.
+  the saves. A file that cannot be read is never taken for a damaged one: what would replace or remove it waits.
 - **A mark against writing**, as on files and folders that came back from a backup or a disc. The runtime takes it off
   a save's folder at the first call for a save and off a file when the game writes it. With the mark such a save would
   stay as it was, and where the folder has it too no campaign could begin.

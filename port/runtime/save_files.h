@@ -99,8 +99,11 @@ void port_save_remove_waiting(const char *host_path);
 /* ---- what the files about the saves ask each other ---- */
 
 /* a save's folder on the host: the whole files a program that ended has left
-   beside the save's own put in their places (saves.c) */
-void port_save_settle(const char *folder);
+   beside the save's own put in their places (saves.c). 0, or -1 where a newer
+   one may still wait beside them: another program holds it, or the folder
+   cannot be read. What is there under the save's own names is not the last
+   word then */
+int port_save_settle(const char *folder);
 /* room for one more campaign on the disk of the saves, kept for the day the
    disk is full (save_full_disk.c) */
 void port_save_room_keep(const char *host_root);
