@@ -400,7 +400,7 @@ static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 	int unique_c0 = (key->combiners & 0x1000) != 0, unique_c1 = (key->combiners & 0x10000) != 0;
 	uint32_t next[16][4], e[3], ff[3], ef[3], sum[3], a[3], b[3], cc[3], d[3], g[3];
 	unsigned flags = key->final_efg & 0xff;
-	s->relaxed = s->light;
+	s->relaxed = f->colours_relaxed;
 	if (stages > 8)
 		stages = 8;
 	for (k = 0; k < stages; k++)

@@ -77,6 +77,7 @@ HOST_TESTS = (
     ("host/decode_test.c", "decode", "random textures ", "a texture's texels as bytes"),
     ("host/code_test.c", "code", "code tries ", "the driver's code kept from run to run"),
     ("host/fraction_test.c", "fraction", "fraction words ", "a depth word's fraction, the exact inverse and root"),
+    ("host/half_test.c", "half", "half precision: ", "what the lighter way's shaders leave to half precision"),
     ("host/slow_test.c", "slow", "slow frames' lines", "the lines for slow frames"),
     ("host/blank_test.c", "blank", "waits for a blank", "the game's wait for the display"))
 

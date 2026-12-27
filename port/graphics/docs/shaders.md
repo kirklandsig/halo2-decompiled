@@ -76,6 +76,15 @@ game's glow averages a picture several times over, and each pass would make it
 brighter otherwise. Half precision loses so small a step, so the shader's output
 is never marked for it.
 
+A phone's chip may work out colors in half precision (16-bit floats), all of them or
+some. A program that chooses between two results by comparing its numbers must not:
+the game's fog ramps compare a byte of the depth with the byte where the fog starts, and
+where the two are equal the last bit decides. With one of them rounded to half precision, a
+thin bright line would stand at the fog's start, always at the same distance from the eye.
+So such a program is worked out in full (`port_light_chooses`). A PC's driver works out
+every program in full, and its pictures cannot show such a fault: `host/half_test.c` reads
+the shaders' marks instead.
+
 When the shader writes the depth, the card must wait for it to finish before
 testing the pixel. For depth on w, the lighter way can store the reciprocal in
 a floating-point depth buffer and let the card test first. The buffer can change
