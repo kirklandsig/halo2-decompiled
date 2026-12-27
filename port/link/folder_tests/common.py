@@ -1,0 +1,101 @@
+"""What the parts of port/link/player_folder_test.py share: made-up programs, folders and systems, and a terminal that is read.
+The folder a part works in is first.OUT."""
+
+import os
+import select
+import signal
+import struct
+import time
+import types
+from pathlib import Path
+
+import first_start_test as first
+import player_folder as maker
+import whole
+
+ROOT = Path(__file__).resolve().parents[3]
+COMMIT = types.SimpleNamespace(name="0123456789" * 4, time=1800000000, changes=[])
+WINDOWS_FILES = {"halo2-port.exe", "play.cmd", "check-pc.exe", "by-hand.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt",
+                 "recomplauncher.json", "make-report.cmd", "version.txt"}
+LINUX_FILES = {"halo2-port", "play.sh", "check-pc.sh", "by-hand.txt", "make-report.sh", "version.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"}
+GIVEN_NONE = "The game needs your copy of its files, so it did not start."
+NAME = "a \"b\" $c `d` 100% \\e '\u0418'"                       # a folder's name that a careless script trips over
+SYSTEMS = {
+    "Debian": 'ID=debian\nVERSION_ID="13"\nVERSION_CODENAME=trixie\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\n',
+    "Ubuntu": 'ID=ubuntu\nID_LIKE=debian\nVERSION_ID="24.04"\nUBUNTU_CODENAME=noble\nPRETTY_NAME="Ubuntu 24.04 LTS"\n',
+    "Fedora": 'ID=fedora\nVERSION_ID=43\nPRETTY_NAME="Fedora Linux 43 (Workstation Edition)"\n',
+    "Arch": 'ID=arch\nPRETTY_NAME="Arch Linux"\n',
+    "openSUSE": 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\nPRETTY_NAME="openSUSE Tumbleweed"\nVERSION_ID="20261220"\n'}
+
+
+def refused(call, *words):
+    """whether a call is refused, with these words"""
+    try:
+        call()
+    except maker.Refused as e:
+        return all(word in str(e) for word in words)
+    return False
+
+
+def windows_program(stamp):
+    """the head of a Windows program with the linker's time in it"""
+    header = 0x80
+    dos = b"MZ".ljust(0x3c, b"\0") + struct.pack("<I", header)
+    return dos.ljust(header, b"\0") + b"PE\0\0" + struct.pack("<HHI", 0x14c, 3, stamp) + bytes(200)
+
+
+def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code=b"code"):
+    """Return a made-up ELF image with the given code, libraries and required GLIBC_2.version.
+    The value of turn sets both the 20-byte build ID and the debug file checksum."""
+    names = b"\0.names\0.note.gnu.build-id\0.gnu_debuglink\0"
+    needs = b"\0" + b"".join(x.encode() + b"\0" for x in libraries) + b"GLIBC_2.4\0GLIBC_2.%d\0" % version
+    build_id = struct.pack("<3I", 4, 20, 3) + b"GNU\0" + bytes([turn] * 20)
+    debug_link = b"a.debug\0" + struct.pack("<I", turn)
+    dynamic = b"".join(struct.pack("<II", maker.DT_NEEDED, needs.index(x.encode() + b"\0")) for x in libraries) + bytes(8)
+    parts = [(0, b""), (names.index(b".names"), names), (names.index(b".note.gnu.build-id"), build_id),
+             (names.index(b".gnu_debuglink"), debug_link), (0, code), (0, needs), (0, dynamic)]
+    name_table, strings, loader = 1, 5, 6
+    head = bytearray(b"\x7fELF\x01\x01\x01".ljust(whole.ELF_HEADER_SIZE, b"\0"))
+    body, table = b"", b""
+    for i, (name, data) in enumerate(parts):
+        kind, link = (whole.ELF_DYNAMIC, strings) if i == loader else (1, 0)
+        table += whole.ELF_SECTION_HEADER.pack(name, kind, 0, 0, len(head) + len(body), len(data), link, 0, 4, 0)
+        body += data
+    struct.pack_into("<H", head, whole.ELF_MACHINE_OFFSET, whole.ELF_I386)
+    struct.pack_into("<I", head, whole.ELF_SECTION_TABLE_OFFSET, len(head) + len(body))
+    struct.pack_into("<3H", head, whole.ELF_SECTION_STRIDE_OFFSET, whole.ELF_SECTION_HEADER.size, len(parts), name_table)
+    return bytes(head) + body + table
+
+
+def script(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    first.test_programs.write_program(path, "#!/bin/sh\n" + text)
+
+
+def made(name, program):
+    """a folder with this program"""
+    maker.write(first.OUT / name, maker.linux_files(program, maker.settings_of([]), COMMIT, "a command"), "linux", COMMIT.time)
+    return first.OUT / name
+
+
+def read_terminal(child, terminal, at=None, typed=b"", seconds=60):
+    """Return (exit status, terminal output as bytes). Send typed once when the output contains at.
+    Kill the child if the terminal stays open past the time limit. Close the terminal and reap the child."""
+    seen, until = b"", time.time() + seconds
+    while time.time() < until:
+        if not select.select([terminal], [], [], 1)[0]:
+            continue
+        try:
+            part = os.read(terminal, 4096)
+        except OSError:                                          # its end, on Linux
+            break
+        if not part:
+            break
+        seen += part
+        if at is not None and at in seen:
+            os.write(terminal, typed)
+            at = None
+    else:
+        os.kill(child, signal.SIGKILL)
+    os.close(terminal)
+    return os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), seen
