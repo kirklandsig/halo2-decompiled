@@ -170,7 +170,8 @@ static void print_formats(const Vulkan *vk, VkPhysicalDevice device)
 	}
 }
 
-/* Count queue families and report graphics and compute support in the first one. */
+/* Report up to 16 queue families and whether the first supports graphics and compute.
+   The count includes only the families that fit in the array. */
 static void print_queue_families(const Vulkan *vk, VkPhysicalDevice device)
 {
 	VkQueueFamilyProperties families[16];

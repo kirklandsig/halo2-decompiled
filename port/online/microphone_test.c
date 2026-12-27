@@ -3,8 +3,11 @@
    a device. headset_server_test.py builds and runs it. */
 #include "voice_sound.c"
 
-/* so many seconds of one level, in decibels, or of the zeros that a muted headset
-   gives (0): how many of the blocks were taken for speech */
+#define MINIMUM_WORD_BLOCKS 40
+
+/* Return the number of blocks the microphone classifies as speech.
+   Feed it the given level in decibels for the given number of seconds.
+   A level of 0 supplies silent samples, as a muted headset does. */
 static int heard(int seconds, int level)
 {
 	short samples[BLOCK];
@@ -36,20 +39,45 @@ static int earpiece_runs_dry(void)
 	return ear->lead == 20 && port_voice_sound_left(0) == 0;
 }
 
+/* A final partial block keeps its samples and fills the rest with silence. */
+static int file_ends_mid_block(void)
+{
+	static const unsigned char input[] = { 0x00, 0x80, 0xff, 0x7f };
+	int i;
+	microphone_start();
+	port_voice_file_samples = input;
+	port_voice_file_count = 2;
+	file_microphone_run(1, 0);
+	file_microphone_run(1, BLOCK_MILLISECONDS);
+	if (port_voice_file_at != 2 || port_voice_microphone.block[0][0] != -32768 ||
+		port_voice_microphone.block[0][1] != 32767)
+		return 0;
+	for (i = 2; i < BLOCK; i++)
+		if (port_voice_microphone.block[0][i])
+			return 0;
+	return 1;
+}
+
 int main(void)
 {
 	int level, bad = 0;
+	if (!file_ends_mid_block())
+	{
+		puts("FAIL: the last microphone block should end in silence");
+		bad = 1;
+	}
 	for (level = 38; level <= 50; level += 4)
 	{
-		int room, word;
+		int room, word, failed;
 		microphone_start();
 		heard(30, level);
 		heard(10, 0);
 		room = heard(5, level);
 		word = heard(1, level + 12);
+		failed = room || word < MINIMUM_WORD_BLOCKS;
 		printf("  %s: a room of %d decibels after ten seconds of the mute switch: %d blocks of 250 taken for speech, "
-			"and %d of 50 of a word\n", room || word < 40 ? "FAIL" : "ok  ", level, room, word);
-		bad |= room || word < 40;
+			"and %d of 50 of a word\n", failed ? "FAIL" : "ok  ", level, room, word);
+		bad |= failed;
 	}
 	port_voice_out_kind = port_voice_sound_device;
 	if (!earpiece_runs_dry())

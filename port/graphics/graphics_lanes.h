@@ -13,7 +13,12 @@
 
    PORT_W(name) names a function or type specific to this form.
    PORT_M(name) selects an _mm_ or _mm256_ operation, or its
-   port_halves_ implementation when PORT_WIDE_HALVES is set. */
+   port_halves_ implementation when PORT_WIDE_HALVES is set.
+
+   port_w_select(take, a, b) selects a where the mask lane is all
+   ones and b where it is zero. Callers must use these two masks.
+   The four-lane form uses every bit of the mask. The eight-lane
+   forms use only the sign bit. */
 
 #undef PORT_W
 #undef PORT_M
@@ -61,7 +66,8 @@ typedef unsigned PORT_W(uvec) __attribute__((vector_size(4 * PORT_WIDE_LANES)));
 /* one number in every lane */
 #define port_w_splat(x) ((wide_vec)PORT_M(set1_ps)(x))
 #define port_w_splati(x) ((wide_ivec)PORT_M(set1_epi32)((int)(x)))
-/* to whole numbers: cut toward 0, and to the nearest */
+/* port_w_whole truncates toward zero. port_w_nearest uses the current
+   rounding mode, normally to the nearest integer. */
 #define port_w_whole(v) ((wide_ivec)PORT_M(cvttps_epi32)((PORT_W_FLOATS)(v)))
 #define port_w_nearest(v) ((wide_ivec)PORT_M(cvtps_epi32)((PORT_W_FLOATS)(v)))
 #define port_w_float(v) ((wide_vec)PORT_M(cvtepi32_ps)((PORT_W_WHOLES)(v)))

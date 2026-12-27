@@ -22,18 +22,20 @@ static unsigned limit_round_up(unsigned size, unsigned alignment)
 /* A cleared block of memory whose last byte is the last one that may be touched. The game's addresses have four bytes. */
 void *limit_memory_before_a_wall(unsigned size)
 {
-	const unsigned pages = limit_round_up(size, limit_page);
+	const unsigned rounded_bytes = limit_round_up(size, limit_page);
 #ifdef _WIN32
 	unsigned long before;
-	char *block = VirtualAlloc(0, pages + limit_page, 0x3000 /* reserved and there */, 4 /* read and write */);
-	VirtualProtect(block + pages, limit_page, 1 /* nothing */, &before);
+	char *block = VirtualAlloc(0, rounded_bytes + limit_page, 0x3000 /* reserved and there */, 4 /* read and write */);
+	VirtualProtect(block + rounded_bytes, limit_page, 1 /* nothing */, &before);
 #else
 	static uintptr_t at = limit_first_address;
-	char *block = mmap((void *)at, pages + limit_page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
-	at += limit_round_up(pages, limit_alignment) + limit_alignment; /* Leave room for the protected page after the data. */
-	mprotect(block + pages, limit_page, PROT_NONE);
+	char *block = mmap((void *)at, rounded_bytes + limit_page, PROT_READ | PROT_WRITE,
+	                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+	/* Leave room for the protected page after the data. */
+	at += limit_round_up(rounded_bytes, limit_alignment) + limit_alignment;
+	mprotect(block + rounded_bytes, limit_page, PROT_NONE);
 #endif
-	return block + pages - size;
+	return block + rounded_bytes - size;
 }
 
 /* Flush all output streams so the test results are visible even if the next check stops the program. */

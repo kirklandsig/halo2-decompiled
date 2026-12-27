@@ -1,6 +1,11 @@
-/* Placed sounds, their way to the rooms, and the glide of their gains: for
-   test.py's "positions", "room sends" and "gliding gains" (test_positions.py
-   works out every sample that has to come out).
+/* Tests placed sounds, how much sound reaches the rooms and how the gains
+   change as a sound moves. These are test.py's "positions", "room sends"
+   and "gliding gains" tests. test_positions.py works out every expected
+   sample.
+
+   Start at run to see how each test sets up the device. play_at plays
+   one sound at a fixed position. play_moving moves the sound or turns
+   the listener at regular intervals. play_pacing varies the intervals.
 
      positions_test positions light|plain ahead|turned [MODE]
 
@@ -8,8 +13,9 @@
    leaves it out. The listener faces +Z ("ahead") or +X ("turned"), with +Y up.
    The device is on the test clock, with the output and the channels that the
    environment names. Each voice is a 3D buffer on the bins that the game gives
-   its own, with no loss over distance. Its sound is known and no sample of it
-   is zero, so every channel of every frame shows the gain it was given.
+   its own. Distance does not reduce the level except in the test with an
+   infinite maximum distance. The sound is known and no sample of it is zero,
+   so every channel of every frame shows the gain it was given.
 
    With no MODE a sound of 0.1 s plays at each of the positions below in turn,
    with 0.1 s of silence after it. MODE is one of these:
@@ -35,7 +41,7 @@
    and the delay in frames), POSITION (its number and place), MOVING (the work
    calls and the frames of each), PACING (the work calls, their milliseconds
    and the moves) and DONE. It builds for Linux. */
-#include "checks.h"
+#include "placed_voice_test.h"
 #include "routing.h"
 #include <float.h>
 #include <math.h>
@@ -43,7 +49,6 @@
 #include <string.h>
 
 ENTRY(DirectSoundCreate, 12);
-ENTRY(DirectSoundCreateBuffer, 8);
 ENTRY(DirectSoundDoWork, 0);
 ENTRY(DirectSoundUseLightHRTF4Channel, 0);
 ENTRY(IDirectSound_GetSpeakerConfig, 8);
@@ -51,18 +56,14 @@ ENTRY(IDirectSound_SetPosition, 20);
 ENTRY(IDirectSound_SetOrientation, 32);
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
-ENTRY(IDirectSoundBuffer_SetMixBins, 8);
 ENTRY(IDirectSoundBuffer_SetPosition, 20);
-ENTRY(IDirectSoundBuffer_SetMinDistance, 12);
-ENTRY(IDirectSoundBuffer_SetMaxDistance, 12);
-ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_StopEx, 16);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSound_Release, 4);
 
 enum { rate = sound_output_rate, frames = rate / 10, gap_ms = 100, room_gap_ms = 200, step_ms = 20,
-       room_effect = 9, room_delay = 3 * rate / 20, move_steps = 20, move_hold = 2, turn_hold = 4,
+       move_steps = 20, move_hold = 2, turn_hold = 4,
        step_frames = rate / 1000 * step_ms, after_steps = 5 };
 
 /* Every sound here: whole samples of 16 bits, one channel. */
@@ -75,18 +76,14 @@ static const float positions[][3] = {
     {0, 2, 0}, {1, -1, 2}, {-2, 0.5f, -3}, {0, 0, 0},
 };
 
-/* Sample I: none zero, at least 3000 from zero, the odd ones below it. */
-static int16_t sample(unsigned i)
-{
-    int value = (int)(3000 + (i * 7919u) % 5000u);
-    return (int16_t)(i % 2 ? -value : value);
-}
-
-/* "pacing": each work call's milliseconds on the test clock, and whether the
-   voice moves to the next position before it. REST is 20 ms at rest. The
-   table has glides by the voice's own pace and by the game's, of the least
-   and of the greatest length, and a move that comes before the one before it
-   has arrived. */
+/* Sets the duration of each work call in milliseconds on the test clock
+   and says whether the voice moves to the next position before the call.
+   REST holds the position for 20 ms.
+   A glide normally lasts as long as the interval between moves. After
+   the voice stays still for several game frames, the glide uses the
+   length of the last game frame instead. The table tests both rules,
+   the minimum of 256 frames and the maximum of half a second. It also
+   starts a new move before the previous glide finishes. */
 #define REST {20, 0}
 static const struct { unsigned short ms, move; } pace[] = {
     REST, REST,                                     /* placed: 40 ms at the first position */
@@ -120,46 +117,10 @@ static int16_t sound[frames], long_sound[move_steps * step_frames], pace_sound[p
    behind and between. */
 static const float facings[][3] = {{0, 0, 1}, {1, 0, 0}, {0, 0, -1}, {-1, 0, 0}, {0.6f, 0, 0.8f}};
 
-/* The first room: one reflection of its input at full level, room_delay
-   frames later. ROLLOFF is its loss over distance. */
-static void room_set(float rolloff)
-{
-    test_set_room(room_effect, &(const port_dsi3dl2reverb){
-        .flDecayTime = 1, .flDecayHFRatio = 1, .flReflectionsDelay = (float)room_delay / rate, .lReverb = -10000,
-        .flHFReference = 5000, .flRoomRolloffFactor = rolloff});
-}
-
-static int room_on(void)
-{
-    if (!test_load_effects(room_effect))
-        return 0;
-    room_set(0);
-    return 1;
-}
-
-/* Make a mono 3D buffer on the game's four corners and room bin, or return NULL.
-   FLT_MAX keeps the sound at full level at every distance. */
-static LPDIRECTSOUNDBUFFER create_voice(float farthest)
-{
-    enum { front_left = 6, front_right = 7, rear_left = 8, rear_right = 9 };
-    DSMIXBINVOLUMEPAIR pairs[] = {{front_left, 0}, {rear_left, 0}, {front_right, 0}, {rear_right, 0}, {bin_rooms, 0}};
-    DSMIXBINS routes = {sizeof(pairs) / sizeof(pairs[0]), pairs};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
-    LPDIRECTSOUNDBUFFER b = NULL;
-    DirectSoundCreateBuffer(&desc, &b);
-    if (!b)
-        return NULL;
-    IDirectSoundBuffer_SetMixBins(b, &routes);
-    IDirectSoundBuffer_SetMaxDistance(b, farthest, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetMinDistance(b, farthest == FLT_MAX ? FLT_MAX : 1, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetRolloffFactor(b, farthest != FLT_MAX, DS3D_IMMEDIATE);
-    return b;
-}
-
 /* Play once at one position, with GAP milliseconds of silence afterwards. */
 static int play_at(const float *at, unsigned gap, float farthest)
 {
-    LPDIRECTSOUNDBUFFER b = create_voice(farthest);
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, farthest);
     if (!b)
         return 0;
     IDirectSoundBuffer_SetPosition(b, at[0], at[1], at[2], DS3D_IMMEDIATE);
@@ -197,7 +158,7 @@ static enum play_mode parse_mode(const char *name)
    call's first block of 256 frames. */
 static int play_moving(LPDIRECTSOUND device, enum play_mode kind)
 {
-    LPDIRECTSOUNDBUFFER b = create_voice(FLT_MAX);
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
     if (!b)
         return 0;
     IDirectSoundBuffer_SetPosition(b, 1, 0, 2, DS3D_IMMEDIATE);
@@ -229,10 +190,12 @@ static int play_moving(LPDIRECTSOUND device, enum play_mode kind)
     return 1;
 }
 
-/* "pacing": one voice through the positions, round and round. It begins 0.1 s
-   after the device, so that the device's frame is not the voice's age. A move
-   is made as the game makes it, deferred, with a commit before every work
-   call. */
+/* Plays one voice through the positions repeatedly at the intervals in pace.
+   Returns 1 after the run. Returns 0 if the total duration or position count
+   differs from its declared value or the buffer cannot be created.
+   Playback begins 0.1 s after the device starts so the device's frame number
+   differs from the voice's age. As in the game, each move is deferred and
+   the device commits the settings before every work call. */
 static int play_pacing(LPDIRECTSOUND device)
 {
     unsigned at = 0, total = 0, moves = 0;
@@ -243,7 +206,7 @@ static int play_pacing(LPDIRECTSOUND device)
     printf("PACING %d %u %u\n", pace_steps, total, moves);
     if (total != pace_ms || sizeof(positions) / sizeof(positions[0]) != position_count)
         return 0;
-    LPDIRECTSOUNDBUFFER b = create_voice(FLT_MAX);
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
     if (!b)
         return 0;
     IDirectSoundBuffer_SetPosition(b, positions[0][0], positions[0][1], positions[0][2], DS3D_IMMEDIATE);
@@ -265,18 +228,16 @@ static int play_pacing(LPDIRECTSOUND device)
     return 1;
 }
 
-/* One run on a new device. All sounds are the same samples, each as long as
-   its mode needs it. */
+/* Runs the selected test on a new device and returns the program's exit
+   status, 0 on success or 1 on failure. Every sound starts with the same
+   sequence of samples and lasts as long as its mode needs. */
 static int run(int light, int turned, enum play_mode mode)
 {
     int room = mode == room_echo || mode == lost_sources;
     int fixed = mode == fixed_source || room;
-    for (unsigned i = 0; i < frames; ++i)
-        sound[i] = sample(i);
-    for (unsigned i = 0; i < move_steps * step_frames; ++i)
-        long_sound[i] = sample(i);
-    for (unsigned i = 0; i < sizeof(pace_sound) / sizeof(pace_sound[0]); ++i)
-        pace_sound[i] = sample(i);
+    test_fill_level_samples(sound, frames);
+    test_fill_level_samples(long_sound, sizeof(long_sound) / sizeof(long_sound[0]));
+    test_fill_level_samples(pace_sound, sizeof(pace_sound) / sizeof(pace_sound[0]));
     test_clock(0);
     LPDIRECTSOUND device = NULL;
     if (DirectSoundCreate(NULL, &device, NULL) != S_OK || !device) {
@@ -290,11 +251,11 @@ static int run(int light, int turned, enum play_mode mode)
     HRESULT answer = IDirectSound_GetSpeakerConfig(device, &config);
     printf("SPEAKERS %ld %lu\n", (long)answer, (unsigned long)config);
     if (room) {
-        if (!room_on()) {
+        if (!test_load_reflection()) {
             printf("FAIL no room\n");
             return 1;
         }
-        printf("ROOM %d %d\n", room_effect, room_delay);
+        printf("ROOM %d %d\n", first_room_effect, test_room_delay);
     }
     IDirectSound_SetPosition(device, 0, 0, 0, DS3D_IMMEDIATE);
     if (turned)
@@ -315,10 +276,11 @@ static int run(int light, int turned, enum play_mode mode)
     }
     static const float nowhere[] = {HUGE_VALF, 0, 0}, near[] = {0, 0, 2}, here[] = {0, 0, 0};
     if (mode == lost_sources) {
-        int played = play_at(nowhere, room_gap_ms, FLT_MAX) + play_at(near, room_gap_ms, HUGE_VALF);
-        room_set(HUGE_VALF);
+        int played = play_at(nowhere, room_gap_ms, FLT_MAX);
+        played += play_at(near, room_gap_ms, HUGE_VALF);
+        test_set_reflection(HUGE_VALF);
         played += play_at(here, room_gap_ms, FLT_MAX);
-        room_set(0);
+        test_set_reflection(0);
         if (played != 3) {
             printf("FAIL no buffer\n");
             return 1;

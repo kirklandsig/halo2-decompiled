@@ -13,7 +13,9 @@ Scan for narrow parameters read as four bytes through their address, and four-by
 parameters read as narrower types. The scan looks for function braces alone in column one.
 
 --casts also compares parameter and result widths in function pointer casts that clang
-warns about. It counts casts with different parameter counts separately.
+warns about. The width count includes changes between two narrow types such as char and short.
+It counts casts with different parameter counts separately. A failed compile can still
+produce warnings, so its list of casts may be incomplete.
 The exit status is 1 if a file fails to compile."""
 
 import argparse
@@ -149,16 +151,21 @@ def report_casts(files, jobs):
     rows, different_counts, unparsed_casts = [], 0, 0
     for where, line, was, now in casts:
         types = function_type(was), function_type(now)
-        differences = width_differences(*types) if all(types) else ()
-        unparsed_casts += not all(types)
-        different_counts += differences is None
-        if differences:
+        if not all(types):
+            unparsed_casts += 1
+            continue
+        differences = width_differences(*types)
+        if differences is None:
+            different_counts += 1
+        elif differences:
             rows.append("  %s:%d %s" % (where, line, "; ".join(differences)))
     failed = sum(not compiles for compiles, _ in results)
-    return ["casts between function types: %d (%d to or from a type with another number of parameters, %d not read); a "
-            "parameter or the result narrow on one side only: %d" %
-            (len(casts), different_counts, unparsed_casts, len(rows)), *rows] + \
-        ["%d of %d files do not compile: their casts are not listed" % (failed, len(files))] * bool(failed), failed
+    summary = ("casts between function types: %d (%d to or from a type with another number of parameters, %d not read); a "
+               "parameter or the result narrow on one side only: %d" %
+               (len(casts), different_counts, unparsed_casts, len(rows)))
+    if failed:
+        rows.append("%d of %d files do not compile: their casts are not listed" % (failed, len(files)))
+    return [summary, *rows], failed
 
 
 def main():

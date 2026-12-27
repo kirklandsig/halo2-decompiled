@@ -39,7 +39,7 @@ struct port_vk_draw
 	struct port_shader_key shape;
 	DWORD stipple[32];
 	struct port_vulkan_texture *textures[PORT_TEXTURE_STAGES];
-	VkSampler samplers[PORT_TEXTURE_STAGES];     /* the plain one, but in the lighter way */
+	VkSampler samplers[PORT_TEXTURE_STAGES];     /* The plain sampler unless the lighter path uses the stage's own sampler. */
 	struct port_vulkan_image *image, *depth;     /* the colour target's and the depth buffer's, NULL for none */
 	struct port_vulkan_image *drawn;             /* the one the pass is the size of */
 	VkPipeline pipeline;
@@ -157,7 +157,9 @@ static int port_vk_draw_covers(struct port_vk_draw const *draw)
 			pixel->depth_height == target->height && pixel->depth_pitch == target->pitch));
 }
 
-/* the images of a draw into the stencil bytes: the depth buffer's own, with or without its test, and theirs */
+/* Prepares a draw that writes the depth buffer's stencil bytes as color.
+   The draw uses the depth image even when the depth test is off.
+   Its separate stencil image becomes the color target. */
 static int port_vk_draw_stencils(struct port_vk_draw *draw)
 {
 	int const reason = draw->pixel->depth ? port_vk_draw_depth(draw) : 0;
@@ -176,9 +178,12 @@ static int port_vk_draw_stencils(struct port_vk_draw *draw)
 static int port_vk_draw_pipeline(struct port_vk_draw *draw)
 {
 	struct port_vulkan_pipeline_key key;
+	/* Pass numbers in the pipeline key, as read by port_vk_states_of and port_vk_make_key_pipeline. */
+	enum { color_only, color_and_depth, depth_only, stencil_bytes };
+	int const pass = draw->stencils ? stencil_bytes : draw->depth_only ? depth_only :
+		draw->depth ? color_and_depth : color_only;
 	int shader;
-	port_vk_states_of(draw->pixel, draw->stencils ? 3 : draw->depth_only ? 2 : draw->depth != NULL, draw->write,
-		draw->depth && draw->depth->over_w, &key);
+	port_vk_states_of(draw->pixel, pass, draw->write, draw->depth && draw->depth->over_w, &key);
 	/* most draws have the pipeline of the draw before: both its keys are
 	   compared before either is hashed (its place in the table may have
 	   changed hands, and an entry using an open pipeline owns its shader too) */
@@ -337,10 +342,13 @@ static void port_vk_draw_command(struct port_vk_draw const *draw, VkRect2D const
 		vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
 }
 
-/* the draw's triangles from number FIRST on, as many as the corners' buffer
-   has room for: their corners written and the command recorded, or added to
-   the one held back (like_draws.h). Returns how many. 0 where the rings or
-   queries need room first (it is asked again), -1 when it cannot go on */
+/* Records as many input triangles starting at FIRST as the corner buffer
+   can hold. Writes their corners and records a command or extends the
+   pending command (like_draws.h).
+   Returns the number of input triangles consumed. The lighter path can
+   produce two output triangles from one input triangle.
+   Returns 0 to retry at FIRST after making room in the rings or queries,
+   or -1 if recording cannot continue. */
 static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_recording *recording, unsigned first)
 {
 	size_t const triangle_bytes = (port_vk_light ? PORT_VULKAN_LIGHT_FLOATS : PORT_VULKAN_TRIANGLE_FLOATS) * sizeof(float);
@@ -411,8 +419,15 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 	draw->stencil[2] = draw->pixel->stencil_reference;
 	port_vk_recording_begin(&recording, draw->pixel, draw->shape.depth, 1);
 	if (draw->x0 < draw->x1 && draw->y0 < draw->y1)
-		for (; first < draw->count && some >= 0 && port_vulkan_state > 0; first += some > 0 ? (unsigned)some : 0)
+	{
+		while (first < draw->count && port_vulkan_state > 0)
+		{
 			some = port_vk_draw_some(draw, &recording, first);
+			if (some < 0)
+				break;
+			first += (unsigned)some;
+		}
+	}
 	port_vk_pipeline_used(port_vk_pipeline_last);
 	/* (with the check the software path counts them) */
 	if (!port_vk_draw_checked(draw))

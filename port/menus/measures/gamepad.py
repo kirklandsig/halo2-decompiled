@@ -27,6 +27,12 @@ MAP_LOOK, LOOK_CURVE, LOOK_HOLDS = 0xf4, 0x74, (0x4c, 0x54)
 AXIS_STEPS = (("left", 1, 0), ("left", 0, 1), ("right", 1, 0), ("right", 0, 1))
 
 
+def read_pad_profile(probe, pad):
+    """Read the profile from the player slot for gamepad PAD, numbered from zero."""
+    slot = probe.at(PLAYER_SLOTS) + pad * SLOT_SIZE
+    return read_profile(read_block(probe.mem, slot + PROFILE, PROFILE_SIZE))
+
+
 def quickest_turns(probe):
     """Return the full-stick speed multipliers for yaw and pitch, each [initial, maximum], or None."""
     world = read_word(probe.mem, probe.at(MAP_GLOBALS))
@@ -47,8 +53,10 @@ def motor_speed(probe):
 
 
 def aim_view(probe, look, pitch):
-    """Brings the view to PITCH degrees with the LOOK's stick (its name, and which way of it is up), gently: a tick's
-    step stays small."""
+    """Aim the view toward PITCH degrees unless it is already within four degrees.
+    LOOK gives the stick name and the direction that moves the view up.
+    Use half stick travel to keep each tick's movement small. Release the
+    stick when the view reaches or passes the target or after 150 ticks."""
     side = 1 if pitch > probe.pitch() else -1
     if abs(probe.pitch() - pitch) > 4:
         probe.pad_line("stick %s 0 %g" % (look[0], 0.5 * side * look[1]))
@@ -161,7 +169,7 @@ def try_button(probe, button):
 
 
 def fire_weapon(probe, button):
-    """The weapon fired with BUTTON: the quickest its motors went."""
+    """Fire the weapon with BUTTON and return the highest speed either gamepad motor reaches."""
     fastest = 0
 
     def sample():
@@ -185,8 +193,7 @@ def profile_measurement(probe):
     got = {"name": probe.name, "second": None, "tick": probe.tick, "pad": probe.pad + 1}
     probe.results.append(got)
     probe.others, probe.stirred, probe.beside = {}, set(), set()
-    slot = probe.at(PLAYER_SLOTS) + probe.pad * SLOT_SIZE
-    profile = got["profile"] = read_profile(read_block(probe.mem, slot + PROFILE, PROFILE_SIZE))
+    profile = got["profile"] = read_pad_profile(probe, probe.pad)
     got["preferences"] = read_preferences(read_block(
         probe.mem, probe.at(GAMEPAD_PREFERENCES) + probe.pad * PREFERENCES_SIZE, PREFERENCES_SIZE))
     got["quickest"] = quickest_turns(probe)

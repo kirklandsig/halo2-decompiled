@@ -3,18 +3,20 @@ Start at ride, which handles one sample at the wheel. way_on chooses the heading
 wheel controls forward and reverse motion. tips and gets_out decide when to release the stick or leave the vehicle."""
 import math
 
-from driver.boarding import ON_FOOT, WALKED, nearest_road_point, nearest_segment
+from driver.boarding import ON_FOOT, WALKED, nearest_road_point, nearest_segment, point_on_segment
 from driver.geometry import bearing, box, flat, half_turn, heading, inside, off_line, road_ahead
 from driver.levels import level4, level5
 from driver.look import LET_GO
 
-# the vehicle tips over: its upward axis under TIP and falling, or under TIP_LOST, from where one in two went on to
-# the ground; some 10 ticks later. The stick is let go for TIP_LONG ticks at most, for a slope of the road can
-# hold the axis there all the way
+# Release the stick when the vehicle starts to tip. Watch the vertical component of its upward axis.
+# Below 0.8, watch for a fall below TIP, a reading below TIP_LOST or a fall that reaches TIP_LOST
+# within six ticks at the current rate. About half the vehicles below TIP_LOST hit the ground
+# some 10 ticks later. Release the stick for at most TIP_LONG ticks because a slope can keep the axis low.
 TIP, TIP_LOST, TIP_LONG = 0.7, 0.4, 45
 # a way a tick under which it stands, and for so long that something holds it
 STANDS, STANDS_FOR = 0.02, 45
 ROADS = {4: level4.ROAD, 5: level5.ROAD}    # the levels whose road a vehicle is driven along
+BACK_TICKS = (30, 40, 50, 60)  # Reverse for 40 ticks on the first hold, cycling through these durations.
 HELD_MOST = 7               # so often held in one place it is left
 SIGHT, SHOT = 25.0, 22.0    # how near an enemy the view goes up or down to, and how near one is fired at
 MAX_STEER = 60.0           # degrees of yaw or pitch to correct in one sample before scaling by the gain
@@ -74,7 +76,7 @@ class Driving:
             if tick - r.get("left", -1000) > 60:
                 r["left"] = tick
                 self.log("t%d the road's end at %s" % (tick, self.where(pos)))
-                self.press_out()
+                self.press_seat_action()
             return True
         speed = math.hypot(*seat["speed"][:2])
         yaw, pitch = s.get("view") or self.view(s["facing"])
@@ -146,8 +148,9 @@ class Driving:
 
     @staticmethod
     def on_the_road(r, at, road):
-        """Where on the road the vehicle is: the stretch, in r["i"], and as (how far beside it, how far along the
-        stretch, 0 to 1 and past 1)."""
+        """Find the vehicle's road segment and store the index of its second endpoint in r["i"].
+        Return the horizontal distance to the segment and the fraction traveled along it.
+        The fraction can exceed 1 when the vehicle passes the endpoint."""
         if r["i"] is None:
             r["i"] = max(1, nearest_road_point(road, at))
         # Account for height here so the vehicle follows the right stretch where the road crosses itself.
@@ -222,7 +225,7 @@ class Driving:
             r["slow"] = r["slow"] + ticks if stands and stick else 0
             if r["slow"] >= STANDS_FOR:
                 r.update(slow=0, held=r["held"] + 1, held_at=max(r.get("held_at", 0.0), gone))
-                r["back"], stick = tick + 30 + 10 * (r["held"] % 4), -1.0
+                r["back"], stick = tick + BACK_TICKS[r["held"] % len(BACK_TICKS)], -1.0
                 self.bump(r, at, heading((0.0, 0.0), seat["forward"]) - self.s["start_facing"], road)
                 self.log("t%d the vehicle stands at %s, %.1f off the road, %+.0f degrees to turn: back (%d); round "
                          "it: %s" % (
@@ -246,8 +249,8 @@ class Driving:
             return
         ends = range(max(1, r["i"] - 1), min(len(road), r["i"] + 2))
         a, b, line = nearest_segment(road, q, ends)
-        k = max(0.0, min(1.0, line.along))
-        to = a[0] + k * (b[0] - a[0]) - q[0], a[1] + k * (b[1] - a[1]) - q[1]
+        nearest = point_on_segment(a, b, line.along)
+        to = nearest[0] - q[0], nearest[1] - q[1]
         r["bumps"].append({"at": q, "n": 1, "side": 1 if to[1] * math.cos(way) - to[0] * math.sin(way) >= 0.0 else -1})
 
     def tips(self, r, tick, up, stick, speed):
@@ -280,9 +283,10 @@ class Driving:
         return not tip["over"]
 
     def gets_out(self, tick, pos, r, seat, at, stick, ticks, moved):
-        """Out of a vehicle that was held too often, or lies on its side (it is turned back up then, and entered
-        again), and before the gap at the last tunnel's end, through which none goes: the move stick, or None
-        while the unit gets out."""
+        """Return the move stick setting, or None while the unit gets out of the vehicle.
+        Leave a vehicle that gets stuck too often or stays on its side. The unit can turn a tipped
+        vehicle upright and get back in. Leave before the gap at the last tunnel's end because
+        no vehicle fits through it. Reverse first if the vehicle could roll into the gap and block it."""
         gap = self.goal == 1065 and at[1] > level4.LAST_GAP
         if gap and 0 <= tick - r.get("gap_at", -1000) < 75:
             return None
@@ -298,7 +302,7 @@ class Driving:
             r["gap_at"] = tick
         if gap or stuck:
             self.s.setdefault("board_bad", {})[r["handle"]] = tick
-        self.press_out()
+        self.press_seat_action()
         r.update(held=0, over=0)
         return None
 

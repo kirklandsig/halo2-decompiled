@@ -1,5 +1,5 @@
-// The search tree of a level's surfaces: a stream of commands that comes with the level. Some of them set one of four
-// values, and a walk down the tree has to have room for all. These walks look for the surfaces in a box and in a sphere.
+// Tests that box and sphere searches find the same surfaces when the level's search tree sets any of four values.
+// The level supplies the tree as a stream of commands. Each search needs room for all four values.
 
 #include "../../../src/havok_surface_tree_queries.cpp"
 #include "tree_values.h"
@@ -16,7 +16,7 @@ static void list_make(s_havok_surface_key_list *list)
 static void walk_in_box(void)
 {
 	static c_havok_tree_bounds_query query;
-	s_query_bounds bounds = { _mm_set_ps1(0.0f), _mm_set_ps1(16777215.0f) };
+	s_query_bounds bounds = { _mm_set_ps1(0.0f), _mm_set_ps1(MAX_TREE_COORDINATE) };
 	s_havok_surface_key_list list;
 
 	list_make(&list);
@@ -26,7 +26,7 @@ static void walk_in_box(void)
 static void walk_in_sphere(void)
 {
 	static c_havok_tree_sphere_query query;
-	__m128 sphere = _mm_set_ps1(8388608.0f);
+	__m128 sphere = _mm_set_ps1((MAX_TREE_COORDINATE + 1) / 2);
 	s_havok_surface_key_list list;
 
 	list_make(&list);

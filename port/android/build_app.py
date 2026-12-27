@@ -16,6 +16,9 @@ import link
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 APP = HERE / "app"
+# The app looks at a disc image with the game's own reader, before the game starts.
+DISC_READER = [ROOT / "port" / name for name in
+               ("link/disc_copy.c", "link/map_file.c", "runtime/disc_image.c", "runtime/disc_files.c")]
 # zipalign takes the native library alignment in KiB and the other files' alignment in bytes.
 APK_ALIGNMENT = ["-P", str(link.PAGE_BYTES // 1024), "4"]
 
@@ -83,8 +86,8 @@ def identify_build(parser, cc, game, decoder_dir):
         link.check(cc, codec, {util.name: util})
     else:
         print("No decoder supplied. Music and films are left out.", flush=True)
-    for source in sorted(APP.rglob("*")):
-        if source.is_file() and "test" not in source.relative_to(APP).parts:
+    for source in [*sorted(APP.rglob("*")), *DISC_READER]:
+        if source in DISC_READER or source.is_file() and "test" not in source.relative_to(APP).parts:
             digest.update(source.read_bytes())
     return digest.hexdigest()[:12], decoder
 
@@ -92,9 +95,9 @@ def identify_build(parser, cc, game, decoder_dir):
 def build_bridge(run, cc, temp, game):
     """Build the JNI bridge and check its imports against the game and Android."""
     bridge = temp / "libbridge.so"
-    run(cc, "--target=aarch64-linux-android30", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
+    run(cc, "--target=aarch64-linux-android" + link.MIN_API, "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
         "-shared", "-Wl,-z,defs,-z,max-page-size=%d" % link.PAGE_BYTES, "-I", HERE.parent / "compat/not_x86",
-        APP / "bridge.c", APP / "driver.c", game, "-landroid", "-lvulkan", "-o", bridge)
+        APP / "bridge.c", APP / "driver.c", *DISC_READER, game, "-landroid", "-lvulkan", "-o", bridge)
     link.check(cc, bridge, {"libgame.so": game})
     return bridge
 
@@ -116,7 +119,7 @@ def compile_java(run, tools, temp):
     boot = os.pathsep.join(map(str, [tools.platform, tools.bin / "core-lambda-stubs.jar"]))
     run(tools.jdk / "bin/javac", "-source", "8", "-target", "8", "-bootclasspath", boot, "-encoding", "UTF-8",
         "-d", classes, *sorted((APP / "java").glob("*.java")), *temp.rglob("R.java"))
-    run(tools.bin / "d8", "--min-api", "30", "--lib", tools.platform, "--output", temp,
+    run(tools.bin / "d8", "--min-api", link.MIN_API, "--lib", tools.platform, "--output", temp,
         *sorted(classes.rglob("*.class")))
 
 

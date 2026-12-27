@@ -4,6 +4,9 @@
    pc_check.h declares the shared functions. */
 
 #include "pc_check.h"
+#include "../disc_files.h"
+
+#define UTF_8 65001u
 
 /* ---- results ---- */
 
@@ -89,10 +92,7 @@ int holds(const char *text, const char *name)
 /* the letters before the first of some marks, or before the text's end */
 size_t up_to(const char *text, const char *marks)
 {
-	size_t length = 0;
-	while (text[length] && !strchr(marks, text[length]))
-		length++;
-	return length;
+	return strcspn(text, marks);
 }
 
 /* four numbers with dots between them */
@@ -178,7 +178,7 @@ int own_folder(char *folder, size_t size)
 	char *end;
 	int lost = 0;
 	if (!length || length >= 1024 ||
-		!WideCharToMultiByte(0, 0, wide, -1, folder, (int)size, NULL, GetACP() == 65001 ? NULL : &lost) || lost)
+		!WideCharToMultiByte(0, 0, wide, -1, folder, (int)size, NULL, GetACP() == UTF_8 ? NULL : &lost) || lost)
 		return -1;
 	for (end = folder + strlen(folder); end > folder && *end != '\\' && *end != '/'; end--)
 		;
@@ -198,16 +198,17 @@ const char *__cdecl port_settings_place(void)
 		snprintf(path, sizeof(path), "%s\\settings.txt", folder) < (int)sizeof(path) ? path : NULL;
 }
 
+/* (the player's copy can be the image of the disc: port/runtime/disc_files.h) */
 int is_folder(const char *path)
 {
-	struct stat status;
-	return stat(path, &status) == 0 && S_ISDIR(status.st_mode);
+	struct port_disc_status status;
+	return port_disc_look(path, &status) == 0 && status.is_folder;
 }
 
 int is_file(const char *path)
 {
-	struct stat status;
-	return stat(path, &status) == 0 && S_ISREG(status.st_mode);
+	struct port_disc_status status;
+	return port_disc_look(path, &status) == 0 && status.is_file;
 }
 
 int port_root_folder(char *folder, size_t size); /* port/runtime/paths.c */
@@ -374,7 +375,9 @@ static void value_text(char *text, size_t size, unsigned long kind, const void *
    Otherwise reads the named value and ignores index.
    Returns 1 on success and 0 on failure or past the last value. When reading by
    index, a value too large for the registry buffer also returns 1 with empty text,
-   so the caller can continue to the next value. */
+   so the caller can continue to the next value.
+   The open key is identified by the key pointer and of_pc. Use a separate
+   string for each key and keep its contents unchanged between calls. */
 int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size)
 {
 	static unsigned char data[SETTING_ROOM * 2];
@@ -399,13 +402,13 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 		while (file && !found && fgets(line, sizeof(line), file))
 		{
 			char *at = line + strlen(start), *end;
-			line[up_to(line, "\r\n")] = 0;
+			line[strcspn(line, "\r\n")] = 0;
 			if (strncmp(line, start, strlen(start)) != 0 || !(end = strchr(at, '|')))
 				continue;
 			*end = 0;
 			if (name ? strcmp(at, name) != 0 : index-- != 0)
 				continue;
-			bytes = (unsigned long)MultiByteToWideChar(65001, 0, end + 1, -1, letters_of_line, SETTING_ROOM) * sizeof(port_wide);
+			bytes = (unsigned long)MultiByteToWideChar(UTF_8, 0, end + 1, -1, letters_of_line, SETTING_ROOM) * sizeof(port_wide);
 			value_text(text, size, REG_SZ, letters_of_line, bytes);
 			found = 1;
 		}
@@ -436,7 +439,7 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 		answer = calls->each(opened, index, wide, &letters, NULL, &kind, data, &bytes);
 	if (answer == 0)
 		value_text(text, size, kind, data, bytes);
-	/* (234: a value longer than the room is there, and is no rule for the
-	   game's program) */
+	/* Error 234 means the value exists but does not fit. When listing values,
+	   skip its contents so the caller can still reach later firewall rules. */
 	return answer == 0 || (!name && answer == 234);
 }

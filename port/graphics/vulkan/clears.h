@@ -31,6 +31,12 @@ static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD
 	}
 }
 
+/* Does this rectangle cover the entire image? */
+PORT_VK_INLINE int port_vk_whole_image(struct port_vulkan_image const *image, DWORD x, DWORD y, DWORD width, DWORD height)
+{
+	return x == 0 && y == 0 && width == image->width && height == image->height;
+}
+
 /* Prepares the target's image for a clear and starts recording commands if needed. Returns NULL on failure.
    When whole is set, the clear writes every part of each pixel. If it covers the entire image,
    the upload from memory or the carry buffer can be skipped unless the check needs a shadow copy. */
@@ -38,8 +44,7 @@ static struct port_vulkan_image *port_vk_clear_image(struct port_target const *t
 	DWORD height, int whole)
 {
 	struct port_vulkan_image *image = port_vk_image_of(target, 1);
-	if (image && image->memory_newer && !image->shadow && whole && x == 0 && y == 0 && width == image->width &&
-		height == image->height)
+	if (image && image->memory_newer && !image->shadow && whole && port_vk_whole_image(image, x, y, width, height))
 	{
 		image->memory_newer = 0;
 		port_vk_carry_count[PORT_CARRY_CLEARED]++;
@@ -58,11 +63,12 @@ static int port_vk_clear_covers(struct port_vulkan_image const *image, VkClearAt
 		(uint32_t)under->offset.y + under->extent.height <= (uint32_t)rect->offset.y + rect->extent.height;
 }
 
-/* The depth buffer's image as a clear of some of its stencils needs it: they are in it again, or all are cleared and none
-   is wanted. 0 when they could not come back */
+/* Prepares the depth image for a stencil clear. A partial clear needs the old stencil
+   values outside the rectangle, so restore them from the separate image if necessary.
+   A full clear can discard them. Returns 1 if the clear can proceed and 0 if restoration fails. */
 static int port_vk_clear_stencils(struct port_vulkan_image *image, DWORD x, DWORD y, DWORD width, DWORD height)
 {
-	if (x == 0 && y == 0 && width == image->width && height == image->height)
+	if (port_vk_whole_image(image, x, y, width, height))
 		image->stencils_apart = 0;
 	return port_vk_stencils_join(image);
 }

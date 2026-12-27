@@ -13,9 +13,11 @@
    saves, so a step has a number.
 
      HALO2_MENUS_DISK       the folder (without it the library does nothing)
-     HALO2_MENUS_DISK_LOG   a file: a line for each step, its number, what it
-                            is, the place in the folder, a size, the answer
-                            and the time in ms
+     HALO2_MENUS_DISK_LOG   a file with one line per step. Each line gives the
+                            step number, operation, path within the folder,
+                            size, status and time in milliseconds. A write
+                            logs the requested size. The status is 0 on
+                            success or an error message on failure
      HALO2_MENUS_DISK_KEEP  a folder: a copy of the saves as they are before
                             each step, in a folder with the step's number. A
                             program ended there leaves just that
@@ -248,8 +250,10 @@ static ssize_t room_for(int file, size_t size, off64_t at)
 	return room < (off64_t)size ? (ssize_t)room : (ssize_t)size;
 }
 
-/* Only write needs the current offset, and only on a full disk. pwrite64
-   uses its supplied offset without moving the file position. */
+/* Write the requested bytes. On a full disk, write only what fits in the
+   space already allocated to the file. Only write needs to look up the
+   current offset, and only on a full disk. pwrite64 uses its supplied
+   offset without moving the file position. */
 ssize_t write(int file, const void *bytes, size_t size)
 {
 	const char *place = written_place(file);

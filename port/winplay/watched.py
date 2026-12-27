@@ -9,6 +9,7 @@ import json
 import re
 
 from winplay.geometry import angles, distance, is_direction, turn
+from winplay.pad_scripts import joined, line_words
 from winplay.report_words import shown
 
 WATCH_MOVED = 0.05              # minimum distance for a moving read or a span with movement
@@ -45,6 +46,7 @@ def read_watch_table(path):
             return None
         if "," in cell:
             return [float(x) for x in cell.split(",")]
+        # A float can contain a decimal point or an exponent. The n also catches nan and inf.
         return float(cell) if any(c in cell for c in ".en") else int(cell)
     try:
         with open(path) as f:
@@ -76,10 +78,10 @@ def then_steps(copy):
                 if head:
                     rnd, step = int(head.group(1) or 1), 0
                     continue
-                text, mark, note = raw.rstrip("\n").partition("#")
-                if rnd is not None and text.split():
+                words, note = line_words(raw.rstrip("\n"))
+                if rnd is not None and words:
                     step += 1
-                    got[n] = (rnd, step, " ".join(text.split()[1:]) + (" #" + note if mark else ""))
+                    got[n] = (rnd, step, joined(words[1:], note))
     except OSError:
         pass
     return got

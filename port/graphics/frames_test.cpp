@@ -1,5 +1,7 @@
-/* port/graphics/frames_test.cpp: what a skipped frame still draws and how visibility tests answer with and
-   without a wait (graphics_frames.c and graphics_visibility.c).
+/* port/graphics/frames_test.cpp checks what a skipped frame still draws and how visibility tests
+   answer with and without a wait (graphics_frames.c and graphics_visibility.c).
+   Start at main. It selects the frame file and window tests when HALO2_PORT_DRAW_FRAMES
+   is set. Otherwise it runs the eleven checks below.
 
    watch_tests.py sets HALO2_PORT_DRAW_FRAMES for the frame file and window tests.
    With 5, each frame has one colour. Before drawing a numbered frame, check
@@ -38,30 +40,24 @@
       first frame drawn after the player turned to it; the flares' tests
       answer the last count known, 0 or not */
 
-#include "test_drawing.h"
-#include "graphics_draw_internal.h"   /* vertex attribute formats */
-#include "graphics_visibility.h"      /* push commands for pixel counts */
+#include "test_scenes.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 enum { WIDTH = 640, HEIGHT = 480, SLOT = 5, HEAVY_EVERY = 7 };
-enum { WRITE_RGBA = 0x1010101 };
 
-/* the built-in program, as draw_test.cpp's */
-static void use_game_program(void)
+/* Select the built-in program and set the window and quad constants that it reads. */
+static void begin_game_program(void)
 {
-	float rows[20];
-	D3DDevice_LoadVertexShaderProgram(game_program, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	for (int i = 0; i < 20; i++)
-		rows[i] = (i % 5 == 0 && i < 16) ? 1.0f : 0.0f;
-	D3DDevice_SetVertexShaderConstant(81, rows, 5);
+	use_game_program(game_program);
+	set_window_registers(WIDTH, HEIGHT);
 }
 
-/* five instructions of the test's own (outside_test.cpp's four that end a
-   program as the game's do, and one before them): with WRITES the first
-   puts v9 into constant 20, and the colour is v9; without, the first is
-   the same move into temporary 2 and the colour is constant 20 */
+/* Loads a vertex program that writes or reads constant 20 so the test can
+   check whether a value survives a skipped frame.
+   With writes set, the program copies v9 to constant 20 and uses v9 as the color.
+   Otherwise it copies v9 to temporary 2 and uses constant 20 as the color.
+   The program has five instructions. The last four set the color and position
+   as in outside_test.cpp. */
 static void use_own_program(bool writes)
 {
 	static DWORD own[1 + 4 * 5];
@@ -102,7 +98,7 @@ static void stream_quad(float x0, float y0, float x1, float y1, DWORD color)
 	struct stream_vertex { float place[4]; DWORD color; };
 	static stream_vertex *vertices;
 	static D3DResource header;
-	static port_attribute_entry table[16];
+	static port_attribute_entry table[PORT_VERTEX_REGISTERS];
 	static DWORD streams[1][3];
 	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
 	if (!vertices)
@@ -118,10 +114,10 @@ static void stream_quad(float x0, float y0, float x1, float y1, DWORD color)
 	header.Common = 1;
 	header.Data = (DWORD)port_video_physical(vertices);
 	header.Lock = 0;
-	for (int i = 0; i < 16; i++)
-		table[i].format = PORT_ATTRIBUTE_FLOATS;   /* zero components, unused */
-	table[0].format = (4 << 4) | PORT_ATTRIBUTE_FLOATS;
-	table[9].format = (4 << 4) | PORT_ATTRIBUTE_COLOR;
+	for (int i = 0; i < PORT_VERTEX_REGISTERS; i++)
+		table[i].format = ATTRIBUTE_EMPTY;
+	table[0].format = ATTRIBUTE_FLOAT4;
+	table[9].format = ATTRIBUTE_PACKED_COLOR;
 	table[9].offset = offsetof(stream_vertex, color);
 	streams[0][0] = (DWORD)&header;
 	streams[0][1] = sizeof(stream_vertex);
@@ -154,7 +150,7 @@ static void begin_frame(void)
 	}
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff800000u, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff800000u, 1.0f, 0);
 	quad(0, 0, WIDTH, HEIGHT, color_of(presented + 1));
 }
 
@@ -168,8 +164,6 @@ static void present(void)
    With marks set, it replaces the stencil as the water test does. */
 static bool visibility(DWORD index, UINT pixels, bool marks = false)
 {
-	DWORD **device = (DWORD **)D3D__pDevice;
-	enum { CLEAR_PIXEL_COUNT = 1, ENABLE_PIXEL_COUNT = 1 };
 	bool ended;
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 	if (marks)
@@ -184,20 +178,10 @@ static bool visibility(DWORD index, UINT pixels, bool marks = false)
 		D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_REPLACE);
 		D3DDevice_SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
 	}
-	DWORD volatile *push = device[0];
-	if (push >= device[1])
-	{
-		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
-		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
-	}
-	/* Two consecutive methods, PORT_PUSH_REPORT_CLEAR and PORT_PUSH_PIXEL_COUNT. */
-	push[0] = D3DPUSH_ENCODE(PORT_PUSH_REPORT_CLEAR, 2);
-	push[1] = CLEAR_PIXEL_COUNT;
-	push[2] = ENABLE_PIXEL_COUNT;
-	device[0] = (DWORD *)(push + 3);
+	begin_pixel_count(D3D__pDevice);
 	quad(0, 0, (float)(pixels / 10), 10, 0xffffffff);
 	ended = D3DDevice_EndVisibilityTest(index) == S_OK;
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_RGBA);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	if (marks)
 		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
 	return ended;
@@ -210,9 +194,10 @@ static UINT answer(DWORD index)
 	return D3DDevice_GetVisibilityTestResult(index, &pixels, &timestamp) == S_OK ? pixels : 0xfffffffeu;
 }
 
-static DWORD index_of(DWORD set)
+/* Each visibility slot cycles through three indices so a read can lag by two frames. */
+static DWORD visibility_index(DWORD slot, DWORD frame)
 {
-	return (SLOT + 20) * 3 + set;
+	return slot * 3 + frame % 3;
 }
 
 /* Returns the common color of two pixels, or 0x00bad000 if they differ.
@@ -274,8 +259,8 @@ static int heavy_frames(void)
 	{
 		blended(true);
 		/* Only drawn frames get this load. The visibility tests always send all their quads. */
-		for (int q = 0; q < 200 && !port_frame_left_out; q++)
-			quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+		if (!port_frame_left_out)
+			draw_busy_quads(200);
 		blended(false);
 		quad(0, 0, WIDTH, HEIGHT, color_of(presented + 1));
 		present();
@@ -291,7 +276,10 @@ static int heavy_frames(void)
 	return test_end();
 }
 
-/* watch_tests.py's runs with the setting at 5: 23 plain frames */
+/* Present 23 frames and print the expected checksum of each one.
+   watch_tests.py asks for one frame in five. Before drawing a numbered frame,
+   check that the front buffer holds the last drawn frame. Report the number
+   drawn and skipped, and check that more frames are skipped than drawn. */
 static int plain_frames(void)
 {
 	char const *number = getenv("HALO2_PORT_FRAME_NUMBER");
@@ -318,7 +306,7 @@ static int plain_frames(void)
 }
 
 /* the places of the water's test and of a flare's */
-enum { WATER = SLOT + 40, FLARE = SLOT + 41 };
+enum { WAIT_SLOT = SLOT + 20, WATER = SLOT + 40, FLARE = SLOT + 41 };
 
 /* Checks the frame buffers and visibility counts when drawing one frame in four is requested.
    The buffers swap at every present, so graphics_frames.c rounds the interval up to five
@@ -333,6 +321,7 @@ static void one_in_four(void)
 	for (int i = 0; i < 24; i++)
 	{
 		DWORD const frame = presented + 1;
+		DWORD const index = visibility_index(SLOT, frame);
 		bool const drawn = (frame - first) % 5 == 0;
 		begin_frame();
 		if (drawn)
@@ -341,17 +330,17 @@ static void one_in_four(void)
 			front_correct = front_correct && (frame == first || shown(-1) == color_of(newest));
 			newest = frame;
 		}
-		all_tests_ended = all_tests_ended && visibility(SLOT * 3 + frame % 3, pixels_of(frame));
+		all_tests_ended = all_tests_ended && visibility(index, pixels_of(frame));
 		drawn_pixels_correct = drawn_pixels_correct && (!drawn || shown(0) == color_of(frame));
 		skipped_pixels_absent = skipped_pixels_absent && (drawn || shown(0) != color_of(frame));
 		present();
 		/* a drawn frame's count comes once its draws are finished; from
 		   then on it is what each frame left out answers */
-		UINT got = answer(SLOT * 3 + frame % 3);
+		UINT got = answer(index);
 		for (int k = 0; k < 2000 && drawn && got != pixels_of(frame); k++)
 		{
 			usleep(5000);
-			got = answer(SLOT * 3 + frame % 3);
+			got = answer(index);
 		}
 		if (got != pixels_of(newest))
 		{
@@ -383,7 +372,7 @@ static void constants_written(void)
 		begin_frame();   /* left out: the constant written there */
 		use_own_program(true);
 		(stream ? stream_quad : quad)(10, 10, 20, 20, color);
-		use_game_program();
+		begin_game_program();
 		present();
 		before = counts();
 		while (counts().drawn == before.drawn)
@@ -400,7 +389,7 @@ static void constants_written(void)
 			"a constant a vertex program writes in a frame left out is there in the next drawn one", got == color);
 		if (got != color)
 			printf("the constant's colour: %08lx\n", (unsigned long)got);
-		use_game_program();
+		begin_game_program();
 		present();
 	}
 }
@@ -432,7 +421,7 @@ static inline __attribute__((always_inline)) void clear_small_target(small_targe
 {
 	D3DDevice_SetRenderTarget(target.level, NULL);
 	set_viewport(0, 0, 64, 64);
-	D3DDevice_Clear(0, NULL, 0xf0, color, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, color, 1.0f, 0);
 }
 
 /* Leave the clear color on the right and draw over the left half. */
@@ -635,7 +624,7 @@ static void neither_setting(void)
    slot */
 static void reads_of_later_tests(void)
 {
-	DWORD const index = SLOT * 3 + 1;
+	DWORD const index = visibility_index(SLOT, 1);
 	for (int i = 0; i < 6; i++)
 	{
 		begin_frame();
@@ -657,7 +646,7 @@ static void reads_of_later_tests(void)
    Vulkan has received only the first test, so its count must come back. The software path may have the second. */
 static void test_given_and_one_not(void)
 {
-	DWORD const index = SLOT * 3 + 1;
+	DWORD const index = visibility_index(SLOT, 1);
 	begin_frame();
 	shown(-1);
 	draw_busy_quads(60);
@@ -674,7 +663,7 @@ static void test_given_and_one_not(void)
 		}
 		printf("the slot's count with a test given and one not: %u\n", got);
 		TEST_CHECK("frames", "a count that comes after its index went to a later test, itself still out, is the slot's",
-			got == 410 || (got == 420 && port_backend_name()[0] != 'v'));
+			got == 410 || (got == 420 && !port_vulkan_on()));
 	}
 	present();
 }
@@ -695,7 +684,7 @@ static void visibility_reads(void)
 {
 	enum { LOST_COUNTS = 6, TESTS_LEFT_OUT = 8, READS_FROM_LAST = 9 };   /* port_visibility_counts */
 	unsigned long before[PORT_VISIBILITY_COUNTS], after[PORT_VISIBILITY_COUNTS];
-	DWORD const index = SLOT * 3 + 1;
+	DWORD const index = visibility_index(SLOT, 1);
 	bool waited = true, known = true, came = true;
 	UINT last = 0;
 	port_visibility_counts(before);
@@ -733,7 +722,9 @@ static void visibility_reads(void)
 		after[TESTS_LEFT_OUT], after[READS_FROM_LAST]);
 }
 
-/* every frame drawn, no wait: 0 known, the count not there yet */
+/* Checks that a pending water test returns one pixel and a pending flare
+   test returns zero when the last known count is zero. Both must return
+   their own count once it arrives. Every frame is drawn and reads do not wait. */
 static void water_without_a_wait(void)
 {
 	bool early = true, came = true;
@@ -741,7 +732,7 @@ static void water_without_a_wait(void)
 	for (int i = 0; i < 6; i++)
 	{
 		bool const marks = i & 1;
-		DWORD const index = (marks ? WATER : FLARE) * 3 + i / 2;
+		DWORD const index = visibility_index(marks ? WATER : FLARE, i / 2);
 		begin_frame();
 		visibility(index, 0, marks);
 		present();
@@ -788,7 +779,8 @@ static void water_test(void)
 		begin_frame();
 		if (i >= 2)
 		{
-			UINT const w = answer(WATER * 3 + (frame + 1) % 3), f = answer(FLARE * 3 + (frame + 1) % 3);
+			UINT const w = answer(visibility_index(WATER, frame - 2));
+			UINT const f = answer(visibility_index(FLARE, frame - 2));
 			if (i % STEP == 0)
 			{
 				water[i / STEP] = w;
@@ -796,8 +788,8 @@ static void water_test(void)
 			}
 			some = some && (w || i % STEP == 2);   /* (there it is a drawn frame's own count) */
 		}
-		visibility(WATER * 3 + frame % 3, mine, true);
-		visibility(FLARE * 3 + frame % 3, mine);
+		visibility(visibility_index(WATER, frame), mine, true);
+		visibility(visibility_index(FLARE, frame), mine);
 		if (i % STEP == 0)
 			shown(0);   /* the drawn frame's draws are finished, so its counts are there */
 		present();
@@ -825,10 +817,10 @@ static bool tests_of_two_frames_before(void)
 		begin_frame();
 		draw_busy_quads(10);
 		for (int t = 0; t < TESTS; t++)
-			visibility((SLOT + 1 + t) * 3 + i % 3, (UINT)((i * 7 + t * 13) % 50 + 1) * 10);
+			visibility(visibility_index(SLOT + 1 + t, i), (UINT)((i * 7 + t * 13) % 50 + 1) * 10);
 		/* visibility_slots_read_results's read: the tests of two frames before */
 		for (int t = 0; t < TESTS && i >= 2; t++)
-			own = own && answer((SLOT + 1 + t) * 3 + (i + 1) % 3) == (UINT)(((i - 2) * 7 + t * 13) % 50 + 1) * 10;
+			own = own && answer(visibility_index(SLOT + 1 + t, i - 2)) == (UINT)(((i - 2) * 7 + t * 13) % 50 + 1) * 10;
 		present();
 	}
 	return own;
@@ -841,7 +833,7 @@ static void more_tests_than_places(void)
 	bool own = true;
 	begin_frame();
 	for (int t = 0; t < MANY; t++)
-		visibility((FROM + t) * 3, (UINT)(t % 61 + 1) * 10);
+		visibility(visibility_index(FROM + t, 0), (UINT)(t % 61 + 1) * 10);
 	present();
 	for (int i = 0; i < 2; i++)
 	{
@@ -849,28 +841,30 @@ static void more_tests_than_places(void)
 		present();
 	}
 	for (int t = 0; t < MANY; t++)
-		own = own && answer((FROM + t) * 3) == (UINT)(t % 61 + 1) * 10;
+		own = own && answer(visibility_index(FROM + t, 0)) == (UINT)(t % 61 + 1) * 10;
 	TEST_CHECK("frames", "300 tests in one frame, more than the backend's pool has places, give each its own count", own);
 }
 
-/* the count of a finished test, read while the host still draws the heavy frame after it: against the time that
-   frame then takes */
+/* Check that reading a finished visibility count does not wait for the next heavy frame.
+   Compare the total read time over five trials with the time left to finish those frames.
+   On Vulkan the reads must take less than 5 ms in all or less than a quarter of the
+   remaining drawing time. The printed times are averages per trial. */
 static void finished_count_read_at_once(void)
 {
-	bool const vulkan = port_backend_name()[0] == 'v';
+	bool const vulkan = port_vulkan_on();
 	double read = 0, rest = 0;
 	bool own = true;
 	for (int i = 0; i < 5; i++)
 	{
 		begin_frame();
-		visibility(index_of(0), 610 + 10 * (UINT)i);
+		visibility(visibility_index(WAIT_SLOT, 0), 610 + 10 * (UINT)i);
 		present();
 		begin_frame();
 		draw_busy_quads(600);
 		present();
 		begin_frame();
 		double const start = now_ms();
-		own = own && answer(index_of(0)) == 610 + 10 * (UINT)i;
+		own = own && answer(visibility_index(WAIT_SLOT, 0)) == 610 + 10 * (UINT)i;
 		double const answered = now_ms();
 		shown(-1);   /* the front buffer's draws finished */
 		rest += now_ms() - answered;
@@ -889,7 +883,7 @@ static void waits_of_the_reads(void)
 {
 	enum { QUERY_DRAIN = 2, WAIT_FOR_ALL = 2 };   /* indices in port_vulkan_waits */
 	port_vulkan_waits before, after;
-	bool const vulkan = port_backend_name()[0] == 'v';
+	bool const vulkan = port_vulkan_on();
 	bool own;
 	port_frames_choose("1", 1);
 	port_vulkan_waits_of(&before);
@@ -903,18 +897,18 @@ static void waits_of_the_reads(void)
 	{
 		begin_frame();
 		draw_busy_quads(60);
-		visibility(index_of(1), 500 + 10 * (UINT)i);
+		visibility(visibility_index(WAIT_SLOT, 1), 500 + 10 * (UINT)i);
 		present();
 		begin_frame();
-		own = own && answer(index_of(1)) == 500 + 10 * (UINT)i;
+		own = own && answer(visibility_index(WAIT_SLOT, 1)) == 500 + 10 * (UINT)i;
 		present();
 	}
 	port_vulkan_waits_of(&after);
 	TEST_CHECK("frames", "read a frame after, a test's own commands are waited for alone", own &&
 		after.drains[QUERY_DRAIN] == before.drains[QUERY_DRAIN] && after.settles[WAIT_FOR_ALL] == before.settles[WAIT_FOR_ALL]);
 	begin_frame();
-	visibility(index_of(2), 390);
-	own = answer(index_of(2)) == 390;
+	visibility(visibility_index(WAIT_SLOT, 2), 390);
+	own = answer(visibility_index(WAIT_SLOT, 2)) == 390;
 	present();
 	port_vulkan_waits_of(&after);
 	TEST_CHECK("frames", "and in the test's own frame everything given is, once", own &&
@@ -948,8 +942,8 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_RGBA);
-	use_game_program();
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
+	begin_game_program();
 	char const *every = getenv("HALO2_PORT_DRAW_FRAMES");
 	if (every)
 	{

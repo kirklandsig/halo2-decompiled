@@ -9,7 +9,7 @@ from measure import folders, scenes, side_by_side, source_lines, symbols
 from measure.run_files import KeptRun
 from measure.stages import JIT
 from tests.common import MAIN, check, close, have, made_run, scratch, write_samples
-from tests.sampled import known_program
+from tests.sampled import sample_sites
 
 OTHER = MAIN + 1
 
@@ -62,7 +62,9 @@ def frames_by(second, rates):
     rows, frames, draws = [], 0, 0
     for at in range(second + 1):
         rows.append((at, frames, draws, frames * 100))
-        frames, draws = (total + more for total, more in zip((frames, draws), rates(at)))
+        added_frames, added_draws = rates(at)
+        frames += added_frames
+        draws += added_draws
     return rows
 
 
@@ -124,13 +126,15 @@ def slowest():
 
 def lines():
     """--lines: each function's samples on a line of its own source, a function and a span together, one thread alone."""
-    program, at = known_program()
-    three, one = at["speed_test_three"] + 4, at["speed_test_one"] + 4
+    sites = sample_sites()
+    if not sites:
+        return
+    program, at, three, one, mapping = sites
     # 0 to 10 s: 60 samples in one function; 10 to 20: 30 in another, and 10 in a library
     samples = [(i * 100, MAIN, three) for i in range(60)] + [(10000 + i * 300, MAIN, one) for i in range(30)]
     samples += [(10000 + i * 900, MAIN, 0xef000010) for i in range(10)]
-    folder = made_run("lines", samples, maps="08048000-08100000 r-xp 00000000 00:00 0 %s\n"
-                      "ef000000-ef100000 r-xp 00000000 00:00 0 /lib/libc.so.6\n" % program)
+    mapping += "ef000000-ef100000 r-xp 00000000 00:00 0 /lib/libc.so.6\n"
+    folder = made_run("lines", samples, maps=mapping)
     text = source_lines.write_lines(KeptRun(folder, program))
     rows = [row for row in text.splitlines() if row.startswith("| `speed_test_")]
     check("lines: each function's samples on a line of its own source", all(

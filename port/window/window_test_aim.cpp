@@ -64,7 +64,10 @@ void aim_test_player(long port)
 	aim_test_stun(0, 0);
 }
 
-/* one of the game's updates has gone by: a key is kept until one has seen it */
+/* Advance the simulated game by one update. The window uses this count
+   to keep a short key press long enough for an update to see it.
+   The wait also depends on the number of reads and has a time limit
+   (window_player.c, port_window_kept). */
 void aim_test_update()
 {
 	g_test_time.game_time++;
@@ -94,7 +97,11 @@ bool aim_test_phone_zoomed()
 	return g_test_tilt_zoomed;
 }
 
-/* Stands in for port_gamepad_tilt: gives the phone's turn to the first gamepad's player, once. */
+/* Stand in for port_gamepad_tilt and consume the phone's pending turn.
+   Return 1 and give the angles if the first gamepad's player may turn
+   and either angle is nonzero. Otherwise return 0 and give two zeros.
+   Even a call that returns 0 clears the pending turn. Record whether
+   the player is zoomed in on every call. */
 int aim_test_tilt(int port, int may_turn, int zoomed, float *right, float *down)
 {
 	bool turns = port == 0 && may_turn && (g_test_tilt_right != 0 || g_test_tilt_down != 0);
@@ -138,7 +145,8 @@ unsigned long aim_test_locks()
 	return g_test_control.input_lock_mask;
 }
 
-/* what the scripts have seen the player do since this was last asked */
+/* Return the actions recorded for scripts since the last call or player
+   reset, whichever comes later. Clear the record for the next check. */
 unsigned long aim_test_seen()
 {
 	unsigned long seen = g_test_control.action_mask;

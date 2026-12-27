@@ -6,10 +6,12 @@ Output under build/port/macos-gfx/ (summary.txt). A failed test does not change 
 
     python3 port/macos/graphics/build.py
 
-Start at main for the two builds. The "plain" build uses the port's C as it
-is. It runs the host C tests and checks which game-style C++ tests build.
+Start at main for the two builds and the Vulkan probe. The "plain" build
+uses the port's C as it is. It runs the host C tests and checks which
+game-style C++ tests build. The probe then tries MoltenVK and writes its
+output to out/vk_probe.txt if the probe compiles.
 
-The translated function builds and runs the game-style tests again under
+The translated function rebuilds the game-style tests and runs them under
 "lp64+bias". This lets tests use video memory at game addresses below 4 GB.
 It uses a copy of port/platform with native pointers in place of the game's
 4-byte addresses. This differs from the shipping layout. The compiler applies
@@ -48,7 +50,9 @@ def run(cmd, **more):
 
 
 def compile_all(jobs):
-    """jobs: (command, source, object). Returns {source: object or None}; each log lies beside its object."""
+    """Compile the sources in parallel and return a map from source names to object paths.
+    Each job gives the command, source and object path. A failed compile gives None for that source.
+    Each log goes beside its object."""
     def one(job):
         cmd, src, obj = job
         p = run(cmd + ["-c", str(src), "-o", str(obj)])
@@ -58,7 +62,8 @@ def compile_all(jobs):
         return dict(pool.map(one, jobs))
 
 
-def first_error(obj):
+def error_excerpt(obj):
+    """Return up to six compiler or linker errors with repository-relative paths."""
     text = obj.with_suffix(".log").read_text()
     lines = [l for l in text.splitlines() if "error:" in l or "Undefined" in l or '", referenced' in l]
     return "\n      ".join(l.replace(str(ROOT) + "/", "") for l in lines[:6])
@@ -102,6 +107,11 @@ def device_sources():
     return [s.relative_to(ROOT) for s in sources]
 
 
+def game_test_sources():
+    """List the game-style C++ tests in build order, relative to the repository root."""
+    return [s.relative_to(ROOT) for s in sorted((ROOT / "port/graphics").glob("*_test.cpp"))]
+
+
 def build_device(say, where, cc, base):
     """the device and window as one archive; None when a file does not compile"""
     (where / "obj").mkdir(parents=True, exist_ok=True)
@@ -112,7 +122,7 @@ def build_device(say, where, cc, base):
     say.append("device, window, runtime: %d of %d files compile" % (sum(1 for o in built.values() if o), len(built)))
     for (_, src, obj) in jobs:
         if not built[str(src)]:
-            say.append("  FAIL %s\n      %s" % (src, first_error(obj)))
+            say.append("  FAIL %s\n      %s" % (src, error_excerpt(obj)))
     if None in built.values():
         return None
     library = where / "obj" / "device.a"
@@ -126,14 +136,15 @@ def defined(path):
 
 
 def build_tests(say, where, tests, library, link_more=()):
-    """tests: (command, source). Returns [(source, program)]."""
+    """Compile and link each test and return the successful (source, program) pairs.
+    Each test gives a compiler command and a source path. Append failures to say."""
     (where / "test").mkdir(parents=True, exist_ok=True)
     jobs = [(cc, src, where / "test" / (src.stem + ".o")) for cc, src in tests]
     built = compile_all(jobs)
     programs = []
     for (_, src, obj) in jobs:
         if not built[str(src)]:
-            say.append("NOT COMPILED %s\n      %s" % (src, first_error(obj)))
+            say.append("NOT COMPILED %s\n      %s" % (src, error_excerpt(obj)))
             continue
         exe = where / "test" / src.stem
         # (every object of the device: -force_load, as test.py links them all)
@@ -141,7 +152,7 @@ def build_tests(say, where, tests, library, link_more=()):
                 ["-o", str(exe)])
         if p.returncode:
             obj.with_suffix(".log").write_text(p.stderr)
-            say.append("NOT LINKED %s\n      %s" % (src, first_error(obj)))
+            say.append("NOT LINKED %s\n      %s" % (src, error_excerpt(obj)))
             continue
         programs.append((src, exe))
     return programs
@@ -217,17 +228,15 @@ def prepare_headers(where):
 
 def build_pass(say, where):
     """Build the address translation pass and return its compiler flag and window base on success."""
-    (where / "pass").mkdir(exist_ok=True)
-    for name in ("host_bias.cpp", "guest_bias.h"):
-        shutil.copy(ROOT / "port" / "macos" / "pass" / name, where / "pass" / name)
+    source = ROOT / "port/macos/pass"
     plugin = where / "host_bias.dylib"
     flags = run([LLVM + "llvm-config", "--cxxflags"]).stdout.split()
     p = run([LLVM + "clang++"] + flags + ["-shared", "-fPIC", "-undefined", "dynamic_lookup",
-                                          str(where / "pass" / "host_bias.cpp"), "-o", str(plugin)])
+                                          str(source / "host_bias.cpp"), "-o", str(plugin)])
     if p.returncode:
         say.append("the pass did not build: " + p.stderr[-1000:])
         return
-    base = re.search(r"GUEST_BIAS (0x[0-9a-fA-F]+ULL)", (where / "pass" / "guest_bias.h").read_text()).group(1)
+    base = re.search(r"GUEST_BIAS (0x[0-9a-fA-F]+ULL)", (source / "guest_bias.h").read_text()).group(1)
     return "-fpass-plugin=" + str(plugin), base
 
 
@@ -252,8 +261,8 @@ def build_translated_tests(say, where, headers, plugin, library, link_more):
     """Try headers in order for each test and report only the first success or the last failure."""
     programs = []
     flags = [c for c in CXX if c != "-Iport/platform"]
-    for source in sorted((ROOT / "port" / "graphics").glob("*_test.cpp")):
-        src = narrowed(source.relative_to(ROOT), where)
+    for source in game_test_sources():
+        src = narrowed(source, where)
         for folder in headers:
             cxx = flags + ["-I" + str(folder), "-I" + str(where / "platform"), "-I" + str(OUT), plugin]
             trial = []
@@ -322,8 +331,8 @@ def main():
     for src, exe in build_tests(say, OUT, tests, library):
         run_test(say, src.stem, exe)
     say.append("== plain build, game-style tests")
-    cxx = sorted((ROOT / "port" / "graphics").glob("*_test.cpp"))
-    got = build_tests(say, OUT, [(CXX, s.relative_to(ROOT)) for s in cxx], library)
+    cxx = game_test_sources()
+    got = build_tests(say, OUT, [(CXX, s) for s in cxx], library)
     say.append("%d of %d build" % (len(got), len(cxx)))
     say.append("== Vulkan probe (out/vk_probe.txt)")
     probe = OUT / "vk_probe"

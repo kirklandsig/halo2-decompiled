@@ -7,12 +7,12 @@
 #include "check.h"
 
 /* The movement code only needs one biped with a fixed body.
-   Capture the speed before the physics code applies it. */
+   Capture the speed multiplier before the physics code applies it. */
 s_tag_instance *g_tag_instances;
 vector3f *g_real_math_zero_vector3d;
 s_record_pool *g_object_headers, *g_havok_components;
 s_physics_globals *g_physics_globals;
-static real port_speed;
+static real port_speed_scale;
 
 point3f *object_get_world_position(long, point3f *result)
 {
@@ -32,7 +32,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *, void 
 	bool, bool, bool, bool, bool, real, real, vector3f const *, point3f const *, vector3f const *, vector3f const *,
 	vector3f const *, vector3f const *, vector3f const *, long)
 {
-	port_speed = speed_scale;
+	port_speed_scale = speed_scale;
 }
 void character_physics_set_ragdoll_input(s_character_physics_component *, s_character_physics_motion_input *,
 	byte, byte) {}
@@ -74,10 +74,10 @@ static void port_test(void)
 	/* A speed scale of 1 means the spread has no effect. */
 	for (int mode = 0; mode < 256; mode++)
 	{
-		*(byte *)&biped.aiming_mode = (byte)mode;
-		port_speed = 0.0f;
+		biped.aiming_mode = (byte)mode;
+		port_speed_scale = 0.0f;
 		biped_build_movement_input(index, &movement);
-		bool speed_varies = port_speed != 1.0f;
+		bool speed_varies = port_speed_scale != 1.0f;
 		spread += speed_varies;
 		if (speed_varies != (mode == 0))
 		{

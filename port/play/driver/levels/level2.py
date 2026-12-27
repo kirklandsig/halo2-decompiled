@@ -47,10 +47,11 @@ def step_ticks(text):
 
 
 def look_part(text):
-    """The script's look tests and what follows them: (the line number, from 1, of its first look push timed in
-    seconds, the lines from its last step in seconds on, that step at +0, and that push's second), or None where a
-    script has no such push or its last step in seconds is no left-stick step. The driver's lines, from the first `now
-    mark` on, are no part of it."""
+    """Return (first_look_line, remaining_lines, first_look_second) for the script's look tests.
+    The first right-stick command timed in seconds supplies the line number, starting at 1, and the time.
+    The remaining lines start at the last command timed in seconds, with its time changed to +0.
+    Return None if there is no such right-stick command or the last timed command uses no left stick.
+    Ignore the driver's lines from the first `now mark` onward."""
     lines = text.split("\n")
     first_look = None
     for i, line in enumerate(lines):
@@ -85,8 +86,9 @@ class Level2:
     "walk3" (off it again), "done"."""
 
     def second_level(self, seconds, tick, count, reads, pos, fw, scripts):
-        """A sample of the level, while it is loaded; every line still held goes back to the script once the next one
-        is."""
+        """Start or advance level 2 on each sample with a readable position, facing and tick.
+        If a level with more trigger volumes loads before play finishes, return all remaining lines
+        to the gamepad script."""
         l2 = self.s.get("l2")
         if count == VOLUMES and None not in (pos, fw, tick):
             if l2 is None:
@@ -159,8 +161,7 @@ class Level2:
         waits = ("function", WAIT_FUNCTION) in calls[:at]
         late = tick - l2["looks_from"] > 6000
         if inner == WALK_TEST and waits or late:
-            timed = "\n".join(["0 " + l2["rest_lines"][0].split(" ", 1)[1]] + l2["rest_lines"][1:])
-            _, ticks, _ = step_ticks(timed)
+            _, ticks, _ = step_ticks("\n".join(l2["rest_lines"]))
             l2.update(phase="wait", looked=True, secs=seconds, rest=pos, ticks=ticks)
             # (the facing had not settled at the level's first sample)
             self.record_start_frame(pos, fw)
@@ -257,10 +258,10 @@ class Level2:
             self.give_back(tick, "inside volume 0 at %s, %.2f from its middle" % (self.where(pos), flat(pos, c)))
 
     def lines_are_made(self, tick, pos):
-        """Why the lines given back at volume 5 count as made, for a unit that stands, or None: by the runtime's own
-        count of them, or without it when the unit has stood for five samples and the thread is in script 72.
-        What is left 20 ticks
-        into script 72 is dropped: the device test is over."""
+        """Return the reason the driver can leave the device test, or None to keep waiting.
+        The unit must be still. The runtime's line count shows when the returned commands are complete.
+        Without that count, accept five still samples while the thread is in script 72.
+        After 20 ticks in script 72, drop any unfinished commands because the device test is over."""
         s, l2 = self.s, self.s["l2"]
         last, l2["last0"], over = l2.get("last0"), pos, s.get("l2_script") == LIFT_WAIT
         l2["still"] = l2["still"] + 1 if last is not None and flat(pos, last) <= 0.05 else 0

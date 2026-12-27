@@ -15,7 +15,7 @@ from pathlib import Path
 import inside
 import past
 
-from .common import APART_FLAG, APART_STATUS, ROOT, find_tool, from_root, plural, run, say
+from .common import APART_FLAG, APART_STATUS, ROOT, find_tool, from_root, plural, run, say, write_table
 from .missing_globals import data_offsets
 from .names import demangle_all
 from .objects import data_symbols
@@ -34,14 +34,16 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
     Clear outdir before compiling small units to find the offsets. Retry a header through the first .cpp file that includes it.
     With reuse, keep previous results while the inputs match."""
     kept = outdir / FIELDS_KEPT_FILE
-    asks = [list(compile_cmd), hashlib.sha256(Path(inside.__file__).read_bytes()).hexdigest(), list(files),
-            [made_of(f) for f in files]]
+    scanner = hashlib.sha256(Path(inside.__file__).read_bytes()).hexdigest()
+    files = list(files)
+    fingerprints = [made_of(file) for file in files]
+    cache_inputs = [list(compile_cmd), scanner, files, fingerprints]
     if reuse:
         try:
-            told = json.loads(kept.read_text())
-            if told["asks"] == asks and None not in asks[3]:
-                bases, faults = inside.bases_of([tuple(p) for p in told["places"]])
-                return bases, faults, told["asked"], told["unread"]
+            saved = json.loads(kept.read_text())
+            if saved["asks"] == cache_inputs and None not in fingerprints:
+                bases, faults = inside.bases_of([tuple(p) for p in saved["places"]])
+                return bases, faults, saved["asked"], saved["unread"]
         except (OSError, ValueError, KeyError, TypeError):
             pass                                 # none yet, or not whole: they are asked again
     if outdir.exists():
@@ -81,7 +83,7 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
                 unread.append(f)
             else:
                 places += got
-    kept.write_text(json.dumps({"asks": asks, "places": places, "asked": asked, "unread": unread}))
+    kept.write_text(json.dumps({"asks": cache_inputs, "places": places, "asked": asked, "unread": unread}))
     WRITTEN[str(kept)] = set(f for one in files for f, digest in source_files(one) or ())
     bases, faults = inside.bases_of(places)
     return bases, faults, asked, unread
@@ -120,18 +122,17 @@ def inside_plan(tables, index, whole, known=True, bases=None):
 
 def inside_failing(rows):
     """The rows that have to be joined and cannot be."""
-    return [r for r in rows if r.verdict == "cannot be joined"]
+    return [r for r in rows if r.verdict == inside.CANNOT]
 
 
 def write_inside(path, rows, obj_src):
     """Write inside.tsv with failed joins first, followed by joined names, separate names and constants."""
-    order = ("cannot be joined", "joined", "apart", "constant")
-    with open(path, "w") as f:
-        f.write("\t".join(INSIDE_COLUMNS) + "\n")
-        for r in sorted(rows, key=lambda r: (order.index(r.verdict), r.record, r.at)):
-            f.write("\t".join((r.verdict, r.ident, r.name, str(r.size), r.record, "0x%x" % r.at, str(r.record_size),
-                               r.why, ", ".join(obj_src.get(h, h) for h in r.homes) or "no file of this link",
-                               obj_src.get(r.record_home, r.record_home or ""), r.state)) + "\n")
+    order = (inside.CANNOT, inside.JOINED, inside.APART, inside.CONSTANT)
+    ordered = sorted(rows, key=lambda r: (order.index(r.verdict), r.record, r.at))
+    write_table(path, INSIDE_COLUMNS, (
+        (r.verdict, r.ident, r.name, r.size, r.record, "0x%x" % r.at, r.record_size, r.why,
+         ", ".join(obj_src.get(h, h) for h in r.homes) or "no file of this link",
+         obj_src.get(r.record_home, r.record_home or ""), r.state) for r in ordered))
 
 
 def inside_lines(rows, gone):
@@ -170,21 +171,17 @@ def inside_lines(rows, gone):
 def past_places(built, path, jobs):
     """Check the original compiled objects for references outside their variables with port/link/past.py.
     Write past.tsv if any are found. Return (summary lines, out-of-bounds references)."""
+    path.unlink(missing_ok=True)
     files = dict((str(ROOT / r["object"]), r["file"]) for r in built)
     # Treat C objects as optimised. past.outside checks their initial values and skips references in their code.
     places, total, unread = past.outside(files, jobs, [o for o, f in files.items() if f.endswith(".c")])
-    if path.exists():
-        path.unlink()
     lines = ["places past a variable's end: %s of the %d places the objects name in a variable%s" % (
         "%d (past.tsv)" % len(places) if places else "none", total,
         "; %d objects not read" % len(unread) if unread else "")]
     if places:
         dem = demangle_all(set(p.name for p in places))
-        with open(path, "w") as f:
-            f.write("variable\tmangled\tbytes\tplace\tfile\tsection\n")
-            for p in places:
-                f.write("%s\t%s\t%d\t%d\t%s\t%s\n" % (dem.get(p.name, p.name), p.name, p.size, p.at,
-                                                     files[str(p.object)], p.section))
+        write_table(path, ("variable", "mangled", "bytes", "place", "file", "section"), (
+            (dem.get(p.name, p.name), p.name, p.size, p.at, files[str(p.object)], p.section) for p in places))
         for p in places[:12]:
             lines.append("  PAST A VARIABLE: %s names %s (%d bytes) at %+d (%s)" % (
                 files[str(p.object)], dem.get(p.name, p.name), p.size, p.at, p.section))
@@ -210,11 +207,12 @@ def inside_join(rows, keys, paths, outdir, spell, load=None):
 
 
 def list_past(link):
-    """past.tsv: the places the objects name outside their variables. An optimised build names such places for a loop's sake,
-    so it is not asked."""
+    """Report references outside variables in past.tsv and remove any previous report.
+    Skip the check when the game is compiled with optimization. The compiler can use
+    addresses outside a variable to control a loop."""
     path = link.out / "past.tsv"
-    path.unlink(missing_ok=True)
     if link.args.game_opt:
+        path.unlink(missing_ok=True)
         return
     lines, link.past = past_places(link.everything, path, link.args.jobs)
     link.tell("past", *lines)

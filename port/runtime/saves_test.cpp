@@ -119,8 +119,10 @@ static void report_saves()
 
 /* ---- a new name, ended at a call ---- */
 
-/* one start of the test of a new name: the save an ended program left must
-   be the only one in the list, and whole; then it gets the other name */
+/* Run one step of the rename test. Create the first save if none has been
+   started. Otherwise report whether the previous run left one whole save
+   and how many folders remain. Unless host is "end", try to give the save
+   the other name and interrupt the operation as host and step specify. */
 static int new_name(const char *host, int step)
 {
 	const bool filled = host && test_same(host, "filled"), end = host && test_same(host, "end");
@@ -235,8 +237,8 @@ static void found(const char *what, const char *path, DWORD size)
 	printf("FOUND %s %s %lu\n", what, GetFileAttributesA(path) == 0xFFFFFFFF ? "none" : number ? "whole" : "broken", number);
 }
 
-/* a start on a disk after the power was cut; HALO2_PORT_TEST_STEP: the
-   number of the saves made here */
+/* Report what survives a power cut, then write and read back a new profile
+   and campaign. HALO2_PORT_TEST_STEP supplies the save number for both. */
 static void after(DWORD number)
 {
 	g_body = SMALL_BODY;
@@ -296,7 +298,9 @@ static int over_a_save(void (*checks)())
 	return done(!test_failures);
 }
 
-/* as the game starts: the saves listed first, and looked at; made where there are none. false: there is no save */
+/* List the saves as the game does at startup. Open or create the test save.
+   Return false if that fails. Otherwise report the previous saves or write
+   the initial ones, then return true. */
 static bool saves_there()
 {
 	list();

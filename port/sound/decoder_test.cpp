@@ -41,7 +41,7 @@ int main()
         bool silent = samples[0] == 0xaa && samples[17] == 0xaa;
         for (int j = 1; j <= 16; ++j)
             silent = silent && !samples[j];
-        CHECK(decoder.Process, SUCCEEDED(hr) && done == 16 && state == 0 && silent);
+        CHECK(decoder.Process, SUCCEEDED(hr) && done == 16 && state == XMEDIAPACKET_STATUS_SUCCESS && silent);
     }
     /* music.c reads the first 16 bytes to identify the container.
        It does not recognize this input, so it starts again at offset zero

@@ -68,6 +68,13 @@ def page_start(address):
     return address & ~(PAGE_SIZE - 1)
 
 
+def stack_bounds_words(runtime, width):
+    """Describe the stack and the fault's distance from its bottom, padding addresses to width hex digits."""
+    below = runtime["below"]
+    return "the thread's stack 0x%0*x to 0x%0*x (%d KB), the address %d bytes %s its bottom" % (
+        width, runtime["low"], width, runtime["high"], runtime["kb"], abs(below), "below" if below >= 0 else "above")
+
+
 def runtime_overflow_words(o, where=None):
     """One of runtime_overflows' rows in words. where: names an address."""
     at = where(o["ip"]) if where else "0x%08x" % o["ip"]
@@ -75,15 +82,16 @@ def runtime_overflow_words(o, where=None):
     words = "thread %d (%s) at %s: address 0x%08x, %s the stack pointer 0x%08x" % (
         o["thread"], "the main thread" if o["main"] else "not the main thread", at, o["address"], side, o["esp"])
     if o["low"] is not None:
-        words += "; the thread's stack 0x%08x to 0x%08x (%d KB), the address %d bytes %s its bottom" % (
-            o["low"], o["high"], o["kb"], abs(o["below"]), "below" if o["below"] >= 0 else "above")
+        words += "; " + stack_bounds_words(o, 8)
     else:
         words += "; the thread's stack not kept by the runtime"
     return words
 
 
 def fault_access(sig, err, trap):
-    """'read', 'write', 'call' (a jump or call to the address), or None where the report does not say."""
+    """Return 'read', 'write' or 'call' for the access that caused a page fault.
+    Return None when the report does not identify the access.
+    'call' means an instruction fetch. The error code does not say how execution reached that address."""
     if sig not in MEMORY_FAULTS or err is None or trap != PAGE_FAULT_TRAP:
         return None
     if err & INSTRUCTION_FETCH:
@@ -170,8 +178,7 @@ def overflow_words(touch, addr, overflow, runtime):
     said = "" if runtime is None else "; the port runtime's line: stack overflow on %s; %s" % (
         "the main thread" if runtime["main"] else "thread %d, not the main thread" % runtime["thread"],
         "the runtime kept no ends of the thread's stack" if runtime["low"] is None else
-        "the thread's stack 0x%x to 0x%x (%d KB), the address %d bytes %s its bottom" % (
-            runtime["low"], runtime["high"], runtime["kb"], abs(runtime["below"]), "below" if runtime["below"] >= 0 else "above"))
+        stack_bounds_words(runtime, 0))
     if overflow is not None:
         return "a stack overflow: %s address 0x%x, a missing page %s the stack pointer 0x%x (the thread's stack is used up); " \
             "the stack's words begin at the page past it, 0x%x%s" % (
@@ -262,7 +269,9 @@ def short_place(place):
 
 
 def memory_operand_address(insn, regs):
-    """The address of an AT&T instruction's memory operand by the registers, {name: value}, or None."""
+    """Compute the memory operand's offset from an instruction in AT&T syntax and a register
+    dictionary mapping names to values. Return None if the offset cannot be computed.
+    A segment prefix is accepted, but the calculation does not add the segment's base address."""
     parts = insn.split(None, 1)
     if len(parts) < 2:
         return None

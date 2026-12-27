@@ -16,12 +16,15 @@ import subprocess
 import sys
 
 import build_test
+import private_network
 import test_settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "build", "port", "online-host")
 PROGRAM = os.path.join(OUT, "online_host_test")
+FIRST_GAME_PORT, LAST_GAME_PORT = 1000, 1006
+HIGHEST_BASE = 65535 - LAST_GAME_PORT
 
 
 @contextlib.contextmanager
@@ -110,7 +113,8 @@ def refused_once():
     when a port comes free and another warning if the next is taken."""
     good = []
     # every set is taken, and then the third is not
-    others = [holds(30000 + 100 * k + 1003) for k in range(4)]
+    claim_port = 1003  # Each copy holds this port plus its base to reserve the set.
+    others = [holds(30000 + 100 * k + claim_port) for k in range(4)]
     with copy("again") as player:
         waited = player.stdout.readline() == "refused\n"
         others[2].close()
@@ -144,14 +148,25 @@ def last_base():
     """Check that a copy accepts the highest valid port base and warns
     and chooses its own base when the setting is one higher."""
     good = []
-    for setting, base, words in (("64529", "64529", []), ("64530", "30000", ["PORT_ONLINE_PORT_BASE"])):
-        with copy(PORT_ONLINE_PORT_BASE=setting) as player:
+    for setting, base, words in ((HIGHEST_BASE, HIGHEST_BASE, []), (HIGHEST_BASE + 1, 30000, ["PORT_ONLINE_PORT_BASE"])):
+        with copy(PORT_ONLINE_PORT_BASE=str(setting)) as player:
             output, errors = player.communicate("\n\n")
             lines = errors.splitlines()
-            good.append(output == base + "\nbound\n" and messages_match(lines, words))
+            good.append(output == str(base) + "\nbound\n" and messages_match(lines, words))
             if not good[-1]:
                 print("FAIL: PORT_ONLINE_PORT_BASE=%s: %r, %r" % (setting, output, errors))
     return good
+
+
+def check_warnings(settings, words, description, forbidden=None):
+    """Return True if the copy prints exactly the expected warnings in order
+    and leaves out any forbidden text."""
+    with copy(**settings) as player:
+        lines = player.communicate("\n\n")[1].splitlines()
+    if messages_match(lines, words) and (forbidden is None or forbidden not in "".join(lines)):
+        return True
+    print("FAIL: %s: %r" % (description, lines))
+    return False
 
 
 def lists_read():
@@ -163,11 +178,7 @@ def lists_read():
                                   ("PORT_ONLINE_BROADCAST", "192.0.2.7, next door,192.0.2.8:31001", ["PORT_ONLINE_BROADCAST: 2 "]),
                                   ("PORT_ONLINE_LINK_BASES", "30100,,30200", []),
                                   ("PORT_ONLINE_LINK_BASES", "30100,seventy,70000,1x", ["PORT_ONLINE_LINK_BASES: 3 "])):
-        with copy(**{setting: value}) as player:
-            lines = player.communicate("\n\n")[1].splitlines()
-            good.append(messages_match(lines, words) and "next door" not in "".join(lines))
-            if not good[-1]:
-                print("FAIL: %s=%s: %r" % (setting, value, lines))
+        good.append(check_warnings({setting: value}, words, "%s=%s" % (setting, value), "next door"))
     return good
 
 
@@ -175,11 +186,8 @@ def headset_ports():
     """PORT_ONLINE_HEADSET: a copy tells once of the parts that it cannot use, and nothing of a list that is whole."""
     good = []
     for ports, words in (("0,3,", []), ("4", ["PORT_ONLINE_HEADSET: 1 "]), ("first,1", ["PORT_ONLINE_HEADSET: 1 "])):
-        with copy(PORT_ONLINE_HEADSET=ports, PORT_ONLINE_HEADSET_TALK="on") as player:
-            lines = player.communicate("\n\n")[1].splitlines()
-            good.append(messages_match(lines, words) and "first" not in "".join(lines))
-            if not good[-1]:
-                print("FAIL: PORT_ONLINE_HEADSET=%s: %r" % (ports, lines))
+        settings = dict(PORT_ONLINE_HEADSET=ports, PORT_ONLINE_HEADSET_TALK="on")
+        good.append(check_warnings(settings, words, "PORT_ONLINE_HEADSET=%s" % ports, "first"))
     return good
 
 
@@ -189,11 +197,8 @@ def headset_ends():
     good = []
     for ends, words in (({}, ["no microphone", "no earpiece"]),
                         ({"PORT_ONLINE_HEADSET_EARPIECE": "heard.wav"}, ["no microphone"])):
-        with copy(PORT_ONLINE_HEADSET="0", **ends) as player:
-            lines = player.communicate("\n\n")[1].splitlines()
-            good.append(messages_match(lines, words))
-            if not good[-1]:
-                print("FAIL: a headset with %s: %r" % (ends or "neither end", lines))
+        settings = dict(PORT_ONLINE_HEADSET="0", **ends)
+        good.append(check_warnings(settings, words, "a headset with %s" % (ends or "neither end")))
     return good
 
 
@@ -207,8 +212,8 @@ def free_bases():
     with holds(40015):
         output = subprocess.run([PROGRAM, "bases"], cwd=OUT, capture_output=True, text=True).stdout
     bases = [int(line) for line in output.split()]
-    good = [len(bases) == 40 and not any(base + 1000 <= 40015 <= base + 1006 for base in bases),
-            all(abs(one - other) > 6 for one, other in zip(bases, bases[1:]))]
+    good = [len(bases) == 40 and not any(base + FIRST_GAME_PORT <= 40015 <= base + LAST_GAME_PORT for base in bases),
+            all(abs(one - other) > LAST_GAME_PORT - FIRST_GAME_PORT for one, other in zip(bases, bases[1:]))]
     for name, passed in zip(("a port that another program holds", "two that share a port"), good):
         if not passed:
             print("FAIL: the bases for a test: %s: %s" % (name, bases))
@@ -216,7 +221,10 @@ def free_bases():
 
 
 def main():
+    if not sys.argv[1:]:
+        return private_network.start_again(__file__, ["--alone"])
     if sys.argv[1:] != ["--alone"]:
+        # Discard unexpected arguments. Forwarding them would restart the test indefinitely.
         return subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--alone"]).returncode
     test_settings.own(os.path.join(OUT, "root"))
     sources = build_test.HOST_SOURCES + ("online_host_test.c",)

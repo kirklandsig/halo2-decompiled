@@ -63,6 +63,9 @@ union port_library_event
 	uint8_t bytes[56];
 };
 
+/* the kind of the event that tells of a display which came or went */
+#define PORT_LIBRARY_DISPLAY_EVENT 0x150u /* SDL_DISPLAYEVENT */
+
 /* a rectangle on the desktop, or in the window's inside (SDL_Rect) */
 struct port_library_rect
 {
@@ -124,6 +127,9 @@ struct port_library_calls
 	int (*next_event)(union port_library_event *event);
 	int (*relative_mouse)(int on);
 	uint32_t (*mouse_place)(int *x, int *y); /* optional: the pointer's place in the window; gives the buttons held */
+	/* optional, both: the pointer put at a place in the window, and the waiting events of one kind dropped */
+	void (*put_pointer)(void *window, int x, int y);
+	void (*forget_events)(uint32_t kind);
 	void (*stop_text)(void);                 /* optional */
 	/* optional, all three: whether the library lets the display go to its rest, and the calls that let it and do not */
 	int (*saver_allowed)(void);
@@ -179,6 +185,14 @@ const char *port_library_file_name(void);
 extern void *port_library_window; /* NULL until it is there */
 /* whether the window is a Wayland desktop's own, not one of the X server inside it */
 int port_library_on_wayland(void);
+/* whether it is one of the X server that runs inside a Wayland desktop */
+int port_library_on_xwayland(void);
+/* Moves the captured pointer to (x, y) in the window and releases the mouse.
+   Returns 1 if the release succeeds. Returns 0 if the mouse is free, a required
+   call is missing or the release fails. */
+int port_library_let_go_at(int x, int y);
+/* takes the mouse again after that */
+void port_library_hold_again(void);
 
 /* ---- a frame in it (window_library_draw.c) ---- */
 
@@ -207,7 +221,10 @@ void port_library_resize(unsigned width, unsigned height);
 void port_library_size(unsigned *width, unsigned *height);
 /* Switches full screen on or off. Returns 1 if SDL accepts the change.
    Full screen uses the whole display in the desktop's own mode.
-   Turning it off restores the window's previous size and position. */
+   On the way back, SDL restores the window. If the window was not maximized
+   and SDL provides position controls, the port checks its position once
+   its old size returns. It corrects small shifts and leaves larger moves
+   to the desktop. */
 int port_library_fullscreen(int on);
 /* before the events: what the way back from full screen still needs */
 void port_library_place_turn(void);

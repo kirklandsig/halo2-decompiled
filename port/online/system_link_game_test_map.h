@@ -708,9 +708,10 @@ static bool read_host_samples(const char *directory, const char *name)
 		host_samples.count >= 0 && host_samples.count <= MAXIMUM_SAMPLES && size >= samples_size(&host_samples);
 }
 
-/* what every copy says and checks after its frames in the map. before: the game
-   time when they began. objects_fewest: the fewest objects that the map had
-   since the actions began; objects_more: how many more it had later on */
+/* Reports and checks what this copy saw during its frames in the map.
+   before is the game time at the start of those frames.
+   objects_fewest is the lowest object count since the actions began.
+   objects_more is the largest rise from any earlier low during that time. */
 static void after_the_map(long own, bool hosting, long acting, long seconds, long before, long objects_fewest, long objects_more)
 {
 	world_status("in the map, at the end");
@@ -752,13 +753,16 @@ static void after_the_map(long own, bool hosting, long acting, long seconds, lon
 	}
 }
 
-/* every copy, once the map is loaded: frames for the seconds asked for, and the
-   checks after them. Each copy moves its own player with a gamepad that a script
-   holds, and notes where the players' units are for up to MAXIMUM_SAMPLES frames. The host's moves
-   reach the clients as the state of the game, and a client's stick reaches the
-   host through the game's own networking alone; so the host checks that every
-   player walks, and a client, by the host's samples, that it has the players
-   where the host has them */
+/* Runs the loaded map for the requested number of seconds and checks
+   what this copy sees. A script controls this copy's gamepad.
+   Each copy records the players' positions for the first MAXIMUM_SAMPLES
+   frames or until the run ends. The checks that use these samples cover
+   only the beginning of a longer run.
+   The host checks that every player walks. Each client's stick input
+   reaches the host only through the game's networking. The host sends
+   the game state to the clients. Each client compares its recorded
+   positions with the host's samples to check that it sees the players
+   where the host does. */
 static void in_the_map(const char *directory)
 {
 	bool hosting = this_is_the_host();

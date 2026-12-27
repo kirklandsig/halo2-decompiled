@@ -65,7 +65,7 @@ class ScriptReader:
             if places and hasattr(link, "WindowsPlaceRequests") else None
         self.sampler = link.WindowsSampler(Path(map_file), every, None, (), link.ScriptBodies(None) if bodies else None,
                                            **({"requests": self.requests} if self.requests else {}))
-        self.moved = False          # whether the sampler knows where the image is
+        self.base_set = False       # whether the sampler knows where the image is
         self.faults, self.fault = 0, None
         self.shown = {}             # the live table's threads: what was last written of each
         self.drop(live)             # (a run started again begins its rows again)
@@ -102,9 +102,9 @@ class ScriptReader:
         s = self.sampler
         if not s.script_addrs or watcher is None or watcher.mem is None or self.faults >= FAULTS_MOST:
             return
-        if not self.moved:
+        if not self.base_set:
             s.at(watcher.base)
-            self.moved = True
+            self.base_set = True
         if self.requests:           # (the answer to the request that is out, before a new read)
             self.guarded(lambda: s.poll(watcher.pid))
         if not s.due(time.monotonic()):
@@ -187,8 +187,9 @@ class ScriptReader:
         return game_time
 
     def spans(self):
-        """Returns when each script thread was first and last seen and how often it appeared in the samples.
-        Each thread ID and script index pair gives [script, kind, first second, last second, sample count]."""
+        """Return one row for each pair of thread ID and script index, sorted by first second and then script index.
+        Each row is [script, kind, first second, last second, sample count]. The thread ID groups
+        the samples but does not appear in the row."""
         seen = {}
         for sample in self.sampler.samples:
             second, *_ = sample

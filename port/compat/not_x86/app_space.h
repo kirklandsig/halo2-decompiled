@@ -35,6 +35,20 @@ static inline size_t port_stack_size(size_t requested)
 	return (requested + PORT_STACK_STEP - 1) & -PORT_STACK_STEP;
 }
 
+/* Return 1 if mmap reserves inaccessible pages at the requested address.
+   Release any mapping elsewhere and return 0 on failure.
+   An address hint works even on kernels that lack MAP_FIXED_NOREPLACE.
+   Never replace a neighboring mapping, even in the test. */
+static inline int port_reserve_exact(uintptr_t at, size_t size)
+{
+	void *room = mmap((void *)at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (room == (void *)at)
+		return 1;
+	if (room != MAP_FAILED)
+		munmap(room, size);
+	return 0;
+}
+
 typedef int port_reserve_at(uintptr_t, size_t);
 
 /* Return the first address that take reserves, or zero if none fits.
@@ -74,6 +88,8 @@ static inline int port_java_range(const char *line, char *name, size_t size)
 	return 1;
 }
 
+#define PORT_JAVA_NAME_MIN_BYTES (16ul << 20)
+
 /* Write the start address and byte count of each mapping below 4 GB in hex.
    Include the Java heap name for large Java mappings. Omit paths, file offsets
    and permissions from the report sent to the app. Keep enough room for the
@@ -82,15 +98,18 @@ static inline void port_low_map_text(char *text, size_t size)
 {
 	FILE *maps = fopen("/proc/self/maps", "r");
 	char line[1024], name[48];
+	/* Eight address digits, up to nine for 4 GB and the separators.
+	   sizeof(name) includes the terminating zero. */
+	const size_t entry_bytes = sizeof(" ffffffff+100000000()") - 1 + sizeof(name);
 	size_t used = snprintf(text, size, "\nlow map (hex start+bytes)%s", maps ? "" : " unavailable");
 	if (!maps)
 		return;
-	while (fgets(line, sizeof(line), maps))
+	while (used < size && fgets(line, sizeof(line), maps))
 	{
 		unsigned long start, end;
 		if (sscanf(line, "%lx-%lx", &start, &end) != 2 || start > UINT32_MAX || end <= start)
 			continue;
-		if (used + 20 + sizeof(name) >= size)
+		if (size - used < entry_bytes)
 		{
 			snprintf(text + used, size - used, " ...");
 			break;
@@ -98,7 +117,7 @@ static inline void port_low_map_text(char *text, size_t size)
 		if (end > 0x100000000ul)
 			end = 0x100000000ul;
 		used += snprintf(text + used, size - used, " %lx+%lx", start, end - start);
-		if (end - start >= 16ul << 20 && port_java_range(line, name, sizeof(name)))
+		if (end - start >= PORT_JAVA_NAME_MIN_BYTES && port_java_range(line, name, sizeof(name)))
 			used += snprintf(text + used, size - used, "(%s)", name);
 	}
 	fclose(maps);

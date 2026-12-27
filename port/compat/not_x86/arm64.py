@@ -101,21 +101,21 @@ def variadic(function):
         head = re.sub(r"(, )?\.\.\.\)", lambda m: (m.group(1) or "") + "ptr noundef %port.values)", head, count=1)
         body = re.sub(r"call void @llvm\.va_start(?:\.p0)?\(ptr ([^)]*)\)[^\n]*", r"store ptr %port.values, ptr \1, align 4", body)
         body = re.sub(r"^\s*call void @llvm\.va_end(?:\.p0)?\([^\n]*\n", "", body, flags=re.M)
-    places = []
+    allocations = []
 
     def call(m):
         result, begin, fixed, name, values, end = m.groups()
         fixed = split_values(fixed or "")
         values = split_values(values)
-        area = "%%port.values.%d" % len(places)
+        area = "%%port.values.%d" % len(allocations)
         lines, offset = [], 0
         for number, value in enumerate(values[len(fixed):]):
-            kind, size, alignment, what = values_type(value)
+            kind, size, alignment, argument_value = values_type(value)
             offset = (offset + alignment - 1) & -alignment
             lines.append("  %s.%d = getelementptr i8, ptr %s, i32 %d" % (area, number, area, offset))
-            lines.append("  store %s %s, ptr %s.%d, align %d" % (kind, what, area, number, alignment))
+            lines.append("  store %s %s, ptr %s.%d, align %d" % (kind, argument_value, area, number, alignment))
             offset += size
-        places.append("  %s = alloca [%d x i64], align 8\n" % (area, max(1, (offset + 7) // 8)))
+        allocations.append("  %s = alloca [%d x i64], align 8\n" % (area, max(1, (offset + 7) // 8)))
         return "\n".join(lines + ["%s(%s) %s(%s)%s" % (
             result + begin, ", ".join(fixed + ["ptr"]), name,
             ", ".join(values[:len(fixed)] + ["ptr noundef " + area]), end)])
@@ -123,7 +123,7 @@ def variadic(function):
     body = VARIADIC_CALL.sub(call, body)
     label = re.match(r"%s:[^\n]*\n" % NAME, body)       # the first block's, where clang keeps the names
     start = label.end() if label else 0
-    return head + "\n" + body[:start] + "".join(places) + body[start:]
+    return head + "\n" + body[:start] + "".join(allocations) + body[start:]
 
 
 def convert(code, numbers=lambda code: code):
@@ -132,8 +132,9 @@ def convert(code, numbers=lambda code: code):
     that function to apply the console's rounding rules and pc_numbers.
 
     1. Set the new processor and data layout. Remove the 32-bit ARM calling convention.
-       And every name is said to lie in the program itself (dso_local): otherwise its address is read from a table of
-       the linker's, whose entries have 8 bytes in a 64-bit program.
+       Mark symbols as local to the program (dso_local) so LLVM can use their addresses directly.
+       Otherwise LLVM reads them from the global offset table, whose entries are 8 bytes in a 64-bit program.
+       Optional symbols can still use the table. make_object adjusts those loads.
     2. A volatile access that keeps its place (-fms-volatile) becomes a plain access and a fence. The processor's own
        instructions for it (ldar, stlr) stop the program at an address that is not a multiple of the value's size, and
        the game keeps such values at such addresses.
@@ -188,8 +189,10 @@ def tool(name):
     sys.exit("arm64.py: no %s found (Debian and Ubuntu: the package llvm)" % name)
 
 
-# A host size_t takes all 64 bits. A game call can still have the
-# high half of a truncated value in the register, even in a tail call.
+# Each tuple lists the argument registers that pass a size_t to the named host functions.
+# The host reads all 64 bits. The game can leave the high half of a truncated value
+# in the register, even in a tail call. Moving a 32-bit register to itself clears
+# the high half of its 64-bit register.
 SIZE_REGISTERS = {
     (0,): b'malloc "??2@YAPAXI@Z" "??_U@YAPAXI@Z"',
     (0, 1): b"calloc",
@@ -203,8 +206,10 @@ SIZE_CALL = re.compile(rb"^\tbl?\t(" + b"|".join(map(re.escape, SIZE_MOVES)) + r
 
 
 def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=None, sections=False):
-    """OBJ from the first step's text. Returns the exit code and the messages of the step that failed, or of the last.
-    keep: a file for the assembly text"""
+    """Build the object file obj from clang's 32-bit ARM intermediate text.
+    Convert the text, optimize it with opt, generate assembly with llc and assemble it with clang.
+    If keep names a file, save the assembly there before running clang.
+    Return the exit code and messages of the first step that fails or of the last step on success."""
     env = dict(env or os.environ, LC_ALL="C")
     text = convert(code, numbers)
     steps = [[tool("opt"), "-passes=default<O%s>" % level] + OPT_FLAGS + ["-o", "-", "-"],

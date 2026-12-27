@@ -1,7 +1,8 @@
 """port/winplay/player/walking.py: choose where to join a way, when to leave it and where to go next.
 
-A way comes from the way file or the planner. An "onward" line links one volume to the next.
-If the unit gets stuck or pushed off a way, the planner can find a detour back to it.
+Start with begin_way() to see how the unit joins a way from the file and end_way() to see how it leaves.
+An "onward" line links one volume to the next. The planner can also supply a way.
+If the unit gets stuck or pushed off a way, detour_step() asks the planner for a way back.
 way_walk.py steers the unit along the chosen way."""
 
 import math
@@ -10,7 +11,7 @@ from winplay.geometry import flat, frame_to_world, off
 from winplay.player.common import DASH_HOLD, PLAN_WAIT, STUCK_DROP, VOLUME_COUNT_SPEC, WAY_HIGH, WAY_HOPS, WAY_JOIN
 from winplay.player.plans import HELD_TOLD
 from winplay.player.way_files import way_name
-from winplay.player.way_walk import WAY_REACH, WayWalk
+from winplay.player.way_walk import WAY_REACH, WayWalk, first_file_index
 
 WAYS_KEPT = 60                  # the ways walked that the report keeps
 HURRY = 20.0                    # seconds to avoid distant fights before joining an immediate onward way
@@ -41,7 +42,8 @@ RIDE_UP, RIDE_MAX_GAP, RIDE_FOR, RIDE_NEAR = 0.2, 4.0, 45.0, 8.0
 #   lit, landed                 (second, height, waits) of a unit that may be in the air yet beside a leap's landing; the index
 #                               of a leap that is over before its place: the rest of that leg is walked
 #   chain                       (first, last): the places that the last push went over
-#   run begun, run rest, rest best    whether a run has begun, since when it waits for the shield, and the most it had then
+#   run begun, run rest, rest best    whether the run has begun, when the shield wait began, and the highest combined
+#                                    health and shield reading during the wait
 #   resting, gives way          the number of the rest it is at; True during the one retreat before a run, there after it
 #   press back                  the index of the switch it has gone back for (switches.py)
 #   stay at, staying, stayed    the place of a "stay" line, since when it stays there, and whether a door was still shut as it
@@ -90,8 +92,9 @@ class Walking(WayWalk):
     # ---- a floor that moves
 
     def note_ride(self, u, second):
-        """The unit's place U, for riding()."""
-        if any(second - at < 0.5 for at, _ in self.rode[-1:]):
+        """Record the unit's position U and check the last three readings for a moving floor.
+        If both intervals show enough vertical travel in the same direction, save the time and position for riding()."""
+        if self.rode and second - self.rode[-1][0] < 0.5:
             return
         self.rode = [(at, place) for at, place in self.rode if second - at <= 2.0 * RIDE_MAX_GAP][-2:] + [(second, list(u))]
         if len(self.rode) < 3:
@@ -161,7 +164,9 @@ class Walking(WayWalk):
         return to is not None and seconds <= 0.0
 
     def go_through(self, vol, count, through, second, r):
-        """The way on to volume VOL is begun from the box of volume THROUGH; False when there is none here."""
+        """Try to join the onward way from volume THROUGH to volume VOL.
+        Return True if the unit joins it. Keep THROUGH as the source volume even if the wait passes
+        before the unit is seen inside its box."""
         self.begin_way(vol, count, second, r, on=True)
         if self.kept is not None:
             self.kept["through"] = through
@@ -207,7 +212,9 @@ class Walking(WayWalk):
         return self.go_through(to, count, vol, second, r)
 
     def follow_through(self, view, pad, now, second, r):
-        """One push along a way on that was begun in a box, and at its end on by the next one; False once the last has ended."""
+        """Follow a way begun inside a volume and try the next immediate onward way when this one finishes.
+        Return True if retreating, following the way or joining the next one takes this turn.
+        Return False when the chain ends or the unit cannot continue it."""
         k = self.kept
         if self.retreat_step(view, pad, now, second, r) or self.follow_way(view, pad, now, second, r):
             return True
@@ -340,7 +347,7 @@ class Walking(WayWalk):
 
     def keep_rest(self, k):
         """The places left of the file's own way are kept, for a detour back to them."""
-        start = max(k["at"], k.get("file from", 0 if not k.get("planned") else len(k["places"])))
+        start = max(k["at"], first_file_index(k))
         tried = sum(1 for d in self.detours if d["volume"] == k["volume"])
         if self.planner is None or start >= len(k["places"]) or k["volume"] is None or tried >= DETOURS:
             self.detour = None
@@ -351,7 +358,7 @@ class Walking(WayWalk):
 
     def detour_place(self, d):
         """Return the next place to rejoin the saved portion of the route in D.
-        Skip jump legs and places too close to obstacles. Return None when no candidate remains."""
+        Skip crouched jumps, leaps and places too close to obstacles. Return None when no candidate remains."""
         while d["tries"] < len(DETOUR_ON):
             along, want = 0.0, DETOUR_ON[d["tries"]]
             d["tries"] += 1

@@ -25,6 +25,7 @@
 #include "test_root.h"
 #include "host_memory.h"
 #include "host_player.h"
+#include "host_faults.h"
 
 extern "C" int __cdecl fflush(void *stream);
 extern "C" char *__cdecl getenv(const char *name);
@@ -156,10 +157,11 @@ static void play()
 }
 
 /* what a test host or the whole game's own report of a fault does: it says
-   so and ends the program */
+   so, has the runtime write the last line and ends the program */
 static void __cdecl handler(int)
 {
 	line("the program's own report");
+	port_fault_last_words();
 	_exit(99);
 }
 
@@ -204,8 +206,10 @@ static __declspec(noinline) void call_library()
 	g_never = length(no_text);
 }
 
-/* the same with the register of the frame pointer in use for something else, as in a graphics driver, and with as many
-   frames above it as CALLS */
+/* Cause a fault in strlen with CALLS frames of call_driver on the stack.
+   The last call puts another value in the frame pointer register, as a
+   graphics driver can do. The crash report must still find the caller
+   and the calls above it. */
 static __declspec(noinline) void call_driver(int calls)
 {
 	unsigned int (__cdecl *volatile length)(const char *) = strlen;

@@ -20,6 +20,7 @@
 #include "test_drawing.h"
 
 enum { WIDTH = 640, HEIGHT = 480, CELLS = 8, WIDE = WIDTH / CELLS, HIGH = 36, EDGE = 4, SIDE = 16, PICTURES = 3 };
+enum { PALETTE_ONE_REFERENCE = PORT_COMMON_TYPE_PALETTE | 1, PALETTE_INDEX_FORMAT = 0x0b, PALETTE_INDEX = 7 };
 static DWORD const CLEARED = 0xff101010, WHITE = 0xffffffff;
 
 static unsigned failures;
@@ -38,7 +39,8 @@ static DWORD color_of(int cell)
 	return 0xff000000u | (DWORD)(30 * cell + 20) << 16 | (DWORD)(255 - 25 * cell) << 8 | (DWORD)(60 * picture + cell + 40);
 }
 
-/* whatever is at an address, it is no more what it was */
+/* Overwrites the caller's data so a queued call that still reads it gets
+   the wrong values. */
 static void spoil(void *at, unsigned bytes)
 {
 	memset(at, 0x5a, bytes);
@@ -125,13 +127,13 @@ static D3DSurface *drawn_on[2];
 static void corner_colors(void)
 {
 	D3DPIXELSHADERDEF program;
-	show_register(&program, 0, 4);
+	show_register(&program, 0, VERTEX_COLOR_REGISTER);
 }
 
 static void texture_colors(void)
 {
 	D3DPIXELSHADERDEF program;
-	show_register(&program, 1, 8);
+	show_register(&program, 1, FIRST_TEXTURE_REGISTER);
 }
 
 static void fill(BYTE *to, DWORD color)
@@ -159,7 +161,7 @@ static void constants_row(int row)
 		float const now[8] = { WIDTH * 0.5f, HEIGHT * -0.5f, DEPTH_STEPS, 0.0f, WIDTH * 0.5f + 0.5f + (float)(cell * WIDE),
 			HEIGHT * 0.5f + 0.5f, 0.0f, 0.0f };
 		memcpy(constants, now, sizeof(constants));
-		D3DDevice_SetVertexShaderConstant(-86, constants, 2);
+		D3DDevice_SetVertexShaderConstant(WINDOW_SCALE_REGISTER, constants, 2);
 		spoil(constants, sizeof(constants));
 		given_rectangle(0, row, color_of(cell));
 	}
@@ -173,10 +175,10 @@ static void pixel_program_row(int row)
 	for (int cell = 0; cell < CELLS; cell++)
 	{
 		memset(&program, 0, sizeof(program));
-		program.PSCombinerCount = 0x11100;
+		program.PSCombinerCount = FINAL_COMBINER_ONLY;
 		program.PSFinalCombinerConstant0 = color_of(cell);
 		program.PSFinalCombinerInputsABCD = 0x1;
-		program.PSFinalCombinerInputsEFG = 0x11 << 8;
+		program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | 1) << 8;
 		D3DDevice_SetPixelShaderProgram(&program);
 		spoil(&program, sizeof(program));
 		given_rectangle(cell, row, WHITE);
@@ -258,9 +260,9 @@ static void palette_header_row(int row)
 	static D3DPalette own;
 	texture_colors();
 	for (int i = 0; i < 2; i++)
-		for (int k = 0; k < 256; k++)
-			palettes[i][k] = k == 7 ? turns_color(i) : WHITE;
-	own.Common = 0x30001;
+		for (int k = 0; k < PORT_PALETTE_ENTRIES; k++)
+			palettes[i][k] = k == PALETTE_INDEX ? turns_color(i) : WHITE;
+	own.Common = PALETTE_ONE_REFERENCE;
 	D3DDevice_SetTexture(0, numbered);
 	for (int cell = 0; cell < CELLS; cell++)
 	{
@@ -297,8 +299,10 @@ static void stipple_row(int row)
 
 static void push_words_row(int row)
 {
-	/* begin; the corners in one array (their registers in order), end: written by the game itself. The
-	   first block ends within a corner, which is dropped: the next room begins one anew */
+	/* Sends a rectangle in two push blocks written directly by the game.
+	   The first block begins the draw and ends with an incomplete vertex.
+	   The device must discard that vertex. The second block starts a fresh
+	   array of four vertices in register order and ends the draw. */
 	enum { CORNER = OTHER_AT / sizeof(DWORD), WORDS = 1 + 4 * CORNER + 2, STRAY = 4 };
 	use_buffer(buffer, COLOR_AT);
 	D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)layout, 0);
@@ -360,7 +364,8 @@ static void lock_row(int row)
 	corner_colors();
 }
 
-/* (what was drawn into each of the two last) */
+/* Returns the last clear color of the target this cell reads.
+   Even cells read the first target and odd cells read the second. */
 static DWORD target_color(int cell)
 {
 	return color_of(CELLS - 2 + (cell & 1));
@@ -375,7 +380,7 @@ static void target_header_row(int row)
 		own = *drawn_on[cell & 1];
 		D3DDevice_SetRenderTarget(&own, NULL);
 		set_viewport(0, 0, SIDE, SIDE);
-		D3DDevice_Clear(0, NULL, 0xf0, color_of(cell), 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, color_of(cell), 1.0f, 0);
 		own = *drawn_on[~cell & 1];
 	}
 	D3DDevice_SetRenderTarget(back, depth);
@@ -435,7 +440,7 @@ static void begin_picture(void)
 {
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, CLEARED, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, CLEARED, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
@@ -524,7 +529,9 @@ static void visibility_pictures(void)
 	D3DDevice_Swap(0);
 }
 
-/* other calls that have to find the device's work done, each made with a draw in the queue */
+/* Supplies an empty callback for the InsertCallback test in asking_picture.
+   That test queues a draw before each call and checks that the queue is
+   empty when the call returns. */
 static void __cdecl called_back(DWORD)
 {
 }
@@ -600,8 +607,10 @@ static void round_down(bool down)
 #endif
 }
 
-/* a slanted picture with the game's thread rounding down. The second one must too. The runs outside
-   SECOND_ROUNDED compare its sum with the run's without a second thread */
+/* Draw slanted triangles while the game's thread rounds down.
+   The drawing thread must round down too. Except for the modes in
+   SECOND_ROUNDED, second_tests.py compares this picture's checksum
+   with the checksum from the run with the second thread off. */
 static void rounded_picture(void)
 {
 	static DWORD pixels[WIDTH * HEIGHT];
@@ -644,9 +653,7 @@ static void release_picture(void)
 	given_rectangle(0, 0, WHITE);
 	D3DDevice_SetTexture(0, NULL);
 	port_video_usage(&after, &free_bytes);
-	D3DSurface_LockRect(back, &locked, NULL, 0);
-	pixel = *(DWORD const *)((BYTE const *)locked.pBits + HIGH / 2 * locked.Pitch + 4 * (WIDE / 2));
-	D3DSurface_UnlockRect(back);
+	pixel = surface_word_at(back, WIDE / 2, HIGH / 2);
 	check("a texture released while it is set", (pixel | 0xff000000u) == color_of(4) && before == after);
 	D3DDevice_Swap(0);
 }
@@ -705,15 +712,15 @@ int main(int argc, char **argv)
 	D3DDevice_GetDepthStencilSurface(&depth);
 	buffer = (corner_words *)port_video_alloc(8 * CELLS * 4 * sizeof(corner_words), 4096);
 	texture = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-	numbered = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x0b, D3DRTYPE_TEXTURE);
+	numbered = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, PALETTE_INDEX_FORMAT, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
 	D3DTexture_LockRect(numbered, 0, &locked, NULL, 0);
-	memset(locked.pBits, 7, SIDE * SIDE);
+	memset(locked.pBits, PALETTE_INDEX, SIDE * SIDE);
 	D3DTexture_UnlockRect(numbered, 0);
 	for (int i = 0; i < 2; i++)
 	{
 		texels[i] = (BYTE *)port_video_alloc(SIDE * SIDE * 4, 4096);
-		palettes[i] = (D3DCOLOR *)port_video_alloc(256 * sizeof(D3DCOLOR), 4096);
+		palettes[i] = (D3DCOLOR *)port_video_alloc(PORT_PALETTE_ENTRIES * sizeof(D3DCOLOR), 4096);
 		drawn[i] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 		drawn_on[i] = D3DTexture_GetSurfaceLevel2(drawn[i], 0);
 	}

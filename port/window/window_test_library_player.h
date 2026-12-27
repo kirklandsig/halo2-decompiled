@@ -176,13 +176,24 @@ static void part_tap(void)
 	check_tap_without_updates();
 }
 
-/* Check when the window captures the mouse again after a period of rest
-   or a change of focus. A Wayland desktop holds the pointer only for a
-   mouse that is present when the window captures it. */
+/* Moves the hand and returns whether the right stick turns after it. */
+static int view_turns(int across)
+{
+	push_motion(across, 0);
+	present();
+	read_pad();
+	return pad.right_x != 0 || pad.right_y != 0;
+}
+
+/* Check when the window captures the mouse again: after a capture, a change
+   of focus or an input device that came or went, and never while the hand
+   rests. A Wayland desktop holds the pointer only for a mouse that is
+   present when the window captures it. */
 static void part_late_mouse(void)
 {
 	unsigned long taken, again;
-	int i;
+	int i, turned;
+	driver_name = "wayland";
 	present();
 	frames(5);
 	taken = library.taken;
@@ -190,23 +201,20 @@ static void part_late_mouse(void)
 	present();
 	check("late-mouse", "the first motion of all takes the captured mouse again, once", library.taken == taken + 1 &&
 		library.let_go >= 1);
-	frames(1.5);
-	push_motion(3, 0);
-	present();
-	check("late-mouse", "the first after a short rest does not: none of the hand's motions is lost",
-		library.taken == taken + 1);
-	frames(20);
-	again = library.taken;
-	push_motion(3, 0);
-	present();
-	check("late-mouse", "in a longer rest it is taken again, once, and not at the motion that ends it",
-		again == taken + 2 && library.taken == again);
 	frames(90);
-	again = library.taken;
+	check("late-mouse", "while the hand rests it is not: unplugged just then, the mouse could take the desktop with it",
+		library.taken == taken + 1);
 	push_motion(3, 0);
 	present();
-	check("late-mouse", "after a minute and a half without a motion the next one takes it, as the mouse may have been away",
-		library.taken == again + 1);
+	check("late-mouse", "nor at the motion after the rest: none of the hand's motions is lost", library.taken == taken + 1);
+	devices_changes++;
+	frames(1);
+	again = library.taken;
+	turned = view_turns(-349);
+	check("late-mouse", "a mouse that is plugged in again: its first motion takes it, and not the plugging in",
+		again == taken + 1 && library.taken == taken + 2);
+	check("late-mouse", "that motion is the way to the pointer's new place, and does not turn the view", !turned);
+	check("late-mouse", "the next one does", view_turns(40) && library.taken == taken + 2);
 	again = library.taken;
 	for (i = 0; i < 200; i++)
 	{
@@ -230,15 +238,6 @@ static void part_late_mouse(void)
 	push_motion(3, 0);
 	present();
 	check("late-mouse", "back at the window, the first motion takes it again, once", library.taken == taken + 1);
-}
-
-/* whether the right stick turns after a motion of the hand's */
-static int view_turns(int across)
-{
-	push_motion(across, 0);
-	present();
-	read_pad();
-	return pad.right_x != 0 || pad.right_y != 0;
 }
 
 /* Switch to full screen or back and return true if the view turns.
@@ -273,11 +272,19 @@ static void part_placed_pointer(void)
 	check("placed-pointer", "Wayland, full screen and back, twice: the pointer's new place in the window, which the library "
 		"tells as a motion of 376 pixels, does not turn the view", !leapt);
 	check("placed-pointer", "and the hand's next motion does", turns);
+	event_of(0x150);
+	frames(0.5);
+	push_motion(-388, -148);
+	leapt = view_turns(1);
+	check("placed-pointer", "Wayland, a display came or went, and the window's size stayed: the same",
+		!leapt && view_turns(40));
 	check("placed-pointer", "on X11 nothing is left out", switch_and_leap("x11", 3));
 }
 
-/* keyboard and mouse gone and back together, as behind a switch for two PCs: the focus goes and comes, and the first motion
-   is the pointer's new place. Whether that turns the view */
+/* Return true if the first mouse motion after focus returns turns the view.
+   Simulate a switch that moves the keyboard and mouse between two PCs.
+   The window loses and regains focus. The first motion reports the
+   pointer's new position. */
 static int away_and_leap(const char *driver)
 {
 	driver_name = driver;
@@ -303,8 +310,71 @@ static void part_pointer_back(void)
 	check("placed-pointer", "on X11 the first motion counts", away_and_leap("x11"));
 }
 
-/* A mouse that is plugged in again on a Wayland desktop. A library made on version 3 tells no motion of it before the window
-   takes it again, but the pointer's place changes. */
+/* Switches to full screen or back and returns whether the view turned.
+   library.held_changes and loose_changes then tell whether the window held the mouse during the switch. */
+static int full_screen_with_mouse(void)
+{
+	library.held_changes = library.loose_changes = 0;
+	push_key(KEY_F11, 1);
+	push_key(KEY_F11, 0);
+	present();
+	read_pad();
+	return pad.right_x != 0 || pad.right_y != 0;
+}
+
+/* Check that a window of a Wayland desktop's X server lets the mouse go while it changes to full screen and back. */
+static void part_freed_pointer(void)
+{
+	int turned;
+	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+	setenv("HALO2_PORT_WINDOW_DRIVER", "x11", 1);
+	library.x = 100;
+	library.y = 60;
+	present();
+	frames(1);
+	turned = full_screen_with_mouse();
+	check("freed-pointer", "a Wayland desktop's X server, to full screen: the mouse is let go before the change and held "
+		"again after it", library.loose_changes == 1 && library.held_changes == 0 && library.captured);
+	check("freed-pointer", "its pointer is put in the middle of the window",
+		library.put_x == library.old_width / 2 && library.put_y == library.old_height / 2);
+	frames(1);
+	turned |= full_screen_with_mouse();
+	check("freed-pointer", "and back: let go again, with the pointer where the window's middle will be",
+		library.loose_changes == 1 && library.held_changes == 0 && library.captured &&
+		library.put_x == 100 + library.old_width / 2 && library.put_y == 60 + library.old_height / 2);
+	check("freed-pointer", "the pointer's way there does not turn the view", !turned);
+	frames(3);
+	check("freed-pointer", "the hand's next motion does", view_turns(40));
+	push_focus(0);
+	present();
+	full_screen_with_mouse();
+	check("freed-pointer", "without the focus the mouse is not taken", !library.captured);
+}
+
+/* Check that a window of an X desktop holds the mouse during the change. */
+static void part_freed_pointer_not(void)
+{
+	setenv("HALO2_PORT_WINDOW_DRIVER", "x11", 1);
+	present();
+	full_screen_with_mouse();
+	check("freed-pointer", "on an X desktop the mouse stays held", library.held_changes == 1);
+}
+
+/* Check that it is held as well with a library that has no call to put the pointer at a place. */
+static void part_freed_pointer_without(void)
+{
+	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+	setenv("HALO2_PORT_WINDOW_DRIVER", "x11", 1);
+	library.lacks = "SDL_WarpMouseInWindow";
+	present();
+	full_screen_with_mouse();
+	check("freed-pointer", "and with a library that cannot put the pointer anywhere", library.held_changes == 1);
+}
+
+/* Move the pointer without sending a mouse motion event, then present a frame.
+   On Wayland, SDL 2 running on SDL 3 reports a change in pointer position
+   when a mouse is plugged in again. It sends no motion event until the
+   window captures the mouse again. */
 static void loose_mouse_moves(void)
 {
 	library.mouse_x += 40;
@@ -344,7 +414,9 @@ static void part_mouse_plugged_in(void)
 	check("late-mouse", "the focus back, with the pointer elsewhere: the mouse is taken once", library.taken == taken + 3);
 }
 
-/* The mouse is let go, and cannot be taken just then. A mouse that nobody holds tells its motions again. */
+/* Check that the next mouse motion restores capture after one failed
+   attempt to recapture a mouse that was plugged in again. Once the
+   window releases the mouse, the library reports its motion again. */
 static void part_mouse_plugged_in_fails_once(void)
 {
 	driver_name = "wayland";
@@ -382,7 +454,7 @@ static void part_capture_fails_once(void)
 	frames(5);
 	push_motion(3, 0);
 	present();
-	check("late-mouse", "the mouse could not be taken again after a rest, once: a motion or a click after that takes it",
+	check("late-mouse", "the mouse could not be taken again at its first motion, once: the next motion or a click takes it",
 		library.captured);
 }
 

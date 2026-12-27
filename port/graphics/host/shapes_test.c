@@ -20,7 +20,8 @@
 #include "host_test.h"
 
 #define TEST_BYTES 48                    /* a record here: its number, then bytes made from it (record_of) */
-#define TEST_ENTRY (TEST_BYTES + 8)      /* and in the file, after its hash and its run's number */
+#define TEST_ENTRY_PREFIX 8              /* the record's hash and run number */
+#define TEST_ENTRY (TEST_ENTRY_PREFIX + TEST_BYTES)
 #define TEST_HEAD 28                     /* the file's head: a name, a version and a record's size */
 
 static char const *test_file;
@@ -50,8 +51,10 @@ static void record_of(int number, unsigned char out[TEST_BYTES])
 	memcpy(out, &number, sizeof(number));
 }
 
-/* Reads up to room records, adds the count records in add and returns the number read.
-   Stores each record's number in got, or -1 if its bytes do not match that number. */
+/* Reads up to room records, appends the count records in add and returns the number read.
+   Supply each record only once in add, in order of first use.
+   Provide space in got for room numbers. Each holds the record's number or -1
+   if its bytes do not match that number. */
 static int run(int const *add, int count, int *got, int room)
 {
 	int read = port_shapes_open(TEST_BYTES, room), i;
@@ -143,7 +146,7 @@ static void damaged_entries(void)
 	for (i = 0; f && i < 4; i++)
 	{
 		int number = 0;
-		fseek(f, TEST_HEAD + i * TEST_ENTRY + 8, SEEK_SET);
+		fseek(f, TEST_HEAD + i * TEST_ENTRY + TEST_ENTRY_PREFIX, SEEK_SET);
 		if (fread(&number, sizeof(number), 1, f) == 1 && number == 5)
 		{
 			fseek(f, TEST_HEAD + i * TEST_ENTRY + 30, SEEK_SET);
@@ -199,8 +202,9 @@ static void repeated_headers(void)
 		good && same(got, count, first, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
-/* Checks that a list with a different record size starts over and unrelated files are left alone.
-   The first list is the one repeated_headers left. */
+/* Checks that a list with a different record size starts over.
+   For unrelated files, checks that the reader returns no records and the file
+   keeps its original length. The first list comes from repeated_headers. */
 static void other_files(void)
 {
 	int count, n;
@@ -237,7 +241,9 @@ static void incomplete_or_zero_header(void)
 		int const lengths[] = { 10, 25, 4096 };
 		remove(test_file);
 		run(first, 3, got, 100);
-		good = truncate(test_file, i < 2 ? lengths[i] : 0) == 0 && truncate(test_file, lengths[i]) == 0;
+		/* Extending an empty file fills it with zeros. Keep the original bytes for partial headers. */
+		good = i < 2 || truncate(test_file, 0) == 0;
+		good = good && truncate(test_file, lengths[i]) == 0;
 		count = run(second, 2, got, 100);
 		test_check(i < 2 ? "a file cut off in its head has no shapes" : "a file of zeros has no shapes",
 			good && count == 0);

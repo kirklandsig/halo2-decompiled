@@ -35,8 +35,10 @@ def whole_known(root=None):
 
 
 def known_as_spelled(known, names):
-    """doubled_known.tsv's rows for names as another compiler spells them: the list has the port's compiler's, which hold a
-    class's table of virtual functions and a global's type in another way."""
+    """Return matching rows of doubled_known.tsv keyed by the other compiler's symbol names.
+    The list uses the port compiler's names. The compilers spell virtual function tables and
+    global types differently. Compare their demangled bare names after removing a leading
+    'const ' and a trailing "::`vftable'"."""
     def plain(text):
         return re.sub(r"^const |::`vftable'$", "", bare_name(text))
     said = dict((plain(d), known[n]) for n, d in demangle_all(set(known)).items() if n in known)
@@ -241,7 +243,8 @@ def choose_definitions(link):
 
 
 def unaccepted_names(lacks):
-    """Return reachable missing names that the known list does not accept, in program order."""
+    """Return the reachable missing names that the known list does not accept.
+    Keep them in the order they appear in lacks."""
     return [lack for lack in lacks if lack.reached and not lack.known]
 
 
@@ -294,7 +297,9 @@ def uncompiled_words(link):
 
 
 def say_not_whole(link, plain):
-    """The summary's line where a program lacks what it can come to."""
+    """Collect reachable missing names that the known list does not accept.
+    Set link.windows_lacking and record the names for Linux and Windows in link.record["lacking"].
+    For a full game build, report any such names and say whether the link refuses the build."""
     link.windows_lacking = []
     for what, lacks in link.windows_lacks:
         found = unaccepted_names(lacks)

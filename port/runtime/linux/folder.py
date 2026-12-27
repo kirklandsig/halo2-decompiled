@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """port/runtime/linux/folder.py: puts the game for a Linux PC in a folder.
 
-The folder a player gets is port/link/player_folder.py's, with a build of its
-own. This one puts a program that is there into a folder, with the scripts as
-they are: port/runtime/linux/test.py tries them so.
+This script packages an existing program for the tests in
+port/runtime/linux/test.py. It copies the scripts from this folder and
+puts the program's build name in play.sh if it has one.
+port/link/player_folder.py builds the program itself for distribution.
 
     python3 port/runtime/linux/folder.py FOLDER PROGRAM
 
@@ -26,11 +27,14 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import build_version
 PROGRAM, SCRIPTS, TEXT = "halo2-port", ("play.sh", "check-pc.sh", "make-report.sh"), "READ ME FIRST.txt"
+ELF_CLASS, ELF_MACHINE = slice(4, 5), slice(18, 20)
+ELF_CLASS_32, ELF_MACHINE_386 = b"\x01", b"\x03\x00"
 WORDS = """\
 Halo 2 (native port) for Linux
 
-You need your own copy of the game: a folder that has a folder named maps
-in it. The films' folder, named bink, lies beside maps, as on the disc: the
+You need your own copy of the game: the image of your disc, one file whose
+name mostly ends in .iso, or a folder that has a folder named maps in it. The
+films' folder, named bink, lies beside maps, as on the disc: the
 game plays without it, and leaves the films out. None of the game's own files
 are in this folder.
 
@@ -42,7 +46,8 @@ To play
    choose "Run as a Program" (other desktops say "Run" or "Execute").
 3. The first time, a window asks for your copy of the game: choose the image
    of your disc, or the file default.xbe in the folder that has the maps
-   folder in it. It is remembered.
+   folder in it. It is remembered. The game plays straight from an image,
+   which then has to stay where it is, or copies its files if you say so.
 
 If it does not start
 
@@ -136,7 +141,8 @@ def main():
     except OSError as e:
         print("folder.py: %s: %s" % (program, e.strerror), file=sys.stderr)
         return 1
-    if image[:5] != b"\x7fELF\x01" or image[18:20] != b"\x03\x00":
+    # Slices also reject a header cut short in either field.
+    if image[:4] != b"\x7fELF" or image[ELF_CLASS] != ELF_CLASS_32 or image[ELF_MACHINE] != ELF_MACHINE_386:
         print("folder.py: %s is no 32-bit x86 program for Linux" % program, file=sys.stderr)
         return 1
     try:

@@ -1,5 +1,12 @@
-/* port/graphics/graphics_plan.h: what the files of the software drawing's pixel
-   stage share with each other and with no one else:
+/* port/graphics/graphics_plan.h defines the data and operations shared by the
+   software renderer's pixel stage and the texture decoder.
+
+   Start with struct port_pixel_plan. It holds the work done once per draw.
+   Follow stages for the color program and textures for the texture reads.
+   See struct port_plan_band for the registers and checks each drawing
+   thread keeps for its band.
+
+   The files that use these definitions are
 
      graphics_pixel.c       a draw's state, and a pixel's texture stages, tests and
                             blend step by step, one pixel at a time: the plain
@@ -289,8 +296,9 @@ enum
 #define PORT_PLAN_FINAL_C1 33
 #define PORT_PLAN_SLOTS 34
 
-/* the results a stage's write takes: its products, its sum, or a
-   product's blue in every lane (a dot product's blue into the alpha) */
+/* A stage can write either product, their sum or the selected product.
+   It can also copy the blue component of AB or CD into alpha.
+   This works for ordinary products and dot products alike. */
 enum { PORT_PLAN_AB, PORT_PLAN_CD, PORT_PLAN_SUM, PORT_PLAN_AB_BLUE, PORT_PLAN_CD_BLUE };
 
 /* an input: the slot whose colour (or alpha in each part) the colour lanes
@@ -455,8 +463,9 @@ struct port_plan_texture
 	int own;
 	/* the parts whose bytes are signed numbers, as a pair's may be (a bit each) */
 	int signs;
-	/* the parts a later stage's dot product or the alpha kill reads of
-	   this stage's texel (a bit each), whatever the combiners read */
+	/* One bit per texel component needed for a later stage's dot product,
+	   the water's shifted texture lookup or the alpha kill test.
+	   These components are needed even if the combiners ignore them. */
 	int fed;
 	/* the address modes past the clamp and the wrap on a power of two: 1,
 	   the border along u; 2, along v; 8, along a volume's w; 4, one the
@@ -475,8 +484,9 @@ struct port_plan_texture
 	   where their coordinates' planes are the same too, so are their
 	   levels */
 	int like;
-	/* 1 where no reader takes the levels' texels as words (FETCH is NULL):
-	   each lane's texel is then read by itself (port_sample) */
+	/* 1 when the plan has flat or cube map levels but no fetch function
+	   for their words. Each lane then reads its own texel (port_sample).
+	   Volumes have a separate fetch function. */
 	int apart;
 	/* PORT_ROWS_ALPHA or PORT_ROWS_OPAQUE for port_wide8_beside, else PORT_ROWS_NONE. */
 	int rows_words;
@@ -783,10 +793,11 @@ static inline __attribute__((always_inline)) __m128i port_bytes_red_first(__m128
 		_mm_or_si128(_mm_and_si128(_mm_srli_epi32(v, 16), low), _mm_slli_epi32(_mm_and_si128(v, low), 16)));
 }
 
-/* the sixteen texels of the block at BLOCK: each texel's two bits choose its
-   colour (the low bits the first), and for the two kinds whose alpha is a
-   value of its own (whose colours carry alpha 0) four bits are its 17th
-   part, or three bits choose among the eight */
+/* Decode the sixteen texels of the compressed block at BLOCK.
+   Two bits select each color, starting with the low bits.
+   DXT3 and DXT5 start with zero in each color's alpha byte.
+   DXT3 multiplies each four-bit alpha by 17 to fill that byte.
+   DXT5 uses three bits to select one of eight alpha values. */
 static inline __attribute__((always_inline)) void port_wide_block_texels(uint32_t texels[16], BYTE const *block,
 	int kind, int red_first)
 {

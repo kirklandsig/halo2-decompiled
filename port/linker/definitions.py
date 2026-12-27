@@ -3,6 +3,8 @@ Check whether globals retain their alignment in the linked program."""
 
 import collections
 
+import inside
+
 from .common import ROOT
 from .names import demangle_all, name_parts
 from .objects import alignment_check
@@ -15,11 +17,19 @@ def defined_at(link, name, obj):
     defs = index.defs.get(qualified, [])
     d = next((d for d in defs if d.file == source), None) or next(
         (d for d in defs if d.file.endswith(".h")), None)
-    return "%s:%d%s" % (d.file, d.line, " (%s)" % d.type if d.type else "") if d else source
+    if not d:
+        return source
+    detail = d.type_or_qualified_name
+    return "%s:%d%s" % (d.file, d.line, " (%s)" % detail if detail else "")
 
 
 Double = collections.namedtuple("Double", "name kind definitions same_size")
 STRONG, SIZES, OVERRIDDEN = "strong", "weak data, sizes differ", "weak data a strong definition overrides"
+
+
+def definition_sizes(definitions):
+    """Collect distinct sizes, including None when a definition has no known size."""
+    return {size for _, size in definitions}
 
 
 def find_duplicates(link):
@@ -29,12 +39,12 @@ def find_duplicates(link):
     symbols, plain, found = link.symbols, link.plain, []
     for name, definitions in symbols.strong.items():
         if len(definitions) > 1:
-            found.append(Double(name, STRONG, definitions, len(set(size for _, size in definitions)) == 1))
+            found.append(Double(name, STRONG, definitions, len(definition_sizes(definitions)) == 1))
     for name, definitions in symbols.weak.items():
         if plain.get(name, name).endswith(")"):
             continue
         strong = symbols.strong.get(name, [])
-        if not strong and len(set(size for _, size in definitions)) > 1:
+        if not strong and len(definition_sizes(definitions)) > 1:
             found.append(Double(name, SIZES, definitions, False))
         elif len(strong) == 1 and name not in symbols.code and any(size != strong[0][1] for _, size in definitions):
             found.append(Double(name, OVERRIDDEN, strong + definitions, False))
@@ -56,7 +66,7 @@ def list_duplicates(link):
     link.list("duplicates.tsv", ("symbol", "mangled", "kind", "definitions", "sizes agree", "sizes",
                                  "defined at", "image keeps"), (
         (link.plain.get(d.name, d.name), d.name, d.kind, len(d.definitions), "yes" if d.same_size else "no",
-         ", ".join(str(s) for s in sorted(set(size for _, size in d.definitions), key=lambda size: (size is None, size))),
+         ", ".join(str(s) for s in sorted(definition_sizes(d.definitions), key=lambda size: (size is None, size))),
          "; ".join(sorted(set(defined_at(link, d.name, obj) for obj, _ in d.definitions))), keeps(d)) for d in found))
     strong, over = [d for d in found if d.kind == STRONG], [d for d in found if d.kind == OVERRIDDEN]
     link.tell("duplicates", "duplicate definitions: %d strong (%d with sizes that differ), %d weak data with sizes that differ, "
@@ -92,7 +102,7 @@ def check_alignment(link, image):
     if image is None:
         return
     rows, checked, objects = alignment_check(image, [(ROOT / r["object"], r["file"]) for r in link.everything], link.unlink)
-    joined = set(r.name for r in link.joined if r.verdict == "joined")
+    joined = {r.name for r in link.joined if r.verdict == inside.JOINED}
     rows = [r for r in rows if r[5] or r[0] not in joined]
     plain = demangle_all(sorted(set(r[0] for r in rows)))
     link.list("alignment.tsv", ("symbol", "mangled", "defined in", "section", "alignment in its object", "image address",

@@ -1,11 +1,15 @@
 /* port/graphics/graphics_triangles_cut.c: a draw's triangles cut where a part
    of them has no place in the picture, for both ways of drawing.
 
-   There are four cuts. The device (graphics_target_draw.c) asks for the near
-   plane, the eye's plane or the depth range as the depth test needs, and after
-   the cull for lines far outside the window. A triangle wholly inside is passed
-   on as it is, one wholly outside is left out, and one across is cut into
-   pieces whose new corners carry every number of the old ones, weighed.
+   Start at port_clip_pieces to see how one plane cuts a triangle.
+   port_guard_pieces shows how four lines cut a triangle around the window.
+
+   The device (graphics_target_draw.c) chooses the near plane, the eye's
+   plane or the depth range according to the depth test. After culling,
+   it clips against the four lines far outside the window. A triangle
+   wholly inside passes through unchanged. One wholly outside drops out.
+   Where an edge crosses a plane, the new corner gets a weighted average
+   of the values at the two ends.
 
    The game's vertex programs end in the window: x times a scale over w plus a
    centre, for x, y and z (render_view_set_constants's registers -86 and -85,
@@ -58,7 +62,8 @@ static int port_clip_before(float const a[PORT_CLIP_PARTS], float const b[PORT_C
 	return 0;
 }
 
-/* the corner ALONG of the way from FIRST to SECOND */
+/* Interpolates every component of a corner along an edge and writes it to out.
+   A fraction of 0 starts at first and 1 reaches second. */
 static void port_clip_between(float const first[PORT_CLIP_PARTS], float const second[PORT_CLIP_PARTS], float along,
 	float out[PORT_CLIP_PARTS])
 {
@@ -90,11 +95,13 @@ static void port_project(struct port_triangle *t, int i, float const in[PORT_CLI
 
 /* ---- the planes ---- */
 
-/* what one plane keeps of a triangle, into OUT; how many (0 to 2). INSIDE says
-   which corners it keeps. The plane lies where w is NEAR, or, with a DISTANCE of
-   each corner from it, where that is 0: then NEAR is the least w a new corner may
-   have, as one made next to the eye's plane may round to a w of 0, which has no
-   window place */
+/* Clips one triangle against one plane, writes the pieces to out and
+   returns their count (0 to 2). inside says which corners to keep.
+   If distance is NULL, the plane is at w = near.
+   Otherwise distance gives each corner's signed distance from the plane.
+   The plane is at distance zero, and near sets the minimum w for a new
+   corner. Near the eye, rounding can give a new corner a w of zero,
+   which leaves it without a position in the window. */
 static unsigned port_clip_pieces(struct port_triangle const *triangle, int const inside[3], float const *distance,
 	float near, struct port_triangle *out)
 {
@@ -176,16 +183,6 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
    of it are left out, those across it cut into one or two whose new corners
    may lie far out (the guard lines cut them after the cull). A draw whose
    corners all lie past it is left as it is. */
-
-/* whether every corner has a finite place */
-static int port_triangle_placed(struct port_triangle const *t)
-{
-	int i;
-	for (i = 0; i < 3; i++)
-		if (!isfinite(t->w[i]) || !isfinite(t->x[i]) || !isfinite(t->y[i]) || !isfinite(t->z[i]))
-			return 0;
-	return 1;
-}
 
 /* Checks whether any corner falls short of the eye's plane or has a nonfinite coordinate. */
 int port_eye_cut_needed(struct port_triangle const *triangles, unsigned count)
@@ -360,15 +357,16 @@ static void port_guard_corner_of(struct port_triangle *piece, int i, struct port
 	port_unpack_corner_attributes(piece, i, corner->part);
 }
 
-/* whether a triangle is cut at the guard lines: a corner beyond one, every
-   corner before the eye, every place a number. The twelve numbers (x, y, z
-   and w of the three corners, one after another in the triangle) are
-   tested side by side: finite as its exponent bits not all set (isfinite's
-   answer), a finite w above 0 as its bits above 0 as a signed whole number
-   (so a tiny w counts as above 0 even with denormals taken as zero), and
-   the size of x and y above the guard. The answer is 0 when any corner
-   fails a test, else whether any is beyond, which does not depend on the
-   order the tests are made in. */
+/* port_guard_cuts returns 1 if any corner lies beyond a guard line,
+   all twelve coordinates are finite and all three w values are positive.
+   Otherwise it returns 0. The order of these tests does not matter.
+
+   Three vectors hold the twelve consecutive floats for x, y, z and w.
+   A float is finite if its exponent bits are not all set, as in isfinite.
+   For finite w, the signed integer formed from its bits is positive
+   exactly when w is positive. This keeps even a tiny positive w when
+   floating-point arithmetic treats denormals as zero.
+   The last comparison tests the absolute values of x and y against guard. */
 typedef char port_guard_numbers_in_a_row[offsetof(struct port_triangle, w) ==
 	offsetof(struct port_triangle, x) + 9 * sizeof(float) ? 1 : -1];
 

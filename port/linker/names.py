@@ -76,12 +76,22 @@ SPECIAL_RE = re.compile(r"^(vtable for|typeinfo for|typeinfo name for|VTT for|co
                         r"covariant return thunk to|reference temporary #\d+ for) (.*)$")
 
 
+def nonstatic_member(head):
+    """Recognise an access specifier without static in a Microsoft function declaration."""
+    return bool(re.match(r"\s*(public|private|protected):", head)) and not re.search(r"\bstatic\b", head)
+
+
+def final_parameters(text):
+    """Return the text without a trailing const, the opening parenthesis index or None, and the qualifier."""
+    qualifier = " const" if text.endswith(" const") else ""
+    if qualifier:
+        text = text[:-len(qualifier)]
+    return text, parameter_start(text), qualifier
+
+
 def strip_params(d):
     """'a::b(int, c*) const' -> 'a::b'; data names pass through."""
-    d = d.strip()
-    if d.endswith(" const"):
-        d = d[:-6]
-    i = parameter_start(d)
+    d, i, _ = final_parameters(d.strip())
     if i is None:
         return d
     base = d[:i]
@@ -127,10 +137,7 @@ def linux_key(d):
     cannot be identified."""
     d = re.sub(r"^(?:\[thunk\]:)?\s*(?:public|private|protected): ", "", d)
     d = re.sub(r"\b(?:virtual|static) ", "", d)
-    tail = ""
-    if d.endswith(" const"):
-        d, tail = d[:-6], " const"
-    i = parameter_start(d)
+    d, i, tail = final_parameters(d)
     if i is None:
         return None
     op = re.search(r"[\w:]*\boperator\b.*$", d[:i])
@@ -193,11 +200,7 @@ def name_parts(demangled, mangled=None):
 def split_signature(d):
     """Split a demangled signature into (text before the parameter list, parameters, trailing qualifier).
     Omit the outer parentheses. The qualifier is ' const' or ''. Return None if no matching list is found."""
-    d = d.strip()
-    tail = ""
-    if d.endswith(" const"):
-        d, tail = d[:-6], " const"
-    i = parameter_start(d)
+    d, i, tail = final_parameters(d.strip())
     if i is None:
         return None
     return d[:i].rstrip(), d[i + 1:-1], tail

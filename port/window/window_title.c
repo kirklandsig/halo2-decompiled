@@ -4,9 +4,11 @@
    the frame rate, new once a second. (docs/picture.md, "While the game loads" and "The frame
    rate in the title"; docs/closing.md)
 
-   All of it runs on the thread that presents: after a frame's events, and after an answer
-   within a long frame. A status may be read on any thread, so what it tells is written under
-   the lock. */
+   The presenting thread updates the title after a frame's events and
+   after an answer within a long frame. Any thread can read the status.
+   The first status request can also read the frame rate setting under
+   window.c's lock. The title lock protects later changes to the values
+   that a status request reads. */
 
 #include <pthread.h>
 #include <stdio.h>
@@ -83,9 +85,11 @@ static unsigned long port_window_title_handed(int source)
 	return port_window_frames_handed() + (source == PORT_WINDOW_AT_FRAME);
 }
 
-/* With a close on its way (1) the title says once what the game still does before it ends,
-   and nothing else after that. An answer within a long frame gives it too: the picture says
-   nothing then */
+/* Return 1 while a close is pending so no other title replaces the
+   closing message. Try once to show what the game still has to do,
+   even if the backend rejects the title. An answer during a long
+   frame can make this attempt too, when the picture gives no news.
+   Return 0 when no close is pending. */
 static int port_window_title_closing(void)
 {
 	const char *words = port_window_closing_words();

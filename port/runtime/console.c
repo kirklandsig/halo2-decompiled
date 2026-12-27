@@ -1,8 +1,19 @@
-/* port/runtime/console.c: the console calls the game needs to start and run
-   offline: the settings it reads (language, video standard and flags, game
-   region), launch data and launching, loadable sections and the floating-point
-   state around a callback. The saved games are in save_folders.c, their
-   signatures in save_signatures.c, the map packs in map_packs.c.
+/* port/runtime/console.c implements the console calls the game needs to
+   start and run offline. It also reads the port's campaign and split-screen
+   settings and logs messages from the game.
+
+   - Start with port_XGetLanguage for language, video standard and flags,
+     game region and automatic sign-in.
+   - port_campaign_players and port_split_screen_full_detail read the
+     port's settings. port_game_note logs each message once.
+   - port_XGetLaunchInfo reads launch data. port_XLaunchNewImage handles
+     requests to start another program or open the dashboard.
+   - port_XLoadSection handles requests for loadable sections.
+   - port_XSaveFloatingPointStateForDpc saves the floating-point state
+     that the game restores after a callback.
+
+   Saved games are in save_folders.c, their signatures in save_signatures.c
+   and map packs in map_packs.c.
 
    Values the game's code shows:
    - XGetLanguage: language_from_console_setting maps 1 English, 2 Japanese, 3 German,
@@ -253,11 +264,12 @@ static void port_dashboard_say(const LD_LAUNCH_DASHBOARD *dashboard)
 	port_player_say_end("port runtime: ", line);
 }
 
-/* Return with ERROR_FILE_NOT_FOUND for a launch by path, or end the program
-   through exit with status 0 for a dashboard request. The port cannot run
-   console programs. The game first tries the demo player or downloader by
-   path. If that call returns, it requests the dashboard with no path
-   (xbox_image_launch.cpp). The port treats this as a normal exit on the host.
+/* For a launch by path, set the last error to ERROR_FILE_NOT_FOUND and
+   return. For a dashboard request, end the program through exit with
+   status 0. The port cannot run console programs. The game first tries
+   the demo player or downloader by path. If that call returns, it requests
+   the dashboard with no path (xbox_image_launch.cpp). The port treats
+   this as a normal exit on the host.
 
    The log says so, with the page and the first words of the launch data (zeros
    after a demo or downloader launch). So a run's log tells this end from others,

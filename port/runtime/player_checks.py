@@ -390,14 +390,18 @@ class Ways:
         yield said("port_player_crashed", "%s: a reader has its line, and no message comes" % mode, run.status == -number and
                    len(want.findall(run.written.decode())) == 1 and run.logs() == [] and run.message(QUIET) is None, run)
 
+    def with_report_maker(self, name, **desktop):
+        """a run of a copy of the program with make-report.sh beside it"""
+        run = self.new(name, **desktop)
+        run.exe = run.folder / "a game"
+        shutil.copy(str(self.exe), str(run.exe))
+        (run.folder / "make-report.sh").write_text("#!/bin/sh\n")
+        return run
+
     def named(self):
         # make-report.sh beside the program: the crash's line and the message name the file it makes
         for mode in ("crash", "abort"):
-            run = self.new("named-" + mode, desktop=["zenity"])
-            run.exe = run.folder / "a game"
-            shutil.copy(str(self.exe), str(run.exe))
-            (run.folder / "make-report.sh").write_text("#!/bin/sh\n")
-            run.start(mode).end()
+            run = self.with_report_maker("named-" + mode, desktop=["zenity"]).start(mode).end()
             log = (run.root / "log.txt").read_text(errors="replace") if run.logs() else ""
             crash = [line for line in log.splitlines() if line.startswith("port runtime: the game crashed: ")]
             shown = " ".join((run.message() or "").split())
@@ -406,12 +410,21 @@ class Ways:
                        "start make-report.sh, beside the game's program, before you play twice more" in shown and "report.txt" in shown, run)
 
     def reported(self):
+        # with a report of the program's own, which can be long: the runtime's words are the first and the last line
+        own = "port test: a run: the program's own report"
+        to_send = ". For help send report.txt, which make-report.sh beside the program makes"
+        last = 'port runtime: the game has ended at a fault. The line further up that begins "port runtime: the game crashed" says at which'
         for mode in ("crash", "crash-library"):
             run = self.new("reported-" + mode).start(mode, "pipe", PORT_TEST_HANDLER="1").end()
-            text = run.written.decode()
-            yield said("port_player_crashed", "%s with a report of the program's own: the runtime's line in words comes first" % mode,
-                       run.status == 99 and text.count("the game crashed") == 1 and
-                       text.endswith("port test: a run: the program's own report\n"), run)
+            lines = run.written.decode().splitlines()
+            yield said("port_fault_last_words", "%s: the crash in words, the program's own report, and the last line" % mode,
+                       run.status == 99 and lines[-3].startswith("port runtime: the game crashed: ") and lines[-2:] == [own, last], run)
+        run = self.with_report_maker("reported-help").start("crash", "pipe", PORT_TEST_HANDLER="1").end()
+        yield said("port_fault_last_words", "the last line names the file to send", run.status == 99 and
+                   run.written.decode().endswith("\n" + last + to_send + "\n"), run)
+        run = self.new("reported-alone").start("crash", "pipe", PORT_TEST_HANDLER="1", HALO2_PORT_SSE_FIXUP="0").end()
+        yield said("port_fault_last_words", "where the runtime reports no crash it has no last line either", run.status == 99 and
+                   run.written.decode().endswith("\n" + own + "\n"), run)
 
     def stopped(self):
         run = self.new("stopped", desktop=["zenity"]).start("hold")

@@ -72,6 +72,12 @@ void sound_host_change(const struct sound_host *host, int (*again)(void));
    without a queue. */
 unsigned sound_host_behind(void);
 
+/* How many full writes an output holds back before it starts its device, so that
+   one late write cannot leave the device dry at once: as much sound as the queue
+   keeps ahead, but at least three writes and at most the host's reserve. The
+   default queue gives the whole reserve, and a shorter one is heard sooner. */
+unsigned sound_host_first_writes(void);
+
 /* Called from play when the host reports that its device ran dry. */
 void sound_host_underrun(void);
 
@@ -97,18 +103,18 @@ int sound_pulse_open(void);
 int sound_alsa_open(void);
 int sound_windows_open(void);
 
-/* Each output's question to its host about its speakers, asked before the
-   output opens when HALO2_PORT_SOUND_CHANNELS asks the host (unset or
-   auto): 6 when the device offers the six speakers (the front pair, the
-   center, the low frequency and a rear or side pair), 2 for other layouts,
-   0 when the library or the host gives no answer (the pair is then played).
-   Each loads its library at run time like its output, plays nothing and
-   says nothing. The server's question allows about a second. The question
-   is asked just before its output's open (output.c), which takes the
-   library the question loaded on Linux, so the two share one load.
-   sound_host_silent is the sound server's: it took the connection and said
-   nothing for that second. Its library's open would wait on, for half a
-   minute or for ever. */
+/* Each function asks the host which speakers its default device offers.
+   It returns 6 for a front pair, a center speaker, a low-frequency speaker
+   and a rear or side pair. It returns 2 for other layouts and 0 if the
+   library or host gives no answer. With HALO2_PORT_SOUND_CHANNELS unset
+   or set to auto, output.c uses stereo for an answer of 0.
+   Each function loads its library at run time, plays nothing and prints
+   nothing. On Linux the open that follows uses the same library load.
+   The sound server gets about a second to answer. sound_host_silent means
+   it accepts the connection but gives no answer in that time. Opening it
+   could take half a minute or wait forever.
+   When automatic output selection has several outputs to try, it asks
+   even with a fixed channel count so it can skip a silent server. */
 #define sound_host_silent (~0u)
 unsigned sound_pulse_speakers(void);
 unsigned sound_alsa_speakers(void);

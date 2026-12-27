@@ -12,7 +12,11 @@ import struct
 import subprocess
 from pathlib import Path
 
-from whole import ElfSection
+from saved_state import ELF_PROGRAM_STRIDE_OFFSET, ELF_PROGRAM_TABLE_OFFSET
+from whole import (
+    ELF_REL, ELF_RELA, ELF_SECTION_HEADER, ELF_SECTION_STRIDE_OFFSET, ELF_SECTION_TABLE_OFFSET,
+    ELF_SYMBOL as ELF_SYMBOL_ENTRY, ELF_TITLE_TABLE_OFFSET, ElfSection
+)
 
 from .common import environment, find_tool, run
 from .compiles import kept_or_built
@@ -28,8 +32,6 @@ GROUP_RE = re.compile(r"^COMDAT group section \[\s*\d+\] `[^']*' \[([^\]]+)\]", 
 
 # The link reads 32-bit little-endian ELF. Keep the file format separate from each check's
 # rules for missing tables, extended section indexes and unsupported objects.
-ELF_SECTION_HEADER = struct.Struct("<10I")
-ELF_SYMBOL_ENTRY = struct.Struct("<IIIBBH")
 SHT_SYMTAB, SHT_RELA, SHT_NOBITS, SHT_REL, SHT_GROUP, SHT_SYMTAB_SHNDX = 2, 4, 8, 9, 17, 18
 SHF_WRITE, SHF_ALLOC, SHF_EXECINSTR = 1, 2, 4
 SHN_UNDEF, SHN_ABS, SHN_COMMON, SHN_XINDEX, SHN_LORESERVE = 0, 0xfff1, 0xfff2, 0xffff, 0xff00
@@ -42,14 +44,14 @@ R_386_32, R_386_PC32, R_386_PLT32, R_386_GOTOFF, R_386_GOTPC = 1, 2, 4, 9, 10
 
 def elf_section_table(data):
     """Read the section table's file offset, entry size and count as stored in the ELF header."""
-    offset, = struct.unpack_from("<I", data, 32)
-    step, count = struct.unpack_from("<HH", data, 46)
+    offset, = struct.unpack_from("<I", data, ELF_SECTION_TABLE_OFFSET)
+    step, count = struct.unpack_from("<HH", data, ELF_SECTION_STRIDE_OFFSET)
     return offset, step, count
 
 
 def elf_section_names_index(data):
     """Read the section name table index, which can be SHN_XINDEX for an extended index."""
-    return struct.unpack_from("<H", data, 50)[0]
+    return struct.unpack_from("<H", data, ELF_TITLE_TABLE_OFFSET)[0]
 
 
 def elf_sections(data, offset, step, count):
@@ -242,10 +244,12 @@ def object_alignments(path):
     shstrndx = elf_section_names_index(data)
     if not shoff:
         return {}
-    if shnum == 0:
-        shnum = struct.unpack_from("<I", data, shoff + 20)[0]
-    if shstrndx == SHN_XINDEX:
-        shstrndx = struct.unpack_from("<I", data, shoff + 24)[0]
+    if not shnum or shstrndx == SHN_XINDEX:
+        reserved = ElfSection(*ELF_SECTION_HEADER.unpack_from(data, shoff))
+        if not shnum:
+            shnum = reserved.length
+        if shstrndx == SHN_XINDEX:
+            shstrndx = reserved.link
     secs = elf_sections(data, shoff, shentsize, shnum)
     names_off = secs[shstrndx].start
 
@@ -281,7 +285,8 @@ def object_alignments(path):
 def alignment_check(image, objs, unlink):
     """Checks whether globals in the linked image keep the alignment their objects request.
     Uses the smallest request for multiple definitions. Missing addresses count as aligned but are not checked.
-    Returns (rows for large alignment requests and all misaligned globals, globals checked, objects read)."""
+    Returns (rows for large alignment requests and all misaligned globals, globals checked, objects supplied).
+    The object count includes files that could not be read."""
     addrs = {}
     p = run([find_tool("nm") or "nm", "--defined-only", str(image)])
     for line in p.stdout.splitlines():
@@ -420,8 +425,8 @@ ELF_CODE_HEADER = struct.Struct("<7I")   # Also read the size in memory and the 
 
 def load_segments(data, layout):
     """Yield the requested prefix of each loadable program header in file order."""
-    phoff, = struct.unpack_from("<I", data, 0x1c)
-    phsize, phnum = struct.unpack_from("<HH", data, 0x2a)
+    phoff, = struct.unpack_from("<I", data, ELF_PROGRAM_TABLE_OFFSET)
+    phsize, phnum = struct.unpack_from("<HH", data, ELF_PROGRAM_STRIDE_OFFSET)
     for i in range(phnum):
         header = layout.unpack_from(data, phoff + i * phsize)
         if header[0] == PT_LOAD:
@@ -429,7 +434,9 @@ def load_segments(data, layout):
 
 
 def segment_reader(segments):
-    """Look up bytes in (address, length, data, offset in data) ranges. Return None outside them."""
+    """Return a function that reads bytes at a given address and size.
+    Each segment gives (address, length, data, offset in data). The reader returns
+    None unless one segment contains the entire request."""
     def read(addr, size):
         for address, length, data, offset in segments:
             if address <= addr and addr + size <= address + length:
@@ -447,7 +454,8 @@ def image_reader(image):
 
 
 def image_word_reader(read):
-    """Read little-endian 4-byte words through an existing image byte reader."""
+    """Return a function that reads a little-endian 4-byte word at an address.
+    It returns None if the image byte reader cannot supply the four bytes."""
     def word(addr):
         held = read(addr, 4)
         return None if held is None else struct.unpack("<I", held)[0]

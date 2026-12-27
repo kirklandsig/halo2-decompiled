@@ -17,6 +17,7 @@ from .names import demangle_all
 
 
 WINDOWS_BASE = 0x400000            # the image base the linker gives a 32-bit program (the map's addresses)
+WINDOWS_GLOBAL_MIN_SIZE = 16       # least space reserved for a missing global
 WINDOWS_GLOBAL_DEFAULT_SIZE = 65536  # a missing global whose size no Linux object gives
 COFF_I386 = 0x14c                  # a COFF object's machine field for 32-bit x86
 
@@ -83,7 +84,9 @@ def windows_elf_name(name):
 
 
 def windows_coff_name(name):
-    """Returns the COFF spelling of a symbol from the Linux link. Names beginning with '?' stay unchanged."""
+    """Return the COFF spelling of a plain C name or a Microsoft C++ name from the Linux link.
+    Names beginning with '?' stay unchanged. Every other name gains an underscore.
+    Do not use this to reverse windows_elf_name for decorated C names."""
     return name if name.startswith("?") else "_" + name
 
 
@@ -125,21 +128,42 @@ def pe_reader(path, code_only=False):
     return read
 
 
-def windows_map(map_file):
-    """lld-link's map: [(address, name)] sorted, and {name: the object or library that defines it}."""
-    rows, owner = [], {}
+def windows_map_symbols(map_file):
+    """Yield (address, name, owner, is data) in map order, keeping code symbols for address lookups."""
     try:
-        text = map_file.read_text(errors="replace")
+        text = Path(map_file).read_text(errors="replace")
     except OSError:
-        return rows, owner
+        return
+    code = set()
     for line in text.splitlines():
         parts = line.split()
-        if len(parts) >= 4 and re.match(r"^[0-9a-f]{4}:[0-9a-f]{8}$", parts[0]) and \
-                re.match(r"^[0-9a-f]{8,16}$", parts[2]):
-            rows.append((int(parts[2], 16), parts[1]))
-            owner.setdefault(parts[1], parts[-1])
+        if len(parts) < 4:
+            continue
+        location = re.fullmatch(r"([0-9a-f]{4}):[0-9a-f]{8}", parts[0])
+        if not location:
+            continue
+        section = location.group(1)
+        # Section rows have a length ending in H instead of a symbol name.
+        heading = len(parts) == 4 and parts[1].endswith("H")
+        if heading and parts[3] == "CODE":
+            code.add(section)
+        if re.fullmatch(r"[0-9a-f]{8,16}", parts[2]):
+            yield int(parts[2], 16), parts[1], parts[-1], not heading and section not in code
+
+
+def index_windows_symbols(symbols):
+    """Sort map symbols by address and keep the first object or library that defines each name."""
+    rows, owner = [], {}
+    for address, name, obj, _ in symbols:
+        rows.append((address, name))
+        owner.setdefault(name, obj)
     rows.sort()
     return rows, owner
+
+
+def windows_map(map_file):
+    """lld-link's map: [(address, name)] sorted, and {name: the object or library that defines it}."""
+    return index_windows_symbols(windows_map_symbols(map_file))
 
 
 def coff_section(path, name):

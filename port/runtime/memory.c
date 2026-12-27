@@ -30,6 +30,10 @@
 #include "memory_pages.h"
 #include "host_player.h"
 
+/* The console aligns addresses to 4 KB even when the host maps larger units. */
+#define PORT_CONSOLE_PAGE_SIZE 0x1000u
+#define PORT_CONSOLE_PAGE_MASK (PORT_CONSOLE_PAGE_SIZE - 1)
+
 /* the console's physical memory is seen at a | 0x80000000 (physical_memory_reserve_game_range,
    physical_memory_malloc_low) */
 #define PORT_PHYSICAL_BASE 0x80000000u
@@ -298,7 +302,8 @@ int port_places_hold(int given)
 	return lacking;
 }
 
-/* how many new starts were made when restarting failed (places_windows.c) */
+/* Records how many new starts Windows tried and what blocked the first
+   start when restarting fails (places_windows.c). */
 void port_places_tried(int count, const char *holder)
 {
 	port_again_count = count;
@@ -306,9 +311,9 @@ void port_places_tried(int count, const char *holder)
 }
 
 /* Reads the retry count and the description of what blocked the first
-   start from PORT_AGAIN_SETTING. Returns 1 if the setting is present
-   and 0 otherwise. Removes it from the environment so a program we
-   start keeps its own count. */
+   start from PORT_AGAIN_SETTING. Returns 0 if the setting is absent
+   or empty. Otherwise it removes the setting from the environment
+   so a program we start keeps its own count, and returns 1. */
 int port_places_before(void)
 {
 	const char *before = port_setting(PORT_AGAIN_SETTING);
@@ -478,8 +483,9 @@ static int port_reservation_commit(uintptr_t address, size_t length, int protect
 	return result;
 }
 
-/* pages of the reservation given back to it, in each part (in the twin
-   block they stay, without access except on a shared 16 KB page, until the next commit) */
+/* Returns the pages to each part of the reservation. Returns 1 if every
+   part succeeds and 0 otherwise. Pages in the twin block stay there until
+   the next commit. They lose access except on a shared 16 KB page. */
 static int port_reservation_decommit(uintptr_t address, size_t length)
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
@@ -594,7 +600,7 @@ void WINAPI port_XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection)
 	uintptr_t low = start, high = end;
 	/* A larger host page may also hold a writable neighbor.
 	   The callback still gets the whole range rounded out. */
-	if (page > 4096 && (protection & 0xff) == PAGE_READONLY)
+	if (page > PORT_CONSOLE_PAGE_SIZE && (protection & 0xff) == PAGE_READONLY)
 	{
 		low = ((uintptr_t)address + page - 1) & ~(uintptr_t)(page - 1);
 		high = ((uintptr_t)address + size) & ~(uintptr_t)(page - 1);
@@ -633,7 +639,7 @@ static int port_twin_place(uintptr_t base, size_t size)
 	{
 		uintptr_t start = (uintptr_t)port_places[i].start;
 		if (port_places[i].held && !port_place_in_use[i] && base >= start && base + size <= start + port_places[i].length &&
-			(PORT_HOST_UNIT == 0x1000u || base == start))
+			(PORT_HOST_UNIT == PORT_CONSOLE_PAGE_SIZE || base == start))
 			return i;
 	}
 	return -1;
@@ -674,10 +680,11 @@ static void port_twin_place_close(int place)
 #endif
 }
 
-/* Says that a view has no place, once every start has been tried, and what
-   sits there; the first time alone. The game writes to both views and cannot
-   run without one of them, so XPhysicalAlloc, its first call for its memory,
-   then ends the program */
+/* Reports what blocks a graphics view after the program tries every start.
+   Only the first mapping failure gets a report until both views map
+   successfully. The game writes to both views and needs both to run.
+   Its first call for memory, XPhysicalAlloc, ends the program if the
+   views are still missing. */
 static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 {
 	char line[PORT_PLACE_MESSAGE_SIZE], holder[PORT_PLACE_HOLDER], starts[60] = "";
@@ -703,7 +710,9 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 	port_place_say(line);
 }
 
-/* the same where the places are free and the system gives no memory for them */
+/* Reports why the system refuses graphics memory when the addresses
+   are free. This shares the limit of one report with port_twin_say_taken
+   until both views map successfully. */
 static void port_twin_say_refused(int error)
 {
 	char line[PORT_PLACE_MESSAGE_SIZE];
@@ -714,8 +723,10 @@ static void port_twin_say_refused(int error)
 	port_place_say(line);
 }
 
-/* what lies between an address and the unit it is in, which a view of the
-   block has in front; and the whole length of such a view */
+/* port_twin_lead returns the number of bytes from the start of the
+   host's mapping unit to the requested address. The view starts at
+   that boundary. port_twin_size includes these extra bytes and rounds
+   the total up to a whole number of console pages. */
 static uintptr_t port_twin_lead(uintptr_t address)
 {
 	return address & (PORT_HOST_UNIT - 1);
@@ -723,7 +734,7 @@ static uintptr_t port_twin_lead(uintptr_t address)
 
 static size_t port_twin_size(uintptr_t lead, size_t length)
 {
-	return (size_t)((lead + length + 0xfffu) & ~(uintptr_t)0xfffu);
+	return (size_t)((lead + length + PORT_CONSOLE_PAGE_MASK) & ~(uintptr_t)PORT_CONSOLE_PAGE_MASK);
 }
 
 /* whether the game has memory in the part of the reservation that lies in
@@ -772,7 +783,7 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	const size_t size = port_twin_size(lead, length);
 	uintptr_t lacking = 0; /* the view that something of the host's keeps out */
 	int result, error = 0, first_place, second_place, ours;
-	if (!first || length == 0 || (a & 0xfffu) || (b & 0xfffu) || size < length ||
+	if (!first || length == 0 || (a & PORT_CONSOLE_PAGE_MASK) || (b & PORT_CONSOLE_PAGE_MASK) || size < length ||
 		(second && (port_twin_lead(b) != lead || (a < b + length && b < a + length))))
 	{
 		errno = EINVAL;
@@ -853,7 +864,7 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 		result = -1;
 	if (first_place == PORT_PLACE_FIRST_VIEW)
 		port_tail_in_twin = 0;
-	/* the places are held again */
+	/* Try to reserve the places again. */
 	port_twin_place_close(first_place);
 	port_twin_place_close(second_place);
 	pthread_mutex_unlock(&port_twin_lock);

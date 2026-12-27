@@ -8,7 +8,12 @@
    for bit; a format with no such bytes must say so and write nothing. The two images
    made for the card, texel by texel and in groups of four, must hold these texels.
    The counts follow on a line of their own, with each method's total time for all
-   formats divided by the number of texels in formats that have such bytes. */
+   formats divided by the number of texels in formats that have such bytes.
+
+   Start at main. It checks individual compressed texel reads and how flat and
+   volume reads blend mip levels. Then random_textures calls check_level for
+   each face of each level. The last checks cover changes to a palette or an
+   index and the limits of the two byte readers. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -134,7 +139,7 @@ static int test_rewrite(void)
 static struct
 {
 	unsigned long long texels, wrong[TEST_FORMATS], levels, refused, untouched, past;
-	unsigned long seen[TEST_FORMATS], images, different;
+	unsigned long seen[TEST_FORMATS], decoded_faces, different;
 	double values_seconds, bytes_seconds;
 } sums;
 static float const full[4] = { 255, 255, 255, 255 };
@@ -191,7 +196,10 @@ static void random_texture(struct test_format const *f, struct port_sampler *s)
 	s->bits = memory + (test_next() % (TEST_BYTES - at * faces - 4) & ~3u);
 }
 
-/* a face of a level as values and as bytes, and its two images */
+/* Compare the bytes for one face of one level with the software reader's
+   values and check both images made for the card. For a format without a
+   byte representation, check that both byte readers refuse it and leave
+   the output untouched. Record the results and decoding times in sums. */
 static void check_level(int which, struct port_sampler const *s, DWORD level, DWORD face)
 {
 	struct test_format const *f = &test_formats[which];
@@ -227,7 +235,7 @@ static void check_level(int which, struct port_sampler const *s, DWORD level, DW
 		sums.wrong[which] += count;
 		return;
 	}
-	sums.images++;
+	sums.decoded_faces++;
 	if (!test_image(s, level, face, over, bytes))
 	{
 		sums.different++;
@@ -273,7 +281,7 @@ static void random_textures(void)
 		sums.refused > 0 && sums.refused == sums.untouched);
 	test_check("nothing is written past a level's last texel", sums.past == 0);
 	test_check("the images of bytes and of fours hold the same texels",
-		sums.images == sums.levels - sums.refused && !sums.different);
+		sums.decoded_faces == sums.levels - sums.refused && !sums.different);
 }
 
 /* Which textures each byte reader refuses. The last case, a swizzled level seven
@@ -382,7 +390,7 @@ int main(void)
 	test_check("palette and index writes change only the next filling", test_rewrite());
 	byte_reader_limits();
 	printf("random textures %d, %llu levels and faces, %lu packed, %llu texels: %.1f ns a texel as values, %.1f as bytes\n",
-		TEST_TEXTURES, sums.levels, sums.images, sums.texels, 1e9 * sums.values_seconds / (double)sums.texels,
+		TEST_TEXTURES, sums.levels, sums.decoded_faces, sums.texels, 1e9 * sums.values_seconds / (double)sums.texels,
 		1e9 * sums.bytes_seconds / (double)sums.texels);
 	return test_done();
 }

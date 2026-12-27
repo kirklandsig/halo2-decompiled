@@ -31,11 +31,13 @@ static struct port_vulkan_image *port_vk_image_at(DWORD physical)
 	return NULL;
 }
 
-/* the images in use over any of the memory from physical on, BYTES of it (all
-   of a texture, as each of its faces and levels may lie over a target of its
-   own): one that is newer than the memory is copied there. written: the game
-   is about to write, and the memory counts as newer from here on. s: the
-   texture that is read, or NULL (for the notes). 0 when a copy failed */
+/* Copies newer pixels back to memory for every active image that overlaps the
+   requested range. Skips images with a shadow because the check keeps memory
+   up to date. Returns 1 if all required copies succeed.
+   The range starts at physical and covers bytes bytes. A texture can span
+   several targets because its faces and levels can each cover a different one.
+   If written is set, the game is about to write and memory counts as newer
+   from now on. For the notes, s is the texture being read or NULL. */
 static int port_vk_images_to_memory(DWORD physical, DWORD bytes, int why, int written, struct port_sampler const *s)
 {
 	int i;
@@ -98,13 +100,18 @@ static int port_vk_carry_ready(void)
 	return port_vk_carry_state > 0;
 }
 
-/* whether an image's pixels can be carried directly: a color image whose rows lie
-   in the memory with no bytes between them, within the buffer */
-static int port_vk_carriable(struct port_vulkan_image const *image)
+/* Can the carry buffer hold the tightly packed image? In check mode the shadow tracks game memory instead. */
+PORT_VK_INLINE int port_vk_carry_fits(struct port_vulkan_image const *image)
 {
-	return !image->depth && !image->swizzled && !image->shadow && image->pitch == image->width * 4 &&
+	return !image->shadow && image->pitch == image->width * 4 &&
 		image->physical < PORT_VULKAN_CARRY_BYTES &&
 		(uint64_t)image->pitch * image->height <= PORT_VULKAN_CARRY_BYTES - image->physical;
+}
+
+/* Only linear color images can go straight to the buffer without conversion. */
+static int port_vk_carriable(struct port_vulkan_image const *image)
+{
+	return !image->depth && !image->swizzled && port_vk_carry_fits(image);
 }
 
 /* Selects overlapping ranges for a memory access, disjoint ones to free space before a split. */
@@ -156,12 +163,16 @@ static int port_vk_carry_access(DWORD physical, DWORD bytes)
 	return !port_vk_carried.count || port_vk_carry_settle(physical, end, 0);
 }
 
-/* what is carried from START to END is dropped, not written there. The other ranges go to their memory first where the
-   table has no place for one that is cut in two */
+/* Make room for a possible split by writing disjoint ranges back to memory. Return 0 if the wait fails. */
+PORT_VK_INLINE int port_vk_carry_split_room(DWORD start, DWORD end)
+{
+	return port_vk_carried.count < PORT_VULKAN_RANGES - 1 || port_vk_carry_settle(start, end, 1);
+}
+
+/* Discard the superseded bytes even if the wait failed. */
 static void port_vk_carry_drop(DWORD start, DWORD end)
 {
-	if (port_vk_carried.count >= PORT_VULKAN_RANGES - 1)
-		port_vk_carry_settle(start, end, 1);
+	port_vk_carry_split_room(start, end);
 	port_vk_ranges_remove(&port_vk_carried, start, end);
 }
 
@@ -170,8 +181,7 @@ static void port_vk_carry_drop(DWORD start, DWORD end)
 static int port_vk_copy_back(struct port_vulkan_image *image, int why)
 {
 	DWORD end = image->physical + image->pitch * image->height;
-	/* room for a range cut in two: the other ranges go to the memory first */
-	if (port_vk_carried.count >= PORT_VULKAN_RANGES - 1 && !port_vk_carry_settle(image->physical, end, 1))
+	if (!port_vk_carry_split_room(image->physical, end))
 		return 0;
 	if (!port_vk_download_memory(image))
 		return 0;
@@ -253,7 +263,8 @@ static int port_vk_carry_gaps(DWORD start, DWORD end)
 	return 1;
 }
 
-/* an image filled over carried bytes, on the card, from the carry buffer */
+/* Fills gaps in the carry buffer from game memory and records a copy of the
+   whole image from the buffer to the card. Returns 1 if the copy is recorded. */
 static int port_vk_upload_carried(struct port_vulkan_image *image)
 {
 	DWORD start = image->physical, end = start + image->pitch * image->height;

@@ -93,8 +93,12 @@ void port_raster_drawn_told(void);
 
 /* ---- a draw in flight ---- */
 
-/* memory a draw writes (its target, its depth buffer) or reads (a stage's
-   texture or palette); for what it writes, how its pixels lie */
+/* These ranges tell the queue which draws must wait for one another.
+   Writes describe the layout of the target and depth buffer. Reads
+   include textures and palettes. A frame copy counts its source as a
+   write. A depth buffer used only for tests stays with the writes so
+   the queue knows its layout. Copies between swizzled pixels and rows
+   describe the layout on both sides. */
 enum port_range_kind
 {
 	PORT_RANGE_READ, PORT_RANGE_TARGET, PORT_RANGE_DEPTH, PORT_RANGE_CLEAR_OR_COPY,
@@ -130,7 +134,7 @@ struct port_pipe_draw
 	   can detect reuse of this slot. Setup finishes by writing NUMBER + 1
 	   to PREPARED. A draw N is ready when PREPARED equals N + 1. */
 	unsigned long number, prepared;
-	int empty;       /* nothing of it lies in its target */
+	int empty;       /* the rectangle is empty after clipping to the target */
 	struct port_raster_queued *q;
 	struct port_pixel_plan *plan;
 	struct port_raster_corners *list;     /* the draw's list of its triangles' corners, or none */
@@ -182,11 +186,16 @@ extern int port_pipe_check;   /* HALO2_PORT_RASTER_PIPE=check */
 void port_pipe_bands_start(unsigned threads);
 /* something to do that no thread has taken */
 int port_pipe_work_waits(void);
-/* A free thread hands draws to the bands, then looks for an open band
-   starting at FROM. It draws up to LIMIT draws there (0 for no limit),
-   stopping once the draws before *FIRST finish. FIRST may be NULL.
-   If there is no other work it can prepare queued draws.
-   Returns the amount of work done, or 0 if there was none. */
+/* Hands ready draws to the bands, then looks for an open band starting
+   at FROM. It draws up to LIMIT draws there (0 for no limit). It stops
+   drawing when all draws before *FIRST finish. NULL means no cutoff.
+   Returns the number handed out before looking for a band plus the
+   number drawn. It also hands out work between draws without counting it.
+   If it hands out nothing and finds no open band, it tries to prepare
+   queued draws and returns the number prepared. Zero means this thread
+   did no work.
+   The draw's rounding, fog color, texture mode 6 values and stipple
+   pattern may remain on this thread. See port_pipe_wait. */
 unsigned port_pipe_work(unsigned from, unsigned limit, unsigned long const *first);
 /* the draws' numbers from NUMBER on (port_raster_number_from) */
 void port_pipe_number_from(unsigned long number);

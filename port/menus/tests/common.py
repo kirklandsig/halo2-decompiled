@@ -50,8 +50,9 @@ def run_py(*args, env=None, timeout=120):
 
 
 def run_on_watch_clock(*args, env=None, timeout=600):
-    """run_py for a stand-in game with CLOCK_C: the watch's looks are its clock (watch_clock.py). TIMEOUT is for a run that
-    stands still for ever."""
+    """Run run.py through watch_clock.py with a stand-in game that uses CLOCK_C.
+    The runner advances the game's clock at each check and waits for the game to catch up.
+    TIMEOUT limits the run in real seconds in case it stalls."""
     return run_menu_script(os.path.join(MENUS, "tests", "watch_clock.py"), args, timeout, env)
 
 
@@ -116,15 +117,19 @@ class Skip(Exception):
     pass
 
 
-def compile_stand_in(clang, image, text):
-    """Write and compile a 32-bit C program and return the compiler result, including diagnostics."""
-    source = written(os.path.splitext(image)[0] + ".c", text)
-    return subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, source], capture_output=True, text=True)
+def compile_stand_in(clang, image, text, defines=(), source=None):
+    """Write and compile a 32-bit C program and return the compiler result, including diagnostics.
+    DEFINES supplies (name, integer) pairs for the preprocessor."""
+    source = written(source or os.path.splitext(image)[0] + ".c", text)
+    command = [clang, "-m32", "-no-pie", "-O0", "-o", image, source]
+    command.extend("-D%s=%d" % pair for pair in defines)
+    return subprocess.run(command, capture_output=True, text=True)
 
 
-def not_built(clang, p):
-    """A stand-in clang could not build (P, its run): a reason to skip only where it builds no 32-bit program at all; on
-    a machine where it does, the stand-in is wrong and its check fails."""
+def raise_build_failure(clang, p):
+    """Raise Skip if clang cannot build a minimal 32-bit program. Otherwise raise AssertionError.
+    P is the failed compilation of the stand-in. The second compilation distinguishes a missing
+    32-bit build environment from an error in the stand-in."""
     with tempfile.TemporaryDirectory() as d:
         source = "#include <unistd.h>\nint main(void) { return 0; }\n"
         least = compile_stand_in(clang, os.path.join(d, "least"), source)
@@ -137,7 +142,7 @@ def build_stand_in(image, text, clang="clang"):
     """Compile C text as a 32-bit stand-in and return the executable path."""
     p = compile_stand_in(clang, image, text)
     if p.returncode:
-        not_built(clang, p)
+        raise_build_failure(clang, p)
     return image
 
 

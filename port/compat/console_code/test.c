@@ -1,7 +1,8 @@
 /* Compare console and port functions on identical generated inputs. Count differences
    in their return values and the memory they change.
    console_code_test.py generates functions.h and loads this library into the port.
-   Its constructor runs the comparisons and exits before the game starts. */
+   Start at the constructor start for setup and differences for one comparison.
+   Each function runs in its own process. The constructor exits before the game starts. */
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -58,6 +59,7 @@ static void tell_shape(struct function const *f)
 /* Report each non-pointer block word whose replacement makes the two results agree. */
 static void tell_causes(struct function const *f, struct trial *input)
 {
+	const unsigned sign_and_two_fraction_bits = 0x80400040u;
 	int i;
 	show = 0;
 	for (i = 0; i < shape.blocks * NUMBERS; i++)
@@ -65,7 +67,7 @@ static void tell_causes(struct function const *f, struct trial *input)
 		const unsigned word = input->words[i];
 		if (shape.kind[i] == POINTER)
 			continue;
-		input->words[i] = shape.kind[i] == WHOLE ? !word : word ^ 0x80400040;
+		input->words[i] = shape.kind[i] == WHOLE ? !word : word ^ sign_and_two_fraction_bits;
 		if (compare_with_best_way(f, input) == SAME)
 			printf("#     by block %d, +0x%x: %08x (%.9g)\n",
 				i / NUMBERS + 1, i % NUMBERS * 4, word, *(float const *)&word);
@@ -219,8 +221,9 @@ static void load_console(char const *path)
 	close(file);
 }
 
-/* Some console globals are constants in the port. Make the port's data writable
-   so copy_globals can supply the same input to both programs. */
+/* Make the main program's loaded data writable so copy_globals can supply
+   the same input to both programs. Some console globals are constants in
+   the port. Return 1 to stop before visiting any libraries. */
 static int open_constants(struct dl_phdr_info *program, size_t size, void *state)
 {
 	int i;

@@ -100,7 +100,7 @@ def takes(forms, value):
             # A form with two ranges allows an optional second number after a comma.
             first, comma, second = value.partition(",")
             ranges = [re.match(r"[0-9.]*?\.\.[0-9.]*", part).group() for part in form.split(",")]
-            good = in_range(ranges[0], first if len(ranges) > 1 else value) and (
+            good = in_range(ranges[0], first) and (
                 not comma or (len(ranges) > 1 and in_range(ranges[1], second)))
         if good:
             return True

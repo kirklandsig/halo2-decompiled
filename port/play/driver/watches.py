@@ -23,7 +23,8 @@ def calls_of(thread):
 
 
 def number(v):
-    """A float as link.py gives it, its four bytes, or a number; None when it is neither."""
+    """Return a float from a number or the four bytes that link.py reads for a float.
+    Return None for a missing or invalid reading, including NaN."""
     if isinstance(v, (bytes, bytearray)):
         v = struct.unpack("<f", v)[0] if len(v) == 4 else None
     return float(v) if isinstance(v, (int, float)) and not math.isnan(v) else None
@@ -68,6 +69,7 @@ TEAM = UNIT + "0x138:2"
 # the numbers of the weapons in its right hand and in its left one, a byte each (include/unit_record.h), and two counts
 # of a byte, the grenades of each kind
 HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
+CHARGE_SPENT_LIMIT = 0.98   # at this fraction spent, count an energy weapon as empty
 RIGHT, LEFT = 0, 8          # where in HELD each hand's number begins
 
 
@@ -75,17 +77,19 @@ WeaponSpecs = collections.namedtuple("WeaponSpecs", "handle rounds spent")
 
 
 def weapon_specs(i):
-    """Of the unit's weapon i of four its handle, the first magazine's rounds (left and loaded, a short
-    each: src/weapons.cpp) and the share of an energy weapon's charge that is spent (0 for one with a
-    magazine, 1 for a spent one)."""
+    """Return the watches for weapon slot i of the unit's four slots.
+    Look up each watch in reads to get the handle, the first magazine's rounds and the fraction of
+    charge spent. The round count packs two 16-bit counts, reserve first and loaded second
+    (src/weapons.cpp). The fraction is 0 for a weapon with a magazine and 1 for a spent energy weapon."""
     name = "wp%d" % i
     weapon = object_spec(name)
     return WeaponSpecs("%s=%s0x%x" % (name, UNIT, 0x218 + 4 * i), weapon + "0x22a", weapon + "0x184:float")
 
 
 def magazine_specs(i):
-    """Of that weapon its definition's number, how many magazines the definition has, and the most
-    rounds loaded of the first."""
+    """Return three watches for the weapon in slot i.
+    Look them up in reads to get the weapon definition number, its magazine count and the maximum
+    number of rounds the first magazine holds."""
     return ["wd%d=%s0x0" % (i, object_spec("wp%d" % i))] + [
         "g_tag_instances->8+[wd%d&0xffff]*16->%s" % (i, w) for w in ("0x2c0", "0x2c4->0xa:2")]
 
@@ -111,7 +115,7 @@ def rounds(reads, blade=None):
             continue
         n = (both & 0xffff) + (both >> 16 & 0xffff)
         spent = number(spent)
-        if not n and spent is not None and spent < 0.98 and (spent > 0.0 or charged(reads, i)):
+        if not n and spent is not None and spent < CHARGE_SPENT_LIMIT and (spent > 0.0 or charged(reads, i)):
             n = max(1, int(100 * (1.0 - spent) + 0.5))
         if handle == blade:
             n = 0
@@ -201,7 +205,8 @@ def other_specs(pad):
 
 
 # devices by their script object number: doors, lifts and controls that a goal waits for or the log tells of. 467 is
-# the third level's control
+# the third level's control. The device group watch at 0x718 reads the value of group 151.
+# Each group occupies 12 bytes and its value starts at byte 4.
 DEVICE = object_spec("d467")
 DEVICE_VALUE = DEVICE + "0x140:float2"
 DEVICES_WATCHED = (101, 215, 221, 222, 228, 229, 238, 242, 356, 359, 367, 370, 372, 385, 392,
@@ -252,8 +257,9 @@ def node_address(address, record):
     return address + struct.unpack_from("<h", record, NODE_OFFSET)[0]
 
 
-# ---- the actors (the pool g_actors, 0x888 bytes a record, include/squads.h): so many of its records are read
+# ---- the actors (g_actors, include/squads.h)
 ACTORS_WATCHED = 32
+ACTOR_SIZE = 0x888
 # what the actors know of (the pool g_prop_references; s_prop_node_view in include/slot_handler.h): its records, how
 # many of them may be in use, the size of one, and in it the object, how well the actor sees that, and the next one the
 # actor knows of (sights in enemies.py)
@@ -267,14 +273,15 @@ ActorSpecs = collections.namedtuple("ActorSpecs", "used unit squad place team vi
 def actor_specs(i):
     """Whether the record is in use, its unit, its squad, and that unit's place, team and vitality."""
     obj = object_spec("ac%d" % i)
-    return ActorSpecs("g_actors->0x44->0x%x:2" % (0x888 * i), "ac%d=g_actors->0x44->0x%x" % (i, 0x888 * i + 0x18),
-                      "g_actors->0x44->0x%x" % (0x888 * i + 0x30), obj + "0x64:float3", obj + "0x138:2",
+    offset = ACTOR_SIZE * i
+    return ActorSpecs("g_actors->0x44->0x%x:2" % offset, "ac%d=g_actors->0x44->0x%x" % (i, offset + 0x18),
+                      "g_actors->0x44->0x%x" % (offset + 0x30), obj + "0x64:float3", obj + "0x138:2",
                       obj + "0xe4:float4")
 
 
 def first_known(i):
     """The first of what actor i knows of, the newest."""
-    return "g_actors->0x44->0x%x" % (0x888 * i + 0x58)
+    return "g_actors->0x44->0x%x" % (ACTOR_SIZE * i + 0x58)
 
 
 # ---- the screens: the window manager's current screen of each watched window, the front one first, its number and the widget

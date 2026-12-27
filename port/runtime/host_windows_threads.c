@@ -133,8 +133,10 @@ time_t port_host_time(time_t *now)
 	return _time64(now);
 }
 
-/* Round the remaining fraction up. Division already rounds a negative
-   fraction toward zero when the deadline crosses a second. */
+/* Returns the time from now to the deadline in milliseconds, rounded up.
+   A past deadline gives zero or a negative value. When the deadline
+   crosses a second boundary, the difference between the nanosecond
+   fields can be negative. Division already rounds that part toward zero. */
 static int64_t port_time_left_ms(const struct timespec *until, const struct timespec *now)
 {
 	long part = until->tv_nsec - now->tv_nsec;
@@ -596,8 +598,10 @@ int pthread_detach(pthread_t thread)
 	if (!record)
 		return 0; /* detached from its start */
 	AcquireSRWLockExclusive(&port_threads_lock);
-	/* a thread that has ended: its record and handle go now; one that
-	   runs keeps both, and closes them at its end (port_thread_run) */
+	/* If the thread has recorded its routine's result, free the record
+	   and close the handle here. The thread itself may still be running.
+	   Otherwise port_thread_run frees the record and closes the handle
+	   when the routine returns. */
 	handle = NULL;
 	if (record->finished)
 	{

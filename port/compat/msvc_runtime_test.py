@@ -6,6 +6,10 @@
     python3 port/compat/msvc_runtime_test.py --compiler gcc
     python3 port/compat/msvc_runtime_test.py --target msvc --wine  # as Windows programs, one for each C library
 
+Start at main to see which programs the driver builds and runs.
+RUNS pairs each test with the function that checks its output.
+try_prints compares the results of the number formatting tests.
+
 Compile msvc_runtime_test.cpp with the game's flags and link it with the runtime.
 Run the ordinary checks and each applicable stop test separately. A second build
 with clang's type and stack checks tests the runtime's diagnostic messages.
@@ -265,11 +269,17 @@ def try_prints(build, host, count, say):
 
     # Each Linux integer line gives the runtime's answer, a tab and the host library's answer.
     # Keep the float lines too so the indices still match cases.
-    hosts = [line.partition("\t")[2] for line in printed(host, host.print_programs()[0][1])]
+    library, program = host.print_programs()[0]
+    linux = printed(host, program)
+    hosts = [line.partition("\t")[2] for line in linux]
     expected = [print_model.printed(form, bits) if kind == "f" else hosts[i]
                 for i, (kind, form, bits) in enumerate(cases)]
-    for library, program in build.print_programs():
-        got = [line.partition("\t")[0] for line in printed(build, program)] + [""] * len(cases)
+    if build is host:
+        outputs = [(library, linux)]
+    else:
+        outputs = ((name, printed(build, path)) for name, path in build.print_programs())
+    for library, output in outputs:
+        got = [line.partition("\t")[0] for line in output] + [""] * len(cases)
         for kind, shows in (("f", "floats"), ("i", "integers")):
             wrong = ["%s of %x: %r, not %r" % (*case[1:], have, want)
                      for case, have, want in zip(cases, got, expected) if case[0] == kind and have != want]
@@ -304,16 +314,19 @@ def main():
     on_windows = args.compiler == "clang" and args.target == "msvc"
     builds = []
     try:
-        builds.append((WindowsBuild if on_windows else LinuxBuild)(args))
-        if builds[0].front is None:
+        selected = WindowsBuild(args) if on_windows else LinuxBuild(args)
+        builds.append(selected)
+        if selected.front is None:
             print("the Windows programs link with %s; not run: %s" % (
-                " and with ".join(library for library, _ in builds[0].programs("test")), builds[0].why_not))
+                " and with ".join(library for library, _ in selected.programs("test")), selected.why_not))
         else:
-            try_runs(builds[0], say)
+            try_runs(selected, say)
             if args.prints:
+                reference = selected
                 if on_windows:
-                    builds.append(LinuxBuild(argparse.Namespace(**dict(vars(args), target="msvc-elf"))))
-                try_prints(builds[0], builds[-1], args.prints, say)
+                    reference = LinuxBuild(argparse.Namespace(**dict(vars(args), target="msvc-elf")))
+                    builds.append(reference)
+                try_prints(selected, reference, args.prints, say)
     except BuildError as error:
         print("FAIL %s" % error)
         failed.append("build")

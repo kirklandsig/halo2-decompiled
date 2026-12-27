@@ -50,7 +50,8 @@ static void port_vk_image_destroy(struct port_vulkan_image *image)
 	memset(image, 0, sizeof(*image));
 }
 
-/* the image itself and its memory */
+/* Creates the target image and binds its memory. Returns 1 on success.
+   On failure, the caller destroys any image and memory created so far. */
 static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t format)
 {
 	VkImageCreateInfo info;
@@ -82,11 +83,13 @@ static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t forma
 		vkBindImageMemory(port_vk_device, image->image, image->image_memory, 0) == VK_SUCCESS;
 }
 
-/* An image's view. Where the processor draws, the driver holds its one lock
-   while it draws what it was given, and this call waits for that lock inside
-   the driver: many seconds when a level is first seen, in which nobody answers
-   for the window, and a desktop asks the player whether to end the program. So
-   that wait is made here first, where the window is answered */
+/* Creates an image view and returns the result of vkCreateImageView.
+   When the processor draws, first wait for pending submissions. Return
+   VK_ERROR_DEVICE_LOST if the wait fails.
+   The driver holds its lock while it draws. On the first visit to a level,
+   waiting for that lock inside the driver can take many seconds. Waiting here
+   lets the program answer the window so the desktop does not ask the player
+   whether to end the program. */
 static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageView *view)
 {
 	uint64_t last = 0;
@@ -103,8 +106,9 @@ static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageVi
 	return vkCreateImageView(port_vk_device, info, NULL, view);
 }
 
-/* its view; a depth buffer's second one, of the depths alone, which the early depth test reads; and the framebuffer of
-   the pass that draws into this image alone */
+/* Creates the image view and the framebuffer for a pass that draws into this image alone.
+   If the early depth test reads the depth buffer, it also creates a view of the depths alone.
+   Returns 1 if it creates all the views and the framebuffer. */
 static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t format)
 {
 	VkImageViewCreateInfo view;
@@ -223,7 +227,7 @@ DWORD port_vulkan_depth_word(float fraction)
 		return 0;
 	if (fraction >= 1.0f)
 		return PORT_DEPTH_MAX;
-	steps = (double)fraction * 16777216.0 + 0.5;
+	steps = (double)fraction / PORT_DEPTH_STEP + 0.5;
 	return steps >= (double)PORT_DEPTH_MAX ? PORT_DEPTH_MAX : (DWORD)steps;
 }
 
@@ -361,7 +365,22 @@ static int port_vk_order_ready(struct port_vulkan_image const *image);
 static int port_vk_swizzled_fill(struct port_vulkan_image *image);
 static int port_vk_carry_settle(DWORD start, DWORD end, int outside);
 
-/* the memory's pixels to the image */
+/* Record the staging buffer copies and keep the buffer busy until the card finishes reading it. */
+PORT_VK_INLINE void port_vk_upload_regions(struct port_vulkan_image *image, uint32_t count,
+	VkBufferImageCopy const *regions)
+{
+	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
+	vkCmdCopyBufferToImage(port_vk_commands, image->staging, image->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		count, regions);
+	image->staging_busy = 1;
+	port_target_counts.uploads++;
+}
+
+/* Records an upload of the whole image and returns 1 on success.
+   If the carry buffer holds newer pixels, use it directly when possible.
+   Otherwise bring those pixels back to game memory before filling the staging buffer. */
 static int port_vk_upload(struct port_vulkan_image *image)
 {
 	VkBufferImageCopy region[2];
@@ -392,16 +411,10 @@ static int port_vk_upload(struct port_vulkan_image *image)
 		memcpy(image->shadow, memory, (size_t)image->pitch * image->height);
 	if (!port_vk_begin())
 		return 0;
-	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	regions = port_vk_copy_regions(image, region);
-	port_time_count(PORT_COUNT_COPIES);
-	port_vk_close_pass();
-	vkCmdCopyBufferToImage(port_vk_commands, image->staging, image->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		regions, region);
-	image->staging_busy = 1;
+	port_vk_upload_regions(image, regions, region);
 	image->memory_newer = 0;
 	image->stencils_apart = 0;
-	port_target_counts.uploads++;
 	return 1;
 }
 
@@ -417,6 +430,7 @@ enum
 static unsigned long long port_vk_memory_compares[PORT_COMPARED_COUNTS];
 
 /* In check mode, uploads the game's changes to the target since the last comparison with its shadow.
+   Returns 1 if nothing changed or the upload is recorded.
    Only the rectangle enclosing the changed color pixels goes to the image, so the rest keeps what Vulkan drew.
    Any depth or stencil change needs a full upload. */
 static int port_vk_upload_changes(struct port_vulkan_image *image)
@@ -476,7 +490,6 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	port_vk_written(image->staging_memory);
 	if (!port_vk_begin())
 		return 0;
-	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	port_vk_copy_region(image, &region);
 	region.bufferOffset = (VkDeviceSize)top * image->pitch + (VkDeviceSize)left * 4;
 	region.bufferImageHeight = 0;
@@ -484,17 +497,14 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	region.imageOffset.y = (int32_t)top;
 	region.imageExtent.width = right - left + 1;
 	region.imageExtent.height = bottom - top + 1;
-	port_time_count(PORT_COUNT_COPIES);
-	port_vk_close_pass();
-	vkCmdCopyBufferToImage(port_vk_commands, image->staging, image->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-		&region);
-	image->staging_busy = 1;
-	port_target_counts.uploads++;
+	port_vk_upload_regions(image, 1, &region);
 	return 1;
 }
 
-/* what the memory has and the image lacks goes to the image, before the
-   backend works on the image and when the frame is presented */
+/* Brings the image up to date with game memory before the backend uses it
+   and when it presents the frame. Returns 1 if no upload is needed or the
+   upload is recorded. In check mode, compare memory with the shadow to
+   find changes when a full upload is not already due. */
 static int port_vk_bring_memory(struct port_vulkan_image *image)
 {
 	int done;

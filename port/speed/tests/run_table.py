@@ -10,7 +10,7 @@ from measure import drawing_log, folders, run_files, stages, threads
 from measure.run_tables import write_tables
 from tests import programs
 from tests.common import MAIN, check, close, made_run, read, scratch
-from tests.sampled import known_program
+from tests.sampled import sample_sites
 
 OTHER = MAIN + 1                # a made-up run's second thread
 
@@ -36,14 +36,16 @@ def harness_command():
 
 
 def main_table():
-    program, at = known_program()
-    three, one = at["speed_test_three"] + 4, at["speed_test_one"] + 4
+    sites = sample_sites()
+    if not sites:
+        return
+    program, _, three, one, mapping = sites
     # 0 to 10 s: 100 samples of the main thread; 10 to 30: 50 of it and 50 of another; the host's device beside them
     samples = [(i * 100, MAIN, three) for i in range(100)]
     samples += [(10000 + i * 400, thread, one) for thread in (MAIN, OTHER) for i in range(50)]
     frames = [(s, s * 10 if s <= 10 else 100 + (s - 10)) for s in range(31)]
     folder = made_run(
-        "main-table", samples, maps="08048000-08100000 r-xp 00000000 00:00 0 %s\n" % program,
+        "main-table", samples, maps=mapping,
         threads="milliseconds\tthread\tuser ticks\tsystem ticks\tname\n"
         "0\t1000\t0\t0\tgame\n0\t1002\t0\t0\tllvmpipe-0\n30000\t1000\t300\t0\tgame\n30000\t1002\t1500\t0\tllvmpipe-0\n",
         # (as port/link.py writes it)
@@ -100,7 +102,7 @@ def by_time():
     # 0 to 20 s: 100 samples of the main thread; 20 to 40: 100 of another, at half the frames
     frames = [(s, s * 2 if s <= 20 else 40 + (s - 20)) for s in range(41)]
     # a thread that no sample met, with 2 processor-seconds by second 20 and 10 by second 40
-    counted = "".join("%d\t%d\t%d\t0\tcounted\n" % (ms, OTHER + 1, seconds * threads.TICKS)
+    counted = "".join("%d\t%d\t%d\t0\tcounted\n" % (ms, OTHER + 1, seconds * threads.TICKS_PER_SECOND)
                       for ms, seconds in ((0, 0), (20000, 2), (40000, 10)))
     folder = made_run("by-time", [(i * 200, MAIN, 0x10) for i in range(100)] + [(20000 + i * 200, OTHER, 0x20) for i in range(100)],
                       threads="milliseconds\tthread\tuser ticks\tsystem ticks\tname\n" + counted,

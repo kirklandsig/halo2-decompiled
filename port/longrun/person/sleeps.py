@@ -35,6 +35,11 @@ class Sleeps:
         self.note("END of the sleeps")
         yield from self.close_the_window()
 
+    def report(self, words):
+        """Record the same measurements in the event log and the case summary."""
+        self.note(words)
+        self.run.told.append(words)
+
     def sleep(self, place, stands=False, loading=False):
         """Compare ticks before sleep, on waking and eight seconds later.
         STANDS expects a paused level. LOADING skips the checks on the game's pace and state after waking."""
@@ -49,8 +54,7 @@ class Sleeps:
         yield from self.wait(8)
         words = "SLEPT at %s: ticks %s before, %s at the waking, %s after %.1f s; %s sounds before, %s after" % (
             place, before, tick, self.game.tick, self.now - woke, heard, self.game.sounds()[0])
-        self.note(words)
-        self.run.told.append(words)
+        self.report(words)
         if not (stands or loading):
             for fault in judge_sleep(place, tick, self.game.tick, self.now - woke, state, self.game.state):
                 self.fault(fault)
@@ -86,7 +90,6 @@ class Sleeps:
         words = \
           "CARD gone for %d s, back with %s: %.1f ticks a second meanwhile, %.1f before; %d sounds before, %d after" % (
               seconds, "%s speakers" % count if speakers else "the same speakers", ticks, usual, before, after)
-        self.note(words)
-        self.run.told.append(words)
+        self.report(words)
         for fault in judge_card(ticks, before, after, self.run.lines()):
             self.fault(fault)

@@ -91,24 +91,25 @@ int PORT_TEST_CALL port_test_codec_recovers(void)
 	static struct port_voice_decoder spoiled, fresh;
 	unsigned char frame[PORT_VOICE_CODEC_BYTES];
 	short speech[PORT_VOICE_CODEC_SAMPLES], heard[PORT_VOICE_CODEC_SAMPLES];
+	const int frames_per_second = PORT_VOICE_CODEC_RATE / PORT_VOICE_CODEC_SAMPLES;
 	double after = 0, alone = 0;
 	int i, n;
 	port_voice_encoder_start(&encoder);
 	port_voice_decoder_start(&spoiled);
 	port_voice_decoder_start(&fresh);
 	memset(frame, 0xff, sizeof(frame));
-	for (n = 0; n < 3000; n++)
+	for (n = 0; n < 60 * frames_per_second; n++)
 		port_voice_decode(&spoiled, frame, heard);
-	for (n = 0; n < 100; n++)
+	for (n = 0; n < 2 * frames_per_second; n++)
 	{
 		for (i = 0; i < PORT_VOICE_CODEC_SAMPLES; i++)
 			speech[i] = (short)(8000 * sin((n * PORT_VOICE_CODEC_SAMPLES + i) * 6.28318530718 * 200 / PORT_VOICE_CODEC_RATE));
 		port_voice_encode(&encoder, speech, frame);
 		port_voice_decode(&spoiled, frame, heard);
-		for (i = 0; n >= 50 && i < PORT_VOICE_CODEC_SAMPLES; i++)
+		for (i = 0; n >= frames_per_second && i < PORT_VOICE_CODEC_SAMPLES; i++)
 			after += (double)heard[i] * heard[i];
 		port_voice_decode(&fresh, frame, heard);
-		for (i = 0; n >= 50 && i < PORT_VOICE_CODEC_SAMPLES; i++)
+		for (i = 0; n >= frames_per_second && i < PORT_VOICE_CODEC_SAMPLES; i++)
 			alone += (double)heard[i] * heard[i];
 	}
 	return alone > 0 && after > alone / 2 && after < alone * 2;
@@ -157,8 +158,11 @@ void PORT_TEST_CALL port_test_server_clock(int own)
 	port_test_streams = 0;
 }
 
-/* moves the clock of the stand-in sound server's streams on, and waits for them: 0 when they all came. After once in
-   vain none is waited for */
+/* Advance the stand-in sound server's clock by the given number of
+   milliseconds. Return 0 when exactly port_test_streams streams have
+   finished all work due. Other streams may still be working. If the
+   count does not match within a minute, return -1 and stop waiting
+   for streams on later calls to port_test_sleep. */
 static int port_test_streams_go_on(int milliseconds)
 {
 	int (*go_on)(int, int);
@@ -170,15 +174,19 @@ static int port_test_streams_go_on(int milliseconds)
 	return -1;
 }
 
-/* waits until so many streams are open, 0 when they are; from here on port_test_sleep
-   returns when they have handled all that is due */
+/* Wait for exactly the requested number of streams to finish all work
+   due. Return 0 when the count matches. On the test clock, each later
+   call to port_test_sleep waits for the same count. If a wait times
+   out, later calls stop waiting. Return -1 if this first wait times out. */
 int PORT_TEST_CALL port_test_server_streams(int streams)
 {
 	port_test_streams = streams;
 	return port_test_streams_go_on(0);
 }
 
-/* a pause, as a frame of the game's loop takes */
+/* Pause for the given number of milliseconds, as in the game's frame
+   loop. On the test clock, advance time and wait for any sound streams
+   the test tracks to catch up. On the PC's clock, call nanosleep. */
 void PORT_TEST_CALL port_test_sleep(int milliseconds)
 {
 	struct timespec pause;
@@ -202,9 +210,11 @@ void PORT_TEST_CALL port_test_sleep(int milliseconds)
 static const int port_test_words[2][2] = { { 400, 1300 }, { 2200, 3000 } };
 #define PORT_TEST_SPEECH 3600
 
-/* a voice made of pulses and three resonances, as a throat and a mouth
-   make one, moving between vowels; two words with a pause between them.
-   A 16-bit file of one channel, made at 8000 samples a second and marked with rate. 0 when written */
+/* Write a 16-bit mono WAV file with two spoken words and a pause
+   between them. Generate the samples at 8000 samples per second.
+   Use rate only in the file header. Pulses and three resonances
+   imitate the throat and mouth as the voice moves between vowels.
+   Return 0 on success or -1 if opening or closing the file fails. */
 int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 {
 	static const double vowels[4][3] = { { 730, 1090, 2440 }, { 270, 2290, 3010 }, { 300, 870, 2240 }, { 530, 1840, 2480 } };
@@ -308,13 +318,15 @@ static double port_test_correlation(const short *a, const short *b, int count, d
 	return across / sqrt(own * energy);
 }
 
-/* Find the best match for a spoken word in the heard file after its
-   header of skip bytes. Report the delay in milliseconds, the similarity
-   in hundredths (100 for identical waves) and the loudness in hundredths
-   of the spoken word's loudness. Return -1 if either file cannot open or
-   the spoken file ends before the word does. Otherwise return 0. If no
-   whole word fits in the heard file, set alike to -200 and both later
-   and loud to 0. */
+/* Find the best match for a spoken word at delays from zero to just
+   under 1.5 seconds. Skip the first skip bytes of the heard file.
+   Report the delay in milliseconds, the similarity in hundredths and
+   the loudness in hundredths of the spoken word's loudness. Even
+   identical waves can score 99 because the calculation adds one to
+   the heard energy and drops the fractional part of the score.
+   Return -1 if either file cannot open or the spoken file ends before
+   the word does. Otherwise return 0. If no whole word fits in the
+   heard file, set alike to -200 and both later and loud to 0. */
 int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud)
 {
 	static short a[PORT_TEST_RATE * 8], b[PORT_TEST_RATE * 12];
@@ -342,9 +354,12 @@ int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int sk
 	return 0;
 }
 
-/* the pitch of what is said in a sound file, in hertz: the middle one of
-   those found in loud 60 ms pieces. The period of a piece is the shortest time
-   after which it is nearly as alike as it ever gets. 0 when no pitch is found */
+/* Return the median pitch in hertz of the loud 60 ms pieces of speech.
+   Skip the first skip bytes of the file. Compare each piece with
+   delayed copies of itself. Use the first peak above 85 percent of
+   the best match to estimate the period. Ignore pieces whose best
+   correlation is 0.3 or less. Return 0 if the file cannot be opened
+   or no pitch is found. */
 int PORT_TEST_CALL port_test_pitch(const char *name, int skip)
 {
 	static short b[PORT_TEST_RATE * 12];
@@ -394,16 +409,17 @@ void PORT_TEST_CALL port_test_remove(const char *name)
 	remove(name);
 }
 
-/* what the sound headset's threads have for a fault's report.
-   On a POSIX host: the lines the test's stand-in for the sound library
-   wrote to the file (its PORT_TEST_SERVER_STACKS: one for each stream, at
-   its first read or write on the thread voice_sound.c started), counted,
-   with the smallest alternate signal stack of the recording streams' and
-   of the playing streams' threads in bytes (0: a thread had none, or no
-   such stream wrote a line). On Windows there are no signal stacks: the
-   host layer's thread start keeps the room on each thread's own stack
-   when the program has the port's start-up, which the runtime's call
-   says; -1 with it, -2 without. */
+/* Check what stack space the headset threads have to report a fault.
+   On POSIX, return the number of stream records read from the file
+   named by PORT_TEST_SERVER_STACKS. The stand-in sound library writes
+   one per stream on its first read or write on the thread that
+   voice_sound.c starts. Store the smallest alternate signal stack size
+   in bytes for recording and playback separately. Zero means a thread
+   has no such stack or no stream of that kind reports a size.
+   On Windows, set both sizes to zero. Windows has no signal stacks.
+   With the port's startup code, the host layer reserves room on each
+   thread's own stack when it starts the thread. Return -1 if the
+   runtime reports that startup code is in use and -2 otherwise. */
 #ifdef _WIN32
 #include "../runtime/host_faults.h"
 #endif

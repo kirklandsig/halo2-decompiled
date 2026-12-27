@@ -8,8 +8,11 @@ from driver import geometry, levels, watches
 from driver.enemies import Actor
 from driver.levels import level6, level7, level7_top
 from driver.levels.level7_top import HANGS_BY, TOP_MIDDLE
+from driver.objects import POOL_HEADER, POSITION_SIZE
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
+from tests.driver_levels import level_reads
+from tests.worlds import read_memory_range
 
 NORTH = (0.0, 1.0, 0.0)
 SOUTH_END, EAST_PART = (-0.6, -13.4, 93.65), (13.0, 7.3, 93.65)
@@ -18,14 +21,18 @@ AFTER_TWO = geometry.Axes((0.989, 0.003, 0.150), (-0.016, 0.996, 0.086), (-0.150
 
 class Objects:
     """Made-up memory with the level's own objects: {address: bytes}, and the pool that lists them."""
-    POOL, FIRST, SIZE, NODES = 0x10000, 0x40000, 0x1000, 0x118
+    POOL, FIRST, SIZE, NODES = 0x10000, 0x40000, 0x1000, watches.OBJECT_PREFIX_SIZE
+    BODY = level7_top.VITALITY_OFFSET + struct.calcsize("<2f")  # after maximum body and shield
+    NODE = struct.Struct("<13f")
+    NODE_POSITION = NODE.size - POSITION_SIZE  # after scale and three axes
 
     def __init__(self, *numbers):
-        """An object for each of (its script object number, its salt in the pool, or 0 for a free place, its flags: 1
-        where it hangs on nothing)."""
-        self.held, entries = {}, bytearray(12 * watches.POOL_SIZE)
+        """Build one pool entry for each tuple of script object number, salt and flags.
+        The salt identifies the occupant of a slot. Zero marks a free slot.
+        Use flag 1 for an unattached object and 0 for an attached object."""
+        self.held, entries = {}, bytearray(POOL_HEADER.size * watches.POOL_SIZE)
         for i, (number, salt, flags) in enumerate(numbers):
-            struct.pack_into("<HBBII", entries, 12 * i, salt, flags, 0, 0, self.FIRST + self.SIZE * i)
+            POOL_HEADER.pack_into(entries, POOL_HEADER.size * i, salt, flags, 0, 0, self.FIRST + self.SIZE * i)
             self.set(i, number, (8.0, 7.0 + i, 95.0), 1.0)
         self.held[self.POOL] = bytes(entries)
         self.reads = {watches.POOL: self.POOL}
@@ -33,21 +40,18 @@ class Objects:
     def set(self, i, number, place, body, proof=False, second=None):
         """Object i: its number, where it is, what is left of its body, whether nothing harms it, and its second node's
         matrix: three axes and a place."""
-        raw = bytearray(self.NODES + 2 * 0x34)
-        raw[0x10a] = 0x80 if proof else 0
-        struct.pack_into("<h", raw, 0xac, number)
-        struct.pack_into("<f", raw, 0xec, body)
-        struct.pack_into("<h", raw, 0x116, self.NODES)
-        struct.pack_into("<3f", raw, self.NODES + 0x28, *place)
+        raw = bytearray(self.NODES + 2 * self.NODE.size)
+        raw[level7_top.DAMAGE_FLAGS] = level7_top.INVULNERABLE if proof else 0
+        struct.pack_into("<h", raw, level7_top.SCRIPT_NUMBER, number)
+        struct.pack_into("<f", raw, self.BODY, body)
+        struct.pack_into("<h", raw, watches.NODE_OFFSET, self.NODES)
+        struct.pack_into("<3f", raw, self.NODES + self.NODE_POSITION, *place)
         if second:
-            struct.pack_into("<13f", raw, self.NODES + 0x34, 1.0, *second)
+            self.NODE.pack_into(raw, self.NODES + self.NODE.size, 1.0, *second)
         self.held[self.FIRST + self.SIZE * i] = bytes(raw)
 
     def memory(self, at, size):
-        for start, raw in self.held.items():
-            if start <= at and at + size <= start + len(raw):
-                return raw[at - start:at - start + size]
-        return None
+        return read_memory_range(self.held.items(), at, size)
 
 
 class Top(Waits):
@@ -86,8 +90,9 @@ def web_of_the_top_floor():
 
 @check
 def parts_are_cut_from_outside():
-    """Each stand is at arm's length of its mark, and on its outer side from where that has jumped to: the throw is
-    outward, within 60 degrees, to the wall. A way over the floor ends there."""
+    """Check that the unit can reach each stand and strike the part from there.
+    Assume the part jumps 0.9 units toward the center. From that point the direction to the stand
+    must be within 60 degrees of straight out toward the wall, so the throw sends the unit outward."""
     d = Waits("cut7").d
     for part, (x, y) in ((378, (0.0, -14.95)), (379, (-12.95, 7.48)), (380, (12.95, 7.48))):
         out, jumped = math.atan2(y, x), (x * (1 - 0.9 / math.hypot(x, y)), y * (1 - 0.9 / math.hypot(x, y)))
@@ -161,8 +166,9 @@ def floor_that_swings():
 
 @check
 def blade_is_fetched_and_a_part_is_struck():
-    """Once the lift has stopped: a blade first, then to the part, and blows at it by the trigger and the button in
-    turn; none while the floor swings, nor while the part is proof against harm, nor once it is cut."""
+    """Check that the unit gets a blade after the lift stops and alternates trigger and button blows at the part.
+    The driver waits while the floor swings (global 36 set and global 30 clear) or the part cannot take damage.
+    It stops striking a cut part. Global 3 tells it that all three cuts are complete."""
     objects, mark = Objects((93, 0x100, 0), (378, 0x101, 1)), (0.0, -15.0, 94.5)
     objects.set(0, 93, mark, 0.0)
     w = Top("cut7", objects, globals={3: 0, 30: 0, 36: 0}, devices={372: 0.5})
@@ -228,12 +234,13 @@ def blows_at_the_crew():
         assert w.d.strike(tick, at, NORTH, True) and w.presses("b-button") == pulls, (tick, w.lines_sent)
     assert not w.presses("trigger") and set(turned) == {(0.7, 0.5)} and w.d.s["cutting"] == 2036, turned
     assert w.d.strike(2040, at, NORTH, False) and "y-button" in w.lines_sent[-1], w.lines_sent
-    mosts = []
-    w.d.look_to = lambda *a: mosts.append(a[-1]) or True
+    aim_tolerances_degrees = []
+    w.d.look_to = lambda *a: aim_tolerances_degrees.append(a[-1]) or True
     for what in ("a blow with the blade", "shots"):
         for far in (0.4, 1.9):
             w.d.pull_at(Actor(7, 68, 4, (far, 0.5, 92.1), 3, 1.0), what, 3100, at, NORTH)
-    assert 35.0 < mosts[0] <= 40.0 and mosts[1:] == [14.0] * 3, mosts           # (how far off it may still look)
+    assert 35.0 < aim_tolerances_degrees[0] <= 40.0, aim_tolerances_degrees
+    assert aim_tolerances_degrees[1:] == [14.0] * 3, aim_tolerances_degrees
 
 
 @check
@@ -357,8 +364,9 @@ def down_the_cores_ramp():
 
 @check
 def landing_under_the_core():
-    """The higher places of its known ways are on it, allowing 0.2 either way on each axis. A fight's step ends
-    on it, not over its inner side."""
+    """Check that route points at height 11 or above lie on the landing under the core.
+    Allow 0.2 units either way on each horizontal axis. During a fight the driver accepts a step
+    along the landing and rejects one over its inner edge."""
     near = [(i, j) for i in (-0.2, 0.0, 0.2) for j in (-0.2, 0.0, 0.2)]
     for goal in (4050, 4051, 4053):
         for x, y, z in levels.WAYS[goal]:
@@ -372,8 +380,8 @@ def landing_under_the_core():
 
 @check
 def flight_of_the_seventh_level():
-    """From the seat on along its places, the nose on the next one, and over in the hall's volume; back a place once the
-    vehicle has stood twice."""
+    """Check that the flight ends in the hall and that two stops make the driver turn back a waypoint.
+    The simulation moves the vehicle toward the current waypoint and points its nose there."""
     d, _, logs = a_driver()
     d.begin_level(1.0, 100, ORIGIN, "scene7", "a check")
     sent = []
@@ -401,8 +409,8 @@ def flight_of_the_seventh_level():
 
 @check
 def place_ahead_on_a_line():
-    """Check that the driver aims four units ahead of the nearest point on the current flight segment.
-    The distance carries over a bend and stops at the end of the route."""
+    """Check how along finds a point ahead of the nearest point on the current flight segment.
+    These cases ask for four units. The distance carries over a bend and stops at the end of the route."""
     d, line = Waits("fly7").d, ((0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (10.0, 10.0, 0.0))
     for i, at, to in ((1, (2.0, 0.0, 5.0), (6.0, 0.0, 0.0)), (1, (8.0, 0.0, 5.0), (10.0, 2.0, 0.0)),
                       (2, (10.0, 9.0, 0.0), (10.0, 10.0, 0.0))):
@@ -424,15 +432,15 @@ def last_room():
         assert w.wait("boss7", (126.0, 0.1, 40.0), tick) and not w.passed and w.presses("a-button") == presses, tick
     d, _, logs = a_driver()
     d.begin_level(1.0, 5800, ORIGIN, "boss7", "a check")
-    d.sample(9000.0, 5, {watches.VOLUMES: 121, watches.PLACE: struct.pack("<3f", 1.0, 2.0, 3.0),
-                         watches.FACING: struct.pack("<3f", *AHEAD)})
+    d.sample(9000.0, 5, level_reads((1.0, 2.0, 3.0), 121))
     assert d.goal == 5008 and "goal boss7 done" in logs[-2] and "the eighth level's play begins" in logs[-1], logs[-4:]
 
 
 @check
 def one_of_three_that_counts():
-    """Of three as strong as each other the one that the room's script waits for, though the others are nearer; the
-    others once it is gone; and all alike before any other goal."""
+    """Check that the driver hunts and fights the enemy in squad 135 first in the last room.
+    The room's script waits for that enemy, even when two equally strong enemies are closer.
+    The driver considers the others once that enemy is gone. At other goals all three are eligible."""
     three = [Actor(1, 137, 6, (127.0, 0.1, 40.0), 3, 2.0), Actor(2, 136, 6, (128.0, 0.1, 40.0), 3, 2.0),
              Actor(3, 135, 6, (131.0, 0.1, 43.0), 3, 2.0)]
     at = (126.0, 0.1, 40.0)

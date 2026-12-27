@@ -8,8 +8,10 @@
 
    PORT_W(textures_dark) tests these inputs as it reads a span. If every
    live lane passes a zero test and PORT_W(numbers) accepts its inputs,
-   the span skips the remaining optional texture reads and the combiners. It
-   supplies zero colour to the usual blend, depth and stencil steps.
+   the span skips the remaining optional texture reads and the combiners. The
+   blend is skipped too where the draw writes no depth and no stencil. Else the
+   usual steps take a color of zero. A pass that goes by rows is asked for
+   whole runs of such spans, before any texel is weighed (PORT_W(even_unchanged)).
 
    The zero tests rely on multiplication by zero giving zero. The
    constants are finite, but vertex inputs and texture samples derived
@@ -120,8 +122,10 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned f
 	return out;
 }
 
-/* whether a draw of STATE leaves the channels MASK as they were where the
-   parts ZERO of its colour are 0 */
+/* Return 1 if blending leaves every selected target channel unchanged.
+   mask selects bytes in the target's packed color. The low four bits of
+   zero mark source channels known to be zero, in red, green, blue and
+   alpha order. */
 static int port_plan_dark_blend(struct port_pixel_state const *state, DWORD mask, unsigned zero)
 {
 	DWORD from = state->source_factor, to = state->destination_factor;
@@ -137,6 +141,20 @@ static int port_plan_dark_blend(struct port_pixel_state const *state, DWORD mask
 			return 0;
 	}
 	return 1;
+}
+
+/* Tells the raster stage what leaves a pass's pixels as they are. */
+unsigned port_pixel_plan_dark_by(struct port_pixel_plan const *plan)
+{
+	unsigned by;
+	DWORD u;
+	if (!plan->dark)
+		return 0;
+	by = plan->dark_parts[PORT_TEXTURE_STAGES] | (unsigned)plan->dark_parts[PORT_TEXTURE_STAGES + 1] << PORT_DARK_SECOND;
+	for (u = 0; u < plan->used_count; u++)
+		if (plan->dark_parts[plan->used[u]])
+			by |= PORT_DARK_TEXELS;
+	return by;
 }
 
 /* Set up the zero tests and texture read order once per draw, after
@@ -165,15 +183,21 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 		   channels available in this register. */
 		unsigned held = stage < PORT_TEXTURE_STAGES ? (unsigned)plan->textures[stage].held :
 			plan->wide_reads & (stage == PORT_TEXTURE_STAGES ? PORT_WIDE_READS_V0 : PORT_WIDE_READS_V1) ? 15 : 0;
+		/* (an alpha that is always 1 is never 0) */
+		int const alpha_one = stage < PORT_TEXTURE_STAGES && plan->textures[stage].alpha_one;
 		if (stage < PORT_TEXTURE_STAGES && (plan->alike >> stage & 1))
 			continue;
 		for (k = 0; k < 3; k++)
-			if ((tries[k] & held) && port_plan_dark_blend(state, mask, port_plan_dark_of(plan, slot, tries[k] & held, slot, 0)))
+		{
+			unsigned const parts = tries[k] & held;
+			if (parts && !((parts & 8) && alpha_one) &&
+				port_plan_dark_blend(state, mask, port_plan_dark_of(plan, slot, parts, slot, 0)))
 			{
-				plan->dark_parts[stage] = (unsigned char)(tries[k] & held);
+				plan->dark_parts[stage] = (unsigned char)parts;
 				any = 1;
 				break;
 			}
+		}
 	}
 	/* two texels that do together what neither does alone: a light's colour
 	   and its shine, each added for itself */

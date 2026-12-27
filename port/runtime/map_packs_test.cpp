@@ -1,10 +1,15 @@
-/* port/runtime/map_packs_test.cpp: tests of the search for map packs
-   (map_packs.c) through the game's calls (content_find_first and
-   content_find_next, src/online_content.cpp; level_load_map_patch,
-   src/multiplayer_map_packages.cpp). The packs, their maps and the shared map
-   file beside them are made up: a record with the game's own sum, alone in a
-   patch.lvl or with others in a patch_v3.lvl, and a map with a header
-   and dummy data. map_pack_checks.py checks what the log says of them.
+/* port/runtime/map_packs_test.cpp tests how map_packs.c finds map packs
+   and presents their files to the game. Start at main for the order of
+   the tests. Each search includes the packs from earlier tests.
+
+   The tests use the calls that content_find_first and content_find_next
+   make in src/online_content.cpp and that level_load_map_patch makes in
+   src/multiplayer_map_packages.cpp.
+
+   The tests make the packs, their maps and the shared map file. A record
+   has the game's checksum. It stands alone in patch.lvl or with other
+   records in patch_v3.lvl. A map has a header and dummy data.
+   map_pack_checks.py checks what the log says about the packs.
 
    In the runs with HALO2_PORT_TEST_MODE and HALO2_PORT_DATA_CHECK the program
    only looks at the test's files: the search logs its results before main,
@@ -39,14 +44,17 @@ enum
 	MAP_FOOTER = 0x7fc,
 	MAP_HEADER_BYTES = 0x800,
 	MAP_THIS_VERSION = 8,
+	SHARED_MAP_TIME = 7,
 	LONGER_BYTES = PATCH_BYTES + 320, /* a record as no version is known to have it */
 	BUNDLE_MAP = 70002,
 	FIRST_MAP = 70001, /* 0x11171 */
 	NO_BODYS_MAP = 70099
 };
 
-/* the game's search in its list, by the game's name for it: the test's disc
-   has one of the maps that a pack brings too, in a place of its own */
+/* This substitute for the game's lookup returns an entry for map b and
+   NULL for every other map. The test disc and a pack both contain map b.
+   A lookup during the check before the game starts fails the test because
+   the game has no list of maps yet. */
 enum { DISC_MAP = 71000 + 'b' };
 s_multiplayer_level_entry *level_find_multiplayer_map(long map_id)
 {
@@ -73,7 +81,7 @@ static void add_to_file(const char *folder, const char *name, const void *bytes,
 	test_copy(path, folder);
 	test_copy(path + test_length(path), "\\");
 	test_copy(path + test_length(path), name);
-	HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	HANDLE file = test_open(path, GENERIC_WRITE, OPEN_ALWAYS, 0);
 	SetFilePointer(file, 0, NULL, FILE_END);
 	if (!WriteFile(file, bytes, size, &written, NULL) || written != size)
 		TEST_CHECK("WriteFile", "writes a made-up pack", false);
@@ -138,7 +146,7 @@ struct made_map
 
 static made_map usual_map()
 {
-	made_map map = {MAP_THIS_VERSION, MAP_BYTES, "02.09.27.09809", 7, MAP_BYTES};
+	made_map map = {MAP_THIS_VERSION, MAP_BYTES, "02.09.27.09809", SHARED_MAP_TIME, MAP_BYTES};
 	return map;
 }
 
@@ -191,7 +199,7 @@ static void make_packs()
 	made_map map;
 
 	CreateDirectoryA("d:\\maps", NULL);
-	make_map("d:\\maps", "shared.map", usual_map(), 7);
+	make_map("d:\\maps", "shared.map", usual_map(), SHARED_MAP_TIME);
 	CreateDirectoryA("d:\\content", NULL);
 
 	/* unpacked into a folder of its own, beside a folder that is no pack */
@@ -214,7 +222,7 @@ static void make_packs()
 	patch.kind = 3;
 	make_patch("d:\\content\\other kind", patch);
 	map = usual_map();
-	map.needs_shared = 9;
+	map.needs_shared = SHARED_MAP_TIME + 2;
 	make_pack("d:\\content\\other shared", 70014, map);
 	map = usual_map();
 	map.version = MAP_THIS_VERSION + 1;
@@ -243,18 +251,29 @@ static bool plain_name(const char *directory)
 	return true;
 }
 
+/* Open a pack file for reading with the game's sharing mode. */
+static HANDLE open_pack_file(const char *path)
+{
+	return CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+}
+
 static bool opens(const char *path)
 {
-	HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	HANDLE file = open_pack_file(path);
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
 	CloseHandle(file);
 	return true;
 }
 
-/* Each search also sees the packages made for the previous checks.
-   The initial refusals are the empty folder, wrong kind, short patch and wrong sum.
-   Packs z1 through z7 add maps and one refusal each for z2, z4, z5 and z6. */
+/* Each search returns the packages from earlier checks too.
+   The first search gives the game eight distinct maps and four packages
+   to refuse for the empty folder, wrong kind, short patch and wrong sum.
+   The seven terms in LATER_MAPS count the maps from z1 through z7 in order.
+   A pack can supply usable records and still give the game a package to
+   refuse. There is one refusal each for z2, z4, z5 and z6.
+   The last two maps come from z8 and content itself. The last two
+   refusals come from z9 and the folder with the ZIP file. */
 enum
 {
 	INITIAL_REFUSALS = 4,
@@ -271,6 +290,9 @@ enum
 
 static void test_packs()
 {
+	/* This test leaves room for the map name. A match can send 127 bytes
+	   for the whole path (k_session_scenario_path_length includes the terminator). */
+	const unsigned long directory_limit = 32;
 	long packs = 0, first = 0, bundle = 0;
 	bool plain = true, short_enough = true, named = false;
 	HANDLE find = XFindFirstContent("t:\\", 0, &g_content);
@@ -281,8 +303,7 @@ static void test_packs()
 		{
 			packs++;
 			plain = plain && plain_name(g_content.szContentDirectory);
-			/* a match sends the others 127 letters of the map's path at the most */
-			short_enough = short_enough && test_length(g_content.szContentDirectory) < 32;
+			short_enough = short_enough && test_length(g_content.szContentDirectory) < directory_limit;
 			if (test_same(g_content.szContentDirectory, "t:\\content\\00011171"))
 			{
 				first++;
@@ -393,9 +414,10 @@ static void make_later_packs()
 	add_record(folder, "PATCH_V3.LVL", map_of('q'));
 }
 
-/* a pack below folders that are none: as deep as one is looked for, and one deeper, both in folders that are called as
-   the ZIP file they came in; one still packed into a file, in a folder and beside the others; and one whose files lie in
-   the folder content itself */
+/* Creates packs at the search limit of four folders below content and
+   one folder deeper. Both paths include a folder named after a ZIP file.
+   It also puts a ZIP file in a folder, a 7z file beside the folders and
+   an unpacked map and its patch directly in content. */
 static void make_misplaced_packs()
 {
 	static const char *const folders[] = {"d:\\content\\z8 a drive.zip", "d:\\content\\z8 a drive.zip\\a",
@@ -413,17 +435,23 @@ static void make_misplaced_packs()
 	make_map("t:\\content", "map_u.map", usual_map(), 1);
 }
 
+/* Build the path the game opens for this package's record. */
+static void patch_path(char *path, const char *directory)
+{
+	test_copy(path, directory);
+	test_copy(path + test_length(path), "\\patch.lvl");
+}
+
 /* Returns true if the first record of patch.lvl matches the expected record byte for byte.
    Like level_load_map_patch, it reads one record and closes the file. */
 static bool gives_record(const char *directory, const made_patch &made)
 {
 	char path[MAX_PATH];
 	DWORD read = 0;
-	test_copy(path, directory);
-	test_copy(path + test_length(path), "\\patch.lvl");
+	patch_path(path, directory);
 	if (GetFileAttributesA(path) == 0xffffffff)
 		return false;
-	HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	HANDLE file = open_pack_file(path);
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
 	test_fill(g_read, 0, sizeof(g_read));
@@ -457,8 +485,7 @@ static void test_later_packs()
 			if (!is_refused(g_content.szContentDirectory))
 				continue;
 			refused++;
-			test_copy(path, g_content.szContentDirectory);
-			test_copy(path + test_length(path), "\\patch.lvl");
+			patch_path(path, g_content.szContentDirectory);
 			opened = opened || opens(path);
 		}
 		while (XFindNextContent(find, &g_content));
@@ -480,7 +507,9 @@ static void test_later_packs()
 	TEST_CHECK("CreateFileA", "and that of one whose files lie in the folder content", opens("t:\\content\\000115cd\\map_u.map"));
 }
 
-/* the same again says nothing new; more packs than the menu has places for do */
+/* Checks that the search returns more packs than the menu can hold.
+   The first search repeats the previous one so map_pack_checks.py can
+   check that the log skips an unchanged report. Adding packs changes it. */
 static void test_many_packs()
 {
 	char folder[] = "t:\\content\\many 00";

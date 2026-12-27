@@ -115,7 +115,7 @@ class Copy:
             return self.proc.pid, 0
         if self.base is None:
             self.base = mapped_base(self.proc.pid, self.windows[0])
-        return None if self.base is None else (self.proc.pid, self.base - self.windows[1])
+        return None if self.base is None else (self.proc.pid, self.moved())
 
     def moved(self):
         """How far the copy's image lies from the names' addresses (0 for a
@@ -387,9 +387,11 @@ class FrameTimes:
 
 
 class Watch:
-    """Logs changes in each copy's watched globals to <copy>/watch.txt as the screens are read.
+    """Log changes in each copy's watched globals to <copy>/watch.txt as the screens are read.
     --watch NAME[+OFFSET][->OFFSET2]:SIZE reads SIZE bytes at NAME+OFFSET or follows the pointer there
-    and adds OFFSET2. Pointers below 0x10000 count as null. A bad specification or unknown name exits the runner."""
+    and adds OFFSET2. Pointers below 0x10000 count as null.
+    Compare all the bytes but print only complete four-byte words in hexadecimal.
+    A bad specification or an unknown name stops the runner."""
 
     def __init__(self, image, specs):
         data = {}

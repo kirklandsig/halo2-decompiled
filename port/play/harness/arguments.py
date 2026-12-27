@@ -10,7 +10,8 @@ from harness.script_copy import DIFFICULTIES
 
 
 def parser(about):
-    """The options, by what they are about."""
+    """Return an ArgumentParser for run.py with options grouped by subject.
+    Use about as the program description."""
     ap = argparse.ArgumentParser(description=about)
     data = os.environ.get("HALO2_PORT_DRIVE_D")
 

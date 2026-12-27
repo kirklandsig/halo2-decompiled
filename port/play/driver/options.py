@@ -19,8 +19,8 @@ DEFAULTS = {
     # ---- the way
     "hints": 1,             # walk the levels' known ways (0: the search finds each way by itself)
     "ways": "",             # a file of ways that replaces the known ways for the volumes it names (read_ways)
-    "cell": 1.0,            # the search's cell
-    "avoid": ((20.7, -13.9, 2.5),),         # (x, y, radius) from the start: places the search keeps out of
+    "cell": 1.0,            # width of a search grid cell in world units
+    "avoid": ((20.7, -13.9, 2.5),),         # (x, y, radius) from the start. Avoid these cells unless they are goals.
     "jump": 43,             # from this goal on a blocked step is made again with a jump
     "face": 46,             # from this goal on the view is turned the way the walk goes
     "ride": 1,              # drive the vehicles on the way (0: skip the road's boarding rules)
@@ -38,9 +38,10 @@ DEFAULTS = {
 
 
 def read_ways(path):
-    """A file of ways in port/winplay's form (its ways/level-way.txt), as ({volume: [(x, y)...]}, [(x, y, radius)...]):
-    its `way N` lines, places as x y z in threes from the play's start, joined in the file's order for each volume, and
-    its `avoid N x y radius` lines. Its other lines are left alone."""
+    """Read a route file in the format of port/winplay's ways/level-way.txt. Return (ways, avoid).
+    Each `way N` line gives x y z triples relative to the start of play. Keep only (x, y) and append
+    the points to ways[N] in file order. Each `avoid N x y radius` line adds (x, y, radius) to one
+    list for all volumes. Ignore its N and all other kinds of lines."""
     ways, avoid = {}, []
     with open(path) as f:
         for number, raw in enumerate(f, 1):

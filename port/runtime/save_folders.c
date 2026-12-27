@@ -1,6 +1,8 @@
-/* port/runtime/save_folders.c: the console's calls that make, find and delete
-   a saved game, and what the game's start does about the saves. The files
-   beside this one are named in save_folders.h.
+/* This file creates, opens and deletes saves by display name. It also
+   prepares the saves at startup and counts their folders and bytes.
+   Start with port_XCreateSaveGame and port_XDeleteSaveGame for the game's
+   calls, or port_saves_start for startup. port_save_find looks up one name.
+   save_search.c lists saves. save_folders.h lists the related files.
 
    Values the game's code shows:
    - XCreateSaveGame: ERROR_SUCCESS (0) on success, anything else a failure
@@ -103,8 +105,9 @@ static int port_save_is_listed(const char *root, const char *folder_name)
    SKIP: a folder to pass over, or NULL.
 
    A copied or unfinished save can leave two folders with the same display
-   name. Choose the first by folder name, regardless of the host's order.
-   The next start of the game tries to rename the second save (save_names.c). */
+   name. port_save_comes_first says which of them is meant, regardless of the
+   host's order. The next search or the next start of the game tries to
+   rename the second save (save_names.c). */
 static int port_save_find(const char *root, const char *host_root, const WCHAR *name, const char *skip, char *folder_name,
 	size_t size)
 {
@@ -120,7 +123,7 @@ static int port_save_find(const char *root, const char *host_root, const WCHAR *
 		WCHAR stored[PORT_SAVE_NAME_LENGTH];
 		int named;
 		if (!port_save_is_listed(root, entry) || (skip && strcmp(entry, skip) == 0) ||
-			(found && strcmp(entry, folder_name) >= 0))
+			(found && !port_save_comes_first(entry, folder_name)))
 			continue;
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry);
 		named = port_save_name(folder, stored, PORT_SAVE_NAME_LENGTH);
@@ -167,13 +170,13 @@ static DWORD port_save_make(const char *host_root, const WCHAR *name, char *fold
 		if (errno != EEXIST)
 			return port_error_from_errno(errno, 1);
 	}
-	port_save_made_note(folder_name);
+	port_save_known_note(folder_name);
 	if (port_save_file_make(folder, PORT_SAVE_NAME_FILE, name, port_save_name_length(name) * sizeof(WCHAR)) != 0)
 	{
 		/* a save without its name is none: nothing of it stays */
 		const int fault = errno;
 		rmdir(folder);
-		port_save_made_forget(folder_name);
+		port_save_known_forget(folder_name);
 		errno = fault;
 		return port_error_from_errno(fault, 1);
 	}

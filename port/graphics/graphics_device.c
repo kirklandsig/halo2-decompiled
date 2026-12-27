@@ -73,7 +73,7 @@ int port_vblank_fault_stack(void)
    call every blank is given, however long the frame. The device's own count
    (port_blanks, D3DDevice_Swap's pace) goes on by the clock. */
 static int port_stop_depth;                  /* calls of the device the game is in now */
-static unsigned long port_stop_given;        /* blanks inside these calls since the last present, including those held back */
+static unsigned long port_stop_blanks;       /* blanks inside these calls since the last present, including those held back */
 static struct port_stop_counts port_stop_counted;
 
 /* the sound goes on meanwhile (port/sound/waits.h); the tests of this
@@ -105,25 +105,30 @@ void port_stop_counts_get(struct port_stop_counts *out)
 	*out = port_stop_counted;
 }
 
-/* whether this blank is the game's (the vertical blank's thread) */
+/* Return 1 if the vertical blank thread may call the game's callback for
+   this blank. Outside a device stop, every blank qualifies. During stops,
+   count all blanks since the last present, including those held back.
+   Allow up to a quarter of a second's worth of blanks during those stops. */
 static int port_stop_blank(long period)
 {
-	unsigned long most = (unsigned long)(PORT_STOP_NANOSECONDS / period), given;
+	unsigned long most = (unsigned long)(PORT_STOP_NANOSECONDS / period), previous_blanks;
 	if (__atomic_load_n(&port_stop_depth, __ATOMIC_RELAXED) <= 0)
 		return 1;
-	given = __atomic_fetch_add(&port_stop_given, 1, __ATOMIC_RELAXED);
-	if (given < most)
+	previous_blanks = __atomic_fetch_add(&port_stop_blanks, 1, __ATOMIC_RELAXED);
+	if (previous_blanks < most)
 		return 1;
-	if (given == most)
+	if (previous_blanks == most)
 		port_stop_counted.stops++;
 	port_stop_counted.held++;
 	return 0;
 }
 
-/* the time from one blank to the next, in nanoseconds: the rate the game asked for
-   (render_device_create_basic and render_device_configure pass g_video_refresh_rate: 60, or 50 for a 50 Hz
-   standard, video_settings_read); 60 when none. Read at every blank, so that a reset to another rate changes
-   the next one */
+/* Return the time between vertical blanks in nanoseconds. Use 60 Hz if
+   the requested rate is outside 24 to 240 Hz. Read the rate at every
+   blank so a reset changes the next interval.
+   render_device_create_basic and render_device_configure pass
+   g_video_refresh_rate, which video_settings_read sets to 60 or to
+   50 for a 50 Hz standard. */
 static long port_vblank_period(void)
 {
 	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
@@ -364,13 +369,15 @@ static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 
 /* ---- creating, resetting and releasing ---- */
 
-/* Direct3D_CreateDevice(adapter, type, window, flags, parameters, device):
-   render_device_create_basic and render_device_configure (when g_render_device is null) pass the
-   presentation block and g_render_device's address, and test only that it is no longer null;
-   then the game writes through D3D__pDevice (the same object) and gets the frame buffers. So:
-   the device object, its push buffer and its frame buffers, the device's address in both places,
-   and null in *device when any of them cannot be made. A second creation without a release gives
-   the same device, its frame buffers made again. */
+/* Direct3D_CreateDevice creates the device, its push buffer and its frame
+   buffers. On success, *device and D3D__pDevice point to the same object.
+   If creation fails, *device is null. A second creation without a release
+   reuses the device and creates its frame buffers again.
+
+   render_device_create_basic and render_device_configure pass the
+   presentation block and the address of g_render_device when it is null.
+   They check only that g_render_device becomes nonnull. The game then
+   writes through D3D__pDevice and gets the frame buffers. */
 PORT_GFX_CALL(Direct3D_CreateDevice);
 void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void *window, DWORD flags,
 	D3DPRESENT_PARAMETERS *parameters, PORT_ADDRESS(struct D3DDevice *) *device)
@@ -487,14 +494,19 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 	port_graphics.depth_target = fresh[2] ? &fresh[2]->header.surface : NULL;
 }
 
-/* D3DDevice_Release(): render_device_show_blank_frame releases the device it created
-   to show the first frame (through its pointer) and sets g_render_device to null; the
-   shutdown (render_device_dispose) does the same after releasing its surfaces. Then the
-   game may create a device again (render_device_initialize after
-   render_device_show_blank_frame). The device's words are cleared for reuse, its push buffer
-   and frame buffers go, D3D__pDevice becomes null. The vertical blank callback and the push buffer size
-   stay for the next device. The stages let go of their textures and palettes too, as a
-   new device has none set, and one the game had released goes with this. */
+/* D3DDevice_Release stops the vertical blank thread, frees the push
+   buffer and frame buffers, and sets D3D__pDevice to null. It clears
+   the device's words for reuse. The vertical blank callback and push
+   buffer size survive for the next device.
+
+   Each stage releases its textures and palettes so the next device
+   starts with none set. This can free a resource the game has already
+   released.
+
+   render_device_show_blank_frame releases the device it creates for the
+   first frame and sets g_render_device to null. render_device_initialize
+   can then create another device. At shutdown, render_device_dispose
+   releases its surfaces before it releases the device and clears the pointer. */
 PORT_GFX_CALL(D3DDevice_Release);
 PORT_GFX_CALL(D3DDevice_SetTexture);
 PORT_GFX_CALL(D3DDevice_SetPalette);
@@ -519,18 +531,22 @@ void WINAPI port_D3DDevice_Release(void)
 
 /* ---- presenting ---- */
 
-/* the presentation's pace, from the presentation block's interval:
-   render_device_configure asks for 1 or 2 blanks a frame (its modes 1 and 2, plus
-   0x80000000 when the settings let a late frame show at once), 0 (its
-   default mode: one blank), or the immediate value alone (its mode 0, and
-   render_device_create_basic's first device: no wait). D3DDevice_Swap waits for that
-   many blanks from the last paced swap. A late frame counts against the
-   current blank with the 0x80000000 bit, the next blank without it
-   (the call does not wait for that). The game
-   needs this pace: its loops (loading_progress_frame_draw, loading_screen_idle,
-   render_draw_and_present_frame) call main_time_wait_for_vblank, which waits only when
-   the game's target is more than one blank ahead of the count, then present;
-   without a pace they run as fast as the host allows. */
+/* Wait for the presentation interval to pass since the last paced swap.
+   Record the blank from which the next swap measures its interval.
+   If the frame is already due, return at once. Count it against the
+   current blank if bit 0x80000000 is set, or the next blank otherwise.
+
+   render_device_configure requests one or two blanks per frame in
+   modes 1 and 2. It adds 0x80000000 when the settings allow a late
+   frame to appear at once. Its default interval of 0 means one blank.
+   The immediate bit alone means no wait. Mode 0 and the first device
+   that render_device_create_basic creates use this setting.
+
+   loading_progress_frame_draw, loading_screen_idle and
+   render_draw_and_present_frame call main_time_wait_for_vblank before
+   presenting. That call waits only if the game's target is more than
+   one blank ahead of the count. Without a wait here, these loops can
+   run as fast as the host allows. */
 static void port_present_wait(void)
 {
 	DWORD interval = port_graphics.parameters.FullScreen_PresentationInterval;
@@ -587,15 +603,21 @@ static void port_flip(void)
 	port_graphics.flips++;
 }
 
-/* D3DDevice_Swap(flags): render_device_show_blank_frame (flags 0, right after the
-   first creation) and back_buffer_swap at the end of each frame; no result. After the
-   flip and the wait for the pace above, the swap counts toward the next vertical
-   blank's word +4. With the push recorder on, the words the game
-   wrote so far belong to this frame. The frame is the back buffer as the game left it
-   (back_buffer_swap calls screen_overlay_draw, which writes into it, right before this
-   call): the target layer brings the drawing backend's image up to date with it and
-   writes the frame file when one is asked for (graphics_present.c). Then the back and
-   front buffers exchange their memory, as the console's flip does (port_flip above). */
+/* D3DDevice_Swap presents the back buffer, exchanges the front and back
+   buffers' memory and waits for the presentation interval. It returns
+   no result. After the wait, the swap counts toward the next vertical
+   blank's word at offset 4.
+
+   First, run pending push commands. With the push recorder on, the words
+   the game has written so far belong to this frame. The target layer
+   updates the backend's image from the back buffer and handles any
+   requested frame file (graphics_present.c). Then port_flip exchanges
+   the buffers' memory as the console does.
+
+   render_device_show_blank_frame passes flags 0 just after creating the
+   first device. At the end of each frame, back_buffer_swap calls
+   screen_overlay_draw to write the overlay into the back buffer just
+   before it calls D3DDevice_Swap. */
 PORT_GFX_CALL(D3DDevice_Swap);
 void WINAPI port_D3DDevice_Swap(DWORD flags)
 {
@@ -616,7 +638,7 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_time_leave();
 	port_graphics.swaps++;
 	/* the next frame's own blanks inside the device's calls */
-	__atomic_store_n(&port_stop_given, 0, __ATOMIC_RELAXED);
+	__atomic_store_n(&port_stop_blanks, 0, __ATOMIC_RELAXED);
 	port_time_frame();
 #ifdef PORT_APP
 	/* (after the frame's times are counted: a pause or a stop can take the
@@ -635,9 +657,10 @@ void WINAPI port_D3DDevice_PersistDisplay(void)
 	port_graphics.persist_requests++;
 }
 
-/* D3DDevice_SetFlickerFilter(filter) and D3DDevice_SetSoftDisplayFilter (enable): back_buffer_swap
-   when the settings change (g_runtime_device_configuration.flicker_filter_level, 0 to 5, and
-   g_runtime_device_configuration.soft_picture_filter's byte). Kept. */
+/* Store the flicker filter level and the soft display filter setting.
+   When the settings change, back_buffer_swap passes
+   g_runtime_device_configuration.flicker_filter_level (0 to 5) and
+   the byte in g_runtime_device_configuration.soft_picture_filter. */
 PORT_GFX_CALL(D3DDevice_SetFlickerFilter);
 void WINAPI port_D3DDevice_SetFlickerFilter(DWORD filter)
 {
@@ -650,8 +673,8 @@ void WINAPI port_D3DDevice_SetSoftDisplayFilter(BOOL enable)
 	port_graphics.soft_picture_filter = enable;
 }
 
-/* D3DDevice_SetBackBufferScale(x, y): back_buffer_swap sets 1.0, 1.0 around
-   each Swap. Kept. */
+/* Store the horizontal and vertical scale of the back buffer.
+   back_buffer_swap sets both to 1.0 around each Swap. */
 PORT_GFX_CALL(D3DDevice_SetBackBufferScale);
 void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
 {
@@ -661,10 +684,10 @@ void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
 		port_passed_other(PORT_PASSED_SCALE);
 }
 
-/* D3DDevice_SetGammaRamp(flags, ramp): frame_apply_parameters builds a 0x300-byte
-   ramp (red, green, blue, 256 steps each) on its stack and passes it with
-   the immediate flag (graphics_setup.h). Copied (the caller's frame goes
-   away). */
+/* Copy the gamma ramp into the device because the caller's copy
+   goes away when it returns. frame_apply_parameters builds the
+   0x300-byte ramp on its stack and passes it with the immediate flag
+   (graphics_setup.h). Red, green and blue each have 256 steps. */
 PORT_GFX_CALL(D3DDevice_SetGammaRamp);
 void WINAPI port_D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp)
 {
@@ -770,16 +793,21 @@ void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
 		port_graphics.viewport = *viewport;
 }
 
-/* D3DDevice_Clear(count, rectangles, flags, colour, z, stencil): five game files clear the
-   target before drawing (seven calls). Every one passes count 0 and no rectangles.
-   Rectangles are ignored. Nothing is returned. The color part (flags 0xf0, or some of its four bits) fills the
-   render target's viewport rectangle with the colour word (graphics_target.c says where the
-   game's code shows each of these): in the target's memory, or on the drawing backend's
-   image when it is on. The depth and stencil parts (flags 1 and 2: 0xf3 with depth 1.0 and
-   stencil 0 from depth_range_apply_parameters,
-   render_target_clear's caller's depth and stencil) clear the same rectangle of the depth
-   target (format 0x2a: a 24-bit depth above an 8-bit stencil), each part alone keeping the
-   other, in its memory or on the backend's depth and stencil image. */
+/* D3DDevice_Clear clears the selected color, depth and stencil components
+   inside the viewport. It ignores the rectangle list and returns nothing.
+   All seven calls in five game files pass count 0 and no rectangles.
+
+   The four bits in 0xf0 select which components of the color word fill
+   the render target. Flag 1 clears depth and flag 2 clears stencil in
+   the same rectangle of the depth target. Each preserves the other
+   when used alone. Format 0x2a stores 24 bits of depth above 8 bits
+   of stencil.
+
+   depth_range_apply_parameters passes 0xf3 with depth 1.0 and stencil 0.
+   render_target_clear takes depth and stencil from its caller.
+   graphics_target.c identifies the game code behind these choices.
+   The clear updates the targets in memory or their images on the
+   drawing backend when it is active. */
 PORT_GFX_CALL(D3DDevice_Clear);
 void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {

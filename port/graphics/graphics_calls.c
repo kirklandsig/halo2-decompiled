@@ -28,6 +28,7 @@
 #include <xmmintrin.h>
 
 #include "graphics_calls_internal.h"
+#include "graphics_shapes.h"
 #include "graphics_target.h"
 #include "graphics_thread_id.h"
 #include "graphics_visibility.h"
@@ -81,7 +82,6 @@ static struct
 };
 
 void const *port_looked_of[PORT_PIECES];
-enum { PORT_CALL_STREAMS = sizeof(port_looked_streams) / sizeof(port_looked_streams[0]) };
 DWORD port_looked_streams[PORT_CALL_STREAMS][3];
 /* the pieces as they were sent last */
 static struct port_looked_at port_looked_sent;
@@ -101,11 +101,14 @@ void const *port_calls_header_of(void const *header)
 	return at < sizeof(port_looked_copy.textures) ? port_looked_textures[at / sizeof(port_looked_copy.textures[0])] : header;
 }
 
+/* As in graphics_streams.c, smaller values cannot point to a buffer header. */
+#define PORT_STREAM_HEADER_MIN 0x10000u
+
 /* a stream's three words: the first names its buffer's header, or nothing the device can read.
    Replace the header's address with the copy's */
 static void port_calls_stream(unsigned stream, DWORD words[3])
 {
-	void const *header = words[0] < 0x10000u ? NULL : (void const *)PORT_LOAD(void const *, words[0]);
+	void const *header = words[0] < PORT_STREAM_HEADER_MIN ? NULL : (void const *)PORT_LOAD(void const *, words[0]);
 	memcpy(port_looked_streams[stream], words, sizeof(port_looked_streams[stream]));
 	port_looked_of[PORT_PIECE_STREAM + stream] = header;
 	if (header)
@@ -141,7 +144,7 @@ static void port_run_rounding(void const *at)
 
 static void port_calls_round(void)
 {
-	/* (without the marks of what has been rounded) */
+	/* Ignore the SSE exception flags when comparing rounding controls. */
 	unsigned const now[2] = { _mm_getcsr() & ~0x3fu, port_raster_x87_control() };
 	struct port_call_rounding *call;
 	if (!memcmp(now, port_rounding_sent, sizeof(now)))
@@ -172,13 +175,19 @@ static void port_calls_look(void)
 	}
 }
 
-/* ---- the device given to the second thread, and taken back ---- */
+/* ---- the device given to the second thread, and taken back ----
+
+   port_calls_give runs pending push words and saves the states the game
+   can read back. It saves the game's pointers and points the device at
+   its own copies. port_calls_look queues the contents of those copies
+   before a draw needs them. port_calls_finish waits for the queued calls
+   and restores the game's pointers, including changes made while queuing. */
 
 /* what the game reads back of the states it set: the tables as they are once every queued call has run */
 static struct
 {
 	DWORD render[PORT_RENDER_STATE_COUNT];
-	DWORD stage[PORT_TEXTURE_STAGES][32];
+	DWORD stage[PORT_TEXTURE_STAGES][PORT_TEXTURE_STATE_COUNT];
 	D3DVIEWPORT8 viewport;
 } port_calls_states;
 /* the visibility tests ended in calls that may still be queued, a bit each */
@@ -417,7 +426,7 @@ void WINAPI port_game_D3DDevice_SetTextureStageState(DWORD stage, D3DTEXTURESTAG
 	room->stage = stage;
 	room->state = (DWORD)state;
 	room->value = value;
-	if (stage < PORT_TEXTURE_STAGES && (DWORD)state < 32)
+	if (stage < PORT_TEXTURE_STAGES && (DWORD)state < PORT_TEXTURE_STATE_COUNT)
 		port_calls_states.stage[stage][state] = value;
 }
 
@@ -426,7 +435,8 @@ void WINAPI port_game_D3DDevice_GetTextureStageState(DWORD stage, D3DTEXTURESTAG
 	if (!port_calls_away)
 		port_D3DDevice_GetTextureStageState(stage, state, value);
 	else if (value)
-		*value = stage < PORT_TEXTURE_STAGES && (DWORD)state < 32 ? port_calls_states.stage[stage][state] : 0;
+		*value = stage < PORT_TEXTURE_STAGES && (DWORD)state < PORT_TEXTURE_STATE_COUNT ?
+			port_calls_states.stage[stage][state] : 0;
 }
 
 static void port_run_viewport(void const *at)
@@ -612,24 +622,27 @@ void WINAPI port_game_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFOR
 struct port_call_texture
 {
 	DWORD stage;
-	struct D3DBaseTexture *texture_or_palette;
+	void *header;
 };
 
 static void port_run_texture(void const *at)
 {
 	struct port_call_texture const *call = at;
-	port_graphics.textures[call->stage] = port_piece_copy(PORT_PIECE_TEXTURE + call->stage, call->texture_or_palette);
-	port_looked_textures[call->stage] = call->texture_or_palette;
+	port_graphics.textures[call->stage] = port_piece_copy(PORT_PIECE_TEXTURE + call->stage, call->header);
+	port_looked_textures[call->stage] = call->header;
 }
 
 static void port_run_palette(void const *at)
 {
 	struct port_call_texture const *call = at;
-	port_graphics.palettes[call->stage] = port_piece_copy(PORT_PIECE_PALETTE + call->stage, call->texture_or_palette);
+	port_graphics.palettes[call->stage] = port_piece_copy(PORT_PIECE_PALETTE + call->stage, call->header);
 }
 
-/* 1 where the change is queued or the stage already has this texture or palette. Where the game has
-   released the old one already, the device makes the change itself (port_resource_unset) */
+/* Sets up a texture or palette change for a stage. Returns 1 if the change
+   is queued or the stage already has this texture or palette. Returns 0
+   if the caller must make the change directly on the game thread.
+   This includes changes where the game has already released the old
+   resource and the device must unset it (port_resource_unset). */
 static int port_game_stage(unsigned first, DWORD stage, void *header, void (*run)(void const *call))
 {
 	struct D3DResource const *before;
@@ -649,7 +662,7 @@ static int port_game_stage(unsigned first, DWORD stage, void *header, void (*run
 	}
 	room = port_second_call(run, sizeof(*room));
 	room->stage = stage;
-	room->texture_or_palette = header;
+	room->header = header;
 	port_looked_of[first + stage] = header;
 	return 1;
 }
@@ -896,8 +909,11 @@ HRESULT WINAPI port_game_D3DDevice_EndVisibilityTest(DWORD index)
 	return S_OK;
 }
 
-/* a test's pixels: the game reads those of earlier pictures. A test ended since the device was given
-   to the second thread, and one whose count the card still has, wait for the queue */
+/* Returns the pixel count for a visibility test. The game reads results
+   from earlier pictures. While the second thread owns the device, the
+   game can read an available count directly if it has not ended that
+   test since the handoff. Otherwise it waits for the queued calls and
+   asks the device for the result. */
 HRESULT WINAPI port_game_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
 	if (port_calls_away && index < PORT_VISIBILITY_TESTS && !(port_calls_tests[index / 32] >> index % 32 & 1) &&

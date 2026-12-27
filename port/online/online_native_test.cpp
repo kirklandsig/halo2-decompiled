@@ -84,6 +84,11 @@ struct test_socket_address
 	DWORD scope;
 };
 
+/* The game passes only the first 16 bytes for IPv4 and all 28 for IPv6. */
+static const int test_ipv4_size = 0x10;
+static const int test_ipv6_size = 0x1c;
+static const int test_ipv6_family = 0x17;
+
 /* as transport_address_to_socket_address 0xb5470 builds an IPv4 one */
 static test_socket_address test_ipv4(DWORD address, WORD port)
 {
@@ -153,6 +158,15 @@ static long nonblocking_socket(int family, int type, int protocol)
 
 #include "online_native_test_sockets.h"
 
+/* Return true if every byte in the field is zero. */
+static bool all_zero(const void *data, unsigned size)
+{
+	BYTE any = 0;
+	for (unsigned i = 0; i < size; i++)
+		any |= ((const BYTE *)data)[i];
+	return any == 0;
+}
+
 static void keys(void)
 {
 	XNKID kid, kid2;
@@ -161,10 +175,7 @@ static void keys(void)
 	memset(&key, 0, sizeof(key));
 	check(XNetCreateKey(&kid, &key) == 0, "XNetCreateKey");
 	check(XNetCreateKey(&kid2, &key2) == 0, "XNetCreateKey again");
-	BYTE any = 0;
-	for (int i = 0; i < 8; i++) any |= kid.ab[i];
-	for (int i = 0; i < 16; i++) any |= key.ab[i];
-	check(any != 0, "a key is not all zero");
+	check(!all_zero(kid.ab, sizeof(kid.ab)) || !all_zero(key.ab, sizeof(key.ab)), "a key is not all zero");
 	check(memcmp(&kid, &kid2, sizeof(kid)) != 0 && memcmp(&key, &key2, sizeof(key)) != 0, "two keys differ");
 
 	/* transport_security_create_key 0x7a8a0 marks a system link key */
@@ -270,14 +281,6 @@ static bool test_secure(IN_ADDR in)
 {
 	DWORD held = byte_swap(in.s_addr);
 	return held != 0 && (BYTE)byte_swap(held) == 0;
-}
-
-static bool all_zero(const void *data, unsigned size)
-{
-	BYTE any = 0;
-	for (unsigned i = 0; i < size; i++)
-		any |= ((const BYTE *)data)[i];
-	return any == 0;
 }
 
 static void startup(void)
@@ -421,7 +424,7 @@ static void addresses(void)
 	/* a datagram to an unknown secure address has no route (transport_endpoint_send_to) */
 	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address to_unknown = test_ipv4(byte_swap(unknown.s_addr), 1000);
-	check(sendto(s, "x", 1, 0, (const sockaddr *)&to_unknown, 0x10) == -1 && WSAGetLastError() == WSAEHOSTUNREACH,
+	check(sendto(s, "x", 1, 0, (const sockaddr *)&to_unknown, test_ipv4_size) == -1 && WSAGetLastError() == WSAEHOSTUNREACH,
 		"sendto an unknown secure address: WSAEHOSTUNREACH");
 	closesocket(s);
 
@@ -460,16 +463,17 @@ static int receive_one(long s, char *buffer, int size, test_socket_address *from
 		int from_length = sizeof(*from);
 		int read = recvfrom(s, buffer, size, 0, (sockaddr *)from, &from_length);
 		if (read >= 0)
-			return from_length == 0x10 ? read : -1;
+			return from_length == test_ipv4_size ? read : -1;
 		if (WSAGetLastError() != WSAEWOULDBLOCK)
 			return -1;
 	}
 	return -1;
 }
 
-/* what the client's process needs of the host's: all a host that splits a
-   process in two has to hand over is already there, and a host that
-   starts the program again hands this over (online_native_test_host.c) */
+/* The client needs the session host's address, the session key and its
+   identifier, and the client's own port base. A forked client inherits
+   them. On Windows, online_native_test_host.c passes this structure to
+   a new copy of the program. */
 struct test_second
 {
 	XNADDR host;
@@ -496,14 +500,15 @@ static void client(const XNADDR *host, const XNKID *kid, const XNKEY *key, unsig
 		XNetRegisterKey(kid, key) == 0, "the session's key, and another the host lacks");
 	long c = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address any = test_ipv4(0, 1000);
-	check(c != -1 && bind(c, (const sockaddr *)&any, 0x10) == 0, "port 1000 on any address");
+	check(c != -1 && bind(c, (const sockaddr *)&any, test_ipv4_size) == 0, "port 1000 on any address");
 	IN_ADDR to_host, again;
 	check(XNetXnAddrToInAddr(host, &other, &to_host) == 0 && test_secure(to_host), "the host's secure address");
 	test_socket_address to = test_ipv4(byte_swap(to_host.s_addr), 1000);
-	check(sendto(c, "lost", 4, 0, (const sockaddr *)&to, 0x10) == 4, "a datagram under the other key");
+	check(sendto(c, "lost", 4, 0, (const sockaddr *)&to, test_ipv4_size) == 4, "a datagram under the other key");
 	check(XNetXnAddrToInAddr(host, kid, &again) == 0 && again.s_addr == to_host.s_addr, "the same address, now under the session's key");
 	char join[4 + 16] = { 'j', 'o', 'i', 'n' };
-	check(XNetRandom((BYTE *)join + 4, 16) == 0 && sendto(c, join, sizeof(join), 0, (const sockaddr *)&to, 0x10) == (int)sizeof(join),
+	check(XNetRandom((BYTE *)join + 4, 16) == 0 &&
+		sendto(c, join, sizeof(join), 0, (const sockaddr *)&to, test_ipv4_size) == (int)sizeof(join),
 		"the join, with 16 random bytes");
 	char buffer[32];
 	test_socket_address from;
@@ -537,10 +542,11 @@ static void ports_are_taken(void)
 	   drops, and the port prints one error line for it */
 	long taken = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	unsigned long reports = port_net_bind_reports();
-	check(taken != -1 && bind(taken, (const sockaddr *)&any, 0x10) == -1 && other_reason(),
+	check(taken != -1 && bind(taken, (const sockaddr *)&any, test_ipv4_size) == -1 && other_reason(),
 		"port 1000 again: the bind fails, with the host's reason");
 	check(port_net_bind_reports() == reports + 1, "and one error line is printed for it");
-	check(bind(taken, (const sockaddr *)&any, 0x10) == -1 && port_net_bind_reports() == reports + 1, "and none when it fails again");
+	check(bind(taken, (const sockaddr *)&any, test_ipv4_size) == -1 && port_net_bind_reports() == reports + 1,
+		"and none when it fails again");
 	closesocket(taken);
 
 	/* while a port is taken the link reads as down, so that the game tells
@@ -549,7 +555,7 @@ static void ports_are_taken(void)
 	taken = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	long again = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address last = test_ipv4(0, 1006);
-	check(bind(taken, (const sockaddr *)&last, 0x10) == 0 && bind(again, (const sockaddr *)&last, 0x10) == -1,
+	check(bind(taken, (const sockaddr *)&last, test_ipv4_size) == 0 && bind(again, (const sockaddr *)&last, test_ipv4_size) == -1,
 		"port 1006 twice: the second bind fails");
 	bool seen_up = (XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0, stayed_down = true;
 	for (int i = 0; i < 12; i++)
@@ -566,7 +572,7 @@ static void ports_are_taken(void)
 		port_test_sleep(100);
 		up_again = XNetGetEthernetLinkStatus() == XNET_ETHERNET_LINK_ACTIVE;
 	}
-	check(up_again && bind(again, (const sockaddr *)&last, 0x10) == 0, "and up once it is free, for the game to take");
+	check(up_again && bind(again, (const sockaddr *)&last, test_ipv4_size) == 0, "and up once it is free, for the game to take");
 	closesocket(again);
 }
 
@@ -575,7 +581,7 @@ static void stray_datagram(long s, unsigned short host_port)
 {
 	char buffer[32];
 	test_socket_address from;
-	int from_length = 0x10;
+	int from_length = test_ipv4_size;
 	check(port_test_send_raw(host_port, "stray", 5) == 0, "a datagram that is not the port's");
 	bool dropped = wait_readable(s, 2000);
 	dropped = dropped && recvfrom(s, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
@@ -607,7 +613,7 @@ static void client_joins(long s, const XNKID *kid, unsigned client_base)
 	check(memcmp(&remote, &expected, sizeof(remote)) == 0, "to the client's console address, whole (as its channel holds it)");
 	check(memcmp(&remote_kid, kid, sizeof(*kid)) == 0, "and the session's key (in the game's registry)");
 	check(XNetGetConnectStatus(in) == 2 && XNetConnect(in) == 0, "connected: network_observer_answer_connect_request lets the request through");
-	check(sendto(s, "welcome", 7, 0, (const sockaddr *)&from, 0x10) == 7, "the answer, to the client's secure address");
+	check(sendto(s, "welcome", 7, 0, (const sockaddr *)&from, test_ipv4_size) == 7, "the answer, to the client's secure address");
 }
 
 /* The host answers probes each frame until the client exits. Return the
@@ -644,7 +650,7 @@ static void peers(void)
 		"the host listens for QoS probes, with its session's data");
 	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address any = test_ipv4(0, 1000);
-	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
+	check(s != -1 && bind(s, (const sockaddr *)&any, test_ipv4_size) == 0, "the host's port 1000");
 
 	ports_are_taken();
 	stray_datagram(s, (unsigned short)(host_base + 1000u));
@@ -683,11 +689,12 @@ static bool free_link_base(unsigned *base)
 	return false;
 }
 
-/* Check that each of 16 broadcasts after the first has a number outside
-   the range from 256 below the previous number to 255 above it. The range
-   wraps at the ends of an unsigned 32-bit number. Anyone who can predict
-   the next search number can send it first. The copy then drops its own
-   search as a duplicate. */
+/* Send 16 broadcasts and compare each number after the first with the
+   previous one. Check that it falls outside the range from 256 below
+   the previous number to 255 above it. The range wraps at the ends of
+   an unsigned 32-bit number. Anyone who can predict the next search
+   number can send it first. The copy then drops its own search as a
+   duplicate. */
 static void numbers_tell_nothing(long s, long reader)
 {
 	const test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);
@@ -699,7 +706,7 @@ static void numbers_tell_nothing(long s, long reader)
 		port_net_frame frame;
 		port_net_address from;
 		char buffer[8];
-		sendto(s, "x", 1, 0, (const sockaddr *)&everyone, 0x10);
+		sendto(s, "x", 1, 0, (const sockaddr *)&everyone, test_ipv4_size);
 		if (!wait_readable(reader, 2000) || port_net_receive_frame((int)reader, &frame, buffer, sizeof(buffer), &from) != 1 || !frame.again)
 			break;
 		DWORD number = port_read_le32(frame.number);
@@ -714,7 +721,7 @@ static const char session_query[] = "session query";
 /* Return the byte count or socket error from broadcasting the session query. */
 static int send_query(long s, const test_socket_address &everyone)
 {
-	return sendto(s, session_query, sizeof(session_query), 0, (const sockaddr *)&everyone, 0x10);
+	return sendto(s, session_query, sizeof(session_query), 0, (const sockaddr *)&everyone, test_ipv4_size);
 }
 
 /* Send a search and check that the listed copy and the sender both receive its full length. */
@@ -786,7 +793,7 @@ static void broadcasts(void)
 	set_base(own);
 	long quiet = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 	test_socket_address any = test_ipv4(0, 0);
-	check(quiet != -1 && bind(quiet, (const sockaddr *)&any, 0x10) == 0 &&
+	check(quiet != -1 && bind(quiet, (const sockaddr *)&any, test_ipv4_size) == 0 &&
 		send_query(quiet, everyone) == -1 && other_reason(),
 		"without SO_BROADCAST a broadcast fails with the host's own reason");
 	closesocket(quiet);
@@ -826,11 +833,11 @@ static void link_down(void)
 	printf("note: the host %s a running interface other than the loopback one\n", up ? "has" : "has no");
 }
 
-/* a run of build_test.py's with the stand-in's PORT_TEST_SERVER_OVERFLOW:
-   the headset on the server, whose recording or playing
-   stream runs its thread's stack out at its first block. The runtime's
-   report and the fault's own end of the process are what the script
-   looks for; a run that comes back from here failed */
+/* Try to overflow the stack of the headset's recording or playback
+   thread. build_test.py sets PORT_TEST_SERVER_OVERFLOW so the stand-in
+   sound server exhausts the thread's stack on its first block.
+   The script checks that the runtime reports the fault and that the
+   fault ends the process. If this function returns, the test fails. */
 static void voice_overflow(void)
 {
 	static const char spoken[] = "voice-overflow-spoken.wav", played[] = "voice-overflow-played.raw";

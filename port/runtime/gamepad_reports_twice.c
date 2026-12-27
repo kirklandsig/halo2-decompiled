@@ -1,26 +1,30 @@
-/* port/runtime/gamepad_reports_twice.c: one pad on Windows that is there twice.
-   A program that shows a pad of gamepad_reports.c to Windows as an Xbox pad
-   leaves the pad itself in the list, unless it hides it. One pad would
-   then play for two players. The two are told apart by their presses: an
-   Xbox pad that is this one has a press within a moment of each press here,
-   with its sticks where these are.
-   - A pad that comes while a gamepad of the library plays has no port until
-     a press of its own that no such gamepad shares. So a second player's
-     PlayStation pad plays from its first button on, and one that is shown
-     twice never does.
-   - A pad that had a port and comes back has it again at once, unless such a
-     gamepad came while it was away: one that was there all along is no copy
-     of it, which would have gone with it.
+/* port/runtime/gamepad_reports_twice.c checks whether Windows shows
+   the same pad twice. Another program can present a pad as an Xbox pad
+   through the Windows gamepad library while gamepad_reports.c still
+   reads the pad's own reports. One pad could then play for two players.
+   Compare the timing of button presses and the positions of the sticks
+   to tell whether the library pad is a copy.
+   - When a library pad is already playing, a new pad waits for a press
+     that no library pad shares. After the comparison it can claim a port
+     and send its current state. A short press may already be over.
+   - A returning pad can try to reclaim its port immediately if it has
+     already shown that it is separate or if no library pad has arrived
+     since it left. A library pad that stayed connected the whole time
+     cannot be a copy that would have gone away with it.
    - A pad that has a port keeps it when such a gamepad comes: that may be a
-     friend's. A copy gains as many presses as the pad, each about as long
-     after it as the last, and its sticks go where the pad's go. So twelve
-     presses in a row at much the same distance, four with a stick pushed
-     the same way, say that it is the same one, and then it takes this one's
-     place at the player's port. (Two players who press a button over and
-     over, to end a film, share many presses, and at one distance where both
-     are even; their sticks rest.) */
+     friend's. A copy gains about as many presses as the pad, with much
+     the same delay each time, and its sticks follow the pad's sticks.
+     A press starts a comparison. Further presses during that comparison
+     add to the press count without starting another comparison.
+     Twelve matches in a row with similar delays, including four with
+     a stick pushed the same way, identify a copy. The library pad then
+     tries to take this pad's place at the player's port. Two players
+     pressing a button repeatedly to end a film can match many times
+     with a steady delay, but their sticks rest. */
 
 #ifdef _WIN32
+
+#include <limits.h>
 
 #include "monotonic.h"
 
@@ -53,19 +57,22 @@ void port_report_forget_presses(struct port_report_pad *pad)
 	pad->shared = pad->pushed = 0;
 }
 
-/* counts a press that a gamepad of the library shares with this pad. The count
-   starts over once the two are no longer alike in the way they were */
+/* Count one match with a library pad. Start a new run if the matching
+   pad changes, if the difference between the two press counts changes
+   by more than one from the first match, or if the spread of the delays
+   exceeds PORT_REPORT_SPREAD_MS. */
 static void port_report_count_shared(struct port_report_pad *pad)
 {
 	long long when = 0;
-	unsigned theirs = 0;
+	unsigned theirs = 0, drift;
 	port_windows_gamepad_like(NULL, pad->like, &when, &theirs);
 	if (pad->distance < pad->least)
 		pad->least = pad->distance;
 	if (pad->distance > pad->most)
 		pad->most = pad->distance;
-	/* a copy gains as many presses as this one, give or take the one on its way */
-	if (!pad->shared || pad->like != pad->like_before || theirs - pad->presses - pad->ahead + 1 > 2 ||
+	/* Allow one press still on its way in either direction. Unsigned -1 is UINT_MAX. */
+	drift = theirs - pad->presses - pad->ahead;
+	if (!pad->shared || pad->like != pad->like_before || (drift > 1 && drift != UINT_MAX) ||
 		pad->most - pad->least > PORT_REPORT_SPREAD_MS)
 	{
 		pad->shared = pad->pushed = 0;

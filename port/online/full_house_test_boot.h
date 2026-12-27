@@ -51,19 +51,18 @@ static bool boot_pair(long *victim, long *betrayer)
 static void boot_pad(long local, s_pad_state *pad)
 {
 	static unsigned int dead_since;
-	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE, victim, betrayer, unit;
+	long player = house_local_player(local), victim, betrayer, unit;
 	if (scene != SCENE_BOOT || player == NONE || !boot_pair(&victim, &betrayer))
 		return;
 	memset(pad->analog, 0, sizeof(pad->analog));
-	player &= 15;
 	if (player != victim && player != betrayer)
 		return;
 	if (voice_player_is_alive(player))
 		dead_since = 0;
 	else if (!dead_since)
 		dead_since = marked(port_link_test_milliseconds());
-	long who_asks;
-	if (player == victim && dead_since && game_engine_has_betrayal_prompt(player, &who_asks) &&
+	long prompted_betrayer;
+	if (player == victim && dead_since && game_engine_has_betrayal_prompt(player, &prompted_betrayer) &&
 		port_link_test_milliseconds() - dead_since > BOOT_HOLD_AFTER)
 		pad->analog[PAD_USE] = 255;
 	real at[3], there[3];

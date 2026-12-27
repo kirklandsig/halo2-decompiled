@@ -48,8 +48,11 @@ class Play:
         self.window("exit 1")
 
     def game(self, status=0, build=None, log=None):
-        """the stand-in for the game's program; build: whose it is, when not this folder's; log: the lines of a game that
-        keeps a log, as the real one does: the last game's gets another name first"""
+        """Install a stand-in that records the game's settings and exits with status.
+        It uses build if supplied and nonempty, or the folder's build otherwise.
+        If log has lines, the stand-in renames the previous nonempty log before
+        writing the new one, as the game does.
+        """
         name = build or self.build
         keeps = "cd \"$HOME/.local/share/halo2-port\" || exit 1\n[ ! -s log.txt ] || mv -f log.txt log-before.txt\n" \
                 "cat > log.txt << 'END'\n%s\nEND\n" % "\n".join(log) if log else ""
@@ -74,8 +77,10 @@ class Play:
                 file.unlink()
         env = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.tools, "PORT_TEST_STARTED": str(self.started),
                "PORT_TEST_SHOWN": str(self.shown), "LANG": "C.UTF-8", "DISPLAY": ":port-test"}
-        # the start file has the pipe's one end: at the other the end comes when the last to hold it has gone, the
-        # message window after a game too, for which the start file does not wait
+        # The pipe lets the test wait for the message window even when play.sh
+        # exits without waiting for it. Record whether the window has appeared
+        # when play.sh exits. Then close our write end and wait up to 60 seconds
+        # for the last process that inherits it to close its end.
         open_until, kept_open = os.pipe()
         p = subprocess.run((command or [shutil.which(self.shell), str(self.folder / "play.sh")]) + list(words),
                            env=dict(env, **settings), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
@@ -90,15 +95,23 @@ class Play:
         return self
 
     def plays(self, copy="ask", named=False, **more):
-        """the game was started with these words for the player's copy (port/link/first_start.c) and the settings of every
-        start, and knows which of them the start file chose: the copy too, unless the player NAMED it"""
+        """Return True if the game receives the expected path and settings.
+        COPY is the value for HALO2_PORT_DRIVE_D (port/link/first_start.c).
+        HALO2_PORT_FILE_FIRST lists the settings the launcher supplies.
+        Include the path there unless the player names it on the command
+        line (NAMED) or supplies it in the environment. MORE overrides the
+        expected values.
+        """
         chosen = ([] if named or self.given.get("HALO2_PORT_DRIVE_D") else ["HALO2_PORT_DRIVE_D"]) + [
             name for name in PLAY_SETTINGS if not self.given.get(name)]
         first = ([self.given["HALO2_PORT_FILE_FIRST"]] if self.given.get("HALO2_PORT_FILE_FIRST") else []) + chosen
         return self.settings == dict(dict(PLAY_SETTINGS, HALO2_PORT_DRIVE_D=str(copy), HALO2_PORT_FILE_FIRST=" ".join(first)), **more)
 
     def given_copy(self, copy=None, **more):
-        """the same with a copy behind play.sh, which is the player's own word"""
+        """Return True if the game receives the path passed to play.sh
+        with the ask: prefix and the settings that plays expects for a
+        path the player supplies. The default path is self.copy.
+        """
         return self.plays("ask:%s" % (copy or self.copy), True, **more)
 
     def file(self, text, name=".local/share/halo2-port/settings.txt"):
@@ -118,7 +131,10 @@ class Play:
 
 
 class Checks(list):
-    """[(what, whether it is so)], with what a start left behind where it is not"""
+    """Collect pairs of check descriptions and results.
+    For a failed check, add the exit status, settings and the ends of the
+    error and window messages to the description.
+    """
 
     def __call__(self, what, good, play):
         self.append((what if good else "%s (status %s, settings %s, %r, %r)" % (
@@ -184,6 +200,10 @@ def status_checks(shell):
           play.said.startswith(words) and not report.exists(), play)
     check("and with no terminal it is a message window", play.start(errors=subprocess.DEVNULL).status == 137 and
           "--text=" + words in play.window_text, play)
+    log.write_text("port link: no new picture for 10 s. Where the game's threads are:\n")
+    check("and when its pictures had stopped, that and not the memory", play.start().status == 137 and
+          play.said.startswith("The game had shown no new picture for a while when it was ended."), play)
+    log.unlink()
     # the desktop asks the start file to end too, as systemd does with all of a start when one of its programs lacked memory
     script(play.folder / "halo2-port", "kill -TERM $PPID\nkill -KILL $$\n")
     apart = play.base / "apart.txt"
@@ -369,7 +389,11 @@ def maps_checks(shell):
 
 
 def alone_checks(shell):
-    """the program started by itself (port/runtime/start_beside.c), a small one in the game's place"""
+    """Check how a direct start of the program uses play.sh.
+    A small program linked with the runtime exercises port/runtime/start_beside.c.
+    It starts through play.sh when that script is beside it and the environment
+    supplies no game folder. Otherwise it runs directly.
+    """
     check = Checks()
     play = Play(shell, 5)
     small = play.base / "small.c"

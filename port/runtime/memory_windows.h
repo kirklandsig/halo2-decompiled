@@ -5,6 +5,12 @@
 #ifndef PORT_MEMORY_WINDOWS_H
 #define PORT_MEMORY_WINDOWS_H
 
+/* a new allocation, and a view of shared memory, start on a 64 KB
+   boundary on Windows; protections for the twin block's pages */
+#define PORT_HOST_UNIT PORT_HOST_SHARED_UNIT
+#define PORT_HOST_READ_WRITE PAGE_READWRITE
+#define PORT_HOST_NO_ACCESS 0x01  /* PAGE_NOACCESS */
+
 /* Windows's page words are the console's (write-combining dropped) */
 static int port_protection(DWORD protection)
 {
@@ -47,7 +53,7 @@ static int port_pages_free(void *address, size_t length)
    it may begin a little lower) */
 static int port_pages_reserve(void *address, size_t length)
 {
-	void *result = port_host_virtual_alloc(address, length, PORT_HOST_MEM_RESERVE, 0x01 /* PAGE_NOACCESS */);
+	void *result = port_host_virtual_alloc(address, length, PORT_HOST_MEM_RESERVE, PORT_HOST_NO_ACCESS);
 	if (!result)
 		return 0;
 	if ((uintptr_t)result <= (uintptr_t)address && (uintptr_t)address - (uintptr_t)result < PORT_HOST_SHARED_UNIT)
@@ -88,12 +94,6 @@ static void port_heap_free(void *block)
 	_aligned_free(block);
 }
 
-/* a new allocation, and a view of shared memory, start on a 64 KB
-   boundary on Windows; protections for the twin block's pages */
-#define PORT_HOST_UNIT PORT_HOST_SHARED_UNIT
-#define PORT_HOST_READ_WRITE 0x04 /* PAGE_READWRITE */
-#define PORT_HOST_NO_ACCESS 0x01  /* PAGE_NOACCESS */
-
 /* the twin block: page-file memory with a view at each address (each a
    64 KB boundary); 0, PORT_HOST_TWIN_TAKEN or -1 */
 static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, int first_held, int second_held)
@@ -118,7 +118,7 @@ static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, i
 static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
 {
 	(void)size; /* a view goes whole */
-	(void)held; /* the caller holds the place again */
+	(void)held; /* the caller tries to reserve the place again after unmapping */
 	return port_host_shared_unmap((void *)address);
 }
 

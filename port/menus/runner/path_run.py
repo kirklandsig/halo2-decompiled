@@ -28,11 +28,14 @@ def path_name(path):
 
 
 class PathRun:
-    """PATH's script with its STEPS and the settings OWN of its settings line, as the options ARGS play it. READY is
-    (the clock of its game's copies, {line: second}) with --ready, else None. SAY prints a text whole."""
+    """Run one menu script and write its table. Use run() to play the script or table_again() to rebuild
+    the table from the last run.
+    PATH names the script. STEPS are its steps, OWN holds its settings and ARGS holds the runner's options.
+    With --ready, READY pairs the clock shared by the game copies with a map from line numbers to seconds.
+    Otherwise READY is None. SAY prints a whole block of text at once."""
 
     def __init__(self, args, play, path, steps, own, ready, say):
-        self.args, self.play, self.path, self.steps, self.own, self.say = args, play, path, steps, own, say
+        self.args, self.play, self.steps, self.own, self.say = args, play, steps, own, say
         self.name = path_name(path)
         self.run_dir = os.path.join(args.winplay_out if args.windows else args.out or PLAY_OUT, "menus-" + self.name)
         self.driver, script = None, os.path.abspath(path)
@@ -65,7 +68,7 @@ class PathRun:
             settings["draw frames"] = args.draw_frames
 
     def command_words(self):
-        return " ".join(shlex.quote(word) for word in self.command)
+        return shlex.join(self.command)
 
     def run(self, names):
         """Plays the path and writes its table; the table's data. NAMES are the screens' names."""

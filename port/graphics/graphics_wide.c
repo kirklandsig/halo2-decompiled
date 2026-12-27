@@ -315,10 +315,13 @@ struct __attribute__((aligned(32))) port_wide_places
 	DWORD z0[PORT_WIDE_MOST_LANES], z1[PORT_WIDE_MOST_LANES];
 };
 
-/* the lanes of OUT_OF, whose texels are not all inside their levels, each
-   coordinate through the address mode; the lanes of ODD (read by
-   themselves later) are given place 0. The answer: a bit for each texel
-   the border mode leaves out, eight a lane */
+/* Applies the texture address modes to the lanes marked in out_of.
+   These lanes have texels outside their levels. Lanes marked in odd
+   get zero coordinates because they are read separately later.
+   Returns eight bits per lane, starting at bit 8 * lane. A set bit
+   selects the border color for that texel. Within a lane, the low
+   bit of the texel index selects x0 or x1, the next selects y0 or y1,
+   and the third selects z0 or z1 for a volume. */
 static __attribute__((noinline)) unsigned long long port_wide_edges(struct port_plan_level const *const levels[],
 	struct port_wide_places *at, unsigned out_of, unsigned odd, int volume)
 {
@@ -1121,7 +1124,7 @@ static __attribute__((noinline)) void port_wide_alone(struct port_pixel_plan *pl
 static int port_pixel_even_value = -1;
 
 /* Fills the 25 inputs to PORT_W(span) for eight pixels starting at COLUMN on ROW.
-   OF supplies the triangle data for the ordinary raster calculation. */
+   The first argument supplies the triangle data for the ordinary raster calculation. */
 typedef void (*port_even_places)(void const *of, long column, long row, void *inputs);
 
 static struct __attribute__((aligned(64))) port_wide_even
@@ -1146,6 +1149,7 @@ static struct __attribute__((aligned(64))) port_wide_even
 	struct
 	{
 		int slot, weighed, own, grey;
+		uint32_t dark;                         /* port_even_dark_bits */
 		int from[4];                           /* its four texels (the first alone when it weighs none) */
 		float a, b;
 	} stage[PORT_TEXTURE_STAGES];
@@ -1164,6 +1168,7 @@ static struct __attribute__((aligned(64))) port_wide_even
    Matching both across and down lets it reuse the rows too
    (PORT_W(even_stage_of)). */
 #define PORT_EVEN_UNITS (PORT_EVEN_COLUMNS / 8 + 1)
+enum { PORT_EVEN_LIT = 1, PORT_EVEN_DARK };    /* eight columns worked out: some texel counts, or all leave a pixel as it is */
 struct port_even_rows
 {
 	struct port_even_stage
@@ -1182,9 +1187,10 @@ struct port_even_rows
 			size_t pitch;
 			float y, step, corner, scale;
 			int last, wrap, own, given;
+			uint32_t dark;                     /* port_even_dark_bits */
 		} down;
 		long of[2];                            /* the texture's rows held (-1: none) */
-		unsigned char have[2][PORT_EVEN_UNITS];   /* which eight columns of each are worked out */
+		unsigned char have[2][PORT_EVEN_UNITS];   /* which eight columns of each are worked out (0: not yet) */
 		unsigned char how[PORT_EVEN_UNITS];    /* how eight columns' texels are read (PORT_W(even_fill)) */
 		int __attribute__((aligned(32))) at[2][8 * PORT_EVEN_UNITS];
 		float __attribute__((aligned(32))) a[8 * PORT_EVEN_UNITS];
@@ -1226,6 +1232,14 @@ static struct port_even_rows *port_even_rows_ready(void)
 	return port_even_rows_own;
 }
 
+/* The bits of a texel's word of STAGE that are all 0 where the draw leaves the pixel as it was
+   (port_pixel_plan_dark); 0 where the stage's texels alone do not say so. */
+static uint32_t port_even_dark_bits(struct port_pixel_plan const *plan, DWORD stage)
+{
+	unsigned const parts = plan->dark ? plan->dark_parts[stage] : 0;
+	return (parts & 1 ? 0xff0000u : 0) | (parts & 2 ? 0xff00u : 0) | (parts & 4 ? 0xffu : 0) | (parts & 8 ? 0xff000000u : 0);
+}
+
 /* where a stage's texels lie as words in rows: in the texture itself, or in its level
    kept worked out; 0 when neither is available */
 static int port_even_words(struct port_plan_texture const *t, BYTE const **bits, size_t *pitch)
@@ -1246,8 +1260,10 @@ static int port_even_words(struct port_plan_texture const *t, BYTE const **bits,
 	return 1;
 }
 
-/* the pass's texel at X, Y from a pixel's own place in the texture of T, whose words
-   lie at BITS: one of those it has, or a new one; its number */
+/* Returns the index of a texel read shared by stages of this pass.
+   X and Y are offsets from the pixel's position in the texture at BITS.
+   Reuse an entry with the same source, offsets, row stride and vertical
+   addressing rules. Otherwise add one. */
 static int port_even_texel(struct port_wide_even *e, struct port_plan_texture const *t, BYTE const *bits, size_t pitch,
 	int x, int y)
 {

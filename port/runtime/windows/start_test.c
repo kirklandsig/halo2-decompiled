@@ -66,7 +66,8 @@ int __cdecl _write(int file, const void *bytes, unsigned int size);
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 void *__cdecl memset(void *data, int value, unsigned int size);
-/* the start-up's own (start_exit.h; port/runtime/host_faults.h) */
+/* the start-up's own (start_exit.h and start_watch.h; port/runtime/host_faults.h) */
+void __cdecl port_windows_threads_places(void);
 void __cdecl port_host_interrupt(void);
 
 static int port_failures;
@@ -270,8 +271,7 @@ static void port_library_checks(void)
 	port_check(abort_behavior != 0, "ucrtbase.dll has _set_abort_behavior");
 	if (!abort_behavior)
 		return;
-	/* The program imports ucrtbase.dll, so LoadLibraryA returns the DLL that start-up configures.
-	   A zero mask reads its abort setting without changing it. */
+
 	setting = abort_behavior(0, 0);
 	port_check((setting & 2) == 0, "ucrtbase.dll's abort reports no fault to the system");
 	port_check((setting & 1) != 0, "ucrtbase.dll's abort still writes its message");
@@ -394,8 +394,9 @@ static volatile unsigned char port_no_code[16] = {0xc3, 0xc3, 0xc3, 0xc3};
 
 static void *volatile port_deep_frame;
 
-/* a call to a library that uses the register of the frame pointer for something else, as a graphics driver does: FILL is
-   the C library's memset, which writes to an address nobody has */
+/* Simulates a crash in a graphics driver that uses the frame pointer register for another purpose.
+   It saves the frame address, puts 16 in the frame pointer register and calls FILL.
+   FILL is the C library's memset. It writes to an invalid address. */
 __attribute__((noinline)) static void port_call_driver(void *(__cdecl *fill)(void *, int, unsigned int))
 {
 	port_deep_frame = __builtin_frame_address(0);
@@ -665,6 +666,31 @@ static int mode_request(void)
 	return 0;
 }
 
+/* the places of the program's threads, asked for twice by a thread of their own as in the game */
+static volatile int port_places_asked;
+
+static void __cdecl port_asks_for_places(void *unused)
+{
+	(void)unused;
+	port_windows_threads_places();
+	port_windows_threads_places();
+	port_places_asked = 1;
+}
+
+/* the main thread and the marked one say where they are, and both go on */
+static int mode_standstill(void)
+{
+	int waited;
+	port_begin_marked_thread();
+	_flushall();
+	_beginthread(port_asks_for_places, 0, 0);
+	for (waited = 0; waited < 2000 && !port_places_asked; waited++)
+		SleepEx(10, 0);
+	port_check(port_places_asked, "the program goes on after its threads' places");
+	_flushall();
+	return 0;
+}
+
 /* settings.c's: these programs have no settings file */
 void __cdecl port_settings_load(void) {}
 
@@ -711,6 +737,19 @@ static int mode_play_line(void)
 	const char *line = getenv("HALO2_PORT_TEST_LINE");
 	port_play_lines(line, (unsigned int)strlen(line));
 	port_play_lines("\n", 1);
+	return 0;
+}
+
+/* one whose pictures had stopped once, came again and stopped once more, and that the player then ended in the system's list
+   of programs */
+static int mode_play_standstill(void)
+{
+	static const char lines[] = "port link: no new picture for 10 s. Where the game's threads are:\n"
+		"port link: a new picture again, after 12 s\n"
+		"port link: no new picture for 10 s. Where the game's threads are:\n";
+	port_play_lines(lines, sizeof(lines) - 1);
+	if (!getenv("HALO2_PORT_DATA_CHECK"))
+		TerminateProcess((void *)-1, 1);
 	return 0;
 }
 
@@ -797,8 +836,9 @@ static int mode_window_hang(void)
 	return port_interrupt_and_wait();
 }
 
-/* A library whose last call says that it runs, as a graphics or sound driver's may that then waits for ever. However the
-   program ends, that call must not be made. */
+/* Loads a test library that prints a message if Windows calls it as the process ends.
+   A graphics or sound driver can wait forever in that call. The program must prevent
+   the call however it ends. */
 static void port_load_library(void)
 {
 	port_check(LoadLibraryA("port_start_library.dll") != 0, "the library is loaded");
@@ -829,8 +869,11 @@ static int mode_library_window(void)
 	return port_interrupt_and_wait();
 }
 
-/* A window whose close button ends the program as the game's does. Then one that does not answer it, and one with an
-   exit-time function that does not finish either: for windows/run_program.py. */
+/* These four modes test how windows/run_program.py closes a window.
+   window-open and window-short handle a close request as the game does.
+   They wait up to 60 and 15 seconds, respectively.
+   window-deaf and window-stuck ignore the request. In window-stuck,
+   an exit-time function also fails to finish in time. */
 static int mode_window_open(void)
 {
 	return port_window_run(0, 60) ? 21 : 1;
@@ -1033,9 +1076,11 @@ static const struct { const char *name; int (*run)(void); } port_modes[] = {
 	{"overflow", mode_overflow},
 	{"abort", mode_abort},
 	{"request", mode_request},
+	{"standstill", mode_standstill},
 	{"play-fine", mode_play_fine},
 	{"play-advice", mode_play_advice},
 	{"play-line", mode_play_line},
+	{"play-standstill", mode_play_standstill},
 	{"play-addresses", mode_play_addresses},
 	{"play-crash", mode_play_crash},
 	{"play-status", mode_play_status},

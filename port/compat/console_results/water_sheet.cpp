@@ -59,7 +59,7 @@ static real sheet_reach(real own_reach)
 {
 	s_water_plane_view sheet = {};
 	sheet.mesh_angle = 1.0f;
-	sheet.width_scale = own_reach / tanf(0.5f);
+	sheet.width_scale = own_reach / tanf(sheet.mesh_angle * 0.5f);
 	sheet.far_distance = 100.0f;
 	water_update_transform(&sheet);
 	point3f const &corner = g_water_mesh_corners[2];

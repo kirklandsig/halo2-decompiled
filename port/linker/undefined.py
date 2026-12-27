@@ -13,7 +13,7 @@ from .run_threads import THREAD_REAL, THREAD_WRAP, thread_wrap_on
 # Grouping checks the host, game files, port declarations and functions.csv before falling back to game declarations.
 GROUPS = ("game-not-compiled",          # the source file has no object in this link
           "game-other-signature",       # a built object defines it with another signature or type
-          "game-not-emitted",           # its source is in a built file whose object does not define it
+          "game-not-emitted",           # a built file lacks the definition or emits only another variant
           "game-no-source",             # a game or physics library name with no definition found outside the stubs
           "platform",                   # a name for the port to supply, sometimes optional, including calls the
                                         # host's convention cannot serve
@@ -66,7 +66,7 @@ def load_functions_csv():
 
 
 def game_owner(owner):
-    return owner in ("game",) or owner.startswith("third:havok")
+    return owner == "game" or owner.startswith("third:havok")
 
 
 class Grouping:
@@ -117,7 +117,7 @@ class Grouping:
             return [d for key, defs in index.defs.items() if key.startswith(cls + "::")
                     for d in defs if d.kind == "function" and d.linkage == "external"]
         defs = index.defs.get(qualified, []) if "::" in qualified else \
-            [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type == ident]
+            [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type_or_qualified_name == ident]
         defs = [d for d in defs if d.file.startswith("src/")]
         found = [d for d in defs if d.linkage in ("external", "weak")]
         # a const global reads as its file's own, but a header's extern declaration of it makes it external
@@ -164,7 +164,10 @@ class Grouping:
         return None
 
     def in_functions_csv(self, qualified, ident):
-        """By the retail address in the name or in the source's @retail line, or by a library function's name."""
+        """Return the missing name's group and explanation from functions.csv, or None if undecided.
+        Look up the retail address in the name or the source's @retail line. For game and Havok
+        entries, check whether the source was built, exists or is missing. Other owners point
+        to the platform. If the address lookup fails, a library name can still identify the platform."""
         m = ADDR_NAME_RE.search(ident)
         address = m.group(1) if m else self.index.retail.get(qualified, "")
         if address and address.zfill(8) in self.by_address:

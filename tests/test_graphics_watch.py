@@ -128,6 +128,43 @@ def test_room_runs_and_report_order(watch, tmp_path, monkeypatch, case):
         ]
 
 
+def test_shape_files_are_cleared_before_and_after_the_runs(watch, monkeypatch, tmp_path):
+    paths = tuple(tmp_path / f"watch-{name}.shapes" for name in ("own", "waited", "lost"))
+    paths[0].touch()
+
+    def jobs(*listed):
+        assert listed == paths
+        return [("inside", [], {})]
+
+    def run(folder, programs, job):
+        for path in paths:
+            assert not path.exists()
+            path.touch()
+        return dict(lines=[])
+
+    monkeypatch.setattr(watch, "build_watch", lambda *args: tmp_path)
+    monkeypatch.setattr(watch, "build_watch_programs", lambda *args: {})
+    monkeypatch.setattr(watch, "watch_jobs", jobs)
+    monkeypatch.setattr(watch, "run_watched", run)
+    report = []
+    assert watch.run_watch_test([], [], report) == 0
+    assert report == ["the backend in trouble (watch_test.cpp): NOT RUN: no Vulkan here"]
+    assert not any(path.exists() for path in paths)
+
+
+def test_behind_stops_if_build_fails(watch, monkeypatch, tmp_path):
+    file_picture = tmp_path / "behind_test-file.bmp"
+    window_picture = tmp_path / "behind_test-window.bmp"
+    file_picture.touch()
+    window_picture.touch()
+    monkeypatch.setattr(watch, "build_test", lambda *args: None)
+    monkeypatch.setattr(watch, "run_built", lambda *args: pytest.fail("ran after a failed build"))
+    report = []
+    assert watch.run_behind_test([], [], report) == 1
+    assert report == ["behind_test.cpp: did not build"]
+    assert not file_picture.exists() and window_picture.exists()
+
+
 def test_saved_frames_and_private_windows(watch, monkeypatch, tmp_path):
     pixels = bytes(range(8))
     monkeypatch.setattr(watch, "picture_rows", lambda path: (2, 1, pixels))
@@ -153,7 +190,16 @@ def test_saved_frames_and_private_windows(watch, monkeypatch, tmp_path):
     assert not watch.check_saved_frame(run, [line.replace(" 2 1 ", " 1 2 ")], True)[0]
     assert not watch.check_saved_frame(run, [line, "frame %d 2 1 00000000" % watch.FRAMES_WINDOW], True)[0]
 
-    def behind(test, objs, log, env, tag):
+    events = []
+    program = tmp_path / "behind_test"
+
+    def build(test, objs, log):
+        events.append(test)
+        return program
+
+    def behind(exe, log, env, tag):
+        assert exe == program
+        events.append(tag)
         number = watch.BEHIND_FIRST
         if tag == "window":
             number = watch.BEHIND_WINDOW_FRAME
@@ -164,7 +210,9 @@ def test_saved_frames_and_private_windows(watch, monkeypatch, tmp_path):
         return dict(output="frame %d 2 1 %08x" % (number, watch.checksum(pixels)),
                     calls={"behind": [("PASS", "draw")] * 5}, done=True, status=0)
 
-    monkeypatch.setattr(watch, "run_test", behind)
+    monkeypatch.setattr(watch, "build_test", build)
+    monkeypatch.setattr(watch, "run_built", behind)
     report = []
     assert watch.run_behind_test([], [], report) == 0
+    assert events == ["behind_test.cpp", "file", "window"]
     assert len(report) == 2

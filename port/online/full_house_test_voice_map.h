@@ -3,7 +3,9 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_VOICE_MAP_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_VOICE_MAP_H
 
-static long house_turns_twice;		/* a talker near by that the headset played too */
+static long house_turns_twice;		/* Counts nonradio talker turns where the headset was off for a different
+   number of frames than the number received. The speakers alone should
+   play nearby speech on these turns. */
 
 /* how many of a talker's frames came so far while the game had it off this
    copy's headset */
@@ -15,9 +17,11 @@ static unsigned int house_frames_off(long talker)
 	return now.off[0];
 }
 
-/* checks how much this copy heard from each other talker at the end of a turn.
-   It must hear nine tenths of the time the talker was surely in reach, less 200 ms
-   and network losses, and no more than 400 ms beyond the time it may have been. */
+/* Checks each other talker separately at the end of a turn.
+   This copy must hear at least nine tenths of the time the talker is
+   surely in reach, less 200 ms and the allowance for network losses.
+   It may hear at most 400 ms more than the time the talker may be in reach.
+   Any changed or out-of-order frame fails the check. */
 static void house_turn_ends(void)
 {
 	for (int t = 0; house_turn_on && t < 2; t++)
@@ -114,8 +118,11 @@ static real house_in_reach(long talker, unsigned int now, bool *sure, bool *mayb
 	return least;
 }
 
-/* the time in which a turn's talker had to be heard here, and that in which it
-   could be; PASSED: since the last frame */
+/* Adds the milliseconds since the last frame (passed) to the estimates
+   for talker t. The minimum counts only speech after the talker stays
+   surely in reach for HOUSE_SURE_AFTER milliseconds. The maximum counts
+   even quiet time while speech may arrive, including the allowance for
+   speech already on its way. */
 static void house_reach_adds_up(int t, unsigned int now, unsigned int passed, bool talking)
 {
 	bool sure, maybe;

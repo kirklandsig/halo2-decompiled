@@ -1,6 +1,6 @@
 /* Applies the driver's low-pass and peaking filters to each channel.
    sound_filter_apply runs one or two biquads, filters that keep the last
-   two input and output samples. sound_filter_apply_two runs both paths of a bus. */
+   two input and output samples. */
 #include "state.h"
 #include <math.h>
 
@@ -171,41 +171,6 @@ void sound_filter_apply(struct sound_filter *f, const DSFILTERDESC *d, unsigned 
         run(f, samples, frames);
     else
         pass(f, samples, frames);
-}
-
-/* A bus's two paths: the same as sound_filter_apply on FIRST and A, then
-   on SECOND and B (two filters and two blocks apart), to the bit. Each
-   filter sees the same values in the same order; only the two filters'
-   steps are taken side by side, so the processor overlaps four chains of
-   arithmetic where it had two. */
-void sound_filter_apply_two(struct sound_filter *first, struct sound_filter *second, const DSFILTERDESC *d,
-                            unsigned channels, double shift, struct sound_pair *a, struct sound_pair *b,
-                            unsigned frames)
-{
-    int run_first = prepare(first, d, channels, shift), run_second = prepare(second, d, channels, shift);
-    if (!run_first || !run_second || first->stages != second->stages) {
-        if (run_first)
-            run(first, a, frames);
-        else
-            pass(first, a, frames);
-        if (run_second)
-            run(second, b, frames);
-        else
-            pass(second, b, frames);
-        return;
-    }
-    for (unsigned stage = 0; stage < first->stages; ++stage) {
-        struct sound_biquad *fl = &first->section[0][stage], *fr = &first->section[1][stage];
-        struct sound_biquad *sl = &second->section[0][stage], *sr = &second->section[1][stage];
-        for (unsigned i = 0; i < frames; ++i) {
-            a[i].left = evaluate(fl, a[i].left);
-            a[i].right = evaluate(fr, a[i].right);
-            b[i].left = evaluate(sl, b[i].left);
-            b[i].right = evaluate(sr, b[i].right);
-        }
-    }
-    settle(first);
-    settle(second);
 }
 
 /* A filter stops at or below this residual level, also used in environment.c. */

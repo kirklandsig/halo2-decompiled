@@ -48,7 +48,8 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
 }
 
 #ifdef PORT_APP
-/* In an app the game's function needs a stack at an address of 4 bytes. */
+/* Calls the game's completion function for one packet.
+   In an app the game needs a stack whose address fits in four bytes. */
 static void port_notify(void *argument)
 {
     struct sound_packet *p = argument;
@@ -112,13 +113,14 @@ unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
         return frames;
     if (s->flushing && s->flush_at > sound_device.frame && s->flush_at - sound_device.frame < frames)
         frames = (unsigned)(s->flush_at - sound_device.frame);
-    uint64_t end = s->first->samples.frames * frame_unit;
     if (!s->pause) {
+        uint64_t end = s->first->samples.frames * frame_unit;
         if (end <= s->player.phase)
             return 0;
-        uint64_t until = 1 + (end - s->player.phase - 1) / s->player.step;
-        if (until < frames)
-            frames = (unsigned)until;
+        /* Round up as sound_mix_span does. Even a fraction of the last sample takes an output frame. */
+        uint64_t remaining = 1 + (end - s->player.phase - 1) / s->player.step;
+        if (remaining < frames)
+            frames = (unsigned)remaining;
     }
     return frames;
 }
@@ -210,7 +212,8 @@ void sound_stream_release(LPDIRECTSOUNDSTREAM s)
     free(s);
 }
 
-/* sound_driver_dispose calls slot 1 before forgetting the stream. */
+/* Returns the packets and frees the stream under the device lock.
+   sound_driver_dispose calls this method in slot 1 before it forgets the stream. */
 static void METHOD release(LPDIRECTSOUNDSTREAM s)
 {
     sound_lock_and_mix();
@@ -387,10 +390,13 @@ void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
     sound_unlock();
 }
 
-/* A flush that lets the envelope fall first, for sound_stream_flush, which
-   always gives time zero and both flags. The packets are given back when the
-   fall is over, or at the next mix when there is none, and the game hears of
-   them at its work call. The release uses the same step as the attack
+/* Schedules a flush that lets the envelope fall while queued packets play.
+   sound_stream_flush always supplies time zero and both flags.
+   Packets that finish during the fall complete normally. The flush ends
+   when the queue empties or the fall ends, whichever comes first.
+   Any packets left at the end of the fall come back as failed. With
+   no fall, the next mix returns them. The game's work call delivers
+   pending callbacks. The release uses the same time step as the attack
    in modulation.c (sound_stream_set_envelope). */
 ENTRY(IDirectSoundStream_FlushEx, 16);
 void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWORD flags)

@@ -7,13 +7,15 @@
 #include <string.h>
 #include <time.h>
 
-static int polls, offset_ok, refused, retry;
+static int polls, offset_ok, refused, sleep_attempts;
 static int free_port;                 /* what a claim gives: -1, none is free */
 
 static char crlf_lines[] = "pad 1 plug\r\npad 1 plug\r\n";
 
-/* On Windows a text stream turns each CRLF into a single byte.
-   Reopening it seeks by bytes of the original file. */
+/* Opens the same two commands on every poll. Binary mode gives the
+   original CRLF bytes. Text mode gives one newline byte per line,
+   as on Windows. When the file reopens, the seek offset must count
+   the bytes of the original file. */
 static FILE *script(const char *path, const char *mode)
 {
 	static char text[] = "pad 1 plug\npad 1 plug\n";
@@ -34,7 +36,7 @@ static int pause_for(const struct timespec *duration, struct timespec *left)
 {
 	if (polls == 2)
 		pthread_exit(NULL);
-	if (refused && !retry++)
+	if (refused && !sleep_attempts++)
 	{
 		errno = EINVAL;
 		return -1;
@@ -102,7 +104,9 @@ static int no_port_is_told(void)
 	return good;
 }
 
-/* Check the exact reads of a tap and both ways steering can end. */
+/* Check that the first read presses the directional pad, the next two
+   see A down and the pad is idle by the fifth read. Check that steering
+   ends both when its reads run out and when the script stops it. */
 static int reads_and_releases(void)
 {
 	struct menu_pad *pad = menu_pads;
@@ -149,7 +153,7 @@ int main(void)
 	refused = 1;
 	menu_pad_sleep(0.001);
 	refused = 0;
-	printf("%s stop on a permanent sleep error\n", retry == 1 ? "PASS" : "FAIL");
+	printf("%s stop on a permanent sleep error\n", sleep_attempts == 1 ? "PASS" : "FAIL");
 	if (pthread_create(&thread, NULL, read_pad, NULL))
 		return 2;
 	menu_pad_line(line);
@@ -162,5 +166,5 @@ int main(void)
 		fprintf(stderr, "FAIL tap duration or steering release\n");
 	int told = no_port_is_told();
 	printf("%s no port free for a second gamepad\n", told ? "PASS" : "FAIL");
-	return !tapped || !offset_ok || retry != 1 || !told || !released;
+	return !tapped || !offset_ok || sleep_attempts != 1 || !told || !released;
 }

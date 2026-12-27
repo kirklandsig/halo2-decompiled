@@ -55,7 +55,7 @@ def fight_begins_and_ends():
     d.s["hit_at"] = 215
     assert d.fight(9.6, 220, ORIGIN, AHEAD) and "a fight begins" in " ".join(log[-2:]), log[-2:]
     d.fight_end(230, "the test")
-    # one of a later game time, the level set back since, is forgotten
+    # A return to an earlier tick clears the fight and hit recorded after that tick.
     d.s["fight"].update({"on": True, "since": 5000, "said": 5040})
     d.s["hit_at"] = 5050
     d.s["actors"] = [Actor(0, 60, 3, (0.0, 6.0, 0.25))]
@@ -70,8 +70,9 @@ def fight_begins_and_ends():
 
 @check
 def fight_turns_both_ways_at_once():
-    """An enemy above, or a view left far up or down by the walk: one push for both axes, and no
-    shot before it is over."""
+    """Check that the driver aims up or down before it fires.
+    The enemy may be above the unit, or the walk may leave the view tilted far up or down.
+    The driver holds its fire until the view is on the target."""
     for place, looks, up in (((2.4, 0.0, 2.55), 0.0, 1), ((3.0, 0.0, 0.25), 50.0, -1), ((3.0, 0.0, 0.25), -70.0, 1)):
         d, sent, _ = fighter([Actor(0, 62, 3, place)])
         assert d.fight(1.0, 1000, ORIGIN, facing(0, looks)) and turns(sent)[-1][1] * up > 0.3 and not fires(sent), \
@@ -135,7 +136,8 @@ def friend_interrupts_dodge():
 
 @check
 def burst_fractions():
-    """A sample can count at most one burst, and a repeated or earlier tick counts nothing."""
+    """Check how much each sample adds to the counters that measure time in bursts.
+    A sample adds at most one full burst. A repeated or earlier tick adds nothing to these counters."""
     d, _, _ = fighter([])
     d.s["fresh"] = 5
     f = {"bursts": 0}
@@ -478,9 +480,35 @@ def fight_changes_weapon():
                 d.s["fight"]["on_it"] = 0
             assert d.fight(1.0 + k, 1000 + 16 * k, ORIGIN, AHEAD)
         assert sum("y-button" in l for l in sent) == swaps, (rounds, sent)
-    d.s["fight"]["at_it"], d.s["actors"] = 11, [Actor(4, 60, 3, (3.0, 0.0, 0.25))]
+    d.s["fight"]["at_it"] = shooting.SWAP_AFTER - 1
+    d.s["actors"] = [Actor(4, 60, 3, (3.0, 0.0, 0.25))]
+    last_burst = d.s["fight"]["burst"]
     for tick in (1190, 1193, 1196):
         assert d.fight(5.0, tick, ORIGIN, AHEAD)
-    ticks_per_burst = 15
-    assert abs(d.s["fight"]["at_it"] - (14 + 3 + 3) / ticks_per_burst) < 0.001 and \
-            sum("y-button" in l for l in sent) == 1, d.s["fight"]
+        assert abs(d.s["fight"]["at_it"] - (tick - last_burst) / shooting.HOLD) < 0.001, d.s["fight"]
+    assert sum("y-button" in l for l in sent) == 1, d.s["fight"]
+
+
+@check
+def feet_relative_to_yaw():
+    """A step and a walking shot point the stick the same way and let go at their own times."""
+    d, _, _ = fighter([])
+    d.s["pending"] = {"t0": 100, "n": 7, "target": AHEAD}
+    f = {"step": {"t0": 100, "way": 0.0}}
+    right = (0, "stick left 1.000 0.000")
+    assert d.step_lines(f, 103, 90) == [right, (7, "stick left 0 0")]
+    assert d.walk_on(103, ORIGIN, 90) == [right, (4, "stick left 0 0")]
+    assert d.walk_on(107, ORIGIN, 90) == [(0, "stick left 0 0")]
+
+
+@check
+def hunt_after_half_a_unit():
+    """Check how far an ignored enemy must move to become a target again.
+    Half a unit is too little. A move of 0.51 units is enough."""
+    enemy = Actor(0, 60, 3, AHEAD)
+    d, _, _ = fighter([enemy])
+    assert d.to_hunt(ORIGIN, 5) == [enemy]
+    d.s["left_alone"] = {enemy.record: (1, 0, 0.5)}
+    assert not d.to_hunt(ORIGIN, 5)
+    d.s["left_alone"][enemy.record] = (1, 0, 0.51)
+    assert d.to_hunt(ORIGIN, 5) == [enemy]

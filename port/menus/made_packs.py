@@ -70,8 +70,9 @@ def patch(map_id, file_name, name, order, flags=0, colour=0xff3060c0, kind=NEW_M
 
 
 def write_several(folder, patches, front=b"", cut=0):
-    """The files of a pack with several maps but for the maps: a patch.lvl's bytes for each in PATCHES. FRONT: bytes before
-    the first; CUT: how many are missing at the end."""
+    """Write the supporting files for a pack with several maps. The caller supplies the map files.
+    PATCHES contains one patch.lvl record per map. Join the records to make patch_v3.lvl.
+    Add FRONT before the first record and remove CUT bytes from the end."""
     data = front + b"".join(patches)
     write(os.path.join(folder, "patch_v3.lvl"), data[:len(data) - cut])
     write(os.path.join(folder, "patch.lvl"), patch(NOBODYS_ID, "nobodys_map", "Nobody's map", -1000))

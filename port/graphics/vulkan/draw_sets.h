@@ -162,7 +162,8 @@ static int port_vk_nothing_ready(void)
 static float port_vk_uniforms[2][PORT_VULKAN_UNIFORM_SLOT / sizeof(float)] __attribute__((aligned(64)));
 static int port_vk_uniforms_now;
 
-/* one binding of a set, to be written */
+/* Fills one request to update a descriptor binding. The caller submits the
+   request with vkUpdateDescriptorSets. */
 static void port_vk_set_writes(VkWriteDescriptorSet *write, VkDescriptorSet set, uint32_t binding, VkFlags type,
 	VkDescriptorImageInfo const *image, VkDescriptorBufferInfo const *buffer)
 {

@@ -61,8 +61,8 @@ struct s_house_turn
 	long talker[2];
 	port_voice_heard mark[2];
 	unsigned int sure_since[2];	/* the talker has been surely in reach since then, or 0 */
-	unsigned int sure[2];	/* milliseconds of its talk */
-	unsigned int maybe[2];
+	unsigned int sure[2];	/* milliseconds of speech after the talker stays surely in reach long enough */
+	unsigned int maybe[2];	/* milliseconds when speech may arrive, including quiet time */
 	unsigned int last;
 	bool radio;		/* the talkers hold the white button (a game of teams, every second turn) */
 	bool cut[2];		/* the talker was dead at some point in the turn */
@@ -80,7 +80,7 @@ static long house_turns_near;		/* of the turns judged those with the talker sure
 static long house_turns_far;		/* with the talker never in reach, */
 static long house_turns_radio;		/* and with a talker of the own team heard by radio alone, never near */
 static bool house_radio_down;		/* this copy's first gamepad holds the white button now */
-static long house_turns_wrong;		/* turns in which this copy heard less or more than it should have */
+static long house_turns_wrong;		/* turns with too much or too little speech, or with changed or out-of-order frames */
 static unsigned int house_ms_sure, house_ms_heard, house_ms_far_heard;	/* of all turns: surely in reach; heard; heard of a talker never in reach */
 
 /* how many of a talker's frames came with a good check word since its mark,

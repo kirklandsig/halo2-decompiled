@@ -7,12 +7,15 @@
    30 hold values, the one needed furthest ahead giving up its place first. Only the output parts a vertex's result
    reads are written back to the rows.
 
-   The values are the loops', bit for bit, wherever no value is NaN: the same single-precision
-   operations on the same operands in the same order (no fused multiply-add, no estimate instructions; fdiv and fsqrt,
-   compare and select for the minimum and maximum). Where one is, the loops' product of 0 and a NaN or an infinity is 0
-   and their NaNs keep x86's bits, so the block must be run again by the loops: a product or sum used beyond products,
-   sums and negations is taken into one of two running maxima (a NaN stays in it). A signaling compare of each at the end
-   sets the processor's invalid-operation flag for a NaN. port_row_code_run asks that flag, as on x86.
+   The results match the loops bit for bit when no value is NaN. The code keeps the loops' order of
+   single-precision operations. It can swap the operands of a product to multiply by one lane of a constant.
+   It uses fdiv and fsqrt, with no estimates or fused multiply-add. It compares and selects for minimum and maximum.
+
+   The loops give 0 for 0 times a NaN or infinity and keep x86's NaN bits. The loops must run the block
+   again when the generated arithmetic may give a different result. Each product or sum used outside a chain
+   of products, sums and negations goes into one of two running maxima. A NaN stays in the maximum.
+   A signaling comparison of each maximum at the end sets the processor's invalid-operation flag for a NaN.
+   port_row_code_run checks that flag, as on x86.
 
    Start at port_row_code_write at the end of this file. port_values_from_plan builds the list of values.
    port_values_stores selects the output rows. port_values_uses finds the values they need and records
@@ -153,7 +156,8 @@ static int port_state_row(int row)
 	return row >= PORT_ROW_POSITION && row < PORT_ROW_POSITION + 4 ? PORT_ROW_OUTPUT + row - PORT_ROW_POSITION : row;
 }
 
-/* an operand's part, its place among the rows as the plan has it (bytes) */
+/* Returns the value number for one part of an operand, with its sign reversed if requested.
+   The plan gives the part's location as a byte offset from the start of the rows. */
 static int port_step_part(struct port_state const *s, unsigned short const place, int const negated,
 	int const constant[4])
 {
@@ -303,7 +307,8 @@ static void port_step_scalar(struct port_row_step const *step, int const c[4], i
 	default:
 		if (port_row_exponent_only(step->scalar_op, step->scalar_parts))
 			imm |= PORT_V_EXPONENT | step->scalar_parts << 4;
-		/* (imm keeps each call apart from another with the same parts) */
+		/* Calls with the same four arguments share a result only when imm also matches.
+		   It identifies the operation and, for the exponent shortcut, the requested parts. */
 		value = port_value_make(PORT_V_CALL, c[0], c[1], c[2], c[3], imm);
 		for (i = 0; i < 4; i++)
 			scalar[i] = port_v1(PORT_V_RESULT, value, i);
@@ -518,7 +523,9 @@ static void port_row_code_library(float *group, unsigned op)
 			scratch[i * (PORT_ROW_PLACE(1) / 4) + l] = result[l][i];
 }
 
-/* the same where z is unused: step holds the operation and, from its fifth bit on, the parts */
+/* Computes the requested parts of a power or logarithm for four vertices in the scratch rows.
+   The caller must ignore z. If any lane needs the C library, all four use it.
+   Bits 0 to 2 of step hold the operation. Bits 4 and above hold the parts mask. */
 static void port_row_code_exponent(float *group, unsigned step)
 {
 	float *const scratch = group + PORT_ROW_SCRATCH * (PORT_ROW_PLACE(1) / 4);
@@ -638,7 +645,8 @@ static int port_value_in_register(int k)
 	return r;
 }
 
-/* one use of k at place done (a value read twice at a place is told twice); a register with nothing more to read is free */
+/* Records one use of value k if its next use is at or before place.
+   Call twice if the same instruction reads k twice. The last use frees its register. */
 static void port_value_used(int k, int place)
 {
 	struct port_values *p = &port_values;
@@ -733,7 +741,9 @@ static uint32_t port_a64_of(int op)
 	}
 }
 
-/* a value's instructions, and its register */
+/* Writes the instructions for value k and records which register holds it.
+   Each operand stays in a register until the instruction can safely reuse it.
+   A call loads all its live results, so the result entries need no instructions of their own. */
 static void port_value_emit(int k)
 {
 	struct port_values *p = &port_values;
@@ -781,7 +791,6 @@ static void port_value_emit(int k)
 		int const maximum = PORT_V_NAN + (int)(p->checks++ & 1);
 		port_a64_3(0x4e20f400u, maximum, maximum, d);   /* fmax */
 	}
-	port_value_used(k, k - 1);              /* frees it where nothing reads it */
 }
 
 /* Writes ARM64 code for count steps of port_row_steps at `at`, using at most `room` bytes.

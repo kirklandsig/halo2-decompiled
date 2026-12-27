@@ -54,8 +54,8 @@ def main():
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(4) as pool:
         runs = []
         for test in tests:
-            sources = [str(test)] + " ".join(game_tests.words_of(test, "with")).split()
-            more = " ".join(game_tests.words_of(test, "flags")).split()
+            sources = game_tests.sources_for(test)
+            more = game_tests.directive_words(test, "flags")
             for level in levels_of(compiler, test):
                 runs.append((test.stem, level, pool.submit(game_tests.build_and_run, compiler, sources,
                                                            compiler.levels[level] + more,

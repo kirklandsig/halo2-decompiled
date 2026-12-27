@@ -5,6 +5,7 @@ import struct
 from driver import aim, objects, swarms, watches
 from driver.enemies import Actor, SWARM
 from tests.common import ORIGIN, check, fighter
+from tests.worlds import read_memory_range
 
 ENEMY = Actor(3, 60, 3, (5.0, 0.0, 0.0), 2, 2.0)
 RECORD = 0x150                                          # where these creatures' record of the swarm begins
@@ -16,11 +17,12 @@ class Creatures:
     POOL = 0x300000
 
     def __init__(self, *creatures):
-        self.parts = {self.POOL: bytearray(12 * watches.POOL_SIZE)}
+        header = objects.POOL_HEADER
+        self.parts = {self.POOL: bytearray(header.size * watches.POOL_SIZE)}
         for i, one in enumerate(creatures):
             raw, at = bytearray(swarms.SIZE), 0x400000 + 0x1000 * i
-            struct.pack_into("<HBBII", self.parts[self.POOL], 12 * i, 0xe100, one.get("active", 1), swarms.CREATURE, 0,
-                             at)
+            header.pack_into(self.parts[self.POOL], header.size * i, 0xe100, one.get("active", 1), swarms.CREATURE,
+                             0, at)
             struct.pack_into("<3f", raw, objects.PLACE, *one.get("place", (4.0, 0.0, 0.0)))
             struct.pack_into("<I", raw, objects.PARENT, one.get("on", 0xffffffff))
             struct.pack_into("<f", raw, swarms.LEFT, one.get("left", 1.0))
@@ -32,8 +34,7 @@ class Creatures:
             self.parts[at] = raw
 
     def memory(self, address, size):
-        return next((bytes(raw[address - at:address - at + size]) for at, raw in self.parts.items()
-                     if at <= address and address + size <= at + len(raw)), None)
+        return read_memory_range(self.parts.items(), address, size)
 
 
 @check
@@ -58,8 +59,9 @@ def swarm(*places):
 
 @check
 def swarm_is_fired_at():
-    """At arm's length too, where another enemy is struck, and with no grenade however many there are. With nothing to
-    fire it is struck, but not gone up to."""
+    """Check that the driver shoots swarm creatures even at arm's length, where it strikes other enemies.
+    It never throws a grenade at a swarm, however many creatures are together. With no ammunition
+    it strikes a creature within reach but does not approach one for a blow."""
     for foes, rounds, does, never in ((swarm((1.0, 0.0, 0.0)), 60, "down right-trigger", "b-button"),
                                       ([ENEMY._replace(place=(1.0, 0.0, 0.0))], 60, "b-button", "trigger"),
                                       (swarm((1.0, 0.0, 0.0)), 0, "b-button", "trigger"),

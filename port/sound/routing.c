@@ -21,6 +21,12 @@ double sound_level(double volume)
    ones are on the right.) */
 #define no_corner(bin) ((bin) > bin_last_speaker || (bin) == bin_centre || (bin) == bin_low)
 
+/* Given a corner bin, return true for the rear pair in either set of bins. */
+static inline int rear_corner(DWORD bin)
+{
+    return bin == bin_direct_rear_left || bin == bin_direct_rear_right || bin >= bin_rear_left;
+}
+
 /* How a placed source's power is split between the front and the rear. */
 struct front_rear { double front, rear; };
 
@@ -79,27 +85,34 @@ static struct sound_pair spatial_gains(const struct source_settings *source, dou
     return (struct sound_pair){gain * sqrt((1 - pan) / 2), gain * sqrt((1 + pan) / 2)};
 }
 
-/* What each side of two speakers takes of a bin. A rear bin's share is for a
-   voice that has no bin in front, such as a room's rear returns.
-   front_and_rear has it for a voice that does. The low frequency and the
+/* Returns the share of a bin that goes to each front speaker.
+   On two speakers, a mono voice with both front and rear corners uses
+   the scales from front_and_rear and sends each corner to its side
+   at full strength after scaling. Other rear bins, including a room's
+   rear returns, use the rear shares below. The low frequency and the
    impulse go to both sides at half their level. */
 static struct sound_pair fold(DWORD bin)
 {
     const double surround = 0.7071067811865475;
     switch (bin) {
-    case 0: case 6: return (struct sound_pair){1, 0};           /* front left */
-    case 1: case 7: return (struct sound_pair){0, 1};           /* front right */
+    case bin_direct_front_left: case bin_front_left:
+        return (struct sound_pair){1, 0};
+    case bin_direct_front_right: case bin_front_right:
+        return (struct sound_pair){0, 1};
     case bin_centre: return (struct sound_pair){surround, surround};
-    case 4: case 8: return (struct sound_pair){surround, 0};    /* rear left */
-    case 5: case 9: return (struct sound_pair){0, surround};    /* rear right */
+    case bin_direct_rear_left: case bin_rear_left:
+        return (struct sound_pair){surround, 0};
+    case bin_direct_rear_right: case bin_rear_right:
+        return (struct sound_pair){0, surround};
     default: return (struct sound_pair){0.5, 0.5};
     }
 }
 
-/* Adds a block times GAIN to a sum. CH says which channel of IN the two sides
-   take. A side with no gain is left out, as most speaker bins go to one side
-   only. The sum is the same to the bit without it: it starts at plus zero,
-   and adding a zero to it changes nothing. */
+/* Adds a block times GAIN to a sum. CH selects the input channel for
+   each side. Skip a side with zero gain because most speaker bins feed
+   only one side. With SSE2 double arithmetic the sum starts at positive
+   zero and adding zero leaves it unchanged bit for bit. Wider x87
+   registers can change the last bits. */
 void sound_accumulate(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
                       struct sound_pair gain, enum output_side ch)
 {
@@ -190,22 +203,27 @@ static struct sound_pair *own_speaker(struct sound_mix *mix, DWORD bin, struct s
 {
     double middle = (gain->left + gain->right) / 2;
     switch (bin) {
-    case 0: case 6: *gain = (struct sound_pair){gain->left, 0}; return mix->dry;
-    case 1: case 7: *gain = (struct sound_pair){0, gain->right}; return mix->dry;
+    case bin_direct_front_left: case bin_front_left:
+        *gain = (struct sound_pair){gain->left, 0}; return mix->dry;
+    case bin_direct_front_right: case bin_front_right:
+        *gain = (struct sound_pair){0, gain->right}; return mix->dry;
     case bin_centre: *gain = (struct sound_pair){middle, 0}; return mix->centre_low;
     case bin_low: *gain = (struct sound_pair){0, middle}; return mix->centre_low;
-    case 4: case 8: *gain = (struct sound_pair){gain->left, 0}; return mix->rear;
-    case 5: case 9: *gain = (struct sound_pair){0, gain->right}; return mix->rear;
+    case bin_direct_rear_left: case bin_rear_left:
+        *gain = (struct sound_pair){gain->left, 0}; return mix->rear;
+    case bin_direct_rear_right: case bin_rear_right:
+        *gain = (struct sound_pair){0, gain->right}; return mix->rear;
     }
     return NULL;
 }
 
-/* Adds a block to what an input buffer takes in, for its direct path and for
-   its way to the rooms. Most sounds bring the same block for both (DIRECT ==
-   ROOM), and while all do, the two sums would be the same to the bit, so only
-   the direct one is kept. The first sound that brings two copies it into the
-   other, the whole of it, as both are zero past this block's frames. From
-   there on the block has two sums. */
+/* Adds a block to an input buffer's direct and room sums.
+   Most sounds supply the same block for both paths (DIRECT == ROOM).
+   While all do, the sums are identical bit for bit, so we keep only
+   the direct sum. When the first sound supplies different blocks,
+   copy the direct sum into the room sum before adding either block.
+   We can copy the whole array because both sums are zero beyond the
+   frames in this mix. Keep separate sums for the rest of the mix. */
 void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
                    unsigned frames, const struct path_gain *gain, enum output_side ch)
 {
@@ -230,7 +248,7 @@ void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const
    the source's whole power. */
 static int positional_bin(DWORD bin)
 {
-    return bin >= 6 && bin <= 9;
+    return bin >= bin_front_left && bin <= bin_rear_right;
 }
 
 /* The rooms' bin. It takes a 3D voice at its distance's gain, the same on both
@@ -297,10 +315,11 @@ static struct sound_pair glide_reached(const struct sound_glide *glide, unsigned
     return (struct sound_pair){glide_gain(from.left, to.left, back), glide_gain(from.right, to.right, back)};
 }
 
-/* PATH's gain in this block, on its way to TO: a glide where TO has moved or
-   the last glide is not over, and TO itself where the block before had no gain
-   for the path (KNOWN has none of it) or there is no GLIDE. Notes the path in
-   ROUTED and gives whether it moved. */
+/* Sets GAIN for PATH in this block. Returns true only when a path
+   known from the previous block gets a new target.
+   With no GLIDE or no previous gain in KNOWN, use TO immediately.
+   Otherwise start a glide to a changed target or continue any
+   unfinished glide. With GLIDE set, record the path in ROUTED. */
 static int glide_path(struct sound_glide *glide, unsigned path, struct sound_pair to, unsigned frames,
                       uint32_t known, uint32_t *routed, struct path_gain *gain)
 {
@@ -373,7 +392,7 @@ static struct sound_pair front_and_rear(const struct voice_settings *v, const st
         DWORD bin = v->pairs[i].dwMixBin;
         if (no_corner(bin))
             continue;
-        unsigned side = bin % 2, behind = bin == 4 || bin == 5 || bin >= 8;
+        unsigned side = bin % 2, behind = rear_corner(bin);
         double level = v->levels[i] * bin_headroom(sound_device.headroom[bin]);
         if (split && positional_bin(bin))
             level *= behind ? split->rear : split->front;
@@ -494,7 +513,7 @@ static void route_one(struct route_block *block, unsigned route, DWORD bin, doub
     block->sounded = 1;
     struct sound_pair gain = {block->pan.left * send, block->pan.right * send};
     if (block->positional && positional_bin(bin)) {
-        double share = bin < 8 ? block->split.front : block->split.rear;
+        double share = rear_corner(bin) ? block->split.rear : block->split.front;
         gain.left *= share;
         gain.right *= share;
     } else if (block->positional && rooms_bin(bin)) {

@@ -9,8 +9,7 @@ from driver.enemies import SWARM
 from driver.fight import AMBUSH_REACH, FAR
 from driver.geometry import bearing, flat, half_turn, heading
 from driver.levels import level3
-from driver.look import move_stick
-from driver.steps import FRIEND_WAIT
+from driver.steps import FRIEND_WAIT, move_command
 from driver.view import look_lines
 from driver.weapons import OTHER_WEAPON
 
@@ -68,8 +67,10 @@ class Shooting:
     # ---- the hands
 
     def hands(self, f, tick, pos, d, a, on, clear, soon):
-        """A blow at arm's length, the other weapon, a grenade, or the trigger: held while the view is on the target,
-        and from the push's end on where it will be, soon ticks from now."""
+        """Return timed commands for a blow, a weapon change, a grenade or the triggers.
+        Fire now if the view is on target and the shot is clear and worth taking. Otherwise the unit
+        may start firing when the current push of the look stick ends, soon ticks from now.
+        A weapon change or grenade takes priority over a blow or a shot."""
         s, fire = self.s, None              # (the ticks from now the trigger is held from)
         bursts = s.get("bursting") is not None and s["bursting"] == s.get("weapon")
         no_shot = self.blade_in_hand() or self.no_shot(f, pos, d, a, bursts)
@@ -111,7 +112,9 @@ class Shooting:
                                        not (d <= AMBUSH_REACH and self.ambush(pos)))
 
     def weigh_harm(self, f, a):
-        """Bursts that take of its body and shield are no reason to go up to it, nor to change the weapon."""
+        """Track the target's remaining body strength and shield.
+        A loss of at least 0.15 resets the burst counts for approaching the target and changing weapons.
+        Bursts that hurt the target give the unit a reason to keep firing from here."""
         left, (record, was) = self.left_of(a), f.get("left_at") or (None, None)
         if left is None:
             return
@@ -121,8 +124,9 @@ class Shooting:
             f.update(left_at=(a.record, left), worked=0, at_it=0)
 
     def count_burst(self, f, tick):
-        """A burst holds the trigger HOLD ticks, and samples come closer than that: each counts for the
-        ticks since the last one."""
+        """Count this firing sample in f["bursts"] and update the counters that measure full bursts.
+        A full burst holds the trigger for HOLD ticks. Samples can come closer together, so each adds
+        only the fraction of a burst since the previous sample, up to one full burst."""
         s = self.s
         full = min(HOLD, max(0, tick - f.get("burst", -1000))) / HOLD
         for k in ("at_it", "on_it", "worked", "dry"):
@@ -144,9 +148,9 @@ class Shooting:
         return bool(weapon and weapon.pull)
 
     def pull_ticks(self):
-        """(ticks from pull to pull of the weapon in hand, one that fires once a pull, and of each with the trigger
-        down). It is held down until the weapon can fire again: a pull that comes too early waits for that, and one let
-        go of before it is lost."""
+        """Return (ticks between pulls, ticks held down per pull) for a weapon that fires once per pull.
+        Keep the trigger down until the weapon can fire again. An early pull waits until then.
+        Releasing the trigger before then loses the shot."""
         pull = self.s["in_hand"].pull
         return pull, pull - PULL_UP
 
@@ -225,10 +229,12 @@ class Shooting:
             self.step_past(f, tick, pos, yaw)
 
     def for_a_blow(self, f, d, a, pos, crowd):
-        """How near the unit goes up to the enemy for a blow; 0 where it does not: with both weapons dry or a blade kept in
-        the hand, or with one nearly beaten that the last bursts did little to. Into a crowd only with dry weapons or the
-        blade, and with a low shield only then and at arm's length. Never up to a small creature, nor with a weapon in
-        the left hand, which a blow lets fall, while there are rounds."""
+        """Return the distance at which to stop approaching for a blow, or zero to stay back.
+        Consider approaching when both weapons are dry, when the unit keeps a blade in hand or when
+        repeated bursts do little against a nearly beaten enemy or one whose strength is unknown.
+        Enter a crowd only with dry weapons or the blade. With a low shield, do so only at close range.
+        Never approach a swarm creature for a blow. Avoid a blow while the unit has ammunition and
+        holds a weapon in its left hand, since the blow makes it drop that weapon."""
         blade = self.blade_in_hand() and not self.other_is_better()
         left, dry = self.left_of(a), self.dry() or blade
         empty = blade or dry and (not f.get("harm") or f.get("dry", 0) >= 2)
@@ -257,7 +263,7 @@ class Shooting:
     def moving(self, tick, pos):
         """Outside a fight, once the sample's walk is decided, the view and the trigger on a near enemy that sees
         the unit, favoring the last target, while the feet go on along the push under way. What it did is kept in
-        s["moving_fire"], as a fight's is. True while it aims or fires."""
+        s["moving_fire"], separate from the fight. True while it aims or fires."""
         s, g = self.s, self.s.setdefault("moving_fire", {})
         a = self.passing_target(tick, pos, g)
         now, other = s.get("rounds") or (None, None)
@@ -339,5 +345,4 @@ class Shooting:
         over = pend["t0"] + pend["n"] - tick if pend else 0
         if over <= 0:
             return [(0, "stick left 0 0")]
-        way = heading(pos, pend["target"]) - math.radians(yaw)
-        return [(0, "stick left %.3f %.3f" % move_stick(-math.sin(way), math.cos(way))), (over, "stick left 0 0")]
+        return [(0, move_command(heading(pos, pend["target"]), yaw)), (over, "stick left 0 0")]

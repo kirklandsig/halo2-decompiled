@@ -6,6 +6,8 @@
    mode_map and the next two modes for custom maps, and mode_beside and
    the following modes for gamepads alongside the keyboard. */
 
+enum { STICK_DEAD_ZONE = 9000 }; /* input_gamepads.cpp, on each axis */
+
 static void input_keys()
 {
 	struct port_window_status status;
@@ -100,7 +102,7 @@ static void input_taps()
 static void input_presses()
 {
 	/* two presses between two reads */
-	char found[8];
+	bool presses_match = true;
 	for (int i = 0; i < 2; i++)
 	{
 		push_key(KEY_W, true);
@@ -111,11 +113,15 @@ static void input_presses()
 		push_button(1, false);
 	}
 	for (int i = 0; i < 5; i++)
-		found[i] = !read_pad(g_pad) ? '?' : nothing_held() ? '.' :
-			g_state.Gamepad.sThumbLY == 32767 && analog_is(0, 255, 0, 0, 0, 0, 0, 255) ? 'D' : '?';
+	{
+		bool read = read_pad(g_pad);
+		if (i == 0 || i == 2)
+			presses_match &= read && g_state.Gamepad.sThumbLY == 32767 && analog_is(0, 255, 0, 0, 0, 0, 0, 255);
+		else
+			presses_match &= read && nothing_held();
+	}
 	TEST_CHECK("keyboard", "a key of a stick, a key of a button and a mouse button tapped twice between two reads: two "
-		"presses, with a read between them that has all three let go",
-		found[0] == 'D' && found[1] == '.' && found[2] == 'D' && found[3] == '.' && found[4] == '.');
+		"presses, with a read between them that has all three let go", presses_match);
 	push_key(KEY_Q, true);
 	read_pad(g_pad);
 	bool held = analog_is(0, 255, 0, 0, 0, 0, 0, 0);
@@ -129,11 +135,11 @@ static void input_presses()
 	TEST_CHECK("keyboard", "a key that is held is down at every read", held);
 	push_key(KEY_Q, false);
 	push_key(KEY_Q, true);
-	found[0] = read_pad(g_pad) && nothing_held() ? '.' : '?';
-	found[1] = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '?';
-	found[2] = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '?';
+	bool released = read_pad(g_pad) && nothing_held();
+	bool down = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0);
+	bool still_down = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0);
 	TEST_CHECK("keyboard", "let go and pressed again between two reads it is let go for one read, and then held",
-		found[0] == '.' && found[1] == 'D' && found[2] == 'D');
+		released && down && still_down);
 	push_key(KEY_Q, false);
 	TEST_CHECK("keyboard", "and let go when it is", read_pad(g_pad) && nothing_held());
 }
@@ -194,7 +200,7 @@ static void input_mouse()
 	push_motion(30, 15);
 	present_test_frame();
 	TEST_CHECK("mouse", "motion right and down: the right stick right and down, past the game's dead zone (9000)",
-		read_pad(g_pad) && g_state.Gamepad.sThumbRX > 9000 && g_state.Gamepad.sThumbRY < -9000 &&
+		read_pad(g_pad) && g_state.Gamepad.sThumbRX > STICK_DEAD_ZONE && g_state.Gamepad.sThumbRY < -STICK_DEAD_ZONE &&
 		g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
 	short faster_x = g_state.Gamepad.sThumbRX;
 	TEST_CHECK("mouse", "the same state at a second read before the next frame", read_pad(g_pad) &&
@@ -206,7 +212,7 @@ static void input_mouse()
 	push_motion(-3, 0);
 	present_test_frame();
 	TEST_CHECK("mouse", "a slow motion left: left, still past the dead zone, less than the fast one",
-		read_pad(g_pad) && g_state.Gamepad.sThumbRX < -9000 && -g_state.Gamepad.sThumbRX < faster_x);
+		read_pad(g_pad) && g_state.Gamepad.sThumbRX < -STICK_DEAD_ZONE && -g_state.Gamepad.sThumbRX < faster_x);
 	host_usleep(30000);
 	present_test_frame();
 	read_pad(g_pad);
@@ -254,7 +260,8 @@ static void input_focus()
 	printf("NOTE events handled %lu, reads %lu\n", status.events, status.reads);
 }
 
-/* keys, taps, the mouse, the wheel and the focus, in that order in one run */
+/* Check keys, taps, repeated presses, input during films, the mouse,
+   the wheel and focus, in that order in one run. */
 static void mode_input()
 {
 	struct port_window_status status;
@@ -329,9 +336,9 @@ static void mode_late_input()
 	TEST_CHECK("late-input", "a wheel notch: Y held for two frames, then let go", first && second && third);
 }
 
-/* The gamepad script (HALO2_PORT_GAMEPAD_SCRIPT) holds Start for 60 reads
-   after 30 reads of port 0. Check that the script keeps port 0 and the
-   window takes port 1 in either startup order. With input_first, input
+/* Check that the gamepad script keeps port 0 and the window takes port 1
+   in either startup order. The script (HALO2_PORT_GAMEPAD_SCRIPT) holds
+   Start for 60 reads after 30 reads of port 0. With input_first, input
    starts before the first frame. Otherwise the window opens first. */
 static void mode_script(bool input_first)
 {
@@ -497,7 +504,10 @@ static bool keys_add(unsigned int signature, bool in_run)
 	return true;
 }
 
-/* the steps that both scripts have: every read of the two ports the same. READS counts them */
+/* Compare the two ports on every read while the scripts play their
+   matching steps. mirrored is the number of matching script steps.
+   reads counts pairs of reads, one from each port. Stop after those
+   steps and three consecutive pairs with nothing held, or at 600 pairs. */
 static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &reads)
 {
 	struct port_window_status status;
@@ -632,13 +642,13 @@ static void mode_keys(const char *mirrored_text)
 {
 	struct port_window_status status;
 	DWORD insertions = 0, removals = 0;
-	unsigned long mirrored = 0;
-	for (const char *c = mirrored_text; *c >= '0' && *c <= '9'; c++)
-		mirrored = mirrored * 10 + (unsigned long)(*c - '0');
+	enum { EXPECTED_REFUSED_LINES = 9 }; /* KEYS_REFUSED in test_tools.py */
+	unsigned long mirrored = decimal_argument(mirrored_text);
 	TEST_CHECK("keys", "the first frame opens the window", present_test_frame() == 1);
 	port_window_read_status(&status);
 	TEST_CHECK("keys", "the window read its key script: steps, and the lines it cannot read counted and left out",
-		status.key_script_steps > (int)mirrored && status.key_script_refused == 9 && status.key_script_made == 0);
+		status.key_script_steps > (int)mirrored && status.key_script_refused == EXPECTED_REFUSED_LINES &&
+		status.key_script_made == 0);
 	TEST_CHECK("keys", "the window takes port 1 beside the gamepad script's port 0", status.port == 1 &&
 		status.script_port == 0);
 	start_input();
@@ -655,26 +665,14 @@ static void mode_keys(const char *mirrored_text)
 		read_pad(script_pad) && nothing_held());
 }
 
-/* Reads the leading decimal digits of a walk test argument. test.py supplies
-   the expected positive axis value and the walk key's position. The walk key
-   limits how far the keys push each left stick axis to HALO2_PORT_WINDOW_WALK
-   of its travel beyond the dead zone. */
-static int walk_number(const char *text)
-{
-	int value = 0;
-	for (; *text >= '0' && *text <= '9'; text++)
-		value = value * 10 + (*text - '0');
-	return value;
-}
-
 /* the game's own dead zone on one axis (input_gamepads.cpp), for what the
    game makes of a value */
 static int walk_game_sees(int value)
 {
-	if (value > 9000)
-		return (value - 9000) * 32767 / (32767 - 9000);
-	if (value < -9000)
-		return (value + 9000) * -32768 / (-32768 + 9000);
+	if (value > STICK_DEAD_ZONE)
+		return (value - STICK_DEAD_ZONE) * 32767 / (32767 - STICK_DEAD_ZONE);
+	if (value < -STICK_DEAD_ZONE)
+		return (value + STICK_DEAD_ZONE) * -32768 / (-32768 + STICK_DEAD_ZONE);
 	return 0;
 }
 
@@ -765,10 +763,12 @@ static void check_walk_focus(int key, int high)
 	TEST_CHECK("walk", "all up again", read_pad(g_pad) && nothing_held());
 }
 
-/* Check how the walk key limits the left stick through the game's input calls. */
+/* Check how the walk key limits the left stick through the game's input calls.
+   test.py supplies the expected positive axis value and the walk key's position.
+   HALO2_PORT_WINDOW_WALK scales the travel beyond the dead zone. */
 static void mode_walk(const char *value_text, const char *key_text)
 {
-	const int high = walk_number(value_text), key = walk_number(key_text);
+	const int high = (int)decimal_argument(value_text), key = (int)decimal_argument(key_text);
 	const int low = high == 32767 ? -32768 : -high;
 	start_input();
 	if (!open_window_and_pad(0))
@@ -835,7 +835,7 @@ static void mode_map()
 	push_motion(0, 20);
 	present_test_frame();
 	TEST_CHECK("map", "mousey~: the mouse's y turned round (down is up)", read_pad(g_pad) &&
-		g_state.Gamepad.sThumbRY > 9000 && g_state.Gamepad.sThumbRX == 0);
+		g_state.Gamepad.sThumbRY > STICK_DEAD_ZONE && g_state.Gamepad.sThumbRX == 0);
 }
 
 /* Check the changes in CHANGES from test_tools.py. F pulls the left
@@ -915,9 +915,11 @@ static bool wait_for_both_buttons()
 	return false;
 }
 
-/* Two more gamepads take the last ports, and the fourth shares the keyboard's. It is
-   gone again before the window has given the game anything, as one with a bad contact is
-   while a level loads: the game asks for it, and a key still answers */
+/* Check that a key restores the keyboard's port after a fourth gamepad
+   briefly shares it. Two more gamepads take the last free ports. The
+   fourth connects and disconnects before the next key press, as a
+   gamepad with a loose connection can do while a level loads. The game
+   asks for the missing gamepad and the key answers. */
 static void beside_passing()
 {
 	int fds[3][2], taken = 0;
@@ -1009,9 +1011,11 @@ static void mode_beside_four()
 	TEST_CHECK("beside-four", "and stays when the key is let go", read_pad(g_pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 0));
 }
 
-/* HALO2_PORT_WINDOW_PLAYER=first: the keyboard and the first gamepad are one
-   player, whichever came first; the gamepad pulled out is asked for as ever,
-   and a key answers */
+/* Check that HALO2_PORT_WINDOW_PLAYER=first lets the keyboard and the
+   first gamepad control one player when the keyboard connects first.
+   A wheel notch must last two reads even when the gamepad changes
+   between reads. When the gamepad disconnects, the game asks for it.
+   A key reconnects the port. Moving the mouse alone leaves it empty. */
 static void mode_beside_first()
 {
 	start_input();

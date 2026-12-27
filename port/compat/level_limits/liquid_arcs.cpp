@@ -6,7 +6,7 @@
 #include "../../../src/liquid_draw.cpp"
 #include "record_pools.h"
 
-enum { ROOM = k_liquid_maximum_arcs, ARCS = 8, BEHIND = 77 };
+enum { ROOM = k_liquid_maximum_arcs, ARCS = 8, BEHIND = 77, ALL_NOISE_LEVELS = 0xffff };
 
 s_tag_instance *g_tag_instances;
 s_game_time_globals *g_game_time_globals;
@@ -75,7 +75,7 @@ static void port_test(void)
 	limit_check(moving_arcs(ARCS) == ROOM, "so are more of them");
 
 	arcs[0].subdivision_exponent = -1;
-	arcs[0].active_levels = 0xffff;
+	arcs[0].active_levels = ALL_NOISE_LEVELS;
 	s_sprite_strip_point *points = (s_sprite_strip_point *)memory_before_a_wall(
 		k_liquid_maximum_arc_points * sizeof(s_sprite_strip_point));
 	long count = liquid_build_noise_arc(false, 0, &arcs[0], &noise, ends, 0.0f, points);

@@ -262,8 +262,8 @@ def script_settings_line():
 
 @check
 def a_held_dpad_press_is_refused():
-    """Checks that the runner accepts a d-pad tap but rejects a held press and reports its line.
-    A held d-pad button moves the focus again at each slow frame."""
+    """Check that the runner accepts a d-pad tap but rejects a held press and reports its line.
+    At slow frame rates, a held d-pad button moves the focus on the first read and on every read from the third on."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         script = os.path.join(d, "held.txt")
         for press, right in (("press dpad-up 8", False), ("pad 2 press dpad-down 1", False), ("tap dpad-up", True)):

@@ -7,6 +7,8 @@
    does, nor two programs of one card alike, so no depth word may depend on
    a card's division.
 
+   Start at main for the order of the checks. In drawn_then_equal, the
+   first frame shows how many pixels the second pass must cover.
    Each scene checks its own result.
    - Draw slanted rectangles in white, writing depth. Redraw them in red
      with an alpha test and equal depth. Every white pixel must turn red.
@@ -24,7 +26,7 @@
    division by reciprocal in all shaders or only those with an alpha test.
    It also checks the software loops four and eight pixels at a time. */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
 
 enum
 {
@@ -45,7 +47,7 @@ enum { ON_Z = 1, ON_W = D3DZB_USEW };
 static void vertex(float x, float y, float z, float w, DWORD color)
 {
 	D3DDevice_SetVertexDataColor(9, color);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, z * w, w);
+	window_vertex(x, y, z * w, w);
 }
 
 struct corner
@@ -223,7 +225,7 @@ static D3DSurface *begin_frame(D3DSurface *depth)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, GROUND, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, GROUND, 1.0f, 0);
 	load_own_program(NULL, 0);
 	set_window_constants(WIDTH, HEIGHT, 1.0f);
 	return back;
@@ -282,7 +284,7 @@ static void cleared_then_equal(void)
 	for (int i = 0; i < CELLS; i++)
 	{
 		set_viewport(i % CELLS_ACROSS * CELL_WIDTH, i / CELLS_ACROSS * CELL_HEIGHT, CELL_WIDTH, CELL_HEIGHT);
-		D3DDevice_Clear(0, NULL, 1, 0, (float)((double)cell_words[i] / DEPTH_STEPS), 0);
+		D3DDevice_Clear(0, NULL, CLEAR_DEPTH, 0, (float)((double)cell_words[i] / DEPTH_STEPS), 0);
 	}
 	set_viewport(0, 0, WIDTH, HEIGHT);
 	draw_equal_cells();

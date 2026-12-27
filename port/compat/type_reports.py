@@ -155,9 +155,12 @@ def report_stack(log, functions):
     functions.read_names(functions.around(address) for address in writes if address)
     for address in writes:
         start = functions.around(address) if address else None
-        yield "  the host library's report, without an address" if address is None else \
-            "  at 0x%08x, outside the program's named code" % address if start is None else \
-            "  in %s (+0x%x)" % (functions.name(start), address - start)
+        if address is None:
+            yield "  the host library's report, without an address"
+        elif start is None:
+            yield "  at 0x%08x, outside the program's named code" % address
+        else:
+            yield "  in %s (+0x%x)" % (functions.name(start), address - start)
 
 
 def main():

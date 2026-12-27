@@ -288,8 +288,10 @@ int main(int count, char **words)
 """
 
 END = r"""
-/* the ways a program is ended from outside, with a save to wait for: "window" calls the close handler (stubs.c), the rest
-   waits for a signal, which gamepad_mac.c takes once the game has asked for its gamepads */
+/* Test shutdown with a pending save and test stopping the gamepad motors.
+   "window" calls the close handler in stubs.c. "stop" sends zero motor speeds and returns.
+   "detach" removes the pad and "shutdown" stops SDL before the request for zero speeds.
+   "signal" waits for a signal that gamepad_mac.c handles once the game asks for its gamepads. */
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -302,7 +304,7 @@ void port_files_finish(void) { usleep(100000); write(1, "saved\n", 6); }
 int port_gamepad_claim_port(int port) { return port; }
 int port_gamepad_claim(void) { return 0; }
 void port_gamepad_device(int port) {}
-void port_gamepad_disconnect(int port) {}
+void port_gamepad_disconnect(int port) { dprintf(1, "disconnect %d\n", port); }
 static unsigned short speed = 9;
 static void (*send_motors)(void);
 void port_gamepad_rumble(int port, unsigned short *left, unsigned short *right) { *left = *right = speed; }
@@ -315,9 +317,13 @@ int main(int count, char **words)
     if (!strcmp(words[1], "window"))
         port_host_interrupt();
     port_evdev_start();
-    if (!strcmp(words[1], "stop")) {
+    if (strcmp(words[1], "signal")) {
         if (!send_motors)
             return 1;
+        if (strcmp(words[1], "stop")) {
+            setenv("TEST_PAD_LOSS", words[1], 1);
+            port_mac_gamepads_poll();
+        }
         speed = 0;
         send_motors();
         return 0;
@@ -332,17 +338,23 @@ int main(int count, char **words)
 SDL = r"""
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 static int pad;
 int SDL_SetHint(const char *name, const char *value) { return 1; }
 int SDL_InitSubSystem(uint32_t what) { return 0; }
-uint32_t SDL_WasInit(uint32_t what) { return what; }
+uint32_t SDL_WasInit(uint32_t what)
+{
+    const char *loss = getenv("TEST_PAD_LOSS");
+    return loss && !strcmp(loss, "shutdown") ? 0 : what;
+}
 const char *SDL_GetError(void) { return ""; }
-int SDL_NumJoysticks(void) { return 1; }
+int SDL_NumJoysticks(void) { return !getenv("TEST_PAD_LOSS"); }
 int SDL_IsGameController(int index) { return 1; }
 int32_t SDL_JoystickGetDeviceInstanceID(int index) { return 1; }
 void *SDL_GameControllerOpen(int index) { return &pad; }
-void SDL_GameControllerClose(void *of) {}
-int SDL_GameControllerGetAttached(void *of) { return 1; }
+void SDL_GameControllerClose(void *of) { dprintf(1, "close\n"); }
+int SDL_GameControllerGetAttached(void *of) { return !getenv("TEST_PAD_LOSS"); }
 const char *SDL_GameControllerName(void *of) { return "made up"; }
 uint16_t SDL_GameControllerGetVendor(void *of) { return 1; }
 uint16_t SDL_GameControllerGetProduct(void *of) { return 1; }
@@ -424,9 +436,13 @@ def image(path, sectors, partition=0):
 
 def disc_images():
     xiso = build("xiso", (), ["app/xiso.c"], ["-Wall", "-Werror"])
-    first, second = entry(0, 7, 34, 5, b"DEFAULT.XBE"), entry(0, 0, 36, SECTOR, b"MAPS", folder=True)
+    first_file = 34, 5, b"DEFAULT.XBE"
+    second_link = len(entry(0, 0, *first_file)) // 4
+    first = entry(0, second_link, *first_file)
+    second = entry(0, 0, 36, SECTOR, b"MAPS", folder=True)
     good = {33: first + second, 34: b"hello", 35: b"abc", 36: entry(0, 0, 35, 3, b"one.map")}
-    loops = {"left": entry(7, 0, 36, SECTOR, b"MAPS", folder=True), "right": entry(0, 7, 36, SECTOR, b"MAPS", folder=True)}
+    loops = {"left": entry(second_link, 0, 36, SECTOR, b"MAPS", folder=True),
+             "right": entry(0, second_link, 36, SECTOR, b"MAPS", folder=True)}
     folder, bad = OUT / "disc", 0
 
     def copy(name):
@@ -469,14 +485,15 @@ def application():
     (OUT / "App" / "Contents" / "Resources").mkdir()
     script = OUT / "App" / "Contents" / "Resources" / "launch.sh"
     program = str(shutil.copy(program, place / "stub"))
-    script.write_text('trap "exit 9" TERM\necho "$1"\n[ "$1" = wait ] || exit 7\nwhile :; do sleep 0.05; done\n')
+    script.write_text('trap "exit 9" TERM\ntrap "exit 10" INT\ntrap "exit 11" HUP\n'
+                      'echo "$1"\n[ "$1" = wait ] || exit 7\nwhile :; do sleep 0.05; done\n')
 
-    def started(words, quits=False):
+    def started(words, quits=None):
         """(its status or timeout, its first line). With quits, told to quit after the launcher's first line."""
         p = subprocess.Popen(words, stdout=subprocess.PIPE, text=True, start_new_session=True)
         said = p.stdout.readline()
         if quits:
-            p.send_signal(signal.SIGTERM)
+            p.send_signal(quits)
         try:
             return p.wait(10), said
         except subprocess.TimeoutExpired:
@@ -485,7 +502,9 @@ def application():
             return "still running after 10 s", said
 
     cases = (("the launcher gets the words, and its status is the program's", started([program, "a word"]), (7, "a word\n")),
-             ("a quit goes on to the launcher, one in its first moment too", started([program, "wait"], True), (9, "wait\n")),
+             ("a quit goes on to the launcher, one in its first moment too", started([program, "wait"], signal.SIGTERM), (9, "wait\n")),
+             ("the launcher receives SIGINT", started([program, "wait"], signal.SIGINT), (10, "wait\n")),
+             ("the launcher receives SIGHUP", started([program, "wait"], signal.SIGHUP), (11, "wait\n")),
              ("it ends with the launcher, whoever started it", started([sys.executable, "-c", IGNORES, program, "a word"]), (7, "a word\n")))
     return sum(check(found == want, what, str(found)) for what, found, want in cases)
 
@@ -523,20 +542,21 @@ void *__wrap_mmap(void *at, size_t size, int prot, int flags, int fd, off_t offs
 /* Refused mappings must leave the address free. Overlapping requests must leave the first user's bytes alone. */
 static void pages(void)
 {
-    unsigned physical = 0x80000001;
+    const unsigned PHYSICAL = 0x80000000u, PAGE = 0x4000, FIRST = 0x30000000u;
+    const unsigned unaligned = PHYSICAL + 1, last = PAGE - 1;
     assert(!window_pages(0, 0));
     fail_mapping = 1;
     assert(!window_pages(1, 0));
-    unsigned char *p = window_pages(16384, physical);
-    assert(p && (uint32_t)(uintptr_t)p == physical);
-    p[0] = p[16383] = 42;
-    assert(!window_pages(1, physical + 16383) && p[16383] == 42);
+    unsigned char *p = window_pages(PAGE, unaligned);
+    assert(p && (uint32_t)(uintptr_t)p == unaligned);
+    p[0] = p[last] = 42;
+    assert(!window_pages(1, unaligned + last) && p[last] == 42);
     assert(window_release(p));
-    assert(window_pages(16384, physical) == p && !p[0] && !p[16383]);
+    assert(window_pages(PAGE, unaligned) == p && !p[0] && !p[last]);
     assert(window_release(p));
     fail_mapping = 0;
     p = window_pages(1, 0);
-    assert(p && (uint32_t)(uintptr_t)p == 0x30000000 && !*p);
+    assert(p && (uint32_t)(uintptr_t)p == FIRST && !*p);
     assert(window_release(p) && !window_release(p));
 }
 
@@ -643,11 +663,12 @@ def language():
     program = build("language", (LANGUAGE,), ["host/language.c", "../runtime/console.c"],
                     ["-D__APPLE__", "-ffunction-sections", "-Wl,--gc-sections", "-I%s" % (port / "platform"), "-I%s" % (port / "runtime"),
                      "-I%s" % (port / "compat" / "not_x86"), "-include", str(port / "compat" / "not_x86" / "x86_names.h")])
-    cases = (("from the Finder the game speaks the Mac's language", {}, ("de-DE", "en-DE"), "3"),
-             ("the first of the Mac's languages that the game has", {}, ("nl-NL", "zh-Hans-NL", "de-NL"), "8"),
-             ("English when the game has none of them", {}, ("nl-NL", "sv-NL"), "1"),
-             ("English when the Mac names none", {}, (), "1"),
-             ("a terminal's locale goes before the Mac's language", {"LANG": "fr_FR.UTF-8"}, ("de-DE",), "4"))
+    german, chinese, english, french = "3", "8", "1", "4"
+    cases = (("from the Finder the game speaks the Mac's language", {}, ("de-DE", "en-DE"), german),
+             ("the first of the Mac's languages that the game has", {}, ("nl-NL", "zh-Hans-NL", "de-NL"), chinese),
+             ("English when the game has none of them", {}, ("nl-NL", "sv-NL"), english),
+             ("English when the Mac names none", {}, (), english),
+             ("a terminal's locale goes before the Mac's language", {"LANG": "fr_FR.UTF-8"}, ("de-DE",), french))
     bad = 0
     for what, settings, languages, want in cases:
         done = run(program, *languages, env=settings)
@@ -667,6 +688,11 @@ def ends():
     done = run(program, "stop", env=with_pad)
     bad += check((done.returncode, done.stdout) == (0, "motors 9\nmotors 0\ndelay 50\n"),
                  "stopping the motors allows 50 ms for the command to reach the pad", str(done))
+    for loss, expected in (("detach", "close\ndisconnect 0\n"), ("shutdown", "disconnect 0\n")):
+        done = run(program, loss, env=with_pad)
+        bad += check((done.returncode, done.stdout) == (0, "motors 9\n" + expected) and
+                     ("gamepad 1 is gone" in done.stderr) == (loss == "detach"),
+                     "forget the controller on " + loss, str(done))
     cases = (("with a gamepad", with_pad, "motors 9\nready\nsaved\nmotors 0\ndelay 50\n"),
              ("with the gamepads off", {"HALO2_PORT_GAMEPADS": "0"}, "ready\nsaved\n"),
              ("without the gamepads' library", {"HALO2_PORT_WINDOW_LIBRARY": "/none"}, "ready\nsaved\n"))
@@ -712,7 +738,8 @@ def sound_lists():
     mac_source_text = "\n".join(path.read_text() for path in sorted((MAC / "sound").glob("*.c")))
 
     def names(path):
-        """The port's names that an object has, and those that it asks for."""
+        """Compile the file and return two sets of symbols.
+        The first contains external definitions. The second contains unresolved names that start with sound_."""
         made = objects / (path.stem + ".o")
         done = subprocess.run(["clang", "-std=gnu99", "-O1", "-w", "-fms-extensions", "-ffunction-sections", "-I" + str(ROOT / "port" / "platform"), "-I" + str(sound),
                                "-c", str(path), "-o", str(made)], capture_output=True, text=True)

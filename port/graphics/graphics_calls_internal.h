@@ -12,15 +12,17 @@
 	PORT_GFX_CALL(name); \
 	__typeof__(name) port_game_##name PORT_SYMBOL(name, symbol)
 
+enum { PORT_CALL_STREAMS = sizeof(port_graphics.streams) / sizeof(port_graphics.streams[0]) };
+
 /* what the device looks at in the game's memory when it draws, beside vertices and texels */
 struct port_looked_at
 {
 	struct D3DBaseTexture textures[PORT_TEXTURE_STAGES];
 	struct D3DPalette palettes[PORT_TEXTURE_STAGES];
 	struct D3DPixelContainer target, depth;
-	struct port_attribute_entry table[16];
+	struct port_attribute_entry table[PORT_VERTEX_REGISTERS];
 	DWORD pattern[32];
-	struct D3DResource streams[16];
+	struct D3DResource streams[PORT_CALL_STREAMS];
 };
 /* its pieces by number */
 enum port_piece
@@ -32,11 +34,11 @@ enum port_piece
 	PORT_PIECE_TABLE,
 	PORT_PIECE_PATTERN,
 	PORT_PIECE_STREAM,
-	PORT_PIECES = PORT_PIECE_STREAM + 16
+	PORT_PIECES = PORT_PIECE_STREAM + PORT_CALL_STREAMS
 };
 /* where the game has each piece now, NULL where it set none; and the streams' three words as it gave them */
 extern void const *port_looked_of[PORT_PIECES];
-extern DWORD port_looked_streams[16][3];
+extern DWORD port_looked_streams[PORT_CALL_STREAMS][3];
 
 /* with the check, a draw is queued: sums are kept for the vertex range given by START and COUNT or
    spanned by INDICES (COUNT 0: none), and for the textures and palettes set on its stages */

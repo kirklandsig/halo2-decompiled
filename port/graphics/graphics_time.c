@@ -31,7 +31,7 @@
    thread, so all parts are timed only when something reads their times: the
    Android report, the log for a rate that stays low, the frame times file or
    the frame notes (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). Else only the
-   rare and long steps are (port_time_rare: a shader made, a texture made ready,
+   rare and long steps are (port_time_is_rare: a shader made, a texture made ready,
    a wait for the card), some tens of clock reads in a frame, for the log's
    lines about slow frames (graphics_slow.c). An untimed part counts toward
    the innermost timed part around it. Outside all timed parts, time on the
@@ -118,11 +118,6 @@ static int port_slow_wanted(void)
 #endif
 }
 
-/* the parts that come some tens of times in a frame at most, and may be
-   long */
-static unsigned const port_time_rare = 1u << PORT_TIME_TEXTURE | 1u << PORT_TIME_PIPELINE | 1u << PORT_TIME_MEMORY |
-	1u << PORT_TIME_WAIT | 1u << PORT_TIME_PRESENT | 1u << PORT_TIME_CHECK | 1u << PORT_TIME_FILE | 1u << PORT_TIME_PACE |
-	1u << PORT_TIME_SECOND;
 #define PORT_TIME_UNTIMED (-1)           /* on the stack: a part entered and not timed */
 
 /* the clock in nanoseconds where any times are read, else 0 */
@@ -154,9 +149,12 @@ static int port_time_part_now(struct port_time_line const *line)
 	return i ? line->stack[i - 1] : PORT_TIME_GAME;
 }
 
-/* the time since the last look at the clock to the part it belongs to. (The second thread in no part
-   runs small calls or has nothing to do: that is no part of a frame.) The two threads never add to
-   the same sum at once: the parts are the device's, which has one owner at a time */
+/* Charge the time since the last clock reading to the current part and
+   return the new reading in nanoseconds. Always advance the thread's clock.
+   Outside timed parts the second thread runs small calls or has nothing
+   to do, so that time does not count toward a frame.
+   The two threads never add to the same sum at once because only one
+   thread owns the device at a time. */
 static uint64_t port_time_look(struct port_time_line *line)
 {
 	uint64_t const now = port_monotonic_ns(), took = now - line->last;
@@ -170,17 +168,12 @@ static uint64_t port_time_look(struct port_time_line *line)
 	return now;
 }
 
-static int port_time_is_rare(int part)
-{
-	return part >= 0 && (port_time_rare >> part & 1);
-}
-
-/* the thread goes from one part to another. In the rare ones it may sleep, or
+/* Count processor time outside rare parts. In the rare ones the thread may sleep, or
    a driver works for it. What it works in the others is asked for only where
    it comes to a rare one or leaves it, some tens of times in a frame: the
    system's call for it takes longer than a look at the clock, and a frame has
    thousands of draws' parts */
-static void port_time_goes(int from, int to)
+static void port_time_account_cpu_transition(int from, int to)
 {
 	uint64_t worked;
 	if (port_time_is_rare(from) == port_time_is_rare(to) || !port_slow_wanted())
@@ -254,7 +247,7 @@ void port_time_enter(int part)
 	{
 		now = port_time_look(line);
 		if (line == &port_time_game)
-			port_time_goes(port_time_part_now(line), part);
+			port_time_account_cpu_transition(port_time_part_now(line), part);
 	}
 	if (line->depth < PORT_TIME_DEPTH)
 	{
@@ -280,7 +273,7 @@ void port_time_leave(void)
 	now = port_time_look(line);
 	part = line->stack[--line->depth];
 	if (line == &port_time_game)
-		port_time_goes(part, port_time_part_now(line));
+		port_time_account_cpu_transition(part, port_time_part_now(line));
 	/* a wait for the host device, by the part that asked for it */
 	if (part == PORT_TIME_WAIT)
 	{
@@ -308,17 +301,19 @@ static void port_time_waits(struct port_game_waits *out, struct port_game_waits 
 	*at_frame = all;
 }
 
-/* Times and waits cover one frame. Draws and triangles are running totals at its end. */
+/* One frame's times and counts, plus the running totals to carry into the next frame. */
 struct port_frame_time
 {
 	uint64_t frame_ns, ns[PORT_TIME_PARTS];
 	unsigned long waits, draws, triangles;
+	unsigned long total_draws, total_triangles;
 };
 
 /* Count the finished frame and measure each part since the previous swap. */
 static void port_time_measure_frame(uint64_t now, struct port_frame_time *frame)
 {
 	int i;
+	frame->waits = 0;
 	frame->frame_ns = now - port_time_frame_start;
 	port_time_frame_start = now;
 	port_time_all.frames++;
@@ -330,8 +325,10 @@ static void port_time_measure_frame(uint64_t now, struct port_frame_time *frame)
 		frame->ns[i] = port_time_all.ns[i] - port_time_at_frame.ns[i];
 		frame->waits += port_time_all.waits[i] - port_time_at_frame.waits[i];
 	}
-	frame->draws = port_target_counts.backend_draws + port_target_counts.software_draws;
-	frame->triangles = port_target_counts.triangles;
+	frame->total_draws = port_target_counts.backend_draws + port_target_counts.software_draws;
+	frame->total_triangles = port_target_counts.triangles;
+	frame->draws = frame->total_draws - port_time_at_frame.draws;
+	frame->triangles = frame->total_triangles - port_time_at_frame.triangles;
 }
 
 /* Add the threads' work and waits for the Android report and the slow frame log. */
@@ -353,8 +350,8 @@ static void port_time_report_frame(uint64_t now, struct port_frame_time const *f
 	port_time_waits(&slow.waits, &waits_at_frame);
 	slow.held = port_time_blank_waits > 1 ? port_time_blank_waits - 1 : 0;
 	slow.second = (unsigned long)((now - port_time_first) / 1000000000u);
-	slow.draws = frame->draws - port_time_at_frame.draws;
-	slow.triangles = frame->triangles - port_time_at_frame.triangles;
+	slow.draws = frame->draws;
+	slow.triangles = frame->triangles;
 	slow.on_card = port_vulkan_on();
 #ifdef PORT_ANDROID_APP
 	measure_picture(&slow);
@@ -404,10 +401,9 @@ static void port_time_write_row(struct port_frame_time const *frame)
 	fprintf(port_time_file, "%lu\t%llu", port_time_all.frames, (unsigned long long)(frame->frame_ns / 1000));
 	for (i = 0; i < PORT_TIME_PARTS; i++)
 		fprintf(port_time_file, "\t%llu", (unsigned long long)(frame->ns[i] / 1000));
-	fprintf(port_time_file, "\t%lu\t%lu\t%lu", frame->waits, frame->draws - port_time_at_frame.draws,
-		frame->triangles - port_time_at_frame.triangles);
+	fprintf(port_time_file, "\t%lu\t%lu\t%lu", frame->waits, frame->draws, frame->triangles);
 	for (i = 0; i < PORT_COUNT_KINDS; i++)
-		fprintf(port_time_file, "\t%lu", port_time_all.counts[i] - port_time_all.counts_at_frame[i]);
+		fprintf(port_time_file, "\t%lu", port_time_all.counts[i] - port_time_at_frame.counts[i]);
 	port_time_write_cpu();
 	fprintf(port_time_file, "\n");
 	fflush(port_time_file);
@@ -418,8 +414,6 @@ void port_time_frame(void)
 {
 	uint64_t now;
 	struct port_frame_time frame;
-	int i;
-	frame.waits = 0;
 	if (!port_time_measured())
 		return;
 	now = port_time_look(&port_time_game);
@@ -431,11 +425,9 @@ void port_time_frame(void)
 		port_time_open_file();
 	if (port_time_file)
 		port_time_write_row(&frame);
-	for (i = 0; i < PORT_COUNT_KINDS; i++)
-		port_time_all.counts_at_frame[i] = port_time_all.counts[i];
 	port_time_at_frame = port_time_all;
-	port_time_at_frame.draws = frame.draws;
-	port_time_at_frame.triangles = frame.triangles;
+	port_time_at_frame.draws = frame.total_draws;
+	port_time_at_frame.triangles = frame.total_triangles;
 }
 
 /* the backend's recording, counted on any thread (it records under its

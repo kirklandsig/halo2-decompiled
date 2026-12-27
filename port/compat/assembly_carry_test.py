@@ -46,7 +46,9 @@ READS = re.compile(r"(cmp|test|u?comis\w|j\w+|bt|prefetch\w*|f\w+|nop|ret|mul|di
 
 
 def effect(line):
-    """(registers an instruction reads, registers it writes)."""
+    """Return the sets of registers the search treats as read and written.
+    Count a partial register as its whole register. Treat a call as overwriting
+    eax, ecx, edx and the eight xmm registers. Ignore pushes."""
     word, _, rest = line.strip().lower().partition(" ")
     operands = [o.strip() for o in rest.split(",")] if rest else []
     found = [{FULL[name] for name in REGISTER.findall(o)} for o in operands]
@@ -56,7 +58,8 @@ def effect(line):
         return set(), {"eax", "edx"}
     if word == "cdq":
         return {"eax"}, {"edx"}
-    # Ignore a push that saves a register for a later pop.
+    # Treat every push as a register save and ignore it.
+    # The search does not check for a matching pop.
     if word == "push":
         return set(), set()
     reads, writes = set().union(*found[1:]), set()
@@ -141,7 +144,9 @@ def functions(listing):
 
 
 def last_writer(register, before):
-    """What is wrong with REGISTER behind the rows BEFORE; None if an assembly block wrote it last."""
+    """Search backward through BEFORE for the last write to REGISTER.
+    Return None if an inline assembly block wrote it last. Otherwise report
+    a compiler write, a label that interrupts the search, or no write at all."""
     for what, text in reversed(before):
         if what == "label":
             return "another way through the function leads in between"
@@ -161,8 +166,9 @@ def judge(listing):
         for i, (what, block) in enumerate(rows):
             if what != "block" or not i:
                 continue
-            frame = ("own", "mov esi, esp") in rows[:i]
-            got += [(function, register, last_writer(register, rows[:i]))
+            before = rows[:i]
+            frame = ("own", "mov esi, esp") in before
+            got += [(function, register, last_writer(register, before))
                     for register in unset(block) if not (frame and register == "esi")]
     return got
 

@@ -88,8 +88,9 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 	}
 	if (!pass->one_level)
 		port_vk_open_shape(&record.shape);
-	port_vk_states_of(&pixel, stencils ? 3 : depth_only ? 2 : pixel.depth || pixel.stencil, write,
-		port_vk_light && port_vk_depth_float && pixel.depth == 2, &record.pipeline);
+	port_vk_states_of(&pixel, stencils ? PORT_VK_PASS_STENCIL_BYTES : depth_only ? PORT_VK_PASS_DEPTH :
+		pixel.depth || pixel.stencil ? PORT_VK_PASS_COLOUR_DEPTH : PORT_VK_PASS_COLOUR, write,
+		port_vk_light && port_vk_depth_float && pixel.depth == PORT_VK_DEPTH_W, &record.pipeline);
 	*out = record;
 	return 1;
 }
@@ -116,10 +117,12 @@ static int port_vk_pass_there(struct port_vk_shape_record const *record)
 	return 0;
 }
 
-/* One of the game's own passes put on the list; 0 with no place left. The threads
-   make them beside the game, before what is left of the file's. A pass that the
-   file has too keeps its place there and is made in the game's own turn, also
-   where the file's part had no room for it */
+/* Schedules one of the game's own passes if it still needs a pipeline.
+   Returns 1 to continue through the passes, even when it skips this one.
+   Returns 0 to stop when there is no room left.
+   The threads build these pipelines while the game runs, before the remaining
+   passes from the file. A pass already in the file keeps its entry and gets
+   the game's priority, even if it fell outside the file's initial allowance. */
 static int port_vk_own_pass(struct port_level_pass const *pass, void *unused)
 {
 	struct port_vk_shape_record record;
@@ -262,38 +265,45 @@ static int port_vk_level_append(struct port_vk_shape_record const *record, int s
 	return 1;
 }
 
+/* Does the saved shape match this record when its level settings come from the draw? */
+static int port_vk_open_matches(int i, struct port_vk_shape_record const *record, uint32_t hash)
+{
+	struct port_vk_shape_record open;
+	if (port_vk_shapes[i].open_shape_hash != hash)
+		return 0;
+	open = *port_vk_shapes[i].record;
+	port_vk_open_shape(&open.shape);
+	return !memcmp(&open, record, sizeof(open));
+}
+
 /* Gives the file's shapes whose open form matches this pass priority on the level's list.
    What this computer has drawn before is the surest to be drawn. Returns how many matches
-   it finds before stopping. With past set, the level's limit does not stop it. */
-static int port_vk_level_known(struct port_vk_shape_record const *record, int past)
+   it finds before stopping. With exempt_from_limit set, the level's limit does not stop it. */
+static int port_vk_level_known(struct port_vk_shape_record const *record, int exempt_from_limit)
 {
 	uint32_t const hash = port_vk_key_hash(record, sizeof(*record));
 	int i, known = 0;
 	for (i = 0; i < port_vk_shapes_filed; i++)
 	{
-		struct port_vk_shape_record open;
-		if (port_vk_shapes[i].open != hash)
-			continue;
-		open = *port_vk_shapes[i].record;
-		port_vk_open_shape(&open.shape);
-		if (memcmp(&open, record, sizeof(open)))
+		if (!port_vk_open_matches(i, record, hash))
 			continue;
 		known++;
 		if (port_vk_shapes[i].level || port_vk_pass_there(port_vk_shapes[i].record))
 			continue;
-		if (!past && port_vk_level_full())
+		if (!exempt_from_limit && port_vk_level_full())
 			break;
 		port_vk_level_listed(i, 1);
 		port_vk_level_knew++;
-		port_vk_level_extra += past;
+		port_vk_level_extra += exempt_from_limit;
 	}
 	return known;
 }
 
-/* One of the game's own passes when a level has come, whether the file or
-   port_vk_own_pass put it on the list: made with the level's and before them, and
-   again where it was given back since. (One that is not on the list, for want of
-   room, is made as one of the level's) */
+/* Gives one of the game's own passes priority over the new level's predicted
+   passes. It reuses an entry from the file or port_vk_own_pass and schedules
+   another build if the backend has released the pipeline.
+   If the pass had no room on the original list, it can take a place on the
+   level's list. Returns 1 to continue even when that list is full. */
 static int port_vk_own_again(struct port_level_pass const *pass, void *unused)
 {
 	struct port_vk_shape_record record;
@@ -355,14 +365,14 @@ static int port_vk_level_pass(struct port_level_pass const *pass, void *unused)
 }
 
 /* Puts a shape on the level's list or reuses its existing entry. Returns 0 if it cannot fit.
-   sure gives it priority over predicted shapes. past exempts it from the level's limit,
-   though the list still needs space for a new entry. */
-static int port_vk_level_put(struct port_vk_shape_record const *record, int sure, int past)
+   sure gives it priority over predicted shapes. With exempt_from_limit set, only the
+   space available in the list limits insertion. */
+static int port_vk_level_put(struct port_vk_shape_record const *record, int sure, int exempt_from_limit)
 {
 	int const i = port_vk_shapes_find(record);
 	if (i >= 0 && port_vk_shapes[i].level)
 		return 1;
-	if (!past && port_vk_level_full())
+	if (!exempt_from_limit && port_vk_level_full())
 		return 0;
 	if (i < 0)
 	{
@@ -376,7 +386,7 @@ static int port_vk_level_put(struct port_vk_shape_record const *record, int sure
 			return 1;                    /* (the game's own passes have places of their own) */
 		port_vk_level_knew++;
 	}
-	port_vk_level_extra += past;
+	port_vk_level_extra += exempt_from_limit;
 	return 1;
 }
 
@@ -432,11 +442,14 @@ static int port_vk_level_place(uint32_t sum)
 	return i;
 }
 
-/* HALO2_PORT_SHAPES_OPEN_FIRST (unset: 1 on a card): which form of a pass is made first, where the file has the pass in a
-   settled one. A level's first draws may come with their bitmaps in another state than the file has, as they are still
-   being read from the disk. Without the open form nothing could stand in, and the draw would make its own. So the open
-   form comes first, which draws the same pixels in every state, and the file's settled ones after all the rest, beside
-   the game. 0: the settled ones early, the open ones last */
+/* Returns 1 to build the open form of a pass first when the file has a settled form.
+   An open shader reads the texture level settings from each draw. A settled shader
+   fixes those settings in its code. Both give the same pixels for the same settings.
+   The first draws may use different settings while the game reads the bitmaps from
+   disk. Without an open shader to stand in, a draw may have to build its own pipeline.
+   HALO2_PORT_SHAPES_OPEN_FIRST defaults to 1 on a graphics card and 0 on the processor.
+   With 1, the threads build the saved settled forms after the rest, while the game
+   runs. With 0, they build the settled forms early and the open forms last. */
 static int port_vk_open_first(void)
 {
 	char const *v = getenv("HALO2_PORT_SHAPES_OPEN_FIRST");
@@ -446,12 +459,7 @@ static int port_vk_open_first(void)
 /* whether entry i of the file's is a settled form of this open record */
 static int port_vk_level_form_of(int i, struct port_vk_shape_record const *record, uint32_t hash)
 {
-	struct port_vk_shape_record open;
-	if (port_vk_shapes[i].open != hash || port_vk_shapes[i].hash == hash)
-		return 0;
-	open = *port_vk_shapes[i].record;
-	port_vk_open_shape(&open.shape);
-	return !memcmp(&open, record, sizeof(open));
+	return port_vk_shapes[i].record_hash != hash && port_vk_open_matches(i, record, hash);
 }
 
 /* the open form of each pass the file has in another, on the list as sure to be drawn */
@@ -525,7 +533,7 @@ static void port_vk_level_list(void)
 	for (i = 0; i < port_vk_drawn_count; i++)
 		if ((port_vk_drawn[i].levels >> port_vk_level_seen & 1) && !port_vk_pass_there(&port_vk_drawn[i].record))
 		{
-			for (k = 0; k < port_vk_level_told_count && port_vk_level_told[k].hash != port_vk_drawn[i].open; k++)
+			for (k = 0; k < port_vk_level_told_count && port_vk_level_told[k].hash != port_vk_drawn[i].open_shape_hash; k++)
 			{
 			}
 			port_vk_level_put(&port_vk_drawn[i].record, 1,
@@ -547,10 +555,10 @@ static void port_vk_level_list(void)
 			if (!port_vk_level_put(&told->record, 0, !shorter && turn && told->place >= port_vk_level_most))
 				port_vk_level_now.over++;
 		}
-	/* Last the open shapes of those the file has in another form. They may be
-	   wanted, as a bitmap may still be coming from the disk. But where a level
-	   has more shapes than places, each of these would take a second one from a
-	   shape this computer has never drawn */
+	/* Give any missing open shapes one last chance when the file has another
+	   form of the same pass. A draw may need the open form while the game reads
+	   a bitmap from disk. When space is short, a second form of one pass can
+	   take the place of a shape this computer has never drawn. */
 	for (i = 0; i < port_vk_level_told_count && port_vk_shapes_filed; i++)
 		if (!port_vk_level_told[i].there && port_vk_level_known(&port_vk_level_told[i].record, 0))
 			port_vk_level_put(&port_vk_level_told[i].record, 0, 0);
@@ -597,7 +605,7 @@ static int port_vk_level_begin(uint64_t from)
 	{
 		struct port_vk_shape_record open = *port_vk_shapes[i].record;
 		port_vk_open_shape(&open.shape);
-		port_vk_shapes[i].open = port_vk_key_hash(&open, sizeof(open));
+		port_vk_shapes[i].open_shape_hash = port_vk_key_hash(&open, sizeof(open));
 	}
 	if (port_vk_own_done && port_vk_own_rank >= 0)
 		port_own_passes(PORT_OWN_LEVELS, port_vk_own_rank, port_vk_own_again, NULL);
@@ -609,8 +617,10 @@ static int port_vk_level_begin(uint64_t from)
 	return port_vk_level_now.told && port_vk_level_hurry();
 }
 
-/* the wait for them, the backend's lock free: the window goes on showing the
-   last frame */
+/* Waits for the level's priority pipelines with the backend's lock free.
+   The time limit starts at from, before the game builds the list.
+   The window keeps showing the last frame and can handle events while
+   the game waits. */
 static void port_vk_level_wait(uint64_t from, int any)
 {
 	uint64_t const end = from + (uint64_t)(port_vk_level_seconds * 1e9);

@@ -61,7 +61,8 @@ bool everybody_has_fallen();
 bool somebody_has_fallen();
 /* Simulate a death by removing the player's unit and updating the team's death flags. */
 void falls(long number);
-/* Return masks of players without units and units hidden from view. */
+/* players_without_unit returns a mask of players who have no unit.
+   hidden_units returns a mask of hidden bipeds in the four player slots. It skips the vehicle. */
 long players_without_unit();
 long hidden_units();
 

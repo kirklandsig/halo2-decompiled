@@ -46,10 +46,10 @@
 static pthread_mutex_t port_save_files_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct port_file *port_save_files; /* under the lock */
 
-/* whether a host path is a file in a save's folder, which is one with the
-   save's name in it, or may be: such a file is written with more care. The
-   runtime names such a folder by 8 hex digits, a file manager names a copy as
-   it likes ("00000001 - Copy") */
+/* Returns 1 if the folder contains savename.port or we cannot tell whether
+   it does. In either case the runtime takes extra care when writing the file.
+   The runtime gives a save folder a name of 8 hex digits. A file manager
+   can give a copy another name, such as "00000001 - Copy". */
 int port_file_of_save(const char *host_path)
 {
 	char path[PORT_SAVE_PATH_SIZE];
@@ -82,15 +82,16 @@ static void port_side_name(const char *host_path, char *side, size_t size)
 
 /* ---- the new file in the place of the old one ---- */
 
-/* a file's bytes written over another's: 0, or errno's number */
+/* Copy from the current file positions, returning zero or the first error number.
+   A short write leaves the rest of the block to write. A zero write means a full disk. */
 static int port_file_copy(int from, int to)
 {
-	const size_t size = 0x100000;
-	char *block = (char *)malloc(size);
+	const size_t block_size = 0x100000;
+	char *block = (char *)malloc(block_size);
 	int e = block ? 0 : ENOMEM;
 	while (!e)
 	{
-		ssize_t got = read(from, block, size), at = 0;
+		ssize_t got = read(from, block, block_size), at = 0;
 		if (got == 0)
 			break;
 		if (got < 0 && errno != EINTR)
@@ -182,8 +183,10 @@ static int port_whole_in_place(const char *whole, const char *host_path, int64_t
 	return e;
 }
 
-/* The side file in the place of the game's by way of its second name, or straight where another program holds one of
-   those two: 0, or errno's number. NAMED says whether it has the second name now. */
+/* Replaces the game's file with the side file. First try to rename the
+   side file to .port-whole. If another program blocks that rename, try
+   the replacement directly. Set *named to 1 if the first rename succeeds
+   and 0 otherwise. Return 0 on success or an error number on failure. */
 static int port_side_in_place(const char *side, const char *host_path, int64_t until, int *named)
 {
 	char whole[PORT_SAVE_PATH_SIZE];
@@ -258,12 +261,17 @@ static int port_is_later(const struct stat *made, const struct stat *there)
 		(made->st_mtim.tv_sec == there->st_mtim.tv_sec && made->st_mtim.tv_nsec >= there->st_mtim.tv_nsec);
 }
 
-/* Whether a file beside the game's holds a newer save than that one, which is missing, not whole or older: 1, 0, or -1
-   where it cannot be told just now, as one of the two cannot be read.
-   IS_WHOLE: the file has the second name, so it is whole, whatever its kind. It may still be the older one, where another
-   program held it while a later save took its place.
-   Else it is a numbered file, and counts only when it is signed. One that begins as a copy and still is the same save
-   may be another program's, which has just begun to write it. */
+/* Returns 1 if the side file should replace the target, 0 if it should
+   not, or -1 if we cannot tell because a file cannot be read.
+   If is_whole is set, the second name tells us the file is complete.
+   A numbered file must pass the signature check.
+   Either can replace a missing target or a regular file that fails the
+   signature check. A signed target takes precedence only if it is newer.
+   Another program may have held a complete side file while a later save
+   took its place.
+   A numbered file with the same signature as the signed target does not
+   replace it. Another program may have just copied the target to begin
+   writing a save. */
 static int port_new_is_last(const char *path_of_new_file, const char *host_path, int is_whole)
 {
 	struct stat made, there;
@@ -286,10 +294,11 @@ static int port_new_is_last(const char *path_of_new_file, const char *host_path,
 	return answer < 0 ? -1 : !answer;
 }
 
-/* the whole file a program that ended has left beside the game's put in its
-   place. newest: the file that holds the save now, which is still the whole
-   one where another program holds one of the two. 0 where nothing waits any
-   more, 1 where the whole one does, -1 where it cannot be told which is newer */
+/* Tries to put a newer .port-whole file left by an earlier run in place
+   of the game's file. Return 0 and put the game's path in newest if no
+   replacement is pending. Return 1 and put the .port-whole path in newest
+   if the replacement still waits, as when another program holds a file
+   open. Return -1 if we cannot tell which file is newer. */
 static int port_file_settle(const char *host_path, char *newest, size_t size)
 {
 	struct stat status;
@@ -315,7 +324,7 @@ static int port_side_settle(const char *side, const char *host_path)
 	struct stat status;
 	int last, named = 0;
 	if (!port_side_enter(&claim, host_path))
-		return -1; /* the game writes it just now */
+		return -1; /* Another writer holds the name or we lack memory to claim it. */
 	last = port_new_is_last(side, host_path, 0);
 	snprintf(path, sizeof(path), "%s" PORT_SAVE_WHOLE, host_path);
 	if (last > 0 && port_is_there(lstat(path, &status)) != 0)
@@ -458,10 +467,11 @@ static int port_side_make(const struct port_file *file, const char *host_path, c
 	}
 }
 
-/* the side file for a save's file, holding what the one that is there does
-   (newest: port_file_settle) unless it is to be emptied: its descriptor, or
-   -1 when the game's file is to be written in place. One that is not there
-   yet has a side file too, so that a cut one never has the save's name */
+/* Opens a side file for writing and returns its descriptor, or -1 for
+   the caller to write in place. Copy the save that port_file_settle
+   identifies as newest unless the caller requests truncation.
+   A new save starts with an empty side file too, so an incomplete file
+   never gets the save's name. */
 static int port_side_open(struct port_file *file, const char *host_path, const char *newest, int open_flags)
 {
 	char side[PORT_SAVE_PATH_SIZE];
@@ -502,10 +512,12 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 
 /* ---- opened and closed ---- */
 
-/* the side file, closed and on the disk, in the place of the game's: 0, or
-   errno's number. A virus scanner looks at a new file first, and may let
-   nobody else rename or read it for seconds. Until it has its second name or
-   is copied the game does not have the new save, so it is tried for longer. */
+/* Tries to replace the game's file with the closed, flushed side file.
+   Returns 0 on success or an error number on failure.
+   A virus scanner may block reads and renames for seconds. Retry up to
+   PORT_SAVE_TURNS times while the file still has its numbered name.
+   Once it has its second name, the game can read the new save even if
+   the final replacement fails. */
 static int port_side_commit(const char *side, const char *host_path)
 {
 	int e, named, turn = 0;
@@ -515,7 +527,11 @@ static int port_side_commit(const char *side, const char *host_path)
 	return e;
 }
 
-/* a save's file was closed, E its error: what follows */
+/* Handles the result of a save after the file closes. E is the error
+   number or 0. On success, report the completed file and discard any
+   waiting .port-whole file superseded by an in-place write. If an
+   in-place write fails, remove the file only if it was absent before
+   the write. In either case, try to restore the disk space kept for saves. */
 void port_save_file_end(struct port_file *file, int e)
 {
 	if (!e && !file->failed)

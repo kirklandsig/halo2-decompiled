@@ -1,5 +1,6 @@
 /* Device startup as called by the driver, including deferred listener state. */
 #include "checks.h"
+#include "sound_mixbins.h"
 
 int main()
 {
@@ -26,11 +27,12 @@ int main()
     CHECK(IDirectSound_SetRolloffFactor, listener->rolloff == 0.0f);
     sound->CommitDeferredSettings();
     CHECK(IDirectSound_SetRolloffFactor, listener->rolloff == 2.5f);
-    for (DWORD bin = 0; bin < 32; ++bin)
-        sound->SetMixBinHeadroom(bin, bin % 8);
+    enum { headroom_settings = 8 };
+    for (DWORD bin = 0; bin < k_mixbin_count; ++bin)
+        sound->SetMixBinHeadroom(bin, bin % headroom_settings);
     bool levels = true;
-    for (DWORD bin = 0; bin < 32; ++bin)
-        levels = levels && test_bin_headroom(bin) == bin % 8;
+    for (DWORD bin = 0; bin < k_mixbin_count; ++bin)
+        levels = levels && test_bin_headroom(bin) == bin % headroom_settings;
     CHECK(IDirectSound_SetMixBinHeadroom, levels);
     DirectSoundUseLightHRTF4Channel();
     CHECK(DirectSoundUseLightHRTF4Channel, test_places_and_glides() == 1);

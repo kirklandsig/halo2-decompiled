@@ -10,7 +10,7 @@ s_render_view_storage g_render_view_storage;
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
 real g_render_object_screen_size_scale = 0.75f;
-static s_visibility_query port_pool;
+static s_visibility_query port_query;
 static s_object_render_request port_object;
 static bool port_seen;
 
@@ -58,7 +58,7 @@ static void port_test(void)
 	list.entry_flags = &flags;
 	list.item_indices = &objects;
 	list.cluster_mask_indices = &markers;
-	port_pool.lists[_visibility_list_objects] = &list;
+	port_query.lists[_visibility_list_objects] = &list;
 	for (unsigned int i = 0; i < sizeof(g_render_view_storage) / sizeof(real); i++)
 		((real *)&g_render_view_storage)[i] = port_between(-2.0f, 2.0f);
 	for (int i = 0; i < 20000; i++)
@@ -69,10 +69,10 @@ static void port_test(void)
 		instance.bounds_radius = port_between(0.1f, 5.0f);
 		flags = (short)(port_step() >> 16);
 		markers = (short)(port_step() >> 30) - 1;
-		port_pool.mode = modes[i % NUMBEROF(modes)];
+		port_query.mode = modes[i % NUMBEROF(modes)];
 		port_seen = false;
 		port_dirty((long)port_step());
-		visibility_submit_object(&port_pool, 0, false, &counter, i, true);
+		visibility_submit_object(&port_query, 0, false, &counter, i, true);
 		s_object_render_request const &o = port_object;
 		long const found[] = { port_seen, o.object_index, port_bits(o.bounds_radius), (long)o.geometry_flags, (long)o.part_visibility_flags,
 			port_bits(o.projected_diameter), port_bits(o.camera_distance), o.distance_opacity, o.cluster_mask_index, o.depth_group_index, o.has_depth_group,

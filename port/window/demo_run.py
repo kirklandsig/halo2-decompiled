@@ -8,12 +8,11 @@ import os
 import re
 import signal
 import subprocess
-import sys
 import time
 
 from demo_library import WINDOW_LIBRARY_ADVICE
 from demo_log import (
-    FRAMES_FILE, frame_rows, frame_table, frames_file_text, level_lines, log_text, print_restored_streams,
+    FRAMES_FILE, frame_rows, frame_table, frames_file_text, physics_startup_lines, log_text, print_restored_streams,
     run_end, run_end_lines, run_lines, run_logs, run_reports, stretch_table)
 
 # At the first frame window.c writes "open: " and the opening message or "none: " and the reason.
@@ -45,7 +44,7 @@ def window_state(path):
         return None
     if not text.endswith("\n"):
         return None
-    m = WINDOW_STATE_RE.match(text.splitlines()[0]) if text.splitlines() else None
+    m = WINDOW_STATE_RE.match(text.splitlines()[0])
     return {"kind": m.group(1), "words": m.group(2)} if m else None
 
 
@@ -187,9 +186,12 @@ class LinkRun:
         interrupts, send one to the link, which ends the run as at its time limit.
         For a Windows game or no game yet, signal the link's process group.
 
-        On the second request, repeat the interrupt if the link or the Windows
-        game's group received the first one. Otherwise send the group a termination
-        signal. Further requests also send the group a termination signal."""
+        On the second request, repeat the interrupt if the first request
+        targeted the link alone or its group for a Windows game.
+        A Windows game on Wine's own desktop may be outside that group.
+        If the first request targeted the game alone or found no game,
+        send the link's group a termination signal. Further requests also
+        send the group a termination signal."""
         self.handled = count
         first = count == 1
         game = running_game(self.link.pid, self.out) if first else None
@@ -272,7 +274,7 @@ def report_run(out, began, sound):
     Save the full frame table beside each log that contains frame rows."""
     for log in run_logs(out, began):
         text, read = log_text(log, began)
-        window, said = run_lines(text)
+        window, sound_lines = run_lines(text)
         print("the window's own lines in the run's log (%s):" % log)
         print_restored_streams(read)
         print("\n".join("  " + line for line in window) or "  none: the window did not open")
@@ -308,16 +310,16 @@ def report_run(out, began, sound):
                            "what is wrong with the folder of the game's data (the game's own lines in the run's log):")
         print_folder_lines(lines, DRIVES_LINE,
                            "what is wrong with the folders the game's drives are on (the game's own lines in the run's log):")
-        level = level_lines(text)
-        if level:
-            # the start-up values were not found: the first level then stops at its first physics step
+        physics = physics_startup_lines(text)
+        if physics:
+            # If the values are missing, the first level stops at its first physics step.
             print("the first level's lines in the run's log:")
-            print("\n".join("  " + line for line in level))
+            print("\n".join("  " + line for line in physics))
         if sound:
             # the output's choice or its failure, and its losses at the end
             # (a run stopped at its time limit can report them too)
             print("the sound's lines in the run's log:")
-            print("\n".join("  " + line for line in said) or "  none (the sound device was not made, or a host "
+            print("\n".join("  " + line for line in sound_lines) or "  none (the sound device was not made, or a host "
                                                               "output named on its own opened without a word)")
     for report in run_reports(out, began):
         # the last thing said: why the window went away (the link's own

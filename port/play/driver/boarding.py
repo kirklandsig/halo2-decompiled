@@ -10,6 +10,7 @@ from driver.walk import push_ticks
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
+MAX_BOARD_DISTANCE = 30.0
 MOVES = 0.05                # its speed a second at or above which it is allowed to stop first
 AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
 ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
@@ -34,6 +35,12 @@ def nearest_segment(road, pos, ends):
     return min(((a, b, off_line(a, b, pos)) for a, b in segments), key=lambda segment: segment[2].beside)
 
 
+def point_on_segment(a, b, along):
+    """Return the road point at fraction along, stopping at either endpoint."""
+    k = max(0.0, min(1.0, along))
+    return tuple(m + k * (n - m) for m, n in zip(a, b))
+
+
 def adjacent_segment(road, pos, index):
     """Choose the nearer of the segments that meet at this road point."""
     return nearest_segment(road, pos, range(max(1, index), min(len(road), index + 2)))
@@ -44,10 +51,10 @@ class Boarding:
     s["board"] tracks the current attempt, s["ridden"] the vehicles driven and s["refused"] those given up after
     TRIES presses. s["board_bad"] gives the tick each vehicle's wait counts from."""
 
-    # ---- out of a seat
+    # ---- entering and leaving seats
 
-    def press_out(self):
-        """The sticks and the trigger let go, and the action button, which takes the unit out of a seat."""
+    def press_seat_action(self):
+        """Release the sticks and trigger and press the action button to enter or leave a seat."""
         self.send(LET_GO + (ACTION,))
 
     def forget(self, names):
@@ -55,8 +62,9 @@ class Boarding:
             self.s.pop(k, None)
 
     def unwanted(self, tick, reads, pos):
-        """A seat that is not to be driven, a gun's most often, into which the button for a fallen enemy's weapon took
-        the unit: out of it again, and no weapon looked for there any more. True while it sits in one."""
+        """Try to leave an unwanted seat. Return True while the unit occupies one.
+        The button that picks up a fallen enemy's weapon can put the unit in a gunner's seat instead.
+        Record the seat's location so the unit stops looking for weapons there."""
         s, seat, u = self.s, self.s.get("seat"), self.s.get("unseat")
         if self.level == 7 and self.goal in level7.IN_FLIGHT + ("land7",) or s.get("later") and seat and \
                 seat["seat"] and self.later_boarding():
@@ -78,7 +86,7 @@ class Boarding:
                 tick, seat["seat"], self.where(seat["place"])))
         if tick - u["asked"] >= 75:
             u["asked"] = tick
-            self.press_out()
+            self.press_seat_action()
         return True
 
     def to_drive(self, reads, pos, seat):
@@ -128,7 +136,8 @@ class Boarding:
         if not b:
             return False
         v = next((v for v in self.vehicles(reads) if v.handle == b["handle"]), None)
-        if not v or tick - b["t0"] > 900 or b["tries"] >= TRIES or b["walks"] >= WALKS or flat(v.place, pos) > 30.0:
+        if not v or tick - b["t0"] > 900 or b["tries"] >= TRIES or b["walks"] >= WALKS or \
+                flat(v.place, pos) > MAX_BOARD_DISTANCE:
             self.not_boarded(tick, pos, b, v)
             return False
         pend = s.get("pending")
@@ -153,8 +162,10 @@ class Boarding:
                                                 for _, kind, place, why in barred[:8]) if barred else ""))
 
     def choose_vehicle(self, tick, reads, pos):
-        """The vehicle to go to, looked for every 30 ticks, sooner while its own rolls: a nearby one driven before,
-        else the nearest that stands. Lets go and resets the walk on choosing one. As s["board"], or None."""
+        """Choose a vehicle, release the controls, reset the walk and return the attempt stored in s["board"].
+        Prefer a nearby vehicle the unit has driven before. Otherwise choose the nearest one at rest.
+        Search every 30 ticks, or every six while all the nearby vehicles it has driven are rolling.
+        Return None between searches, while waiting for one to stop or when none qualifies."""
         s = self.s
         if 0 <= tick - s.get("board_look", -1000) < 30:
             return None
@@ -206,16 +217,17 @@ class Boarding:
         self.log("t%d not into the vehicle (%s) after %d walks and %d tries, at %s" % (
             tick, "%.2f away" % flat(v.place, pos) if v else "gone or taken", b["walks"], b["tries"], self.where(pos)))
         s.setdefault("board_bad", {})[b["handle"]] = tick if b["tries"] else tick - AGAIN + (
-            10 if v and flat(v.place, pos) > 30.0 else 300)
+            10 if v and flat(v.place, pos) > MAX_BOARD_DISTANCE else 300)
         if b["tries"] >= TRIES:
             s.setdefault("refused", set()).add(b["handle"])
         s.pop("board")
         self.reset_walk()
 
     def to_seat(self, tick, pos, fw, b, v):
-        """The next push toward the place beside the seat, the view toward it, or the button. Each try is from another
-        of the sides that the game takes the unit from, the nearest first; one that lies on its side is turned back up
-        by the same button, from wherever the unit stands."""
+        """Take the next step toward the seat, turn to face it or press the action button.
+        Try the sides the game allows, starting with the nearest.
+        If the vehicle lies on its side, approach its center from the unit's current direction.
+        The same button turns it upright."""
         over = v.up <= 0.5
         if b["turned"] and v.speed >= MOVES:
             return                          # (it is on its way back up)
@@ -276,9 +288,10 @@ class Boarding:
     # ---- back for one
 
     def fetch(self, tick, reads, pos):
-        """On foot on the fourth level's road with the shield up and no recent hit: back to a vehicle nobody drives,
-        RIDE_BACK of road at most, and to one that has carried the unit before any other; each once in AGAIN ticks.
-        True when a walk to one begins."""
+        """Start a walk back along the road to an undriven vehicle. Return True when the walk begins.
+        The unit must be on foot on the fourth level's road with its shield up and no recent hit.
+        Go back at most RIDE_BACK along the road. Prefer a vehicle the unit has driven before.
+        Wait more than AGAIN ticks before fetching the same vehicle again."""
         s = self.s
         if not self.o["ride"] or self.level != 4 or s["goal"] < level4.GOALS.index(level4.RIDE_FROM) or \
                 self.goal == 1065 or \
@@ -298,8 +311,7 @@ class Boarding:
         # (by the road's places to the one nearest it, and only from there straight to it)
         road, q = level4.ROAD, self.frame(v.place)
         a, b, line = adjacent_segment(road, q, there)
-        k = max(0.0, min(1.0, line.along))
-        last = tuple(m + k * (n - m) for m, n in zip(a, b))
+        last = point_on_segment(a, b, line.along)
         s["return"] = [self.world(q) for q in road[there:here + 1][::-1] + (last,)]
         s["return_from"], s["fetching"] = tick + 900, v.handle          # (1,800 ticks in all for a walk of this length)
         self.log("t%d back along the road for the vehicle of kind %d at %s, %.0f of road" % (
@@ -308,15 +320,18 @@ class Boarding:
 
     @staticmethod
     def on_road(q, most):
-        """The index of the road's place nearest to one, or None where the road is more than most off."""
+        """Return the index of the road point nearest q.
+        Return None if the nearer adjoining segment is more than most away horizontally
+        or the road point differs from q in height by more than 2.0."""
         road = level4.ROAD
         k = nearest_road_point(road, q)
         _, _, line = adjacent_segment(road, q, k)
         return k if line.beside <= most and abs(road[k][2] - q[2]) <= 2.0 else None
 
     def to_fetch(self, tick, pos, v, here):
-        """A vehicle worth going back for, as (whether it has not carried the unit, the road to it, the road's place
-        there, itself), or None."""
+        """Return (new, road distance, road point index, vehicle), or None if the trip is not worth making.
+        new is False for a vehicle the unit has driven before, so fetch prefers it.
+        The index identifies the road point nearest the vehicle."""
         s, road = self.s, level4.ROAD
         there, new = self.on_road(self.frame(v.place), 4.0), v.handle not in s.get("ridden", ())
         if there is None or there > here or flat(v.place, pos) <= 2.2 or v.up <= 0.5 or v.speed >= MOVES or \

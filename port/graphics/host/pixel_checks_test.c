@@ -1,4 +1,6 @@
-/* Standalone host checks of the software renderer's internal decisions.
+/* This standalone host test checks how the software renderer grows the gamma
+   correction buffer, predicts zero alpha, wraps texture coordinates and
+   reports pixel comparisons.
    Build on Linux with Clang, -std=gnu99 -O2 -ffunction-sections
    -fdata-sections -Wl,--gc-sections -Iport/platform and -lm. */
 
@@ -46,7 +48,9 @@ static void test_picture(void)
 	test_check("the next growth can succeed", port_gamma_picture(pixels, 2, 2, &pitch, 1) != pixels && attempts == 3);
 }
 
-/* Write one result to alpha. Only the blue sources should follow a zero blue channel. */
+/* Check when a stage result written to alpha is guaranteed to be zero.
+   Each set bit marks a channel known to be zero, from red at bit 0 to alpha
+   at bit 3. A write from blue moves bit 2 into the alpha position. */
 static void test_zero_alpha(void)
 {
 	static struct port_pixel_plan plan;
@@ -84,9 +88,31 @@ static FILE *reports;
 #include "../graphics_plan.c"
 #undef fprintf
 
+/* Select check mode (2) so the report includes generated pixel code comparisons. */
 int port_pixel_code_mode(void)
 {
-	return 2;
+	enum { TEST_PIXEL_CODE_CHECK = 2 };
+	return TEST_PIXEL_CODE_CHECK;
+}
+
+/* Only a power-of-two dimension with wrapping can use a smaller mask. */
+static void test_wrap(void)
+{
+	struct port_plan_level level = {0};
+	level.s.width = 8;
+	level.s.height = 3;
+	level.s.depth = 4;
+	level.s.address_u = level.s.address_v = D3DTADDRESS_WRAP;
+	level.s.address_w = D3DTADDRESS_BORDER;
+	port_plan_level_finish(&level);
+	test_check("a non-power-of-two height and a border keep every bit",
+		level.wrap_u == 7 && level.wrap_v == ~(DWORD)0 && level.limits_and_wrap_w[3] == -1);
+	level.s.width = 0;
+	level.s.height = 1;
+	level.s.address_w = D3DTADDRESS_WRAP;
+	port_plan_level_finish(&level);
+	test_check("empty and single texel masks differ and depth wraps too",
+		level.wrap_u == ~(DWORD)0 && !level.wrap_v && level.limits_and_wrap_w[3] == 3);
 }
 
 /* Exercise both reports at draw completion and at exit, including a quiet draw in between. */
@@ -134,10 +160,43 @@ static void test_reports(void)
 	free(got);
 }
 
+/* Check that the two reports count draws independently. A new byte
+   difference triggers only the plan report.
+   Run this after test_reports. The last draw reports are at 10 draws
+   for the plan and 8 for generated code. Counts of 509 and 507 put
+   both reports one draw short of their next 500-draw interval. */
+static void test_report_intervals(void)
+{
+	char *got = NULL;
+	size_t bytes;
+	reports = open_memstream(&got, &bytes);
+	if (!reports)
+	{
+		test_check("open the interval buffer", 0);
+		return;
+	}
+	port_plan.draws = 509;
+	port_code_draws_all = 507;
+	port_pixel_plan_end(&port_plan);
+	fflush(reports);
+	test_check("both reports stay quiet after 499 more draws", !bytes);
+	port_plan_bands[0].bytes_different++;
+	port_pixel_plan_end(&port_plan);
+	fflush(reports);
+	test_check("changed bytes trigger only the plan", strstr(got, "509 draws") && !strstr(got, "code check"));
+	port_code_draws_all++;
+	port_pixel_plan_end(&port_plan);
+	fclose(reports);
+	test_check("the code check still reports after 500 draws", strstr(got, "508 draws with code") != NULL);
+	free(got);
+}
+
 int main(void)
 {
 	test_picture();
 	test_zero_alpha();
+	test_wrap();
 	test_reports();
+	test_report_intervals();
 	return test_done();
 }

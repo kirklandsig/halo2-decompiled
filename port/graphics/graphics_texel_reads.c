@@ -710,7 +710,9 @@ void port_sample_cube(struct port_pixel_state const *state, DWORD stage, float c
 	state->counts->cube_lookups++;
 }
 
-/* a flat stage's read at the pixel, or the mean of its reads */
+/* Samples a flat texture at the pixel. With a limit of one sample, use the stage's level of detail.
+   Otherwise port_spread_of supplies the sample count, level of detail and step in u and v.
+   Average the samples at the offsets in port_spread_at along that step. */
 void port_sample_flat(struct port_pixel_state const *state, struct port_sampler const *s, DWORD stage, float u,
 	float v, float out[4])
 {

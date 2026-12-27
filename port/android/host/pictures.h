@@ -12,7 +12,7 @@ extern volatile uint32_t port_map_request __asm__("?g_loading_awaited_map_name@@
 
 enum picture_kind { LOADING, MENU, LEVEL };
 static enum picture_kind current_picture;
-static unsigned long first_frame; /* Earliest frame that can end the wait, or zero when idle. */
+static unsigned long first_eligible_frame; /* Earliest frame that can end the wait, or zero when idle. */
 
 static int playing_film(void)
 {
@@ -32,10 +32,10 @@ void port_android_begin_picture(void)
 	if (kind == current_picture)
 		return;
 	current_picture = kind;
-	first_frame = kind == LOADING ? 0 : port_graphics.swaps + 1;
+	first_eligible_frame = kind == LOADING ? 0 : port_graphics.swaps + 1;
 	uint64_t now = port_monotonic_ns();
 	pthread_mutex_lock(&session->lock);
-	session->progress.pictures.waiting_since = first_frame ? now - session->began : 0;
+	session->progress.pictures.waiting_since = first_eligible_frame ? now - session->began : 0;
 	pthread_mutex_unlock(&session->lock);
 }
 
@@ -59,9 +59,9 @@ static int has_colour(const void *pixels, unsigned width, unsigned height, unsig
    the loading screen cannot end the wait for a menu or level. */
 void port_android_shown(unsigned long frame, const void *pixels, unsigned width, unsigned height, unsigned pitch)
 {
-	if (!first_frame || frame < first_frame || playing_film() || !has_colour(pixels, width, height, pitch))
+	if (!first_eligible_frame || frame < first_eligible_frame || playing_film() || !has_colour(pixels, width, height, pitch))
 		return;
-	first_frame = 0;
+	first_eligible_frame = 0;
 	uint64_t now = port_monotonic_ns();
 	pthread_mutex_lock(&session->lock);
 	struct port_pictures *p = &session->progress.pictures;
@@ -71,8 +71,8 @@ void port_android_shown(unsigned long frame, const void *pixels, unsigned width,
 	pthread_mutex_unlock(&session->lock);
 }
 
-/* Return 1 while the game waits for a visible picture or a pause is pending.
-   The driver cache writer saves sooner in either case. */
+/* Return 1 while the game waits for a visible picture, prepares to pause
+   or stays paused. The driver cache writer saves sooner in all three cases. */
 int port_android_preparing(void)
 {
 	pthread_mutex_lock(&session->lock);

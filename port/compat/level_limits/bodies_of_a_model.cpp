@@ -2,7 +2,7 @@
 // game has places for 32 of them, and for 64 bodies in the model, of which several can move as one.
 
 #include "../../../src/havok_component_model_bodies.cpp"
-#include "../network_limits/limits.h"
+#include "record_pool_test.h"
 
 enum { PLACES = k_maximum_assembled_bodies, NODES = 80, BODIES = 80 };
 
@@ -69,12 +69,10 @@ static long bodies_of(long body_count, bool first_without_node)
 
 static void port_test(void)
 {
-	static s_record_pool objects;
 	static s_object_header_datum header;
 
 	component = (s_havok_component *)memory_before_a_wall(sizeof(s_havok_component));
-	objects.data = (byte *)&header;
-	g_object_headers = &objects;
+	g_object_headers = pool_of(&header);
 	model.rigid_bodies = definitions;
 	model.node_count = NODES;
 	model.nodes = (byte *)nodes;

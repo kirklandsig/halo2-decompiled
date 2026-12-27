@@ -5,7 +5,7 @@
    Workers ask port_pipe_work (graphics_bands.c) for work. When none is ready,
    at most one worker keeps polling. The others prepare to sleep.
    port_pipe_call wakes one worker per available task, allowing for workers
-   already looking. The last worker to sleep wakes first.
+   already looking. It selects the most recent addition to the idle list first.
 
    Each worker registers as idle before its final check for work. A worker
    that takes a band wakes another if work remains and nobody is looking.
@@ -98,8 +98,10 @@ static long port_raster_threads_worth(void)
 
 unsigned port_pipe_threads;
 static pthread_mutex_t port_pipe_lock = PTHREAD_MUTEX_INITIALIZER;
-/* the threads awake that look for something to do, and those asleep until
-   one is called (port_pipe_lock held to change the second) */
+/* port_pipe_looking counts workers checking for work and workers already
+   called to look for it, even if they have not run yet.
+   port_pipe_idle counts entries on the idle list. A worker joins the list
+   before its last check for work. Hold port_pipe_lock to change this count. */
 static unsigned port_pipe_looking __attribute__((aligned(64))), port_pipe_idle;
 /* for the notes: times a thread slept, and was called; and the threads that
    have stack space for fault reports */
@@ -151,7 +153,7 @@ struct port_pipe_worker
 /* (the last place is the device's thread's, which works while it waits) */
 #define PORT_PIPE_DEVICE PORT_PIPE_THREADS_AT_MOST
 static struct port_pipe_worker port_pipe_workers[PORT_PIPE_THREADS_AT_MOST + 1];
-static unsigned char port_pipe_sleeping[PORT_PIPE_THREADS_AT_MOST + 1];   /* the port_pipe_idle threads asleep */
+static unsigned char port_pipe_sleeping[PORT_PIPE_THREADS_AT_MOST + 1];   /* worker numbers in the idle list, most recent last */
 /* the threads at work: those with a number below this (every thread
    started when the count does not follow) */
 static unsigned port_pipe_active = PORT_PIPE_THREADS_AT_MOST;

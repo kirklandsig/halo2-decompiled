@@ -223,8 +223,9 @@ def screen_exports(objs, log):
 
 
 def write_game_program():
-    """OUT/game_program.h: the words of the game's built-in vertex program as the game's source has them; False when they
-    are not found"""
+    """Write the game's built-in vertex program to OUT/game_program.h and return True.
+    Copy the hexadecimal words from the game's source. Return False if the array is missing
+    or the number of words differs from its declared size."""
     path, name = GAME_PROGRAM
     text = (ROOT / path).read_text(errors="replace")
     m = re.search(r"\b%s\[(\d+)\]\s*=\s*\{([^}]*)\}" % re.escape(name), text)
@@ -292,8 +293,23 @@ def counted(checks):
     return good, len(checks) - good
 
 
+def output_with_errors(output, errors):
+    """Append each diagnostic with a prefix so it cannot be mistaken for a check."""
+    return output + "".join("stderr: " + line + "\n" for line in errors.splitlines())
+
+
+def checks_in_output(output, status):
+    """Return the pass count, failures in order and whether the run exited cleanly with checks and a done 0 line."""
+    checks = re.findall(r"^(PASS|FAIL) (.*)$", output, re.M)
+    failed = [what for state, what in checks if state == "FAIL"]
+    complete = status == 0 and "\ndone 0" in output and bool(checks)
+    return len(checks) - len(failed), failed, complete
+
+
 def run_faults_test(objs, log, report):
-    """faults_test.cpp, a run for each of FAULTS_PARTS; returns 0 when every check of every part passes"""
+    """Run faults_test.cpp once for each part listed in FAULTS_PARTS.
+    Skip the Vulkan results if no part reports a Vulkan backend.
+    Return 0 if every remaining part finishes with all its checks passing."""
     exe = build_test(FAULTS_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % FAULTS_TEST)
@@ -306,7 +322,7 @@ def run_faults_test(objs, log, report):
         if mode == "vulkan":
             set_vulkan_environment(env)
         output, errors, status = run_test_program([exe, part], env)
-        output += "".join("stderr: " + line + "\n" for line in errors.splitlines())
+        output = output_with_errors(output, errors)
         (OUT / ("%s-%s-%s.out" % (exe.name, mode, part))).write_text(output)
         return output, status
 
@@ -324,12 +340,11 @@ def run_faults_test(objs, log, report):
             continue
         for part in FAULTS_PARTS[mode]:
             output, status = got[mode, part]
-            checks = re.findall(r"^(PASS|FAIL) (.*)$", output, re.M)
-            good, wrong = counted(checks)
+            good, failures, complete = checks_in_output(output, status)
             passed += good
-            failed_checks += wrong
-            lines += ["  FAIL %s" % what for state, what in checks if state != "PASS"]
-            if status != 0 or "\ndone 0" not in output or not checks or wrong:
+            failed_checks += len(failures)
+            lines += ["  FAIL %s" % what for what in failures]
+            if not complete or failures:
                 bad.append(part)
                 if status == "timeout" or "\ndone " not in output:
                     lines.append("  %s: stopped early or failed (exit %s)" % (part, status))
@@ -341,12 +356,14 @@ def run_faults_test(objs, log, report):
     return 1 if failed else 0
 
 
-# what the game sets and the device passes over (passed_test.cpp, graphics_passed.c): the scene with the count on, on
-# the headless device and on the backend, each with the list in a file and on the standard error, and with the count off
-# (unset, and "0"); the two must draw the same pixels. Then the program ended without its exit-time functions, as a run
-# the port stops is: the list is in its file when it is written as the run goes, and (the control) not there when it is
-# written at the end alone. And the rules the count goes by, held against the other files: a state a rule calls read is
-# read from the tables by its name there, one it calls not read is not
+# Test the device's list of states the game sets and the device passes over
+# (passed_test.cpp and graphics_passed.c).
+# Run the same scene on the headless device and on Vulkan. Send the list to a file or to standard
+# error. Turn the count off by leaving the setting unset or setting it to "0". The pixels must agree.
+# Stop the program without running its exit handlers, as the port does when it stops a run.
+# A list written during the run must survive. As a control, a list written only at exit must be absent.
+# Check the rules against the other files. A state marked as read must appear by name in a read
+# from the state tables. A state marked as unread must have no such read.
 # Guard against an incomplete table or report even if the remaining entries agree.
 MIN_PASSED_RULES = 40
 MIN_PASSED_ROWS = 10
@@ -420,9 +437,9 @@ def run_passed_cases(exe, mode):
              ("nowhere", "on", str(OUT / "no-such-folder" / "passed.txt"), None))
     for name, word, setting, every in cases:
         env = prepare_passed_run(mode, word, setting, every)
-        runs[name] = run_test_program([exe, word], env)
-        (OUT / ("%s-%s-%s.out" % (exe.name, mode, name))).write_text(
-            runs[name][0] + "".join("stderr: " + line + "\n" for line in runs[name][1].splitlines()))
+        output, errors, status = run_test_program([exe, word], env)
+        runs[name] = output, errors, status
+        (OUT / ("%s-%s-%s.out" % (exe.name, mode, name))).write_text(output_with_errors(output, errors))
     return runs
 
 
@@ -430,12 +447,11 @@ def run_passed_cases(exe, mode):
 def count_passed_checks(runs, lines):
     good, bad = 0, 0
     for name, (out, _, status) in runs.items():
-        checks = re.findall(r"^(PASS|FAIL) (.*)$", out, re.M)
-        passed, failed = counted(checks)
+        passed, failures, complete = checks_in_output(out, status)
         good += passed
-        bad += failed
-        lines += ["  FAIL (%s) %s" % (name, what) for state, what in checks if state != "PASS"]
-        if status != 0 or "\ndone 0" not in out or not checks:
+        bad += len(failures)
+        lines += ["  FAIL (%s) %s" % (name, what) for what in failures]
+        if not complete:
             lines.append("  %s: stopped early or failed (exit %s)" % (name, status))
     return good, bad
 
@@ -576,8 +592,9 @@ def failures(name, checks):
 
 
 def run_calls_test(objs, log, report):
-    """the screens of the device's names, and device_test.cpp, which must have a check for each; returns 0 when every
-    name is the game's and every check passes"""
+    """Check the device's exports against the game's source and declarations, then run device_test.cpp.
+    Return 0 if every name occurs in the game's source or headers, every symbol matches,
+    the test checks exactly the exported names and it finishes with all checks passing."""
     device = [str(OUT / "obj" / (src.stem + ".o")) for src in sorted(GRAPHICS.glob("*.c"))]
     exports, unused, mismatched = screen_exports(device, log)
     data = [name for name in exports if name in DATA_NAMES or "m_PushSegmentSize" in name]
@@ -708,8 +725,9 @@ PARTS = (run_calls_test, run_settings_screen, run_record_test, run_host_tests, r
 
 
 def build_all(log):
-    """what every test is linked with: the device, the runtime's files it calls and the window; or None, and why it was
-    printed"""
+    """Build the files the tests link and write the game's built-in vertex program to a header.
+    Return the device and runtime objects followed by the window archive.
+    On failure, print the reason and return None."""
     fine, objs = build_device(log)
     if not fine:
         print("device: build failed (build/port/graphics/test.log)")

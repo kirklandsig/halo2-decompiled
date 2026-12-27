@@ -34,6 +34,7 @@ WIDGET_TYPE, WIDGET_PARENT, WIDGET_CHILD, WIDGET_NEXT = 0x4, 0x10, 0x14, 0x18
 WIDGET_ITEM, WIDGET_BUTTON = 2, 3                       # the types of a list's item and of a button
 WIDGET_DEPTH, WIDGETS_MAX = 16, 256                     # how deep and how long a chain of widgets is followed
 LIST_DATA, ITEM_DATUM = 0x70, 0x70                      # c_ui_item_list::data, c_ui_list_entry::datum_index
+NO_DATUM = 0xffffffff                                  # unsigned -1, no record assigned to this item
 # a record pool: its room, a record's size, one past the highest occupied index, its records, and a bit for each in use
 POOL_MAXIMUM, POOL_SIZE, POOL_HIGH_WATER, POOL_DATA, POOL_BITMAP = 0x20, 0x24, 0x38, 0x44, 0x48
 # (the longest list a menu makes, the variants', has room for 0x1066 rows)
@@ -121,7 +122,8 @@ def read_screens(mem, base):
 
 
 def read_page(mem, base):
-    """The page a results screen on top shows, 1 to 6, or None."""
+    """Return the page number, 1 to 6, if the first screen found from the top is a results screen.
+    Skip empty windows and unreadable window pointers. Return None if no such page can be read."""
     for _, off in WINDOWS:
         screen = read_word(mem, base + off)
         if screen:
@@ -145,7 +147,7 @@ def read_pool_row(mem, pool, datum):
         used |= word << (32 * i)
     used &= (1 << high) - 1
     rows = bin(used).count("1")
-    if datum == 0xffffffff:
+    if datum == NO_DATUM:
         return 0, rows
 
     # The low half selects the record. Check the high half to catch a slot reused for another datum.

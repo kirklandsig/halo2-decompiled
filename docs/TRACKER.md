@@ -12,9 +12,9 @@ port play well. Each batch of work that changes a number updates it here.
 | The game's functions | 11,326 of 11,326 | the original compiler gives the same bytes |
 | Havok, the physics library | 1,436 of 1,436 | the same |
 | The console's library code, by [@andrewnakas](https://github.com/andrewnakas) in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs) | 5,687 of 5,687 | the same, checked there |
-| Source files with full marks from the first reader | 3,132 of 3,744 (84%) | [reading them](#how-a-file-is-marked) |
+| Source files with full marks from the first reader | 3,241 of 3,744 (87%) | [reading them](#how-a-file-is-marked) |
 | Source files with full marks from both readers | 1,070 of 3,744 (29%) | the same |
-| Port files with full marks from the first reader | 342 of 1,720 (20%) | the same |
+| Port files with full marks from the first reader | 522 of 1,738 (30%) | the same |
 | The port | the campaign, split screen and system link are playable | [testers](#the-port) |
 
 ## What the percentage means, and what it does not
@@ -30,11 +30,11 @@ stop for a moment is enough to miss it.
 
 | Mark | The game's source | The port |
 | --- | ---: | ---: |
-| 5, nothing to change | 3,132 (84%) | 342 (20%) |
-| 4, one obstacle | 500 (13%) | 813 (47%) |
-| 3, some work to understand | 112 (3%) | 565 (33%) |
+| 5, nothing to change | 3,241 (87%) | 522 (30%) |
+| 4, one obstacle | 420 (11%) | 762 (44%) |
+| 3, some work to understand | 83 (2%) | 454 (26%) |
 | 2 or 1 | 0 | 0 |
-| **Average** | **4.81 of 5** | **3.87 of 5** |
+| **Average** | **4.84 of 5** | **4.04 of 5** |
 
 We set the bar there on purpose. This is meant to be the lasting record of the
 game, so "good enough" is not the goal: the goal is a 5 for every file, and we
@@ -70,6 +70,7 @@ the source and 74 of the port are not in the counts yet.
 | 2026-12-27, 08:00 | 3,721 | 2,489 (67%) | 1,082 (29%) |
 | 2026-12-27, 11:30 | 3,744 | 2,910 (78%) | 1,070 (29%) |
 | 2026-12-27, 15:30 | 3,744 | 3,132 (84%) | 1,070 (29%) |
+| 2026-12-27, 17:30 | 3,744 | 3,241 (87%) | 1,070 (29%) |
 
 The second reader starts when the first one is through, so its number follows
 later. Every change on the way has to leave each function's bytes as they are.
@@ -82,6 +83,7 @@ The port's own code is marked by the same rule. It began later:
 | --- | ---: | ---: | ---: |
 | 2026-12-27, 01:00 | 1,647 | 243 (15%) | 3.73 |
 | 2026-12-27, 12:30 | 1,720 | 342 (20%) | 3.87 |
+| 2026-12-27, 17:30 | 1,738 | 522 (30%) | 4.04 |
 
 What a player gets on each system:
 
@@ -90,13 +92,14 @@ What a player gets on each system:
 | Download | [test build](../README.md#play-it) | build it from source | [test build](../README.md#play-it) | [Scarlet-Noble's builds](https://github.com/Scarlet-Noble/halo2-decompiled/releases) |
 | The campaign | played to its end by testers | the port's own test driver plays its levels | played to its end by a tester | early: levels can be played |
 | Split screen | up to 4 | up to 4 | up to 4, with gamepads | early |
-| System link | up to 16 | up to 16, Windows and Linux mixed | not yet | not yet |
+| System link | up to 16 | up to 16, Windows and Linux mixed | not yet | new: tried with two copies on one Mac |
 | Map packs you own | yes | yes | yes | early |
 | Films and music | yes | needs decoders | yes | early |
 
 In work now:
 
-- playing straight from the image of your own disc, without unpacking it
+- a switch for the wide picture and a page for the controller's buttons in the
+  Android app
 - fewer short stops on slow phones
 - what testers write in
   [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)

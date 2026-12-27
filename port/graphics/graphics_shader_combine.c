@@ -120,8 +120,8 @@ static uint32_t port_shader_scale_output(struct port_spirv *s, uint32_t value, u
 	return port_clamp_between(s, value, -1.0f, 1.0f);
 }
 
-/* one input byte (port_input): three values for the colour half, one for
-   the alpha half */
+/* Decode one combiner input byte into three color values or one alpha value.
+   The software path uses port_vinput and port_alpha_input in graphics_pixel_colour.c. */
 static void port_shader_combiner_input(struct port_fragment *f, unsigned byte, int alpha_portion, uint32_t out[3])
 {
 	unsigned reg = byte & 15, use_alpha = (byte >> 4) & 1, mapping = (byte >> 5) & 7;
@@ -146,10 +146,26 @@ static inline __attribute__((always_inline)) uint32_t port_shader_alpha_byte(str
 #define PORT_AB_BLUE_TO_ALPHA 0x80000u
 #define PORT_CD_BLUE_TO_ALPHA 0x40000u
 
-/* one general combiner stage's half (port_combiner_half), into next */
+/* Emit one combiner product, replicating a dot product across all three color channels. */
+static inline void port_shader_product(struct port_spirv *s, uint32_t const a[3], uint32_t const b[3],
+	int n, int dot, uint32_t out[3])
+{
+	int i;
+	if (dot)
+		out[0] = out[1] = out[2] = port_shader_dot3(s, a, b);
+	else
+		for (i = 0; i < n; i++)
+			out[i] = port_mul(s, a[i], b[i]);
+}
+
+/* Emit the color or alpha half of a general combiner stage.
+   The software path uses port_combiner_rgb and port_combiner_alpha in graphics_pixel_colour.c.
+   Form the products AB and CD. Each color product can be a dot product.
+   The third result is their sum or one product chosen by a bit of R0's alpha.
+   Apply the output mapping to all three results and write the selected registers
+   in next. A destination of zero discards that result. */
 static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16][4], DWORD inputs, DWORD outputs,
-	int alpha_portion,
-	int mux_msb)
+	int alpha_portion, int mux_msb)
 {
 	struct port_spirv *s = &f->s;
 	int n = alpha_portion ? 1 : 3, i;
@@ -162,16 +178,8 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 	port_shader_combiner_input(f, (inputs >> 16) & 0xff, alpha_portion, b);
 	port_shader_combiner_input(f, (inputs >> 8) & 0xff, alpha_portion, c);
 	port_shader_combiner_input(f, inputs & 0xff, alpha_portion, d);
-	if (ab_dot)
-		ab[0] = ab[1] = ab[2] = port_shader_dot3(s, a, b);
-	else
-		for (i = 0; i < n; i++)
-			ab[i] = port_mul(s, a[i], b[i]);
-	if (cd_dot)
-		cd[0] = cd[1] = cd[2] = port_shader_dot3(s, c, d);
-	else
-		for (i = 0; i < n; i++)
-			cd[i] = port_mul(s, c[i], d[i]);
+	port_shader_product(s, a, b, n, ab_dot, ab);
+	port_shader_product(s, c, d, n, cd_dot, cd);
 	if (mux)
 	{
 		/* R0's alpha as a byte (rounded to the nearest, as lrintf): its top
@@ -222,7 +230,9 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
    0x80): 2, as in the software path (graphics_pixel_colour.c) */
 #define PORT_FINAL_SUM_MOST 2.0f
 
-/* the final combiner's input (port_final_input) */
+/* Decode one final combiner input, as port_vfinal_input and port_final_alpha
+   do in graphics_pixel_colour.c. Only color inputs can use the computed
+   values of V1 + R0 and E * F. The alpha input reads the register itself. */
 static void port_shader_final_input(struct port_fragment *f, unsigned byte, uint32_t const sum[3], uint32_t const ef[3],
 	int alpha_portion, uint32_t out[3])
 {
@@ -254,8 +264,8 @@ static uint32_t port_shader_alpha_compare(struct port_spirv *s, DWORD function, 
 	*constant = -1;
 	switch (function)
 	{
-	case 0x200: *constant = 0; return 0;
-	case 0x201: return port_relation(s, OP_FLESS, value, reference);
+	case PORT_SHADER_COMPARE_NEVER: *constant = 0; return 0;
+	case PORT_SHADER_COMPARE_LESS: return port_relation(s, OP_FLESS, value, reference);
 	case D3DCMP_EQUAL: return port_relation(s, OP_FEQUAL, value, reference);
 	case D3DCMP_LESSEQUAL: return port_relation(s, OP_FLESSEQUAL, value, reference);
 	case D3DCMP_GREATER: return port_relation(s, OP_FGREATER, value, reference);
@@ -416,14 +426,13 @@ static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 	struct port_spirv *s = &f->s;
 	uint32_t const zero = port_const_f(s, 0.0f);
 	int c;
-	DWORD stages = key->combiners & 0xff, k;
+	DWORD const stages = port_shader_stage_count(key);
+	DWORD k;
 	int mux_msb = (key->combiners & 0x100) != 0;
 	int unique_c0 = (key->combiners & 0x1000) != 0, unique_c1 = (key->combiners & 0x10000) != 0;
 	uint32_t next[16][4], e[3], ff[3], ef[3], sum[3], a[3], b[3], cc[3], d[3], g[3];
 	unsigned flags = key->final_efg & 0xff;
 	s->relaxed = f->colours_relaxed;
-	if (stages > 8)
-		stages = 8;
 	for (k = 0; k < stages; k++)
 	{
 		for (c = 0; c < 4; c++)
@@ -492,7 +501,7 @@ void port_fragment_program(struct port_fragment *f, uint32_t out[4])
 	/* with fog, the fog register's alpha is the fog factor weighed
 	   across the triangle, within 0 to 1 (port_pixel_shade) */
 	if (key->fog)
-		f->regs[PORT_REG_FOG][3] = port_clamp_between(s, f->loaded[9][0], 0.0f, 1.0f);
+		f->regs[PORT_REG_FOG][3] = port_clamp_between(s, f->loaded[PORT_SHADER_FOG_INPUT][0], 0.0f, 1.0f);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		dots[stage] = zero;
@@ -538,29 +547,28 @@ void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha)
 /* a blend factor's part c, from the source colour, the destination's and
    the blend colour */
 static uint32_t port_shader_blend_factor(struct port_spirv *s, DWORD factor, uint32_t const source[4],
-	uint32_t const d[4],
-	uint32_t const k[4], int c)
+	uint32_t const d[4], uint32_t const k[4], int c)
 {
 	uint32_t one = port_const_f(s, 1.0f), rest;
 	switch (factor)
 	{
-	case 0: return port_const_f(s, 0.0f);
-	case 1: return one;
-	case 0x300: return source[c];
-	case 0x301: return port_sub(s, one, source[c]);
+	case PORT_BLEND_ZERO: return port_const_f(s, 0.0f);
+	case D3DBLEND_ONE: return one;
+	case PORT_BLEND_SRC_COLOR: return source[c];
+	case PORT_BLEND_INV_SRC_COLOR: return port_sub(s, one, source[c]);
 	case D3DBLEND_SRCALPHA: return source[3];
 	case D3DBLEND_INVSRCALPHA: return port_sub(s, one, source[3]);
-	case 0x304: return d[3];
-	case 0x305: return port_sub(s, one, d[3]);
-	case 0x306: return d[c];
-	case 0x307: return port_sub(s, one, d[c]);
-	case 0x308:
+	case PORT_BLEND_DEST_ALPHA: return d[3];
+	case PORT_BLEND_INV_DEST_ALPHA: return port_sub(s, one, d[3]);
+	case PORT_BLEND_DEST_COLOR: return d[c];
+	case PORT_BLEND_INV_DEST_COLOR: return port_sub(s, one, d[c]);
+	case PORT_BLEND_SRC_ALPHA_SAT:
 		if (c == 3)
 			return one;
 		rest = port_sub(s, one, d[3]);
 		return port_select(s, port_relation(s, OP_FLESS, source[3], rest), source[3], rest);
 	case D3DBLEND_CONSTANTCOLOR: return k[c];
-	case 0x8002: return port_sub(s, one, k[c]);
+	case PORT_BLEND_INV_CONSTANT_COLOR: return port_sub(s, one, k[c]);
 	case D3DBLEND_CONSTANTALPHA: return k[3];
 	case D3DBLEND_INVCONSTANTALPHA: return port_sub(s, one, k[3]);
 	default: return one;
@@ -597,10 +605,10 @@ void port_shader_blend(struct port_fragment *f, uint32_t out[4])
 		uint32_t a = port_mul(s, source[c], sf), b = port_mul(s, d[c], df), v;
 		switch (key->blend_operation)
 		{
-		case 0x8007: v = port_select(s, port_relation(s, OP_FLESS, source[c], d[c]), source[c], d[c]); break;
-		case 0x8008: v = port_select(s, port_relation(s, OP_FGREATER, source[c], d[c]), source[c], d[c]); break;
-		case 0x800a: v = port_sub(s, a, b); break;
-		case 0x800b: v = port_sub(s, b, a); break;
+		case PORT_BLEND_OP_MIN: v = port_select(s, port_relation(s, OP_FLESS, source[c], d[c]), source[c], d[c]); break;
+		case PORT_BLEND_OP_MAX: v = port_select(s, port_relation(s, OP_FGREATER, source[c], d[c]), source[c], d[c]); break;
+		case PORT_BLEND_OP_SUBTRACT: v = port_sub(s, a, b); break;
+		case PORT_BLEND_OP_REVERSE_SUBTRACT: v = port_sub(s, b, a); break;
 		default: v = port_add(s, a, b); break;
 		}
 		out[c] = port_clamp_between(s, v, 0.0f, 1.0f);

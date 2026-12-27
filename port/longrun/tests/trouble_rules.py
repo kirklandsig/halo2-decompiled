@@ -1,5 +1,6 @@
-"""Test how trouble.py reaches the opening screens and notices a missing profile or changed settings.
-Check each rule against examples that should pass and fail."""
+"""Test how trouble.py reaches the opening screens and detects a missing profile or changed settings.
+Check its rules for closing the window, sleep, sound loss and interrupted saves with examples that pass and fail.
+Also check how it resumes a level and searches for a script thread."""
 
 import copy
 import itertools
@@ -96,12 +97,15 @@ def unfinished(folder):
     left, now = folder / "left", 1000000.0
     (left / "u" / "1").mkdir(parents=True)
     waits = [saves.left_too_young(left, now)]
-    for name, age in (("a", 500), ("a.port-new-1", 90), ("a.port-new-2", 20)):
+    for name, age in (("a", 500), ("a.port-new-1", 90), ("a.port-new-2", 20), ("a.port-whole", 2)):
         (left / "u" / "1" / name).write_text(name)
         os.utime(left / "u" / "1" / name, (now - age, now - age))
-        waits.append(saves.left_too_young(left, now))
+        # The cleanup delay depends on timestamps alone, even when an installed save cannot be read.
+        with mock.patch("pathlib.Path.read_bytes", side_effect=PermissionError):
+            waits.append(saves.left_too_young(left, now))
     said = re.search(r"#define PORT_SAVE_LEFT_SECONDS (\d+)", (ROOT / "port" / "runtime" / "saves.c").read_text())
-    return check(waits == [0, 0, 0, saves.LEFT_SECONDS - 18] and said and int(said.group(1)) == saves.LEFT_SECONDS,
+    expected = [0, 0, 0, saves.LEFT_SECONDS - 18, saves.LEFT_SECONDS]
+    return check(waits == expected and said and int(said.group(1)) == saves.LEFT_SECONDS,
                  "the wait until a save clears an unfinished file away", "%s, %s" % (waits, said and said.group(1)))
 
 
@@ -136,7 +140,7 @@ def look_speed(folder):
     got = []
 
     def change():
-        for slot in (None, (3, 1, 0)):
+        for slot in (None, player_settings(inverted=1)):
             game.slots[0] = slot
             got.append((yield from player.new_look_speed()))
     list(change())
@@ -166,15 +170,17 @@ def thread_search(folder):
     memory = mock.Mock()
     game = reading.Game(memory)
     player = Troubled(game, Asked(folder))
-    memory.at.return_value = 4
-    pool, data = 100, 200
-    last = data + 319 * 0x418
-    beyond = last + 0x418
-    words = {4: pool, pool + 0x38: -1, pool + 0x44: data,
-             last: 1, last + 4: 7, beyond: 1, beyond + 4: 8}
+    thread_limit, record_size = 320, 0x418
+    count_offset, data_offset, script_offset = 0x38, 0x44, 4
+    pool_pointer, pool, data = 4, 100, 200
+    memory.at.return_value = pool_pointer
+    last = data + (thread_limit - 1) * record_size
+    beyond = last + record_size
+    words = {pool_pointer: pool, pool + count_offset: -1, pool + data_offset: data,
+             last: 1, last + script_offset: 7, beyond: 1, beyond + script_offset: 8}
     memory.word.side_effect = lambda address, *args: words.get(address, 0)
     empty = player.thread_of(7)
-    words[pool + 0x38] = 321
+    words[pool + count_offset] = thread_limit + 1
     return check(empty is None and player.thread_of(7) == last and player.thread_of(8) is None,
                  "the script thread search stays within the pool")
 

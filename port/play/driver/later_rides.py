@@ -6,7 +6,7 @@ from driver.flying import LEAD
 from driver.geometry import flat, half_turn, heading
 from driver.later_steps import SLOW, SLOW_SPEED
 from driver.look import LET_GO, move_stick
-from driver.objects import INDEX_MASK, NONE, POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE
+from driver.objects import INDEX_MASK, NONE, POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE, strictly_inside_world
 from driver.other_player import OWN_APPROACH_TICKS, OWN_SIDES, SEAT_BEHIND, offered_seat
 from driver.planned_walk import RUN
 from driver.watches import parked_specs, triple
@@ -18,12 +18,17 @@ OFFER = watches.other_specs(1).offer
 ON_CAR = 3.4                # how near the middle of a car the action button takes the unit onto it
 
 
+def approach_ticks(distance):
+    """Allow 3 to 12 ticks to approach a parked vehicle at an estimated 0.05 units per tick."""
+    return max(3, min(12, int(distance / 0.05)))
+
+
 class LaterRides:
     """Each of these is one sample of a step of the waits."""
 
     def later_spring(self, seconds, tick, reads, pos, fw, goal, place, front, edge):
-        """A jump over a wide gap: from the first place at a run toward the other, the button pressed just before the
-        edge. A run that is not there in time, since somebody stands in the way, begins again."""
+        """Jump across a wide gap. Start at front, run toward place and press the jump button just before edge.
+        Restart the approach if someone blocks the run long enough for it to time out."""
         s, r = self.s, self.s.get("later_spring")
         if r and not 0 <= tick - r["t"] <= (IN_AIR if r["up"] else RUN_UP):
             r = s["later_spring"] = None
@@ -57,8 +62,8 @@ class LaterRides:
     # ---- flying vehicles
 
     def later_air(self, seconds, tick, reads, pos, fw):
-        """In the seat of a flying vehicle that the goal's present step is about: its flight, before every rule of the
-        walk, the fight and the roads. True while it sits there."""
+        """Handle the current step if the unit occupies the pilot's seat and the step is take, fly or land.
+        Return True when this takes the sample, so the driver skips walking, fighting and driving."""
         seat = self.s.get("seat")
         if not seat or seat["seat"] or self.step_name() not in ("take", "fly", "land"):
             return False
@@ -91,7 +96,7 @@ class LaterRides:
         if offered_seat(offer) == 0:
             t["held"] = tick
             self.log("t%d %s: the seat is offered, the action button from %s" % (tick, goal, self.where(pos)))
-            self.press_out()
+            self.press_seat_action()
         elif flat(pos, at) > 3.5:
             self.later_go(seconds, tick, reads, pos, fw, goal, {"point": at, "near": 2.6})
             t["at"] = tick
@@ -124,14 +129,14 @@ class LaterRides:
             elif tick - t["at"] > ROUND_FOR:
                 t.update(side=t["side"] + 1, at=tick)       # (something stands on the way round)
             else:
-                self.step_to(pos, fw, to, max(3, min(12, int(flat(pos, to) / 0.05))), tick, pace=0.8)
+                self.step_to(pos, fw, to, approach_ticks(flat(pos, to)), tick, pace=0.8)
             return
         spot = (at[0] - SEAT_BEHIND * math.cos(head) + 0.9 * math.cos(side), at[1] - SEAT_BEHIND * math.sin(head) +
                 0.9 * math.sin(side), pos[2])
         if tick - t["at"] > BESIDE_FOR:
             t.update(side=t["side"] + 1, at=tick, beside=False)
         elif flat(pos, spot) > 0.25 and tick - t["at"] < OWN_APPROACH_TICKS:
-            self.step_to(pos, fw, spot, max(3, min(12, int(flat(pos, spot) / 0.05))), tick, pace=0.7)
+            self.step_to(pos, fw, spot, approach_ticks(flat(pos, spot)), tick, pace=0.7)
         else:
             self.look_to(at, pos, fw, tick, 8.0)
 
@@ -176,7 +181,7 @@ class LaterRides:
             return a.place
         *_, at = POOL_HEADER.unpack_from(head)
         got = triple(self.memory(at + WORLD_MIDDLE, POSITION_SIZE))
-        return got if got and all(abs(x) < 1e5 for x in got) else a.place
+        return got if strictly_inside_world(got) else a.place
 
     def later_board(self, seconds, tick, reads, pos, fw, squads):
         """Onto the car of one of these squads with the action button, beside it, and blows from there
@@ -198,8 +203,11 @@ class LaterRides:
             self.later_stop()
 
     def on_car(self, seconds, tick, reads, pos, squads, on):
-        """On the car: a blow every 40 ticks, every other one a grenade after a while, for a tank wants one put into it;
-        off it once actors are read but none of these squads is near."""
+        """Attack from the car at intervals of at least 40 ticks.
+        After 100 ticks aboard, use a grenade instead of a blow in odd 40-tick intervals counted
+        from boarding. A tank needs a grenade placed inside it.
+        After 60 ticks aboard, try to get off if actors are visible in the readings but none
+        of the listed squads is nearby."""
         s = self.s
         if not on:
             on = s["on_car_since"] = tick

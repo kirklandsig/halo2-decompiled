@@ -10,11 +10,12 @@ import struct
 from winplay import geometry, player_report
 from winplay.follow_pad import made_again
 from winplay.player.common import LEVEL_GO_ON, LEVEL_VOLUME_TESTS, VOLUME_NONE
-from winplay.player.device import DEVICE_TYPE
+from winplay.player.device import DEVICE_GROUP, DEVICE_TYPE
 from winplay.player.scripts_read import LEVEL_BOOLEAN
 from winplay.player.structures import LEVEL_EQUAL
 
 TICKS_PER_SECOND = 30
+COUNTDOWN_SECONDS = 300
 SHORT_INTEGER, LONG_INTEGER = 7, 8
 
 
@@ -53,15 +54,24 @@ def stick_response(value):
 
 
 class DeviceWorld:
-    """A stand-in level for the device answer: a player whose turn and up-down angle the right stick moves and whose
-    place the left stick moves, one step for each of the game's reads (a frame every FRAME seconds). A control with a
-    bounding sphere, the flag 0.49 from it, normally in front, and the action button setting the device group when the game
-    would take the control as its target (a segment one unit long from the eyes along the view meets the sphere, from the
-    front). The pad reads the lines the harness adds as port/runtime does: "+0" at the next read, "+Nr" N reads after the
-    line before was made, a press held its reads; each step made is noted by its line. TURN is the turn angle a read of the
-    stick fully right makes (negative: the stick turns the other way); PITCH as much up for the stick up."""
+    """Simulate a level where the harness steers a player to a control and presses the action button to use it.
+
+    Each gamepad read advances the level by FRAME seconds. The left stick moves the player. The right stick
+    turns the view and tilts it up or down. With the stick fully right, one read adds TURN degrees to the
+    player's heading. A negative TURN reverses the turn. With the stick fully up, one read adds PITCH degrees
+    to the player's upward angle.
+
+    The flag is 0.49 units from the control in the horizontal plane, normally in front. The player targets
+    the control when a line one unit long from the eyes along the view enters its bounding sphere from the
+    front. If the control has power and the right object type, the action button sets its group to 1.0.
+
+    The pad follows the script lines the harness adds, as in port/runtime. "+0" starts the first step on
+    the next read. A later "+0" runs on the same read as the preceding step. "+Nr" waits N reads after
+    the preceding step. A press lasts for the specified number of reads. The pad records each step by
+    line number when it starts and records a press again on its last read."""
 
     FRAME = 0.2
+    POWER_GROUP_INDEX = 151
 
     def __init__(self, start, turn=-6.0, pitch=4.0, kind=DEVICE_TYPE, walk=0.06, yaw=0.0, power_group=1.0,
                  switched_at=None, flag_side=0.0, forward=True, switch_within=None):
@@ -97,13 +107,16 @@ class DeviceWorld:
         return int(amount.rstrip("r"))
 
     def play(self, now, steps):
-        for step in steps:
-            when = step[4] if len(step) > 4 and step[4] else "+0"
-            n = self.reads_of(when[1:]) if when[-1] in "rt" else 0
+        """Queue the steps and return their script line numbers in order."""
+        lines = []
+        for line, action, words, *note_and_time in steps:
+            when = note_and_time[1] if len(note_and_time) > 1 else None
+            delay = self.reads_of(when[1:]) if when and when[-1] in "rt" else 0
             if not self.queue:
-                self.wait = n
-            self.queue.append((step[0], step[1], step[2], n))
-        return [step[0] for step in steps]
+                self.wait = delay
+            self.queue.append((line, action, words, delay))
+            lines.append(line)
+        return lines
 
     def look_part(self, v):
         """The look stick at V as a part of the view's whole turn."""
@@ -188,19 +201,19 @@ class DeviceWorld:
                 self._note(self.held_line)
 
     def values(self):
-        # by device_specs()'s roles: point, direction, flag, type, centre, radius, place, forward, device flags, power
-        # group (a handle: group 151 with a salt), position group, control flags, group flags, group
+        # Return the simulated readings in DEVICE_COLS order. Each group handle stores the index in
+        # its low 16 bits and a salt in the high bits to distinguish successive uses of that index.
         a = self.math.radians(self.front)
         # (the level's control's forward tilts down: laid flat it is 0.71 long)
         forward = [0.71 * self.math.cos(a), 0.71 * self.math.sin(a), -0.71] if self.forward else None
         return [list(self.eye), self.direction(), list(self.flag), self.kind, list(self.centre), self.radius,
                 [self.centre[0], self.centre[1], 0.4], forward, 0,
-                0x5a5a0000 + 151, 0x5a5b0000 + 6, 0, 0, self.group]
+                0x5a5a0000 + self.POWER_GROUP_INDEX, 0x5a5b0000 + DEVICE_GROUP, 0, 0, self.group]
 
 
-DEVICE_COLS = {"point": 0, "direction": 1, "flag": 2, "type": 3, "centre": 4, "radius": 5, "place": 6,
-               "forward": 7, "device flags": 8, "power group": 9, "position group": 10, "control flags": 11,
-               "group flags": 12, "group": 13}
+DEVICE_ROLES = ("point", "direction", "flag", "type", "centre", "radius", "place", "forward",
+                "device flags", "power group", "position group", "control flags", "group flags", "group")
+DEVICE_COLS = {role: index for index, role in enumerate(DEVICE_ROLES)}
 
 
 def volume_box(centre, turn, extents):
@@ -263,26 +276,49 @@ class VolumeWorld(DeviceWorld):
         return geometry.volume_inside(self.unit(), self.position, self.vforward, self.vup, self.extents)[0]
 
     def values(self):
-        g = 0 if self.changes_at is None or self.t < self.changes_at else max(0, 300 - int(self.t - self.changes_at))
+        if self.changes_at is None or self.t < self.changes_at:
+            countdown = 0
+        else:
+            countdown = max(0, COUNTDOWN_SECONDS - int(self.t - self.changes_at))
         others = []
         for (position, forward, up), extents, o in self.more:
             others += [o, list(forward), list(up), list(position), list(extents)]
         return DeviceWorld.values(self) + [self.count, self.object_name, list(self.vforward), list(self.vup),
-                                           list(self.position), list(self.extents), self.unit(), g] + others
+                                           list(self.position), list(self.extents), self.unit(), countdown] + others
 
 
-VOLUME_COLS = {"point": 0, "direction": 1, "flag": 2, "volume count": 14, "volume object": 15, "volume forward": 16,
-               "volume up": 17, "volume position": 18, "volume extents": 19, "unit centre": 20, "hint global": 21}
+VOLUME_ROLES = ("volume count", "volume object", "volume forward", "volume up", "volume position",
+                "volume extents", "unit centre", "hint global")
+VOLUME_COLS = {role: DEVICE_COLS[role] for role in ("point", "direction", "flag")}
+VOLUME_COLS.update({role: index for index, role in enumerate(VOLUME_ROLES, start=len(DEVICE_ROLES))})
 
 
 # The two trigger boxes used by default in level_world_run, in (centre, turn, extents, object) order.
 DEFAULT_BOXES = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),
                  12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
 
+# Both the onward and stay-outside checks lead to the door by volume 25, then to volume 15.
+BOX_BEYOND_DOOR = ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE)
+
+
+def way_to_door():
+    """Return the five places leading to the door at (5, 0)."""
+    return [[1.0, 0.0, 0.0], [2.0, -0.5, 0.0], [3.0, -0.5, 0.0], [4.0, 0.0, 0.0], [5.0, 0.0, 0.0]]
+
 
 def stand_in_ways(places, **more):
     """A way file as it is read, with the ways PLACES {volume: places} and MORE of its lines."""
     return dict({"level": None, "start": None, "file": "stand-in", "ways": places, "holds": {}, "avoid": {}}, **more)
+
+
+def first_walk(answer):
+    """What the way file's first walk came to, for a run's level answer."""
+    return answer.level.summary()["way file"]["walked"][0]
+
+
+def last_rows(lv, most=12):
+    """What the level answer said last, for a check that fails."""
+    return [r["what"] for r in lv.rows][-most:]
 
 
 def level_report_text(summary, rows):

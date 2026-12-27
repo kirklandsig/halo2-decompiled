@@ -4,18 +4,23 @@
    The game takes a package for one map: a folder with patch.lvl, which has the
    map's number, its words and its picture, and with the map's own file. A
    player's pack may bring several maps. Then its patch_v3.lvl holds a record
-   like a patch.lvl for each. So this file finds the packs in the folders named
-   "content", or some folders deeper, as a copy of a whole drive has them, and
-   gives the game a package for each record in them.
+   like a patch.lvl for each. This file finds packs in folders named
+   "content" and in folders below them, as in a copy of a whole drive.
+   It gives the game one package for each map number the search selects.
+   When the game opens a package's patch.lvl, port_map_pack_path finds
+   the file on the host and port_map_pack_start gives the offset of the
+   record in that file.
 
    Start at port_packs_search. It searches both content folders and hands each
    pack to port_pack_look (map_pack_records.c), which finds its records.
 
-   The log says what was found. After a line on all the packs comes a line
-   "fault: pack 3: ..." for each one with a map that cannot be played: what is
-   wrong and what to do. A player sees these after the game (launch_windows.c,
-   linux/play.sh), and before it from the check of the PC, which has the program
-   look at the packs too (HALO2_PORT_DATA_CHECK). */
+   The log starts with a summary. For each pack with a fault, a line such
+   as "fault: pack 3: ..." gives the highest-priority fault and tells the
+   player what to do. This includes folders with missing files, maps that
+   cannot be played and maps with no room in the menu.
+   A player sees these lines after the game (launch_windows.c, linux/play.sh)
+   and before it when the PC check asks the program to look at the packs
+   (HALO2_PORT_DATA_CHECK). */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -33,6 +38,7 @@
 #endif
 
 #include "runtime.h"
+#include "disc_files.h"
 #include "host_settings.h"
 #include "map_packs.h"
 
@@ -355,7 +361,9 @@ static void port_packs_in(struct port_packs *found, const char *content)
 	port_names_free(&names);
 }
 
-/* whether a folder has one named "content", in whatever case, with packs in it */
+/* Returns 1 if FOLDER has a folder named "content" in any letter case
+   and the search finds a pack or an archive there or within PACK_DEPTH
+   levels below it. */
 static int port_has_content(const char *folder)
 {
 	struct port_names names = port_names_in(folder);
@@ -368,12 +376,29 @@ static int port_has_content(const char *folder)
 	return has;
 }
 
-/* There is no folder "content" where the game looks for one. A player may have made it in a likely place that is wrong: with
-   packs in it there, the log says so and names the right one */
+/* The folder "content" that belongs to the player's copy: beside its maps folder. An image takes none in, so with one it
+   is the folder HALO2_PORT_CONTENT names, or d/content with the saves, where a copy of the image would have it. Returns 1,
+   or 0 when the name does not fit. */
+static int port_content_of_copy(char *content)
+{
+	const char *const named = port_setting("HALO2_PORT_CONTENT");
+	char root[PORT_PATH_SIZE];
+	if (port_host_path("d:\\content", content, PORT_PATH_SIZE) != 0)
+		return 0;
+	if (!port_disc_in_image(content))
+		return 1;
+	if (named)
+		return snprintf(content, PORT_PATH_SIZE, "%s", named) < PORT_PATH_SIZE;
+	return port_root_folder(root, sizeof(root)) == 0 && port_join(content, root, "d/content");
+}
+
+/* Looks for a misplaced "content" folder and logs where it belongs
+   if it contains a pack or an archive. The caller has found no "content"
+   folder in either place the game searches. */
 static void port_packs_elsewhere(struct port_packs *found)
 {
 	const char *where;
-	char folder[PORT_PATH_SIZE], shown[PORT_PATH_SIZE];
+	char folder[PORT_PATH_SIZE], shown[PORT_PATH_SIZE], root[PORT_PATH_SIZE];
 	struct port_line line = {"", 0};
 	if (port_host_program_folder(folder, sizeof(folder)) == 0 && port_has_content(folder))
 		where = "beside its program";
@@ -383,28 +408,32 @@ static void port_packs_elsewhere(struct port_packs *found)
 		where = "inside the maps folder";
 	else
 		return;
-	if (port_host_path("d:\\content", folder, sizeof(folder)) != 0)
+	if (!port_content_of_copy(folder))
 		return;
 	port_shown(folder, shown, sizeof(shown));
-	LINE_ADD(&line, "fault: the game does not read the folder content %s. Its place is beside the maps folder of your copy of the "
-		"game: move it there. The folder: %s", where, shown);
+	LINE_ADD(&line, "fault: the game does not read the folder content %s. Its place is %s: move it there. The folder: %s", where,
+		port_host_path("d:", root, sizeof(root)) == 0 && port_disc_in_image(root) ? "in the folder d with your saves, as you play "
+		"from the image of your disc" : "beside the maps folder of your copy of the game", shown);
 	port_line_end(&found->faults, &line);
 }
 
-/* looks through both places anew: beside the maps folder of the player's copy of the game, and on the port's drive t:.
-   Without a folder for packs in either the log hears nothing, but for one in a wrong place */
+/* Searches both "content" folders and replaces the shared list of packages.
+   One folder is beside the maps folder of the player's copy of the game.
+   The other is on the port's drive t:.
+   A search for a saved map copy writes no report. Other searches report
+   what they find. If neither folder exists, they report only a misplaced
+   "content" folder that contains a pack or an archive. */
 static void port_packs_search(enum port_packs_asker asker)
 {
-	static const char *const places[] = {"d:\\content", "t:\\content"};
 	struct port_packs *found = (struct port_packs *)calloc(1, sizeof(*found)), *before;
 	char content[PORT_PATH_SIZE];
-	size_t i;
-	int there = 0;
+	int place, there = 0;
 	if (!found)
 		return;
 	found->asker = asker;
-	for (i = 0; i < sizeof(places) / sizeof(places[0]); i++)
-		if (port_host_path(places[i], content, sizeof(content)) == 0 && port_is_folder(content))
+	for (place = 0; place < 2; place++)
+		if ((place ? port_host_path("t:\\content", content, sizeof(content)) == 0 : port_content_of_copy(content)) &&
+			port_is_folder(content))
 		{
 			there = 1;
 			port_packs_in(found, content);
@@ -425,7 +454,10 @@ static void port_packs_search(enum port_packs_asker asker)
 	free(before);
 }
 
-/* a copy of the package that a console path leads into, and what follows its name there; 0 for any other path */
+/* Returns 1 if the console path names a package with a patch file.
+   On success, copies the package into PACKAGE and points REST at the
+   part of the console path after the package name. Returns 0 for other
+   paths and for packages the game is to refuse. */
 static int port_package_behind(const char *console_path, struct port_package *package, const char **rest)
 {
 	const size_t place = sizeof(PORT_PACKS_PLACE) - 1;
@@ -476,8 +508,10 @@ long port_map_pack_start(const char *console_path)
 	return port_package_behind(console_path, &package, &rest) && port_is_patch(rest) ? package.start : 0;
 }
 
-/* A start that only looks at the player's files says what it finds here too. */
-static void __attribute__((constructor(206))) port_packs_check(void)
+/* During the startup check of the player's files, report the packs
+   just after port_drives_check in drives.c (priority 205). */
+#define PORT_PACK_CHECK_PRIORITY 206
+static void __attribute__((constructor(PORT_PACK_CHECK_PRIORITY))) port_packs_check(void)
 {
 	const int saved = errno;
 	if (port_setting("HALO2_PORT_DATA_CHECK"))

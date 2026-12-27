@@ -17,6 +17,7 @@
                             draws, visibility tests and texture uploads. */
 
 #include "test_drawing.h"
+#include "graphics_pixel.h"
 
 enum
 {
@@ -101,7 +102,7 @@ static void set_part(int part, int value)
 		break;
 	case PART_BLEND:
 		D3DDevice_SetRenderState(D3DRS_SRCBLEND, value ? D3DBLEND_CONSTANTCOLOR : D3DBLEND_SRCALPHA);
-		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? 0x8002 /* one minus the constant color */ : D3DBLEND_INVSRCALPHA);
+		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? PORT_BLEND_INV_CONSTANT_COLOR : D3DBLEND_INVSRCALPHA);
 		break;
 	case PART_BLEND_COLOUR:
 		D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, value ? 0x40a06020 : 0xc02060a0);
@@ -124,26 +125,15 @@ static void set_part(int part, int value)
 		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, value);
 		break;
 	default:   /* PART_CHANNELS */
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, value ? 0x1000101 : 0x1010101);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, value ? 0x1000101 : WRITE_ALL);
 		break;
 	}
 }
 
-/* a draw a visibility test counts, begun with the header and two words that visibility_slots_draw puts into the push
-   buffer (the count cleared, the counting on); its pixels are written like any other's */
+/* Count the pixels of one random quad without changing what it draws. */
 static void counted_quad(DWORD index)
 {
-	DWORD **device = (DWORD **)D3D__pDevice;
-	DWORD volatile *push = device[0];
-	if (push >= device[1])
-	{
-		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
-		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
-	}
-	push[0] = 0x817c8;
-	push[1] = 1;
-	push[2] = 1;
-	device[0] = (DWORD *)(push + 3);
+	begin_pixel_count(PORT_LOAD(void *, D3D__pDevice));
 	random_quad();
 	D3DDevice_EndVisibilityTest(index);
 }
@@ -168,11 +158,11 @@ static int scene(DWORD number, DWORD *counted)
 	{
 		D3DDevice_SetRenderTarget(small_level[t], NULL);
 		D3DDevice_SetViewport(&little_view);   /* (the clear stays in it) */
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff203040, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff203040, 1.0f, 0);
 	}
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&whole_view);
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff203040, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff203040, 1.0f, 0);
 	load_own_program(texture_program, 1);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
@@ -265,10 +255,10 @@ static inline __attribute__((always_inline)) void paint(D3DTexture *texture, DWO
 	D3DTexture_UnlockRect(texture, 0);
 }
 
-/* Draw count single-colour textures, up to frame per present, into 2 by 2
-   squares of small_texture[target] starting at square first. Large draws
-   keep the host busy. Check the top-left pixel of each square against the
-   texture colour plus ADDED. */
+/* Draw count single-color textures into 2 by 2 squares of small_texture[target].
+   Start at square first and draw up to frame textures per present.
+   Large draws keep the host busy. Return true if the top-left pixel of
+   every square has its texture's color plus ADDED. */
 static bool many_textures(int target, int first, int count, int frame)
 {
 	enum { ACROSS = SMALL / 2 };
@@ -352,7 +342,7 @@ static D3DTexture *random_mipped(void)
 
 static D3DTexture *random_rows(void)
 {
-	D3DTexture *rows = D3DDevice_CreateTexture2(7, 5, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+	D3DTexture *rows = D3DDevice_CreateTexture2(7, 5, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
 	D3DTexture_LockRect(rows, 0, &locked, NULL, 0);
 	for (int y = 0; y < 5; y++)
@@ -442,11 +432,12 @@ static bool squares_have_transitions(void)
 }
 
 /* Draw 48 squares from a mipmapped texture, 16 from a 7 by 5 texture in
-   rows and 32 from a mipmapped volume. Exercise every pair of U and V
-   address modes and vary the filters, level bias and W address mode.
-   Most squares vary w across the screen so the shader computes the level
-   of detail per pixel. Check colour changes in each square and present
-   the frame for comparison with the software path. */
+   rows and 32 from a mipmapped volume. Return true if every square passes
+   the color change check in squares_have_transitions.
+   Exercise every pair of U and V address modes and vary the filters,
+   level bias and W address mode. Most squares vary w across the screen
+   so the shader computes the level of detail per pixel. Present the frame
+   so the caller can check the comparison with the software path. */
 static bool sampled_squares(void)
 {
 	/* (set_part's first pixel program, with a volume's texture mode) */
@@ -458,7 +449,7 @@ static bool sampled_squares(void)
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&whole_view);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000u, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000u, 1.0f, 0);
 	for (int i = 0; i < SQUARES; i++)
 	{
 		bool const of_rows = i >= 48 && i < 64, of_volume = i >= 64;
@@ -496,7 +487,7 @@ static bool small_triangles(void)
 	D3DTexture_UnlockRect(noise, 0);
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000u, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000u, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetTexture(0, noise);
 	read_with(D3DTEXF_POINT);
@@ -530,16 +521,6 @@ static bool small_triangles(void)
 	return drawn > ACROSS * DOWN * 3 / 4;
 }
 
-/* a word of a surface in rows: a pixel, or a depth and a stencil */
-static DWORD word_at(D3DSurface *surface, int x, int y)
-{
-	D3DLOCKED_RECT locked;
-	D3DSurface_LockRect(surface, &locked, NULL, 0);
-	DWORD const word = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
-	D3DSurface_UnlockRect(surface);
-	return word;
-}
-
 /* The render passes begun since the last call. A present ends the pass that is
    open, so what follows it begins one */
 static unsigned long passes_since(void)
@@ -562,7 +543,7 @@ static void filled_and_passes(bool counts)
 		paint(coming[i] = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE), 0xff000000 + 0x030201 * i);
 	D3DDevice_Swap(0);
 	passes_since();
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 0);
 	for (int i = 0; i < COUNT; i++)
 	{
 		D3DDevice_SetTexture(0, coming[i]);
@@ -572,11 +553,11 @@ static void filled_and_passes(bool counts)
 	paint(coming[COUNT - 1], 0xff405060);
 	quad(0, 40, 20, 60, 0.5f, 0xffffffff);
 	for (int i = 0; i < COUNT; i++)
-		right = right && word_at(back, 20 * i + 10, 10) == (0xff000000 | ADDED) + 0x030201 * i;
+		right = right && surface_word_at(back, 20 * i + 10, 10) == (0xff000000 | ADDED) + 0x030201 * i;
 	TEST_CHECK("merge", "thirty textures that come in a frame, each at its draw: one pass", right && (!counts || begun == 1));
 	TEST_CHECK("merge", "one written anew between two draws that read it: each has its own colour",
-		word_at(back, 10, 50) == (0xff000000 | ADDED) + 0x405060 &&
-		word_at(back, 20 * COUNT - 10, 10) == (0xff000000 | ADDED) + 0x030201 * (COUNT - 1));
+		surface_word_at(back, 10, 50) == (0xff000000 | ADDED) + 0x405060 &&
+		surface_word_at(back, 20 * COUNT - 10, 10) == (0xff000000 | ADDED) + 0x030201 * (COUNT - 1));
 	D3DDevice_SetTexture(0, textures[0]);
 	for (int i = 0; i < COUNT; i++)
 		D3DResource_Release(coming[i]);
@@ -592,27 +573,29 @@ static void clears_among_draws(bool counts)
 	unsigned long begun;
 	D3DDevice_Swap(0);
 	passes_since();
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 7);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 7);
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	begun = passes_since();
 	TEST_CHECK("merge", "a frame's clears of the colours and the depths and the draw after them: one pass, the rest of both as cleared",
-		(!counts || begun == 1) && word_at(back, FAR_X, FAR_Y) == 0xff102030 && word_at(depth, FAR_X, FAR_Y) == 0xffffff07 &&
-		word_at(back, 250, 250) != 0xff102030 && word_at(depth, 250, 250) < 0x80000100);
+		(!counts || begun == 1) && surface_word_at(back, FAR_X, FAR_Y) == 0xff102030 &&
+		surface_word_at(depth, FAR_X, FAR_Y) == 0xffffff07 &&
+		surface_word_at(back, 250, 250) != 0xff102030 && surface_word_at(depth, 250, 250) < 0x80000100);
 
 	D3DDevice_Swap(0);
 	passes_since();
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff405060, 1.0f, 3);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff405060, 1.0f, 3);
 	quad(300, 300, 400, 400, 0.5f, 0xffffffff);
 	D3DDevice_SetViewport(&part_view);
-	D3DDevice_Clear(0, NULL, 0xf1, 0xff708090, 0.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH, 0xff708090, 0.0f, 0);
 	D3DDevice_SetViewport(&whole_view);
 	quad(400, 300, 500, 400, 0.5f, 0xffffffff);
 	begun = passes_since();
 	TEST_CHECK("merge", "clears of everything and of a rectangle between draws: in the draws' pass, in the order they were made",
-		(!counts || begun == 1) && word_at(back, 250, 250) == 0xff405060 && word_at(depth, 250, 250) == 0xffffff03 &&
-		word_at(back, 350, 350) != 0xff405060 && word_at(back, 450, 350) != 0xff405060 &&
-		word_at(back, IN_X, IN_Y) == 0xff708090 && word_at(depth, IN_X, IN_Y) == 0x00000003);
+		(!counts || begun == 1) && surface_word_at(back, 250, 250) == 0xff405060 &&
+		surface_word_at(depth, 250, 250) == 0xffffff03 &&
+		surface_word_at(back, 350, 350) != 0xff405060 && surface_word_at(back, 450, 350) != 0xff405060 &&
+		surface_word_at(back, IN_X, IN_Y) == 0xff708090 && surface_word_at(depth, IN_X, IN_Y) == 0x00000003);
 }
 
 /* clears with no draw between them */
@@ -621,43 +604,45 @@ static void clears_in_a_row(bool counts)
 	unsigned long begun;
 	/* (as a game for two clears its half of the screen for each) */
 	D3DDevice_Swap(0);
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 7);
-	word_at(back, 0, 0);
-	word_at(depth, 0, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 7);
+	surface_word_at(back, 0, 0);
+	surface_word_at(depth, 0, 0);
 	passes_since();
 	D3DDevice_SetViewport(&upper_view);
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff405060, 1.0f, 3);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff405060, 1.0f, 3);
 	D3DDevice_SetViewport(&whole_view);
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	begun = passes_since();
 	TEST_CHECK("merge", "clears of the upper half and a draw over both: one pass, each half as cleared",
-		(!counts || begun == 1) && word_at(back, FAR_X, 0) == 0xff405060 && word_at(depth, FAR_X, 0) == 0xffffff03 &&
-		word_at(back, FAR_X, FAR_Y) == 0xff102030 && word_at(depth, FAR_X, FAR_Y) == 0xffffff07 &&
-		word_at(back, 250, 220) != 0xff405060 && word_at(back, 250, 280) != 0xff102030);
+		(!counts || begun == 1) && surface_word_at(back, FAR_X, 0) == 0xff405060 &&
+		surface_word_at(depth, FAR_X, 0) == 0xffffff03 &&
+		surface_word_at(back, FAR_X, FAR_Y) == 0xff102030 && surface_word_at(depth, FAR_X, FAR_Y) == 0xffffff07 &&
+		surface_word_at(back, 250, 220) != 0xff405060 && surface_word_at(back, 250, 280) != 0xff102030);
 
 	D3DDevice_Swap(0);
 	passes_since();
 	set_part(PART_DEPTH_TEST, 0);
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff111111, 1.0f, 0);
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff222222, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff111111, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff222222, 1.0f, 0);
 	D3DDevice_SetViewport(&part_view);
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff333333, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff333333, 1.0f, 0);
 	D3DDevice_SetViewport(&whole_view);
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	begun = passes_since();
 	TEST_CHECK("merge", "clears one after another: the last one's colour, a rectangle's over it, one pass",
-		(!counts || begun == 1) && word_at(back, FAR_X, FAR_Y) == 0xff222222 && word_at(back, IN_X, IN_Y) == 0xff333333);
+		(!counts || begun == 1) && surface_word_at(back, FAR_X, FAR_Y) == 0xff222222 &&
+		surface_word_at(back, IN_X, IN_Y) == 0xff333333);
 
 	D3DDevice_Swap(0);
 	passes_since();
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 7);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 7);
 	D3DDevice_Clear(0, NULL, 1, 0, 0.0f, 9);
 	begun = passes_since();
-	DWORD const depths_alone = word_at(depth, FAR_X, FAR_Y);
+	DWORD const depths_alone = surface_word_at(depth, FAR_X, FAR_Y);
 	D3DDevice_Clear(0, NULL, 2, 0, 1.0f, 9);
 	TEST_CHECK("merge", "a clear of the depths alone keeps the stencils, and one of the stencils the depths",
-		(!counts || begun <= 1) && depths_alone == 0x00000007 && word_at(depth, FAR_X, FAR_Y) == 0x00000009 &&
-		word_at(back, FAR_X, FAR_Y) == 0xff102030);
+		(!counts || begun <= 1) && depths_alone == 0x00000007 && surface_word_at(depth, FAR_X, FAR_Y) == 0x00000009 &&
+		surface_word_at(back, FAR_X, FAR_Y) == 0xff102030);
 }
 
 static void counted_draws(bool counts)
@@ -666,7 +651,7 @@ static void counted_draws(bool counts)
 	unsigned long begun;
 	D3DDevice_Swap(0);
 	passes_since();
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 0);
 	for (int i = 0; i < DRAWS_COUNTED; i++)
 	{
 		counted_quad(20 + i);
@@ -684,17 +669,17 @@ static void clears_of_other_targets(void)
 {
 	/* the small target's pixels are the texture of a square of the frame */
 	D3DDevice_Swap(0);
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000, 1.0f, 0);
 	D3DDevice_SetRenderTarget(small_level[0], NULL);
 	D3DDevice_SetViewport(&little_view);
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff405060, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff405060, 1.0f, 0);
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&whole_view);
 	D3DDevice_SetTexture(0, small_texture[0]);
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	D3DDevice_SetTexture(0, textures[0]);
 	TEST_CHECK("merge", "a target cleared, drawn into by nothing and read as a texture: the clear's colour",
-		word_at(back, 250, 250) == 0xff000000 + 0x405060 + ADDED);
+		surface_word_at(back, 250, 250) == 0xff000000 + 0x405060 + ADDED);
 
 	/* a depth buffer larger than the target drawn with it */
 	D3DDevice_Swap(0);
@@ -706,7 +691,8 @@ static void clears_of_other_targets(void)
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&whole_view);
 	TEST_CHECK("merge", "a depth buffer cleared, then drawn with on a smaller target: cleared all over",
-		word_at(depth, FAR_X, FAR_Y) == 0xffffff05 && word_at(depth, 5, 5) < 0x80000100 && word_at(depth, SMALL, 5) == 0xffffff05);
+		surface_word_at(depth, FAR_X, FAR_Y) == 0xffffff05 && surface_word_at(depth, 5, 5) < 0x80000100 &&
+		surface_word_at(depth, SMALL, 5) == 0xffffff05);
 }
 
 /* Check what clears and draws leave in the targets and how many render passes they use.
@@ -754,7 +740,8 @@ static void make_textures(void)
 	}
 }
 
-/* a sum gone on with the two small textures' pixels */
+/* Extend the visibility count hash with the pixels of both small textures
+   and return the resulting hash. */
 static DWORD small_textures_sum(DWORD sum)
 {
 	for (int t = 0; t < 2; t++)
@@ -843,7 +830,10 @@ static void textures_let_go(void)
 	TEST_CHECK("merge", "and none is let go while a draw not finished yet may read it", after.lets[3] == 0);
 }
 
-/* the pictures that go wrong with the last bits of a texel's place */
+/* Check that the sampled squares and tiny triangles draw as expected.
+   Small rounding errors can change which texel a pixel reads.
+   When the software comparison is on, require it to check each scene
+   and report no differences. */
 static void squares_and_triangles(void)
 {
 	unsigned long before[8], after[8];

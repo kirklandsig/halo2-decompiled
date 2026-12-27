@@ -91,7 +91,8 @@ FILE *port_fopen(const char *name, const char *mode)
 }
 
 #ifdef __aarch64__
-/* A negative offset needs sign extension to the host's long. */
+/* Seek from the given origin using the game's 32-bit offset.
+   Convert it to the host's long so negative offsets keep their sign. */
 int port_fseek(FILE *file, int offset, int origin)
 {
 	return fseek(file, offset, origin);
@@ -203,8 +204,9 @@ static void port_stop(const char *message)
 #include "runtime/reciprocal_blocks.h"
 #include "runtime/checks.h"
 
-/* Older Windows libraries lack exp2. Read the base at run time to
-   keep clang from turning this pow back into exp2. */
+/* Compute 2 raised to the given power for older Windows libraries
+   that lack exp2. Read the base at run time to keep clang from
+   turning this pow back into exp2. */
 #if !defined(__ELF__)
 double pow(double base, double power);
 double exp2(double power);

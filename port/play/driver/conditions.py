@@ -11,11 +11,6 @@ At = collections.namedtuple("At", "tick reads pos since")
 StepKey = collections.namedtuple("StepKey", "goal number")     # a step of a wait: the goal, and which of its steps
 
 
-def global_place(n):
-    """Return the watch for script global n, including indices outside watches.GLOBALS."""
-    return "g_hs_global_values->0x44->0x%x:2" % (0x20ec + 8 * n)
-
-
 def device_value(reads, n):
     """How far the device with script object number n has come, 0 to 1, or None."""
     v = reads.get(watches.device_specs(n).position)
@@ -35,7 +30,7 @@ class Conditions:
     # ---- the level
 
     def until_global(self, at, n, is_set=True):
-        value = at.reads.get(global_place(n))
+        value = at.reads.get(watches.global_spec(n))
         return "global %d %s" % (n, "set" if is_set else "clear") if isinstance(value, int) and \
                 bool(value & 0xff) == is_set else None
 

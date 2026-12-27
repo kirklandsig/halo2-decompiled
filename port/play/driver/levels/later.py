@@ -1,18 +1,25 @@
-"""The eighth to the fifteenth level of the campaign, by the counts of their trigger volumes: the goals of each,
-and what is done where one is more than a volume to reach. The ways to them are not written down: floors.py plans
-them while the game runs.
+"""Define the goals and actions for campaign levels 8 through 15.
+Start with LEVELS, keyed by the number of trigger volumes in each level. Follow "goals" in order.
+Look up each named wait in "waits". LaterPlay.one_step runs its current step.
+The planner in floors.py finds routes while the game runs.
 
 "friends": the teams the player does not fight there. "goals": a number is a trigger volume, the level's own
 number and its thousand (5000 for the eighth level, 6000 for the ninth and so on). A name marks the level's end
 or a wait told in its "waits":
   ("wait", condition...)            stand, or go to the enemies that are left, until one of the conditions holds
   ("hold", condition...)            stand still for it: on a ship or a carrier that moves
-  ("use", (x, y, z), condition...)  go to a control and hold the action button before it until one holds
-                                    (or the numbers of its script objects: the nearest of them, where it is by then; and
-                                    before the conditions the side to use it from, (x, y) from its middle)
+  ("use", target, condition...)     go to a control and hold the action button until a condition holds
+                                    Give (x, y, z) with a floating-point x for a fixed position.
+                                    An integer first item makes the target a list of script object numbers.
+                                    The driver uses the nearest control at its current position.
+                                    An optional (x, y) before the conditions gives the offset from the
+                                    control's center to the side from which to use it.
   ("stand", (x, y, z), condition...)  go there and wait there, or go to the enemies near it
   ("aboard", (n, r), condition...)  keep r from the middle of the object n, which moves, away from the enemies
-  ("fall", (x, y, z), condition...)   walk straight toward it from 3 away (or a fourth number), even over an edge
+  ("fall", (x, y, z), condition...)   approach the target, then walk straight toward it even over an edge
+                                      The approach radius is 3 unless a fourth number sets it.
+                                      Use the planner while the horizontal distance exceeds that radius
+                                      by more than 0.4 or the height difference exceeds 1.5.
   ("leap", (x, y, z), (x, y, z), condition...)  jump to the first place from the second
   ("spring", (x, y, z), (x, y, z), (x, y, z), condition...)  the same with a run-up from the second place, off the
                                     edge at the third
@@ -44,16 +51,28 @@ soon as the unit is in them. "middle": the line a car goes along, by the goal th
 stays, and at what; a fight steps only back toward it. "machines": what is not in a structure's floors and does not move
 while the unit is on it, by script object, where it was placed or so far from there.
 Each entry in "switches" gives the trigger volume, the structure the unit leaves and the structure it enters.
-"both" lists the volumes where a script waits for every player to be inside."""
+"both" lists the volumes where a script waits for every player to be inside.
+"near" lists the trigger volumes that bound the planner's grid for each structure.
+"open" lists machine indices for doors the planner treats as passable.
+"jump" sets the maximum ledge height the planner allows for a crouched jump."""
 
 
 def plug(control, device, hole):
-    """The tenth level's way down, over and over: one of the four controls on a piston lets it fall into its shaft,
-    where it breaks the plug. The way on is after it, while it is down: it stays there as long as somebody is in the
-    shaft, and fills the hole again when it has gone up."""
+    """Return the steps to release a piston, wait for it to descend and follow it down the shaft in level 10.
+    control is the first of four consecutive control numbers. device tracks the piston and hole gives
+    the point to walk toward. Any of the four controls releases the piston, which breaks the plug.
+    It stays down while someone is in the shaft. When it rises, it fills the hole again."""
     down = ("below", hole[2] - 2.0, hole, 6.0)      # (elsewhere it has fallen beside the way)
     return (("use", tuple(range(control, control + 4)), ("device", device, 0.5), down),
             ("wait", ("device", device, 0.97), ("ticks", 200), down), ("fall", hole, down, ("again", device)))
+
+
+def tube(entrance, exit_point, distance):
+    """Enter a tube at the middle of its mouth and walk straight toward the exit.
+    A gap beside the entrance drops the unit outside the tube."""
+    return (("stand", entrance, ("near", entrance, 1.0)),
+            ("fall", (*entrance, 3.0), ("near", entrance, 0.2), ("ticks", 300)),
+            ("fall", (*exit_point, distance), ("near", exit_point, 2.5)))
 
 
 LEVELS = {
@@ -234,13 +253,8 @@ LEVELS = {
             # (the lift that carries upwards has no floor: into its middle, and up)
             "up12": (("fall", (-179.73, -135.27, -82.35, 2.5), ("inside", 90)), ("hold", ("ticks", 150))),
             # (two tubes without a floor that carry along them, each from one building to the next)
-            "tube12": (("stand", (114.0, -172.0, -15.6), ("near", (114.0, -172.0, -15.6), 1.0)),
-                       # (from the middle of its mouth: beside that is a gap down to the tube's outside)
-                       ("fall", (114.0, -172.0, -15.6, 3.0), ("near", (114.0, -172.0, -15.6), 0.2), ("ticks", 300)),
-                       ("fall", (158.0, -172.0, -15.6, 46.0), ("near", (158.0, -172.0, -15.6), 2.5))),
-            "tube12b": (("stand", (206.5, -172.0, -15.6), ("near", (206.5, -172.0, -15.6), 1.0)),
-                        ("fall", (206.5, -172.0, -15.6, 3.0), ("near", (206.5, -172.0, -15.6), 0.2), ("ticks", 300)),
-                        ("fall", (250.0, -172.0, -15.65, 44.0), ("near", (250.0, -172.0, -15.65), 2.5))),
+            "tube12": tube((114.0, -172.0, -15.6), (158.0, -172.0, -15.6), 46.0),
+            "tube12b": tube((206.5, -172.0, -15.6), (250.0, -172.0, -15.65), 44.0),
             "last12": (("wait", ("runs", 271)),),
         },
           "switches": ((1, 0, 1), (2, 1, 0), (3, 1, 2), (4, 2, 3), (5, 3, 4), (6, 4, 5), (7, 5, 4),

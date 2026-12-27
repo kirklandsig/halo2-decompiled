@@ -38,7 +38,7 @@ struct sound_music {
     void *decoder;
     struct sound_music_pairs sound;
     unsigned given;          /* the pairs of SOUND already given */
-    double lasts;            /* the piece's length in pairs, as its header says it (0: it does not) */
+    double duration_pairs;   /* stereo pairs in the header, zero if unspecified */
     unsigned quiet;          /* with nothing to decode it: the pairs of silence still to give */
     unsigned number, filled, size; /* the block being put together */
     uint8_t *block, *bytes;  /* its bytes, and a packet's */
@@ -62,7 +62,9 @@ void sound_music_prepare(void)
 
 int16_t (*sound_music_room(struct sound_music_pairs *sound, unsigned count))[2]
 {
-    /* room for one at least: a decoder may have nothing to give yet, which is no failure */
+    /* A decoder may have no pairs ready yet. For a zero request, allocate
+       one pair if there is no buffer. Otherwise the returned pointer may
+       be just past the buffer. Either result counts as success. */
     if (!sound->pairs || count > sound->capacity - sound->count) {
         unsigned capacity = sound->count + count + !count;
         void *grown = count < additional_pairs_limit ? realloc(sound->pairs, capacity * sizeof(*sound->pairs)) : NULL;
@@ -142,13 +144,20 @@ static const uint8_t stream_name[16] = {0x91, 0x07, 0xdc, 0xb7, 0xb7, 0xa9, 0xcf
 static const uint8_t audio_name[16] = {0x40, 0x9e, 0x69, 0xf8, 0x4d, 0x5b, 0xcf, 0x11,
                                        0xa8, 0xfd, 0x00, 0x80, 0x5f, 0x5c, 0x44, 0x2b};
 
-/* The two objects, from the header's bytes: 1 when both are there and of
-   the form the game's music has. */
+/* Reads an unsigned 64-bit little-endian time as a double for conversion to seconds. */
+static double read_time(const uint8_t *bytes)
+{
+    return sound_le32(bytes) + sound_le32(bytes + 4) * 4294967296.0;
+}
+
+/* Reads the file and stream properties. Returns 1 when both match the game's music format. */
 static int read_header(struct sound_music *m, const uint8_t *header, unsigned size)
 {
-    /* Sizes and offsets in bytes from the start of each object's body. */
-    enum { file_properties_bytes = 80, min_packet_offset = 68, max_packet_offset = 72,
-           stream_prefix_bytes = 54, wave_header_bytes = 18, wave_min_bytes = wave_header_bytes + music_settings_bytes };
+    /* Offsets start at the first byte of the respective object's body. */
+    enum { file_properties_bytes = 80, duration_offset = 40, lead_in_offset = 56,
+           min_packet_offset = 68, max_packet_offset = 72 };
+    enum { stream_prefix_bytes = 54, format_length_offset = 40, correction_length_offset = 44,
+           stream_flags_offset = 48, wave_header_bytes = 18, wave_min_bytes = wave_header_bytes + music_settings_bytes };
     int file = 0, stream = 0;
     for (unsigned at = header_least; size - at >= object_head;) {
         const uint8_t *object = header + at, *body = object + object_head;
@@ -160,14 +169,15 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
             m->packet = sound_le32(body + min_packet_offset);
             /* Subtract the lead-in (milliseconds) from the duration
                (100 ns units), then convert seconds to stereo pairs. */
-            m->lasts = ((sound_le32(body + 40) + sound_le32(body + 44) * 4294967296.0) * 1e-7 -
-                        (sound_le32(body + 56) + sound_le32(body + 60) * 4294967296.0) * 1e-3) * music_rate;
+            m->duration_pairs = (read_time(body + duration_offset) * 1e-7 -
+                                 read_time(body + lead_in_offset) * 1e-3) * music_rate;
             file = m->packet > 16 && m->packet <= packet_most && sound_le32(body + max_packet_offset) == m->packet;
         } else if (!memcmp(object, stream_name, 16) && length >= stream_prefix_bytes + wave_min_bytes &&
                    !memcmp(body, audio_name, 16) && !stream) {
             const uint8_t *wave = body + stream_prefix_bytes;
-            unsigned long wave_bytes = sound_le32(body + 40), spread = sound_le32(body + 44);
-            m->stream = sound_le16(body + 48) & 127;
+            unsigned long wave_bytes = sound_le32(body + format_length_offset);
+            unsigned long spread = sound_le32(body + correction_length_offset);
+            m->stream = sound_le16(body + stream_flags_offset) & 127;
             m->form.channels = sound_le16(wave + 2);
             m->form.rate = sound_le32(wave + 4);
             m->form.bytes_a_second = sound_le32(wave + 8);
@@ -177,8 +187,11 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
                      sound_le16(wave) == music_kind && sound_le16(wave + 16) >= music_settings_bytes &&
                      m->form.rate == music_rate && (m->form.channels == 1 || m->form.channels == 2) &&
                      m->form.block && m->form.bytes_a_second &&
-                     /* Reject a spread span above 1. Ordinary block fragments
-                        across packets are handled separately by block_part. */
+                     /* SPREAD gives the byte count of the correction data
+                        after the wave format. Its first byte gives the number
+                        of packets over which the audio is spread. Reject
+                        values above 1. block_part handles ordinary fragments
+                        of a block that crosses a packet boundary. */
                      (!spread || (spread <= length - stream_prefix_bytes - wave_bytes && wave[wave_bytes] <= 1));
         }
         at += object_head + length;
@@ -227,8 +240,8 @@ static void open_music(struct sound_music *m)
             fprintf(stderr, "sound: music: %s does not take the game's music, the music is silent. %s\n",
                     sound_music_host.name, sound_music_host.refused);
     }
-    if (!m->decoder && m->lasts >= 1 && m->lasts < longest_quiet)
-        m->quiet = (unsigned)m->lasts;
+    if (!m->decoder && m->duration_pairs >= 1 && m->duration_pairs < longest_quiet)
+        m->quiet = (unsigned)m->duration_pairs;
 }
 
 static void add_silence(struct sound_music *m, unsigned pairs)
@@ -252,8 +265,10 @@ static void whole_block(struct sound_music *m, const uint8_t *block, unsigned by
     add_silence(m, pairs < silent_most ? (unsigned)pairs : silent_most);
 }
 
-/* A part of block NUMBER, of SIZE bytes in all, that begins at AT. A part
-   that does not follow the one before it leaves the block out. */
+/* Assembles fragments of block NUMBER and sends each complete decoder
+   block to whole_block. SIZE is the total size in bytes. AT is the
+   fragment's byte offset. A fragment at offset zero starts a new block.
+   Discard the block if a later fragment does not follow the previous one. */
 static void block_part(struct sound_music *m, unsigned number, unsigned long size, unsigned long at,
                        const uint8_t *part, unsigned bytes)
 {
@@ -299,28 +314,29 @@ static unsigned long field(struct cursor *c, unsigned width)
     return value;
 }
 
-/* Read one payload and skip its data if it belongs to another stream.
-   COPIED counts the extra header bytes. A single byte signals a group
-   of small blocks. Only packets with several payloads give each length
-   explicitly, using LENGTH_WIDTH. */
+/* Reads one payload and skips its data if it belongs to another stream.
+   EXTRA_HEADER_BYTES gives the length of the extra header. A length of
+   one byte signals a group of small blocks. Only packets with several
+   payloads give each length explicitly, using LENGTH_WIDTH. */
 static void payload(struct sound_music *m, struct cursor *c, unsigned widths, int several, unsigned length_width)
 {
+    enum { min_block_header_bytes = 8 }; /* block size and presentation time */
     unsigned stream = (unsigned)field(c, 1) & 127, number = (unsigned)field(c, widths >> 4);
-    unsigned long at = field(c, widths >> 2), copied = field(c, widths), size = 0;
-    const uint8_t *more = c->at;
-    if (!c->good || copied > (unsigned long)(c->end - c->at)) {
+    unsigned long at = field(c, widths >> 2), extra_header_bytes = field(c, widths), size = 0;
+    const uint8_t *extra_header = c->at;
+    if (!c->good || extra_header_bytes > (unsigned long)(c->end - c->at)) {
         c->good = 0;
         return;
     }
-    if (copied >= 8)
-        size = sound_le32(more);
-    c->at += copied;
+    if (extra_header_bytes >= min_block_header_bytes)
+        size = sound_le32(extra_header);
+    c->at += extra_header_bytes;
     unsigned long bytes = several ? field(c, length_width) : (unsigned long)(c->end - c->at);
     if (!c->good || bytes > (unsigned long)(c->end - c->at)) {
         c->good = 0;
         return;
     }
-    if (stream == m->stream && copied == 1) {
+    if (stream == m->stream && extra_header_bytes == 1) {
         /* several small blocks, each after its own length (AT is a time) */
         const uint8_t *part = c->at, *end = c->at + bytes;
         while (part < end && *part && *part <= end - part - 1) {

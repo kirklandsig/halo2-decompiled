@@ -10,7 +10,9 @@ LETTERS_FILE = os.path.join(PLAY_OUT, "map-letters.tsv")
 # the copies of the maps that the game makes on its cache drives: their name is the game's own
 # (src/cache_file_cleanup.cpp)
 CACHE_RE = re.compile(r"^cache\d+\.map$", re.IGNORECASE)
-# Seconds to wait for the lock and seconds after which to assume its owner has died.
+# LETTERS_LOCK_WAIT limits the wait in seconds when the lock can be checked and is still fresh.
+# After LETTERS_LOCK_STALE seconds, assume the owner has died and try to remove the lock.
+# Retries after removal or an error checking or removing the lock skip the timeout check.
 # A run holds the lock only while it checks the key and adds one entry.
 LETTERS_LOCK_WAIT, LETTERS_LOCK_STALE = 60.0, 30.0
 
@@ -53,7 +55,7 @@ class LettersLock:
                         os.rmdir(self.path)
                         continue
                 except OSError:
-                    continue                # (let go of meanwhile)
+                    continue                # Retry if checking or removing the lock fails.
                 if time.time() - start > LETTERS_LOCK_WAIT:
                     raise SystemExit("run.py: the map letters' key is locked (%s): remove the folder if no other run "
                                      "is going" % self.path)

@@ -60,7 +60,11 @@ ALONE int port_format_linear(DWORD format)
 
 /* Describe the only level of a test texture. For face 0 and level 0,
    fill in OUT and return 1. For any other face or level, return 0
-   and leave OUT unchanged. */
+   and leave OUT unchanged.
+   A nonzero Size stores width and height in 12 bits each and pitch in
+   units of 64 bytes in the top 8 bits. Each field holds one less than
+   its value. With Size zero, bits 20 through 23 and 24 through 27 of
+   Format give the powers of two for width and height. */
 ALONE int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
 {
 	DWORD const bits = (DWORD)port_format_bits((container->Format >> 8) & 0xff);

@@ -49,9 +49,11 @@ static size_t port_shapes_size;          /* a record's bytes */
 static int port_shapes_count;
 static uint32_t port_shapes_run;         /* this run's number */
 
+/* Mix the whole run number in one FNV-1a step, then hash the record byte by byte. */
 static uint32_t port_shapes_hash(uint32_t run, void const *record, size_t size)
 {
-	return port_hash32((PORT_HASH32 ^ run) * 16777619u, record, size);
+	uint32_t const fnv_prime = 16777619u;
+	return port_hash32((PORT_HASH32 ^ run) * fnv_prime, record, size);
 }
 
 int port_shapes_wanted(void)
@@ -88,7 +90,8 @@ static int port_shapes_order(void const *a, void const *b)
 	return x->at < y->at ? -1 : x->at > y->at;
 }
 
-/* an entry to the file; 0 where it is not written */
+/* Write one entry and flush the file. Return 1 if both operations succeed,
+   or 0 if the write is short or the flush fails. */
 static int port_shapes_put(FILE *file, uint32_t run, void const *record)
 {
 	unsigned char bytes[sizeof(struct port_shapes_entry) + PORT_SHAPES_BYTES];
@@ -240,8 +243,11 @@ static void port_shapes_open_for_append(void)
 		port_shapes_end_file();
 }
 
-/* the file written again from the records kept: beside it, then put in its place, so that a run stopped here leaves the
-   one or the other. It is then open to add to */
+/* Rewrite the list from the records kept in memory. Write a separate file
+   beside the original and replace the original only when the new file is
+   complete. An interruption then leaves either the old list or the new one.
+   After replacement, try to reopen the list for appends. If the rewrite
+   or reopening fails, the records in memory remain available without appends. */
 static void port_shapes_write_again(struct port_shapes_place const *places)
 {
 	char beside[sizeof(port_shapes_path) + 8];

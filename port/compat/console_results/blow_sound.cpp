@@ -15,7 +15,7 @@ s_global_material *global_material_get_by_key(long key) { return (s_global_mater
 struct s_port_shape
 {
 	s_port_shape(long kind, s_shape_material_indices *material, s_port_shape *first_child)
-		: field_4(0), user(material), child(first_child), shape_kind(kind) {}
+		: size_and_reference_count(0), user(material), child(first_child), shape_kind(kind) {}
 
 	virtual void v0() {}
 	virtual void v1() {}
@@ -36,7 +36,7 @@ struct s_port_shape
 		port_child_buffer_given = buffer != NULL;
 		return child;
 	}
-	long field_4;
+	long size_and_reference_count;
 	s_shape_material_indices *user;
 	s_port_shape *child;
 	long shape_kind;

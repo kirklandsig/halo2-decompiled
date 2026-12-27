@@ -275,6 +275,7 @@ static int PORT_W(even_add_rows)(struct port_wide_even *e, struct port_pixel_pla
 	rows.last = l->limits_and_wrap_w[1];
 	rows.wrap = (int)l->wrap_v;
 	rows.own = t->own;
+	rows.dark = port_even_dark_bits(plan, stage);
 	*which |= (unsigned)PORT_W(even_stage_of)(&e->rows->stage[e->stages], &columns, &rows) << e->stages;
 	*given = columns;
 	e->given |= rows.given;
@@ -369,6 +370,7 @@ int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct
 		e->stage[e->stages].slot = PORT_REG_T0 + (int)stage;
 		e->stage[e->stages].own = t->own;
 		e->stage[e->stages].grey = t->grey;
+		e->stage[e->stages].dark = port_even_dark_bits(plan, stage);
 		e->stages++;
 	}
 	if (which && !PORT_W(even_give)(e, given, which))
@@ -402,15 +404,16 @@ static inline __attribute__((always_inline)) int PORT_W(even_move)(struct port_p
 	return 1;
 }
 
-/* eight columns (the UNITth) of one of a stage's rows, weighed along the row */
+/* Filter eight columns along the texture row in cache slot WHICH.
+   UNIT selects the group of eight. Store the results in that slot
+   and mark the group ready. */
 static __attribute__((noinline)) void PORT_W(even_fill)(struct port_even_stage *stage, int which, long unit)
 {
 	int const *words = (int const *)(void const *)(stage->down.bits + (size_t)stage->of[which] * stage->down.pitch);
 	int const *at = &stage->at[0][8 * unit], *beside = &stage->at[1][8 * unit];
 	int part, own = stage->down.own;
-	__m256i first, second;
+	__m256i first, second, dark = PORT_M(set1_epi32)((int)stage->down.dark);
 	wide_vec a = (wide_vec)PORT_M(load_ps)(&stage->a[8 * unit]);
-	stage->have[which][unit] = 1;
 	if (stage->how[unit] == 0)
 	{
 		__m256i row = PORT_M(loadu_si256)((__m256i const *)(void const *)(words + at[0])), from = PORT_M(set1_epi32)(at[0]);
@@ -434,6 +437,8 @@ static __attribute__((noinline)) void PORT_W(even_fill)(struct port_even_stage *
 		second = PORT_M(setr_epi32)(words[beside[0]], words[beside[1]], words[beside[2]], words[beside[3]], words[beside[4]],
 			words[beside[5]], words[beside[6]], words[beside[7]]);
 	}
+	stage->have[which][unit] = stage->down.dark && PORT_M(testz_si256)(PORT_M(or_si256)(first, second), dark) ?
+		PORT_EVEN_DARK : PORT_EVEN_LIT;
 	for (part = 0; part < 4; part++)
 		if ((own >> part) & 1)
 		{
@@ -450,8 +455,10 @@ static inline void PORT_W(even_row)(struct port_even_stage *stage, int which, lo
 	memset(stage->have[which], 0, sizeof(stage->have[which]));
 }
 
-/* a row of the pass: each stage's two rows of its texture, and the weight
-   between them */
+/* Select the cached texture rows for each stage at screen row ROW.
+   Reuse matching rows and assign slots to any missing rows. Record
+   the slots and the weight between them. A bottom slot of -1 means
+   the top row alone supplies the result. */
 static __attribute__((noinline)) void PORT_W(even_between)(struct port_wide_even *e, long row)
 {
 	int k, n;
@@ -519,6 +526,27 @@ static inline __attribute__((always_inline)) void PORT_W(even_prepare_row)(struc
 	e->row = row;
 }
 
+/* Work out what the stage K lacks of its two rows for the eight pixels from COLUMN on, which can
+   span two groups of cached columns. Return 1 if these texels leave the pixels as they are. */
+static inline __attribute__((always_inline)) int PORT_W(even_rows_have)(struct port_wide_even const *e, int k, long column)
+{
+	struct port_even_stage *stage = &e->rows->stage[k];
+	int top = e->between[k].top, bottom = e->between[k].bottom, dark = 1;
+	long at = column - stage->across.from, unit;
+	for (unit = at >> 3; unit <= (at + 7) >> 3; unit++)
+	{
+		if (!stage->have[top][unit])
+			PORT_W(even_fill)(stage, top, unit);
+		dark &= stage->have[top][unit] == PORT_EVEN_DARK;
+		if (bottom < 0)
+			continue;
+		if (!stage->have[bottom][unit])
+			PORT_W(even_fill)(stage, bottom, unit);
+		dark &= stage->have[bottom][unit] == PORT_EVEN_DARK;
+	}
+	return dark;
+}
+
 /* Filter between the cached rows of each stage. For grey textures the program reads the first channel. */
 static inline __attribute__((always_inline)) void PORT_W(even_filter_rows)(struct port_wide_even const *e,
 	long column, wide_vec (*s)[4], __m256 small)
@@ -529,15 +557,8 @@ static inline __attribute__((always_inline)) void PORT_W(even_filter_rows)(struc
 		struct port_even_stage *stage = &e->rows->stage[k];
 		wide_vec *out = s[e->stage[k].slot], b = port_w_splat(e->between[k].b);
 		int own = e->stage[k].own, top = e->between[k].top, bottom = e->between[k].bottom;
-		long at = column - stage->across.from, unit;
-		/* Eight pixels can span two groups of cached columns. */
-		for (unit = at >> 3; unit <= (at + 7) >> 3; unit++)
-		{
-			if (!stage->have[top][unit])
-				PORT_W(even_fill)(stage, top, unit);
-			if (bottom >= 0 && !stage->have[bottom][unit])
-				PORT_W(even_fill)(stage, bottom, unit);
-		}
+		long at = column - stage->across.from;
+		(void)PORT_W(even_rows_have)(e, k, column);
 		for (part = 0; part < 4; part++)
 			if ((own >> part) & 1)
 			{
@@ -651,12 +672,50 @@ static inline __attribute__((always_inline)) void PORT_W(even_complete_registers
 				s[PORT_REG_T0 + k][part] = port_w_splat(plan->alike_value[k][part]);
 }
 
+/* Return 1 if the texels of one stage leave all eight pixels from COLUMN on as they are
+   (port_pixel_plan_dark). */
+static inline __attribute__((always_inline)) int PORT_W(even_texels_dark)(struct port_wide_even const *e, long column)
+{
+	int k, n, dark = 0;
+	for (k = 0; k < e->stages && !dark; k++)
+	{
+		int const *from = e->stage[k].from;
+		__m256i words;
+		if (!e->stage[k].dark)
+			continue;
+		if (e->scaled)
+		{
+			dark = PORT_W(even_rows_have)(e, k, column);
+			continue;
+		}
+		words = PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[from[0]].at + column));
+		for (n = 1; n < 4 && e->stage[k].weighed; n++)
+			words = PORT_M(or_si256)(words, PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[from[n]].at + column)));
+		dark = PORT_M(testz_si256)(words, PORT_M(set1_epi32)((int)e->stage[k].dark));
+	}
+	return dark;
+}
+
+/* Return how many of COUNT groups of eight pixels, one beside another from COLUMN of ROW on, stay
+   as they are by their texels alone. The colors and the fog must be numbers there. */
+unsigned PORT_W(even_unchanged)(unsigned band, long column, long row, unsigned count)
+{
+	struct port_wide_even *e = &port_wide_evens[band];
+	unsigned unchanged = 0;
+	if (row != e->row)
+		PORT_W(even_prepare_row)(e, row);
+	while (unchanged < count && PORT_W(even_texels_dark)(e, column + 8l * unchanged))
+		unchanged++;
+	return unchanged;
+}
+
 /* Shade eight pixels starting at COLUMN on ROW. INPUTS uses PORT_W(span)'s
    layout for the colours, fog and any coordinates requested by even_begin.
-   Return 1 with the result in COLOURS, or 0 to retry the whole group
-   through the ordinary path. */
-int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
-	long column, long row, void const *inputs, void *colours)
+   TEXELS_TELL allows the texels to say that the group stays as it is, for a
+   draw that writes nothing but color. The result is in COLOURS if the pass
+   shades the group. If it refuses, the whole group takes the ordinary path. */
+enum port_even_end PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
+	long column, long row, int texels_tell, void const *inputs, void *colours)
 {
 	struct port_wide_even *e = &port_wide_evens[band];
 	wide_vec (*s)[4] = (wide_vec (*)[4])(void *)port_wide_registers[band].s;
@@ -665,6 +724,8 @@ int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_
 
 	if (row != e->row)
 		PORT_W(even_prepare_row)(e, row);
+	if (texels_tell && PORT_W(even_texels_dark)(e, column))
+		return PORT_EVEN_UNCHANGED;
 	PORT_W(load_inputs)(plan, in, s);
 	if (e->scaled)
 		PORT_W(even_filter_rows)(e, column, s, small);
@@ -673,16 +734,16 @@ int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_
 	else
 		PORT_W(even_read_channels)(e, column, s, small);
 	if (e->moved && !PORT_W(even_move)(plan, state, band, in, s))
-		return 0;
+		return PORT_EVEN_REFUSED;
 
 	state->counts->shaded += PORT_WIDE_LANES;
 	if (PORT_W(has_program)(plan))
 	{
 		PORT_W(program)(plan, s, colours);
-		return 1;
+		return PORT_EVEN_SHADED;
 	}
 	PORT_W(even_complete_registers)(e, plan, s);
 	PORT_W(combine)(plan, band, s, (wide_vec *)colours);
-	return 1;
+	return PORT_EVEN_SHADED;
 }
 #endif

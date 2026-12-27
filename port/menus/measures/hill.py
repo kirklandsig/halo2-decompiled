@@ -21,8 +21,9 @@ def hill_points(values, teams, sides, inside, seconds):
 
 
 def walk_into_hill(probe, most):
-    """The player at the step's gamepad walks into the hill, and well away from its edge, for the other player may push.
-    Gives its number once it stands there, or None when it did not by MOST or the game is over."""
+    """Walk the step's player into the hill and aim well inside the edge because another player may push.
+    Stop trying at MOST or when the game ends. Return the player number if the last reading
+    shows the player in the hill, or None otherwise."""
     walker = Walker(probe, probe.pad)
     while probe.now < most:
         got, me = read_game(probe.mem, probe.at), player_at(probe)

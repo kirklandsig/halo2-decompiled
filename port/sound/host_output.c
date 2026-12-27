@@ -32,8 +32,9 @@ enum { idle_margin_us = 10000 };
 /* Leave room to add the queue duration even with a 32-bit unsigned long. */
 enum { max_frame_age_us = 1000000000 };
 /* So many writes after the oldest frames gave way the host has long been full
-   again, and says rightly what it holds. */
-enum { catch_up_writes = 20 };
+   again, and catch_up looks at the queue. ALSA's way to a sound server can say
+   for a second after a standstill that it holds nothing, so there are more looks. */
+enum { catch_up_writes = 20, catch_up_looks = 10 };
 /* Closing waits this long for the thread beyond the sound still to play
    (the wave output gives a block that does not come back 2 s itself). */
 enum { close_grace_ms = 3000 };
@@ -137,10 +138,10 @@ static void drop_oldest(unsigned frames)
     frames_gave_way = 1;
 }
 
-/* Takes in frames from the head of the queue into chunk as out frames:
-   the same, or with in - out of them left out, or out - in repeated,
-   spread evenly through them (under the lock). in is more than the
-   frames changed. */
+/* Removes IN frames from the head of the queue and writes OUT frames
+   to CHUNK. The caller holds the lock and must supply more input frames
+   than the absolute difference between IN and OUT.
+   If the counts differ, skip or repeat frames at even intervals. */
 static void gather(int16_t *chunk, unsigned in, unsigned out)
 {
     int16_t from[sound_output_most * (sound_host_period + follow_most_per_write)];
@@ -190,6 +191,15 @@ static void look_behind(unsigned host_has)
         return;
     double age = age_us * (sound_output_rate / 1e6);
     behind += (count + host_has + age - behind) / behind_parts;
+}
+
+unsigned sound_host_first_writes(void)
+{
+    enum { least = 3, most = sound_host_reserve / sound_host_period };
+    pthread_mutex_lock(&lock);
+    unsigned writes = lead / sound_host_period;
+    pthread_mutex_unlock(&lock);
+    return writes < least ? least : writes > most ? most : writes;
 }
 
 unsigned sound_host_behind(void)
@@ -286,7 +296,8 @@ struct serving {
     enum silence_notice silence;     /* what was said of a time without sound */
     unsigned long streamed;          /* frames since the host's reserve last ran out */
     int holding;                     /* the host is dry: the next frames wait for the lead */
-    unsigned late;                   /* writes until catch_up looks, once the oldest frames gave way */
+    unsigned late;                   /* writes until catch_up's last look, once the oldest frames gave way */
+    unsigned least_queued, most_held; /* since the look before: frames in the queue, and in the host by its own word */
     struct clock_follow follow;
 };
 
@@ -305,12 +316,14 @@ static int reopen_served(struct serving *now)
     return open;
 }
 
-/* Wait for a whole period of the mixer's frames. While the pitch or the level
-   of a sound swings, the mixer brings 32 frames at a time (modulation.c), and
-   the wave output keeps ten writes, however short they are: whole ones leave
-   it the most to play. At the close the rest goes as it is. 0 when nothing is
-   left to play then. A host that has played all it held meanwhile is dry:
-   where it does not tell so itself, the queue counts the underrun. */
+/* Waits for a full period and returns 1 when frames are ready to send.
+   On close, send even a partial period. Return 0 when the queue drains
+   or the game abandons the thread.
+   While pitch or level varies, the mixer supplies as few as 32 frames
+   at a time (modulation.c). The wave output holds ten writes regardless
+   of their length, so full writes give it the most sound to play.
+   If the host runs dry during the wait, the queue counts the underrun
+   unless the host reports its own underruns. */
 static int wait_for_frames(struct serving *now)
 {
     uint64_t idle = count >= sound_host_period ? 0 : port_monotonic_us();
@@ -331,17 +344,32 @@ static int wait_for_frames(struct serving *now)
 }
 
 /* Drops excess queued frames under the lock once the host plays again.
-   A stalled host fills the queue until the oldest frames drop out. The remaining backlog would
-   delay every later sound for the life of the output. Once the host's count settles, it counts
-   toward the usual lead, with at least one host period left in the queue. */
+   A stalled host fills the queue until the oldest frames drop out.
+   The remaining backlog would delay every later sound for the life
+   of the output.
+   Between checks, record the fewest frames in the queue and the most
+   frames the host holds. Keep enough queued frames to make up the
+   usual lead at that host level, with at least one host period left.
+   If even the lowest queue level exceeds that amount by more than
+   a quarter of the lead, drop the excess. */
 static void catch_up(struct serving *now, unsigned host_has)
 {
-    if (!now->late || --now->late)
+    if (!now->late)
         return;
-    unsigned keep = host_has + sound_host_period < lead ? lead - host_has : sound_host_period;
-    if (count <= keep + lead / 4)
+    if (now->late % catch_up_writes == 0) { /* the way to the next look begins */
+        now->least_queued = count;
+        now->most_held = host_has;
+    }
+    if (count < now->least_queued)
+        now->least_queued = count;
+    if (host_has > now->most_held)
+        now->most_held = host_has;
+    if (--now->late % catch_up_writes)
         return;
-    drop_oldest(count - keep);
+    unsigned keep = now->most_held + sound_host_period < lead ? lead - now->most_held : sound_host_period;
+    if (now->least_queued <= keep + lead / 4)
+        return;
+    drop_oldest(now->least_queued - keep);
     frames_gave_way = 0;
     sound_follow_restart(&now->follow);
 }
@@ -371,7 +399,7 @@ static void serve(void)
                keeps its level: no frame was lost, and the device is only
                behind by the time it was dry) */
             frames_gave_way = 0;
-            now.late = catch_up_writes;
+            now.late = catch_up_writes * catch_up_looks;
             sound_follow_restart(&now.follow);
         }
         unsigned frames = prepare_chunk(&now.follow, chunk);
@@ -409,12 +437,15 @@ static void clear_output(void)
     host = NULL;
 }
 
-/* The thread: each call into a host and each output in turn, waiting in
-   between. It never ends. A host's call that it was given up on in may
-   come back later: it then gives back what it holds, and is there again.
-   It takes the runtime's alternate signal stack first (Linux), so a stack
-   overflow on it, in a host library's write for one, is reported and not
-   only ends the run. */
+/* Runs host calls and serves outputs one at a time. The thread waits
+   between jobs and never exits.
+   If a call returns late and the mixer still has a queue, serve handles
+   the output it opens. If the call opens nothing, the next mixer write
+   ends that queue. If the game abandons the thread, the thread releases
+   what it holds when it returns and can take another job.
+   On Linux the thread first installs the runtime's alternate signal
+   stack. This lets the runtime report a stack overflow, for example
+   during a host library's write, before the program ends. */
 static void *feed(void *unused)
 {
     unsigned served = 0;
@@ -535,7 +566,9 @@ int sound_host_call(void (*function)(const char *), const char *name, unsigned c
     return came;
 }
 
-/* The mixer's write: a copy into the queue under a short lock. */
+/* Copies the mixer's frames into the queue under a short lock.
+   Returns 1 even if overflow forces the queue to discard older frames.
+   Returns 0 when the output has failed and the mixer must close it. */
 static int queue_write(const int16_t *samples, unsigned frames)
 {
     pthread_mutex_lock(&lock);

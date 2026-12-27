@@ -7,11 +7,9 @@
 
 #include "vulkan_watch.h"
 
-/* the stages and accesses that ../vulkan_api.h has no name for, as the port itself never uses them */
+/* the accesses that ../vulkan_api.h has no name for, as the port itself never uses them */
 enum
 {
-	STAGE_DRAW_INDIRECT = 0x2, STAGE_TESSELLATION_CONTROL = 0x10,
-	STAGE_TESSELLATION_EVALUATION = 0x20, STAGE_GEOMETRY_SHADER = 0x40, STAGE_ALL_GRAPHICS = 0x8000,
 	ACCESS_INDIRECT_READ = 0x1, ACCESS_INDEX_READ = 0x2, ACCESS_MEMORY = 0x18000, ACCESS_ALL = 0x1ffff
 };
 
@@ -24,6 +22,15 @@ static unsigned object_slot(int kind, uint64_t handle)
 	return (unsigned)((handle ^ handle >> 16 ^ (uint64_t)kind << 11) * 2654435761u >> 16) & (OBJECT_BUCKETS - 1);
 }
 
+/* With watch_lock held, find the link to this object or the null link at the end of its bucket. */
+static inline __attribute__((always_inline)) struct object **object_link(int kind, uint64_t handle)
+{
+	struct object **link = &object_table[object_slot(kind, handle)];
+	while (*link && ((*link)->kind != kind || (*link)->handle != handle))
+		link = &(*link)->next;
+	return link;
+}
+
 /* Return the live object with this kind and handle, or NULL if there is none.
    object_find releases its own lock before it returns. Callers hold watch_lock across
    a sequence of operations on an object. The lock is recursive because object_find,
@@ -33,8 +40,7 @@ struct object *object_find(int kind, uint64_t handle)
 {
 	struct object *o;
 	pthread_mutex_lock(&watch_lock);
-	for (o = object_table[object_slot(kind, handle)]; o && !(o->kind == kind && o->handle == handle);)
-		o = o->next;
+	o = *object_link(kind, handle);
 	pthread_mutex_unlock(&watch_lock);
 	return o;
 }
@@ -68,14 +74,13 @@ void object_use(struct object *o) { if (o) o->used = submission_recorded; }
 
 void object_drop(int kind, uint64_t handle)
 {
-	struct object **at = &object_table[object_slot(kind, handle)], *o;
+	struct object **at, *o;
 	if (!handle)
 		return;
 	pthread_mutex_lock(&watch_lock);
 	if (device_hangs)
 		report("%s of a device that hangs let go", kind_names[kind]);
-	while (*at && !((*at)->kind == kind && (*at)->handle == handle))
-		at = &(*at)->next;
+	at = object_link(kind, handle);
 	if (!(o = *at))
 	{
 		report("destroyed twice or never made: %s", kind_names[kind]);
@@ -258,7 +263,7 @@ static char const *stage_name(uint32_t s)
 		s & VK_PIPELINE_STAGE_HOST_BIT ? "host" : "?";
 }
 
-char const *image_name(struct object *o)
+char const *resource_name(struct object *o)
 {
 	return o->kind == BUFFER ? "buffer" : o->depth ? "depth image" :
 		o->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT ? "colour image" : "texture image";
@@ -341,7 +346,7 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 		else
 			safe = (a->chain & stage) != 0;
 		if (!safe)
-			report("no order: %s, %s (%s) after %s", image_name(o), what, stage_name(stage), a->what);
+			report("no order: %s, %s (%s) after %s", resource_name(o), what, stage_name(stage), a->what);
 	}
 	/* A write replaces earlier accesses whose entire range it covers. Keep those in the current pass. */
 	if (write)
@@ -398,7 +403,7 @@ void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t d
 		int const ordered = ((a->stage | a->chain) & s) != 0;
 		int const safe = ordered && (!a->write || write_available(a, src, sa));
 		if (!safe)
-			report("no order: %s, %s after %s", image_name(o), what, a->what);
+			report("no order: %s, %s after %s", resource_name(o), what, a->what);
 	}
 	o->count = 0;
 	access_add(o, 0, 0, 1, 0, ~0ull, what);

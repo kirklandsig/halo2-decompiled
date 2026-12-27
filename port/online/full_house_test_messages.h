@@ -19,7 +19,9 @@
    has a line for each in this play: the clock that all copies share, and the nine
    numbers of the record (the last is the territory, which goes over the network in
    that kind of game alone). The last line has the clocks when the copy began to look
-   and when it stopped. Every client has to have the host's. */
+   and when it stopped. During the comparison period each client must receive
+   each host announcement once and have no extra announcements. The script
+   allows unmatched announcements near the start and end of play. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_MESSAGES_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_MESSAGES_H
 
@@ -50,8 +52,9 @@ static void word_note(const s_event *event, const void *data, long started)
 	words[word_count++].event = *event;
 }
 
-/* the host looks at a message in its queue for every client, and again until all
-   have it: one line for each message */
+/* Records each queued announcement once on the host. The host checks the
+   same message for each client and checks again until all have it.
+   The data address and start time together identify the message. */
 static void word_waits(const s_replication_event_node *message)
 {
 	for (long i = word_count - 1; i >= 0; i--)

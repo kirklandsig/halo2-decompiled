@@ -13,13 +13,13 @@ def is_stick(s, which):
     return s["action"] == "stick" and s["words"][0] == which
 
 
-def pushed(s):
-    return s["words"][1:] != ["0", "0"]
-
-
 def way(s):
     """Where a stick is pushed, as the script writes it: to the side, then forward."""
     return s["words"][1:]
+
+
+def pushed(s):
+    return way(s) != ["0", "0"]
 
 
 def at(s):
@@ -124,7 +124,7 @@ def tutorial_device_test():
     deflection, and adjustments before the first press use seconds. Each press lasts long enough for the game
     to see it across several reads."""
     t = Tutorial()
-    assert way(t.wait) == ["0", "0"] and t.ticks(t.wait) >= 200, at(t.wait)
+    assert not pushed(t.wait) and t.ticks(t.wait) >= 200, at(t.wait)
     assert t.presses and all(s["line"] > t.wait["line"] for s in t.presses), "X before the route's end"
     for s in t.looks_later:
         assert all(abs(float(v)) <= 0.5 for v in way(s)), at(s) + ": the look past half"

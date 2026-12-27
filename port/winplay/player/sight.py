@@ -11,8 +11,10 @@ from winplay.geometry import bearing, flat, off
 from winplay.player.common import LEVEL_FIGHT_LEAST, PLAN_WAIT
 from winplay.player.riding import OBJECT_BIPED
 
-FIGHT_HIGH = 1.6                # an enemy this much higher or lower stands on another floor, and is not fought
-FIGHT_SEEN, FIGHT_STEEP = 5.0, 1.5  # unless it is seen: then up to this much, and so many times its distance
+FIGHT_HIGH = 1.6                # maximum height difference for an enemy to count as being on the same floor
+# Beyond that, the enemy must have been seen recently. The height difference must be at most
+# FIGHT_SEEN and at most FIGHT_STEEP times the horizontal distance.
+FIGHT_SEEN, FIGHT_STEEP = 5.0, 1.5
 FIGHT_WIDE = 0.3                # half the width of a unit
 FIGHT_LINE = 8.0                # degrees either side of the line of fire a unit at peace is kept out of
 RIDER_NEAR = 5.0                # a rider further off is let be: what is fired at it goes into the vehicle
@@ -84,7 +86,8 @@ class Sight:
             self.sight_at = second
 
     def take_sight(self, planner, second):
-        """The answer to the question that is out; whether another may be asked."""
+        """Read the pending sight report and return True if an answer arrives.
+        A timeout clears the question but leaves the next one for a later poll."""
         ask = self.sight_ask
         got = planner.take(ask["number"])
         if got is None:

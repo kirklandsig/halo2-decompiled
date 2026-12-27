@@ -399,7 +399,8 @@ static void tunnel_later(void)
 
 /* ---- others: whom a machine's other addresses are told ---- */
 
-/* the first datagram long enough for the port's header on a socket of the test's */
+/* Reads from the test socket and skips datagrams too short for the port's header.
+   Returns true if it copies a header into frame. */
 static bool next_frame(int s, port_net_frame *frame)
 {
 	BYTE data[2048];
@@ -470,7 +471,9 @@ static void others(void)
 
 /* ---- nobody: a session's description names an address that is no other machine's ---- */
 
-/* what a lookup of a machine with this address sends to its probes' port here */
+/* Starts a quality-of-service lookup of host and returns the number of
+   datagrams read from socket s that are long enough to hold a header.
+   The socket listens on the other copy's probe port. */
 static int probes_to(const BYTE *host, int s)
 {
 	XNKID kid;

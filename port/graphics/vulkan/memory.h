@@ -1,7 +1,9 @@
-/* port/graphics/vulkan/memory.h: memory asked of the driver: which kind of it for
-   which use, and what is let go when there is none left. Where the processor draws,
-   that memory is the program's own addresses, so the window's watch over them asks
-   here too.
+/* port/graphics/vulkan/memory.h: Allocates Vulkan memory and makes room when an
+   allocation fails. Start at port_vk_allocate for the order in which it tries
+   memory types and releases textures.
+   When the processor draws, the driver uses the program's address space.
+   Start at port_vulkan_room for the window's requests to test, reserve or
+   release that space.
    Part of graphics_vulkan.c. */
 
 static int port_vk_textures_release(int all);
@@ -71,7 +73,9 @@ static int port_vk_room_make(void);
    never while this is held */
 static pthread_mutex_t port_vk_room_lock = PTHREAD_MUTEX_INITIALIZER;
 
-/* whether such a piece fits: taken and given back */
+/* Tests whether the driver can allocate this many megabytes and immediately
+   frees the allocation. Returns 0 only if allocation fails. If the device
+   disappears before the lock is taken, there is nothing to test. */
 static int port_vk_room_fits(unsigned megabytes)
 {
 	VkDeviceMemory memory;
@@ -87,7 +91,9 @@ static int port_vk_room_fits(unsigned megabytes)
 	return fits;
 }
 
-/* the piece held back goes, and with HOLD one of this size takes its place */
+/* Releases the old reservation. If HOLD is set, reserves this many
+   megabytes in its place. Returns 0 only if the new allocation fails.
+   Returns 1 if the device is already gone. */
 static int port_vk_room_hold(int hold, unsigned megabytes)
 {
 	int held = 1;
@@ -184,9 +190,10 @@ static int port_vk_allocate(VkMemoryRequirements const *requirements, VkFlags wa
    times in the same frame (the corners): the card's own, where the processor sees
    it. New PCs show it all of that memory, others a window of 256 MB. From the PC's
    memory every read would have to cross to the card: the vertex shader's, and the
-   fragment shader's at each pixel its cache has lost. One try that lets nothing
-   go; 0 where the card has no such kind or no room there, or
-   HALO2_PORT_VULKAN_CARD_WRITES is 0 */
+   fragment shader's at each pixel its cache has lost. The function tries
+   once without freeing anything. It returns 0 if the processor draws,
+   HALO2_PORT_VULKAN_CARD_WRITES is 0, or the card has no suitable memory
+   type or no room in it. */
 static int port_vk_allocate_written(VkMemoryRequirements const *requirements, VkDeviceMemory *memory)
 {
 	VkFlags const wanted = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |

@@ -5,15 +5,13 @@
 #include "host_windows.h" /* the same calls on Windows */
 #else
 #define _GNU_SOURCE
-#include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <sys/types.h>
 #endif
 
+#include "disc_files.h"
 #include "host_paths.h"
 #include "runtime.h"
 
@@ -21,7 +19,7 @@
 
 struct port_find
 {
-	DIR *directory;
+	struct port_disc_folder *directory; /* on any drive; d: can be the disc's image */
 	char folder[PORT_PATH_SIZE];
 	char pattern[256];
 };
@@ -31,7 +29,7 @@ static void port_find_free(void *object)
 {
 	struct port_find *find = (struct port_find *)object;
 	if (find->directory)
-		closedir(find->directory);
+		port_disc_folder_close(find->directory);
 	free(find);
 }
 
@@ -76,22 +74,22 @@ static int port_find_matches(const char *pattern, const char *name)
    name, with a dot or not); 0 at the end */
 static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 {
-	struct dirent *entry;
-	while ((entry = readdir(find->directory)) != NULL)
+	const char *name;
+	while ((name = port_disc_folder_next(find->directory)) != NULL)
 	{
 		char path[PORT_PATH_SIZE + 256];
-		struct stat status;
-		if (strcmp(find->pattern, "*.*") != 0 && !port_find_matches(find->pattern, entry->d_name))
+		struct port_disc_status status;
+		if (strcmp(find->pattern, "*.*") != 0 && !port_find_matches(find->pattern, name))
 			continue;
-		if (strlen(entry->d_name) >= sizeof(data->cFileName))
+		if (strlen(name) >= sizeof(data->cFileName))
 			continue;
-		snprintf(path, sizeof(path), "%s/%s", find->folder, entry->d_name);
+		snprintf(path, sizeof(path), "%s/%s", find->folder, name);
 		memset(data, 0, sizeof(*data));
-		if (stat(path, &status) == 0)
+		strcpy(data->cFileName, name);
+		if (port_disc_look(path, &status) == 0)
 		{
-			data->dwFileAttributes = port_attributes_of(S_ISDIR(status.st_mode));
-			port_file_time_store(&data->ftLastWriteTime,
-				port_file_time_from_unix(status.st_mtim.tv_sec, status.st_mtim.tv_nsec));
+			data->dwFileAttributes = port_attributes_of(status.is_folder);
+			port_file_time_store(&data->ftLastWriteTime, port_file_time_from_unix(status.seconds, status.nanoseconds));
 		}
 		else if (errno == ENOENT)
 		{
@@ -103,7 +101,6 @@ static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 		{
 			data->dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
 		}
-		strcpy(data->cFileName, entry->d_name);
 		return 1;
 	}
 	return 0;
@@ -159,11 +156,10 @@ static void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 		return NULL;
 	}
 	strcpy(find->pattern, *name ? name : "*");
-	find->directory = opendir(find->folder);
+	find->directory = port_disc_folder_open(find->folder);
 	if (!find->directory)
 	{
-		port_set_error(errno == ENOENT || errno == ENOTDIR ?
-			ERROR_PATH_NOT_FOUND : port_error_from_errno(errno, 1));
+		port_set_error(port_error_from_errno(errno, 0));
 		free(find);
 		return NULL;
 	}

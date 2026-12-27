@@ -14,8 +14,10 @@
 extern "C" {
 #endif
 
-/* a gamepad plugged into port 0-3, or taken out (the game sees it as an
-   insertion or removal at its next XGetDeviceChanges) */
+/* Connect or disconnect a gamepad on port 0 through 3. The next
+   XGetDeviceChanges reports the insertion unless a keyboard already
+   shares the port. Disconnecting reports a removal and cancels any
+   pending insertion for that port. */
 void PORT_HOST_CALL port_gamepad_connect(int port);
 void PORT_HOST_CALL port_gamepad_disconnect(int port);
 /* Connect a gamepad to the lowest free port and return its number.
@@ -30,9 +32,10 @@ int PORT_HOST_CALL port_gamepad_claim(void);
    runtime checks for presses at every change of state. A real gamepad's
    sticks also get the reach of the console's (stick_reach.h). */
 void PORT_HOST_CALL port_gamepad_device(int port);
-/* Whether the states to come are of the touch controls on a phone's screen (1)
-   or of a gamepad (0, as after connecting). Both play in one port by turns. A
-   drag is no stick at its edge, so its numbers stay as they are given. */
+/* Select how the runtime treats the next stick positions on this port.
+   Use 1 for touch controls and 0 for a gamepad. A new connection starts
+   at 0. Both sources can take turns on one port. A drag has no physical
+   stick limit, so the runtime leaves its coordinates unchanged. */
 void PORT_HOST_CALL port_gamepad_touch(int port, int touch);
 /* a gamepad's state, in the game's terms (input_read_gamepads reads them):
    buttons, the eight digital buttons' bits (dpad up 0x01, down 0x02, left
@@ -50,15 +53,20 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
    sampling rule in port_gamepad_device. Only the latest stick positions
    are kept. */
 int PORT_HOST_CALL port_gamepad_state_read(int port);
-/* The film player's word that a film is shown from now on (1) or no more
-   (0). A film ends at Start, Back or one of the eight analog buttons that
-   is down, and on the console a press that was over before the film began,
-   or while the game read no gamepad behind it (a map being copied), was
-   never seen. The runtime keeps such a press for the game's next read
-   (port_gamepad_set_state), so here it is forgotten; a button that is
-   still held counts, as on the console.
-   port_gamepad_forgotten says how often that has been done, for a source
-   that keeps presses of its own (port/window/window_player.c). */
+/* Tell the runtime when a film starts (1) or ends (0).
+   Starting a film clears pending presses on all ports. During a film,
+   a read also clears them on all ports if more than a second has passed
+   since the film started or that port was last read, whichever is later.
+   Ending a film does not clear them. A button still held counts.
+
+   Start, Back or any of the eight analog buttons can end a film.
+   On the console the game misses a press that ends before the film
+   starts or while the game copies a map without reading the gamepads.
+   Normally port_gamepad_set_state keeps such a press for the next read.
+
+   port_gamepad_forgotten returns the number of times the runtime clears
+   pending presses. An input source that keeps its own presses can use
+   this count, as port/window/window_player.c does. */
 void PORT_HOST_CALL port_gamepad_film(int shown);
 unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
 /* Lists the buttons the game sees as held and returns their count, even
@@ -126,8 +134,9 @@ int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const uns
    Initially the numbers match. When the keyboard has its own port,
    the first Start or A press at the title can swap two players so the
    one who pressed it becomes player one. Presses during films do not
-   count. Scripts keep their own order. Other calls here take the
-   claimed port. */
+   count. Scripts keep their own order. Calls that take a port number
+   use the claimed port except for port_gamepad_tilt, which takes the
+   game's port. */
 int PORT_HOST_CALL port_gamepad_seat(int port);
 /* How far the view turns with a phone that its player tilts, for mouse_look.cpp:
    the turn that came with the game's last read of the first player's port, in
@@ -186,15 +195,18 @@ const char *PORT_HOST_CALL port_windows_gamepad_library(void);
    Normal exit uses port_gamepad_stop_rumble. */
 void PORT_HOST_CALL port_windows_gamepads_motors_off(void);
 
-/* The scripted gamepad (gamepad_script.c): with HALO2_PORT_GAMEPAD_SCRIPT
-   naming a plain-text file of timed button presses and stick positions,
-   the game's XInitDevices plugs a gamepad into the first port and replays
-   the file into it, in place of the event-device search (the file's form
-   is in docs/gamepad_script.md). port_gamepad_script_check reads
-   a script without running it and reports each line it cannot read on the
-   standard error: the number of steps it would make (a press is two, its
-   down and its up; a tap one, its release following the game's read), or
-   -1 when the file cannot be read. */
+/* The scripted gamepad (gamepad_script.c) replays timed button presses
+   and stick positions from a plain-text file. docs/gamepad_script.md
+   describes the format.
+   When HALO2_PORT_GAMEPAD_SCRIPT names a file, XInitDevices skips the
+   host's gamepad backend even if the file cannot be read. If the read
+   succeeds, it connects a gamepad to the first port and starts playback.
+
+   port_gamepad_script_check reads the script without running it. It
+   reports each invalid line on standard error and returns the number
+   of steps from valid lines, or -1 if it cannot read the file. A press
+   takes two steps, down and up. A tap takes one because the button
+   comes up after the game reads it. */
 int PORT_HOST_CALL port_gamepad_script_check(const char *path);
 /* The window asks which port to leave for the script before XInitDevices.
    Until the script starts, each call returns 0 if the file named by

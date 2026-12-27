@@ -54,7 +54,9 @@ With --levels TICKS each level of the campaign is won after so many ticks, by
 the game's own function, and the next one begins, so one run goes through them
 all; after the last the program ends. It needs more time than a run has
 otherwise: -- --seconds 1500 for 3,000 ticks a level. --map NUMBER gives them
-to the level of one map alone, and the levels before it 30 ticks each.
+to the level of one map alone, and the levels before it 30 ticks each. With
+--tour TICKS beside it the first player is put into one of the level's trigger
+volumes after another, so that its scripts run without a way to them.
 
 With --split-screen four gamepads play games of several players on one screen
 in the campaign's place, one of each of the seven types, each on another map
@@ -146,7 +148,8 @@ def menus(args):
 def play_settings(args):
     """What the game is told of the play: the settings of host/states.cpp that are set, and how many a campaign takes where
     that is more than the original's two."""
-    named = {"PLAY": args.play, "LEVEL": args.levels, "MAP": args.map, "GAMES": len(MAPS) if args.split_screen else 0}
+    named = {"PLAY": args.play, "LEVEL": args.levels, "MAP": args.map, "TOUR": args.tour,
+             "GAMES": len(MAPS) if args.split_screen else 0}
     told = {"HALO2_PORT_CHECKS_STATES_" + name: str(value) for name, value in named.items() if value}
     if args.play > 2 and not args.split_screen:
         told["HALO2_PORT_CAMPAIGN_PLAYERS"] = str(args.play)
@@ -161,9 +164,11 @@ def play_words(args, name, rest):
     words += ["--seconds", str(SECONDS), "--cache", cache, "--link-arg=--source", "--link-arg=" + START]
     words += ["--data", args.data] if args.data else []
     words += ["--xbe", args.xbe] if args.xbe else []
-    # (a frame a second is drawn: the states are what is looked at)
+    # (Few frames are drawn: the states are what is looked at. Under both checkers a busy PC may need longer than a second for
+    # one, and with one due each second every tick would be drawn)
     states = checks.OUT / args.tag / (name + ".tsv")
-    words += ["--env", "HALO2_PORT_CHECKS_STATES=%s" % states, "--env", "HALO2_PORT_DRAW_FRAMES=1s"]
+    words += ["--env", "HALO2_PORT_CHECKS_STATES=%s" % states]
+    words += ["--env", "HALO2_PORT_DRAW_FRAMES=%s" % ("10s" if args.checked else "1s")]
     words += [word for setting in play_settings(args).items() for word in ("--env", "%s=%s" % setting)]
     return words + list(rest)
 
@@ -323,6 +328,8 @@ def command_line():
                     "many ticks, by the game's own function, and the next begins (0: only as the play wins it)")
     ap.add_argument("--map", type=int, default=0, metavar="NUMBER", help="with --levels: only the level of this map (its "
                     "number in the summary's lines) has them, those before it are won after 30 ticks")
+    ap.add_argument("--tour", type=int, default=0, metavar="TICKS", help="with --levels: every so many ticks the first "
+                    "player is put into the level's next trigger volume (the game's log names each; 0: nobody is put anywhere)")
     ap.add_argument("--difficulty", choices=DIFFICULTIES, help="with --play 2 to 4: the campaign's difficulty (normal)")
     ap.add_argument("--split-screen", action="store_true", help="games of four players on one screen in the campaign's "
                     "place: one of each of the seven types, each on another map and ended after --levels TICKS")
@@ -353,8 +360,10 @@ def settled(ap, args):
         ap.error("--checked: one build is played, and it is run.py's")
     if args.map and not args.levels:
         ap.error("--map: --levels says how many ticks that level gets")
-    if args.split_screen and (args.map or not args.levels):
-        ap.error("--split-screen: --levels says how many ticks a game gets, and --map is for the campaign")
+    if args.tour and not args.levels:
+        ap.error("--tour: --levels says how many ticks a level gets for it")
+    if args.split_screen and (args.map or args.tour or not args.levels):
+        ap.error("--split-screen: --levels says how many ticks a game gets, and --map and --tour are for the campaign")
     if args.difficulty and (args.split_screen or args.play < 2):
         ap.error("--difficulty: for the campaign with --play 2 to 4")
     for option, files in (("--compare", args.compare), ("--fields", args.fields)):

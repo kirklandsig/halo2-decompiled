@@ -37,7 +37,8 @@ unsigned long __stdcall stand_in_state(unsigned long number, void *state)
 	return 0;
 }
 
-/* takes the motors' speeds, which nobody feels */
+/* Return 0 to report success. The simulated gamepads have no motors,
+   so the call ignores the gamepad number and both motor speeds. */
 unsigned long __stdcall stand_in_motors(unsigned long number, void *speeds)
 {
 	(void)number;

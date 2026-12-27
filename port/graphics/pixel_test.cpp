@@ -48,7 +48,8 @@ static bool open_device(void)
    Return false if the device cannot create the texture. Otherwise return true. */
 static bool make_font(void)
 {
-	g_font = D3DDevice_CreateTexture2(256, 256, 1, 1, 0, (D3DFORMAT)0x1d, D3DRTYPE_TEXTURE);
+	g_font = D3DDevice_CreateTexture2(256, 256, 1, 1, 0, (D3DFORMAT)LINEAR_A4R4G4B4, D3DRTYPE_TEXTURE);
+	/* This check covers creation alone. The glyph writes below use the lock. */
 	TEST_CHECK("pixel", "the font texture (256 x 256, format 0x1d) is made and locks", g_font != NULL);
 	if (!g_font)
 		return false;
@@ -110,7 +111,7 @@ static void check_counts(void)
    Only where the host device blends may the glyphs off the pixel grid differ by one step. */
 static void check_pixel_stage(void)
 {
-	enum { MIN_BACKEND_DRAWS = 50 };
+	enum { MIN_BACKEND_DRAWS = 51 };
 	unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];
 	unsigned long blending_shapes = port_vulkan_blending_shapes();
 	port_vulkan_pixel_counts(counts);
@@ -122,7 +123,7 @@ static void check_pixel_stage(void)
 		"light passes' seven caster draws (their colour target over their depth buffer) and the visibility "
 		"tests' three (two of these are the software path's where the card does not count exactly)" :
 		"without the backend no draw goes through its pixel stage",
-		g_drawing ? counts[PORT_VKP_DRAWN] > MIN_BACKEND_DRAWS && left == (g_counting ? 0u : 2u) &&
+		g_drawing ? counts[PORT_VKP_DRAWN] >= MIN_BACKEND_DRAWS && left == (g_counting ? 0u : 2u) &&
 			counts[PORT_VKP_DEPTH_ONLY] == (g_counting ? 12u : 10u) :
 			counts[PORT_VKP_DRAWN] == 0 && counts[PORT_VKP_DEPTH_ONLY] == 0);
 	TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "

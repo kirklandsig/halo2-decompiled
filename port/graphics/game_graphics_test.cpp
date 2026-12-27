@@ -13,6 +13,7 @@
 
 #include "test.h"
 #include "globals.h"
+#include "device_push_words.h"
 #include "texture_creation.h"
 #include "bitmap_layout.h"
 #include "surface_resource_pairs.h"
@@ -161,8 +162,12 @@ static void placeholder_textures(void)
 /* lightmap_palettes_load: the map's palettes, then lightmap_palette_select and lightmap_palette_get_color */
 static void lightmap_palettes(void)
 {
-	/* three 256-colour palettes in the device's memory (the game's tag
-	   data lives in its physical memory and is read at | 0x80000000) */
+	/* Build three 256-color palettes in device memory. The game's tag data
+	   lives in physical memory. Set the high address bit with | 0x80000000
+	   to read it. Each color holds the palette number in the high 16 bits
+	   and the entry number in the low 16 bits.
+	   The lightmap tag uses a separate encoding. Its low 16 bits select
+	   instance 5. The palette lookup uses only the low byte of the entry. */
 	D3DTexture *store = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, k_device_format_color, D3DRTYPE_TEXTURE);
 	dword base = store->Data | 0x80000000;
 	for (int i = 0; i < 3 * 256; i++)
@@ -194,9 +199,11 @@ static void lightmap_palettes(void)
 	D3DResource_Release(store);
 }
 
-/* Checks that push_buffer_reserve gets fresh space past the buffer limit,
+/* Check that push_buffer_reserve gets fresh space past the buffer limit,
    refuses a request for 0x800 words and handles 5,000 successive reservations.
-   Each repeated request is for 0x2e words, as in effect_sprite_draw_quad. */
+   Each repeated request is for 0x2e words, as in effect_sprite_draw_quad.
+   Check that the word just past the requested space is writable too.
+   EndPush still receives the pointer just past the requested words. */
 static void push_buffer_space(void)
 {
 	dword *push = NULL;
@@ -205,10 +212,10 @@ static void push_buffer_space(void)
 	DWORD *words = (DWORD *)D3D__pDevice;
 	D3DDevice_EndPush((DWORD *)push + 0x2e);
 	/* at the limit, the game asks the device for the space itself */
-	words[0] = words[1] + 0x40 * 4;
+	words[_device_push_current] = words[_device_push_limit] + 0x40 * 4;
 	ok = push_buffer_reserve(&push, 0x7ff);
 	TEST_CHECK("push_buffer_reserve", "0x7ff words past the limit come from D3D::MakeRequestedSpace",
-		ok && push != NULL && (DWORD)push < words[1] && test_writable(push, 0x800 * 4, 2));
+		ok && push != NULL && (DWORD)push < words[_device_push_limit] && test_writable(push, 0x800 * 4, 2));
 	D3DDevice_EndPush((DWORD *)push + 0x7ff);
 	ok = push_buffer_reserve(&push, 0x800);
 	TEST_CHECK("push_buffer_reserve", "0x800 words is refused (null)", !ok && push == NULL);
@@ -272,10 +279,11 @@ static void push_recorder(void)
 		/* the recorder hands out the buffer's start + 0x80 words each
 		   time; without asking, the pointer would be past the last
 		   words written */
-		asked = ok && push != NULL && (DWORD)push == words[0] && (DWORD)push == words[1] + 0x80 * 4;
+		asked = ok && push != NULL && (DWORD)push == words[_device_push_current] &&
+			(DWORD)push == words[_device_push_limit] + 0x80 * 4;
 		if (asked)
 		{
-			push[0] = D3DPUSH_ENCODE(0x1a00, 4);
+			push[0] = D3DPUSH_ENCODE(k_push_four_reals, 4);
 			D3DDevice_EndPush((DWORD *)push + 5);
 		}
 	}

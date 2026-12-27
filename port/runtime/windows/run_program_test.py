@@ -20,6 +20,17 @@ class RunnerTest(unittest.TestCase):
         self.program.touch()
         self.game = SimpleNamespace(id=1, name=self.program.name, files={str(self.program)})
 
+    def test_mapped_paths(self):
+        """Ignore anonymous mappings and keep spaces in the mapped file name."""
+        (self.folder / "environ").write_bytes(b"PORT_RUN_MARK=test\0")
+        (self.folder / "cmdline").write_bytes(b"check.exe\0")
+        (self.folder / "maps").write_text(
+            "a-b r-xp 0 00:00 0\n"
+            "b-c r-xp 0 00:01 1 /a folder/check.exe\n"
+            "c-d r--p 1 00:01 1 /a folder/check.exe\n")
+        with patch.object(runner.os, "listdir", return_value=["0"]), patch.object(runner.pathlib, "Path", return_value=self.folder):
+            self.assertEqual(runner.processes("test"), [runner.Process(0, "check.exe", {"/a folder/check.exe"})])
+
     def test_launcher_game_and_helpers(self):
         """A helper may precede the game and may outlive the status file."""
         helper = SimpleNamespace(files=set())

@@ -17,15 +17,19 @@
 # choose selects the game copy and sets defaults. The command after
 # trap ':' TERM runs the game. The case below it handles the exit status.
 #
-# The copy: the word it was started with, else HALO2_PORT_DRIVE_D in the
-# environment or the settings file, else this folder when maps is here; else the
-# program takes the one of last time, or asks for one.
+# COPY replaces HALO2_PORT_DRIVE_D in the environment. Without COPY,
+# keep a nonempty value from the environment. If there is none, choose
+# this folder when it contains maps. Otherwise ask the program to use
+# the last copy or ask the player for one.
 #
-# COPY on the command line overrides HALO2_PORT_DRIVE_D in the environment
-# and the settings file. For defaults such as the window, graphics card
-# and sound, choose keeps a nonempty environment value. It lists the
-# defaults it supplies in HALO2_PORT_FILE_FIRST so the program gives the
-# player's settings file precedence over them.
+# The program gives the settings file precedence over HALO2_PORT_DRIVE_D
+# when its value is ask or HALO2_PORT_FILE_FIRST lists its name.
+# COPY leaves that list intact, so a name already on it still counts.
+#
+# For the game copy and other defaults such as the window, graphics
+# card and sound, choose keeps a nonempty environment value. It adds
+# each name it sets to HALO2_PORT_FILE_FIRST so the player's settings
+# file takes precedence over those defaults.
 #
 # With nobody reading its lines it tries a message window. When the program
 # cannot start, or has no window to open, check-pc.sh says why. After a game
@@ -53,7 +57,9 @@ read_by_somebody()
 	[ -t 2 ] || [ -p /dev/stderr ] || [ -f /dev/stderr ]
 }
 
-# (apart: a command that the message window is started with, or nothing)
+# Write the message to standard error. If nobody reads it and a display
+# is available, try a message window too. The optional command in apart
+# starts the viewer in a separate group.
 apart=
 say()
 {
@@ -133,17 +139,16 @@ place()
 	printf '%s\n' "$named"
 }
 
-# the file is where the saves are when nothing in it says otherwise
+# Find settings.txt under HALO2_PORT_ROOT from the environment or in
+# the default saves folder. HALO2_PORT_SETTINGS_FILE names another file
+# or disables it with 0. A root set inside the file moves the saves
+# and leaves the settings file where it is.
 find_settings()
 {
 	settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
 	[ "$settings" = 0 ] && settings=
 }
 
-# Find settings.txt under HALO2_PORT_ROOT from the environment or in
-# the default saves folder. HALO2_PORT_SETTINGS_FILE names another file
-# or disables it with 0. A root set inside the file moves the saves
-# and leaves the settings file where it is.
 find_settings
 # (for the step that keeps a log, which port/link/player_folder.py puts in)
 saves=$(place HALO2_PORT_ROOT)
@@ -319,7 +324,14 @@ case $status in
 	# (the message in a group of its own, which nobody asks to end)
 	group="systemd-run --user --scope --quiet --collect"
 	$group true 2> /dev/null && apart=$group
-	say "The system ended the game at once, as it does when the PC has no memory left. Close other programs, a web browser first, and start the game again."
+	log="$saves/log.txt"
+	# (a player ends a game so whose pictures have stopped: port/link/standstill.c has a line for that)
+	if [ -r "$log" ] && [ "$(grep -a -c '^port link: no new picture for ' "$log")" -gt "$(grep -a -c '^port link: a new picture again, after ' "$log")" ]
+	then
+		say "The game had shown no new picture for a while when it was ended. To ask for help, start make-report.sh and send the file it makes, report.txt: it says where the game was."
+	else
+		say "The system ended the game at once, as it does when the PC has no memory left. Close other programs, a web browser first, and start the game again."
+	fi
 	;;
 esac
 exit $status

@@ -6,14 +6,18 @@ from pathlib import Path
 
 from .fault_report import FAULT_REGISTERS
 from .missing_globals import GLOBAL_ALIGN
-from .names import decorated_c_name, split_signature
+from .names import decorated_c_name, nonstatic_member, split_signature
 from .objects import STACK_NOTE
 from .run_endings import FAULT_SIGNALS, FRAME_LINKS, FRAME_SPAN, STACK_WORDS, STOP_EXIT, TIME_SIGNAL
 from .source_index import split_top
 
 
 def registers_text():
-    """(code, data) of the handler's registers line: each of FAULT_REGISTERS from the interrupted context, in hex."""
+    """Return (code, data) for the fault handler's line of register values in hex.
+    The context pointer is the handler's third argument, at 12(%esp) after the return address,
+    signal number and signal information pointer. Each FAULT_REGISTERS offset selects a register
+    in that context. port_link_hex8 takes the low four bits first, so it writes backward from
+    the last of eight digits, seven bytes past the label."""
     code, data = [], ['port_link_regs:\n\t.ascii\t"port link: registers %s 0x"\n' % FAULT_REGISTERS[0][0]]
     for i, (reg, off) in enumerate(FAULT_REGISTERS):
         code.append("\tmovl\t12(%%esp), %%eax\n\tmovl\t%d(%%eax), %%eax\n"
@@ -123,9 +127,7 @@ def callee_pops(mangled, demangled, ms_names, cdecl_default):
             return None, float_result       # the name gives no usable argument size
 
     # __thiscall passes the object in ECX. Count it as the first argument for __stdcall and __fastcall.
-    member = bool(re.match(r"\s*(public|private|protected):", head)) and \
-        not re.search(r"\bstatic\b", head)
-    if member and conv in ("stdcall", "fastcall"):
+    if nonstatic_member(head) and conv in ("stdcall", "fastcall"):
         sizes.insert(0, (4, False))
     if conv == "fastcall":
         regs, total = 0, 0

@@ -148,10 +148,11 @@ WORD __stdcall htons(WORD value);
    urgent data where the game expects a failed connection. */
 #include <stdlib.h>
 #ifndef FD_SET
+#define PORT_FD_CAPACITY 64
 typedef struct port_fd_set
 {
 	DWORD port_count;
-	long port_sockets[64];
+	long port_sockets[PORT_FD_CAPACITY];
 } fd_set;
 struct timeval
 {
@@ -165,7 +166,7 @@ int __stdcall port_fd_isset(long s, fd_set *set);
 		for (port_i = 0; port_i < (set)->port_count; port_i++) \
 			if ((set)->port_sockets[port_i] == (long)(s)) \
 				break; \
-		if (port_i == (set)->port_count && (set)->port_count < 64) \
+		if (port_i == (set)->port_count && (set)->port_count < PORT_FD_CAPACITY) \
 			(set)->port_sockets[(set)->port_count++] = (long)(s); \
 	} while (0)
 #define FD_ISSET(s, set) port_fd_isset((long)(s), (set))

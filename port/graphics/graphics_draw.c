@@ -1,7 +1,10 @@
-/* port/graphics/graphics_draw.c: the immediate drawing calls: begin, the vertex data registers, end.
-   Each vertex goes through the loaded vertex program once it ends, or a block of them together
-   (graphics_program.c), and at the end the vertices go to the target layer as triangles
-   (graphics_target_draw.c). Each call says above it what its callers rely on: none reads a result. */
+/* port/graphics/graphics_draw.c handles immediate drawing. The game
+   begins a primitive, writes vertex registers and ends the primitive.
+   The loaded vertex program processes completed vertices one at a time
+   or in blocks (graphics_program.c). For a normal draw, the target layer
+   receives the primitive type and processed vertices and assembles the
+   triangles (graphics_target_draw.c). The game reads no result from
+   these calls. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -121,15 +124,17 @@ void port_draw_end(void)
 	port_graphics.in_begin = 0;
 }
 
-/* D3DDevice_Begin(primitive) and D3DDevice_End(): ten and nine game files wrap
-   vertex data calls in them (immediate_primitive_begin's lines, the menus' quads);
-   begin and end pair up.
+/* D3DDevice_Begin starts a primitive. Its matching D3DDevice_End finishes
+   the pending vertices and submits a normal draw to the target layer.
+   Ten game files call Begin and nine call End. Examples include
+   immediate_primitive_begin's lines and the menus' quads.
 
-   The game may write words of its own between the two, which the graphics unit
-   takes in their place: immediate_draw_line_strip, the outline of a rectangle,
-   begins a strip of lines, writes its colour into the push buffer (register 9 as
-   four bytes) and gives the corners by vertex data calls. So a vertex data call and
-   the end read what the buffer holds first. */
+   The game can mix push buffer commands with vertex data calls between
+   Begin and End. Each vertex data call and End must process earlier
+   commands first. For example, immediate_draw_line_strip outlines a
+   rectangle by starting a line strip, writing four color bytes to
+   register 9 through the push buffer and supplying the corners through
+   vertex data calls. */
 
 PORT_GFX_CALL(D3DDevice_Begin);
 void WINAPI port_D3DDevice_Begin(D3DPRIMITIVETYPE primitive)
@@ -218,10 +223,16 @@ void WINAPI port_D3DDevice_SetVertexData4f(int index, float a, float b, float c,
 	port_vertex_data(index, a, b, c, d);
 }
 
+/* Divide under the draw's current rounding mode. The texel table uses the mode at startup. */
+static inline __attribute__((always_inline)) void port_vertex_bytes(int index, BYTE a, BYTE b, BYTE c, BYTE d)
+{
+	port_vertex_data(index, (float)a / 255.0f, (float)b / 255.0f, (float)c / 255.0f, (float)d / 255.0f);
+}
+
 PORT_GFX_CALL(D3DDevice_SetVertexData4ub);
 void WINAPI port_D3DDevice_SetVertexData4ub(int index, BYTE a, BYTE b, BYTE c, BYTE d)
 {
-	port_vertex_data(index, (float)a / 255.0f, (float)b / 255.0f, (float)c / 255.0f, (float)d / 255.0f);
+	port_vertex_bytes(index, a, b, c, d);
 }
 
 /* a colour word: red, green, blue and alpha (the word has alpha in its
@@ -229,6 +240,5 @@ void WINAPI port_D3DDevice_SetVertexData4ub(int index, BYTE a, BYTE b, BYTE c, B
 PORT_GFX_CALL(D3DDevice_SetVertexDataColor);
 void WINAPI port_D3DDevice_SetVertexDataColor(int index, D3DCOLOR color)
 {
-	port_vertex_data(index, (float)((color >> 16) & 0xff) / 255.0f, (float)((color >> 8) & 0xff) / 255.0f,
-		(float)(color & 0xff) / 255.0f, (float)(color >> 24) / 255.0f);
+	port_vertex_bytes(index, (BYTE)(color >> 16), (BYTE)(color >> 8), (BYTE)color, (BYTE)(color >> 24));
 }

@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -65,6 +66,19 @@ int __wrap_clock_gettime(clockid_t clock, struct timespec *now)
 	now->tv_sec = at / 1000000000;
 	now->tv_nsec = at % 1000000000;
 	return 0;
+}
+
+/* ---- the folder of the system's input devices: one that comes or goes changes it ---- */
+
+static int devices_changes;
+
+/* Tells only when that folder was last changed; no other file is there. */
+int __wrap_stat(const char *path, struct stat *folder);
+int __wrap_stat(const char *path, struct stat *folder)
+{
+	memset(folder, 0, sizeof(*folder));
+	folder->st_mtim.tv_sec = 1000 + devices_changes;
+	return strcmp(path, "/dev/input") == 0 ? 0 : -1;
 }
 
 /* ---- the runtime's side ---- */
@@ -389,7 +403,8 @@ int main(int argc, char **argv)
 		part_tap, part_loads, part_dark, part_loads_rate, part_loads_without,
 		part_place, part_place_without, part_unplugged, part_unplugged_without,
 		part_display_gone, part_display_gone_without,
-		part_late_mouse, part_mouse_plugged_in, part_mouse_plugged_in_fails_once, part_placed_pointer, part_pointer_back, part_capture_fails_once,
+		part_late_mouse, part_mouse_plugged_in, part_mouse_plugged_in_fails_once, part_placed_pointer, part_pointer_back,
+		part_freed_pointer, part_freed_pointer_not, part_freed_pointer_without, part_capture_fails_once,
 		part_minimised_rest, part_minimised_rest_wayland, part_minimised_rest_asked, part_size_while_minimised,
 		part_scaled, part_scaled_card, part_scaled_processor, part_scaled_surface,
 		part_software_only, part_software_only_asked, part_missed_size, part_renderer_long_reason,

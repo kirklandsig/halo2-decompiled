@@ -7,7 +7,6 @@ Scratch builds can explicitly allow files that fail to compile or undefined symb
 Use read_map() to look up the executable's symbols. load_link() gives the harness access to the script thread
 reader in port/link.py. stop_group() stops a command and its process group."""
 
-import importlib.util
 import json
 import os
 import re
@@ -16,13 +15,17 @@ import struct
 import subprocess
 import sys
 
-from winplay.paths import LINK, ROOT
+from winplay.paths import LINK, ROOT, load_script
 
 LIBRARIES = ("msvcrt", "ucrtbase")  # the C library DLLs, the older system library first
 DEFAULT_TAG, DEFAULT_GRAPHICS, DEFAULT_PORT_OPT = "winplay", "vulkan", "3"
 # Build options the harness shares with port/link/player_folder.py.
 AS_PLAYERS_GET_IT = ("--compiler", "clang", "--reuse", "--game-opt", "2", "--no-loops")
 IMAGE_BASE = 0x400000               # where the linker puts a 32-bit program: the map's addresses
+# The DOS header points to the Portable Executable (PE) signature.
+PE_OFFSET = 0x3c
+PE_SIGNATURE = b"PE\0\0"
+PE_SEARCH_BYTES, PE_HEADER_BYTES = 4096, 60  # how much to search and how much to compare with process memory
 # the link's files beside an image: its port files and how each was built, and the names no object defines
 PORT_FILES_NAME, NAMES_MISSING_NAME, SETTINGS_NAME = "port-files.tsv", "undefined.tsv", "winplay-build.json"
 SCRATCH_SOURCE_TEXT = "in its place (--windows-source)"
@@ -46,11 +49,16 @@ def text_lines(path):
 
 # ---- the build
 
+def image_map_path(image):
+    """Return the linker's map path beside the Windows image."""
+    return os.path.splitext(image)[0] + ".map"
+
+
 def image_files(port_out, tag, library):
     """(the image, its map, the note of its settings)"""
     win = os.path.join(port_out, tag, "windows")
-    return os.path.join(win, "image-%s.exe" % library), os.path.join(win, "image-%s.map" % library), \
-        os.path.join(win, SETTINGS_NAME)
+    image = os.path.join(win, "image-%s.exe" % library)
+    return image, image_map_path(image), os.path.join(win, SETTINGS_NAME)
 
 
 def build_settings(args):
@@ -170,7 +178,9 @@ def file_key(name):
 
 
 def names_missing_text(stop, missing):
-    """The report's line that ties a crash to such names: the faulting place, or a caller, is in a file that refers to one."""
+    """Return a list with one report line if a crash location refers to an undefined symbol.
+    Check the file at the fault first, then the callers in stack order. Stop at the first file
+    that refers to any of the missing symbols. Return an empty list if there is no match or no crash."""
     if not missing or stop.get("kind") != "crash":
         return []
     by = {}
@@ -208,17 +218,28 @@ def symbol_address(rows, name):
                  if decorated.startswith("?%s@@" % name) or decorated in ("_" + name, name)), None)
 
 
+def pe_signature_offset(data):
+    """Return the file offset of the PE signature, or None if it is missing."""
+    if len(data) < PE_OFFSET + 4:
+        return None
+    at, = struct.unpack_from("<I", data, PE_OFFSET)
+    return at if data.startswith(PE_SIGNATURE, at) else None
+
+
 def image_header(image):
-    """(where an image's PE header is, its first 60 bytes), or (None, None) for a file that is no image."""
+    """Return the PE header's file offset and its first 60 bytes.
+    The memory reader compares these bytes with process memory to find the loaded image.
+    Return (None, None) if the file cannot be read or the signatures and all 60 bytes are not found
+    within the first 4096 bytes."""
     try:
         with open(image, "rb") as f:
-            head = f.read(4096)
+            head = f.read(PE_SEARCH_BYTES)
     except OSError:
         return None, None
-    at = struct.unpack_from("<I", head, 0x3c)[0] if len(head) >= 0x40 and head[:2] == b"MZ" else len(head)
-    if at + 60 > len(head) or head[at:at + 4] != b"PE\0\0":
+    at = pe_signature_offset(head) if head.startswith(b"MZ") else None
+    if at is None or at + PE_HEADER_BYTES > len(head):
         return None, None
-    return at, head[at:at + 60]
+    return at, head[at:at + PE_HEADER_BYTES]
 
 
 # ---- port/link.py's reader, and the commands that are started
@@ -227,16 +248,10 @@ def load_link(path=LINK):
     """port/link.py as a module, for its reader of the game's script threads; None when the file lacks that."""
     if not os.path.isfile(path):
         return None
-    before = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True      # (no __pycache__ left in port/)
     try:
-        spec = importlib.util.spec_from_file_location("port_link", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_script("port_link", path)
     except Exception:
         return None
-    finally:
-        sys.dont_write_bytecode = before
     return module if all(hasattr(module, name) for name in LINK_NEEDS) else None
 
 

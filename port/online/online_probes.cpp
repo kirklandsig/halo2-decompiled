@@ -125,12 +125,16 @@ static bool port_qos_open(void)
 	return false;
 }
 
-/* An answer with the session's data can be over 16 times as long as the probe
-   that asks for it, and a probe's sender can be made up, so somebody could
-   have this machine flood another. A machine gets the data at most
-   port_qos_data_most times in a row and then once in port_qos_data_time
-   milliseconds, and all machines together port_qos_all_most and one in
-   port_qos_all_time; an answer past that says "later". */
+/* The port limits replies that carry session data. Such a reply can be
+   over 16 times as long as the probe. Someone can fake the sender's
+   address and make this machine flood another.
+   Each remembered IPv4 address gets up to port_qos_data_most replies
+   in a row and earns one more every port_qos_data_time milliseconds.
+   The table holds port_qos_asker_room addresses. A new address takes
+   the place of the least recent one and starts with a full allowance.
+   All addresses together get up to port_qos_all_most replies in a row
+   and earn one more every port_qos_all_time milliseconds.
+   A reply past either limit says "later". */
 const unsigned port_qos_data_most = 16;
 const unsigned port_qos_data_time = 100;
 const unsigned port_qos_all_most = 256;
@@ -508,8 +512,12 @@ int __stdcall XNetQosListen(const XNKID *kid, const BYTE *data, DWORD size, DWOR
 	return 0;
 }
 
-/* Starts a lookup of so many machines and sends its first probes: 0 with a result
-   that fills in as the answers come, or 1 with none. No probes: the data alone.
+/* Starts a lookup of count machines and sends the first probes. Returns
+   0 with a result that fills in as answers arrive, or 1 with no result.
+   A probe count of zero asks for session data alone. The port repeats
+   the request until it gets an answer other than "later", runs out of
+   attempts or reaches the time limit. A failed first send ends the
+   request for that machine at once.
    Only the key identifiers are used, not the keys. */
 int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID **kids, const XNKEY **keys,
 	DWORD zero4, DWORD zero5, DWORD zero6, DWORD probes, DWORD bits_per_second, DWORD zero9,
@@ -547,21 +555,22 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 	return 0;
 }
 
-/* The online service's probe, which reaches no one: its result is complete at
-   once, with one target that was not contacted.
+/* Returns 0 with a completed probe that contacts no one. Its result has
+   one target. Returns 1 if the caller supplies no result pointer or the
+   port cannot allocate a result, as XNetQosLookup does.
 
-   It must not fail. While a sign-in is connected and has no probe,
-   online_logon_update_qos_probe 0x2bb04e starts one (qos_service_lookup 0x7b5e0)
-   and waits for it. After a failure it would start another every frame with no
-   end, and the sign-in screen would wait for good. With this result the game
-   counts the probe as done, takes no measurement from it (qos_target_result
-   0x7b7b0 needs the contacted flag) and releases it
-   (online_logon_finish_qos_probe 0x2bb0e9). Without a measurement,
-   online_logon_finish_qos_probe skips the NAT type lookup.
+   An unreachable service must count as a completed probe. While a sign-in
+   is connected and has no probe, online_logon_update_qos_probe 0x2bb04e
+   starts one through qos_service_lookup 0x7b5e0 and waits for it.
+   If the call reports failure, the game tries again every frame and
+   the sign-in screen waits forever.
 
-   No sign-in of the port's gets connected (online_accounts.cpp), so the game does
-   not come here; online_native_test.cpp checks the answer. Without a free place
-   for a result the call fails, as XNetQosLookup does. */
+   The game takes no measurement because qos_target_result 0x7b7b0
+   requires the contacted flag. online_logon_finish_qos_probe 0x2bb0e9
+   releases the result and skips the NAT type lookup without a measurement.
+
+   No sign-in connects in online_accounts.cpp, so the game does not
+   reach this call. online_native_test.cpp checks the answer. */
 int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
 {
 	(void)zero0; (void)zero1;

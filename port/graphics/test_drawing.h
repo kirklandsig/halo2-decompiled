@@ -1,12 +1,15 @@
-/* port/graphics/test_drawing.h: what the test programs that draw share (test.h has the checks and the
-   device's own counts): the device they ask for, a vertex program of their own, random numbers, the
-   order of a swizzled texture's texels, and a target's pixels read back. */
+/* port/graphics/test_drawing.h supplies the drawing helpers shared by the graphics tests.
+   Start at present_parameters for device setup and load_own_program for the test vertex program.
+   begin_pixel_count starts a visibility test. The sections below the vertex program cover random
+   numbers, the order of texels in a swizzled texture, reading pixels back and sampling textures.
+   test.h supplies the checks and includes the device's own counts. */
 #ifndef PORT_GRAPHICS_TEST_DRAWING_H
 #define PORT_GRAPHICS_TEST_DRAWING_H
 
 #include "test.h"
 #include "graphics_draw_internal.h"
 #include "graphics_visibility.h"
+#include "graphics_pixel.h"
 
 /* like render_device_configure's block for a display of this size, but with discard and immediate presentation */
 static inline D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
@@ -63,6 +66,12 @@ static inline void begin_pixel_count(void *device)
    The game's programs end with the same steps (g_vertex_shader_builtin_code), so these do: the
    corner's place times constant 10 over its w, plus constant 11. An instruction is four words. */
 
+enum
+{
+	FIRST_VERTEX_CONSTANT = -96, WINDOW_SCALE_INDEX = 10, WINDOW_CENTER_INDEX = WINDOW_SCALE_INDEX + 1,
+	WINDOW_SCALE_REGISTER = FIRST_VERTEX_CONSTANT + WINDOW_SCALE_INDEX
+};
+
 /* the last three instructions, the place: 12 words */
 static inline void own_program_end(DWORD *words)
 {
@@ -74,13 +83,13 @@ static inline void own_program_end(DWORD *words)
 	/* the position's x, y and z times constant 10 (the scale); with it
 	   the reciprocal of temporary 12's w (into temporary 1) */
 	words[4] = 0;
-	words[5] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
+	words[5] = (3u << 25) | (2u << 21) | (WINDOW_SCALE_INDEX << 13) | 0x1bu;
 	words[6] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
 	words[7] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
 	/* the position times temporary 1's w, plus constant 11 (the centre);
 	   the last */
 	words[8] = 0;
-	words[9] = (4u << 21) | (11u << 13) | 0x1bu;
+	words[9] = (4u << 21) | (WINDOW_CENTER_INDEX << 13) | 0x1bu;
 	words[10] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
 	words[11] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
 }
@@ -127,16 +136,29 @@ static inline void load_own_program(own_move const *moves, DWORD count)
    before the scale and center. */
 static inline void set_window_constants(float width, float height, float depth_steps)
 {
-	float constants[48];
+	float constants[WINDOW_CENTER_INDEX + 1][4];
 	memset(constants, 0, sizeof(constants));
-	constants[40] = width * 0.5f;
-	constants[41] = height * -0.5f;
-	constants[42] = depth_steps;
-	constants[44] = width * 0.5f + 0.5f;
-	constants[45] = height * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
+	constants[WINDOW_SCALE_INDEX][0] = width * 0.5f;
+	constants[WINDOW_SCALE_INDEX][1] = height * -0.5f;
+	constants[WINDOW_SCALE_INDEX][2] = depth_steps;
+	constants[WINDOW_CENTER_INDEX][0] = width * 0.5f + 0.5f;
+	constants[WINDOW_CENTER_INDEX][1] = height * 0.5f + 0.5f;
+	D3DDevice_SetVertexShaderConstant(FIRST_VERTEX_CONSTANT, constants, WINDOW_CENTER_INDEX + 1);
 }
 #define DEPTH_STEPS 16777215.0f      /* the largest depth in 24 bits */
+
+/* Undo the 640 by 480 window transform for x and y. Supply z and w in clip coordinates. */
+static inline __attribute__((always_inline)) void set_window_vertex(float x, float y, float clip_z, float w)
+{
+	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, clip_z, w);
+}
+
+/* Set the test program's color input before sending the position that completes the vertex. */
+static inline __attribute__((always_inline)) void set_colored_window_vertex(float x, float y, float clip_z, float w, DWORD color)
+{
+	D3DDevice_SetVertexDataColor(9, color);
+	set_window_vertex(x, y, clip_z, w);
+}
 
 /* v2 to the first texture coordinate; v2 and v3 to the first two; and v8,
    v10, v11 and v12 to all four */
@@ -194,6 +216,16 @@ static inline DWORD checksum(unsigned char const *bytes, DWORD size)
 	return sum;
 }
 
+/* Read one 32-bit color or depth and stencil word, allowing for padding between rows. */
+static inline __attribute__((always_inline)) DWORD surface_word_at(D3DSurface *surface, int x, int y)
+{
+	D3DLOCKED_RECT locked;
+	D3DSurface_LockRect(surface, &locked, NULL, 0);
+	DWORD const word = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
+	D3DSurface_UnlockRect(surface);
+	return word;
+}
+
 /* Computes a checksum over the surface's pixels, skipping row padding.
    It applies the checksum step once per pixel. The byte overload applies it once per byte. */
 static inline DWORD checksum(D3DSurface *surface, int width, int height)
@@ -218,17 +250,44 @@ static inline void keep(D3DSurface *surface, DWORD *to, int width, int height)
 	D3DSurface_UnlockRect(surface);
 }
 
-/* the formats of a color target and of a depth buffer of 32 bits a pixel in rows */
-enum { COLOR_SURFACE = 0x11229, DEPTH_SURFACE = 0x12e29 };
+/* Clear takes one bit for each of the four color channels, one for depth and one for stencil.
+   COLORWRITEENABLE takes one bit in each byte. */
+enum
+{
+	CLEAR_COLOR = 0xf0, CLEAR_DEPTH = 1, CLEAR_STENCIL = 2,
+	CLEAR_ALL = CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL,
+	WRITE_ALL = 0x01010101
+};
 
-/* Makes the header of such a surface, WIDE by HIGH pixels, over this place in the device's memory. */
+/* Common and Format words for two-dimensional images (graphics_core.h). */
+enum
+{
+	SURFACE_ONE_REFERENCE = PORT_COMMON_TYPE_SURFACE | 1,
+	TEXTURE_ONE_REFERENCE = PORT_COMMON_TYPE_TEXTURE | 1,
+	FORMAT_2D = PORT_FORMAT_BASE | (2 << 4),
+	FORMAT_ONE_LEVEL = FORMAT_2D | (1 << 16),
+	COLOR_SURFACE = FORMAT_ONE_LEVEL | (LINEAR_ARGB << 8),
+	DEPTH_SURFACE = FORMAT_ONE_LEVEL | (PORT_SHADOW_FORMAT << 8)
+};
+
+/* Pack the size of tightly packed 32-bit rows. Width must be a positive multiple of 16 pixels
+   so the pitch is a whole number of 64-byte units. Each field holds one less than its value. */
+static inline __attribute__((always_inline)) DWORD surface_size_word(DWORD width, DWORD height)
+{
+	enum { PITCH_UNIT = 64, HEIGHT_SHIFT = 12, PITCH_SHIFT = 24 };
+	DWORD const pitch = width * 4 / PITCH_UNIT;
+	return ((pitch - 1) << PITCH_SHIFT) | ((height - 1) << HEIGHT_SHIFT) | (width - 1);
+}
+
+/* Fill in the header at `surface` for pixels at device address `data`.
+   Supply the complete Format word. */
 static inline void surface_at(D3DSurface *surface, DWORD data, DWORD format, DWORD wide, DWORD high)
 {
 	memset(surface, 0, sizeof(*surface));
-	surface->Common = 0x50001;
+	surface->Common = SURFACE_ONE_REFERENCE;
 	surface->Data = data;
 	surface->Format = format;
-	surface->Size = (wide * 4 / 64 - 1) << 24 | (high - 1) << 12 | (wide - 1);
+	surface->Size = surface_size_word(wide, high);
 }
 
 static inline void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
@@ -237,21 +296,42 @@ static inline void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
 	D3DDevice_SetViewport(&viewport);
 }
 
+/* Set addressing and filtering without changing the stage's other sampling states. */
+static inline __attribute__((always_inline)) void set_sampler_filters(DWORD stage, DWORD filter, DWORD mip,
+	DWORD address_u, DWORD address_v)
+{
+	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, address_u);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, address_v);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, filter);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, filter);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, mip);
+}
+
+/* Set one stage's filters and address modes, resetting bias, maximum mip level, color sign and alpha kill.
+   With anisotropic filtering, most limits the number of reads per pixel. */
+static inline __attribute__((always_inline)) void set_sampler_states(DWORD stage, DWORD filter, DWORD most,
+	DWORD mip, DWORD address_u, DWORD address_v)
+{
+	set_sampler_filters(stage, filter, mip, address_u, address_v);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, most);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, 0);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, 0);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_COLORSIGN, 0);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
+}
+
 /* stage 0 read with one filter (D3DTEXF_) and one address mode
    (D3DTADDRESS_) for U and V, leaving W and the border color alone */
 static inline void stage_states(DWORD filter, DWORD address)
 {
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, address);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, address);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, filter);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, filter);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
+	set_sampler_states(0, filter, 0, D3DTEXF_NONE, address, address);
 }
+
+/* The final combiner selects RGB and alpha from the pixel program's registers. */
+enum
+{
+	FINAL_COMBINER_ONLY = 0x11100, VERTEX_COLOR_REGISTER = 4, FIRST_TEXTURE_REGISTER = 8, ALPHA_INPUT = 0x10
+};
 
 /* Sets up and selects a pixel program that shows register `reg` through the final combiner alone.
    The register can hold a texture sample or the vertex color. */
@@ -259,9 +339,9 @@ static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD 
 {
 	memset(program, 0, sizeof(*program));
 	program->PSTextureModes = modes;
-	program->PSCombinerCount = 0x11100;
+	program->PSCombinerCount = FINAL_COMBINER_ONLY;
 	program->PSFinalCombinerInputsABCD = reg;
-	program->PSFinalCombinerInputsEFG = (0x10 | reg) << 8;
+	program->PSFinalCombinerInputsEFG = (ALPHA_INPUT | reg) << 8;
 	D3DDevice_SetPixelShaderProgram(program);
 }
 

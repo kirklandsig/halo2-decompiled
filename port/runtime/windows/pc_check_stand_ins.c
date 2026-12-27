@@ -90,11 +90,11 @@ int __cdecl main(int count, char **words)
    into the list that the library does not know. */
 static int pad_has(const char *word) { return port_setting("PORT_PC_CHECK_PC") && strstr(port_setting("PORT_PC_CHECK_PC"), word); }
 
-unsigned long __stdcall stand_in_state(unsigned long port, void *state)
+unsigned long __stdcall stand_in_state(unsigned long port, struct port_winpad_state *state)
 {
 	if (port || pad_has("pad-none"))
 		return NOT_CONNECTED;
-	memset(state, 0, 16);
+	memset(state, 0, sizeof(*state));
 	return 0;
 }
 

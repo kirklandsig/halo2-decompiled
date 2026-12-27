@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
+from itertools import combinations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -101,7 +102,8 @@ class Node:
 
 
 def read_tree(text):
-    """The syntax tree in clang's printed form. A place is printed only as far as it differs from the one before it."""
+    """Build a tree of Node objects from clang's text and return its root.
+    Restore the file and line where clang prints only what changes from the previous location."""
     root = Node("TranslationUnitDecl", None, "", "", 0)
     stack, file, line = [(-1, root)], "", 0
     for raw in text.split("\n"):
@@ -144,8 +146,15 @@ def type_of(node):
 
 
 class Effects:
-    """What an expression reads, writes and calls. A place is (whose, name): whose is None for a global, a field or memory
-    of a type, ("local", name), or ("given", n) for what the function's nth argument points at (-1: its object)."""
+    """Record what an expression reads, writes and calls.
+
+    Each memory access names a place (owner, name). The owner is None for memory
+    that any function may reach. The name then identifies a global, a field or
+    the type of memory read through a pointer.
+    An owner of ("local", variable) identifies a local variable. Its place name
+    is empty, so accesses to its fields count as accesses to the same variable.
+    An owner of ("given", n) identifies memory reached through argument n.
+    Arguments start at 0. The method's own object has number -1."""
     __slots__ = ("reads", "writes", "calls")
 
     def __init__(self):
@@ -155,6 +164,11 @@ class Effects:
         self.reads |= other.reads
         self.writes |= other.writes
         self.calls |= other.calls
+
+
+def place_for(owner, name):
+    """Treat every field of a local as the same place, identified by the variable alone."""
+    return owner, "" if owner and owner[0] == "local" else name
 
 
 class Reader:
@@ -185,7 +199,8 @@ class Reader:
         return None
 
     def base(self, node):
-        """Whose memory an lvalue lies in."""
+        """Return the owner of the storage named by this expression.
+        Return None if the storage is global or its owner is unknown."""
         n = stripped(node)
         if n.kind == "DeclRefExpr":
             m = NAMED.search(n.rest)
@@ -205,7 +220,8 @@ class Reader:
         return None
 
     def place(self, node, found):
-        """The place an lvalue names; what finding it reads goes to `found`."""
+        """Return the owner and name of the storage this expression accesses, or None if no place is found.
+        Record in `found` the effects of locating it, such as reading an array index."""
         n = node
         while n.kids and (n.kind in ("ParenExpr", "MaterializeTemporaryExpr", "ExprWithCleanups") or
                           n.kind in CASTS and "LValueToRValue" not in n.rest and "lvalue" in n.rest):
@@ -217,7 +233,7 @@ class Reader:
             whose = self.base(n)
             if whose is None:
                 return (None, "global " + m[3])
-            return (whose, "" if whose[0] == "local" else type_of(n))
+            return place_for(whose, type_of(n))
         if n.kind == "MemberExpr" and n.kids:
             m = MEMBER.search(n.rest)
             if m and m[1] == "->":
@@ -225,7 +241,7 @@ class Reader:
             else:
                 self.place(n.kids[0], found)
             whose = self.base(n)
-            return (whose, "" if whose and whose[0] == "local" else "field " + (m[2] if m else "?"))
+            return place_for(whose, "field " + (m[2] if m else "?"))
         if n.kind == "ArraySubscriptExpr":
             whose = self.base(n)
             inner = None
@@ -234,11 +250,11 @@ class Reader:
                     inner = self.place(kid.kids[0], found)
                 else:
                     self.walk(kid, found)
-            return inner or (whose, "" if whose and whose[0] == "local" else "a " + type_of(n))
+            return inner or place_for(whose, "a " + type_of(n))
         if n.kind == "UnaryOperator" and "'*'" in n.rest:
             self.walk(n.kids[0], found)
             whose = self.owner(n.kids[0])
-            return (whose, "" if whose and whose[0] == "local" else "a " + type_of(n))
+            return place_for(whose, "a " + type_of(n))
         self.walk(n, found)
         if n.kind in ("BinaryOperator", "CompoundAssignOperator", "UnaryOperator") and n.kids and "lvalue" in n.rest:
             return self.place(n.kids[0], Effects())
@@ -246,23 +262,23 @@ class Reader:
 
     def parts(self, node, what, expressions):
         """Walks the parts of an expression, notes pairs that may conflict, and gives all their effects."""
-        each = []
-        for e in expressions:
-            found = Effects()
-            self.walk(e, found)
-            each.append(found)
-        self.note(node, what, each)
+        part_effects = []
         whole = Effects()
-        for found in each:
+        for expression in expressions:
+            found = Effects()
+            self.walk(expression, found)
+            part_effects.append(found)
             whole.add(found)
+        self.note(node, what, part_effects)
         return whole
 
-    def note(self, node, what, each):
-        for i, a in enumerate(each):
-            for b in each[i + 1:]:
-                if (a.calls or a.writes) and (b.calls or b.reads or b.writes) or \
-                        (b.calls or b.writes) and (a.reads or a.writes):
-                    self.pairs.append((node.file, node.line, self.name, what, a, b))
+    def note(self, node, what, part_effects):
+        """Keep pairs that may conflict once we know what their calls read and write."""
+        for left_effects, right_effects in combinations(part_effects, 2):
+            if ((left_effects.calls or left_effects.writes) and
+                    (right_effects.calls or right_effects.reads or right_effects.writes) or
+                    (right_effects.calls or right_effects.writes) and (left_effects.reads or left_effects.writes)):
+                self.pairs.append((node.file, node.line, self.name, what, left_effects, right_effects))
 
     def callee(self, node):
         """The called function's name, and the object it is called on."""
@@ -560,7 +576,10 @@ class Program:
         return kept
 
     def through(self, places, given):
-        """A called function's places as its caller sees them."""
+        """Translate the called function's memory accesses into the caller's places.
+        Replace each argument number with the owner of the argument at this call.
+        Keep shared memory unchanged and skip the called function's own locals.
+        If the caller passes a local, count every access to it under the empty name."""
         seen = {}
         for whose, names in places.items():
             if whose is not None:
@@ -572,28 +591,34 @@ class Program:
             seen[whose] = seen.get(whose, 0) | names
         return seen
 
+    def call_effects(self, sides, target, given):
+        """Yield each read or write mask that grows when the caller includes this call."""
+        for mine, called in zip(sides, self.total[target]):
+            for owner, names in self.through(called, given).items():
+                previous = mine.get(owner, 0)
+                if names & ~previous:
+                    yield mine, owner, previous | names
+
     def add_what_is_called(self):
-        total = self.total
+        """Pass effects up the call graph. A function's own locals cannot affect its callers."""
         for group in bottom_up(self.edges):
             grew = True
             while grew:
                 grew = False
                 for name in group:
-                    for t, given in self.edges[name]:
-                        for mine, called in zip(total[name], total[t]):
-                            for whose, names in self.through(called, given).items():
-                                if (whose is None or whose[0] != "local") and names & ~mine.get(whose, 0):
-                                    mine[whose] = mine.get(whose, 0) | names
-                                    grew = len(group) > 1
+                    for target, given in self.edges[name]:
+                        for side, owner, names in self.call_effects(self.total[name], target, given):
+                            if owner is None or owner[0] != "local":
+                                side[owner] = names
+                                grew = len(group) > 1
 
     def whole(self, effects):
-        """what a part of an expression reads and writes, with all it calls"""
+        """Include calls in an expression's reads and writes, keeping locals shared by its parts."""
         sides = [self.masks(effects[0]), self.masks(effects[1])]
         for call, given in effects[2]:
-            for t in self.targets(call):
-                for mine, called in zip(sides, self.total[t]):
-                    for whose, names in self.through(called, dict(given)).items():
-                        mine[whose] = mine.get(whose, 0) | names
+            for target in self.targets(call):
+                for side, owner, names in self.call_effects(sides, target, dict(given)):
+                    side[owner] = names
         return sides
 
     def shared(self, a, b):
@@ -603,7 +628,9 @@ class Program:
         for one, other in ((writes_a, reads_b), (writes_a, writes_b), (writes_b, reads_a)):
             for whose in one.keys() & other.keys():
                 names = one[whose] & other[whose]
-                both |= {(whose, n) for i, n in enumerate(self.names) if names >> i & 1} if names else set()
+                if not names:
+                    continue
+                both.update((whose, name) for i, name in enumerate(self.names) if names >> i & 1)
         return both
 
 
@@ -640,7 +667,9 @@ def shown(places):
 
 
 def files_with_every_header(files):
-    """Pick files that cover the headers, taking the one that adds the most each time. Read their headers too."""
+    """Return the files whose scans should include function bodies from headers.
+    Every scan reads the declarations in its headers. Pick the file that adds the most
+    uncovered headers each time until all are covered."""
     named = {}
 
     def included(path):

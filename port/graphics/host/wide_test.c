@@ -1,6 +1,7 @@
-/* Tests how the Vulkan backend writes triangle records and sets the
-   depth of their corners. Start with main for the comparisons on random
-   draws and test_corners_depth for the check at each pixel.
+/* Tests how the Vulkan backend writes triangle records, sets corner
+   depth and selects shader keys for alpha tests. Start with main for
+   the list of checks, test_random_draws for the record comparisons
+   and test_corners_depth for the check at each pixel.
 
    The test compares records written from SSE registers by port_vk_record_wide
    in vulkan/corners_wide.h with records written one number at a time.
@@ -186,6 +187,8 @@ static int test_weighed(struct port_triangle const *triangle)
 		!(triangle->w[0] == triangle->w[1] && triangle->w[1] == triangle->w[2]);
 }
 
+enum { PLANE_FLOATS_PER_STAGE = 12, PLANE_FLOATS = PORT_TEXTURE_STAGES * PLANE_FLOATS_PER_STAGE };
+
 /* the floats a shader reads, the same bits in both; the first that is not
    (its number among the triangle's), or -1 */
 static int test_same(float const *a, float const *b, DWORD on, DWORD planes)
@@ -194,10 +197,10 @@ static int test_same(float const *a, float const *b, DWORD on, DWORD planes)
 	for (i = 0; i < PORT_PIXEL_TRIANGLE_FLOATS; i++)
 	{
 		int at = i - PORT_PIXEL_RECORD;
-		if (at >= PORT_PIXEL_RECORD_LODS && at < PORT_PIXEL_RECORD_LODS + 4 && !(on & (1u << at)))
+		if (at >= PORT_PIXEL_RECORD_LODS && at < PORT_PIXEL_RECORD_LODS + PORT_TEXTURE_STAGES && !(on & (1u << at)))
 			continue;
-		if (at >= PORT_PIXEL_RECORD_LOD_PLANES && at < PORT_PIXEL_RECORD_LOD_PLANES + 48 &&
-			!(planes & (1u << ((at - PORT_PIXEL_RECORD_LOD_PLANES) / 12))))
+		if (at >= PORT_PIXEL_RECORD_LOD_PLANES && at < PORT_PIXEL_RECORD_LOD_PLANES + PLANE_FLOATS &&
+			!(planes & (1u << ((at - PORT_PIXEL_RECORD_LOD_PLANES) / PLANE_FLOATS_PER_STAGE))))
 			continue;
 		if (memcmp(&a[i], &b[i], sizeof(float)) != 0)
 			return i;
@@ -372,7 +375,9 @@ static void test_alpha_key(void)
 	test_check("disabled, unset and always-pass alpha tests share a key, other comparisons keep their value", good);
 }
 
-/* Checks which shaders say so, and that the setting takes it out. */
+/* Check that a shader using w depth tells the card that no pixel lies
+   before its corners. A shader using z depth omits this guarantee.
+   Turning off the early depth test removes it for w depth too. */
 static void test_nearest_told(void)
 {
 	test_check("the shader of a draw on w tells the card that no pixel lies before its corners, one on z does not",
@@ -382,7 +387,15 @@ static void test_nearest_told(void)
 	port_shader_nearest_told(1);
 }
 
-/* Checks the corners' depth of random triangles, written both ways, against the depth at each of their pixels. */
+/* Return the first 16-byte-aligned record in room, which includes four extra floats. */
+static float *test_aligned_record(float *room)
+{
+	return (float *)(((uintptr_t)room + 15) & ~(uintptr_t)15);
+}
+
+/* Check the corners' depth of each random triangle against the depth at
+   each of its pixels. Choose one recording mode at random per triangle.
+   The wide mode can fall back to writing one number at a time. */
 static void test_corners_depth(void)
 {
 	static struct port_pixel_state state;
@@ -393,7 +406,7 @@ static void test_corners_depth(void)
 	for (d = 0; d < TEST_DEPTHS; d++)
 	{
 		struct port_triangle triangle;
-		float room[PORT_PIXEL_TRIANGLE_FLOATS + 4], *record = (float *)(((uintptr_t)room + 15) & ~(uintptr_t)15), corners;
+		float room[PORT_PIXEL_TRIANGLE_FLOATS + 4], *record = test_aligned_record(room), corners;
 		unsigned long counts[TEST_RECORD_COUNTS];
 		int i;
 		test_deep_triangle(&triangle);
@@ -472,7 +485,8 @@ static void test_light_corners(struct test_draw *draw, float depth_far, struct t
 	}
 }
 
-/* the wide form's floats and count held against those of one number at a time; the first five faults are told */
+/* Compare the wide and scalar records and their counts of triangles past level 0.
+   Report the first five count differences and the first five triangles with different floats. */
 static void test_compare_ways(struct test_draw const *draw, long number, float *const way[TEST_RECORD_WAYS],
 	unsigned long counts[TEST_RECORD_WAYS][TEST_RECORD_COUNTS], struct test_tally *tally)
 {
@@ -504,7 +518,7 @@ static void test_random_draws(void)
 	int k;
 	test_state = 0x243f6a8885a308d3ull;
 	for (k = 0; k < TEST_RECORD_WAYS; k++)
-		way[k] = (float *)(((uintptr_t)room[k] + 15) & ~(uintptr_t)15);
+		way[k] = test_aligned_record(room[k]);
 	for (d = 0; d < TEST_DRAWS; d++)
 	{
 		unsigned long counts[TEST_RECORD_WAYS][TEST_RECORD_COUNTS];

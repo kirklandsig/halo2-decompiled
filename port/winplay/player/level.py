@@ -54,8 +54,10 @@ LOOK_VIEW_BACK, LOOK_VIEW_NEAR = 3.0, 0.6   # or this near a place the unit had 
 WAIT_GONE = 3                   # new reads of the scripts in a row without the volume's test: the wait has passed
 BACK_SETTLE = 30.0              # so long after a set back a unit found out of the box was moved by it, not carried
 FRAME_WAIT = 10.0               # seconds waited for a settled read of the player's start before the first push
-# A level's clock falls to this or less as the level begins, which the scripts can show later than its volumes, and again as its
-# opening scene ends. Such a fall is no set back until a walk has moved the unit so much a read: no stick moves it in a scene
+# A clock drop to PLAY_FROM or below can mark the start of a level or the end of its opening scene.
+# The scripts can show a new level later than the volume count does. Before any wait passes or a walk
+# moves the unit at least WALKED per read, such a drop resets the player without recording a death.
+# The stick cannot move the unit during a scene.
 PLAY_FROM, WALKED = 150, 0.05
 # After a set back the unit stands longer after each one in a row to the same checkpoint, with extra time for its shield.
 # A hit ends the stand.
@@ -147,8 +149,9 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.do_first(view, pad, now, second, samples, *got)
 
     def read_all(self, view, pad, now, second, samples):
-        """(the newest read, the scripts), with what follows from each noted, or None where the look is over with that: a save
-        under way, a set back, a flight, a push not judged yet, or a wait that has passed."""
+        """Update the player's observations and return (latest reading, scripts) for do_first().
+        Return None when this poll ends here. A save, a reset, a flight, a missing reading,
+        a pending push or the end of a script wait can end the poll."""
         self.last_second = second
         if self.first_polled_at is None:
             self.first_polled_at = second
@@ -213,11 +216,14 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             v.walk_rate
 
     def after_push(self, view, pad, now, second, samples, r):
-        """The push that is out judged once it is over; the read to go on by at once after a dash's, else None."""
+        """Judge the pending push once it ends and a reading shows its effect.
+        After a dash, return that reading so the next step can start in the same poll.
+        Return None while waiting and after any other push."""
         p = self.push
         settle = max(QUICK_SETTLE, view.frame_time) if p.get("quick") else max(SETTLE, 2.0 * view.frame_time)
         if self.by_look and p["kind"] in ("walk", "turn"):
             settle = min(settle, LOOK_WALK_SETTLE)
+        # Level pushes can settle sooner than the minimum wait in Pushes.judge_push().
         if not self.push_ended(pad, now, second, settle):
             return None
         after = self.push_seen(samples, second, settle, r)
@@ -253,7 +259,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         return why is not None
 
     def errand_step(self, view, pad, now, second, r):
-        """What stands in the way is struck down, and a weapon fetched, before the walk goes on."""
+        """Try to clear a marked obstacle before looking for a weapon.
+        Skip weapon pickups while inside the volume. Return True if an errand takes this turn."""
         return bool(self.ways and self.ways["cuts"]) and self.cut_step(view, pad, now, second, r) or \
             self.state != "inside" and (self.arm_step(view, pad, now, second, r) or self.fetch_step(view, pad, now, second, r))
 
@@ -336,15 +343,13 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.begin_stand_place(vol, count, second)
         self._row(second, "script %d no longer tests volume %d: the wait passed" % (script, vol), r)
         self.end_search("the wait passed")
-        on, seconds = (self.rules("onwards")).get(vol, (None, 0.0))
+        on, seconds = self.way_on_from(vol)
         late = on is not None and seconds <= 0.0 and self.kept is None and self.hop.get("through") is None and not out
         self.drop_wait()
         if late:
             self._row(second, "volume %d's wait passed before the unit was seen in its box: the way file's way on to volume "
                               "%d is walked at once" % (vol, on), r)
-            self.begin_way(on, count, second, r, on=True)
-            if self.kept is not None:
-                self.kept["through"] = vol
+            if self.go_through(on, count, vol, second, r):
                 self.hop["through"], self.hop["through at"] = on, round(second, 1)
         return True
 
@@ -565,8 +570,10 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.ways_here(self.level_count)
 
     def set_back(self, view, pad, now, second, gt, saved=None):
-        """The level went back to the game time GT: its scripts wait again for what they waited for then, so what was passed
-        and left alone is forgotten. SAVED: why, when it was no death of the player's."""
+        """Reset the player for game time GT. The scripts can repeat earlier waits, so forget
+        which waits the player passed or skipped.
+        Pass the reason in SAVED for a reset without a death. With SAVED set to None,
+        record a death and schedule a rest at the checkpoint."""
         why = "the level was set back"
         if saved is None:
             self.note_death(second, gt)
@@ -614,8 +621,9 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.blocked = self.no_gain = 0
 
     def live_row(self, path):
-        """What writes each row to the file at PATH, to be read while the run goes: the run second, the unit's body and
-        shield, each weapon's rounds loaded and to spare, with a star at the one in hand, and the row's words."""
+        """Return a function that appends one report row to PATH for reading during the run.
+        Each row gives the run time in seconds, the unit's body and shield, the loaded and spare
+        rounds for each weapon, and the row's message. A star marks the weapon in hand."""
         def write(row):
             v, hand = self.vital, self.in_hand()
             body = "-" if v is None or v["body"] is None else "%.2f/%.2f" % (v["body"], v["shield"])

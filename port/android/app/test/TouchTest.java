@@ -10,7 +10,8 @@ import static io.github.kirklandsig.halo2port.Touch.*;
 final class TouchTest {
     private static final float PIXELS_PER_MM = 480 / 25.4f;
     private static final int STICK_DEAD_ZONE = 9000;
-    private static final int[] neutral = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    private static final int[] neutral = new int[TOUCH_FLAG + 1];
+    static { neutral[TOUCH_FLAG] = 1; }
 
     private static Touch phone() {
         Touch touch = new Touch();
@@ -75,7 +76,7 @@ final class TouchTest {
         press(touch, 3, LEFT);
         press(touch, 1, A);
         touch.up(1);
-        assert touch.snapshot(500)[BUTTONS] == 4 && touch.snapshot(500)[A_PRESSURE] == 0;
+        assert touch.snapshot(500)[BUTTONS] == (1 << LEFT) && touch.snapshot(500)[A_PRESSURE] == 0;
         touch.up(3);
         assert Arrays.equals(touch.snapshot(501), neutral);
         System.out.println("PASS all 16 buttons, short menu taps and held direction with A");

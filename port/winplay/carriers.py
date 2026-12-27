@@ -12,7 +12,8 @@ from winplay.memory import NAMED_MOST, NAMED_OBJECTS, TAG_DEFINITION, TAG_ENTRY_
 
 VOLUMES, VOLUME_SIZE, VOLUME_NODE = 0x10c, 0x44, 8      # volume table offset, bytes per volume, node name offset
 CARRIER_MODEL, CARRIER_MATRICES = 0x38, 0x116   # model field in the definition, matrix offset field in the object
-CARRIER_MATRIX = 0x34                           # bytes per node matrix
+NODE_MATRIX = struct.Struct("<13f")            # scale, three axes and position
+CARRIER_MATRIX = NODE_MATRIX.size
 NODE_COUNT, NODES, NODE_SIZE = 0x78, 0x7c, 0x5c     # a model: how many nodes it has, their table, the bytes of one
 NODES_MOST = 256
 
@@ -46,9 +47,11 @@ def node_matrix(watcher, tags, obj, name):
     count = r.value(model + NODE_COUNT) if model else None
     if offset is None or not nodes or count is None or name is None:
         return None
-    k = next((k for k in range(min(max(count, 0), NODES_MOST)) if r.value(nodes + NODE_SIZE * k) == name), None)
-    raw = watcher.read_at(obj + offset + CARRIER_MATRIX * k, CARRIER_MATRIX) if k is not None else None
-    return struct.unpack("<13f", raw) if raw else None
+    for k in range(min(count, NODES_MOST)):
+        if r.value(nodes + NODE_SIZE * k) == name:
+            raw = watcher.read_at(obj + offset + CARRIER_MATRIX * k, CARRIER_MATRIX)
+            return NODE_MATRIX.unpack(raw) if raw else None
+    return None
 
 
 def carried_box(watcher, index, box):

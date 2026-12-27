@@ -15,8 +15,10 @@ class FloatRules(unittest.TestCase):
                  "attributes #7 = { noinline nounwind }"]
         result = free_to_inline("\n".join(lines)).splitlines()
         self.assertEqual(result[0], lines[0])
-        self.assertEqual(result[2], "define void @free() #100007 {")
-        self.assertEqual(result[4:], [lines[4], "attributes #100007 = { nounwind }"])
+        # Copies of shared groups occupy the range starting at 100000.
+        copy_number = 100000 + 7
+        self.assertEqual(result[2], "define void @free() #%d {" % copy_number)
+        self.assertEqual(result[4:], [lines[4], "attributes #%d = { nounwind }" % copy_number])
 
     def test_repeated_operand(self):
         lines = ['define float @square(float %x) {', '  %"x squared" = fmul contract float %x, %x',
@@ -37,7 +39,8 @@ class FloatRules(unittest.TestCase):
         self.assertEqual(equal_results(lines, set(), set()), lines)
 
     def test_a_step_goes_back_into_its_arm(self):
-        """`if (c) { y *= k; z *= k; }`, of which clang makes one choice of the factor."""
+        """Check that each product gets its own choice between the original value and the product.
+        For `if (c) { y *= k; z *= k; }`, clang chooses once between k and 1."""
         lines = ["define void @both(float %y, float %z, float %k, i1 %c) {",
                  "  %mul = select i1 %c, float %k, float 1.000000e+00", "  %a = fmul contract float %y, %mul",
                  "  %b = fmul contract float %mul, %z", "  call void @keep(float %a, float %b)", "  ret void", "}"]
@@ -46,8 +49,10 @@ class FloatRules(unittest.TestCase):
             '  %"mul.of.b" = fmul contract float %k, %z', '  %b = select i1 %c, float %"mul.of.b", float %z', *lines[4:]])
 
     def test_a_step_between_two_choices_leaves_both(self):
-        """x * x, or x * y, where an arm of a branch set each: the step has no other operand to choose, so the choices stay,
-        while one that every step takes alone still goes."""
+        """Check that a multiplication keeps the choices that supply both operands.
+        When %s multiplies %mul by itself, the choice of %mul1 can still move into %b.
+        When %s multiplies %mul by %mul1, both choices must stay because the product
+        has no independent operand."""
         for last in ("%mul, %mul", "%mul, %mul1"):
             lines = ["define void @two(float %y, float %z, float %k, float %l, i1 %c, i1 %d) {",
                      "  %mul = select i1 %c, float %k, float 1.000000e+00", "  %mul1 = select i1 %d, float %l, float 1.000000e+00",
@@ -55,7 +60,7 @@ class FloatRules(unittest.TestCase):
                      "  %s = fmul contract float " + last, "  call void @keep(float %a, float %b, float %s)", "  ret void", "}"]
             got = arms(lines)
             defined = {line.split(" = ")[0].strip() for line in got if " = " in line}
-            self.assertLessEqual({name for line in got[1:] for name in index_names(["", line])} - {"@keep"},
+            self.assertLessEqual(set(index_names(got)),
                                  defined | {"%y", "%z", "%k", "%l", "%c", "%d"}, last)
             self.assertIn(lines[5], got)
             self.assertEqual(lines[2] in got, last == "%mul, %mul1", last)

@@ -47,6 +47,7 @@
 #define TEST_DRAWS 240
 #define TEST_COPIES 6
 #define TEST_MESH 24
+#define TEST_POLL_NANOSECONDS 200000
 
 struct test_memory
 {
@@ -145,8 +146,9 @@ static void test_own_write(struct test_memory *m)
 	port_memory_epoch++;
 }
 
-/* a copy of the target, and a clear of a part of it: in the queue, or there
-   and then where it does not take them */
+/* Copy the whole target through the queue. If the queue declines the
+   copy, wait for all draws to finish and copy the target directly.
+   The next function uses the same fallback for a partial clear. */
 static void test_copy(struct port_target *target, DWORD *to)
 {
 	unsigned long ticket = 0;
@@ -299,7 +301,7 @@ static void *test_waits(void *argument)
 	(void)argument;
 	while (!__atomic_load_n(&test_ends, __ATOMIC_ACQUIRE))
 	{
-		struct timespec nap = { 0, 200000 };
+		struct timespec nap = { 0, TEST_POLL_NANOSECONDS };
 		unsigned long queued = __atomic_load_n(&port_raster_queued_count, __ATOMIC_ACQUIRE);
 		if ((long)(queued - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE)) > 0)
 		{

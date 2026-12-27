@@ -27,7 +27,10 @@ def compare_played_variant(now, before):
 
 
 def judge_variant(got, results):
-    """Check a saved variant against its starting settings, or a running variant against the saved or written values.
+    """Return the checks for one variant measurement.
+    Check map placements for places and each setting written by the runner for puts.
+    A begins reading supplies the starting values and has no checks of its own.
+    Compare a saved variant with its starting settings and a running variant with the saved or written values.
     RESULTS supplies the other readings for the same variant."""
     if got["what"] == "places":
         return judge_map_places(got)

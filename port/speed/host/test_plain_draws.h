@@ -40,6 +40,7 @@ static void test_corner(struct port_triangle *t, int i, float x, float y, float 
 /* any depth test, stencil, alpha test, blend and channels */
 static void test_random_state(void)
 {
+	enum { TEST_DEPTH_Z = 1 };
 	/* (0x201 is less; the last three steps count up, turn the bits round and put 0) */
 	static DWORD const compare[] = { D3DCMP_ALWAYS, D3DCMP_ALWAYS, D3DCMP_LESSEQUAL, D3DCMP_GREATER, 0x201 };
 	static DWORD const steps[] = { D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP, 0x1e02, 0x150a, 0 };
@@ -58,7 +59,7 @@ static void test_random_state(void)
 	}
 	if (test_next(4))
 	{
-		test_pixel.depth = 1 + (int)test_next(2);
+		test_pixel.depth = TEST_DEPTH_Z + (int)test_next(2);   /* window Z or the next mode, D3DZB_USEW */
 		test_pixel.depth_function = compare[test_next(5)];
 		test_pixel.writes_depth = test_next(4) != 0;
 		test_pixel.depth_near = test_pixel.depth_near_test = 0.0f;

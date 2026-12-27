@@ -192,22 +192,34 @@ def written_since(path, since):
 
 
 # the runtime's line when the game asks for the dashboard (port/runtime's port_XLaunchNewImage: the port has none, so
-# the program ends with status 0), in the run's standard error (link.py's run.log, which port/play copies beside its
-# report)
+# the program ends with status 0)
 DASHBOARD_RE = re.compile(r"port runtime: the game asked for the dashboard \(reason (?P<reason>\d+)[^)]*\): "
                           r"its (?P<page>[^;]+?) page")
+# the port's line when it can show none of the game's films (port/library/movie.c)
+NO_FILMS_RE = re.compile(r"film: the game's films are skipped: (?P<why>.+)")
 
 
-def dashboard_ask(run_dir, since=None):
-    """The dashboard the game asked for in the run ({reason, page}), or None (no such line, or no run log written since
-    SINCE). A Windows run's standard error is port/winplay's stderr.txt."""
+def said_in_run(run_dir, line, since=None):
+    """The first LINE (a pattern) in what the run's program wrote to its standard error, or None without it or without a
+    log written since SINCE: link.py's run.log, which port/play copies beside its report, or port/winplay's stderr.txt."""
     path = next((p for p in (os.path.join(run_dir, n) for n in ("run.log", "stderr.txt")) if written_since(p, since)),
                 None)
     if path is None:
         return None
     with open(path, encoding="latin-1") as f:
-        m = DASHBOARD_RE.search(f.read())
+        return line.search(f.read())
+
+
+def dashboard_ask(run_dir, since=None):
+    """The dashboard the game asked for in the run ({reason, page}), or None."""
+    m = said_in_run(run_dir, DASHBOARD_RE, since)
     return {"reason": int(m.group("reason")), "page": m.group("page")} if m else None
+
+
+def why_no_films(run_dir, since=None):
+    """Why the program showed none of the game's films, in its own words, or None where it said nothing of the kind."""
+    m = said_in_run(run_dir, NO_FILMS_RE, since)
+    return m.group("why").strip() if m else None
 
 
 # port/play's own words for what it did, in its report's settings

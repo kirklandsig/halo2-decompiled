@@ -25,7 +25,9 @@ __attribute__((constructor(101))) static void install(void)
 		signal(signals[i], receive);
 }
 
-/* Checks that a child dies from SIGABRT and that its crash report gives no fault address. */
+/* Check that the child dies from SIGABRT and that its report gives the
+   instruction address immediately after the reason for the abort.
+   There is no memory fault address to report. */
 static void check_abort(void)
 {
 	static const char words[] = "port runtime: the game crashed: its own abort, at 0x";

@@ -1,14 +1,22 @@
-"""Check the linker's reports of disagreements between files, accesses beyond variables, loops and missing platform functions.
+"""Check how the linker finds disagreements between files, chooses definitions and reports its findings.
 
 Start with check_bodies and check_signatures for conflicting definitions and declarations.
-check_reach uses small examples. check_game_reach checks the game's files.
+check_reach uses small examples of accesses beyond variables. check_game_reach checks the game's files.
 check_loops covers waits and endless loops. check_work_list covers missing platform functions.
+
+For the linker's choices, start with check_inline_attempts for missing functions and check_replaced_code
+for the code that ends up in the program. For saved reports, start with check_compare_sections,
+check_report_limits and check_link_summary.
+
 port/link/link_test.py runs these checks."""
 
+import contextlib
+import io
 import re
 import shutil
 import time
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import loops
 from .case import ROOT, failed, fresh, options_with, passed, rel, small_link, source, verdict
@@ -154,8 +162,10 @@ int main(void)
 
 
 def check_known_names(link):
-    """What a list of names says beside the known one (names_against_known): listed, new, with more forms than listed, gone; and
-    the tree's own list gives more than one form and a reason for each name."""
+    """Check how names_against_known classifies disagreements between files.
+    A name is new if it is absent from the known list or has more forms than listed.
+    A partial link must not report a listed name as gone. Each entry in the tree's own list
+    must give more than one form and a reason."""
     known = {("body", "a"): (2, "why a"), ("body", "b"): (2, "why b"), ("body", "c"): (3, "why c")}
     words, new, gone = link.names_against_known({("body", "a"): 2, ("body", "b"): 3, ("body", "d"): 2}, known)
     faults = []
@@ -183,8 +193,9 @@ class NamesFiles:
 
 
 def check_bodies(case, link, ms_names):
-    """bodies.tsv: the names of which two files hold another body, each with the one the link keeps; not a port file's own
-    fallback beside a strong definition. An optimised link and a Linux-named one make no such list, and say why."""
+    """Check that bodies.tsv lists names that files define differently and identifies the definition the linker keeps.
+    A weak fallback in a port file does not count as a conflict with a strong definition.
+    An optimized build or a build with Linux names skips the comparison and says why."""
     files, faults = NamesFiles(case, "bodies"), []
     for optimised in (None, "2"):
         step = small_link(files.folder, files.sources.items(), args=options_with(link, game_opt=optimised), tables=files.tables,
@@ -217,7 +228,8 @@ def check_bodies(case, link, ms_names):
 
 
 def check_bodies_of_c(link, out, ms_names):
-    """The texts and constants of C objects lie in pools of the file: they are held by what they say, not by where they lie."""
+    """Check that the linker compares strings and numbers in C objects by value.
+    Equal constants can have different offsets in the two files' constant pools."""
     if not ms_names:
         return passed("bodies of C files: no part of a link with Linux names")
     folder, objects = fresh(out / "bodies-c"), {}
@@ -345,8 +357,9 @@ short port_test_globals(void)
 	port_test_place_set(&port_test_whole);
 	return port_test_own[1];
 }
-// three pointers to a larger type: the first two are only ever read, so what is
-// reached through them is the array's; the third is set again in the other file
+// Each pointer treats an array as a box of six floats. Only port_test_full is large enough.
+// The first two pointers keep their initial values, so the checker can trace reads to their arrays.
+// The other file changes the third pointer before it reads through it.
 struct s_port_test_box { float low[3]; float high[3]; };
 float port_test_flat[4];
 float port_test_full[6];
@@ -512,8 +525,9 @@ LOOPS_SOURCE = source("loops_test.cpp")
 
 
 def check_loops(link, compile_cmd, out, compiler):
-    """port/link/loops.py's list for LOOPS_SOURCE, unoptimised, at -O2 and with --game-opt 2's flags, and what compare_loops
-    makes of the first two."""
+    """Check that loops.py distinguishes waits and endless loops from a list walk and a counted loop.
+    Build LOOPS_SOURCE without optimization, at -O2 and with the flags for --game-opt 2.
+    Check how compare_loops reports changes between the first two builds."""
     ldir = out / "loops"
     ldir.mkdir(exist_ok=True)
     src = ldir / "loops.cpp"
@@ -597,11 +611,14 @@ def loops_kept(ldir, bad):
 
 
 def check_work_list(link):
-    """platform_work: undefined.tsv's rows of the platform's group, the most referenced first; a weak name is left out when
-    only the port's own code names it, and stays when the game does. And optional_line: the summary names such a name, and has
-    no line when there is none."""
+    """Check that platform_work lists missing platform names in order of decreasing reference count.
+    It skips a weak reference from the port alone and keeps one the game also makes.
+    Check that optional_line names only rows marked OPTIONAL_WHERE and returns None when none have that mark."""
     def row(name, count, weak="", by=link.NAMED_BY_GAME, group="platform"):
         return link.Missing(group, name, name, ["src/made_up.cpp"] * count, "", weak, by)
+    owners = ("game", "third:havok", "third:havok:math", "", "games", "third:other")
+    if [owner for owner in owners if link.game_owner(owner)] != list(owners[:3]):
+        return failed("worklist: wrong owners for game definitions")
     rows = [row("two", 2), row("asked", 9, "weak", link.NAMED_BY_PORT), row("host", 9, group="runtime"), row("nine", 9),
             row("game", 1, "weak"), row("both", 1, "weak", link.NAMED_BY_BOTH), row("port", 3, "", link.NAMED_BY_PORT)]
     got = [r.name for r in link.platform_work(rows)]
@@ -663,8 +680,8 @@ def check_compare_sections(link, out):
 
 def check_definition_sites(link, out):
     """Prefer the source's definition over a header and never borrow an unrelated unqualified definition."""
-    header = SimpleNamespace(file="a.h", line=2, type="")
-    own = SimpleNamespace(file="a.cpp", line=8, type="int")
+    header = link.Def("a.h", 2, "variable", "header", "")
+    own = link.Def("a.cpp", 8, "variable", "external", "int")
     index = SimpleNamespace(defs={"f": [header, own], "A::f": [header]})
     step = small_link(out, [("a.o", "a.cpp")], index=index, plain={})
     got = [link.defined_at(step, name, "a.o") for name in ("f", "A::f", "B::f")]
@@ -674,7 +691,8 @@ def check_definition_sites(link, out):
 
 
 def check_windows_lacks(link, out):
-    """Report only programs with reachable unaccepted names, preserving program and symbol order."""
+    """Check that the report lists programs with reachable, unaccepted names in program order.
+    Check the wording for one missing name and for two."""
     step = small_link(out)
     missing = SimpleNamespace(name="first", reached=True, known=False, why="")
     accepted = SimpleNamespace(name="ok", reached=True, known=True, why="")
@@ -713,8 +731,9 @@ def check_inline_attempts(link, out):
     class Trial(link.Unit):
         def attempt(self, forms, plain_inline=False):
             symbols = second if plain_inline else first
-            self.tries.append(SimpleNamespace(forms=forms, symbols=symbols, log=""))
-            return symbols
+            attempt = SimpleNamespace(number=len(self.tries), forms=forms, symbols=symbols, log="")
+            self.tries.append(attempt)
+            return attempt
 
         def take(self, best):
             self.symbols = best.symbols
@@ -727,11 +746,15 @@ def check_inline_attempts(link, out):
             return failed("inline attempts: wrong attempt or direct calls")
     step = small_link(folder, symbols_of_file={"trial.cpp": first})
     unit = link.Unit(step, "trial.cpp", entries, [])
-    best = link.Try({"present": "plain"}, False, first, {}, "", "", {})
-    unit.tries.append(best)
-    unit.kept_try(0).touch()
+    earlier = link.Try(0, {"present": "typed"}, False, [], {}, "", "earlier", {})
+    best = link.Try(1, {"present": "plain"}, False, first, {}, "", "best", {})
+    unit.tries.extend([earlier, best])
+    unit.kept_try(0).write_bytes(b"earlier")
+    unit.kept_try(1).write_bytes(b"best")
     with link.replaced(write_record=lambda *args: None):
         unit.take(best)
+    if unit.object.read_bytes() != b"best" or unit.source.read_text() != "best" or any(folder.rglob("*.try*.o")):
+        return failed("inline attempts: wrong files restored or temporary objects left")
     if [row[-1] for row in unit.rows] != ["kept", "not kept: file-local (static) in its file",
                                          "not kept: the unit does not emit it"]:
         return failed("inline attempts: %r" % unit.rows)
@@ -740,17 +763,183 @@ def check_inline_attempts(link, out):
 
 def check_type_differences(link, out):
     """The report lists a global type conflict before a function return type conflict and omits matching uses."""
-    rows = []
+    def save(name, columns, data):
+        header.extend(columns)
+        rows.extend(data)
+    header, rows = [], []
     made = SimpleNamespace(out=out, microsoft=True, index=link.SourceIndex(), file_of=str,
-                           tell=lambda *args: None, list=lambda name, columns, data: rows.extend(data),
+                           tell=lambda *args: None, list=save,
                            tables={"a": [("?x@@3A", "D", 4), ("?f@@A", "T", 0)],
                                    "b": [("?x@@3B", "U", 0), ("?f@@B", "U", 0)]},
                            plain={"?x@@3A": "int x", "?x@@3B": "float x",
                                   "?f@@A": "int __cdecl f(void)", "?f@@B": "float __cdecl f(void)"})
+    made.tables["a"].extend([("?missing", "T", 0), ("?generated", "T", 0)])
+    made.plain["?generated"] = "double __cdecl `generated'::f(void)"
     link.list_type_clashes(made)
+    if header[-1:] != ["source files"] or [r[-1] for r in rows] != ["a", "b", "b", "a"]:
+        return failed("type differences: source column %s in %s" % (header, rows))
     if [r[:2] for r in rows] != [("x", "type")] * 2 + [("f(void)", "function: return type or convention")] * 2:
         return failed("type differences: %s" % rows)
     made.plain["?x@@3B"], made.plain["?f@@B"] = "int x", "int __cdecl f(void)"
     rows.clear()
     link.list_type_clashes(made)
     return verdict("type differences", [str(row) for row in rows], "conflicting global and function types only")
+
+
+def check_function_sites(link):
+    """Prefer a qualified definition, then the plain name, then a local declaration, then a header definition."""
+    index = link.SourceIndex()
+    index.scan_file("a.h", "inline void A::f() {}")
+    index.scan_file("a.cpp", "void f();\nvoid B::f() {}\nvoid A::f() {}")
+    index.scan_file("b.cpp", "void f();")
+    index.defs["D::f"].append(link.Def("b.cpp", 0, "function", "external", "D::f"))
+    for name, source, what, site in (("A::f", "a.cpp", "definition", "a.cpp:3"),
+                                     ("C::f", "a.cpp", "definition", "a.cpp:2"),
+                                     ("A::f", "b.cpp", "definition", "b.cpp:1"),
+                                     ("D::f", "b.cpp", "definition", "b.cpp:1"),
+                                     ("A::f", "c.cpp", "definition", "a.h:1"),
+                                     ("A::f", "c.cpp", "declaration", "c.cpp:0"),
+                                     ("f", "b.cpp", "declaration", "b.cpp:1")):
+        got = link.function_site(index, name, source, what)
+        if got != site:
+            return failed("function sites: %s in %s gave %s, expected %s" % (name, source, got, site))
+    return passed("function sites: scoped and plain definitions, declarations and headers")
+
+
+def check_report_limits(link, out):
+    """Check both limits in bodies.tsv and its summary, including zero names and an exact fit."""
+    keys = [("body", name) for name in "abcdefg"]
+    note = link.names_known_note({}, keys, [], {"a": "first"})
+    if not note.endswith("7 (first; b; c; d; e; f; ...) new, 0 gone"):
+        return failed("report limits: " + note)
+    if not link.names_known_note({}, [], keys[:6], {}).endswith("0 new, 6 (a; b; c; d; e; f) gone"):
+        return failed("report limits: shortened an exact fit")
+    step = small_link(fresh(out / "report-limits"), microsoft=True)
+    rows = [("a", "code", [(8, "abcd"), (9, "abcdef")], "a")]
+    with link.replaced(body_rows=lambda *args: (rows, 1), read_names_known=lambda kinds: {}):
+        link.list_bodies(step)
+    forms = (step.out / "bodies.tsv").read_text().splitlines()[1].split("\t")[4]
+    if forms != "8 bytes in 4: a, b, c, d; 9 bytes in 6: a, b, c, d (+2)":
+        return failed("report limits: " + forms)
+    return passed("report limits: six names, four files and the count left over")
+
+
+def check_tool_failures(link, out):
+    """Both code lists keep the diagnostic's tail and fall back to a silent tool's status."""
+    folder = fresh(out / "tool-failures")
+    for error, expected in (("  ", "exit 7"), ("before" + "x" * 300 + "\n", "x" * 300)):
+        result = SimpleNamespace(returncode=7, stdout="", stderr=error)
+        with link.replaced(run=lambda command: result):
+            for read in (link.loop_rows, link.reach_rows):
+                if read([], folder, 1) != (None, expected):
+                    return failed("tool failures: " + read.__name__)
+    return passed("tool failures: silent and long diagnostics from both tools")
+
+
+def check_duplicate_sizes(link, out):
+    """Repeated sizes count once, and unknown sizes sort last."""
+    tables = {"a": [("equal", "D", 4), ("weak", "V", None), ("mixed", "D", 8)],
+              "b": [("equal", "D", 4), ("weak", "V", 4), ("mixed", "D", 2)]}
+    step = small_link(fresh(out / "duplicate-sizes"), symbols=link.Symbols(tables), plain={},
+                      index=SimpleNamespace(defs={}))
+    link.list_duplicates(step)
+    rows = [line.split("\t") for line in (step.out / "duplicates.tsv").read_text().splitlines()[1:]]
+    sizes = [(row[0], row[4], row[5]) for row in rows]
+    if sizes != [("equal", "yes", "4"), ("mixed", "no", "2, 8"), ("weak", "no", "4, None")]:
+        return failed("duplicate sizes: %r" % sizes)
+    return passed("duplicate sizes: strong and weak definitions, repeated and unknown sizes")
+
+
+def check_keep_members(link):
+    """Only Microsoft nonstatic members need an object for the direct call and a member pointer for the typed form."""
+    for prefix, member in (("public: ", True), (" private: ", True), ("protected: static ", False), ("", False)):
+        args = (3, "?f", prefix + "void __thiscall A::f(int) const", "A::f")
+        _, call = link.keep_statement(*args, "call")
+        template, statement = link.keep_statement(*args, "typed")
+        if ("->" in call) != member or ("A::*" in template) != member or (" const" in template) != member or \
+                statement != "port_link_keep_typed_3(&A::f);":
+            return failed("keep members: %s %s %s" % (prefix, call, template))
+        pop, _ = link.callee_pops("?f", prefix + "void __stdcall A::f(int)", True, False)
+        if pop != (8 if member else 4):
+            return failed("keep members: wrong stack adjustment for %r" % prefix)
+    if link.keep_statement(0, "_Z", "public: void A::f()", "A::f", "call")[1] != "A::f();":
+        return failed("keep members: an Itanium call received an object")
+    return passed("keep members: direct calls and typed pointers for members and static functions")
+
+
+def check_joined_lists(link, out):
+    """Check join order and source names, then clear stale past.tsv files even if the scan fails."""
+    folder = fresh(out / "joined-lists")
+    row = dict(ident="g", name="symbol", size=4, record="r", at=12, record_size=16, why="why",
+               homes=["obj", "other"], record_home="obj", state="new")
+    rows = [SimpleNamespace(verdict=v, **row) for v in ("constant", "joined", "apart", "cannot be joined")]
+    path = folder / "inside.tsv"
+    link.write_inside(path, rows, {"obj": "file"})
+    expected = ["\t".join(link.INSIDE_COLUMNS)] + [
+        v + "\tg\tsymbol\t4\tr\t0xc\t16\twhy\tfile, other\tfile\tnew" for v in ("cannot be joined", "joined", "apart", "constant")]
+    if path.read_text() != "\n".join(expected) + "\n" or link.inside_failing(rows) != [rows[-1]]:
+        return failed("joined lists: " + path.read_text())
+    step = small_link(folder)
+    path = folder / "past.tsv"
+
+    def interrupted(*args):
+        raise OSError("scan failed")
+
+    for level in ("2", None):
+        step.args.game_opt = level
+        path.write_text("old")
+        with patch.object(link.past, "outside", interrupted):
+            try:
+                link.list_past(step)
+            except OSError:
+                if step.args.game_opt:
+                    raise
+            else:
+                if not step.args.game_opt:
+                    return failed("joined lists: missing scan failure")
+            if path.exists():
+                return failed("joined lists: stale past.tsv")
+    return passed("joined lists: verdicts, source names and stale report removal")
+
+
+def check_link_summary(link, out):
+    """The full summary printed on success includes the same final newline as the file."""
+    step = small_link(fresh(out / "link-summary"), flags="flags", syntax_cmd=[], compiled_after=1, seconds=lambda: 2)
+    step.tell("files", "first", "second")
+    with contextlib.redirect_stdout(io.StringIO()) as output:
+        status = link.finish(step)
+    saved = (step.out / "summary.txt").read_text()
+    if status or output.getvalue() != saved or not saved.endswith("first\nsecond\ntime: compile 1 s, total 2 s\n"):
+        return failed("link summary: %r, %r" % (saved, output.getvalue()))
+    return passed("link summary: printed and saved text agree")
+
+
+def check_host_warnings(link, out):
+    """Restore the original symbol names in both links, with main removed only from the first."""
+    step = small_link(fresh(out / "host-warnings"), unlink={"a.b": "a@b"}, microsoft=True)
+    result = SimpleNamespace(returncode=1, stdout="", stderr="undefined reference to `main'\n"
+                             "undefined reference to `a.b'\nundefined references to `a.b' follow\n")
+    with link.replaced(host_link_command=lambda *args: ["link"], run=lambda cmd: result,
+                       missing_functions=lambda step: ({}, []),
+                       assembled=lambda *args: step.out / "test.o", stand_in_globals=lambda *args: []):
+        link.link_with_libraries(step)
+        link.link_program(step)
+    if step.host_missing != {"a@b"} or step.unanswered != {"a@b", "main"}:
+        return failed("host warnings: %s, %s" % (step.host_missing, step.unanswered))
+    return passed("host warnings: repeated warnings, original names and main")
+
+
+def check_replaced_code(link, out):
+    """Ignore a changed relocation word but count any other byte difference against the replacement."""
+    obj = fresh(out / "replacement-code") / "port.o"
+    obj.touch()
+    definitions = SimpleNamespace(code=lambda name: (b"x1234", [1]))
+    for image, count, words in ((b"x5678", 1, "the port's (p.c)"), (b"y1234", 0, "NOT the port's")):
+        rows = [["entry", "p.c", "", "", "", "replaced"]]
+        with link.replaced(is_elf=lambda path: True, ObjectBodies=lambda *args: definitions,
+                           text_symbols=lambda path: [(100, "entry")], data_symbols=lambda path: [],
+                           image_reader=lambda path: lambda at, size: image):
+            kept = link.replaced_in_image(obj, rows, {}, [{"file": "p.c", "object": rel(obj)}], {})
+        if kept != count or rows[0][-1] != words:
+            return failed("replaced code: %s, %s" % (kept, rows))
+    return passed("replaced code: the count and verdict ignore only relocated words")

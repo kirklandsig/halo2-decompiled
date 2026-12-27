@@ -1,4 +1,7 @@
-"""The pictures two programs drew of one screen, and what the frames of a press were spent on."""
+"""Check how the runner compares pictures of the same screen and measures the time from a press
+to the finished screen.
+Start with pictures_of_the_same_screen_are_compared_by_their_writing for picture comparisons.
+Start with the_frames_of_a_press_are_counted_to_its_finished_screen for frame timing."""
 import os
 import shutil
 import struct
@@ -11,24 +14,29 @@ from runner import MENUS
 from runner.linux_program import image_symbols
 from runner.press_times import (
     FrameSample, FrameWatcher, frame_counter, frame_lines, linux_counter, press_frames, read_parts, read_samples,
-    sample_key, timed_presses, windows_counter, write_samples)
+    sample_key, timed_presses, upper_median_or_zero, windows_counter, write_samples)
 from runner.screens import WINDOWS
 from tests.common import build_stand_in, check, run_menu_script, scratch_root, wait_for, written
+
+
+def write_bitmap(path, width, height, data):
+    """Write a 32-bit BMP with the supplied pixel bytes, bottom up for positive heights and top down for negative."""
+    with open(path, "wb") as f:
+        f.write(b"BM" + struct.pack("<IIIIiiHHIIiiII", 54 + len(data), 0, 54, 40, width, height, 1, 32, 0, len(data),
+                                    0, 0, 0, 0) + data)
 
 
 def draw_picture(path, lines, shift=0, width=160, height=120):
     """A 32-bit picture as the graphics device writes one (its rows bottom up): a backdrop that slopes, moved by SHIFT,
     and at each (row, column, marks) of LINES a line of writing, a bright stroke for each '#'."""
-    rows = [bytearray((40 + (x + shift) % 64 // 2,) * 3 + (0,)) for y in range(height) for x in range(width)]
+    pixels = [bytes((40 + (x + shift) % 64 // 2,) * 3 + (0,)) for y in range(height) for x in range(width)]
     for y, x, marks in lines:
         for i, c in enumerate(marks):
             if c == "#":
                 for down in range(6):
-                    rows[(y + down) * width + x + i] = bytearray((230, 220, 210, 0))
-    data = b"".join(b"".join(bytes(p) for p in rows[y * width:(y + 1) * width]) for y in reversed(range(height)))
-    with open(path, "wb") as f:
-        f.write(b"BM" + struct.pack("<IIIIiiHHIIiiII", 54 + len(data), 0, 54, 40, width, height, 1, 32, 0, len(data),
-                                    0, 0, 0, 0) + data)
+                    pixels[(y + down) * width + x + i] = bytes((230, 220, 210, 0))
+    data = b"".join(b"".join(pixels[y * width:(y + 1) * width]) for y in reversed(range(height)))
+    write_bitmap(path, width, height, data)
 
 
 @check
@@ -110,9 +118,10 @@ def the_frame_counter_and_sample_fields_keep_their_meaning():
 
 @check
 def the_frames_of_a_press_are_counted_to_its_finished_screen():
-    """Frames with a known answer: a screen that goes for four frames while the next one opens for six, a move of the
-    focus on a screen that stays, a screen that comes and goes by itself before the one the next press finds, and
-    presses with nothing to count."""
+    """Check the frame count from a press through the first frame presented after the target screen settles.
+    One screen closes for four frames while the next opens for six.
+    Other cases cover a focus change on the same screen, a temporary screen before the next press
+    and presses for which the runner cannot give a count."""
     still, new, between = (0x6, 0, 0), (0x13, 0, 0), (0xb6, 0, 0)
     opening = [(0x13, 320, 250)] * 4 + [(0x13, 320, 0)] * 2
     samples = made_up_frames([still] * 10 + opening + [new] * 10)
@@ -147,6 +156,8 @@ def the_frames_of_a_press_are_counted_to_its_finished_screen():
     text = "\n".join(frame_lines(rows))
     assert "1 presses, median 10 frames" in text and "line 1, one" in text and "80%" in text, text
     assert frame_lines(rows[1:]) == []
+    assert upper_median_or_zero([]) == 0.0
+    assert upper_median_or_zero([8, 1, 3, 2]) == 3
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "x.tsv")
         write_samples(path, samples)
@@ -213,18 +224,20 @@ def the_frames_are_read_from_a_running_program():
                                WINDOWS, time.time(), every=0.002)
         watcher.start()
         for frame in range(60):
-            assert wait_for(lambda: watcher.samples and watcher.samples[-1][1] == frame), "frame %d was not seen" % frame
+            seen = wait_for(lambda: watcher.samples and watcher.samples[-1].frame == frame)
+            assert seen, "frame %d was not seen" % frame
             game.stdin.write("+")
             game.stdin.flush()
         game.wait(300)
         watcher.join(300)
         assert not watcher.is_alive(), "the watcher outlives its program"
         got = watcher.samples
-        read = [s for s in got if s[8] is not None]   # the last look can fall on the moment at which the program ends
-        assert set(range(60)) <= set(s[1] for s in got) and len(got) - len(read) <= 1 and read[-1][8] == 0x13, got[-3:]
-        moving = [s for s in got if s[9]]
-        assert moving and all(s[8:] == (0x13, 1, 320, 250) for s in moving) and moving[-1][1] in (9, 10), moving[-2:]
-        assert all(b[3] >= a[3] and b[4] >= a[4] for a, b in zip(got, got[1:])), "a processor time that goes back"
+        read = [s for s in got if s.top is not None]  # The final look can coincide with the program's exit.
+        assert set(range(60)) <= {s.frame for s in got} and len(got) - len(read) <= 1 and read[-1].top == 0x13, got[-3:]
+        moving = [s for s in got if s.moving]
+        assert moving and all((s.top, s.moving, s.opens, s.goes) == (0x13, 1, 320, 250) for s in moving), moving[-2:]
+        assert moving[-1].frame in (9, 10), moving[-2:]
+        assert all(b.cpu >= a.cpu and b.run >= a.run for a, b in zip(got, got[1:])), "a processor time that goes back"
 
 
 @check
@@ -249,11 +262,12 @@ def bitmap_rows_keep_their_order_and_colours():
         path = os.path.join(d, "rows.bmp")
         rows = [bytes((b, g, r, 255)) + bytes(4) for b, g, r in ((3, 2, 1), (4, 6, 5), (7, 8, 9))]
         for height, order in ((-3, rows), (3, reversed(rows))):
-            header = bytearray(54)
-            header[:2] = b"BM"
-            struct.pack_into("<IIiiHH", header, 10, len(header), 40, 2, height, 1, 32)
-            with open(path, "wb") as f:
-                f.write(header + b"".join(order))
+            write_bitmap(path, 2, height, b"".join(order))
+            # The reader also accepts uncompressed pictures with both length fields left at zero.
+            with open(path, "r+b") as f:
+                for offset in (2, 34):  # file size and pixel data size
+                    f.seek(offset)
+                    f.write(bytes(4))
             assert pictures.read_grey(path) == (2, 3, [[3, 0], [6, 0], [9, 0]])
             assert pictures.read_rows(path) == [bytes((1, 2, 3)), bytes((9, 8, 7))]
     assert pictures.tall([]) == []

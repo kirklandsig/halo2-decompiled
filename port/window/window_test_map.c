@@ -1,6 +1,7 @@
 /* port/window/window_test_map.c tests how window_map.c reads a player's
-   key map. The test supplies both settings and collects the log messages.
-   Each case checks the resulting map and what the log says.
+   key map. The test supplies both settings and checks the resulting map
+   and log messages. It also checks which input names the reader accepts
+   and which input each name selects.
 
    Start at main for the groups of tests. changes saves the default map
    in default_map so rest can check which buttons keep their original keys.
@@ -86,14 +87,15 @@ static int has(const struct port_window_map *of, int element, const struct port_
 	return 0;
 }
 
-/* whether a button has just the keys of a list, which spaces part */
+/* Return true if the button has exactly the listed inputs. Separate the
+   names with spaces. Each name must select a different input. */
 static int just(int element, const char *names)
 {
 	int count = 0;
 	while (*names)
 	{
 		struct port_window_input input = {0};
-		const size_t length = strchr(names, ' ') ? (size_t)(strchr(names, ' ') - names) : strlen(names);
+		const size_t length = strcspn(names, " ");
 		if (!port_window_input_named(names, length, &input) || !has(&map, element, &input))
 			return 0;
 		names += length + (names[length] == ' ');
@@ -144,6 +146,19 @@ static void names(void)
 	check(good, "a key by its name has its number, and what is no name is none");
 }
 
+/* Both spellings of the setting must replace the same three bindings. */
+static int has_three_replacements(void)
+{
+	return just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") &&
+		just(PORT_WINDOW_RIGHT_THUMB, "mouseright");
+}
+
+/* Check the remaining buttons separately so a failure identifies which part changed. */
+static int other_bindings_unchanged(void)
+{
+	return rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_RIGHT_THUMB);
+}
+
 static void changes(void)
 {
 	start(NULL, NULL);
@@ -152,15 +167,12 @@ static void changes(void)
 		"with nothing set the port's own map stands");
 
 	start(NULL, "lefttrigger:f, white:v, rightstick:mouseright");
-	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") && just(PORT_WINDOW_RIGHT_THUMB, "mouseright"),
-		"three changes: each button has just the key it was given, which another button had");
-	check(rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_RIGHT_THUMB), "and all other buttons have their own");
+	check(has_three_replacements(), "three changes: each button has just the key it was given, which another button had");
+	check(other_bindings_unchanged(), "and all other buttons have their own");
 	check(!notes && strcmp(map.name, "default, changed") == 0, "the map says that it was changed, and nothing is wrong with it");
 
 	start(NULL, " LEFTTRIGGER:F  ,LeftShoulder : V ,\tRightStick:  MouseRight , ");
-	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") &&
-		just(PORT_WINDOW_RIGHT_THUMB, "mouseright") &&
-		rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_RIGHT_THUMB) && !notes,
+	check(has_three_replacements() && other_bindings_unchanged() && !notes,
 		"spaces and capital letters change nothing, and a gamepad line's name for white is as good");
 
 	start(NULL, "x:e,x:e,x:mouse4,b:e");
@@ -192,7 +204,9 @@ static void write_file(const char *name, const char *text)
 	}
 }
 
-/* the same as an editor saves it that takes 16 bits for a letter, the high half first or last */
+/* Write the ASCII test text as UTF-16 with a byte order mark, as an editor
+   might save it. Write the high byte first if high_first is true and the
+   low byte first otherwise. */
 static void write_wide_file(const char *name, const char *text, int high_first)
 {
 	FILE *file = fopen(name, "wb");
@@ -245,7 +259,10 @@ static void no_key(const char *name)
 		"in a whole map it says what leaving the button out says");
 }
 
-/* a part that cannot be used: what the line says of it */
+/* Check that the reader rejects one invalid pair and logs one message
+   that names the pair and contains the expected advice in right.
+   The valid pair beside it must take effect and all other bindings
+   must stay the same. */
 static void slip(const char *part, const char *right)
 {
 	char line[200], what[300];

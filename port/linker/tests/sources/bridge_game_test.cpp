@@ -34,8 +34,10 @@ extern "C" int __cdecl port_test_bridge_main(int argc, char **argv)
 {
 	unsigned long sp0, sp1, sp2, sp3, sp4, sp5;
 	unsigned long r1, r2, r3;
+	// The test never passes this many arguments. Keep the references for the linker without exercising them.
+	const bool keep_link_only_references = argc > 99;
 	(void)argv;
-	if (argc > 99)
+	if (keep_link_only_references)
 		port_test_bridge_kept = port_test_bridge_bad;
 	PORT_TEST_SP(sp0);
 	r1 = port_test_bridge_s(5, 7);
@@ -56,21 +58,21 @@ extern "C" int __cdecl port_test_bridge_main(int argc, char **argv)
 	// the other way round: the game names operator delete, never called here,
 	// and the port releases a block by the Microsoft name of that
 	static char block[8];
-	if (argc > 99)
+	if (keep_link_only_references)
 		operator delete(block);
 	if (PORT_TEST_BRIDGE_CPP && port_test_bridge_release(block) != 0x51)
 		port_test_bridge_status(line, "BACK");
 	// the array form, which a second port file defines under its Microsoft name
 	// itself: the first port file's call goes to the game's function, and the
 	// second file's call stays with its own
-	if (argc > 99)
+	if (keep_link_only_references)
 		operator delete[](block);
 	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_release_array(block) != 0x61 ||
 	                             port_test_bridge_own_release_array(block) != 0x71))
 		port_test_bridge_status(line, "SIDE");
 	// a global of this file that the port fills by its Microsoft name, and one that
 	// the port takes for a number of another size, which is left alone
-	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_fill(argc > 99) != 1 || port_test_bridge_level != 0x29 ||
+	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_fill(keep_link_only_references) != 1 || port_test_bridge_level != 0x29 ||
 	                             port_test_bridge_wide != 1.5))
 		port_test_bridge_status(line, "DATA");
 	write(1, line, sizeof(line) - 1);

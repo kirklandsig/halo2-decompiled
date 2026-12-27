@@ -451,7 +451,7 @@ def run_locks_left_behind():
         f.write("%d\n" % gone.pid)
     assert folders.run_locks(out, "third", "t") == list(locks)
     for lock in locks:
-        folders.cache_unlock(lock)
+        folders.release_lock(lock)
     assert not os.listdir(os.path.join(out, folders.LOCKS))
 
 

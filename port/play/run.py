@@ -40,8 +40,8 @@ from harness.pad_script import SCRIPTS, find_script, read_script, script_steps  
 from harness.pictures import FrameKeeper, frame_numbers  # noqa: E402
 from harness.report import report_text  # noqa: E402
 # what port/menus, port/longrun and port/winplay use of the harness, through this file
-from harness.folders import CACHE_DRIVES, cache_lock, cache_unlock, copy_saves, forget_preferences  # noqa: E402, F401
-from harness.folders import freeze_preferences, lock_holder, take_lock  # noqa: E402, F401
+from harness.folders import CACHE_DRIVES, cache_lock, copy_saves, forget_preferences  # noqa: E402, F401
+from harness.folders import freeze_preferences, lock_holder, release_lock, take_lock  # noqa: E402, F401
 from harness.network import loopback_env, online_loopback  # noqa: E402, F401
 from harness.pad_script import BUTTONS  # noqa: E402, F401
 from harness.pictures import bmp_pixels, frame_note_number  # noqa: E402, F401
@@ -81,22 +81,23 @@ class Plan:
             args.env = loopback_env(self.loopback) + args.env               # (a later --env of the same name wins)
         self.opens_on = folders.remembered_difficulty(args)
         self.script, self.copy, self.drive, self.film = find_script(args.script), None, None, False
-        self.steps, problems = read_script(self.script) if self.script else ([], [])
-        if problems:
-            raise SystemExit("run.py: %s: %s" % (os.path.relpath(self.script, ROOT),
-                                                 "; ".join("line %d: %s" % p for p in problems)))
+        self.steps = []
         if self.script:
-            self.change_script()
+            with open(self.script) as f:
+                text = f.read()
+            self.steps, problems = script_steps(text.split("\n"))
+            if problems:
+                raise SystemExit("run.py: %s: %s" % (os.path.relpath(self.script, ROOT),
+                                                     "; ".join("line %d: %s" % p for p in problems)))
+            self.change_script(text)
 
     def file(self, name):
         """The path of a file in the run's folder."""
         return os.path.join(self.run_dir, name)
 
-    def change_script(self):
+    def change_script(self, text):
         """The run's own copy of the script, where anything in it is to be changed: the kept one is never written."""
-        args = self.args
-        with open(self.script) as f:
-            kept = text = f.read()
+        args, kept = self.args, text
         # Add film taps only to scripts in port/play/scripts. port/menus can append to its own scripts during a run.
         self.film = os.path.dirname(self.script) == os.path.abspath(SCRIPTS) and script_copy.film_files(args.data)
         try:
@@ -290,7 +291,8 @@ def frames_kept(plan, kept):
 
 
 def frames_of_last_run(plan):
-    """The same for --report-only, from that list and the frames that are still there."""
+    """Return counts for the readable frame pictures still on disk for --report-only.
+    Get each frame's time and the reason it was kept from frames.tsv when available."""
     known, folder = {r["frame"]: r for r in outcome.read_tsv(plan.file("frames.tsv"))}, plan.file("frames")
     out = []
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
@@ -311,9 +313,10 @@ def counted(number, second, path, why):
 
 
 def last_settings(plan):
-    """Returns the previous run's settings and script steps for --report-only.
-    Prefers followed.txt, then script.txt, over the original script. Falls back to the current plan if the
-    settings file cannot be opened."""
+    """Return the saved settings and the first available script's steps for --report-only.
+    Look for followed.txt, then script.txt, then the original script. Return an empty list if none exists.
+    A reused run folder can still contain a script copy from an earlier run.
+    Fall back to the current plan if the settings file cannot be opened."""
     try:
         with open(plan.file("settings.json")) as f:
             settings = json.load(f)

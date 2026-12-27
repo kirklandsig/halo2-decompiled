@@ -12,8 +12,10 @@
    start_crash.h    the report of a crash
    start_watch.h    a time limit, and the threads on request and as they start
 
-   A console event, a time limit or a crash can end the program while a thread holds a lock of the C library's or of a
-   driver's. So the reports use calls of the system's that take none, and each end has a limit of its own. */
+   A console event, a time limit or a crash can end the program while a thread holds a C library or driver lock.
+   The reports use system calls that avoid those locks where possible. Taking a snapshot of the threads or flushing
+   streams can still block. A separate thread lists the threads after a crash. Each way of ending the program has
+   its own time limit. */
 
 #ifdef _WIN32
 
@@ -113,8 +115,10 @@ void __cdecl port_windows_start(void)
 	SetConsoleCtrlHandler(port_console_event, 1);
 	if (argc > 0 && argv && argv[0])
 	{
-		/* a player's start: the game runs as a process of its own, and this
-		   one ends with it */
+		/* Let the launcher handle a player's start. It normally runs the
+		   game in a separate process and waits for it. It can also reject
+		   a mismatched build before starting the game. Only PORT_LAUNCH_NOT
+		   lets startup continue in this process. */
 		status = port_launch ? port_launch(argc, argv) : PORT_LAUNCH_NOT;
 		if (status != PORT_LAUNCH_NOT)
 			ExitProcess(status);

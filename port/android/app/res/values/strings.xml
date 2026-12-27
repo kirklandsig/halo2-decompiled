@@ -1,7 +1,11 @@
 <resources>
     <string name="app_name">Halo 2 (native port)</string>
     <string name="choose">Choose game folder</string>
-    <string name="instructions">Choose the folder containing default.xbe and maps. The files stay on this phone.</string>
+    <string name="choose_image">Choose disc image</string>
+    <string name="change_image">Choose another disc image</string>
+    <string name="extract">Copy the files out of the disc image</string>
+    <string name="confirm_extract">The game plays from your disc image as it is, so no copy is needed. A copy takes about 4.5 GB more and some minutes. After it the game plays from the copied files, and you can delete the image.</string>
+    <string name="instructions">Choose the image of your disc, a file whose name mostly ends in .iso, or the folder containing default.xbe and maps. The game plays from an image where it lies and copies the files of a folder. Everything stays on this phone.</string>
     <string name="films">Films play if you include the optional bink folder. Tap anywhere to skip a film.</string>
     <string name="no_decoder">This build leaves out music and films.</string>
     <string name="licences">Licences</string>
@@ -9,6 +13,15 @@
     <string name="missing">This copy is missing %1$s or the file is empty. Choose the folder that contains default.xbe and the whole maps folder.</string>
     <string name="level">The maps folder has no levels. Copy the whole maps folder from your disc.</string>
     <string name="ready">Your copy is ready. Use touch or a gamepad. At the title, press Start. In menus, use the arrows, A to choose and B to go back.</string>
+    <!-- The document's name, its size and one of the two lines below it. -->
+    <string name="ready_image">The game plays straight from your disc image, %1$s (%2$s). It is whole and %3$s. Keep the image on this phone where it is. Use touch or a gamepad. At the title, press Start. In menus, use the arrows, A to choose and B to go back.</string>
+    <string name="with_films">has the films</string>
+    <string name="without_films">has no films, which the game leaves out</string>
+    <string name="still_copied">The files you copied earlier are still on this phone and are not needed now. To make room, tap Delete game files.</string>
+    <string name="image_gone">Your disc image is not where it was, or this app may not read it any more. Put it back or choose it again.</string>
+    <string name="image_unread">This file could not be read. Keep the disc image in the phone’s own storage, for example in Download, and choose it there.</string>
+    <string name="image_not_kept">This file can be read only now and not at the next start. Copy the disc image into the phone’s own storage, for example into Download, and choose it there.</string>
+    <string name="choose_another">Choose another file.</string>
     <string name="move">Drag to move</string>
     <string name="look">Drag to look</string>
     <!-- In Pad key order. The letters also appear in menu prompts. -->
@@ -53,7 +66,7 @@
     <string name="tilt_invert_horizontal">Swap left and right</string>
     <string name="tilt_invert_vertical">Swap up and down</string>
     <string name="delete">Delete game files</string>
-    <string name="confirm">Delete this app’s game files, including map packs, any files copied by cable and any unfinished copy? Your saves will stay.</string>
+    <string name="confirm">Delete this app’s game files, including map packs, any files copied by cable and any unfinished copy? Your saves and a disc image you chose will stay.</string>
     <string name="cancel">Cancel</string>
     <string name="checking">Checking the game files…</string>
     <string name="copying">Copying · %1$s left</string>

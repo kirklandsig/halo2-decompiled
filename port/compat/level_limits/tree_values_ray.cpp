@@ -29,7 +29,8 @@ public:
 
 c_havok_tree_ray_cast::c_havok_tree_ray_cast() {}
 
-/* From one corner of the tree to the other. */
+/* Casts a ray between opposite corners of the tree and records the surface keys it visits.
+   Each surface reports a miss so the ray can continue to the other end. */
 static void walk_along_ray(void)
 {
 	static c_havok_tree_ray_cast cast;

@@ -128,7 +128,8 @@ atexit:
     mov     w0, #0
     ret
 
-// clang turns a (float)sqrt(x) of a float into a call of sqrtf, and the image has no math library.
+// float sqrtf(float): gives the square root of s0 in s0. clang calls it for (float)sqrt(x) of a float, and the image
+// has no math library.
     .globl sqrtf
     .type sqrtf, %function
 sqrtf:

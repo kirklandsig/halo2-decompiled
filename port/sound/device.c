@@ -7,7 +7,9 @@ ENTRY(IDirectSoundBuffer_Release, 4);
 /* sound_driver_begin_frame reloads the effects after a reset. The native mixer has no processor resets. */
 DWORD g_dwDirectSoundDeltaPanicCount;
 
-/* sound_driver_initialize asks for the default device and tests the signed result. */
+/* Starts the mixer and returns a reference to the shared sound device.
+   Returns E_FAIL if the caller supplies no output pointer.
+   sound_driver_initialize asks for the default device and tests the signed result. */
 ENTRY(DirectSoundCreate, 12);
 HRESULT WINAPI DirectSoundCreate(void *device, PORT_ADDRESS(LPDIRECTSOUND) *sound, void *outer)
 {
@@ -21,7 +23,10 @@ HRESULT WINAPI DirectSoundCreate(void *device, PORT_ADDRESS(LPDIRECTSOUND) *soun
     return S_OK;
 }
 
-/* sound_driver_initialize reserves four words and tests success before configuring the listener. */
+/* Fills the capabilities record with zeros and returns S_OK.
+   Returns E_FAIL if the device or record pointer is null.
+   sound_driver_initialize reserves four words and tests success before
+   configuring the listener. */
 ENTRY(IDirectSound_GetCaps, 8);
 HRESULT WINAPI IDirectSound_GetCaps(LPDIRECTSOUND sound, DSCAPS *caps)
 {
@@ -31,11 +36,12 @@ HRESULT WINAPI IDirectSound_GetCaps(LPDIRECTSOUND sound, DSCAPS *caps)
     return S_OK;
 }
 
-/* sound_driver_query_surround selects the ordinary output path for zero
-   flags, and surround when the low word is 2 and bit 16 is set: so six
-   speakers (HALO2_PORT_SOUND_CHANNELS=6 or detected when the device opens its
-   output) answer that, and the game routes its effects and its sends for
-   them as it does with surround speakers. */
+/* Reports surround sound for six output channels and zero flags for stereo.
+   Returns S_OK on success or E_FAIL if either pointer is null.
+   Six channels come from HALO2_PORT_SOUND_CHANNELS=6 or speaker detection
+   when the device opens its output. sound_driver_query_surround selects
+   surround routing for effects and sends when the low word is 2 and
+   bit 16 is set. Zero flags select ordinary routing. */
 ENTRY(IDirectSound_GetSpeakerConfig, 8);
 HRESULT WINAPI IDirectSound_GetSpeakerConfig(LPDIRECTSOUND sound, DWORD *config)
 {
@@ -45,7 +51,8 @@ HRESULT WINAPI IDirectSound_GetSpeakerConfig(LPDIRECTSOUND sound, DWORD *config)
     return S_OK;
 }
 
-/* sound_driver_initialize sets the listener distance scale to 3.048 and checks success. */
+/* Sets the listener's distance scale immediately or at the next commit.
+   Returns S_OK. sound_driver_initialize sets the scale to 3.048 and checks success. */
 ENTRY(IDirectSound_SetDistanceFactor, 12);
 HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
 {
@@ -53,7 +60,8 @@ HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor,
     return S_OK;
 }
 
-/* sound_driver_initialize disables listener Doppler immediately and checks success. */
+/* Sets the listener's Doppler factor immediately or at the next commit.
+   Returns S_OK. sound_driver_initialize disables Doppler immediately and checks success. */
 ENTRY(IDirectSound_SetDopplerFactor, 12);
 HRESULT WINAPI IDirectSound_SetDopplerFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
 {
@@ -61,14 +69,18 @@ HRESULT WINAPI IDirectSound_SetDopplerFactor(LPDIRECTSOUND sound, float factor, 
     return S_OK;
 }
 
-/* sound_driver_initialize defers the listener rolloff until the settings commit. */
+/* Sets how quickly sound fades with distance from the listener.
+   The change takes effect immediately or at the next commit.
+   sound_driver_initialize defers the change until the commit. */
 ENTRY(IDirectSound_SetRolloffFactor, 12);
 void WINAPI IDirectSound_SetRolloffFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
 {
     SPATIAL_WRITE(sound, listener, rolloff, factor, apply);
 }
 
-/* sound_driver_set_mixbin_headroom checks bins 0 through 31 and supplies headroom from 0 through 7. */
+/* Stores the headroom for bins 0 through 31 and ignores other bin numbers.
+   sound_driver_set_mixbin_headroom checks the bin number and supplies
+   headroom from 0 through 7. */
 ENTRY(IDirectSound_SetMixBinHeadroom, 12);
 void WINAPI IDirectSound_SetMixBinHeadroom(LPDIRECTSOUND sound, DWORD bin, DWORD headroom)
 {
@@ -84,7 +96,8 @@ void WINAPI DirectSoundUseLightHRTF4Channel(void)
     STORE(sound_device.places_and_glides, 1);
 }
 
-/* sound_driver_set_listener has already converted the listener to the device axes. */
+/* Sets the listener's position immediately or at the next commit.
+   sound_driver_set_listener supplies coordinates in the device's axes. */
 ENTRY(IDirectSound_SetPosition, 20);
 void WINAPI IDirectSound_SetPosition(LPDIRECTSOUND sound, float x, float y, float z, DWORD apply)
 {
@@ -92,7 +105,8 @@ void WINAPI IDirectSound_SetPosition(LPDIRECTSOUND sound, float x, float y, floa
     SPATIAL_WRITE(sound, listener, position, value, apply);
 }
 
-/* sound_driver_set_listener supplies the forward vector first and the up vector second. */
+/* Sets the listener's orientation immediately or at the next commit.
+   sound_driver_set_listener supplies the forward vector first and the up vector second. */
 ENTRY(IDirectSound_SetOrientation, 32);
 void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, float z,
                                         float ux, float uy, float uz, DWORD apply)
@@ -107,17 +121,20 @@ void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, f
     sound_unlock();
 }
 
-/* sound_driver_begin_frame services playback before testing channels out of chunks for their final stop. */
+/* Advances playback and delivers callbacks for completed packets.
+   sound_driver_begin_frame calls this before checking whether channels
+   with no more chunks are ready to stop. */
 ENTRY(DirectSoundDoWork, 0);
 void WINAPI DirectSoundDoWork(void)
 {
     sound_pump();
 }
 
-/* sound_driver_end_frame commits listener and source changes after its environment
-   update, once a frame of the game: the frames between two commits are the
-   game's pace, which a voice's glide goes by when the voice has no pace of
-   its own (routing.c). */
+/* Applies all pending listener and source settings together.
+   sound_driver_end_frame calls this once per game frame after updating
+   the environment. The mixer counts the audio frames between commits.
+   A voice without a pace of its own uses that count to time its gradual
+   changes in gain (routing.c). */
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound)
 {

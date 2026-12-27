@@ -5,8 +5,10 @@
    full screen), window_system_draw.c (a frame drawn in it) and
    window_system_calls.c (the system's calls taken in).
 
-   The system's structures and numbers are declared here in the port's own
-   words, from Windows's public documentation.
+   Start at struct port_system_calls for the Windows calls the port uses.
+   The declarations below it show what the files share. The structures
+   and numbers above it come from Windows's public documentation, in the
+   port's own words.
 
    The thread that opens the window handles its messages and changes its
    state. This is a dedicated thread unless HALO2_PORT_WINDOW_THREAD=0 or

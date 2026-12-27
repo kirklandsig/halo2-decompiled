@@ -29,7 +29,7 @@ void __cdecl test_real_clock(void);
    of them into OUT, with two shorts per frame. */
 DWORD __cdecl test_samples(const WAVEFORMATEX *wave, const BYTE *data, DWORD size, short *out, DWORD count);
 void __cdecl test_watch_free(void *address);
-int __cdecl test_freed(void); /* how often that was given back since */
+int __cdecl test_freed(void); /* 1 if the address has been freed since test_watch_free, 0 otherwise */
 int __cdecl test_device_references(void);
 int __cdecl test_buffer_count(void);
 int __cdecl test_stream_count(void);
@@ -116,6 +116,7 @@ static DWORD stream_status(LPDIRECTSOUNDSTREAM s)
 #else
 /* ---- the tests in C: they write the sounds or numbers that test.py judges ---- */
 
+#include "routing.h"
 #include <string.h>
 #include <time.h>
 #include "../runtime/monotonic.h"
@@ -152,14 +153,18 @@ static inline void test_fill_pairs(int16_t *out, unsigned frames, int16_t (*left
     }
 }
 
+/* The effects image numbers its two rooms in reverse order. */
+enum { first_room_effect = 9, second_room_effect = 8, crosstalk_effect = 10 };
+
 ENTRY(XAudioDownloadEffectsImage, 16);
 ENTRY(XAudioSetEffectData, 12);
 
-/* A room as the game sets one: the effects image, then the description of
-   its effect. */
+/* Loads the effects image with EFFECT as the reverb index.
+   Returns 1 if the call succeeds and supplies an image.
+   As in the game, test_set_room then supplies the effect description. */
 static inline int test_load_effects(unsigned effect)
 {
-    DSEFFECTIMAGELOC location = {.dwI3DL2ReverbIndex = effect, .dwCrosstalkIndex = 10};
+    DSEFFECTIMAGELOC location = {.dwI3DL2ReverbIndex = effect, .dwCrosstalkIndex = crosstalk_effect};
     LPDSEFFECTIMAGEDESC image = NULL;
     return XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) == S_OK && image;
 }
@@ -172,5 +177,42 @@ static inline void test_set_room(unsigned effect, const port_dsi3dl2reverb *sett
     room.I3DL2Reverb = *settings;
     XAudioSetEffectData(effect, &room, NULL);
 }
+
+/* The same placed voice and delayed reflection let the position and level
+   tests measure each route from its recorded samples. */
+enum { test_room_delay = 3 * sound_output_rate / 20 };
+
+/* Fill a sound with samples at least 3000 from zero, the odd ones negative. */
+static inline void test_fill_level_samples(int16_t *samples, unsigned count)
+{
+    for (unsigned i = 0; i < count; ++i) {
+        int value = (int)(3000 + (i * 7919u) % 5000u);
+        samples[i] = (int16_t)(i % 2 ? -value : value);
+    }
+}
+
+/* The first room: one reflection of its input at full level, test_room_delay
+   frames later. ROLLOFF is its loss over distance. */
+static inline void test_set_reflection(float rolloff)
+{
+    test_set_room(first_room_effect, &(const port_dsi3dl2reverb){
+        .flDecayTime = 1, .flDecayHFRatio = 1, .flReflectionsDelay = (float)test_room_delay / sound_output_rate,
+        .lReverb = -10000, .flHFReference = 5000, .flRoomRolloffFactor = rolloff});
+}
+
+/* Loads the first room with one full-level reflection. Returns zero if the image fails to load. */
+static inline int test_load_reflection(void)
+{
+    if (!test_load_effects(first_room_effect))
+        return 0;
+    test_set_reflection(0);
+    return 1;
+}
+
+ENTRY(DirectSoundCreateBuffer, 8);
+ENTRY(IDirectSoundBuffer_SetMixBins, 8);
+ENTRY(IDirectSoundBuffer_SetMinDistance, 12);
+ENTRY(IDirectSoundBuffer_SetMaxDistance, 12);
+ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
 #endif
 #endif

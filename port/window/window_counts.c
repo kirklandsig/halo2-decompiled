@@ -278,7 +278,9 @@ unsigned long port_window_reads(void)
 	return reads;
 }
 
-/* ---- the lines of the log (lock held) ---- */
+/* ---- the lines of the log. port_window_counts_lines computes the frame
+   checksum before it takes the counts lock. It holds the lock while the
+   port_window_line_* functions print the report. ---- */
 
 /* how much a time grew since the last lines, for each of COUNT frames or reads, in parts of
    a second (1e3: milliseconds, 1e6: microseconds) */
@@ -397,10 +399,13 @@ static void port_window_line_frame(const struct port_window_frame *frame, unsign
 		frame->height, lit, (unsigned long)frame->width * frame->height, sum);
 }
 
-/* A checksum of every pixel's colour bytes in the order of the rows (blue, green, red; the
-   fourth is not shown), and in *LIT the pixels that are not black. Two frames with the same
-   sum are the same picture for every purpose here. It is the 32-bit FNV-1a sum: it starts at
-   2166136261, and each byte is xor-ed into it before it is multiplied by 16777619 */
+/* Returns a 32-bit FNV-1a checksum of the frame and puts the number of nonblack
+   pixels in *LIT. Read each row in order, taking blue, green and red from each
+   pixel. Skip the fourth byte because the window does not show it.
+   Start at 2166136261. For each byte, apply XOR to the sum and the byte,
+   then multiply the result by 16777619 and keep the low 32 bits.
+   The checksum helps compare frames in the log. It omits the dimensions,
+   and different pictures can have the same checksum. */
 static unsigned long port_window_frame_sum(const struct port_window_frame *frame, unsigned long *lit)
 {
 	unsigned long sum = 2166136261ul;
@@ -412,9 +417,8 @@ static unsigned long port_window_frame_sum(const struct port_window_frame *frame
 		for (x = 0; x < frame->width; x++, pixel += 4)
 		{
 			*lit += (pixel[0] | pixel[1] | pixel[2]) != 0;
-			sum = ((sum ^ pixel[0]) * 16777619ul) & 0xfffffffful;
-			sum = ((sum ^ pixel[1]) * 16777619ul) & 0xfffffffful;
-			sum = ((sum ^ pixel[2]) * 16777619ul) & 0xfffffffful;
+			for (unsigned channel = 0; channel < 3; channel++)
+				sum = ((sum ^ pixel[channel]) * 16777619ul) & 0xfffffffful;
 		}
 	}
 	return sum;

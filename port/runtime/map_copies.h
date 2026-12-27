@@ -27,8 +27,9 @@ void port_copies_start(void);
 
 /* ---- its length ---- */
 
-/* On reopening a short copy, restore the length the game sees. Leave the
-   actual length visible if the header shows that the map itself is incomplete. */
+/* Restore the length the game sees when it reopens a short copy.
+   Leave the actual length visible if the first three header words cannot
+   be read or if the header shows that the map itself is incomplete. */
 void port_copy_promise(struct port_file *file);
 /* Called by SetEndOfFile. Return 1 if the runtime records the requested
    length without extending the file, 0 if the caller must resize it. */
@@ -39,8 +40,9 @@ DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size);
 
 /* ---- its way to the disk ---- */
 
-/* SIZE more bytes were written to an unbuffered file, which its caller holds
-   by HANDLE. May wait for a flush or flush the file itself. */
+/* Count SIZE more bytes written to an unbuffered file and request a flush
+   when enough bytes accumulate. The caller holds the file by HANDLE.
+   This call may wait for a flush or flush the file itself. */
 void port_behind_add(HANDLE handle, struct port_file *file, DWORD size);
 /* Wait for both the game's flush and any background flush of this file.
    Return the game's flush error or 0. Either flush can fail the next write. */

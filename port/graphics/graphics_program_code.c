@@ -36,7 +36,12 @@ int port_row_code_mode(void)
 	if (port_row_code_asked < 0)
 	{
 		char const *asked = getenv("HALO2_PORT_VERTEX_CODE");
-		port_row_code_asked = !asked ? 1 : !strcmp(asked, "check") ? 2 : strcmp(asked, "0") != 0;
+		if (asked && !strcmp(asked, "check"))
+			port_row_code_asked = 2;
+		else if (asked && !strcmp(asked, "0"))
+			port_row_code_asked = 0;
+		else
+			port_row_code_asked = 1;
 	}
 	return port_row_code_asked;
 }

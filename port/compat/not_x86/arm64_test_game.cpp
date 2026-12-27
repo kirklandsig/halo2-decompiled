@@ -1,6 +1,8 @@
-/* The game's side of the AArch64 calling convention tests in arm64_test.py.
-   It uses four-byte pointers and Microsoft's layout. The native C side in
-   arm64_test.c checks the values that cross between them. */
+/* This file tests how game code calls native C on AArch64 and how it
+   handles shifts, float conversions and unaligned memory access.
+   It supplies the game side of the tests in arm64_test.py.
+   It uses four-byte pointers and Microsoft's layout. The native C side
+   in arm64_test.c checks the values that cross between them. */
 #include "arm64_test.h"
 
 extern "C" int printf(const char *format, ...);

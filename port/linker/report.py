@@ -96,7 +96,8 @@ def say_ending(link, status):
 
 def finish(link):
     """Write summary.txt and results.json and return link.py's exit status.
-    With --short, a started run and a zero link status, print only the path to the summary and its line count."""
+    With --short and a zero link status, print only the summary path and line count
+    if the linker tried to start the Linux program."""
     left_out_fails = say_left_out(link)
     missing_fails, status = end_status(link, left_out_fails)
     say_ending(link, status)
@@ -105,7 +106,8 @@ def finish(link):
     lines = ["port link (%s), tag %s: %s" % (" ".join(word for word in (link.args.compiler, link.record["target"]) if word),
                                              link.args.tag, link.flags)]
     lines += [line for subject in ORDER for line in link.lines[subject]]
-    (link.out / "summary.txt").write_text("\n".join(lines) + "\n")
+    summary = "\n".join(lines) + "\n"
+    (link.out / "summary.txt").write_text(summary)
     link.record.update(
         flags=link.flags, command=link.syntax_cmd, files=link.results, port_sources=link.port_results, interrupted=link.interrupted,
         left_out=[dict(zip(LEFT_OUT_COLUMNS, row)) for row in link.left_out], left_out_fails=left_out_fails,
@@ -116,5 +118,5 @@ def finish(link):
         say("port link: the program has ended; the link's whole report (%d lines) is in %s" % (
             len(lines), from_root(link.out / "summary.txt")))
     else:
-        sys.stdout.write("\n".join(lines) + "\n")
+        sys.stdout.write(summary)
     return INTERRUPT_STATUS if link.interrupted else status

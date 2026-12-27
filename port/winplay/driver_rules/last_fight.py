@@ -39,6 +39,10 @@ BLOCK_PAST = 9.0
 BLOCKS = (BLOCK_PAST, 9.0, 10.5, 0.6)
 JUMP_LAST, JUMP_FIRST = 3.0, 13.0       # so many degrees before a block's middle the unit jumps, for it is 0.7 high
 
+REVERSE_MIN_DEGREES, REVERSE_MAX_DEGREES = 12.0, 150.0  # reverse if the foe is this far ahead on the ring
+WALKWAY_PER_TICK, RING_PER_TICK = 0.046, 0.066          # walking distances used to time a push
+FLOOR_REPORT_TICKS = 60
+
 # Jump deadlines too far ahead can belong to a previous life after a checkpoint reset.
 JUMP_LIMIT = 200                # exclusive upper bound on ticks left in a jump
 CLIMB_TICKS = 55                # jump out from under the walkway
@@ -88,7 +92,7 @@ def round_to(pos, foe, away=True, way=0.0):
     off = turn(angle_of(foe) - mine)
     side = 1.0 if off >= 0.0 else -1.0
     if away:
-        side = way if way and not 12.0 < off * way < 150.0 else -side
+        side = way if way and not REVERSE_MIN_DEGREES < off * way < REVERSE_MAX_DEGREES else -side
     for a in OPENINGS:
         block = a + BLOCK_PAST
         ahead = turn((block - mine) * side)     # (degrees to the block on that way)
@@ -183,7 +187,7 @@ class LastFight(Rule):
         at = places[c["at"]]
         away = flat(pos, at)
         if away > 0.3:
-            self.push(pos, fw, at + (pos[2],), max(4, min(12, int(away / 0.046))), tick, "later", pace=0.7)
+            self.push(pos, fw, at + (pos[2],), max(4, min(12, int(away / WALKWAY_PER_TICK))), tick, "later", pace=0.7)
             s.pop("pending", None)
         elif c["at"] + 1 < len(places):
             c["at"] += 1
@@ -216,14 +220,15 @@ class LastFight(Rule):
         if TOUCH + (1.0 if soon else 0.0) < d < CLOSE and (is_open or soon) and clear(pos, foe):
             to = None
         elif d < CLOSE and not is_open or d < TOUCH:
-            to, s["way_round"], over = round_to(pos, foe, True, s.get("way_round", 0.0) if s.get("later_moves") else 0.0)
+            way = s.get("way_round", 0.0) if s.get("later_moves") else 0.0
+            to, s["way_round"], jump_needed = round_to(pos, foe, True, way)
         else:
-            to, over = self.wait_place(tick, pos, foe)
+            to, jump_needed = self.wait_place(tick, pos, foe)
         if to is None:
             self.look_at(foe, pos, fw, tick, 6.0 if d < CLOSE and (is_open or soon) else 10.0)
             s["ring_at"] = None                 # (it stands because it looks, and is not held)
             return True
-        self.walk_ring(tick, pos, fw, *self.past_crates(tick, pos, to, over))
+        self.walk_ring(tick, pos, fw, *self.past_crates(tick, pos, to, jump_needed))
         return True
 
     def tell_floor(self, seconds, tick, pos, foe, is_open):
@@ -233,7 +238,7 @@ class LastFight(Rule):
             s["window_open"] = is_open
             self.log("%.1f s t%d: the last opponent, %.1f away, can %s, at %s" % (
                 seconds, tick, d, "be hurt" if is_open else "not be hurt: the unit keeps away", self.where(pos)))
-        if not 0 <= tick - s.get("floor_told_at", -1000) < 60:
+        if not 0 <= tick - s.get("floor_told_at", -1000) < FLOOR_REPORT_TICKS:
             s["floor_told_at"] = tick
             self.log("t%d on the round floor at %s, the last opponent %.1f away at %s" % (
                 tick, self.where(pos), d, self.where(foe)))
@@ -251,39 +256,41 @@ class LastFight(Rule):
         away = flat(pos, to)
         if away < 0.6:
             return None, False
-        step, _, over = round_to(pos, to, False)
-        return step if over or away > 5.0 else to, over      # (a block may stand between even when it is near)
+        step, _, jump_needed = round_to(pos, to, False)
+        # Even a nearby destination may have a block in the way.
+        return step if jump_needed or away > 5.0 else to, jump_needed
 
-    def past_crates(self, tick, pos, to, over):
-        """The place to go to and whether to jump, for a unit that may be held: crates lie on the ring, which the level's
-        mesh does not show. Two jumps over what holds it, and where that does nothing the other way round, past the opponent
-        if need be."""
+    def past_crates(self, tick, pos, to, jump_needed):
+        """Return the next destination and whether to jump when crates may block the walk around the ring.
+        The level's mesh omits the crates. If the unit stays in one place, try two jumps to get past the obstacle.
+        If the unit still cannot move, reverse direction for REVERSE_TICKS ticks, even if that leads past the opponent."""
         s = self.s
         since, place, jumps = s.get("ring_at") or (None, None, 0)
         if since is None or not 0 <= tick - since < RING_EXPIRES or flat(pos, place) > 0.3:
             s["ring_at"] = (tick, pos, 0)
-        elif tick - since >= STUCK_TICKS and not over:
+        elif tick - since >= STUCK_TICKS and not jump_needed:
             s["ring_at"] = (tick, pos, jumps + 1)
-            jump = jumps < RING_JUMPS
-            self.log("t%d held at %s on the ring: %s" % (tick, self.where(pos), "a jump" if jump else "the other way round"))
-            if jump:
-                (to, _, _), over = round_to(pos, to, False), True
+            jump_needed = jumps < RING_JUMPS
+            self.log("t%d held at %s on the ring: %s" % (
+                tick, self.where(pos), "a jump" if jump_needed else "the other way round"))
+            if jump_needed:
+                to, _, _ = round_to(pos, to, False)
             else:
                 s["ring_at"], s["other_way"] = None, (tick + REVERSE_TICKS, -(s.get("way_round") or 1.0))
         until, way = s.get("other_way") or (0, 0.0)
         if 0 < until - tick <= REVERSE_TICKS:
             s["way_round"] = way
-            to, _, over = round_to(pos, ring_place(angle_of(pos) + way * 60.0), False)
-        return to, over
+            to, _, jump_needed = round_to(pos, ring_place(angle_of(pos) + way * 60.0), False)
+        return to, jump_needed
 
-    def walk_ring(self, tick, pos, fw, to, over):
+    def walk_ring(self, tick, pos, fw, to, jump_needed):
         s = self.s
         self.send(["+0 drop"])                  # (what the last push still has to come, its stop above all)
-        if over:
+        if jump_needed:
             self.push(pos, fw, to, 40, tick, "later", jump=True)
             s["leap_until"] = tick + LEAP_TICKS
         else:
-            self.push(pos, fw, to, max(10, min(24, int(flat(pos, to) / 0.066))), tick, "later")
+            self.push(pos, fw, to, max(10, min(24, int(flat(pos, to) / RING_PER_TICK))), tick, "later")
             s.pop("pending", None)
         s["later_moves"] = True
 

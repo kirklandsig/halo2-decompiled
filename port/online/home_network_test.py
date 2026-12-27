@@ -21,6 +21,10 @@ The kernel uses one lock for all of them. Changes to several networks at
 once can stall programs that ask for their network cards for seconds.
 The game drops a session after two seconds of silence from its host.
 
+Start at main. It builds the programs and runs this script again with
+--built in a private network for each attempt. In that run, play sets up
+the layout, starts both copies and checks their results.
+
 LAYOUTS describes each network. Four layouts expect the client's search
 to find nothing ("tunnel-unnamed", "no-broadcasts", "firewall-client"
 and "firewall-host"). Each runs once. The rest expect a successful join.
@@ -41,7 +45,6 @@ import re
 import select
 import shutil
 import signal
-import socket
 import struct
 import subprocess
 import sys
@@ -55,7 +58,6 @@ import test_witness                                # noqa: E402  (port/test_witn
 import whole_game                                  # noqa: E402
 
 SECONDS = 100                                     # time to wait for both copies once started
-TUNNEL_SECONDS = 20                               # time to wait for a VPN's interface to run
 # Two whole games answer each other in real time, and the game's own limits are short: a list forgets a game that says
 # nothing for two seconds. A layout whose copies did not meet while the PC held programs up for HELD_UP seconds is made
 # again, RUNS times in all at most
@@ -158,21 +160,6 @@ def make_network(layout):
     return holders
 
 
-def wait_until_running(interface):
-    """Wait until the interface of this network is up and running:
-    the port counts it only then."""
-    limit = time.monotonic() + TUNNEL_SECONDS
-    request = struct.pack("16s24x", interface)
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        while True:
-            flags, = struct.unpack("16xH22x", fcntl.ioctl(s, 0x8913, request))      # SIOCGIFFLAGS
-            if flags & 0x41 == 0x41:                                                # IFF_UP and IFF_RUNNING
-                return
-            if time.monotonic() > limit:
-                sys.exit("home network test: the VPN's interface does not come up")
-            time.sleep(0.01)
-
-
 def forward_packets(ends):
     """Relay each packet from the host to the client or back until the tunnel process exits."""
     host, client = ends
@@ -203,7 +190,6 @@ def tunnel(holders):
         fcntl.ioctl(end, 0x400454ca, struct.pack("16sH22x", b"vpn0", 0x1001))      # TUNSETIFF: IFF_TUN and IFF_NO_PI
         private_network.sh("ip addr add %s/32 dev vpn0; ip link set vpn0 mtu %d up; ip route add %s/32 dev vpn0" % (
             TUNNEL[name], TUNNEL_MTU, TUNNEL[other]))
-        wait_until_running(b"vpn0")
         ends.append(end)
     os.write(made, b"+")
     os.close(made)
@@ -297,7 +283,8 @@ def copy_wine_folder(folder):
 
 
 def wine_folders(args):
-    """A copy of the Wine prefix for each Windows copy; False with why not."""
+    """Prepare a Wine prefix for each Windows copy. Return True on success.
+    If Wine is unavailable, print the reason and return False."""
     wine, _, why_not = whole_game.wine_command()
     if not wine:
         print("home network test: Wine cannot be used: %s" % why_not)

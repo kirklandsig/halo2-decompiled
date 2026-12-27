@@ -14,7 +14,6 @@ Start at main for the steps from compiling the sources to linking game.elf."""
 import argparse
 import concurrent.futures
 import csv
-import importlib.util
 import os
 import re
 import shutil
@@ -23,8 +22,10 @@ import sys
 from collections import namedtuple
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "port"))
+from linker.common import load_file  # noqa: E402
 
 
 # Plain C sources the Mac adds to the game image.
@@ -35,23 +36,16 @@ STRONG_DEFINITIONS = "TDBR"
 DEFINITIONS = STRONG_DEFINITIONS + "VWC"
 UNDEFINED_WEAK = "wv"
 
+MISSING_DATA_BYTES = 4096  # zero-filled space for each undefined data symbol
 SHARED_SPACING = 4096  # host_bias.cpp advances one 4 KB page per name in pass/shared.h
 
 BuildTools = namedtuple("BuildTools", "probe link arm env")
-CompiledSources = namedtuple("CompiledSources", "own units failed")
+CompiledSources = namedtuple("CompiledSources", "port_sources inline_sources failed")
 
 
-def load(name, path):
-    """Load a build script from its path in the source tree."""
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def run(command, **more):
+def run(command):
     """Return the command's output or stop with the end of its diagnostics."""
-    done = subprocess.run([str(c) for c in command], capture_output=True, text=True, **more)
+    done = subprocess.run([str(c) for c in command], capture_output=True, text=True)
     if done.returncode:
         sys.exit("link_game.py: %s failed:\n%s" % (Path(str(command[0])).name, (done.stdout + done.stderr)[-3000:]))
     return done.stdout
@@ -63,8 +57,9 @@ def load_build_tools(pc, out):
     if not (pc / "objects.rsp").exists() or not plugin.exists():
         sys.exit("link_game.py: run port/macos/test/run.sh and port/macos/link_pc.sh first")
     os.environ["HALO2_PORT_ARM64_BIAS"] = str(plugin)
-    probe, link = load("port_probe", ROOT / "port/probe.py"), load("port_link", ROOT / "port/link.py")
-    arm = load("link_arm", ROOT / "port/compat/not_x86/link_arm.py")
+    probe = load_file(ROOT / "port/probe.py", "port_probe")
+    link = load_file(ROOT / "port/link.py", "port_link")
+    arm = load_file(ROOT / "port/compat/not_x86/link_arm.py", "link_arm")
     env = dict(os.environ, LC_ALL="C", LANG="C")
     arm.ENV = env
     return BuildTools(probe, link, arm, env)
@@ -105,17 +100,17 @@ def compile_port_and_units(pc, out, tools, pool):
         return source, done.returncode, done.stderr
 
     files = {link.port_object_stem(f): f for f in link.port_link_files()}
-    own = {stem: f for stem, f in files.items() if f.endswith(".cpp") or f in arm.GAME_C}
-    units = {f.stem: str(f) for f in (pc / "keep").glob("*.cpp")}
-    jobs = [(f, out / "own" / (stem + ".o")) for stem, f in own.items()] + \
-        [(f, out / "units" / (stem + ".o")) for stem, f in units.items()] + \
+    port_sources = {stem: f for stem, f in files.items() if f.endswith(".cpp") or f in arm.GAME_C}
+    inline_sources = {f.stem: str(f) for f in (pc / "keep").glob("*.cpp")}
+    jobs = [(f, out / "own" / (stem + ".o")) for stem, f in port_sources.items()] + \
+        [(f, out / "units" / (stem + ".o")) for stem, f in inline_sources.items()] + \
         [(f, out / "own" / (Path(f).stem + ".o")) for f in GUEST_C]
     bad = [done for done in pool.map(compile_one, jobs) if done[1]]
     print("units and the port's game-side files: %d of %d compile" % (len(jobs) - len(bad), len(jobs)))
     for source, _, text in bad:
         print("  not built: %s: %s" % (source, next((line for line in text.split("\n") if "error" in line), "")[:200]))
     failed = {source for source, _, _ in bad}
-    return CompiledSources(own, units, failed)
+    return CompiledSources(port_sources, inline_sources, failed)
 
 
 def pc_object_stem(path):
@@ -125,21 +120,21 @@ def pc_object_stem(path):
 
 def collect_objects(pc, out, game, sources):
     """Follow the PC link order, then append the remaining port objects and the Mac's guest C objects."""
-    own, units, failed = sources
+    port_sources, inline_sources, failed = sources
     objects, seen = [], set()
     for path in map(Path, (pc / "objects.rsp").read_text().split()):
         stem = pc_object_stem(path)
-        if stem in own:
-            obj = out / "own" / (stem + ".o") if own[stem] not in failed else None
-        elif stem in units:
-            obj = out / "units" / (stem + ".o") if units[stem] not in failed else None
+        if stem in port_sources:
+            obj = out / "own" / (stem + ".o") if port_sources[stem] not in failed else None
+        elif stem in inline_sources:
+            obj = out / "units" / (stem + ".o") if inline_sources[stem] not in failed else None
         else:
             obj = game / (stem + ".o") if (game / (stem + ".o")).exists() else None
         if obj:
             objects.append(obj)
             seen.add(stem)
-    left = [s for s in own if s not in seen and own[s] not in failed]
-    print("port files the PC list does not name:", " ".join(own[s] for s in left))
+    left = [s for s in port_sources if s not in seen and port_sources[s] not in failed]
+    print("port files the PC list does not name:", " ".join(port_sources[s] for s in left))
     objects += [out / "own" / (s + ".o") for s in left]
     objects += [out / "own" / (Path(f).stem + ".o") for f in GUEST_C if f not in failed]
     return objects
@@ -257,7 +252,8 @@ def build_stand_ins(out, missing, data, places):
     text = []
     for name in missing:
         if name in data:
-            text.append('.section ".bss.stand_in","aw",%%nobits\n.p2align 4\n.globl "%s"\n"%s":\n.skip 4096\n' % (name, name))
+            text.append('.section ".bss.stand_in","aw",%%nobits\n.p2align 4\n.globl "%s"\n"%s":\n.skip %d\n'
+                        % (name, name, MISSING_DATA_BYTES))
         else:
             # The loader fills the slot with the Mac function of that name. An empty slot stops the run.
             text.append('.section ".text.stand_in","ax"\n.globl "{0}"\n.type "{0}",%function\n"{0}":\n'

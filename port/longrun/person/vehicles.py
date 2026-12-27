@@ -1,4 +1,5 @@
-"""The vehicles near by: each kind of seat, and one that lies on its back."""
+"""Test the driver's seat, the passenger seat and the mounted gun of nearby vehicles.
+Overturn a vehicle and test whether the player can set it upright."""
 
 import math
 import struct
@@ -16,7 +17,8 @@ HORIZONTAL_VELOCITY = struct.Struct("<2f")
 # BODY gives the object's index in the physics component pool.
 # Follow the component's PARTS to a rigid body, then its MOTION to linear and angular velocity.
 BODIES, BODY, BODY_SIZE = "g_havok_components", 0xb4, 0xa0
-PARTS, PART_BODY, MOTION, FLIES, TUMBLES = 0x70, 0x40, 0x3c, 0x40, 0x50
+PARTS, PART_BODY, MOTION = 0x70, 0x40, 0x3c
+LINEAR_VELOCITY, ANGULAR_VELOCITY = 0x40, 0x50
 THROW, SPINS = 4.0, (2.0, 2.5, 1.6, 3.0)        # Upward speed and the spin rates to try in order.
 
 
@@ -39,7 +41,7 @@ class Vehicles:
 
         def driven(address, raw):
             return m.word(definition(m, raw) + VEHICLE_TYPE, "<h") in DRIVEN
-        near = self.about(VEHICLE, driven, 6)[:4]
+        near = self.about(VEHICLE, driven, max_height_difference=6)[:4]
         carriers = {handle for _, handle, _ in near}
         guns = {}
         for handle, _, raw in self.things(VEHICLE):
@@ -109,8 +111,9 @@ class Vehicles:
         yield from self.one_by_one(UPRIGHT)
 
     def turned_over(self, vehicle):
-        """Push the moving vehicle upwards and spin it about its forward axis. A body at rest ignores the push.
-        Return True if the vehicle stays upside down for 1.5 game seconds."""
+        """Push the vehicle upward and spin it about its forward axis.
+        Wait up to eight seconds for motion before each push. Try the push even if the wait expires.
+        A body at rest ignores the push. Return True if the vehicle stays upside down for 1.5 game seconds."""
         m = self.game.memory
 
         def moving():
@@ -121,20 +124,21 @@ class Vehicles:
         for push, spin in enumerate(SPINS, 1):
             component = m.pointed(BODIES, POOL_DATA) + (m.word(vehicle + BODY) & 0xffff) * BODY_SIZE
             motion = m.word(m.word(m.word(component + PARTS) + PART_BODY) + MOTION)
-            velocity = motion + FLIES
+            velocity = motion + LINEAR_VELOCITY
             self.say("+0 press w 1.5")
             yield from self.until(moving, 8)
             ahead = VECTOR.unpack(m.bytes(vehicle + FORWARD, VECTOR.size))
             m.poke(velocity + HORIZONTAL_VELOCITY.size, struct.pack("<f", THROW))       # up off the ground
-            m.poke(motion + TUMBLES, VECTOR.pack(*(spin * a for a in ahead)))           # and round the way it looks
+            m.poke(motion + ANGULAR_VELOCITY, VECTOR.pack(*(spin * a for a in ahead)))           # and round the way it looks
             if (yield from self.steadily(lambda at: roof(m, vehicle) < -0.3, 1.5, 4)):
                 self.note("PUSHED %d times: its upper side points %.2f up" % (push, roof(m, vehicle)))
                 return True
         return False
 
     def to_the_overturned(self, vehicle):
-        """Approach the overturned vehicle and wait for the offer to flip it.
-        Retry from the new position if the vehicle lands on the player and kills them."""
+        """Approach the overturned vehicle and wait for a steady offer to flip it.
+        Try up to three times. Read the vehicle's position again on each try because it may land on the player
+        and kill them."""
         def offers(at):
             return at.there and at.offer == TURN_OVER
 

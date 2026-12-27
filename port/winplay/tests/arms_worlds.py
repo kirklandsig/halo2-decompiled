@@ -16,8 +16,8 @@ MAGAZINE, CHARGE, ONCE, UNREAD, BLADE = 7, 8, 10, 12, 33        # the numbers of
 
 load_script("arms_worlds_driver", os.path.join(PLAY, "drive.py"))
 objects, watches = sys.modules["driver"].objects, sys.modules["driver"].watches       # (port/play's own readers of the game's list)
-Actor, Vitality = sys.modules["driver"].enemies.Actor, sys.modules["driver"].watches.Vitality
-SWARM = sys.modules["driver"].enemies.SWARM
+enemies = sys.modules["driver"].enemies
+Actor, SWARM, Vitality = enemies.Actor, enemies.SWARM, watches.Vitality
 Nearest = sys.modules["driver"].planned_walk.Nearest
 
 
@@ -79,7 +79,7 @@ class Driver(objects.Objects):
         return True
 
     def restored(self, seconds, tick, pos):
-        return self.o.get("restore_stand", 300)
+        return False
 
     def run_for(self, seconds, tick, pos, why, most=None):
         self.calls.append("run")
@@ -110,7 +110,8 @@ class Field:
     def __init__(self):
         self.heads, self.records = {}, {}
         self.parts = SimpleNamespace(
-            levels=SimpleNamespace(ARMOURED={}), watches=SimpleNamespace(
+            levels=SimpleNamespace(ARMOURED={}), set_backs=sys.modules["driver"].set_backs,
+            watches=SimpleNamespace(
                 DEFINITIONS=watches.DEFINITIONS, magazine_specs=lambda i: ["kind%d" % i], weapon_specs=lambda i: ("h%d" % i, "c%d" % i, "s%d" % i)))
         self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}
         self.define(MAGAZINE, 30)
@@ -131,7 +132,8 @@ class Field:
                                            triggers, trigger, 2 * triggers, barrels)})
 
     def lay(self, i, place, rounds=(0, 0), spent=0.0, kind=MAGAZINE, sort=arms.WEAPON_KIND, parent=0xffffffff, flags=1):
-        """Object I of the list put down at PLACE."""
+        """Build the object record at PLACE and its entry in slot I of the object list.
+        The parent can identify a carrier. A flags value of zero marks a free slot."""
         raw = bytearray(self.OBJECT_SIZE)
         struct.pack_into("<I", raw, 0, kind)
         struct.pack_into("<I", raw, arms.PARENT_AT, parent)

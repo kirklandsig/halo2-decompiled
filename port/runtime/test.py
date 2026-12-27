@@ -30,6 +30,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import disc_checks  # noqa: E402
 import map_pack_checks  # noqa: E402
 import output_checks  # noqa: E402
 import player_checks  # noqa: E402
@@ -50,7 +51,7 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 # runtime's files for Windows and for both systems.
 WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
 WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "file_search.c", "map_copies.c",
-                   "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c",
+                   "disc_files.c", "disc_image.c", "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c",
                    "map_packs.c", "map_pack_records.c", "saves.c", "save_full_disk.c", "save_folders.c", "save_contents.c",
                    "save_renames.c", "save_names.c", "save_search.c", "save_signatures.c", "input.c", "gamepad_script.c",
                    "gamepad_windows.c", "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_reports_send.c",
@@ -112,6 +113,7 @@ FAMILIES = [
     ("clock and threads", "clock_threads_test.cpp"),
     ("the processor's time stamp counter", "time_stamp_test.cpp"),
     ("files", "files_test.cpp"),
+    ("drive d: as the image of a disc", "disc_files_test.cpp"),
     ("the copies of the maps", "map_copies_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
@@ -159,6 +161,11 @@ LINUX_TEST_RUNS = {
         (None, {}),
         ("a gamepad the user may not read", {"HALO2_PORT_TEST_MODE": "unreadable"}),
         ("a start with no room for one more open file", {"HALO2_PORT_TEST_MODE": "no-files"}),
+    ],
+    # (the crash is in x86 code written at run time)
+    "memory_test.cpp": [
+        (None, {}),
+        ("a crash in written code", {"HALO2_PORT_TEST_MODE": "crash"}),
     ],
     "gamepad_twice_test.cpp": [
         (None, {}),
@@ -211,7 +218,8 @@ def compile_object(command, source, obj, log):
 
 
 def build_runtime(log):
-    """the runtime's objects"""
+    """Compile every .c file directly in the runtime folder for Linux.
+    Return the object file paths in source name order."""
     folder = tools.OUT / "obj"
     folder.mkdir(parents=True, exist_ok=True)
     return [str(compile_object(RUNTIME_CC, source.relative_to(ROOT), folder / (source.stem + ".o"), log))
@@ -219,14 +227,17 @@ def build_runtime(log):
 
 
 def build_host_test(source, runtime, log):
-    """A test in plain host C. On Linux the calls it makes are the system's own, so it goes without the runtime, but for
-    the ones in linux/."""
+    """Compile a host C test and return its linker inputs and linker options.
+    On Linux these tests use the system's own calls. Only tests in linux/
+    also link with the runtime."""
     obj = compile_object(RUNTIME_CC, source.relative_to(ROOT), tools.OUT / (source.stem + ".o"), log)
     return [obj, *(runtime if source.parent.name == "linux" else ()), "-ldl"], []
 
 
 def build_game_test(source, runtime, log):
-    """A test made as a game object is, with the game's files it needs."""
+    """Compile a test like a game object, along with any game files it needs.
+    Return the linker inputs and the options that redirect calls to the
+    test's replacements."""
     test, stem = source.name, source.stem
     objects = [compile_object(tools.game_cxx(), unit, tools.OUT / ("%s_game_%s.o" % (stem, pathlib.Path(name).stem)), log)
                for name, unit in tools.game_units(test, tools.OUT)]
@@ -253,7 +264,10 @@ class Outcome:
 
 
 def run_family(name, test, runtime, log):
-    """One family's test: an Outcome. runtime: its objects."""
+    """Build and run one Linux test family and return its Outcome.
+    runtime supplies the runtime object files. If the build fails, return
+    an Outcome with built set to False. Otherwise check that the program
+    refuses unsafe folders before running the family's test cases."""
     source = tools.RUNTIME / test
     program = tools.OUT / source.stem
     try:
@@ -287,7 +301,11 @@ def run_family(name, test, runtime, log):
 
 
 def run_once(test, program, data, env, shows, extra, outcome, log):
-    """one run in a fresh folder: its output. Removes the old folder and all its files."""
+    """Run one Linux test case and return its standard output.
+    Remove the old folder and all its files before starting the program.
+    Record the checks, unexpected exit status and missing completion line
+    in outcome. If the case needs a small disk and none is available,
+    record a note and return an empty string without running the case."""
     mode, small = extra.get("HALO2_PORT_TEST_MODE"), None
     if "SMALL" in extra.values():
         if not tools.small_disk():
@@ -298,6 +316,7 @@ def run_once(test, program, data, env, shows, extra, outcome, log):
     (data / "input").mkdir(parents=True)   # an empty one, so that no test sees the PC's own gamepads
     tools.make_kept_times(data, program.name)
     output_checks.make_drives_folders(data, program.name)
+    disc_checks.make_disc_folder(data, program.name)
     program = map_pack_checks.make_pack_folder(program, data, mode)
     settings_run = output_checks.SettingsRun(extra, data) if test == output_checks.SETTINGS_TEST else None
     room = output_checks.PLACES_STACK.get(mode) if test == "places_test.cpp" else None
@@ -422,9 +441,11 @@ MIN_LOG_FRAGMENTS = 9
 
 
 def log_words_faults():
-    """the lines of the game's log by which its other programs know how a game went (windows/log_words.h, and the patterns in
-    linux/check-pc.sh and linux/play.sh): each has to be in the source of the game's program, which writes it. Returns the
-    faults."""
+    """Return problems with the log text that other programs look for.
+    Extract literal fragments from windows/log_words.h and the patterns
+    in linux/check-pc.sh and linux/play.sh. Look for each fragment in
+    the source that writes the log. The fragments can occur separately.
+    Too few fragments suggest that the search missed part of a reader."""
     folder = tools.ROOT / "port/runtime"
     defines = re.findall(r"^#define LOG_\w+ (.*)", (folder / "windows/log_words.h").read_text(), re.M)
     words = {"windows/log_words.h": [word for line in defines for word in re.findall(r'"((?:[^"\\]|\\.)*)"', line)]}

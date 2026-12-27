@@ -83,10 +83,13 @@ struct port_net_address
    so both sides lay it out the same. A datagram without it, or one too
    short to hold it, is not the port's and is dropped.
 
-   A machine can be reached over more than one of its cards, and a search
-   can go out on several of this one's, so the same datagram may be sent several
-   times: again is then 1, and number, a random one, tells the far end which
-   it has had already. for_whom is a mark made from the name and base of the
+   A machine can be reached through several cards. A search can also go
+   out through several cards. When the port sends a datagram by more than
+   one route, it sets again to 1. All copies carry the same number so the
+   receiver can recognize duplicates. The port chooses a random number
+   when it can. Otherwise it sets the low bit of the millisecond clock
+   value and adds that value to the previous number.
+   for_whom is a mark made from the name and base of the
    machine a datagram is for, and zeros in one for everybody: the same private
    address can belong to another PC on another of a machine's networks, and
    that PC has the session's key too. */
@@ -221,13 +224,16 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
      other machines about. If no interface holds it, the port waits
      PORT_NET_ADDRESS_WAIT seconds from the first check that misses it
      before giving it up.
-   - While port_net_keep is on, no better one does, and it stays as long as
-     any other card is up: the others find this machine by where its datagrams
-     come from. With no card up the wait is PORT_NET_ADDRESS_WAIT_KEPT, so a
-     cable out for a moment, or a wireless network that changes its station,
-     ends no game that the game's own time limits would not end. It is on
-     while the game has a session's key registered: from a system link lobby
-     made or joined until the way back to the main menu.
+   - While port_net_keep is on, the port keeps its address as long as
+     any card is up. This holds even if a better address appears or the
+     original card goes down. Other machines can find this one by the
+     source of its datagrams. With no card up, the port waits
+     PORT_NET_ADDRESS_WAIT_KEPT seconds. This lets the game's own time
+     limits decide whether a brief cable disconnection or a change of
+     wireless access point ends the game.
+     The game keeps port_net_keep on while it has a session key
+     registered, from the time it creates or joins a System Link lobby
+     until it returns to the main menu.
    - One that is given up leaves none until the game has stopped its network
      (XNetCleanup) or the next look, and then a new one is taken. */
 #define PORT_NET_ADDRESS_WAIT 3
@@ -244,8 +250,9 @@ void PORT_NET_CALL port_net_reload(void);
      in the next run: host addresses are not enough, since every PC with
      the same virtual machine program has the same address on that
      program's own network. With PORT_ONLINE_ADDRESS it is that address and
-     the base. Where the host does not tell the hardware addresses it is
-     random.
+     the base. If the host supplies no hardware addresses or their hashes
+     add up to zero, the port uses a random number in their place. If
+     that fails, it uses the process ID and the millisecond clock.
    - others, PORT_NET_OTHERS addresses of 4 bytes: this machine's on its
      other cards, first those that can broadcast; zeros for none or with PORT_ONLINE_ADDRESS. When a
      card with another address comes and port_net_keep is off, the address is
@@ -260,7 +267,9 @@ int PORT_NET_CALL port_net_own(unsigned char *name, unsigned char *others);
 #define PORT_NET_PLACE_NEAR 1      /* on the network of one of its cards, or one the system has a way of its own to */
 #define PORT_NET_PLACE_NAMED 2     /* one that PORT_ONLINE_BROADCAST names */
 #define PORT_NET_PLACE_FAR 3       /* none of these */
-#define PORT_NET_PLACE_NOBODY 4    /* no other machine's: everybody's on a card's network, or a loopback one (unless this copy's own is one) */
+#define PORT_NET_PLACE_NOBODY 4    /* A card's broadcast address, or a loopback address when this copy
+                                      does not use loopback. A loopback address listed in
+                                      PORT_ONLINE_BROADCAST counts as NAMED first. */
 int PORT_NET_CALL port_net_place(const unsigned char *address);
 
 /* 1 while the base is the port's own choice, not PORT_ONLINE_PORT_BASE's */
@@ -333,9 +342,10 @@ int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room);
 
 /* A worse link than the host's own. PORT_ONLINE_LAG is
    "DELAY,JITTER,LOSS" (the last one or two may be left out, as 0): this
-   copy gets every datagram DELAY milliseconds and a random part of JITTER
-   milliseconds after it came, so a datagram can overtake an earlier one,
-   and LOSS in a thousand not at all. With the same setting on every copy
+   copy drops LOSS datagrams per thousand on average. For each one it
+   keeps, the delay starts when the port reads it from the host socket.
+   The delay is DELAY milliseconds plus a random number from 0 to JITTER
+   milliseconds. A datagram can therefore overtake an earlier one. With the same setting on every copy
    the way there and back takes twice the delay. Without it, or with a
    value that does not read whole, nothing is kept back. Stream
    connections are not touched.
@@ -461,9 +471,11 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
    PORT_VOICE_MAIL_EAR + the port, beside the game's talkers 0 to 15 */
 #define PORT_VOICE_MAIL_EAR 16
 
-/* what a copy heard from one remote talker, or of a port's voice mail
-   (of the scripted frames; others count as unknown. With the sound headset
-   frames, lost, speakers and off count, and lost is what the engine gave up) */
+/* Records what this copy hears from one remote talker or from one
+   controller port's voice mail. For the scripted headset, the frame
+   numbers show gaps and changes in order. Unrecognized frames count
+   as unknown. For the sound headset, only frames, lost, speakers and
+   off apply. There, lost counts frames the engine gives up waiting for. */
 struct port_voice_heard
 {
 	unsigned int frames;       /* scripted frames with a good check word, or all sound frames */

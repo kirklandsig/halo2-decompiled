@@ -1,5 +1,8 @@
-/* port/runtime/save_names.c: the display names of the saves, by which alone the
-   game asks for one and deletes it. On the console no two saves of a kind have
+/* This file repairs duplicate and inconsistent save names.
+   Start with port_save_names_apart for the list of saves and
+   port_save_name_change for the two places that hold a name.
+   The game finds and deletes saves by display name alone.
+   On the console no two saves of a kind have
    one name. On a PC a player can copy a save beside itself, or one from another
    PC beside the ones there, and the name the game offers for a first profile is
    the same on every PC. A delete of the second would then take the first.
@@ -11,9 +14,11 @@
    (saved_game_file_copy_update).
 
    So the program's start gives the second of two saves of one name a name of
-   its own, in both places, and mends a save whose two names differ. Only the
-   start does: later the game has the names in its memory too, and would ask for
-   a changed save by the name it had before. */
+   its own, in both places, and mends a save whose two names differ. Later the
+   game has the names in its memory too, and would ask for a changed save by the
+   name it had before. So a search changes only a save that the game does not
+   have yet: a copy that came while the game runs. The save that the game has
+   keeps its name then, whichever folder comes first. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -94,6 +99,23 @@ static size_t port_save_name_seen(const WCHAR *name)
 	for (i = 0; name[i]; i++)
 		if (name[i] == ':' && name[i + 1] == ' ')
 			return i + 2;
+	return 0;
+}
+
+int port_save_comes_first(const char *folder_a, const char *folder_b)
+{
+	const size_t a = port_save_known_place(folder_a), b = port_save_known_place(folder_b);
+	return a != b ? a < b : strcmp(folder_a, folder_b) < 0;
+}
+
+/* whether the save at INDEX has a name that stands for another one of these */
+static int port_save_is_second(const XGAME_FIND_DATA *saves, size_t count, size_t index)
+{
+	size_t i;
+	for (i = 0; i < count; i++)
+		if (i != index && port_save_same_name(saves[i].szSaveGameName, saves[index].szSaveGameName) &&
+			port_save_comes_first(saves[i].wfd.cFileName, saves[index].wfd.cFileName))
+			return 1;
 	return 0;
 }
 
@@ -222,8 +244,9 @@ static int port_save_own_change(const struct port_save_own *own, const WCHAR *na
    another copy of the game waits for the folder (PORT_SAVE_PATIENCE_MS) */
 #define PORT_SAVE_NAMES_MS 1000
 
-/* Puts the file FROM of a save's folder in the place of the file at TO, on the disk now: 0, or -1 with TO as it was and
-   FROM gone. */
+/* Replace TO with FROM in the save's folder. On success, ask the system
+   to flush the folder and return 0. If the rename fails, leave the contents
+   of TO unchanged, try to remove FROM and return -1. */
 static int port_save_put(const char *folder, const char *from, const char *to, int64_t until)
 {
 	char path[PORT_PATH_SIZE + 288];
@@ -238,9 +261,12 @@ static int port_save_put(const char *folder, const char *from, const char *to, i
 	return 0;
 }
 
-/* Makes NAME a save's name beside its own file, where it is OLD, and inside: 1, 0 where both have it already, or -1 with
-   both as they were. A program that ends between the two leaves the old name beside the file, and the next start does
-   both again. */
+/* Update the display name from OLD to NAME and change the name inside
+   the save when possible. Return 1 for a change, 0 if neither file needs
+   a change or -1 on failure. If the display name cannot be replaced,
+   try to restore the original save file. If that fails or the program
+   stops between replacements, the old display name remains beside the
+   file. The next start tries both changes again. */
 static int port_save_name_change(const char *folder, const WCHAR *old, const WCHAR *name, int64_t until)
 {
 	struct port_save_own own;
@@ -270,8 +296,8 @@ static int port_save_name_change(const char *folder, const WCHAR *old, const WCH
 	return -1;
 }
 
-/* What became of a save's name, for the log. TWIN: one before it has the same. CHANGED: port_save_name_change's answer. */
-static const char *port_save_name_news(int twin, int changed, int all_known)
+/* What became of a save's name, for the log. TWIN: the name stands for another one. CHANGED: port_save_name_change's answer. */
+static const char *port_save_name_news(int twin, int changed, int all_read)
 {
 	if (!twin)
 		return changed > 0 ? "had another name inside its file. The file has the name now that the game lists it by." :
@@ -279,16 +305,16 @@ static const char *port_save_name_news(int twin, int changed, int all_known)
 			"until the next start of the game.";
 	if (changed > 0)
 		return "had the name of another, and the game would take one for the other. It has a number behind its name now.";
-	if (!all_known)
+	if (!all_read)
 		return "has the name of another, and gets a number behind it at the next start of the game. The name of a third save "
 			"cannot be read now, and that one may have the same number.";
 	return "has the name of another, and cannot be changed now: another program holds it, or nothing can be written there. "
 		"The next start of the game tries again.";
 }
 
-/* Gives each save whose name one before it has another one, and each whose two names differ the one beside its file.
-   Where not all names are known none gets a new one, which could be one of those. */
-void port_save_names_start(XGAME_FIND_DATA *saves, size_t count, int all_known, const char *host_root)
+/* Gives each new save whose name stands for another one a name of its own, and each whose two names differ the one beside
+   its file. Where not all names can be read none gets a new one, which could be one of those. */
+void port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, int all_read, const char *host_root)
 {
 	const int64_t until = port_monotonic_ms() + PORT_SAVE_NAMES_MS;
 	size_t i;
@@ -296,16 +322,18 @@ void port_save_names_start(XGAME_FIND_DATA *saves, size_t count, int all_known, 
 	{
 		WCHAR name[PORT_SAVE_NAME_LENGTH];
 		char folder[PORT_PATH_SIZE + 256];
-		const int twin = port_save_name_taken(saves, i, saves[i].szSaveGameName);
-		int changed;
+		int twin, changed;
+		if (port_save_known(saves[i].wfd.cFileName))
+			continue;
+		twin = port_save_is_second(saves, count, i);
 		memcpy(name, saves[i].szSaveGameName, sizeof(name));
-		if (twin && all_known)
+		if (twin && all_read)
 			port_save_name_numbered(saves, count, saves[i].szSaveGameName, name);
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, saves[i].wfd.cFileName);
 		changed = port_save_name_change(folder, saves[i].szSaveGameName, name, until);
 		if (changed > 0)
 			memcpy(saves[i].szSaveGameName, name, sizeof(name));
-		if (changed || (twin && !all_known))
-			port_save_say(folder, port_save_name_news(twin, twin && !all_known ? 0 : changed, all_known));
+		if (changed || (twin && !all_read))
+			port_save_say(folder, port_save_name_news(twin, twin && !all_read ? 0 : changed, all_read));
 	}
 }

@@ -22,8 +22,8 @@ static void check(const char *what, int good)
 	printf("%s %s\n", good ? "ok  " : "FAIL", what);
 }
 
-#define LOW(pointer) ((uint32_t)(uintptr_t)(pointer))
-#define HIGH(type, address) ((type *)(uintptr_t)(address))
+#define address32(pointer) ((uint32_t)(uintptr_t)(pointer))
+#define native_pointer(type, address) ((type *)(uintptr_t)(address))
 
 int game_pointer_and_record_sizes(void);
 int game_compare(const void *, const void *, unsigned long long);
@@ -57,7 +57,7 @@ void array_quicksort(void *elements, unsigned int count, unsigned int size, comp
 
 void c_take(struct test_values *out, TEST_VALUES)
 {
-	struct test_values v = { real8, whole8, whole, before_last, count, real4, LOW(address),
+	struct test_values v = { real8, whole8, whole, before_last, count, real4, address32(address),
 		{ flag, signed_byte, unsigned_byte, signed_short, unsigned_short }, last };
 	*out = v;
 }
@@ -67,12 +67,15 @@ float c_half(float value) { return value / 2; }
 int c_sum(const struct test_record *record)
 {
 	int sum = 0;
-	for (; record; record = HIGH(const struct test_record, record->next))
-		sum += record->key + *HIGH(const char, record->text);
+	for (; record; record = native_pointer(const struct test_record, record->next))
+		sum += record->key + *native_pointer(const char, record->text);
 	return sum;
 }
 
-/* 64-bit C may leave anything above a narrow result, and above a narrow value that it hands over */
+/* Test that the game ignores unused upper bits in arguments and results.
+   The three c_dirty functions set extra bits above their return values.
+   dirty_index sets them above two arguments before calling game_index.
+   The 64-bit C calling convention allows these bits to have any value. */
 __asm__(".text\n"
 	".globl c_dirty_bool, c_dirty_short, c_dirty_byte, dirty_index\n"
 	"c_dirty_bool: cmp w0, #0\n cset w0, ne\n movk w0, #0xabcd, lsl #16\n movk x0, #0x1234, lsl #32\n ret\n"
@@ -84,7 +87,7 @@ int dirty_index(const int *numbers, int index, _Bool twice);
 
 static _Bool by_key(const void *a, const void *b, const void *context)
 {
-	++*HIGH(int, *(const uint32_t *)context);
+	++*native_pointer(int, *(const uint32_t *)context);
 	return ((const struct test_record *)a)->key > ((const struct test_record *)b)->key; /* whether a comes after b */
 }
 
@@ -109,11 +112,11 @@ static void memory_and_sizes(struct test_record *records)
 static void sorting(struct test_record *records)
 {
 	int i, called = 0, sorted = 1;
-	uint32_t context = LOW(&called);
+	uint32_t context = address32(&called);
 	for (i = 0; i < record_count; i++)
 	{
 		records[i].key = (i * 7919) % 1009;
-		records[i].next = LOW(&records[i]);
+		records[i].next = address32(&records[i]);
 	}
 	array_quicksort(records, record_count, sizeof *records, by_key, &context);
 	for (i = 1; i < record_count; i++)
@@ -129,7 +132,7 @@ static void values_one_by_one(void)
 	const int numbers[4] = { 1, 20, 300, 4000 };
 
 #define SENT_ARGUMENTS sent.narrow[0], sent.narrow[1], sent.real4, sent.narrow[2], sent.narrow[3], sent.whole8, \
-	sent.narrow[4], sent.real8, sent.whole, sent.count, HIGH(void, sent.address), sent.before_last, sent.last
+	sent.narrow[4], sent.real8, sent.whole, sent.count, native_pointer(void, sent.address), sent.before_last, sent.last
 	memset(got, 0, sizeof got);
 	game_take(&got[0], SENT_ARGUMENTS);
 	check("13 values of each kind from C to the game, in registers and on the stack", !memcmp(&got[0], &sent, sizeof sent));
@@ -140,7 +143,10 @@ static void values_one_by_one(void)
 	game_take_address()(&got[3], SENT_ARGUMENTS);
 #undef SENT_ARGUMENTS
 	check("the same through a pointer from the game", !memcmp(&got[3], &sent, sizeof sent));
-	check("a narrow result with other bits above it", game_narrow_results(0x300) == 1 + 2 && game_narrow_results(-2) == 1 + 2 + 4 * 254);
+	/* Both inputs give 1 for true and 2 for a matching signed short.
+	   Add four times the low byte, 0 for 0x300 and 254 for -2. */
+	check("a narrow result with other bits above it",
+		game_narrow_results(0x300) == 1 + 2 && game_narrow_results(-2) == 1 + 2 + 4 * 254);
 	check("narrow values and an index with other bits above them", dirty_index(numbers, 2, 0) == 300 && dirty_index(numbers, 3, 1) == 8000);
 }
 
@@ -152,8 +158,8 @@ static void lists(struct test_record *records)
 		check("allocate the list text", 0);
 		return;
 	}
-	records[0] = (struct test_record){5, LOW(&records[1]), LOW(strcpy(text, "A"))};
-	records[1] = (struct test_record){6, 0, LOW("B")};
+	records[0] = (struct test_record){5, address32(&records[1]), address32(strcpy(text, "A"))};
+	records[1] = (struct test_record){6, 0, address32("B")};
 	check("the game walks a list that C made", game_sum(&records[0]) == 5 + 6 + 'A' + 'B');
 	check("C walks a list of the game's data", c_sum(game_records()) == 1 + 3 + 'a' + 'c');
 	check("C walks a list on the game's stack", game_sum_of_own_stack() == stack_sum);
@@ -267,16 +273,19 @@ static void any_number_of_values(void)
 	values[int_word] = 1;
 	memcpy(&values[double_word], &real, sizeof(real));
 	memcpy(&values[long_long_word], &whole, sizeof(whole));
-	values[pointer_word] = LOW("A");
-	check("any number of values from C, at one address", game_values("idlp", LOW(values)) == ((1 * 3 + 2) * 3 + 3) * 3 + 'A');
-	check("any number of values within the game", game_values_call() == ((((1 * 3 + 2) * 3 + 3) * 3 + 'A') * 3 + 5) * 3 + 6);
+	values[pointer_word] = address32("A");
+	const int first_four_total = ((1 * 3 + 2) * 3 + 3) * 3 + 'A';
+	check("any number of values from C, at one address", game_values("idlp", address32(values)) == first_four_total);
+	check("any number of values within the game", game_values_call() == (first_four_total * 3 + 5) * 3 + 6);
 	check("any number of values from the game to the C runtime", game_print("text", &here) > 20);
 }
 
 static void before_main(void)
 {
 	uint32_t *object = game_object();
-	int (*get)(void *, int) = (int (*)(void *, int))(uintptr_t)HIGH(uint32_t, object[0])[0];
+	const uint32_t *table = native_pointer(const uint32_t, object[0]);
+	typedef int native_table_getter(void *, int);
+	native_table_getter *get = native_pointer(native_table_getter, table[0]);
 	check("an object made before main, its table of 4-byte addresses, a call through it", get(object, 5) == 48 && object[1] == 42);
 	check("a variable set before main", game_order() == 200);
 }

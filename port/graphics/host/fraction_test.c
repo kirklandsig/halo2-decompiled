@@ -2,6 +2,10 @@
    conversions on the processor for every depth word, and the inverse, square root and quotients that
    the shaders make in exact steps.
 
+   Start at main for the six groups of checks. The functions word_of_bits, inverse and
+   root reproduce the shader instructions in C. The checks compare their
+   results with the processor's arithmetic.
+
    A depth buffer of the card holds a word as a fraction. The shaders, the
    clear and the copies from and to the game's memory must make the same
    fraction of the same word, bit for bit, on every card, or a pass that
@@ -69,7 +73,7 @@ static uint32_t word_of_bits(uint32_t bits)
 	uint32_t const shift = s <= 24 ? s : 31, depth = s <= 24 ? (m + ((1u << shift) >> 1)) >> shift : 0;
 	if (bits == 0 || bits > 0x7f800000u)
 		return 0;
-	return e >= 127 ? 0xffffffu : depth;
+	return e >= 127 ? PORT_DEPTH_MAX : depth;
 }
 
 /* Rounds 1/b to the nearest float from a nearby estimate, following
@@ -110,17 +114,19 @@ static inline float inverse(float b, float near)
 static inline float root(float x, float near)
 {
 	uint32_t const bits = bits_of(x), e = bits >> 23, start = (e + 127) >> 1 << 23;
-	uint32_t const whole = ((bits & 0x7fffffu) | 0x800000u) << (24 - (e & 1));
+	uint32_t const radicand_low = ((bits & 0x7fffffu) | 0x800000u) << (24 - (e & 1));
 	int32_t const first = (int32_t)bits_of(near), end = (int32_t)(start | 0x7fffffu);
 	uint32_t const from = (uint32_t)(first < (int32_t)start ? (int32_t)start : first > end ? end : first);
 	uint32_t steps = from - start + 0x800000u - 16;
 	int k;
 	/* Try adding 16, 8, 4, 2 and 1 steps. A candidate t is at most
-	   the nearest integer root when t * (t - 1) is below the radicand. */
+	   the nearest integer root when t * (t - 1) is below the number
+	   whose root we seek. Near the root their difference fits in a
+	   signed 32-bit word, so only the low 32 bits of each are needed. */
 	for (k = 4; k >= 0; k--)
 	{
 		uint32_t const t = steps + (1u << k);
-		if ((int32_t)(whole - t * (t - 1)) > 0)
+		if ((int32_t)(radicand_low - t * (t - 1)) > 0)
 			steps = t;
 	}
 	return float_of(start + (steps - 0x800000u));
@@ -269,12 +275,12 @@ static void every_word(void)
 	uint32_t w;
 	unsigned long wrong_float = 0, wrong_back = 0, wrong_fixed = 0, wrong_shift = 0, wrong_read = 0;
 	unsigned long card_float = 0, card_float_back = 0, card_fixed = 0;
-	float const over_largest = 1.0f / 16777215.0f;       /* rounded reciprocal for the comparison below */
+	float const over_largest = 1.0f / (float)PORT_DEPTH_MAX;       /* rounded reciprocal for the comparison below */
 	volatile float product, rest, sum;                   /* each step rounded to single precision */
 
 	for (w = 0; w <= PORT_DEPTH_MAX; w++)
 	{
-		float const exact = (float)w / 16777215.0f;
+		float const exact = (float)w / (float)PORT_DEPTH_MAX;
 		float const fraction = port_vulkan_depth_fraction(w, 1), fixed = port_vulkan_depth_fraction(w, 0);
 		/* the shader's steps for each kind of depth buffer */
 		product = (float)w * PORT_DEPTH_STEP;
@@ -292,7 +298,7 @@ static void every_word(void)
 		product = (float)w * over_largest;
 		card_float += bits_of(product) != bits_of(exact);
 		card_float_back += port_depth_of(product) != w;
-		card_fixed += (uint32_t)((double)product * 16777215.0 + 0.5) != w;
+		card_fixed += (uint32_t)((double)product * (double)PORT_DEPTH_MAX + 0.5) != w;
 	}
 	printf("fraction words %lu: as a floating-point depth %lu wrong, back from it %lu wrong, by the shift %lu wrong, "
 		"read in the shader %lu wrong; as a 24-bit depth's float %lu wrong\n", (unsigned long)PORT_DEPTH_MAX + 1, wrong_float,

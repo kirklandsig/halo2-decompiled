@@ -62,6 +62,9 @@ PORT_IMPORT long __stdcall NtClose(void *handle);
 
 #define CREATED_STOPPED 0x4        /* CREATE_SUSPENDED */
 #define START_HAS_KEY 0x200        /* STARTF_USEHOTKEY */
+#define STD_INPUT_HANDLE ((unsigned long)-10)
+#define STD_OUTPUT_HANDLE ((unsigned long)-11)
+#define STD_ERROR_HANDLE ((unsigned long)-12)
 #define JOB_RULES 9                /* JobObjectExtendedLimitInformation */
 #define JOB_ENDS_AT_CLOSE 0x2000   /* JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE */
 #define NO_ACCESS 0x01             /* PAGE_NOACCESS */
@@ -150,7 +153,7 @@ int port_host_pages_given(const void *start, size_t length)
    it exits while one of its threads is starting or ending. */
 static int port_again_events;
 /* the job the second process is in (port_again_job) */
-static void *port_again_rule;
+static void *port_again_job_handle;
 static int port_again_job_rules(unsigned long flags);
 
 static int __stdcall port_again_event(unsigned long event)
@@ -168,9 +171,10 @@ static int __stdcall port_again_event(unsigned long event)
 	return 1;
 }
 
-/* the second process has ended by Ctrl+C: the same one starts the thread
-   above in this process, which must run before this ends (a second at
-   most: the program can end itself with that status too) */
+/* Wait up to one second for the parent's console event handler to start.
+   When Ctrl+C ends the child, it also starts a handler thread in the
+   parent. That thread must run before the parent exits. Limit the wait
+   because the child can also return the Ctrl+C exit status on its own. */
 static void port_again_await_event(void)
 {
 	const int64_t millisecond = -10000;
@@ -186,7 +190,7 @@ static int port_again_job_rules(unsigned long flags)
 	struct port_job_rules rules;
 	memset(&rules, 0, sizeof(rules));
 	rules.flags = flags;
-	return !port_again_rule || SetInformationJobObject(port_again_rule, JOB_RULES, &rules, sizeof(rules));
+	return !port_again_job_handle || SetInformationJobObject(port_again_job_handle, JOB_RULES, &rules, sizeof(rules));
 }
 
 /* a job whose processes the system ends when its last handle is closed.
@@ -197,7 +201,7 @@ static int port_again_job_rules(unsigned long flags)
    have put it into another), the program goes on all the same */
 static void port_again_job(void)
 {
-	port_again_rule = CreateJobObjectW(NULL, NULL);
+	port_again_job_handle = CreateJobObjectW(NULL, NULL);
 	port_again_job_rules(JOB_ENDS_AT_CLOSE);
 }
 
@@ -210,15 +214,15 @@ static void *port_again_handle(unsigned long which)
 	return handle;
 }
 
-/* Reserves the fixed ranges in the suspended child. Returns the index
-   of the first range it cannot reserve, or -1 if it reserves them all. */
+/* Reserves the fixed ranges in the suspended child. Returns 1 if it
+   reserves them all and 0 at the first failure. */
 static int port_hold_in(void *process, const struct port_host_place *places, int count)
 {
 	int i;
 	for (i = 0; i < count; i++)
 		if (VirtualAllocEx(process, places[i].start, places[i].length, PORT_HOST_MEM_RESERVE, NO_ACCESS) != places[i].start)
-			return i;
-	return -1;
+			return 0;
+	return 1;
 }
 
 /* what the new process is started with: the same as this one, so that it
@@ -230,9 +234,9 @@ static void port_again_start_up(struct port_start_up *start)
 	   handle, and the system takes one of the two (the key brings this
 	   process's own window to the front) */
 	start->flags = (start->flags & ~START_HAS_KEY) | START_USES_HANDLES;
-	start->input = port_again_handle((unsigned long)-10);
-	start->output = port_again_handle((unsigned long)-11);
-	start->errors = port_again_handle((unsigned long)-12);
+	start->input = port_again_handle(STD_INPUT_HANDLE);
+	start->output = port_again_handle(STD_OUTPUT_HANDLE);
+	start->errors = port_again_handle(STD_ERROR_HANDLE);
 }
 
 /* lets the new process run and ends this one with its status; returns only
@@ -240,8 +244,8 @@ static void port_again_start_up(struct port_start_up *start)
 static void port_again_stand_by(const struct port_process *made)
 {
 	unsigned long status = PORT_NOT_BEGUN;
-	if (port_again_rule)
-		AssignProcessToJobObject(port_again_rule, made->process);
+	if (port_again_job_handle)
+		AssignProcessToJobObject(port_again_job_handle, made->process);
 	SetConsoleCtrlHandler(port_again_event, 1);
 	SetProcessShutdownParameters(ENDED_LAST, 0);
 	if (ResumeThread(made->thread) != (unsigned long)-1)
@@ -258,8 +262,9 @@ static void port_again_stand_by(const struct port_process *made)
 	SetConsoleCtrlHandler(port_again_event, 0);
 }
 
-/* starts the program again; returns only when that did not work, with the
-   starts made */
+/* Starts the program again. Returns only if no child can run.
+   The result counts the children created, including those that the
+   parent ends while they are still suspended. */
 static int port_start_again(const struct port_host_place *places, int count, const char *holder)
 {
 	static port_wide program[PORT_AGAIN_WCHARS], line[PORT_AGAIN_WCHARS];
@@ -283,7 +288,7 @@ static int port_start_again(const struct port_host_place *places, int count, con
 		port_again_start_up(&start);
 		if (!CreateProcessW(program, line, NULL, NULL, 1, CREATED_STOPPED, NULL, NULL, &start, &made))
 			break;
-		if (port_hold_in(made.process, places, count) < 0)
+		if (port_hold_in(made.process, places, count))
 			port_again_stand_by(&made);
 		/* it has not run and never will */
 		TerminateProcess(made.process, PORT_NOT_BEGUN);
@@ -291,9 +296,9 @@ static int port_start_again(const struct port_host_place *places, int count, con
 		NtClose(made.thread);
 		NtClose(made.process);
 	}
-	if (port_again_rule)
-		NtClose(port_again_rule);
-	port_again_rule = NULL;
+	if (port_again_job_handle)
+		NtClose(port_again_job_handle);
+	port_again_job_handle = NULL;
 	_putenv(PORT_AGAIN_SETTING "=");
 	return tries - 1;
 }

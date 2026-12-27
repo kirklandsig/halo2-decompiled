@@ -19,7 +19,9 @@ static uint32_t port_fixed_variable(struct port_spirv *s, uint32_t type, uint32_
 	return id;
 }
 
-/* the function's first words, and its last with the whole module */
+/* port_fixed_begin starts the shader function and opens its first block.
+   port_fixed_end emits the return and function end, then returns the complete
+   module and writes its length in words to *count. */
 static void port_fixed_begin(struct port_spirv *s, uint32_t function)
 {
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
@@ -179,6 +181,14 @@ static uint32_t port_compute_depth_of_float(struct port_spirv *s, uint32_t bits)
 	return port_select_int(s, nothing, zero, depth);
 }
 
+/* Emit a test for a PORT_WORDS_ flag in the second push constant. */
+static inline uint32_t port_compute_has_flag(struct port_compute *c, int flag)
+{
+	struct port_spirv *s = &c->s;
+	uint32_t bit = port_binary_int(s, OP_BITWISE_AND, c->pushed[1], port_const_index(s, flag));
+	return port_relation(s, OP_INOTEQUAL, bit, port_const_index(s, 0));
+}
+
 /* Combine separate depth and stencil arrays into the game's pixel words.
    The buffer starts with one depth word per pixel, then one stencil byte per pixel.
    Push constants 0, 1 and 2 give the output word offset, PORT_WORDS_ flags and pixel count.
@@ -193,14 +203,12 @@ uint32_t *port_shader_depth_words(size_t *count)
 {
 	struct port_compute c;
 	struct port_spirv *s = &c.s;
-	uint32_t zero, three, bits, over, stencils, stencil, floating, raw, depth, word, number;
+	uint32_t three, bits, over, stencils, stencil, floating, raw, depth, word, number;
 	port_spirv_start(s);
 	port_compute_begin(&c);
-	zero = port_const_index(s, 0);
 	three = port_const_index(s, 3);
 	bits = port_load(s, s->t_int, port_compute_at(&c, c.word));
-	over = port_relation(s, OP_INOTEQUAL,
-		port_binary_int(s, OP_BITWISE_AND, c.pushed[1], port_const_index(s, PORT_WORDS_OVER)), zero);
+	over = port_compute_has_flag(&c, PORT_WORDS_OVER);
 	bits = port_select_int(s, over, port_unary(s, OP_BITCAST, s->t_int, port_uncontracted(s, port_binary(s, OP_FDIV,
 		s->t_float, port_const_f(s, PORT_DEPTH_STEP), port_unary(s, OP_BITCAST, s->t_float, bits)))), bits);
 	/* byte i & 3 of the stencils' word i / 4 */
@@ -208,10 +216,8 @@ uint32_t *port_shader_depth_words(size_t *count)
 		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, c.word, port_const_index(s, 2)))));
 	stencil = port_compute_bits(s, stencils, port_binary_int(s, OP_SHIFT_LEFT_LOGICAL,
 		port_binary_int(s, OP_BITWISE_AND, c.word, three), three), port_const_i(s, 0xff));
-	floating = port_relation(s, OP_INOTEQUAL,
-		port_binary_int(s, OP_BITWISE_AND, c.pushed[1], port_const_index(s, PORT_WORDS_FLOAT)), zero);
-	raw = port_relation(s, OP_INOTEQUAL,
-		port_binary_int(s, OP_BITWISE_AND, c.pushed[1], port_const_index(s, PORT_WORDS_RAW)), zero);
+	floating = port_compute_has_flag(&c, PORT_WORDS_FLOAT);
+	raw = port_compute_has_flag(&c, PORT_WORDS_RAW);
 	depth = port_select_int(s, floating, port_compute_depth_of_float(s, bits),
 		port_binary_int(s, OP_BITWISE_AND, bits, port_const_i(s, PORT_DEPTH_MAX)));
 	word = port_binary_int(s, OP_BITWISE_OR,

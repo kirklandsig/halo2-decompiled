@@ -1,6 +1,8 @@
 // Manage the player's game files and map packs, launch the game and share
 // the last run's report. Start at onCreate for the buttons and onResume
 // for the check of the installed files.
+// The game plays from copied files, or straight from the player's disc image
+// (ImageChoice), which goes first where both are there.
 // The launcher runs in a separate process from the game.
 // One worker checks, copies and deletes files. Only the UI thread updates
 // the buttons and shows the result.
@@ -15,21 +17,26 @@ import android.view.View;
 import android.widget.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.LongSupplier;
 
 public final class Main extends Activity {
-    private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3;
+    private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3, PICK_IMAGE = 4;
+    // The unfinished copy: the folder or the image it is from, and which kind it is.
+    private static final String COPY_TREE = "tree", COPY_PACKS = "packs", COPY_IMAGE = "image-copy";
+    private enum Kind { GAME, PACKS, IMAGE }
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SharedPreferences preferences;
     private SettingsPage settings;
+    private ImageChoice image;
     private TextView status;
-    private Button choose;
+    private Button choose, chooseImage;
     private ProgressBar progress;
     private File parent;
     private Copy copy;
+    private Uri playFrom;       // the disc image that the game plays from, or null for the copied files
     private boolean installed, busy;
     private String last = "", message, decoder;
     private long nextUpdate;
@@ -39,15 +46,23 @@ public final class Main extends Activity {
         setContentView(R.layout.main);
         preferences = getPreferences(MODE_PRIVATE);
         settings = new SettingsPage(this, preferences);
+        image = new ImageChoice(getContentResolver(), preferences);
         status = findViewById(R.id.status);
         progress = findViewById(R.id.progress);
         choose = findViewById(R.id.choose);
         choose.setOnClickListener(v -> pick(PICK));
+        chooseImage = findViewById(R.id.image);
+        chooseImage.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK_IMAGE));
+        findViewById(R.id.extract).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage(R.string.confirm_extract).setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.extract, (dialog, which) -> copy(playFrom, false, Kind.IMAGE)).show());
         findViewById(R.id.packs).setOnClickListener(v -> pick(PICK_PACKS));
         findViewById(R.id.play).setOnClickListener(v -> play());
         findViewById(R.id.settings).setOnClickListener(v -> settings.show());
-        findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString("tree", "")), false,
-                preferences.getBoolean("packs", false)));
+        findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString(COPY_TREE, "")), false,
+                unfinished()));
         findViewById(R.id.stop).setOnClickListener(v -> copy.stopRequested = true);
         findViewById(R.id.delete).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(R.string.confirm).setNegativeButton(R.string.cancel, null)
@@ -97,10 +112,13 @@ public final class Main extends Activity {
     }
 
     private void buttons() {
-        boolean partial = preferences.contains("tree");
+        boolean partial = preferences.contains(COPY_TREE);
         show(R.id.play, !busy && installed);
         show(R.id.choose, !busy && parent != null);
-        choose.setText(installed ? R.string.replace : R.string.choose);
+        choose.setText(installed && playFrom == null ? R.string.replace : R.string.choose);
+        show(R.id.image, !busy && parent != null);
+        chooseImage.setText(playFrom == null ? R.string.choose_image : R.string.change_image);
+        show(R.id.extract, !busy && playFrom != null);
         show(R.id.packs, !busy && installed);
         show(R.id.resume, !busy && partial && parent != null);
         show(R.id.delete, !busy && parent != null && (partial || new File(parent, "game").exists()));
@@ -117,60 +135,121 @@ public final class Main extends Activity {
         buttons();
     }
 
+    // What the game would play from, and the page's words about it.
+    private static final class State {
+        boolean ready;
+        Uri image;
+        String note;
+    }
+
     private void check() {
         parent = getExternalFilesDir(null);
         copy = null;
         checking();
         worker.execute(() -> {
-            String note = getString(R.string.instructions) + " "
+            State state = new State();
+            state.note = getString(R.string.instructions) + " "
                     + getString(decoder.isEmpty() ? R.string.no_decoder : R.string.films);
-            boolean valid = false;
             try {
-                if (parent == null) {
-                    note = getString(R.string.unavailable);
-                } else {
-                    File game = new Copy(parent).installed();
-                    if (game.exists()) {
-                        GameFiles files = GameFiles.installed(game);
-                        String missing = files.missing();
-                        valid = missing == null;
-                        note = valid ? getString(R.string.ready) : missingFile(missing);
-                        if (valid) {
-                            int packCount = files.packs().size();
-                            if (packCount > 0)
-                                note += " " + getString(R.string.packs_ready, packCount);
-                            note += leftOut(files);
-                        }
-                    }
-                }
+                if (parent == null)
+                    state.note = getString(R.string.unavailable);
+                else
+                    inspect(state);
             } catch (IOException | RuntimeException error) {
-                note = getString(R.string.failed);
+                state.ready = false;
+                state.note = getString(R.string.failed);
             }
-            boolean ready = valid;
-            String text = note;
             runOnUiThread(() -> {
                 busy = false;
-                installed = ready;
-                status.setText(message != null ? message : text);
+                installed = state.ready;
+                playFrom = state.ready ? state.image : null;
+                status.setText(message != null ? message : state.note);
                 message = null;
                 buttons();
             });
         });
     }
 
+    // Looks at the player's disc image, if there is one, else at the copied files, and at the map packs beside them.
+    // Runs on the worker.
+    private void inspect(State state) throws IOException {
+        File game = new Copy(parent).installed();
+        GameFiles files = game.exists() ? GameFiles.installed(game) : null;
+        boolean copied = files != null && !files.onlyPacks();
+        String lost = "";
+        Uri document = image.document();
+        if (document != null) {
+            try {
+                state.note = describe(document, copied && files.missing() == null);
+                state.image = document;
+                state.ready = true;
+            } catch (IOException | LinkageError gone) {
+                state.note = getString(R.string.image_gone);
+                lost = state.note + "\n\n";
+            }
+        }
+        if (!state.ready && copied) {
+            String missing = files.missing();
+            state.ready = missing == null;
+            state.note = lost + (state.ready ? getString(R.string.ready) : missingFile(missing));
+        }
+        if (state.ready && files != null) {
+            int packCount = files.packs().size();
+            if (packCount > 0)
+                state.note += " " + getString(R.string.packs_ready, packCount);
+            state.note += leftOut(files);
+        }
+    }
+
+    // What the game plays from this image: its name, its size and whether it has films.
+    // copied: the files of an earlier copy are still on the phone.
+    private String describe(Uri document, boolean copied) throws IOException {
+        Bridge.load();
+        try (DiscImage disc = image.look(document)) {
+            String text = getString(R.string.ready_image, image.name(document), Formatter.formatFileSize(this, disc.bytes()),
+                    getString(disc.hasFilms() ? R.string.with_films : R.string.without_films));
+            return copied ? text + " " + getString(R.string.still_copied) : text;
+        }
+    }
+
+    // Plays from the disc image that the player has just chosen, if the game can.
+    private void takeImage(Uri document) {
+        checking();
+        worker.execute(() -> {
+            String note = null;
+            try {
+                describe(document, false);
+                image.keep(document);
+                // An unfinished copy out of another image is of no use now.
+                if (unfinished() == Kind.IMAGE && !document.toString().equals(preferences.getString(COPY_TREE, null)))
+                    remember(null, Kind.GAME);
+            } catch (DiscImage.Unusable error) {
+                note = error.getMessage() + " " + getString(R.string.choose_another);
+            } catch (SecurityException refused) {
+                note = getString(R.string.image_not_kept);
+            } catch (IOException | RuntimeException error) {
+                note = getString(R.string.image_unread);
+            } catch (LinkageError error) {
+                note = getString(R.string.native_error);
+            }
+            done(note);
+        });
+    }
+
+    // The kind of the copy that is still to be finished, as remember saved it.
+    private Kind unfinished() {
+        return preferences.getBoolean(COPY_IMAGE, false) ? Kind.IMAGE :
+                preferences.getBoolean(COPY_PACKS, false) ? Kind.PACKS : Kind.GAME;
+    }
+
     // Save the request to resume a copy, or clear it if tree is null.
-    // Save the folder and the kind of copy together so they match after a restart.
-    private void remember(String tree, boolean packs) throws IOException {
-        String previous = preferences.getString("tree", null);
-        boolean previousPacks = preferences.getBoolean("packs", false);
-        SharedPreferences.Editor edit = preferences.edit();
-        if (tree == null)
-            edit.remove("tree").remove("packs");
-        else
-            edit.putString("tree", tree).putBoolean("packs", packs);
-        if (!edit.commit()) {
+    // Save the folder or image and the kind of copy together so they match after a restart.
+    private void remember(String tree, Kind kind) throws IOException {
+        String previous = preferences.getString(COPY_TREE, null);
+        Kind previousKind = unfinished();
+        if (!saveUnfinished(tree, kind).commit()) {
             // commit updates the in-memory values even if the write fails.
-            preferences.edit().putString("tree", previous).putBoolean("packs", previousPacks).apply();
+            saveUnfinished(previous, previousKind).apply();
             if (tree != null && !tree.equals(previous))
                 release(tree);
             throw new IOException();
@@ -179,7 +258,19 @@ public final class Main extends Activity {
             release(previous);
     }
 
+    private SharedPreferences.Editor saveUnfinished(String tree, Kind kind) {
+        SharedPreferences.Editor edit = preferences.edit();
+        if (tree == null)
+            return edit.remove(COPY_TREE).remove(COPY_PACKS).remove(COPY_IMAGE);
+        return edit.putString(COPY_TREE, tree).putBoolean(COPY_PACKS, kind == Kind.PACKS)
+                .putBoolean(COPY_IMAGE, kind == Kind.IMAGE);
+    }
+
+    // Give up the right to read a folder or image, but for the image that the game still plays from.
     private void release(String tree) {
+        Uri document = image.document();
+        if (document != null && document.toString().equals(tree))
+            return;
         try {
             getContentResolver().releasePersistableUriPermission(Uri.parse(tree), READ);
         } catch (SecurityException revoked) {
@@ -208,43 +299,68 @@ public final class Main extends Activity {
         }
     }
 
-    // Copies the game's files or adds map packs to the existing installation.
+    // Copies the game's files out of a folder or a disc image, or adds map packs to those that are there.
     // Checks the selection before replacing the saved request to resume a copy.
-    private void copy(Uri tree, boolean picked, boolean packs) {
+    private void copy(Uri tree, boolean picked, Kind kind) {
         copy = new Copy(parent);
         checking();
         worker.execute(() -> {
-            String note = null;
-            try {
-                Documents documents = new Documents(getContentResolver(), tree);
-                GameFiles source = packs ? documents.scanPacks() : documents.scan();
-                String missing = packs ? null : source.missing();
-                if (packs && source.packs().isEmpty()) {
-                    note = getString(R.string.no_packs) + leftOut(source);
-                } else if (missing != null) {
-                    note = missingFile(missing);
-                } else {
-                    if (picked)
-                        getContentResolver().takePersistableUriPermission(tree, READ);
-                    remember(tree.toString(), packs);
-                    // The port keeps working maps and saves on internal storage.
-                    long reserve = 2L << 30;
-                    LongSupplier available = () -> parent.getUsableSpace() - reserve;
-                    if (packs)
-                        copy.add(source, tree.toString(), available, this::progress);
-                    else
-                        copy.run(source, tree.toString(), available, this::progress);
-                    remember(null, false);
-                    if (!source.leftOut.isEmpty())
-                        note = getString(R.string.packs_left_out, source.packs().size()) + leftOut(source);
+            String note;
+            if (kind == Kind.IMAGE) {
+                try (DiscImage disc = image.look(tree)) {
+                    note = copy(disc.files(), tree, picked, kind);
+                } catch (DiscImage.Unusable error) {
+                    note = error.getMessage();
+                } catch (IOException | RuntimeException error) {
+                    note = getString(R.string.image_gone);
                 }
-            } catch (Copy.NoRoom error) {
-                note = getString(R.string.space, Formatter.formatFileSize(this, error.shortfall));
-            } catch (IOException | RuntimeException error) {
-                note = getString(copy.stopRequested ? R.string.stopped : R.string.failed);
+            } else {
+                try {
+                    Documents documents = new Documents(getContentResolver(), tree);
+                    note = copy(kind == Kind.PACKS ? documents.scanPacks() : documents.scan(), tree, picked, kind);
+                } catch (IOException | RuntimeException error) {
+                    note = getString(R.string.failed);
+                }
             }
             done(note);
         });
+    }
+
+    // Copies what a folder or an image has to offer. Returns what the player has to know about it, or null.
+    // Runs on the worker.
+    private String copy(GameFiles source, Uri tree, boolean picked, Kind kind) {
+        boolean packs = kind == Kind.PACKS;
+        String note = null;
+        try {
+            String missing = packs ? null : source.missing();
+            if (packs && source.packs().isEmpty()) {
+                note = getString(R.string.no_packs) + leftOut(source);
+            } else if (missing != null) {
+                note = missingFile(missing);
+            } else {
+                if (picked)
+                    getContentResolver().takePersistableUriPermission(tree, READ);
+                remember(tree.toString(), kind);
+                // The port keeps working maps and saves on internal storage.
+                long reserve = 2L << 30;
+                LongSupplier available = () -> parent.getUsableSpace() - reserve;
+                if (packs)
+                    copy.add(source, tree.toString(), available, this::progress);
+                else
+                    copy.run(source, tree.toString(), available, this::progress);
+                // The game plays from the new files, and no image is needed any more.
+                if (!packs)
+                    image.forget();
+                remember(null, Kind.GAME);
+                if (!source.leftOut.isEmpty())
+                    note = getString(R.string.packs_left_out, source.packs().size()) + leftOut(source);
+            }
+        } catch (Copy.NoRoom error) {
+            note = getString(R.string.space, Formatter.formatFileSize(this, error.shortfall));
+        } catch (IOException | RuntimeException error) {
+            note = getString(copy.stopRequested ? R.string.stopped : R.string.failed);
+        }
+        return note;
     }
 
     private void progress(long total, long left) {
@@ -265,7 +381,7 @@ public final class Main extends Activity {
         worker.execute(() -> {
             try {
                 new Copy(parent).delete();
-                remember(null, false);
+                remember(null, Kind.GAME);
                 done(null);
             } catch (IOException | RuntimeException error) {
                 done(getString(R.string.failed));
@@ -280,11 +396,15 @@ public final class Main extends Activity {
         });
     }
 
+    // Starts the game with the copied files, or with the disc image and the map packs beside it.
     private void play() {
         last = "";
-        startActivityForResult(new Intent(this, Play.class)
-                .putExtra("game", new File(parent, "game").getPath())
-                .putExtra("settings", settings.forGame()), PLAY);
+        File game = new File(parent, "game");
+        List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame()));
+        if (playFrom != null)
+            choices.addAll(Arrays.asList("HALO2_PORT_CONTENT", new File(game, GameFiles.content).getPath()));
+        startActivityForResult(new Intent(this, Play.class).putExtra("game", game.getPath()).putExtra("image", playFrom)
+                .putExtra("settings", choices.toArray(new String[0])), PLAY);
     }
 
     protected void onActivityResult(int request, int result, Intent data) {
@@ -294,17 +414,23 @@ public final class Main extends Activity {
         if ((request == PICK || request == PICK_PACKS) && data.getData() != null) {
             parent = getExternalFilesDir(null);
             if (parent != null)
-                copy(data.getData(), true, request == PICK_PACKS);
+                copy(data.getData(), true, request == PICK_PACKS ? Kind.PACKS : Kind.GAME);
+        }
+        if (request == PICK_IMAGE && data.getData() != null) {
+            parent = getExternalFilesDir(null);
+            if (parent != null)
+                takeImage(data.getData());
         }
         if (request == PLAY) {
             last = data.getStringExtra("log");
             int code = data.getIntExtra("result", -1);
             switch (code) {
-                case 0: message = getString(R.string.ended); break;
-                case 2: message = getString(R.string.address); break;
-                case 125: message = getString(R.string.loader); break;
-                case 126: message = getString(R.string.display); break;
+                case Play.SUCCESS: message = getString(R.string.ended); break;
+                case Play.ADDRESS_IN_USE: message = getString(R.string.address); break;
+                case Play.APP_FAILURE: message = getString(R.string.loader); break;
+                case Play.DISPLAY_FAILURE: message = getString(R.string.display); break;
                 case Play.LOAD_FAILED: message = getString(R.string.native_error); break;
+                case Play.IMAGE_LOST: message = getString(R.string.image_gone); break;
                 default: message = getString(R.string.error, code);
             }
             String packs = data.getStringExtra("packs");
@@ -316,6 +442,7 @@ public final class Main extends Activity {
 
     private void share() {
         String snapshot = last;
+        boolean fromImage = playFrom != null;
         worker.execute(() -> {
             String driver;
             try {
@@ -328,7 +455,7 @@ public final class Main extends Activity {
             try {
                 build += " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
-            build += "\n" + settings.forReport();
+            build += "\n" + settings.forReport() + (fromImage ? "\nplays from a disc image" : "");
             String log = snapshot.isEmpty() ? new LastRun(getFilesDir()).read() : snapshot;
             String report = Report.make(build, Build.MODEL, Build.VERSION.RELEASE, driver, log);
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report);

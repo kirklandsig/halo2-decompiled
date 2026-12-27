@@ -73,8 +73,9 @@ static int start(void)
 
 enum { MATERIALS = 24, RECORD = 0x132, TEXTURE_SLOT = 7 };
 
-/* material M of level L: its program's combiner steps (the ways its inputs
-   are read say which material it is) and its states */
+/* Write the RGB inputs, RGB outputs, alpha inputs and alpha outputs of one
+   combiner step, in that order. The level and material numbers determine
+   how the first step maps its inputs, so the programs differ. */
 static void material_step(int level, int m, int step, DWORD out[4])
 {
 	int const which = level * MATERIALS + m;
@@ -107,9 +108,9 @@ static stage_kind const kinds[4] = {
 	{ 1, D3DTEXF_LINEAR, D3DTEXF_POINT, D3DTEXF_POINT, D3DTADDRESS_WRAP, 0 }
 };
 
-/* the last of the materials have their programs put together from parts,
-   a step each: the first part is named by the material, the second has two
-   ways nobody names */
+/* Returns true for the last four materials, whose programs have two parts
+   of one step each. The material selects the first part's block. The second
+   part has two possible blocks, so the backend tries both. */
 static bool of_parts(int m) { return m >= MATERIALS - 4; }
 
 static void material_program(int level, int m, int way, D3DPIXELSHADERDEF *p)
@@ -174,7 +175,14 @@ static void table_at(DWORD address, DWORD count, DWORD where)
 	dword_at(address, count);
 	dword_at(address + 4, where);
 }
-static DWORD range_of(DWORD first, DWORD count) { return first | count << 9; }
+
+/* Pack a table range as port_level_range_of reads it. */
+static DWORD range_of(DWORD first, DWORD count)
+{
+	enum { FIRST_INDEX_BITS = 9 };
+	return first | count << FIRST_INDEX_BITS;
+}
+
 static DWORD handle_of(DWORD i) { return 0xe1740000u | i; }
 static void tag_at(DWORD tags, DWORD i, DWORD group, DWORD data)
 {
@@ -203,18 +211,21 @@ static void build_bitmaps(DWORD tags)
 	}
 }
 
-/* a pass's program in parts, in its record and tables: two parts of two blocks each, a step a block. The material
-   names one of the first part's two ways. Nobody names either of the second part's ways */
+/* Build the pass's program as two parts in its record and tables.
+   Each part has two alternative blocks of one step each. The material
+   selects one block of the first part. It leaves the second choice open,
+   so the backend tries both blocks of the second part. */
 static void build_parts(int level, int m, DWORD record, DWORD tables)
 {
+	enum { FIRST_MATERIAL_SWITCH = 4, EXTERNAL_SWITCH = 1 };
 	enum { PART_BYTES = 4, BLOCK_BYTES = 6, STEP_BYTES = 32 };
 	DWORD const parts = take(2 * PART_BYTES), blocks = take(4 * BLOCK_BYTES), steps = take(4 * STEP_BYTES);
 	dword_at(record + 0xde, 1);     /* the stages' modes */
 	word_at(record + 0xf6, range_of(0, 2));
 	table_at(tables + 0x20, 2, parts);
-	word_at(parts, 4);              /* named by the material */
+	word_at(parts, FIRST_MATERIAL_SWITCH);
 	word_at(parts + 2, range_of(0, 2));
-	word_at(parts + PART_BYTES, 1);
+	word_at(parts + PART_BYTES, EXTERNAL_SWITCH);
 	word_at(parts + PART_BYTES + 2, range_of(2, 2));
 	table_at(tables + 0x28, 4, blocks);
 	table_at(tables + 0x30, 4, steps);
@@ -236,7 +247,6 @@ static void build_pass(int level, int m, DWORD pass, DWORD tables, DWORD record,
 	own_state own[5];
 	int const count = material_states(m, own);
 	stage_kind const &kind = kinds[m % 4];
-	D3DPIXELSHADERDEF program;
 	dword_at(pass + 0x20, tables);
 	table_at(tables, 1, record);
 	table_at(tables + 8, 1, reads);
@@ -255,11 +265,14 @@ static void build_pass(int level, int m, DWORD pass, DWORD tables, DWORD record,
 	word_at(record, range_of(0, 1));
 	word_at(record + 2, range_of(0, count));
 	word_at(record + 4, range_of(0, 1));
-	material_program(level, m, 0, &program);
 	if (of_parts(m))
 		build_parts(level, m, record, tables);
 	else
+	{
+		D3DPIXELSHADERDEF program;
+		material_program(level, m, 0, &program);
 		memcpy(place(record + 6), &program, sizeof(program));
+	}
 }
 
 /* material M: the material, its template and its pass, a tag each */
@@ -330,17 +343,25 @@ static void clear_all(DWORD color)
 	D3DDevice_Clear(0, NULL, 0xf3, color, 1.0f, 0);
 }
 
+struct cell_corners { float x[4], y[4]; };
+
+/* Return the four corners clockwise from the top left, leaving an eight-pixel gap between cells. */
+static inline __attribute__((always_inline)) cell_corners corners_of_cell(int cell)
+{
+	float const x = (float)(cell % 8 * 80), y = (float)(cell / 8 * 120);
+	return { { x, x + 72, x + 72, x }, { y, y, y + 112, y + 112 } };
+}
+
 /* Draw one material as a rectangle in its cell. Set the states common to all passes first,
-   then the pass's own states. When small is set, a small bitmap stands in for a bitmap
-   whose smaller levels are still loading from disk. */
+   then the pass's own states. When small is set, use the small bitmap in place of the
+   six-level bitmap to simulate loading the full bitmap from disk. */
 static void material_draw(int level, int m, int way, int cell, int small)
 {
 	stage_kind const &kind = kinds[m % 4];
 	D3DPIXELSHADERDEF program;
 	own_state own[5];
 	int const count = material_states(m, own), stencil = m % 8 == 0;
-	float const x = (float)(cell % 8 * 80), y = (float)(cell / 8 * 120);
-	float const xs[4] = { x, x + 72, x + 72, x }, ys[4] = { y, y, y + 112, y + 112 };
+	cell_corners const corners = corners_of_cell(cell);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
@@ -383,7 +404,7 @@ static void material_draw(int level, int m, int way, int cell, int small)
 		/* (smaller across than down, so that levels come into it) */
 		D3DDevice_SetVertexData4f(2, i == 1 || i == 2 ? 7.0f : 0.0f, i >= 2 ? 3.0f : 0.0f, 0.0f, 1.0f);
 		D3DDevice_SetVertexDataColor(9, 0xffc08050);
-		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.0f) / 320.0f, (240.0f - ys[i]) / 240.0f, 0.5f, 1.0f);
+		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (corners.x[i] - 320.0f) / 320.0f, (240.0f - corners.y[i]) / 240.0f, 0.5f, 1.0f);
 	}
 	D3DDevice_End();
 }

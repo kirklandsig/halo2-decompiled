@@ -2,13 +2,6 @@
    readback. */
 #include "checks.h"
 
-/* The voice properties start with a count and up to eight bin and volume pairs.
-   Check the last word too, beyond the part the game reads. */
-enum {
-    pair_count_word, first_bin, first_volume, second_bin, second_volume, third_bin, third_volume,
-    last_unused_word = sizeof(DSVOICEPROPS) / sizeof(DWORD) - 1
-};
-
 /* A buffer of 1,000 bytes with a bin of its own, whose list and format the
    caller may change afterwards. NULL when there is none. */
 static LPDIRECTSOUNDBUFFER make_buffer(LPDIRECTSOUND sound)
@@ -28,14 +21,15 @@ static LPDIRECTSOUNDBUFFER make_buffer(LPDIRECTSOUND sound)
     DSVOICEPROPS properties;
     pair.lVolume = -1;
     b->GetVoiceProperties(&properties);
-    CHECK(IDirectSound_CreateSoundBuffer, properties.port_unknown00[first_bin] == 14 &&
-          (LONG)properties.port_unknown00[first_volume] == -40);
+    CHECK(IDirectSound_CreateSoundBuffer, properties.aMixBinVolumePairs[0].dwMixBin == 14 &&
+          properties.aMixBinVolumePairs[0].lVolume == -40);
     wave.nAvgBytesPerSec = 10;  /* the buffer has a copy of its own */
     return b;
 }
 
-/* The spans of a lock, also over the buffer's end; the samples are filled
-   with their places. The buffer's own memory, or NULL. */
+/* Checks which spans a lock returns, including a lock that wraps around the buffer.
+   Writes the low byte of each byte's offset there. Returns the buffer's own memory,
+   or NULL if the first lock does not give access to all 1,000 bytes. */
 static BYTE *lock_spans(LPDIRECTSOUNDBUFFER b)
 {
     void *head, *tail;
@@ -51,6 +45,10 @@ static BYTE *lock_spans(LPDIRECTSOUNDBUFFER b)
     CHECK(IDirectSoundBuffer_Lock, ((BYTE *)head)[19] == (BYTE)999 && ((BYTE *)tail)[15] == 15);
     IDirectSoundBuffer_Lock(b, 1000, 5, &head, &first, NULL, NULL, 0);
     CHECK(IDirectSoundBuffer_Lock, !head && !first);
+    IDirectSoundBuffer_Lock(b, 980, ~0ul, &head, &first, &tail, &second, 0);
+    CHECK(IDirectSoundBuffer_Lock, head == owned + 980 && first == 20 && tail == owned && second == 980);
+    IDirectSoundBuffer_Lock(b, ~0ul, ~0ul, &head, &first, &tail, &second, 0);
+    CHECK(IDirectSoundBuffer_Lock, !head && !first && !tail && !second);
     return owned;
 }
 
@@ -97,6 +95,8 @@ static void play_game_memory(LPDIRECTSOUNDBUFFER b, const BYTE *owned, BYTE (&ga
     b->Play(0, 0, play_looping);
     IDirectSoundBuffer_SetBufferData(b, NULL, 0);
     CHECK(IDirectSoundBuffer_SetBufferData, !buffer_status(b) && owned[999] == (BYTE)999);
+    IDirectSoundBuffer_Lock(b, 0, 1, &head, &first, NULL, NULL, 0);
+    CHECK(IDirectSoundBuffer_Lock, !head && !first);
 }
 
 static void set_voice(LPDIRECTSOUNDBUFFER b)
@@ -107,18 +107,18 @@ static void set_voice(LPDIRECTSOUNDBUFFER b)
     b->SetMixBins(&bins);
     pairs[0].dwMixBin = 0;
     b->GetVoiceProperties(&properties);
-    CHECK(IDirectSoundBuffer_SetMixBins, properties.port_unknown00[pair_count_word] == 3 &&
-          properties.port_unknown00[first_bin] == 6 && properties.port_unknown00[third_bin] == 6);
+    CHECK(IDirectSoundBuffer_SetMixBins, properties.dwMixBinCount == 3 &&
+          properties.aMixBinVolumePairs[0].dwMixBin == 6 && properties.aMixBinVolumePairs[2].dwMixBin == 6);
     DSMIXBINVOLUMEPAIR pair = {6, -321};
     bins = (DSMIXBINS){1, &pair};
     IDirectSoundBuffer_SetMixBinVolumes(b, &bins);
     memset(&properties, 0xff, sizeof(properties));
     b->GetVoiceProperties(&properties);
-    CHECK(IDirectSoundBuffer_SetMixBinVolumes, (LONG)properties.port_unknown00[first_volume] == -321 &&
-          (LONG)properties.port_unknown00[third_volume] == -321 &&
-          (LONG)properties.port_unknown00[second_volume] == -500);
-    CHECK(IDirectSoundBuffer_GetVoiceProperties, properties.port_unknown00[pair_count_word] == 3 &&
-          properties.port_unknown00[second_bin] == 7 && properties.port_unknown00[last_unused_word] == 0);
+    CHECK(IDirectSoundBuffer_SetMixBinVolumes, properties.aMixBinVolumePairs[0].lVolume == -321 &&
+          properties.aMixBinVolumePairs[2].lVolume == -321 &&
+          properties.aMixBinVolumePairs[1].lVolume == -500);
+    CHECK(IDirectSoundBuffer_GetVoiceProperties, properties.dwMixBinCount == 3 &&
+          properties.aMixBinVolumePairs[1].dwMixBin == 7 && properties.port_unused44[5] == 0);
     b->SetVolume(-10000);
     CHECK(IDirectSoundBuffer_SetVolume, test_buffer_voice(b)->volume == -10000);
     IDirectSoundBuffer_SetHeadroom(b, 3);
@@ -128,8 +128,8 @@ static void set_voice(LPDIRECTSOUNDBUFFER b)
     CHECK(IDirectSoundBuffer_SetFilter, !memcmp(&test_buffer_voice(b)->filter, &filter, sizeof(filter)));
 }
 
-/* A source's settings count from the commit on, but for the one that asks for
-   it at once. */
+/* Checks when the source settings take effect. The Doppler factor changes
+   immediately. The other settings wait for CommitDeferredSettings. */
 static void set_source(LPDIRECTSOUND sound, LPDIRECTSOUNDBUFFER b)
 {
     DSI3DL2BUFFER environment = {};

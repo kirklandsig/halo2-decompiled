@@ -53,9 +53,9 @@ TESTS_OWN = ("HALO2_PORT_TEST_",)
 # tilting a phone, how many play a campaign on one screen, the log. Whatever else changes the picture, the sound or the
 # play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
-    "DRIVE_D XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN SPLIT_SCREEN_DETAIL GRAPHICS VULKAN_DEVICE "
-    "SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP WINDOW_MAP_FILE "
-    "WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM TILT_AIM_SPEED "
+    "DRIVE_D COPY_IMAGE CONTENT XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN SPLIT_SCREEN_DETAIL GRAPHICS "
+    "VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP "
+    "WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM TILT_AIM_SPEED "
     "TILT_AIM_INVERT_HORIZONTAL TILT_AIM_INVERT_VERTICAL CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
         "PORT_ONLINE_BROADCAST"}
@@ -538,6 +538,11 @@ def wanted(case, root):
 def python_faults():
     """settings.py on every case, and its answer for one setting"""
     found = []
+    # Only a two-range setting permits a comma, and the second value is optional.
+    for form, accepted in (("1..2", {"1"}), ("1..2,3..4", {"1", "1,3", "2,4"})):
+        for value in ("1", "1,3", "2,4", "3,3", "1,2", ",3", "1,", "1,3,4"):
+            if settings.takes(form, value) != (value in accepted):
+                found.append("settings.takes(%r, %r) disagrees with the range" % (form, value))
     for case in cases():
         with tempfile.TemporaryDirectory(prefix="settings-") as root:
             path = make_file(case, root)

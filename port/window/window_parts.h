@@ -153,7 +153,9 @@ void port_window_wheel(int steps, int scripted);
 /* every key and button up, the mouse still */
 void port_window_all_up(void);
 
-/* ---- the title (window_title.c), on the presenting thread ---- */
+/* ---- the title (window_title.c) ----
+   The presenting thread updates the title. Any thread may call
+   port_window_title_status. */
 
 /* the setting, read once, and whether the title has the game's frame rate */
 void port_window_title_ask(void);
@@ -166,7 +168,9 @@ void port_window_title_frame(const struct port_window_frame *frame, double shown
 void port_window_title_answer(void);
 void port_window_title_status(struct port_window_status *status);
 
-/* ---- the counts (window_counts.c), on any thread ---- */
+/* ---- the counts (window_counts.c) ----
+   Any thread can report work or read the totals. The presenting thread
+   alone counts frames and calls port_window_counts_lines. */
 
 /* the setting, read once */
 void port_window_counts_ask(void);

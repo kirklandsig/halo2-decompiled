@@ -1,5 +1,6 @@
-// The moving parts of a level that characters can walk on, such as the floor of a lift. The level numbers them, and
-// there is room for 100. A place that a character walks to is told by the number of its part, NONE for the ground.
+// Tests which moving parts the game can bind to a path and how it converts points and directions for invalid part
+// numbers. A character can walk on a moving part such as the floor of a lift. A path point gives the number of its
+// part, or NONE for the ground. There is room for 100 parts. An invalid number leaves the point or direction unchanged.
 
 #include "../../../src/path_node_bindings.cpp"
 #include "../network_limits/limits.h"

@@ -69,7 +69,8 @@ READ, STATES, WRITTEN = {}, {}, {}
 
 
 def text_state(path):
-    """(the digest of a file's text, the text)."""
+    """Return the digest of the file's original bytes and its text decoded as UTF-8.
+    Replace invalid sequences in the text. They still count toward the digest."""
     READ.setdefault(str(path), file_mark(path))
     data = Path(path).read_bytes()
     return hashlib.sha1(data).hexdigest(), data.decode("utf-8", "replace")

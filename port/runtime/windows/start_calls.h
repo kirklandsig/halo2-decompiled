@@ -47,9 +47,11 @@ PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
    throttling, three words: the form's version (1), the rules the program
    sets and their states */
 PORT_IMPORT void *__stdcall GetCurrentProcess(void);
-/* the rule's call, looked up by name: a Windows before 8 has none, and a
-   program that imports it is refused there before its first line, with a
-   window that names the call and nothing the player could do */
+/* LoadLibraryA and GetProcAddress let port_system_rules look up
+   SetProcessInformation by name. Windows versions before 8 lack that
+   call. If the program imports it directly, those versions refuse to
+   start the program and show a window that names the missing call
+   without telling the player what to do. */
 PORT_IMPORT void *__stdcall LoadLibraryA(const char *name);
 PORT_IMPORT void *__stdcall GetProcAddress(void *library, const char *name);
 typedef int (__stdcall *port_process_information_call)(void *process, int kind, void *data, unsigned long size);

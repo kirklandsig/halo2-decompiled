@@ -10,9 +10,12 @@ import struct
 import types
 
 from winplay import geometry, memory
-from winplay.player import arms, common, device, look, weapons
-from winplay.tests.worlds import DeviceWorld
-from winplay.tests.level_worlds import BackWorld, LevelWatcher, answer_of, play
+from winplay.player import arms, common, device, look, scripts_read, structures, weapons
+from winplay.tests.worlds import DEFAULT_BOXES, DeviceWorld, script_call
+from winplay.tests.level_worlds import BackWorld, LevelWatcher, answer_of, play, waiting_thread
+
+
+FAR = (30.0, 30.0, 1.0)         # an enemy there takes no part
 
 
 class FireWorld(BackWorld):
@@ -71,7 +74,11 @@ class UnitWatcher(LevelWatcher):
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
         w = self.world
-        return [(1, 0, 0x20000)] + ([(2, 0, 0x30000)] if w.t < w.foe_until else []) + [(3, 1, 0x40000)]
+        units = [(1, 0)]
+        if w.t < w.foe_until:
+            units.append((2, 0))
+        units.append((3, 1))
+        return [(index, kind, self.object_address(index)) for index, kind in units]
 
     def read_at(self, address, size):
         w = self.world
@@ -91,10 +98,11 @@ class UnitWatcher(LevelWatcher):
 
 def fire_world_run(retreat=True, limit=300.0, fight=False, watcher=None, kind=None, ways=None, boxes=None, read_every=0.5,
                    **world):
-    """The view, device, volume and level answers against a FireWorld whose waits are volumes 9 and 12, the unit of another
-    team beside the middle of the way from one to the other, the watches read READ_EVERY seconds: (world, level answer)."""
-    boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
-                      12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    """Run the view, device, volume and level answers together. Return the world and the level answer.
+    By default, FireWorld waits for volumes 9 and 12. An enemy stands near the middle of the route
+    between them. Read the watches on the first frame and then at least READ_EVERY seconds apart."""
+    boxes = boxes or {9: DEFAULT_BOXES[9],
+                      12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), common.VOLUME_NONE)}
     w = (kind or FireWorld)([0.0, 0.0, 1.6], boxes, (9, 12), scene_end=20.0, **world)
     lv = answer_of(w, watcher or UnitWatcher, ways=ways)
     lv.retreat_on, lv.fight_on = retreat, fight
@@ -203,15 +211,19 @@ class SquadWorld(FightWorld):
 
     def threads(self):
         if self.living_wait():
-            return [(0x00280000, 40, 13, ("call", 13, None, [("call", 326, None, [("value", 5, 0x25)]), ("value", 5, 0)]),
-                     0, [13, 21, 0])]
+            living = script_call(common.LEVEL_LIVING[0], ("value", scripts_read.LEVEL_BOOLEAN, 0x25))
+            none_left = script_call(structures.LEVEL_EQUAL, living, ("value", scripts_read.LEVEL_BOOLEAN, 0))
+            return [waiting_thread(0x00280000, 40, none_left)]
         return FightWorld.threads(self)
 
 
 class RuleWorld(ClimbWorld):
-    """ClimbWorld whose look stick turns the view by the game's own rule (look.py) with settings made up here, slowed near the
-    enemy; whose enemy walks round in a circle; and where a shot tells only on the enemy's own width. LATE: the camera is a
-    picture's, renewed each LATE seconds only; the look itself is in the control record (RECORD: it can be read)."""
+    """Simulate aiming at an enemy that walks in a circle.
+    The look stick follows the game's rule in look.py with test settings. The view turns more slowly
+    near the enemy. A shot hits if both aim errors fit within the angle that 0.25 world units spans
+    at the enemy's distance, plus half a degree.
+    With LATE set, the camera direction updates only every LATE seconds, when a picture is drawn.
+    With RECORD true, the control record also gives the current view direction."""
 
     CURVE, SIDE, UP, SPEED, AID = [0.0, 0.1, 0.25, 0.5, 1.0], [0.8, 0.5, 2.0], [0.5, 1.5], [120.0, 60.0], [0.4, 0.0]
 
@@ -221,14 +233,12 @@ class RuleWorld(ClimbWorld):
         self.rule = look.game_look.Look(self.CURVE, self.SIDE[0], (tuple(self.SIDE[1:]), tuple(self.UP)), tuple(self.SPEED))
         self.circle, self.pace, self.middle = circle, pace, list(self.foe)
         self.look_held, self.first_hit_at = [0.0, 0.0], None
-        self.dropped = 0
 
     def play(self, now, steps):
         got = []
         for step in steps:
             when = step[4] if len(step) > 4 and step[4] else "+0"
             if step[1] == "drop":
-                self.dropped += len(self.queue)
                 self.queue, self.wait = [], 0
                 got.append(step[0])
                 continue
@@ -262,12 +272,12 @@ class RuleWorld(ClimbWorld):
         dead = look.game_look.DEAD
         part = [max(0.0, abs(v) - dead) / (1.0 - dead) for v in self.sticks["right"]]
         big, small = max(part), min(part)
-        once = (1.0 + (small / big) ** 2) ** 0.5 if big > 0.0 else 1.0
-        by = once * once if small > 0.1 * once else once
+        diagonal_scale = (1.0 + (small / big) ** 2) ** 0.5 if big > 0.0 else 1.0
+        stick_scale = diagonal_scale * diagonal_scale if small > 0.1 * diagonal_scale else diagonal_scale
         slow = 1.0 - self.AID[0] if max(abs(x) for x in self.aim_off()) <= 8.0 else 1.0
         turned = []
         for k, v in enumerate(part):
-            v = min(1.0, v * by)
+            v = min(1.0, v * stick_scale)
             turned.append(self.math.copysign(self.rule.turn(k, v, self.FRAME, self.look_held[k]) * slow if v > 0.0 else 0.0,
                                              self.sticks["right"][k]))
             self.look_held[k] = self.look_held[k] + self.FRAME if v >= self.rule.threshold else 0.0
@@ -293,6 +303,10 @@ class RuleWatcher(FightWatcher):
         got.update((rule.CURVE[k], curve[4 * k:4 * k + 4]) for k in range(2))
         got = {look.our_spec(place): value for place, value in got.items()}
         return got[name] if name in got else FightWatcher.value(self, spec)
+
+
+LOOSE_WEAPON_INDEX = 12
+LOOSE_WEAPON_FLAGS = 4     # before adding ITEM_KEPT for a weapon held by another unit
 
 
 class ArmsWorld(FightWorld):
@@ -339,7 +353,7 @@ class ArmsWorld(FightWorld):
             more = min(self.fills - rounds[0], rounds[1])
             rounds[0], rounds[1], self.filled = rounds[0] + more, rounds[1] - more, self.filled + (1 if more else 0)
         if self.over == 8 and self.lying and geometry.flat(self.unit(), self.lying[0]) <= 0.6:
-            self.held_weapons[self.slot], self.lying = [12, list(self.lying[1])], None
+            self.held_weapons[self.slot], self.lying = [LOOSE_WEAPON_INDEX, list(self.lying[1])], None
 
 
 class ArmsWatcher(FightWatcher):
@@ -348,7 +362,7 @@ class ArmsWatcher(FightWatcher):
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
         if tuple(types) == common.OBJECT_WEAPON_TYPES:
-            return [(12, 2, self.object_address(12))] if self.world.lying else []
+            return [(LOOSE_WEAPON_INDEX, 2, self.object_address(LOOSE_WEAPON_INDEX))] if self.world.lying else []
         return FightWatcher.objects(self, types, most)
 
     def read_at(self, address, size):
@@ -358,16 +372,16 @@ class ArmsWatcher(FightWatcher):
             return struct.pack("<2b", w.slot, -1)
         if idx == 1 and at == arms.UNIT_WEAPONS:
             return struct.pack("<4i", *([0x70000 + x[0] for x in w.held_weapons] + [-1, -1]))
-        for k, rounds in w.held_weapons + ([[12, w.lying[1]]] if w.lying else []):
+        for k, rounds in w.held_weapons + ([[LOOSE_WEAPON_INDEX, w.lying[1]]] if w.lying else []):
             if idx == k and at == arms.WEAPON_ROUNDS:
                 return struct.pack("<2h", rounds[1], rounds[0])
             if idx == k and at == 0:
                 return struct.pack("<i", -1)            # (its kind: no definition to be read)
-        if idx == 12 and w.lying:
+        if idx == LOOSE_WEAPON_INDEX and w.lying:
             if at == memory.UNIT_CENTRE:
                 return struct.pack("<3f", *w.lying[0])
             if at == weapons.ITEM_FLAGS:
-                return struct.pack("<I", 4 | (weapons.ITEM_KEPT if w.kept else 0))
+                return struct.pack("<I", LOOSE_WEAPON_FLAGS | (weapons.ITEM_KEPT if w.kept else 0))
             return struct.pack("<i", -1)
         return FightWatcher.read_at(self, address, size)
 
@@ -385,7 +399,7 @@ def at_east(x, y=0.0):
 def quiet_answer():
     """Return a level answer for tests that call it directly without running the world.
     It records no rows and sends no gamepad commands."""
-    w = FightWorld([0.0, 0.0, 1.6], {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, (9,))
+    w = FightWorld([0.0, 0.0, 1.6], {9: DEFAULT_BOXES[9]}, (9,))
     lv = answer_of(w, FightWatcher)
     lv._row, lv._push = lambda *args: None, lambda *args, **kw: None
     return lv

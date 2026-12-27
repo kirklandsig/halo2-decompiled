@@ -12,8 +12,9 @@ Unless the line specifies another frame, X Y Z are relative to the start frame, 
 
   goals V V/W sN sN/V ..        pursue these goals in order. V/W accepts either volume. sN means reach structure N.
                                 sN/V requires the change to N through volume V.
-  once V ..                     skip V once the player passes it or a later goal
-  over V  global G is|not N ..  count V as passed when the tests succeed, even if a script still asks for it
+  once V ..                     skip goal V once the player passes it or a later goal
+  over V  global G is|not N ..  count goal V as passed when the tests succeed, even if a script still asks for it
+                                Both rules apply only when the file lists goals.
   hold V  global G is|not N ..  [most SECONDS]
                                 stand until the tests succeed or the time limit expires
   after V  global G is|not N ..  [most SECONDS]
@@ -115,9 +116,12 @@ def start_line(got, words):
 def goals_line(got, words):
     if not words:
         raise ValueError
-    for w in words:
-        got["goals"].append(["s" + "/".join(str(int(v)) for v in w[1:].split("/", 1))] if w[0] == "s" else
-                            [int(v) for v in w.split("/")])
+    for word in words:
+        if word[0] == "s":
+            numbers = [int(v) for v in word[1:].split("/", 1)]
+            got["goals"].append(["s" + "/".join(map(str, numbers))])
+        else:
+            got["goals"].append([int(v) for v in word.split("/")])
 
 
 def volumes_line(name):

@@ -11,17 +11,20 @@
    The check is that a player who asks for a seat gets one. It must not fail for
    what is no fault of the game's: a vehicle that somebody else took, one that
    lies on its back or stands too high to get into, or a player who died. So:
-   - The host puts each living player who has no seat beside a vehicle of its
-     own that a try may use (seat_vehicles), at a place where the game offers a
-     seat (seat_test_at_place). Who is left over waits for the next try.
-   - A copy holds X in a try only while its player lives, has no seat and stands
-     within SEAT_NEAR of such a vehicle. That is a try that met every condition,
-     and only a player who had one and never sat counts as a miss. (A dead
-     player's X would ask the game to boot whoever killed it:
-     docs/system_link_game.md, "What can stop a game or a player".)
-   - When another player gets into the vehicle first, or it leaves its place, or
-     the player dies before it sits, the try is lost: it is told of, and is no
-     miss. */
+   - The host tries to put each living player without a seat beside a separate
+     vehicle that a try may use (seat_vehicles). It skips places where
+     seat_test_at_place predicts that entry will fail. It accepts places that
+     the test cannot judge. Players left over wait for another chance.
+   - A copy holds X only while its player lives, has no seat and stands within
+     SEAT_NEAR of such a vehicle. A dead player's X asks the game to boot
+     whoever killed it (docs/system_link_game.md, "What can stop a game or
+     a player").
+   - If the player dies or the vehicle becomes unavailable before the player
+     sits, the copy reports the try as lost and drops it from the count.
+   - At the end of a seat window, close_seat_window sets aside tries at
+     vehicles nobody rode if someone rode another vehicle in that window.
+     A player counts as a miss only if at least one try still counts and
+     the player never gets a seat during the game. */
 enum
 {
 	SEAT_FIRST_PLACES = 64,
@@ -281,12 +284,6 @@ static void close_seat_window(void)
 	}
 	memset(window_ridden, 0, sizeof(window_ridden));
 	memset(window_tries_at, 0, sizeof(window_tries_at));
-}
-
-/* Returns true while X is down, t milliseconds into one seat try. */
-static bool seat_try_presses_x(unsigned int t)
-{
-	return t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
 }
 
 struct s_vehicle_facing

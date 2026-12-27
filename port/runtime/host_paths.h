@@ -25,9 +25,12 @@ extern "C" {
 
 /* Writes the host path for a console path ("d:\launch.txt",
    "z:\preferences.dat", or a name without a drive, which is on d:) into
-   host_path, which has size bytes. docs/files.md has the rules ("Console paths"):
-   the drive's folder under the root and never above it, slashes for
-   backslashes, and the name in another case where the exact one is missing.
+   host_path, which has size bytes. By default each drive has a folder
+   under the root. HALO2_PORT_DRIVE_X can name another folder for drive X.
+   A recognized map pack can supply its own path instead.
+   A ".." component cannot go above the starting folder. The runtime
+   changes backslashes to slashes and looks for a name in another case
+   when the exact name is missing. See "Console paths" in docs/files.md.
    The runtime tries to create the drive's folder and any missing parents.
    It skips this during the data check, for the player's copy named by
    HALO2_PORT_DRIVE_D, and for a folder it has already found at that path.
@@ -35,10 +38,12 @@ extern "C" {
    removed. A successful path lookup does not guarantee that the folder
    exists. A missing file stays missing.
 
-   0, or -1 with errno and the console's last error set: EINVAL with no path or
-   no room for the answer, ENOENT for an empty path, ENAMETOOLONG when the host
-   path does not fit, and the host's own error when it cannot list a folder
-   that may have the name in another case. Any thread may call it. */
+   Return 0 on success or -1 with errno and the console's last error set.
+   EINVAL means either pointer is NULL or size is zero. ENOENT means the
+   path is empty. ENAMETOOLONG means a component exceeds 255 bytes or the
+   host path does not fit. If the host cannot list a folder to look for
+   another spelling of the name, its own error applies.
+   Any thread may call this function. */
 int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size);
 
 /* The milliseconds since the last file or folder of a save was done; 0

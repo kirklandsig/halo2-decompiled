@@ -3,8 +3,13 @@
    stencil, cull, address, filter and fill values, colours, the resource
    headers (resources, pixel containers, textures, surfaces, palettes),
    the pixel shader definition and the device calls the game makes most.
-   Part of the platform layer's xtl.h (and of d3d8.h, which a few game
-   files include); the calls are made in port/graphics.
+   This header is part of the platform layer's xtl.h and d3d8.h.
+   A few game files include d3d8.h directly.
+
+   Start at "the calls" for the C functions that port/graphics implements.
+   The D3DDevice class below them shows how the game's C++ member calls
+   reach those functions. The preceding sections give the state numbers,
+   values and resource layouts that the calls use.
 
    The values and field offsets below come from the game's own compiled
    code. Many have the matched function named beside them. The device's

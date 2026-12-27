@@ -52,9 +52,10 @@ void sound_copy_format(struct sound_format *out, const WAVEFORMATEX *wave)
         memcpy(&out->samples_per_block, (const BYTE *)wave + sizeof(*wave), sizeof(WORD));
 }
 
-static void set_levels(struct voice_settings *voice)
+/* Convert all stored volumes, including the unused slots, so replacing a list leaves no stale gains. */
+static void update_route_gains(struct voice_settings *voice)
 {
-    for (unsigned i = 0; i < 8; ++i)
+    for (unsigned i = 0; i < glide_routes; ++i)
         voice->levels[i] = sound_level(voice->pairs[i].lVolume);
 }
 
@@ -67,12 +68,12 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
     sound_lock_and_mix();
     voice->routed = bins != NULL;
     voice->count = bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs) ? bins->dwMixBinCount : 0;
-    if (voice->count > 8)
-        voice->count = 8;
+    if (voice->count > glide_routes)
+        voice->count = glide_routes;
     memset(voice->pairs, 0, sizeof(voice->pairs));
     if (voice->count)
         memcpy(voice->pairs, PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs), voice->count * sizeof(voice->pairs[0]));
-    set_levels(voice);
+    update_route_gains(voice);
     sound_unlock();
 }
 
@@ -89,13 +90,14 @@ void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
                 if (voice->pairs[j].dwMixBin == pair->dwMixBin)
                     voice->pairs[j].lVolume = pair->lVolume;
         }
-        set_levels(voice);
+        update_route_gains(voice);
     }
     sound_unlock();
 }
 
-/* The voice's volume and its gain together (state.h). A voice whose
-   volume was never set has 0, whose gain is 1. */
+/* Stores the voice's volume and the gain it represents (state.h).
+   A new voice has zero in both fields. When the volume is zero,
+   routing.c uses a gain of 1 regardless of the stored gain. */
 void sound_set_volume(struct voice_settings *voice, LONG volume)
 {
     sound_lock_and_mix();
@@ -104,12 +106,14 @@ void sound_set_volume(struct voice_settings *voice, LONG volume)
     sound_unlock();
 }
 
-/* sound_driver_channel_update reads an inline count and pairs in a 0x5c byte record. */
+/* Writes the route count followed by its bin and volume pairs.
+   The rest of the record is zero. sound_driver_channel_update reads
+   the count and pairs directly from this 0x5c-byte record. */
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties)
 {
     sound_lock_and_mix();
     memset(properties, 0, sizeof(*properties));
-    properties->port_unknown00[0] = voice->count;
-    memcpy(&properties->port_unknown00[1], voice->pairs, voice->count * sizeof(voice->pairs[0]));
+    properties->dwMixBinCount = voice->count;
+    memcpy(properties->aMixBinVolumePairs, voice->pairs, voice->count * sizeof(voice->pairs[0]));
     sound_unlock();
 }

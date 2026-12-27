@@ -12,7 +12,9 @@ def level_as_bytes():
         (300, 3, ("each level both ways", {"HALO2_PORT_PIXEL_DECODE": "check"}))], host=PC)
     if not runs:
         return
-    # levels, texels, kinds, refused, wrong
+    # The fields are levels, texels, kinds, refusals and errors.
+    # The test covers 14 supported texel formats. Each level must reject a divisor
+    # that is one too small, a volume texture and either depth or a byte pair.
     check(what + ": each over its divisor is the texel's value to the bit, nothing past the level is written, "
           "and four together are the texel and its neighbours", *right(runs, "", 5))
     check(what + ": every kind of texel, millions of texels, and what has no such bytes refused",
@@ -21,13 +23,16 @@ def level_as_bytes():
 
 
 def level_bound():
-    """The bound that gives a triangle's stage level 0 on a whole band against the level at each pixel."""
+    """Check that every sampled pixel uses texture level 0 when the bound predicts it for the whole band.
+    Test ordinary textures and cube maps at the largest scale the bound accepts."""
     what = "the levels' bound"
     runs = host_test(what, "level_bound_test.c", [
         (40000, "as set"), (40000, "cubes", "as set"), (40000, "eight by halves"), (40000, "cubes", "eight by halves")])
     if not runs:
         return
-    # cases, cases at the bound, cases where scaling further changes the level, pixels, wrong
+    # The fields are cases, cases at the bound, close cases, pixels and errors.
+    # A case is close if increasing the scale gives a nonzero level or the
+    # eight-pixel calculation fails.
     for run, description, minimum_changed in ((runs[0], "level 0 at every pixel", 25000),
                                               (runs[1], "a cube map's stage", 2500)):
         ok, bad = right([run], "40000 cases, ")
@@ -48,9 +53,10 @@ def wide_reads(halves=False):
         return
     lines = [r.line for r in runs]
     here = lines[0] != "wide_reads: no eight lanes here"
-    # Totals across four runs, in output order:
-    # draws, spans, blocks, swizzled, rows, pairs, cube maps, cached levels, rebuilt levels, stale levels,
-    # volume spans, pixels past a border, wrong
+    # Totals across four runs in output order
+    # draws, spans, blocks, swizzled, rows, pairs, cube maps,
+    # spans with cached texels at the first lane's integer level index,
+    # rebuilt levels, stale levels, volume spans, pixels past a border, wrong
     sums = [sum(x) for x in zip(*(r.numbers for r in runs))]
     check(what + ": the same bits and counts as the reads that take any lanes",
           all(r.code == 0 for r in runs) and (not here or (sums[0] == 20000 and sums[-1] == 0)), lines)

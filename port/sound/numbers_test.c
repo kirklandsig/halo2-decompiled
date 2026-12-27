@@ -38,7 +38,6 @@
 #include <string.h>
 
 ENTRY(DirectSoundCreate, 12);
-ENTRY(DirectSoundCreateBuffer, 8);
 ENTRY(DirectSoundDoWork, 0);
 ENTRY(IDirectSoundBuffer_SetFilter, 8);
 ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
@@ -57,12 +56,12 @@ ENTRY(IDirectSoundStream_SetPitch, 8);
 ENTRY(IDirectSoundStream_SetVolume, 8);
 ENTRY(IDirectSound_Release, 4);
 
-enum { step_ms = 10, loud = 8000, most_numbers = 11, room_effect = 9 };
+enum { step_ms = 10, loud = 8000, most_numbers = 11 };
 
 static long number[most_numbers];
 
 /* A sine of HZ, sampled RATE times a second, or for 0 one click. */
-static int16_t *make(unsigned rate, double hz, unsigned frames)
+static int16_t *make_test_sound(unsigned rate, double hz, unsigned frames)
 {
     int16_t *sound = calloc(frames, sizeof(*sound));
     for (unsigned i = 0; sound && hz > 0 && i < frames; ++i)
@@ -93,9 +92,9 @@ static LPDIRECTSOUNDBUFFER input(DWORD flags, DWORD bin, DWORD out)
 
 static int room_on(void)
 {
-    if (!test_load_effects(room_effect))
+    if (!test_load_effects(first_room_effect))
         return 0;
-    test_set_room(room_effect, &(const port_dsi3dl2reverb){
+    test_set_room(first_room_effect, &(const port_dsi3dl2reverb){
         .lRoom = number[0], .lRoomHF = number[1],
         .flDecayTime = (float)number[2] / 1000, .flDecayHFRatio = (float)number[3] / 1000,
         .lReflections = number[4], .flReflectionsDelay = (float)number[5] / 1000,
@@ -108,7 +107,7 @@ static int room_on(void)
    Returns 1 if WHAT names a known test and any required input buffer
    and room are ready. The test measures the effect of the settings
    without checking each setter's return value. */
-static int ask(const char *what, LPDIRECTSOUNDSTREAM s)
+static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
 {
     LPDIRECTSOUNDBUFFER b = NULL;
     if (!strcmp(what, "pitch")) {
@@ -119,6 +118,7 @@ static int ask(const char *what, LPDIRECTSOUNDSTREAM s)
         DSMIXBINVOLUMEPAIR pair = {(DWORD)number[0], number[1]};
         DSMIXBINS bins = {1, &pair};
         IDirectSoundStream_SetMixBins(s, &bins);
+        return 1;
     } else if (!strcmp(what, "filter")) {
         DSFILTERDESC d = filter_of(number);
         IDirectSoundStream_SetFilter(s, &d);
@@ -145,7 +145,7 @@ static int ask(const char *what, LPDIRECTSOUNDSTREAM s)
         d.dwSustain = 255;
         IDirectSoundStream_SetEG(s, &d);
     } else if (!strcmp(what, "room")) {
-        DSMIXBINVOLUMEPAIR pair = {10, 0};
+        DSMIXBINVOLUMEPAIR pair = {bin_rooms, 0};
         DSMIXBINS bins = {1, &pair};
         IDirectSoundStream_SetMixBins(s, &bins);
         /* the front left return alone, so that the front left speaker has one echo */
@@ -175,8 +175,15 @@ static int ask(const char *what, LPDIRECTSOUNDSTREAM s)
     } else {
         return 0;
     }
-    if (b)
+    /* The input buffer already routes to the front left. A stream without
+       a buffer needs that route itself unless it set an explicit send above. */
+    if (b) {
         IDirectSoundStream_SetOutputBuffer(s, b);
+    } else {
+        DSMIXBINVOLUMEPAIR left = {0, 0};
+        DSMIXBINS bins = {1, &left};
+        IDirectSoundStream_SetMixBins(s, &bins);
+    }
     return 1;
 }
 
@@ -192,12 +199,10 @@ int main(int argc, char **argv)
     /* nine times as long: at the highest pitch a voice reads four times the output's 48,000 frames a second, and the
        lowest rate a sound has is 22,050 */
     unsigned frames = (unsigned)((uint64_t)rate * lasts_ms / 1000 * 9) + 1;
-    int16_t *sound = make(rate, atof(argv[3]), frames);
+    int16_t *sound = make_test_sound(rate, atof(argv[3]), frames);
     test_clock(1000);
     LPDIRECTSOUND device = NULL;
     WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
-    DSMIXBINVOLUMEPAIR left = {0, 0};
-    DSMIXBINS bins = {1, &left};
     DSSTREAMDESC desc;
     memset(&desc, 0, sizeof(desc));
     desc.lpwfxFormat = &format;
@@ -208,13 +213,10 @@ int main(int argc, char **argv)
         printf("FAIL no device or no stream\n");
         return 1;
     }
-    /* by default it plays to the front left; into a buffer, the buffer does */
-    if (strncmp(argv[1], "bus", 3) && strcmp(argv[1], "headroom") && strcmp(argv[1], "source"))
-        IDirectSoundStream_SetMixBins(s, &bins);
     const struct stream_calls *calls = test_stream_calls(s);
     static DWORD done_bytes, status;
     XMEDIAPACKET packet = {sound, frames * sizeof(*sound), &done_bytes, &status, NULL, NULL};
-    if (!ask(argv[1], s) || calls->submit(s, &packet, NULL) != S_OK) {
+    if (!apply_voice_settings(argv[1], s) || calls->submit(s, &packet, NULL) != S_OK) {
         printf("FAIL the voice\n");
         return 1;
     }

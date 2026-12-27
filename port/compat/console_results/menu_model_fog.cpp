@@ -24,15 +24,6 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 	port_frames++;
 }
 
-/* what an earlier call leaves on the stack (under 4 KB: a larger frame would call the console's stack check) */
-static __declspec(noinline) dword port_fill_stack(dword value)
-{
-	dword volatile words[0x3e0];
-	for (int i = 0; i < NUMBEROF(words); i++)
-		words[i] = value;
-	return words[NUMBEROF(words) - 1];
-}
-
 static void port_test(void)
 {
 	static dword const stack_patterns[] = { 0, 0xffffffff, 0x3f3f3f3f, 0x42000995 };
@@ -44,7 +35,7 @@ static void port_test(void)
 	{
 		int fog = 0;
 
-		port_fill_stack(stack_patterns[i]);
+		port_fill_stack<dword, 0x3e0>(stack_patterns[i]);
 		render_scene_in_rectangle(0, 0, 640, 240, &forward, 1.0f, &up, &position);
 		for (int j = 0; j < (int)sizeof(port_frame.fog_state); j++)
 			fog += port_frame.fog_state[j] != 0;
@@ -53,5 +44,6 @@ static void port_test(void)
 		port_check(port_frame.effects.sets_fog != 0 && !fog, "the view has fog of its own, and that is none");
 		port_check(!port_frame.scaled, "and only its own part of a picture is cleared");
 	}
+	/* Count frame activations across all patterns and check that the view stack is empty. */
 	port_check(port_frames == pattern_count && g_render_view_stack_top == NONE, "each view was drawn once");
 }

@@ -4,6 +4,9 @@
 package io.github.kirklandsig.halo2port;
 
 final class Report {
+    private static final String FIXED_PLACE = "port app: no room for fixed place ";
+    private static final String FOLDER_SEPARATOR = " The folder: ";
+
     // The log's lines that go into the text: only diagnostics from known subsystems. A path
     // can contain spaces, and the first line of the circular log can start mid-name.
     // The result 2 is "a fixed place in memory that the game needs was taken" (docs/app_calls.md).
@@ -21,13 +24,13 @@ final class Report {
             } else if (line.startsWith("low map (hex start+bytes)") && room) {
                 if (line.matches("low map \\(hex start\\+bytes\\)( [0-9a-f]+\\+[0-9a-f]+(\\([a-z -]+\\))?)*( \\.\\.\\.| unavailable)?"))
                     text.append(line).append('\n');
-            } else if (line.startsWith("port app: no room for fixed place ")) {
-                String[] words = line.split(" ");
-                if (words.length >= 8 && words[7].matches("0x[0-9a-f]+\\+[0-9a-f]+"))
-                    text.append("port app: no room for fixed place ").append(words[7]).append('\n');
+            } else if (line.startsWith(FIXED_PLACE)) {
+                String range = line.substring(FIXED_PLACE.length()).split(" ", 2)[0];
+                if (range.matches("0x[0-9a-f]+\\+[0-9a-f]+"))
+                    text.append(FIXED_PLACE).append(range).append('\n');
             } else if (line.startsWith("port runtime: map packs: ")) {
                 // The name of the player's folder, if present, is at its end.
-                text.append(line.split(" The folder: ")[0]).append('\n');
+                text.append(line.split(FOLDER_SEPARATOR)[0]).append('\n');
             } else if (line.startsWith("port app: heap ") || line.startsWith("port app: ended ") ||
                     line.startsWith("port app: tilting aims ") ||
                     line.startsWith("port app: no room for ") || line.startsWith("port app: abort ") ||
@@ -49,7 +52,7 @@ final class Report {
     static String packFaults(String log) {
         StringBuilder lines = new StringBuilder();
         for (String line : log.split("\n")) {
-            String[] parts = line.split(" The folder: ");
+            String[] parts = line.split(FOLDER_SEPARATOR);
             if (parts.length == 2 && parts[0].startsWith("port runtime: map packs: fault: "))
                 lines.append("\n\n").append(parts[1].substring(parts[1].lastIndexOf('/') + 1)).append(": ")
                         .append(parts[0].replaceFirst("port runtime: map packs: fault: (pack [0-9]+: )?", ""));

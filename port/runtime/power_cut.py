@@ -62,15 +62,15 @@ def apply_changes(entries, changes):
 
 
 class Disk:
-    """Replay calls against the live directory entries. names records groups
-    of changes that survive together, including both halves of a rename.
-    sure counts changes covered by the last flush. sure_of records the same
-    position at each folder's last flush."""
+    """Replay calls against the live directory entries. name_changes records
+    groups of changes that survive together, including both halves of a
+    rename. sure counts the groups covered by the last flush. sure_of records
+    the same position at each folder's last flush."""
 
     def __init__(self):
         self.root = File(True)
         self.entries = {self.root: {}}      # as the program sees them
-        self.names, self.open, self.sure, self.sure_of = [], {}, 0, {}
+        self.name_changes, self.open, self.sure, self.sure_of = [], {}, 0, {}
         self.told = {"campaign": (0, 0), "profile": (0, 0)}
 
     def find(self, path):
@@ -83,21 +83,23 @@ class Disk:
         folder, _, name = path.rpartition("/")
         return self.find(folder), name
 
-    def name(self, changes):
-        """changes that a disk makes at once: all of them or none"""
-        self.names.append(changes)
+    def record_name_changes(self, changes):
+        """Apply and record a group of changes that survive together or disappear together."""
+        self.name_changes.append(changes)
         apply_changes(self.entries, changes)
 
     def take(self, call, number, first, second, path, to, data):
-        """Apply one record. For a campaign or profile, first and second are
-        the last save begun and the last one reported complete, cleared to
-        zero before deletion. For a write they are the offset and byte count."""
+        """Apply one record. For a campaign or profile, first is the number
+        of the last save begun. Second is the number of the last save
+        reported complete. Before deletion, only second becomes zero.
+        The file may then be missing, but it must be whole if it survives.
+        For a write, first and second are the offset and byte count."""
         if call in self.told:
             self.told[call] = (first, second)
         elif call == "open":
             folder, name = self.place(path) if path else (None, "")
             if folder and name not in self.entries[folder]:
-                self.name([(folder, name, File())])
+                self.record_name_changes([(folder, name, File())])
             self.open[number] = self.find(path)
             if second:
                 self.open[number].live = b""
@@ -109,20 +111,21 @@ class Disk:
             file.live = (file.live[:first] if call == "length" else file.live).ljust(first, b"\0")
         elif call == "flush":
             file = self.open[number]
-            file.safe, self.sure = file.live, len(self.names)
+            file.safe = file.live
+            self.sure = len(self.name_changes)
             if file.folder:
-                self.sure_of[file] = len(self.names)
+                self.sure_of[file] = self.sure
         elif call == "close":
             del self.open[number]
         elif call == "rename":
             (folder, name), (other, new) = self.place(path), self.place(to)
-            self.name([(folder, name, None), (other, new, self.entries[folder][name])])
+            self.record_name_changes([(folder, name, None), (other, new, self.entries[folder][name])])
         elif call == "mkdir":
             file = File(True)
             self.entries[file] = {}
-            self.name([(*self.place(path), file)])
+            self.record_name_changes([(*self.place(path), file)])
         elif call in ("unlink", "rmdir"):
-            self.name([(*self.place(path), None)])
+            self.record_name_changes([(*self.place(path), None)])
         else:
             raise ValueError(call)
 
@@ -131,18 +134,18 @@ class Disk:
         Try each possible stopping point after the last flush, independently
         for each folder in the strict model."""
         if kind == "journal":
-            for count in range(self.sure, len(self.names) + 1):
-                yield self.names[:count]
+            for count in range(self.sure, len(self.name_changes) + 1):
+                yield self.name_changes[:count]
             return
         folders = {}
-        for at, changes in enumerate(self.names):
+        for at, changes in enumerate(self.name_changes):
             folders.setdefault(changes[0][0], []).append(at)
         choices = []
         for folder, places in folders.items():
             sure = sum(at < self.sure_of.get(folder, 0) for at in places)
             choices.append([places[:count] for count in range(sure, len(places) + 1)])
         for choice in itertools.product(*choices):
-            yield [self.names[at] for at in sorted(itertools.chain(*choice))]
+            yield [self.name_changes[at] for at in sorted(itertools.chain(*choice))]
 
     def disks(self, kind):
         """the disks tried for a cut now, as {path: bytes, or None for a folder}"""
@@ -154,12 +157,12 @@ class Disk:
             for path, folder in folders:
                 for name, file in entries.get(folder, {}).items():
                     (folders if file.folder else files).append((path + "/" + name if path else name, file))
+            choices = [(path, left(file)) for path, file in files]
             # Use the same choice number for every file. Files with fewer
             # distinct outcomes repeat their last one.
             for which in range(4):
                 disk = {path: None for path, _ in folders[1:]}
-                for path, file in files:
-                    choice = left(file)
+                for path, choice in choices:
                     disk[path] = choice[min(which, len(choice) - 1)]
                 yield disk
 
@@ -194,7 +197,8 @@ def make(disk, folder, age):
 
 def faults(output, tolds):
     """Check the output of saves_test.cpp in "after" mode against every
-    progress report for this disk. Return the distinct failures in order."""
+    progress report for this disk. Return the distinct failures in
+    alphabetical order."""
     found = {what: (state, int(number))
              for what, state, number in re.findall(r"^FOUND (\w+) (\w+) (\d+)$", output, re.M)}
     wrong = set()

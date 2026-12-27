@@ -67,10 +67,13 @@ static void test_check(const char *part, const char *what, int passed)
 	test_line(passed ? "PASS" : "FAIL", part, what);
 }
 
-/* The host's steady clock, by which the window counts its answers, titles and pauses, as the
-   port's objects ask for it: the link puts this in front of it (wine_test.py). After
-   test_clock_stop it stands still, and only test_sleep moves it, in no time of the PC's. A
-   part that has no other thread to wait for is then exact on a busy PC */
+/* Give the window a clock the test can control for timing answers,
+   titles and pauses. The linker routes the port's clock requests
+   through this wrapper (wine_test.py). It uses the host clock until
+   test_clock_stop freezes CLOCK_MONOTONIC. Other clocks still run.
+   Only test_sleep advances the frozen clock, without making the PC
+   wait. This gives exact timing on a busy PC when the test need not
+   wait for another thread. */
 int __real_port_host_clock_gettime(clockid_t clock, struct timespec *now);
 int __wrap_port_host_clock_gettime(clockid_t clock, struct timespec *now);
 static struct timespec test_clock_at;
@@ -90,11 +93,10 @@ static void test_clock_stop(void)
 	test_clock_stopped = 1;
 }
 
+/* Read the same clock as the window, including when test_clock_stop freezes it. */
 static double test_now(void)
 {
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
+	return port_window_clock();
 }
 
 static void test_sleep_by_the_pc(unsigned milliseconds)
@@ -367,9 +369,10 @@ static pthread_mutex_t settle_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t settle_told = PTHREAD_COND_INITIALIZER;
 static void pc_stamp(struct test_message *message);
 
-/* the call by which that thread waits for its next message. A repaint
-   can follow the posted messages, so the queue is settled when
-   nothing is found behind the test's own message */
+/* Wait for the window thread's next message. Consume each MESSAGE_SETTLE
+   request here and return the system's result for other messages, a
+   quit request or an error. A repaint can follow the posted messages.
+   Acknowledge the numbered request only when the queue is empty. */
 static int TEST_SYSTEM_CALL settling_wait(struct test_message *message, void *window, uint32_t first, uint32_t last)
 {
 	static unsigned long asked;
@@ -460,25 +463,62 @@ enum
 	MESSAGE_MIDDLE_UP = 0x208, MESSAGE_WHEEL = 0x20a, MESSAGE_ALT_KEY_DOWN = 0x104, MESSAGE_ALT_KEY_UP = 0x105
 };
 
-/* keys by their scan codes (set 1), as the key messages carry them */
+/* For mouse commands the low four bits give the click location. */
+#define TEST_COMMAND_MASK 0xfff0u
+
+/* Windows identifies a key by its virtual key and its physical position
+   by a scan code. A letter such as W is its own virtual key.
+   The layout determines the characters on the OEM keys. Here OEM_5
+   sends yen, OEM_102 is next to left Shift and ABNT_C1 is the Brazilian
+   slash key next to right Shift. PACKET carries a character as input. */
+enum
+{
+	TEST_VIRTUAL_MOUSE_LEFT = 0x01, TEST_VIRTUAL_ENTER = 0x0d, TEST_VIRTUAL_SHIFT = 0x10,
+	TEST_VIRTUAL_CONTROL = 0x11, TEST_VIRTUAL_ALT = 0x12, TEST_VIRTUAL_PAUSE = 0x13,
+	TEST_VIRTUAL_ESCAPE = 0x1b, TEST_VIRTUAL_UP = 0x26, TEST_VIRTUAL_F13 = 0x7c, TEST_VIRTUAL_F24 = 0x87,
+	TEST_VIRTUAL_NUM_LOCK = 0x90, TEST_VIRTUAL_LEFT_SHIFT = 0xa0, TEST_VIRTUAL_RIGHT_SHIFT = 0xa1,
+	TEST_VIRTUAL_ABNT_C1 = 0xc1, TEST_VIRTUAL_OEM_5 = 0xdc, TEST_VIRTUAL_OEM_102 = 0xe2, TEST_VIRTUAL_PACKET = 0xe7
+};
+
+/* Set 1 scan codes with the extended key flag in bit 8. */
 enum
 {
 	SCAN_ESCAPE = 0x01, SCAN_1 = 0x02, SCAN_TAB = 0x0f, SCAN_Q = 0x10, SCAN_W = 0x11, SCAN_E = 0x12,
 	SCAN_LEFT_CONTROL = 0x1d, SCAN_V = 0x2f, SCAN_A = 0x1e, SCAN_S = 0x1f, SCAN_D = 0x20, SCAN_F = 0x21, SCAN_G = 0x22,
-	SCAN_SPACE = 0x39, SCAN_ENTER = 0x1c, SCAN_ALT = 0x38, SCAN_F11 = 0x57, SCAN_UP = 0x148, SCAN_LEFT = 0x14b, SCAN_RIGHT = 0x14d, SCAN_DOWN = 0x150, /* 0x100: extended */
-	SCAN_I = 0x17, SCAN_L = 0x26, SCAN_LEFT_SHIFT = 0x2a, SCAN_RIGHT_SHIFT = 0x36
+	SCAN_SPACE = 0x39, SCAN_ENTER = 0x1c, SCAN_ALT = 0x38, SCAN_F11 = 0x57,
+	SCAN_UP = 0x148, SCAN_LEFT = 0x14b, SCAN_RIGHT = 0x14d, SCAN_DOWN = 0x150,
+	SCAN_I = 0x17, SCAN_L = 0x26, SCAN_LEFT_SHIFT = 0x2a, SCAN_RIGHT_SHIFT = 0x36,
+	SCAN_RIGHT_ALT = 0x138, SCAN_PAUSE = 0x45, SCAN_NUM_LOCK = 0x145, SCAN_OEM_102 = 0x56,
+	SCAN_INTERNATIONAL_1 = 0x73, SCAN_YEN = 0x7d, SCAN_F13 = 0x64, SCAN_F24 = 0x76
 };
 
+/* Pack one keystroke into the second message parameter. The scan code
+   and extended flag occupy bits 16 through 24. A release also reports
+   that the key was down. */
+static intptr_t key_message_bits(int scan, int down, int repeat, int alt)
+{
+	const unsigned context = 1u << 29, was_down = 1u << 30, released = 1u << 31;
+	unsigned bits = 1u | ((unsigned)scan & 0x1ff) << 16;
+	if (alt)
+		bits |= context;
+	if (repeat || !down)
+		bits |= was_down;
+	if (!down)
+		bits |= released;
+	return (intptr_t)bits;
+}
+
+/* Post an ordinary key message with the supplied virtual key and scan code. */
+static void post_key_message(unsigned virtual_key, int scan, int down, int repeat)
+{
+	system_post(test_window, down ? MESSAGE_KEY_DOWN : MESSAGE_KEY_UP, virtual_key,
+		key_message_bits(scan, down, repeat, 0));
+}
+
+/* Leave out the virtual key to test the binding by position alone. */
 static void post_key(int scan, int down, int repeat)
 {
-	intptr_t lparam = 1 | (intptr_t)(scan & 0xff) << 16;
-	if (scan & 0x100)
-		lparam |= (intptr_t)1 << 24;
-	if (repeat)
-		lparam |= (intptr_t)1 << 30;
-	if (!down)
-		lparam |= (intptr_t)(3u << 30);
-	system_post(test_window, down ? MESSAGE_KEY_DOWN : MESSAGE_KEY_UP, 0, lparam);
+	post_key_message(0, scan, down, repeat);
 }
 
 /* Post a complete key press without an intervening frame or gamepad read. */
@@ -493,10 +533,16 @@ static void post_key_tap(int scan)
    procedure reads */
 static void post_alt_key(int scan, unsigned virtual_key, int down)
 {
-	intptr_t lparam = 1 | (intptr_t)(scan & 0xff) << 16 | (intptr_t)1 << 29;
-	if (!down)
-		lparam |= (intptr_t)(3u << 30);
-	system_post(test_window, down ? MESSAGE_ALT_KEY_DOWN : MESSAGE_ALT_KEY_UP, virtual_key, lparam);
+	system_post(test_window, down ? MESSAGE_ALT_KEY_DOWN : MESSAGE_ALT_KEY_UP, virtual_key,
+		key_message_bits(scan & 0xff, down, 0, 1));
+}
+
+#define TEST_WHEEL_NOTCH 120
+
+/* Post a signed wheel movement in the high word of the first parameter. */
+static void post_wheel(int amount)
+{
+	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)(uint16_t)amount << 16, 0);
 }
 
 /* ---- the modes ---- */
@@ -554,7 +600,12 @@ static const struct
 	{"changes", mode_changes}, {"pc", mode_pc}, {"pc-old", mode_pc_old}, {"pc-refused", mode_pc_refused},
 	{"session-end", mode_session_end}};
 
-/* a mode by its name, and the word after it, or NULL: 1, or 0 when there is none of that name */
+/* Half the stick travel beyond the dead zone, as in test_tools.py, walk_value(0.5). */
+#define TEST_HALF_WALK_STICK "20883"
+
+/* Run the named test with its optional argument, or NULL if absent.
+   Return 1 if the name is recognized, even if a check fails.
+   Return 0 if no test has that name. */
 static int run_mode(const char *mode, const char *word)
 {
 	size_t i;
@@ -571,7 +622,7 @@ static int run_mode(const char *mode, const char *word)
 	else if (strcmp(mode, "held") == 0)
 		mode_held(word != NULL);
 	else if (strcmp(mode, "walk") == 0)
-		mode_walk(word ? word : "20883");
+		mode_walk(word ? word : TEST_HALF_WALK_STICK);
 	else
 		return 0;
 	return 1;

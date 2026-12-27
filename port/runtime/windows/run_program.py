@@ -24,9 +24,11 @@ also gets a later time limit in case this script is stopped. An existing
 HALO2_PORT_WINDOWS_SECONDS or a value supplied by --set takes precedence.
 
 Other scripts can call run(words, seconds, out) for a Result.
-The command returns the low byte of the program's status on a normal
-exit (0 if unknown), 124 after a requested exit, 125 if processes remain,
-or 2 if the program could not start.
+The command returns 125 if processes remain. Otherwise it returns 124
+for "window" or "interrupt" and the low byte of the program's status
+for "itself" (0 if unknown). A program that exits before the runner
+confirms a window close request can count as "itself" even after the
+time limit. The command returns 2 if the program could not start.
 """
 import argparse
 import collections
@@ -75,7 +77,8 @@ def processes(mark):
         name = re.split(r"[\\/]", words[0].decode(errors="replace"))[-1] if words[0] else ""
         if not name or name.lower() in SERVICES:
             continue
-        files = {row.split(None, 5)[5] for row in maps.splitlines() if len(row.split(None, 5)) == 6}
+        rows = (row.split(None, 5) for row in maps.splitlines())
+        files = {fields[5] for fields in rows if len(fields) == 6}
         found.append(Process(int(entry), name, files))
     return found
 
@@ -196,7 +199,13 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
 
 
 def finish(desktop, env, mark, images, ended, patience, out, said):
-    """asks the program to end; what it took, or "left" """
+    """Ask the program to exit and return how the wait ends.
+
+    Return "itself" if the run ends before a window close request is
+    confirmed, or "window" if it ends during the wait after confirmation.
+    Otherwise send Ctrl+C to any remaining port programs. Return
+    "interrupt" if the run ends during that wait or "left" if it does not.
+    """
     def ask(name, command):
         """Run a Wine command on this desktop and return its output.
         Give it a separate mark so processes() ignores it. The launcher

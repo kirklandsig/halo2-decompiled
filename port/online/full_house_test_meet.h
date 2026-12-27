@@ -6,15 +6,17 @@
 
 #include "network_session_description.h"
 
-/* the session has so many members with so many players, 15 s at most */
+/* Wait up to 15 seconds and return true if the session reaches both counts. */
 static bool house_is(long members, long players)
 {
 	unsigned int start = port_link_test_milliseconds();
 	c_network_game_session *s;
+	bool matches;
 	for (;;)
 	{
 		s = session();
-		if (s && s->member_count == members && s->player_count == players)
+		matches = s && s->member_count == members && s->player_count == players;
+		if (matches)
 			break;
 		if (port_link_test_milliseconds() - start >= 15000)
 			break;
@@ -25,14 +27,19 @@ static bool house_is(long members, long players)
 		s ? s->member_count : -1L, members, s ? s->player_count : -1L, players, s ? s->state : -1L,
 		port_link_test_milliseconds() - start);
 	fflush(NULL);
-	return s && s->member_count == members && s->player_count == players;
+	return matches;
+}
+
+/* True once play has ended and the menu map has loaded, even if the session stays open. */
+static bool game_over_and_menu_loaded(void)
+{
+	return g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded();
 }
 
 /* True once the session is closed, play has ended and the main menu has loaded. */
 static bool back_at_main_menu(void)
 {
-	return session()->state == _network_session_state_none &&
-		g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded();
+	return session()->state == _network_session_state_none && game_over_and_menu_loaded();
 }
 
 /* this copy leaves, as the quit of the menus does; true once it is out of
@@ -86,10 +93,13 @@ static long find_the_house(long *listed)
 	return first;
 }
 
-/* finds the session and asks to join it with every local user: how the
-   join stands (_session_join_result_*, include/session_states.h), still pending
-   after 20 s if it has not ended, or NONE when the session was not on the list
-   within 15 s; found and took are the milliseconds of the two steps */
+/* Finds the session and asks to join it with every local user.
+   Returns the join result (_session_join_result_*, include/session_states.h),
+   which may still be pending after 20 seconds. Returns NONE if the session
+   is missing when the search ends. The search waits up to 15 seconds for
+   both the target and the expected number of sessions. found gives the
+   search time in milliseconds. took gives the join time in milliseconds,
+   or 0 if the copy makes no attempt to join. */
 static long try_to_join(unsigned int *found, unsigned int *took)
 {
 	*took = 0;
@@ -159,8 +169,8 @@ static bool on_its_own(unsigned int limit)
 /* scene 4, a client: joins and leaves until the time is over */
 static void join_again_and_again(unsigned int milliseconds)
 {
-	unsigned int start = port_link_test_milliseconds(), longest = 0, all = 0;
-	long tries = 0, held = 0, unseen = 0, stuck = 0;
+	unsigned int start = port_link_test_milliseconds(), longest = 0, total_join_ms = 0;
+	long tries = 0, successful_joins = 0, unseen = 0, stuck = 0;
 	/* where datagrams are lost, a leaver's last word can be: the host then
 	   keeps its channel for some seconds, and a join that comes meanwhile
 	   fails */
@@ -180,8 +190,8 @@ static void join_again_and_again(unsigned int milliseconds)
 		fflush(NULL);
 		if (end == _session_join_result_joined)
 		{
-			held++;
-			all += took;
+			successful_joins++;
+			total_join_ms += took;
 			if (took > longest)
 				longest = took;
 			frames(500, NULL);
@@ -192,8 +202,8 @@ static void join_again_and_again(unsigned int milliseconds)
 		frames(rest, NULL);
 	}
 	printf("%sjoins: %ld of %ld held, %u ms each on the average, %u ms at most; %ld time(s) no session on the list for 15 s\n", who,
-		held, tries, held ? all / (unsigned int)held : 0, longest, unseen);
-	check(held > 0, "a join holds");
+		successful_joins, tries, successful_joins ? total_join_ms / (unsigned int)successful_joins : 0, longest, unseen);
+	check(successful_joins > 0, "a join holds");
 	check(stuck == 0, "after every one the copy is on its own again");
 }
 

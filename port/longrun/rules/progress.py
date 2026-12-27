@@ -47,7 +47,7 @@ class Progress:
         self.last = now
         if was is None:
             return
-        left = self.set_back(was, now)
+        previous_level_tick = self.resolve_pending_setback(was, now)
         if state != CAMPAIGN:
             if was.state == CAMPAIGN and self.pending_resume is None:
                 self.leaves(was)
@@ -57,7 +57,7 @@ class Progress:
         elif was.state != CAMPAIGN:
             self.tell("BEGAN", "map %s at tick %s" % (where, tick))
         elif where != was.where:
-            self.tell("NEW LEVEL", "map %s at tick %s, the one before was left at %s" % (where, tick, left))
+            self.tell("NEW LEVEL", "map %s at tick %s, the one before was left at %s" % (where, tick, previous_level_tick))
         else:
             self.goes_on(was, now)
 
@@ -66,7 +66,7 @@ class Progress:
         """The ticks that can have passed since the last look, at the most."""
         return (now.seconds - was.seconds) * ALLOWED_TICKS_PER_SECOND + TICK_MARGIN
 
-    def set_back(self, was, now):
+    def resolve_pending_setback(self, was, now):
         """Resolve a tick decrease from the previous sample. At a level boundary the tick can reset
         one sample before the map changes. In that case return the tick before the reset.
         Otherwise report the setback, if any, and return the previous sample's tick."""

@@ -30,7 +30,9 @@
 /* SPIR-V's numbers: the instruction that marks an id, and the mark for half precision */
 enum { DECORATE = 71, RELAXED_PRECISION = 0, WORDS_BEFORE = 5 };
 
-/* the nearest 16-bit float */
+/* Round zero or a value in the normal range of a 16-bit float to the
+   nearest such float. The significand has 11 bits, including the leading 1.
+   This test does not model overflow or the spacing of subnormal values. */
 static float half_of(float value)
 {
 	int exponent;
@@ -136,6 +138,8 @@ static void check_plain_program(void)
 	test_check("the exact way's shaders have no such mark", marks_of(&plain) == 0);
 }
 
+enum { CHOOSE_BY_R0_ALPHA = 0x4000 };
+
 /* The first three stages of depth_ramp_set_pixel_shader: the depth's two bytes, each less the start's, and the choice. */
 static void check_choosing_program(void)
 {
@@ -147,10 +151,10 @@ static void check_choosing_program(void)
 	ramp.stage_alpha_in[1] = 0x04209140;
 	ramp.stage_alpha_out[1] = 0xc00;
 	ramp.stage_rgb_in[2] = 0x2020;
-	ramp.stage_rgb_out[2] = 0x4d00;
+	ramp.stage_rgb_out[2] = CHOOSE_BY_R0_ALPHA | 0xd00;
 	ramp.final_abcd = 0xd;
 	test_check("a program that chooses by such a sum has no such mark", marks_of(&ramp) == 0);
-	ramp.alpha_function = 0x206;
+	ramp.alpha_function = D3DCMP_GREATEREQUAL;
 	test_check("nor has its alpha test", marks_of(&ramp) == 0);
 }
 
@@ -174,8 +178,9 @@ static void check_averaging_programs(void)
 
 /* ---- the game's own passes ---- */
 
-/* what count_pass has counted: all of them, those worked out in full, of these the blurs and those that choose, and the
-   blurs that are not in full */
+/* Count the passes examined and those with no half-precision marks.
+   Of the latter, count the blurs and the passes that choose between results.
+   missed counts passes of either kind that have marks or lack a shader. */
 struct pass_counts { int all, full, blurs, choose, missed; };
 
 /* whether the pass whose states are set blurs a picture: all four stages read one that lies in rows or that the game
@@ -192,7 +197,9 @@ static int pass_blurs(struct port_level_pass const *pass)
 	return 1;
 }
 
-/* Counts one of the game's own passes by the marks of its shader. */
+/* Count a pass by its shader's half-precision marks. Skip the pass if
+   port_pixel_begin_ahead returns 0. Return 1 in either case so that
+   port_own_passes continues to the next pass. */
 static int count_pass(struct port_level_pass const *pass, void *context)
 {
 	struct pass_counts *counts = context;
@@ -206,7 +213,7 @@ static int count_pass(struct port_level_pass const *pass, void *context)
 	key.light = 1;
 	key.depth = 0;
 	for (k = 0; k < 8; k++)
-		chooses |= ((key.stage_rgb_out[k] | key.stage_alpha_out[k]) & 0x4000) != 0;
+		chooses |= ((key.stage_rgb_out[k] | key.stage_alpha_out[k]) & CHOOSE_BY_R0_ALPHA) != 0;
 	marks = marks_of(&key);
 	counts->all++;
 	counts->full += marks == 0;

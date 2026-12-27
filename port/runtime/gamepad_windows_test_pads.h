@@ -67,7 +67,7 @@ struct fake_report_pad
 	volatile long opened, closed, reads;
 	volatile long wireless;         /* wireless motor reports carry a checksum */
 	volatile long own_form;         /* send long wireless reports, set by the first successful motor write */
-	volatile long sound_lookups;    /* attempts to read a control value from a sound-only report */
+	volatile long sound_lookups;    /* stick, trigger or direction queries on sound-only reports */
 	volatile long sound_only;       /* mark PlayStation 4 reports as sound only */
 	volatile long refuses;          /* it takes no motor report */
 	volatile long out_kept;         /* another program lets nobody write to it */
@@ -105,9 +105,9 @@ struct fake_switch_pad
 	volatile long mute;            /* ignore orders but keep sending input */
 	volatile long out_kept;        /* another program prevents opening the pad for writing */
 	volatile long quiet;           /* block all reports while the pad remains connected */
-	volatile long sits;            /* 0 whole pad or empty grip side, 1 left half, 2 right half, higher for other contents */
+	volatile long device_type;     /* 0 whole pad or empty grip side, 1 left half, 2 right half, higher for other contents */
 	volatile unsigned char keys[3]; /* the bytes of its full report */
-	volatile unsigned short place[4]; /* the sticks: 12 bits each, right and up positive */
+	volatile unsigned short place[4]; /* Each stick axis uses 12 bits. Right and up are positive. */
 	volatile unsigned char makers[18], players[22]; /* factory and player stick calibration data */
 
 	/* The library records these. The test can also start a pad in full mode. */
@@ -128,3 +128,14 @@ struct fake_switch_pad
 	volatile long turn;
 	volatile unsigned char sent[12];
 };
+
+#ifndef PORT_FAKE_GAMEPAD_LIBRARY
+/* One bit per game port, starting at bit zero. */
+enum { ALL_FOUR_PORTS = 0xf };
+
+/* Expected game buttons clockwise from up. Codes 8 through 15 are neutral. */
+static const unsigned short direction_masks[16] = {
+	FAKE_UP, FAKE_UP | FAKE_RIGHT, FAKE_RIGHT, FAKE_RIGHT | FAKE_DOWN,
+	FAKE_DOWN, FAKE_DOWN | FAKE_LEFT, FAKE_LEFT, FAKE_LEFT | FAKE_UP
+};
+#endif

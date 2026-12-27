@@ -16,7 +16,9 @@ SAMPLES, LOG = "samples.bin", "run.out"
 # ---- the sampler's files
 
 def read_samples(path):
-    """(header, [(milliseconds, thread, address)])."""
+    """Return the sampler header and a list of (milliseconds, thread, address) records in file order.
+    The header's "taken" counts all ticks, including the "dropped" ticks that found the ring full.
+    Ignore an incomplete final record and records with both thread and address zero."""
     with open(path, "rb") as f:
         head = f.read(HEADER_WORDS * 4)
         if len(head) < HEADER_WORDS * 4:

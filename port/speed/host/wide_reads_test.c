@@ -244,9 +244,12 @@ static unsigned long test_marks(void)
 	return wrong + (marked < 2000);
 }
 
-/* each way the memory under a kept level changes, once in a fixed order: a
-   palette's texture read until it is kept, then told of and written over;
-   the next read must have the new bytes. The ways that went wrong */
+/* Check six ways to report a change to a cached texture or its palette.
+   Return the number of cases that fail. Each case reads the texture
+   until the cache holds it, reports a change and writes new bytes.
+   If a draw writes the texture, the next lookup must return port_kept_none
+   so the reader uses memory directly. In the other cases the cached
+   texels must reflect the new bytes. */
 static unsigned long test_notices(void)
 {
 	static BYTE __attribute__((aligned(16))) bytes[6][64 * 64];
@@ -326,11 +329,16 @@ static int test_cached_texel_matches(struct port_sampler const *s)
 	return kept && kept->texels && memcmp(kept->texels, s->bits, 4) == 0;
 }
 
-/* a level that draws keep reading while the time stands still, as a loading
-   screen's: it is worked out once four reads some way apart have counted, and
-   not by reads that follow each other at once; it still follows a write told
-   of; and memory draws wrote is a texture's again when none has for long. The
-   ways that went wrong */
+/* Check that the cache can recognize repeated reads of a level while
+   port_kept_now stays fixed, as on a loading screen. Return the number
+   of failed checks, including any change to port_kept_now.
+
+   Each draw advances port_kept_beats. The cache builds a level after
+   four reads spaced at least PORT_KEPT_APART beats apart. Reads on
+   consecutive draws must not suffice. A reported change must update
+   the cached texels. A draw that writes the memory must prevent caching
+   until the write is old enough. Check this again after the beat counter
+   advances by more than half its range. */
 static unsigned long test_beats(void)
 {
 	static BYTE __attribute__((aligned(16))) bytes[64 * 64 * 4];
@@ -392,9 +400,11 @@ static unsigned long test_beats(void)
 	return wrong + (now != port_kept_now);
 }
 
-/* a volume in the first stage: every format of a texel a byte, two or four,
-   sides of 1 to 32, every address mode on every side, borders of one number, of
-   a grey with an alpha of its own and of any colour */
+/* Set up a random volume for the first stage. Choose among formats
+   that use one, two or four bytes per texel. Each side ranges from
+   1 to 32 texels and can use any of the four address modes. The border
+   can have one value for all channels, a gray value with its own alpha
+   or any color. */
 static void test_random_volume(struct port_sampler *s)
 {
 	static int const kinds[] = { PORT_TEXEL_AY8, PORT_TEXEL_AY8, PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8, PORT_TEXEL_A8,
@@ -601,10 +611,14 @@ static int test_alike(TEST_W(vec) const a[16][4], TEST_W(vec) const b[16][4], st
 /* the counts of the spans taken: a flat texture's by its kind of read (enum port_flat_read), and cube maps' */
 enum { TEST_CUBES = PORT_FLAT_PAIRS + 1, TEST_WAYS };
 
-/* a span read at once, by the reads that take any lanes from the memory, and
-   by those from the kept levels; how many of the other two differ from the
-   second. TAKEN: the reads at once by their kind, and the cube map spans that
-   can try them; *KEPT: spans whose first lane's level is kept */
+/* Read one span three ways and return how many of the other two
+   results differ from the general reader's direct memory reads.
+   Compare both the texels and the counts. The first path can read
+   eight pixels at once. The third can use cached levels.
+   TAKEN counts successful eight-pixel reads by kind and cube map
+   spans that can try them. For non-cube textures with a flat read
+   available, *KEPT counts spans where the level selected by the
+   first lane's integer level index has cached texels. */
 TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct port_plan_texture *t, unsigned long taken[TEST_WAYS],
 	unsigned long *kept)
 {

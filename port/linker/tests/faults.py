@@ -1,9 +1,11 @@
-"""Check stand-ins for missing functions and globals, fault reports, stack limits and timeouts for port/link/link_test.py.
+"""Check stand-ins for missing functions and globals, fault reports, stack limits, timeouts and ELF object data for port/link/link_test.py.
 
 Start with Calls for the three ways to link and run sources/calls_test.cpp.
 check_calls tests returning stand-ins. check_first_missing tests a stand-in that stops the program.
 check_fault starts the fault cases. check_time_limit tests a running thread and a waiting one.
-check_runtime_overflow and check_run_order use sample reports. check_stack_limit runs a shell."""
+check_runtime_overflow and check_run_order use sample reports. check_stack_limit runs a shell.
+For ELF objects, start with check_elf_sections for section indexes, alignment and offsets.
+check_rela_offsets tests offsets stored in relocation entries."""
 
 import functools
 import re
@@ -40,6 +42,7 @@ CALL_ORDER = ["port_test_c", "port_test_std", "port_test_fast", "port_test_cpp_s
               "port_test_make", "port_test_cpp_make", "port_test_reg_make"]
 SAME_STATUS = 16            # the program's exit status when two classes' functions of one name were linked as one
 STACK_LINE_RE = re.compile(r"port link: stack 0x([0-9a-f]{8})")
+LAST_WORDS = "port test: last words\n"      # what calls_test.cpp writes in the runtime's place at a report's end
 
 
 class Calls:
@@ -183,14 +186,15 @@ def check_fault(calls):
         report = calls.fault(text)
         note = link.fault_note(*report, len(calls.data) if mode == "stop" else 0) if report else ""
         if status != link.STOP_EXIT or not report or report[0] != signal.SIGSEGV or report[2] not in address or said not in note or \
-                link.fault_access(report[0], *report[3:]) != access:
+                link.fault_access(report[0], *report[3:]) != access or \
+                not text.endswith(LAST_WORDS) or text.count(LAST_WORDS) != 1:
             faults.append("%s: exit %s, %r read as %r" % (" ".join(words), status, text[:200], note))
     # The test program discards the sum. A clean exit only tells us the read succeeded without a fault.
     status, text = calls.run("globals", "fault")
     if status or "port link: signal" in text:
         faults.append("a read of a global with a stand-in: exit %s, %r" % (status, text[:200]))
-    return verdict("fault", faults, "a read of a missing global and a write past a null pointer named; a global with a "
-                   "zero-filled stand-in reads as zero")
+    return verdict("fault", faults, "a read of a missing global and a write past a null pointer named, the runtime's words "
+                   "last; a global with a zero-filled stand-in reads as zero")
 
 
 def check_traps(calls):
@@ -239,10 +243,11 @@ def check_chain(calls):
 
 
 def check_overflow(calls):
-    """A stack overflow on a thread with an alternate signal stack is reported whole, its stack words from the page past the
-    missing one, and without such a stack the program still ends by the signal, with no report. A call at a page's first byte
-    writes into the page below the stack pointer's: the stack's place is random, so the program runs until one ends so, 600
-    times at most."""
+    """Check how the program reports a stack overflow with and without an alternate signal stack.
+    With one, the handler gives a full report. It reads stack words from the page after the missing page.
+    Without one, the signal ends the program without a report.
+    When the stack pointer is at the first byte of a page, a call pushes its return address into the page below.
+    The stack starts at a random address. Try up to 600 runs to catch an overflow at that boundary."""
     link, faults, edge, runs = calls.link, [], False, 0
     while not edge and runs < 600 and not faults:
         status, text = calls.run("stop", "overflow")
@@ -287,7 +292,7 @@ def check_time_limit(calls, out):
     run = link.Run(calls.program("stop"), out, 2, ["fault", "spin"]).go()
     report = calls.fault(run.err)
     main = next((t for t in run.threads if t[1]), (None,) * 6)
-    if run.status is not None or not report or report[0] != link.TIME_SIGNAL or \
+    if run.status is not None or not report or report[0] != link.TIME_SIGNAL or LAST_WORDS in run.err or \
             "port_test_calls" not in calls.function_at("stop", report[1]):
         faults.append("running: exit %s, %r" % (run.status, run.err[:300]))
     if main[2] != -1 or "port_test_calls" not in calls.function_at("stop", main[4]):
@@ -434,3 +439,22 @@ def check_elf_sections(case, link, out):
             link.object_alignments(obj).get("slot") != (16, ".data"):
         return failed("ELF sections: extended section count or name index")
     return passed("ELF sections: extended indexes, exclusive offset limit and fallback size")
+
+
+def check_rela_offsets(link):
+    """Only matching symbols need their RELA addends, which are signed and stored in the entry."""
+    names = b"wanted\0other\0"
+    symbols = b"".join(link.ELF_SYMBOL_ENTRY.pack(at, 0, 0, 0, 0, 0) for at in (0, names.index(b"other")))
+    rela = struct.Struct("<IIi")
+    entries = b"".join(rela.pack(0, link.R_386_32, add) for add in (-1, 17))
+    # The last reference names the other symbol and ends just before its addend.
+    entries += struct.pack("<II", 0, (1 << 8) | link.R_386_32)
+    data = names + symbols + entries
+    section = types.SimpleNamespace
+    sections = [section(kind=0, start=0), section(kind=link.SHT_SYMTAB, start=len(names), link=0),
+                section(kind=link.SHT_RELA, start=len(names + symbols), length=3 * rela.size, link=1, of=0)]
+    with link.replaced(read_elf_object=lambda path: data, elf_section_table=lambda data: (),
+                       elf_sections=lambda data: sections):
+        offsets = link.data_offsets(["object"], ["wanted"])
+    return verdict("RELA offsets", [] if offsets == {"wanted": 17} else [str(offsets)],
+                   "signed addends and an unrelated entry cut short")

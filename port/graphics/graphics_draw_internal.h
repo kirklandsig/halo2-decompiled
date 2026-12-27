@@ -102,12 +102,13 @@ static inline int port_attribute_read(DWORD type, DWORD count, BYTE const *p, fl
 /* The next unread word in the push buffer (graphics_push.c). */
 extern DWORD *port_push_read;
 
-/* The game can mix push buffer commands with immediate calls. Run pending
-   commands before the next vertex data call or the end of the draw. */
+/* Run pending push buffer commands before a vertex data call or the end
+   of a draw. The game can mix these commands with immediate calls. */
 static inline void port_push_catch_up(void)
 {
 	struct port_device_words const *device = port_device_words();
-	/* (with the second thread at work the game has gone on to other words: these came in their turn) */
+	/* graphics_calls.c processes or queues earlier commands before it
+	   queues this call. The second thread must leave newer words alone. */
 	if (port_calls_away)
 		return;
 	if (device && PORT_LOAD(DWORD *, device->push) != port_push_read)

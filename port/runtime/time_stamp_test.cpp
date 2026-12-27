@@ -51,8 +51,9 @@ static __int64 now_ns(void)
 	return count;
 }
 
-/* whether the console's count was read between two readings of the clock: a
-   count is 15/11 of a nanosecond, and the last one is not whole */
+/* Return true if the count falls between the two clock readings,
+   allowing three nanoseconds on either side. Each tick lasts 15/11
+   of a nanosecond. The counter drops any fraction of a tick. */
 static bool counts_with_clock(__int64 before, __int64 count, __int64 after)
 {
 	double const at = (double)count * (15.0 / 11.0);
@@ -62,7 +63,7 @@ static bool counts_with_clock(__int64 before, __int64 count, __int64 after)
 /* ---- the registers around a reading ---- */
 
 static __declspec(align(16)) float g_vectors[8][4], g_vectors_after[8][4];
-static unsigned long g_after[6];
+static unsigned long g_after[5];
 static double g_stack_after[2];
 
 /* Check that reading the counter on x86 preserves the saved integer
@@ -220,8 +221,10 @@ static void check_wait_for_memory(void)
 		result == 0 && g_pumps == updates && g_kicks > 0 && waited >= requested_ns - tolerance_ns);
 }
 
-/* the physics library's own measurement of the rate: of ten short tries it
-   takes the lowest, which a thread that is held up can make too low */
+/* Check that the physics library measures the console's clock rate.
+   The library takes the lowest of ten short measurements. A delay in
+   the thread can make that rate too low. Repeat the calibration up to
+   200 times and keep the highest rate until it reaches the lower limit. */
 static void check_physics_rate(void)
 {
 	unsigned __int64 most = 0;

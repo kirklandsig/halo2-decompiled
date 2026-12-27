@@ -1,7 +1,7 @@
 """The two threads of the device, the game's long waits for the graphics driver, and the voices of other players."""
 import re
 
-from test_build import SOUND
+from test_bench import c_source_names
 
 # threads_test.c runs its checks on the clock thread through sound_voice_mix
 # and on the queue thread through the test output's play callback.
@@ -53,8 +53,7 @@ def threads_part(bench, check):
 def priorities_part(bench, check):
     """Check the Windows thread priorities in urgent.h. Omit voice_source.c so threads_test.c
     supplies sound_voice_mix and can read the clock thread's priority inside the mixer."""
-    bench.program("threads_test", [path.stem for path in sorted(SOUND.glob("*.c"))
-                                   if "_test" not in path.stem and path.stem != "voice_source"])
+    bench.program("threads_test", c_source_names(omit=("voice_source",)))
     for thread, (name, wanted) in THREADS.items():
         found = bench.start("threads_test", [thread, "priority"]).finish()
         priority = int(found.value(f"{thread.upper()}_THREAD")[1])

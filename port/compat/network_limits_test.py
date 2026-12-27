@@ -25,8 +25,9 @@ HEAD = re.compile(r"([\w:~]+)\s*\(")
 
 
 def decoders(source):
-    """The names of the functions in a source file that call one of the readers. A function's head begins without an
-    indent and ends at the brace that opens its body, which has none either."""
+    """Return the names of functions that call a message reader, each name once.
+    Both braces of the function body must start in column one.
+    Look for the function name in the lines collected before the opening brace."""
     found, head, inside = [], "", False
     for line in source.splitlines():
         if line.startswith("{"):
@@ -41,7 +42,9 @@ def decoders(source):
 
 
 def missing_and_extra():
-    """What the list lacks, and what it has too many of."""
+    """Return two sorted lists of (file, function) pairs.
+    The first contains pairs found only in the source.
+    The second contains pairs found only in decoders.tsv."""
     listed = {tuple(line.split("\t")[:2]) for line in Path(FOLDER, "decoders.tsv").read_text().splitlines() if line[:1] != "#"}
     files = sorted([*limits.game_tests.ROOT.glob("src/*.cpp"), *limits.game_tests.ROOT.glob("include/*.h")])
     there = {(path.name, name) for path in files for name in decoders(path.read_text(encoding="utf-8", errors="replace"))}

@@ -52,7 +52,8 @@ class ViewAnswer(LookTests, Spiral, Reverts):
 
     def begin_tests(self, phase, second):
         """From the first look test on, at the start and after a set back."""
-        self.phase = phase          # waiting, look, try, walk, device, level
+        self.phase = phase          # waiting, look, try, walk, device or level
+                                    # device also runs the volume and level answers. A saved game uses level directly.
         self.answers = 0            # look tests answered
         self.inverted = False       # the stick's way against the view's, as the last answer showed
         self.push, self.next_at = None, second  # the push that is out; when the next may come

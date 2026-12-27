@@ -112,11 +112,12 @@ static void decode_block(const BYTE *data, unsigned channels, unsigned count, st
     block->count = count;
 }
 
-/* COUNT frames from OFFSET on out of one packed block, which has REMAINING
-   frames of the sound from OFFSET on. BLOCK keeps the block that was unpacked
-   last. The mixer often needs only the first frame of the next one, for the
-   line between two samples. That one is in the header, so the block that
-   plays stays unpacked. Inline, so that a frame which is there costs no call. */
+/* Reads COUNT frames starting at OFFSET within one packed block.
+   REMAINING counts frames from that position to the end of the span.
+   BLOCK keeps the last block unpacked. The mixer often needs just the
+   first frame of the next block to interpolate between two samples.
+   Read that frame from the header so the current block stays unpacked.
+   Inline this function so a frame already in BLOCK costs no call. */
 static inline __attribute__((always_inline))
 void read_block(const BYTE *data, unsigned channels, uint64_t remaining,
                 unsigned offset, unsigned count, struct sound_block *block, int16_t (*out)[2])

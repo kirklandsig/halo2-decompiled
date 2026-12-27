@@ -65,6 +65,15 @@ PORT_IMPORT void __stdcall RtlSetLastWin32Error(unsigned long error);
 /* the system's own word for the last failure, which tells apart what the
    last error does not (port_name_error, below) */
 PORT_IMPORT long __stdcall RtlGetLastNtStatus(void);
+PORT_IMPORT unsigned long __stdcall RtlNtStatusToDosError(long status);
+/* a read with its place in the call, through ntdll.dll, since ReadFile is among the runtime's own names */
+struct port_read_result
+{
+	intptr_t status;
+	uintptr_t bytes;
+};
+PORT_IMPORT long __stdcall NtReadFile(void *file, void *event, void *routine, void *context, struct port_read_result *result,
+	void *data, unsigned long size, const int64_t *offset, unsigned long *key);
 
 /* ---- the C library's ---- */
 
@@ -142,7 +151,9 @@ int __cdecl _findclose(intptr_t handle);
    - Other programs. A virus scanner, an indexer or a backup may hold a file
      for a moment after it was written, or have it mapped, and a delete, a
      rename, an open or a cut then fails though nothing is wrong. Those are
-     tried again, four times in 71 ms at most.
+     tried up to four more times. Each retry loop asks Windows to wait
+     a total of up to 71 ms. A rename and an attempt to put the old file
+     back have separate retry loops.
    - Status. The C library in the system folder reads a file's size from
      its folder's entry, which Windows brings up to date only when the file
      is closed: the size of a file being written comes back old. The size,
@@ -388,7 +399,7 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 	/* read behind the room, so the longer form is built from the buffer's
 	   start: what is written never passes what is still to be read */
 	unsigned short *name = wide + PORT_NAME_LEAD;
-	int length, from, i, separators = 0, special, network;
+	int length, from, i, special, network;
 	length = size > PORT_NAME_LEAD ? MultiByteToWideChar(0 /* the process's code page */, 0, path, -1, name,
 		size - PORT_NAME_LEAD) : 0;
 	if (length <= 0)
@@ -397,9 +408,9 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 		return -1;
 	}
 	length--;
-	for (i = 0; i < length; i++)
-		separators += port_separator(name[i]);
-	if (separators && !port_separator(name[0]) && name[1] != ':' &&
+	for (i = 0; i < length && !port_separator(name[i]); i++)
+		;
+	if (i < length && !port_separator(name[0]) && name[1] != ':' &&
 		port_name_from_here(name, &length, size - PORT_NAME_LEAD) != 0)
 	{
 		errno = ENAMETOOLONG;
@@ -599,12 +610,13 @@ int port_host_disk_fills_room(int handle)
 		system[0] == 'F' && system[1] == 'A' && system[2] == 'T';
 }
 
-/* one try at a delete: by POSIX's rule (the name is free at once, whoever
-   has the file open), else by the older call, which every file system has
-   and which refuses a read-only file, so that mark is taken off first; the
-   attributes as they were are then in *unmarked, for a caller that gives
-   up. 1 when the file is deleted, 0 (the last error set) when not, -1 for a
-   folder */
+/* Tries to delete a file. Returns 1 on success, 0 on failure with the
+   last error set, or -1 for a folder that is not a link.
+   First try the POSIX rule, which frees the name at once even if someone
+   has the file open. Otherwise use the older call that every file system
+   supports. It refuses read-only files. If we clear the read-only mark,
+   we save the original attributes in *unmarked so the caller can restore
+   them if it gives up. */
 static int port_delete_once(const unsigned short *wide, unsigned long *unmarked)
 {
 	unsigned long words = PORT_DELETE_WORDS;
@@ -889,6 +901,21 @@ ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset)
 	return got;
 }
 
+ssize_t port_host_read_at(int handle, void *data, size_t size, off_t offset)
+{
+	enum { END_OF_FILE = (int)0xc0000011 };
+	struct port_read_result result = {0, 0};
+	void *file = (void *)_get_osfhandle(handle);
+	const int64_t place = offset;
+	long status;
+	if (file == PORT_INVALID_HANDLE)
+		return -1; /* errno: the C library's */
+	status = NtReadFile(file, NULL, NULL, NULL, &result, data, (unsigned long)size, &place, NULL);
+	if (status >= 0)
+		return (ssize_t)result.bytes;
+	return status == END_OF_FILE ? 0 : port_fails_with(RtlNtStatusToDosError(status));
+}
+
 /* a status from the C library's, with the last write time from the system
    itself (units; 0: not known, and the C library's whole seconds stand).
    The C library rounds the time down to a second; the game compares file
@@ -921,10 +948,12 @@ static int port_link_status(const unsigned short *wide, struct port_file_data *d
 	return 1;
 }
 
-/* a name's status, asked of the file itself (above, "Status"), or of the
-   link's own entry. It takes a name as long as an open does. Trailing
-   separators are taken off first, even after a file's name, where Linux's
-   stat refuses them */
+/* Gets the status of the file itself (above, "Status") or of the link's
+   own entry. The path and its final zero must fit in PORT_HOST_WIDE_SIZE
+   bytes before conversion to wide characters. An open can accept more
+   bytes if they fit after conversion. This call strips trailing separators
+   except at the root, even after a file's name where Linux's stat refuses
+   them. */
 static int port_name_status(const char *path, struct stat *status, int of_the_link)
 {
 	char trimmed[PORT_HOST_WIDE_SIZE];
@@ -998,19 +1027,22 @@ struct port_new_name
 #define PORT_RENAME_FLAGS 0x43ul
 #define PORT_MOVEFILE_REPLACE_EXISTING 0x1
 
-/* a rename over an open file where the system has no POSIX rename (an
-   older Windows, a memory stick's file system, Wine): the file there is
-   moved aside in its own folder, which an open file allows, the new one
-   takes its place, and the old one is deleted. When the second step fails
-   the call tries to put the old file back. The exclusive names lock keeps
-   this layer's opens and status checks out during the moves. Another
-   program can see the gap. If the program stops between the moves or
-   cannot restore the old file, the old file can remain under its other
-   name ("port~", 8 hex digits, ".old"). The digits are the
-   low 24 bits of the thread's id and a count. A file at that name may be
-   replaced. The count comes round after 256 tries, so a name whose file
-   is still open and cannot be replaced is passed over for the next.
-   0, or the system's error */
+/* Renames a file over an open file where POSIX rename is unavailable
+   (older Windows, a memory stick's file system, Wine). Returns 0 on
+   success or the system's error on failure.
+   An open file can move within its own folder. This call moves the old
+   file aside and puts the new one in its place. If the second move fails,
+   the call tries to put the old file back. If the second move succeeds,
+   the call tries to delete the old file and ignores any error from that
+   delete.
+   The exclusive names lock keeps this layer's opens and status checks
+   out during the moves. Another program can see the gap.
+   If the program stops between moves, or restoration or deletion fails,
+   the old file can remain under its other name ("port~", 8 hex digits,
+   ".old"). The digits hold the low 24 bits of the thread's ID and a
+   count. A file at that name may be replaced. The count wraps after
+   256 tries. If a file is still open and cannot be replaced, the call
+   tries the next name. */
 static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned short *from, const unsigned short *to)
 {
 	static const char digits[] = "0123456789abcdef", before[] = "port~", after[] = ".old";
@@ -1171,7 +1203,7 @@ int port_host_statvfs(const char *path, struct statvfs *status)
 struct port_host_directory
 {
 	intptr_t search; /* -1: an empty folder for which we supply "." and ".." */
-	int first; /* the first name is in data still; for an empty drive, the names left */
+	int pending_entries; /* one buffered name or the remaining entries for an empty drive */
 	struct port_finddata64 data;
 	struct dirent entry;
 };
@@ -1200,10 +1232,11 @@ static __attribute__((noinline)) intptr_t port_search_first(const char *pattern,
 
 DIR *port_host_opendir(const char *path)
 {
-	char pattern[1024 + 4];
+	enum { PATH_CAPACITY = 1024, PATTERN_ALLOWANCE = 4 };
+	char pattern[PATH_CAPACITY + PATTERN_ALLOWANCE];
 	size_t length = strlen(path);
 	DIR *directory;
-	if (length + 3 > sizeof(pattern))
+	if (length + sizeof("/*") > sizeof(pattern))
 	{
 		errno = ENAMETOOLONG;
 		return NULL;
@@ -1220,7 +1253,7 @@ DIR *port_host_opendir(const char *path)
 		return NULL;
 	}
 	directory->search = port_search_first(pattern, &directory->data);
-	directory->first = 1;
+	directory->pending_entries = 1;
 	if (directory->search == -1)
 	{
 		/* a drive's own folder has no "." and "..", so an empty one (a new
@@ -1234,7 +1267,7 @@ DIR *port_host_opendir(const char *path)
 			errno = e;
 			return NULL;
 		}
-		directory->first = 2;
+		directory->pending_entries = 2;
 	}
 	return directory;
 }
@@ -1247,12 +1280,12 @@ struct dirent *port_host_readdir(DIR *directory)
 {
 	if (directory->search == -1)
 	{
-		if (!directory->first)
+		if (!directory->pending_entries)
 			return NULL;
-		strcpy(directory->entry.d_name, directory->first-- == 2 ? "." : "..");
+		strcpy(directory->entry.d_name, directory->pending_entries-- == 2 ? "." : "..");
 		return &directory->entry;
 	}
-	if (!directory->first)
+	if (!directory->pending_entries)
 	{
 		int e = errno;
 		if (_wfindnext64(directory->search, &directory->data) != 0)
@@ -1262,7 +1295,7 @@ struct dirent *port_host_readdir(DIR *directory)
 			return NULL;
 		}
 	}
-	directory->first = 0;
+	directory->pending_entries = 0;
 	if (!WideCharToMultiByte(0 /* the process's code page */, 0, directory->data.name, -1, directory->entry.d_name,
 		sizeof(directory->entry.d_name), NULL, NULL))
 		directory->entry.d_name[0] = 0;

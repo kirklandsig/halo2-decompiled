@@ -21,10 +21,10 @@ static const struct
 	int minimum;
 	int maximum;
 } port_axes[PORT_AXIS_COUNT] = {
-	{ABS_X, -32768, 32767},
-	{ABS_Y, -32768, 32767},
-	{ABS_RX, -32768, 32767},
-	{ABS_RY, -32768, 32767},
+	{ABS_X, PORT_MAP_AXIS_MIN, PORT_MAP_AXIS_MAX},
+	{ABS_Y, PORT_MAP_AXIS_MIN, PORT_MAP_AXIS_MAX},
+	{ABS_RX, PORT_MAP_AXIS_MIN, PORT_MAP_AXIS_MAX},
+	{ABS_RY, PORT_MAP_AXIS_MIN, PORT_MAP_AXIS_MAX},
 	{ABS_Z, 0, 255},
 	{ABS_RZ, 0, 255},
 	{ABS_BRAKE, 0, 255},
@@ -44,11 +44,11 @@ static short port_stick(const struct port_evdev_pad *pad, int axis, int value, i
 	long long scaled;
 	if (range <= 0)
 		return 0;
-	scaled = ((long long)value - pad->minimum[axis]) * 65535 / range - 32768;
-	if (scaled < -32768)
-		scaled = -32768;
-	if (scaled > 32767)
-		scaled = 32767;
+	scaled = ((long long)value - pad->minimum[axis]) * (PORT_MAP_AXIS_MAX - PORT_MAP_AXIS_MIN) / range + PORT_MAP_AXIS_MIN;
+	if (scaled < PORT_MAP_AXIS_MIN)
+		scaled = PORT_MAP_AXIS_MIN;
+	if (scaled > PORT_MAP_AXIS_MAX)
+		scaled = PORT_MAP_AXIS_MAX;
 	if (invert)
 		scaled = -1 - scaled;
 	return (short)scaled;
@@ -271,7 +271,11 @@ static int port_evdev_is_silent(const struct port_evdev_pad *pad)
    right stick uses ABS_Z and ABS_RZ, and the triggers use ABS_RX and ABS_RY.
    At rest a stick is near the middle and a trigger near its minimum.
    A negative minimum on ABS_RX means the driver identifies it as a stick.
-   If the readings fit neither layout, try again on a later report. */
+   Skip this check for a mapped pad, a stream without a device description
+   or a pad already known to use ABS_Z and ABS_RZ for its right stick.
+   Stop checking if any of the four axes is missing, cannot be read, has
+   a negative minimum or has no usable range. Otherwise, if the readings
+   fit neither layout, try again on a later report. */
 static int port_evdev_rest(struct port_evdev_pad *pad)
 {
 	enum { RX_AND_RY = 1 | 2, Z_AND_RZ = 4 | 8 }; /* a bit for each of the places below */
@@ -332,8 +336,7 @@ static void port_evdev_sync_axes(struct port_evdev_pad *pad)
 	{
 		const int code = pad->binds[j].code;
 		int hat;
-		/* (a stream that is not a device answers none of the calls, and
-		   keeps what it has) */
+
 		if (pad->binds[j].input == PORT_BIND_AXIS && !pad->silent && ioctl(pad->fd, EVIOCGABS(code), &info) >= 0)
 			port_map_abs(pad, code, info.value);
 		for (hat = 0; hat < 2 && pad->binds[j].input == PORT_BIND_HAT; hat++)

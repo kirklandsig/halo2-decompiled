@@ -8,12 +8,14 @@
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_KILL_VOLUMES_H
 
 /* ---- the place survey ----
-   Most maps have no kill volume near a vehicle. The survey says where there is
-   one, and so on which map and beside which vehicle the rule for kill volumes can
-   be tested. The host makes it once a game, as the first seats are asked for: of
-   all vehicles, or in the vehicle fire of the armed ones. It puts nobody. It
-   looks at the places beside a vehicle (put_beside_vehicle's table) and at the
-   ways out in front of it that have ground (next_grounded_way) */
+   The survey finds maps and vehicles where the host can test the rule
+   against placing players in kill volumes. Most maps have no kill volume
+   near a vehicle.
+   The host runs the survey once per game when players first try to get
+   seats. It checks all vehicles for the seat test and only the armed
+   vehicles available for the vehicle fire test. It moves no players.
+   It checks the places beside each vehicle in put_beside_vehicle's table
+   and the rows in front that have ground at the center (next_grounded_way). */
 static bool places_surveyed;
 
 /* Lengths of the trigger box along its forward, left and up axes. */
@@ -62,11 +64,10 @@ static void survey_kill_volumes(const long *vehicles, long vehicle_count)
 	}
 	s_kill_volume_list list = kill_volume_list();
 	long on = 0;
-	for (long index = 0; list.volumes && index < list.count && index < KILL_VOLUMES_MOST; index++)
+	long index = NONE;
+	short volume;
+	while (next_active_kill_volume(list, index, volume))
 	{
-		short volume = list.volumes[index];
-		if (!kill_volume_is_on(&list, index))
-			continue;
 		on++;
 		real centre[3] = {0.0f, 0.0f, 0.0f}, nearest = -1.0f;
 		long nearest_vehicle = NONE;
@@ -111,7 +112,9 @@ static void survey_note(s_survey *survey, const real *place, long volume)
 	}
 }
 
-/* beside it; LIST gets the numbers of the table's places that kill */
+/* Counts the places beside the vehicle that lie in a kill volume.
+   Records the first such place in survey and lists all their table
+   numbers in list. */
 static void survey_beside_vehicle(const point3f *centre, const real *vehicle_forward, s_survey *survey, char *list)
 {
 	memset(survey, 0, sizeof(*survey));
@@ -157,8 +160,11 @@ static void survey_front_of_vehicle(const point3f *centre, const real *vehicle_f
 		survey_way(centre, &search.way, others, survey);
 }
 
-/* the survey of all vehicles, or of the armed ones; others: how many players the
-   fire puts in front of one */
+/* Reports which places beside and in front of vehicles lie in kill volumes.
+   If armed is true, the survey uses the vehicles available for vehicle fire.
+   Otherwise it uses all vehicles. others is the number of players to put
+   in front of each vehicle. The survey counts as complete only if it finds
+   at least one vehicle. */
 static void survey_places(bool armed, long others)
 {
 	long vehicles[MAXIMUM_VEHICLES];
@@ -225,6 +231,8 @@ static void survey_places(bool armed, long others)
    With no such spot nothing is moved, and nothing is checked */
 #define KILL_EDGE_TICKS 150		/* the game time from which the vehicle may be moved */
 #define KILL_EDGE_STEP 2.0f
+#define KILL_EDGE_MAX_SIDE_SAMPLES 512
+#define KILL_EDGE_VERTICAL_STEP 4.0f
 #define KILL_EDGE_CLIMB 4.0f	/* a unit up or down counts as so many along, favoring spots at the vehicle's height */
 #define KILL_EDGE_LEVEL 0.3f	/* the ground around a level spot is this near its height */
 #define KILL_EDGE_DROP 8.0f
@@ -265,9 +273,10 @@ static bool kill_edge_is_level(const real *spot, const real *out)
 	return true;
 }
 
-/* tries the spots outside one point of a box's side (edge; out: away from the
-   box) for a vehicle at origin, whose origin is height above the ground: true
-   when one of them is nearer than the best so far, and is that now */
+/* Tries spots outside the box at edge, in the direction out.
+   The vehicle's origin is at origin, height above the ground.
+   The first suitable spot that improves on best replaces it.
+   Returns true if best changes. */
 static bool kill_edge_try(s_kill_edge *best, const real *edge, const real *out, long index, long volume, const point3f *origin, real height)
 {
 	for (unsigned int k = 0; k < sizeof(KILL_EDGE_OUT) / sizeof(KILL_EDGE_OUT[0]); k++)
@@ -316,10 +325,10 @@ static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const
 	out[0] /= length;
 	out[1] /= length;
 	long steps = (long)(extents[other_axis] / KILL_EDGE_STEP);
-	for (long n = 0; n <= steps && n < 512; n++)
+	for (long n = 0; n <= steps && n < KILL_EDGE_MAX_SIDE_SAMPLES; n++)
 	{
 		real along = steps ? extents[other_axis] * (real)n / (real)steps : extents[other_axis] * 0.5f;
-		for (real up = extents[2]; up > -4.0f; up -= 4.0f)
+		for (real up = extents[2]; up > -KILL_EDGE_VERTICAL_STEP; up -= KILL_EDGE_VERTICAL_STEP)
 		{
 			real local[3];
 			local[axis] = far_side ? extents[axis] : 0.0f;
@@ -384,11 +393,10 @@ static void kill_edge_move(void)
 	best.move = -1.0f;
 	best.index = best.volume = NONE;
 	long sides = 0;
-	for (long index = 0; list.volumes && index < list.count && index < KILL_VOLUMES_MOST; index++)
+	long index = NONE;
+	short volume;
+	while (next_active_kill_volume(list, index, volume))
 	{
-		short volume = list.volumes[index];
-		if (!kill_volume_is_on(&list, index))
-			continue;
 		transform4x3f matrix;
 		if (!trigger_volume_get_matrix(volume, &matrix) || matrix.scale != 1.0f || matrix.up.k < 0.9f)
 			continue;	/* no matrix, scaled or not upright */

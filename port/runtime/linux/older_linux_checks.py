@@ -62,7 +62,8 @@ static int values(enum input_source source, const char *text, FILE *file, const 
 int main(void)
 {
 	char *end;
-	int whole = 0, read, a = 0, b = 0, c = 0, d = 0, e = 0;
+	int whole = 0, read;
+	int from_fscanf = 0, from_vfscanf = 0, from_scanf = 0, from_vscanf = 0, from_vsscanf = 0;
 	char word[8] = "";
 	float part = 0;
 	FILE *file = tmpfile();
@@ -70,12 +71,12 @@ int main(void)
 		(long long)strtoimax("-7000000000", NULL, 0), (unsigned long long)strtoumax("7000000000", NULL, 10));
 	fputs("21 22", file);
 	rewind(file);
-	read = fscanf(file, "%d", &a);
-	read += values(FROM_FILE, NULL, file, "%d", &b);
-	read += scanf("%d", &c);
-	read += values(FROM_STDIN, NULL, NULL, "%d", &d);
-	read += values(FROM_STRING, "25", NULL, "%d", &e);
-	printf("%d %d %d %d %d %d ", read, a, b, c, d, e);
+	read = fscanf(file, "%d", &from_fscanf);
+	read += values(FROM_FILE, NULL, file, "%d", &from_vfscanf);
+	read += scanf("%d", &from_scanf);
+	read += values(FROM_STDIN, NULL, NULL, "%d", &from_vscanf);
+	read += values(FROM_STRING, "25", NULL, "%d", &from_vsscanf);
+	printf("%d %d %d %d %d %d ", read, from_fscanf, from_vfscanf, from_scanf, from_vscanf, from_vsscanf);
 	printf("%ld %lu %ld", strtol(" -0x1f,", &end, 0), strtoul("4294967295", NULL, 10), strtol("077", NULL, 0));
 	printf(" %c", *end);
 	errno = 0;
@@ -88,7 +89,9 @@ int main(void)
 
 
 def check_library_version(image):
-    """Require a glibc version in the runtime build and check it against the oldest supported systems."""
+    """Return a description of the glibc requirement and a pass flag.
+    The flag is True only if the program names a glibc version and
+    the newest version it names is at most 2.NEWEST_LIBRARY."""
     version = library_asked(image, default=None)
     if version is None:
         return "a program with the whole runtime has no C library version", False

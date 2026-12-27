@@ -12,6 +12,7 @@ It needs clang, lld, nm, readelf, c++filt and llvm-undname, and none of the game
 
 import contextlib
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -170,7 +171,8 @@ def check_windows_frames(folder, program):
 
 
 def check_threads(folder, program):
-    """The list of threads behind a crash has more of the stack than the crash's own line, and where the others were."""
+    """Check that callers survive whether the crash line or the thread list shows more of the stack.
+    Check where the other threads stopped, how matching threads share a line and how two crashes stay separate."""
     text = crash_line(INSIDE, [place("made_middle", 5)]) + \
         "port windows: the threads at the crash: 2 (the report's own left out), each held still in turn; up to 256 stack words each, " \
         "from the stack pointer up\n" + thread_line(0x24, INSIDE, [
@@ -235,6 +237,49 @@ def check_links_lines(folder, program):
               ("the game crashed" in got[1][1]) == (words in text), got)
 
 
+def check_standstill(folder, program, code):
+    """A game that showed no new picture any more: where its threads were, on either system."""
+    windows, inside, by_pointer = code != LINUX_CODE, place("made_crashes", 1, code), place("made_by_pointer", 2, code)
+    system, base = ("windows", " (image base 0x%08x)" % (0x400000 + MOVED)) if windows else ("runtime", "")
+    middle, outer, user = (place(name, 5, code) for name in ("made_middle", "made_outer", "made_library_user"))
+    stops = "port link: no new picture for 10 s. Where the game's threads are:\n"
+
+    def thread(name, at, *callers):
+        return "port %s: at the standstill thread %s was at %s%s; callers%s\n" % (
+            system, name, at, base, "".join(" " + caller for caller in callers) or " (none found)")
+    main = thread("41 (the main thread)", inside, middle, outer)
+    others = thread("42", "0xf7001234 in a library.so", by_pointer) + thread("43", "0xf7001234 in a library.so", by_pointer)
+    what = "Windows" if windows else "Linux"
+    got = ask(folder, program, BUILD + stops + others + main)
+    check("%s: a game whose pictures stopped" % what, got[0] == 0 and got[1][3] == "no new picture for 10 s: the main thread" and
+          functions(got[1][4:]) == ["in made_crashes", "called from made_middle", "called from made_outer",
+                                    "thread 42 and 1 more: in 0xf7001234, outside the program <- made_by_pointer"], got)
+    got = ask(folder, program, stops + main + "port link: a new picture again, after 14 s\n" + stops + others)
+    check("%s: one that went on, and stopped again with a main thread that said nothing" % what, got[0] == 0 and
+          [line for line in got[1] if "picture" in line] == [
+              "no new picture for 10 s, and then a new picture again, after 14 s: the main thread", "no new picture for 10 s"], got)
+    if not windows:
+        got = ask(folder, program, stops + thread("41 (the main thread)", "0xf7001234 in no file, called from " + place(
+            "made_calls_library", 5, code), user))
+        check("Linux: who called the library it waits in", functions(got[1][-2:]) == [
+            "called from made_calls_library", "called from made_library_user"], got)
+
+
+def check_named_from_elsewhere(folder, linux, windows):
+    """The program by a name that counts from the folder the helper is in, which is not the repository's."""
+    before = os.getcwd()
+    os.chdir(folder)
+    try:
+        for program, text in ((linux, "port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at %s; callers %s\n" % (
+                place("made_crashes", 1, LINUX_CODE), place("made_middle", 5, LINUX_CODE))),
+                              (windows, crash_line(INSIDE, [place("made_middle", 5)]))):
+            got = ask(folder, program.name, text)
+            check("%s named from its own folder" % program.name, got[0] == 0 and functions(got[1][-2:]) == [
+                "in made_crashes", "called from made_middle"], got)
+    finally:
+        os.chdir(before)
+
+
 def check_refused(folder, linux, windows):
     """Check the exit status and explanation for each unusable input and for a report without a crash.
     Deletes the Windows program's map."""
@@ -244,6 +289,9 @@ def check_refused(folder, linux, windows):
     check("another program", got[0] == 2 and "of another program than" in got[1][0] and "0123456789" in got[1][0] and len(got[1]) == 1, got)
     got = ask(folder, linux, line)
     check("the other system's program", got[0] == 2 and "the other system" in got[1][0], got)
+    got = ask(folder, windows, "port link: no new picture for 10 s. Where the game's threads are:\n"
+              "port runtime: at the standstill thread 41 (the main thread) was at 0xf7001234 in no file; callers (none found)\n")
+    check("the other system's program, for a game whose pictures stopped", got[0] == 2 and "the other system" in got[1][0], got)
     got = ask(folder, windows, BUILD + "port link: a line\n")
     check("no crash", got[0] == 1 and "no crash" in got[1][-1], got)
     windows.with_suffix(".map").unlink()
@@ -251,6 +299,9 @@ def check_refused(folder, linux, windows):
     check("a Windows program without its names", got[0] == 2 and "image.map" in got[1][0], got)
     got = ask(folder, folder / "report.txt", line)
     check("no program", got[0] == 2 and "no 32-bit program" in got[1][0], got)
+    run("strip", "-o", folder / "stripped.elf", linux)
+    got = ask(folder, folder / "stripped.elf", BUILD)
+    check("a Linux program without its names", got[0] == 2 and "has no names" in got[1][0], got)
 
 
 def main():
@@ -263,6 +314,9 @@ def main():
         check_threads(folder, windows)
         check_linux(folder, linux)
         check_links_lines(folder, linux)
+        check_standstill(folder, linux, LINUX_CODE)
+        check_standstill(folder, windows, WINDOWS_CODE + MOVED)
+        check_named_from_elsewhere(folder, linux, windows)
         check_refused(folder, linux, windows)
     return check.finish()
 

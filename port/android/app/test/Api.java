@@ -22,6 +22,9 @@ public class Api extends TreePathScanner<Void, Integer> {
         return task.getElements().getBinaryName(type).toString().replace('.', '/');
     }
 
+    // Return the JVM type descriptor used in the Android API list.
+    // An L starts a class name and a [ starts an array. Primitive types use
+    // their first letter except for boolean (Z) and long (J).
     private String descriptor(TypeMirror type) {
         return switch (type.getKind()) {
             case DECLARED -> "L" + name((TypeElement)((DeclaredType)type).asElement()) + ";";

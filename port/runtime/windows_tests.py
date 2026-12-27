@@ -23,6 +23,7 @@ import re
 import shutil
 import time
 
+import disc_checks
 import map_pack_checks
 import output_checks
 import pc_check
@@ -43,6 +44,7 @@ FAMILIES = [
     ("console", "console_test.cpp"),
     ("map packs", "map_packs_test.cpp"),
     ("files", "files_test.cpp"),
+    ("drive d: as the image of a disc", "disc_files_test.cpp"),
     ("the copies of the maps", "map_copies_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
@@ -63,8 +65,10 @@ FAMILIES = [
 # ---------------------------------------------------------------------------
 # The runs of a test that has several
 
-# lines a player has: for the pad nobody knows, and behind that one, since the last that fits counts, a line for another
-# system, one for another way to read pads and one whose condition does not hold; and for a pad the port has a list for
+# The last matching mapping wins. For an unknown pad, the first mapping must
+# win because the next three are for another system, use another way to read
+# the pad or have a condition that fails. The final mapping is for a pad
+# that the port already knows.
 JOYPAD_MAPS = "\n".join([
     "# a remark",
     "03000000341200000300000000000000,Pad,a:b6,b:b1,lefttrigger:+a2,righttrigger:-a2,leftx:a0,lefty:a1~,dpup:-a3,dpdown:+a3,"
@@ -259,7 +263,10 @@ def import_library(llvm, dlls, name, sizes, out, log):
 
 
 def call_sizes(objects, defined, prefix):
-    """{a system call's name: the bytes of its arguments} of what objects define or need"""
+    """Return each system call's name and argument size in bytes.
+    Read symbols the objects define if defined is true, or symbols they need
+    otherwise. Match names that start with prefix and end in @ followed by
+    the argument size. Leave both parts out of the returned names."""
     found = {}
     for obj in objects:
         for name in tools.symbols(str(obj), defined):
@@ -360,7 +367,7 @@ class WindowsBuild:
         return launch + self.host_layer + [self.compiler_runtime] * (library == "ucrtbase")
 
     def try_link(self, objects, program, extra=(), library=None, log=None):
-        """lld-link's own answer"""
+        """Run lld-link and return its process result even if the link fails."""
         return tools.run([self.llvm["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + WINDOWS_ENTRY,
                           "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/MAP:%s" % program.with_suffix(".map"),
                           "/OUT:%s" % program, *extra, *objects, self.c_libraries[library or self.library], *self.system],
@@ -556,6 +563,7 @@ class FamilyTest:
         root.mkdir()
         tools.make_kept_times(root, self.stem)
         output_checks.make_drives_folders(root, self.stem)
+        disc_checks.make_disc_folder(root, self.stem)
         env = self.environment(extra, root, small, letters)
         settings_run = output_checks.SettingsRun(extra, root, "Z:") if self.test == output_checks.SETTINGS_TEST else None
         out_path = self.build.out / (self.stem + (".%s" % mode if mode else ".letters" if letters else "") + ".out")
@@ -741,8 +749,10 @@ def build_pc_check(whole, windows_dlls):
 
 
 def run_parts(build, whole, families, with_host, with_start):
-    """Builds the tests one after another and runs them beside one another, the start's after all its programs are built.
-    The report has them in their order."""
+    """Builds the initial test programs in sequence and runs tests in parallel.
+    Each family can start as soon as its program is built. The startup tests
+    wait for all their initial programs. Some runs link another program.
+    The report lists the results in the order the tests were submitted."""
     family_pool = concurrent.futures.ThreadPoolExecutor(4)
     host_pool = concurrent.futures.ThreadPoolExecutor(3)
     pool_at_start = concurrent.futures.ThreadPoolExecutor(4)

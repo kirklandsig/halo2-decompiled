@@ -1,5 +1,6 @@
 // Tests that a script call returns zero when the function has no code.
-// The level compiler normally expands conditional pairs into other calls, but an edited level can call it directly.
+// The conditional pairs function takes pairs of conditions and results. The level compiler
+// normally expands it into other calls, but an edited level can call it directly.
 // @with src/hs_evaluation.cpp
 
 #include "../../../src/hs_script_execution.cpp"

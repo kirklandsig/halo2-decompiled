@@ -8,7 +8,6 @@
 #define PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 
 #include "pixel_test_stages.h"    /* sample_address_modes */
-#include "pixel_test_text.h"      /* blend states */
 
 /* the next random number after one, the same in every run */
 #define RANDOM_AFTER(number) ((number) * 1664525u + 1013904223u)
@@ -178,8 +177,8 @@ static void draw_filtered_texels(void)
 {
 	begin_plain_frame();
 	/* a swizzled 16 x 16 texture with its five levels and a linear 16 x 16 one, every byte random */
-	D3DTexture *levels = D3DDevice_CreateTexture2(16, 16, 1, 5, 0, (D3DFORMAT)SWIZZLED_32, D3DRTYPE_TEXTURE);
-	D3DTexture *linear = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
+	D3DTexture *levels = D3DDevice_CreateTexture2(16, 16, 1, 5, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	D3DTexture *linear = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	fill_filter_textures(levels, linear);
 	plain_program(1, SHOW_TEXEL);
 	for (int row = 0; row < 6; row++)
@@ -207,30 +206,24 @@ static inline __attribute__((always_inline)) float grid_quad_y(int quad)
 	return 8.0f + 78.0f * (float)(quad / 8);
 }
 
-/* Random texels blended over a random ground, in 40 quads: the 15 source factors, then the 15 destination factors, each
-   beside the usual one of the other side (the source's alpha, one less it), then the five operations with both factors
-   one, and the five again with the usual two. The last quad writes no alpha.
+/* Test every blend factor and operation by drawing 40 quads of random texels over a random background.
+   The first 15 vary the source factor and keep the destination factor at one minus source alpha.
+   The next 15 vary the destination factor and keep the source factor at source alpha.
+   The next five try each operation with both factors set to one. The last five repeat the operations
+   with source alpha and one minus source alpha. The last quad leaves the destination alpha unchanged.
 
-   The sources are read through the linear filter off the texel grid, so that they lie between the steps of a byte.
-   Each quad is drawn twice, the second time over a part of the first, so that a pixel blends with what the draw before
-   left */
+   The linear filter samples between texel centers so source values can fall between byte values.
+   A second draw covers part of each quad so it blends with the result of the first draw. */
 static void draw_blends(void)
 {
-	enum
-	{
-		BLEND_SRC_COLOR = 0x300, BLEND_INV_SRC_COLOR = 0x301,
-		BLEND_DEST_ALPHA = 0x304, BLEND_INV_DEST_ALPHA = 0x305,
-		BLEND_INV_DEST_COLOR = 0x307, BLEND_SRC_ALPHA_SATURATE = 0x308,
-		BLEND_INV_CONSTANT_COLOR = 0x8002, BLEND_SUBTRACT = 0x800a
-	};
 	static DWORD const factors[] = {
-		BLEND_ZERO, D3DBLEND_ONE, BLEND_SRC_COLOR, BLEND_INV_SRC_COLOR,
-		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, BLEND_DEST_ALPHA, BLEND_INV_DEST_ALPHA,
-		BLEND_DEST_COLOR, BLEND_INV_DEST_COLOR, BLEND_SRC_ALPHA_SATURATE,
-		D3DBLEND_CONSTANTCOLOR, BLEND_INV_CONSTANT_COLOR, D3DBLEND_CONSTANTALPHA, D3DBLEND_INVCONSTANTALPHA
+		PORT_BLEND_ZERO, D3DBLEND_ONE, PORT_BLEND_SRC_COLOR, PORT_BLEND_INV_SRC_COLOR,
+		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, PORT_BLEND_DEST_ALPHA, PORT_BLEND_INV_DEST_ALPHA,
+		PORT_BLEND_DEST_COLOR, PORT_BLEND_INV_DEST_COLOR, PORT_BLEND_SRC_ALPHA_SAT,
+		D3DBLEND_CONSTANTCOLOR, PORT_BLEND_INV_CONSTANT_COLOR, D3DBLEND_CONSTANTALPHA, D3DBLEND_INVCONSTANTALPHA
 	};
 	static DWORD const operations[] = {
-		D3DBLENDOP_ADD, BLEND_MIN, BLEND_MAX, BLEND_SUBTRACT, BLEND_REVERSE_SUBTRACT
+		D3DBLENDOP_ADD, PORT_BLEND_OP_MIN, PORT_BLEND_OP_MAX, PORT_BLEND_OP_SUBTRACT, PORT_BLEND_OP_REVERSE_SUBTRACT
 	};
 	enum
 	{
@@ -241,7 +234,7 @@ static void draw_blends(void)
 	begin_plain_frame();
 	D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, 0x80c04010u);
 	DWORD seed = 20261215u;
-	D3DTexture *random = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
+	D3DTexture *random = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	fill_random(random, 0, 16, 0, &seed);
 	plain_program(1, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)random);
@@ -317,13 +310,28 @@ static bool texels_four_pixels_wide(int quad)
    channel by its own divisor (255, 63, 31 or 15) */
 static void draw_texture_formats(void)
 {
-	enum { SWIZZLED_FORMATS = 13, FORMATS = 22, QUADS = 2 * FORMATS, MIN_LIT_PER_QUAD = 64 * 60 };
-	static DWORD const formats[FORMATS] = {
-		/* swizzled: alpha, grey, grey that is the alpha too, alpha and grey, 5-6-5, 1-5-5-5, 4-4-4-4, 32 bits without
-		   and with alpha, the three of 4 x 4 blocks, the palette's */
-		0x19, 0x00, 0x01, 0x1a, 0x05, 0x02, 0x04, 0x07, SWIZZLED_32, 0x0c, 0x0e, 0x0f, 0x0b,
-		/* linear: the first nine again */
-		0x1f, 0x13, 0x1b, 0x20, 0x11, 0x10, 0x1d, 0x1e, LINEAR_32 };
+	/* Device format codes from g_texture_hardware_format_table. Y is grey, AY8 uses it for alpha too. */
+	enum
+	{
+		SWIZZLED_A8 = 0x19, SWIZZLED_Y8 = 0x00, SWIZZLED_AY8 = 0x01, SWIZZLED_A8Y8 = 0x1a,
+		SWIZZLED_RGB565 = 0x05, SWIZZLED_ARGB1555 = 0x02, SWIZZLED_ARGB4444 = 0x04, SWIZZLED_XRGB8888 = 0x07,
+		FORMAT_DXT3 = 0x0e, FORMAT_DXT5 = 0x0f,
+		LINEAR_A8 = 0x1f, LINEAR_Y8 = 0x13, LINEAR_AY8 = 0x1b, LINEAR_A8Y8 = 0x20,
+		LINEAR_RGB565 = 0x11, LINEAR_ARGB1555 = 0x10, LINEAR_XRGB8888 = 0x1e
+	};
+	static DWORD const formats[] = {
+		SWIZZLED_A8, SWIZZLED_Y8, SWIZZLED_AY8, SWIZZLED_A8Y8,
+		SWIZZLED_RGB565, SWIZZLED_ARGB1555, SWIZZLED_ARGB4444, SWIZZLED_XRGB8888, D3DFMT_A8R8G8B8,
+		FORMAT_DXT1, FORMAT_DXT3, FORMAT_DXT5, FORMAT_P8,
+		/* The first nine again in rows. */
+		LINEAR_A8, LINEAR_Y8, LINEAR_AY8, LINEAR_A8Y8,
+		LINEAR_RGB565, LINEAR_ARGB1555, LINEAR_A4R4G4B4, LINEAR_XRGB8888, LINEAR_ARGB
+	};
+	enum
+	{
+		SWIZZLED_FORMATS = 13, FORMATS = sizeof(formats) / sizeof(formats[0]),
+		QUADS = 2 * FORMATS, MIN_AVERAGE_LIT_PER_QUAD = 64 * 60
+	};
 	begin_plain_frame();
 	DWORD seed = 20261216u;
 	D3DPalette *palette = D3DDevice_CreatePalette2(D3DPALETTE_256);
@@ -338,7 +346,8 @@ static void draw_texture_formats(void)
 	for (int n = 0; n < FORMATS; n++)
 	{
 		DWORD format = formats[n];
-		bool use_texel_scale = n >= SWIZZLED_FORMATS, block = format == 0x0c || format == 0x0e || format == 0x0f;
+		bool const use_texel_scale = n >= SWIZZLED_FORMATS;
+		bool const block = format == FORMAT_DXT1 || format == FORMAT_DXT3 || format == FORMAT_DXT5;
 		D3DTexture *texture = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)format, D3DRTYPE_TEXTURE);
 		D3DLOCKED_RECT locked;
 		D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
@@ -349,7 +358,7 @@ static void draw_texture_formats(void)
 		}
 		D3DTexture_UnlockRect(texture, 0);
 		D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
-		D3DDevice_SetPalette(0, format == 0x0b ? palette : NULL);
+		D3DDevice_SetPalette(0, format == FORMAT_P8 ? palette : NULL);
 		/* a linear texture's coordinates are in texels, a swizzled one's in fractions of its size */
 		float scale = use_texel_scale ? 1.0f : 1.0f / 16.0f;
 		sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
@@ -369,7 +378,7 @@ static void draw_texture_formats(void)
 	TEST_CHECK("pixel", "random texels in each of the game's texture formats but the pairs of bytes (swizzled and linear, the "
 		"blocks and the palette among them) through the point and the linear filter: the quads are drawn, and the frame the "
 		"backend drew is the software path's pixel for pixel",
-		apart == 0 && lit > QUADS * MIN_LIT_PER_QUAD);
+		apart == 0 && lit > QUADS * MIN_AVERAGE_LIT_PER_QUAD);
 	bool wide = true;
 	for (int n = 0; n < FORMATS; n++)
 		if (!texels_four_pixels_wide(2 * n))

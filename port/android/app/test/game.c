@@ -3,31 +3,35 @@
 #include "app.h"
 #include "../../../runtime/host_waits.h"
 #include <assert.h>
+#include <jni.h>
 #include <stdio.h>
 #include <string.h>
 
 static struct port_progress status;
 static int connected, film;
 
-/* The player's choice for tilting, which Test.java sends along: zoomed, at a speed of 2.5, up and down swapped. */
-static void check_tilt_settings(const struct port_setting_pair *settings)
-{
-	static const struct port_setting_pair wanted[] = {
-		{"HALO2_PORT_TILT_AIM", "zoomed"}, {"HALO2_PORT_TILT_AIM_SPEED", "2.5"},
-		{"HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0"}, {"HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "1"}};
-	for (int i = 0; i < 4; i++)
-		assert(!strcmp(settings[i].name, wanted[i].name) && !strcmp(settings[i].value, wanted[i].value));
-}
+/* Bridge.start supplies the game folder, save folder and online setting.
+   The second start adds the player's tilt choices. */
+static const struct port_setting_pair expected_settings[] = {
+	{"HALO2_PORT_DRIVE_D", "/game/🎮"},
+	{"HALO2_PORT_ROOT", "/saves"},
+	{"PORT_ONLINE_ADDRESS", "off"},
+	{"HALO2_PORT_TILT_AIM", "zoomed"},
+	{"HALO2_PORT_TILT_AIM_SPEED", "2.5"},
+	{"HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0"},
+	{"HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "1"}
+};
+enum { bridge_settings = 3, all_settings = sizeof(expected_settings) / sizeof(expected_settings[0]) };
 
-int port_start(const struct port_setting_pair *files, size_t count)
+int port_start(const struct port_setting_pair *settings, size_t count)
 {
 	static int starts;
-	assert(count == (starts++ ? 7u : 3u));
-	if (count == 7)
-		check_tilt_settings(files + 3);
-	assert(!strcmp(files[0].name, "HALO2_PORT_DRIVE_D") && !strcmp(files[0].value, "/game/🎮"));
-	assert(!strcmp(files[1].name, "HALO2_PORT_ROOT") && !strcmp(files[1].value, "/saves"));
-	assert(!strcmp(files[2].value, "off"));
+	assert(count == (starts++ ? all_settings : bridge_settings));
+	for (size_t i = 0; i < count; i++)
+	{
+		assert(!strcmp(settings[i].name, expected_settings[i].name));
+		assert(!strcmp(settings[i].value, expected_settings[i].value));
+	}
 	film = 0;
 	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = 2999999999,
 		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = 1000000000,
@@ -81,14 +85,18 @@ void port_pad(unsigned slot, const struct port_pad_state *pad)
 	connected = pad != NULL;
 	if (pad)
 	{
-		assert(pad->buttons == 5 && pad->analog[0] == 255 && pad->analog[4] == 255);
-		assert(pad->analog[6] == 128 && pad->analog[7] == 255);
+		enum { up_mask = 1 << 0, left_mask = 1 << 2 };
+		enum { pressure_a = 0, pressure_next = 4, left_trigger = 6, right_trigger = 7 };
+		assert(pad->buttons == (up_mask | left_mask));
+		assert(pad->analog[pressure_a] == 255 && pad->analog[pressure_next] == 255);
+		assert(pad->analog[left_trigger] == 128 && pad->analog[right_trigger] == 255);
 		assert(!pad->left_x && pad->left_y == 32767 && pad->right_x == -32768 && pad->right_y == -32768);
 		assert(!pad->touch);
 	}
 }
 
-/* Takes a turn while the game runs and knows the one that Test.java sends. */
+/* Return true while the game is running. Check that Test.java sends either
+   two zeros to ask whether the game accepts turns or the expected turn. */
 int port_tilt(float right, float down)
 {
 	assert((!right && !down) || (right == .25f && down == -.5f));
@@ -108,4 +116,11 @@ void port_last(char *text, size_t size)
 		"sound: Private" "\x40" "example.org\nport app: no room for fixed place 0x1+2 (/Private file)\n"
 		"low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)\nport app: ended with status 2\n"
 		"port app: tilting aims always, speed 1\n");
+}
+
+/* The number of an open file. Android's ParcelFileDescriptor tells it, and a plain Java file keeps it to itself. */
+JNIEXPORT jint JNICALL Java_io_github_kirklandsig_halo2port_DiscTest_number(JNIEnv *env, jclass cls, jobject descriptor)
+{
+	(void)cls;
+	return (*env)->GetIntField(env, descriptor, (*env)->GetFieldID(env, (*env)->GetObjectClass(env, descriptor), "fd", "I"));
 }

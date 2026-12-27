@@ -8,10 +8,11 @@ from measures.probe import probe_name
 from runner.commands import FRAMES_KEPT, PARTS_KEPT
 from runner.gamepads import DPAD
 from runner.path_faults import path_faults
-from runner.pictures_drawn import frame_intervals, frames_presented
+from runner.pictures_drawn import frame_rate, frames_presented
 from runner.press_times import read_parts, read_samples, timed_presses, write_samples
 from runner.presses import answers, own_times, press_rows
-from runner.run_report import STILL_ENDED, dashboard_ask, mark_made, runtime_levels, stop_words, written_since
+from runner.run_report import (
+    STILL_ENDED, dashboard_ask, mark_made, runtime_levels, stop_words, why_no_films, written_since)
 from runner.screens import screens_in_order
 from runner.session import guard_words
 from runner.table_text import table_text
@@ -78,8 +79,9 @@ READINGS = ("guard", "reads", "reads known", "saves", "sessions", "slots", "taps
 
 
 def kept_readings(table):
-    """The runner's own readings kept in a path's TABLE (kept_table), as the
-    watch gives them, so --table-only can write the table again without the run's files."""
+    """Recover the readings listed in READINGS and the screen history from a saved TABLE.
+    This lets --table-only rebuild a table even when the run's files are gone.
+    The recovered readings omit the probe results stored under 'settings in the level'."""
     watched = dict((key, table[key]) for key in READINGS if table.get(key) is not None)
     watched["seen"] = [(second, dict(screens), dict(dialogs)) for second, screens, dialogs in table.get("seen") or []]
     return watched
@@ -94,13 +96,6 @@ def run_report(run_dir, settings, since):
         return read_winplay_report(run_dir)
     with open(path) as f:
         return json.load(f)
-
-
-def frame_time(progress):
-    """The time between frames presented from 100 s of the run on, whatever screen is up; None with too few of them."""
-    gaps = sorted(frame_intervals(progress, 100.0))
-    return None if len(gaps) < 10 else {
-        "frames": len(gaps) + 1, "median": gaps[len(gaps) // 2], "p90": gaps[int(len(gaps) * 0.9)], "slowest": gaps[-1]}
 
 
 def timed_rows(rows, name, out_dir, settings, watched):
@@ -150,7 +145,7 @@ def table_data(name, run_dir, out_dir, steps, settings, names, since, watched):
             "ended": watched.get("ended"), "saves": watched.get("saves") or [],
             "sessions": watched.get("sessions") or [], "slots": watched.get("slots") or [],
             "focus": watched.get("focus"), "facts": watched.get("facts"), "builtins": watched.get("builtins"),
-            "frame time": frame_time(progress),
+            "frame rate": frame_rate(progress, 100.0), "no films": None if guard else why_no_films(run_dir, since),
             # (what a press's time to its picture is counted by, which only a run that draws every frame has)
             "pictures": None if settings.get("draw frames") else watched.get("pictures"),
             "runtime levels": runtime_levels(report) or watched.get("runtime levels") or None,

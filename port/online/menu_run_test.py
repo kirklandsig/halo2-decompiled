@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """port/online/menu_run_test.py: test the menu readers, reports and --windows-desktop without Wine or game data.
+Start at the list of checks in main. The desktop checks come first.
+The report checks start at a_caller_gets_its_own_calls. The last two
+checks cover names and counts in lists and changes to a session.
+
 A stand-in for Wine's explorer reads the desktop name, size and batch file
 from its command line. It starts a program that outlives the launcher.
 The runner must find that program and collect its output and exit status.
@@ -48,8 +52,9 @@ if os.fork() == 0:
     os._exit(0)
 '''
 
-# The program goes on until the test has found its ELF header in memory, and writes IMAGE.over beside it.
-# Its stderr and exit status identify what the runner must collect.
+# The program waits for the test to create IMAGE.over beside the executable.
+# The test creates it after finding the program's ELF header in memory.
+# The program's stderr and exit status identify what the runner must collect.
 IMAGE = "#include <stdio.h>\n#include <unistd.h>\nint main(int count, char **words)\n{\n\tchar over[4096];\n" \
         "\tsnprintf(over, sizeof(over), \"%s.over\", words[0]);\n\tfprintf(stderr, \"it runs\\n\");\n" \
         "\twhile (count == 1 && access(over, F_OK) != 0)\n\t\tusleep(10000);\n\treturn 7;\n}\n"
@@ -66,7 +71,7 @@ def wait(poll, seconds=120.0):
     raise AssertionError("nothing came in %g s" % seconds)
 
 
-def a_copy_runs_on_its_own_desktop(link, d):
+def a_copy_runs_on_its_own_desktop(d):
     """Check that the runner can tell two copies of the same program apart.
     It uses the executable and each copy's own drive folder to find the
     process. Check the captured output, exit status and desktop settings,
@@ -106,7 +111,7 @@ def a_copy_runs_on_its_own_desktop(link, d):
     assert not [p for p in pids if os.path.exists("/proc/%d/exe" % p)], "a program is left"
 
 
-def a_program_that_never_starts_ends_the_copy(link, d):
+def a_program_that_never_starts_ends_the_copy(d):
     """Wine's command ends with no status written: its own status stands."""
     folder = os.path.join(d, "never")
     os.makedirs(folder)
@@ -124,7 +129,7 @@ def a_program_that_never_starts_ends_the_copy(link, d):
         menu_copies.DESKTOP_STATUS_WAIT = was
 
 
-def the_option_is_refused_where_it_means_nothing(link, d):
+def the_option_is_refused_where_it_means_nothing(d):
     for more, words in ((["--windows-desktop"], "only a Windows copy"),
                         (["--windows", "--windows-desktop", "wide"], "a size as WxH")):
         p = subprocess.run([sys.executable, os.path.join(HERE, "menu_run.py"), "--tag", "none", "--drive-d", d,
@@ -132,7 +137,7 @@ def the_option_is_refused_where_it_means_nothing(link, d):
         assert p.returncode and words in p.stderr, (more, p.returncode, p.stderr[-400:])
 
 
-def a_caller_gets_its_own_calls(link, d):
+def a_caller_gets_its_own_calls():
     """The trace's number is the function's, whoever calls it. A second caller of it is not given the first one's calls."""
     line = "port online: call %s from 0x%08x, call %d, at 5 ms"
     calls = [("often", 0x1001, n) for n in list(range(1, 17)) + [32, 64]] + [("often", 0x2001, 128)] + \
@@ -143,7 +148,7 @@ def a_caller_gets_its_own_calls(link, d):
     assert got == ["often 18 (128+ in all) from one", "often 1 (128+ in all) from two", "seldom 9 from one", "seldom 1 from two"], got
 
 
-def windows_reports_the_callers(link, d):
+def windows_reports_the_callers():
     """Use the load offset from the selected report and collapse adjacent duplicate callers."""
     copy = types.SimpleNamespace(name="a", status=1, frames=0, windows=("test.exe", 0x1000))
     names = types.SimpleNamespace(where=lambda at: {0x1010: "here", 0x1020: "one", 0x1030: "two"}[at])
@@ -159,7 +164,7 @@ def windows_reports_the_callers(link, d):
     assert menu_report.summarise_windows(copy, names, 1)[1:] == ["  exception 0x00000001 at here"]
 
 
-def plan_notes_follow_the_heading(link, d):
+def plan_notes_follow_the_heading():
     """A plan always has its heading, even with no presses or waits."""
     planner = types.SimpleNamespace(steps=[], index=0, stopped=None, notes=[(0, "screens: none")],
                                     list_views=[], guest_outcomes=[], account_views=[], end_views=[], profile_taken=None)
@@ -170,7 +175,7 @@ def plan_notes_follow_the_heading(link, d):
     assert menu_report.summarise_plan(copy) == [heading + "1", "        1.2 s  press A"]
 
 
-def names_and_counts_in_lists(link, d):
+def names_and_counts_in_lists():
     """Account names end at zero or the field boundary. A longer pool gets a note."""
     for tag, expected in [(b"\0next", ""), (b"A\xff\0B", "A\ufffd"), (b"0123456789abcdefX", "0123456789abcdef")]:
         assert menu_screens.read_gamertag(b"----" + tag, 4) == expected
@@ -180,8 +185,12 @@ def names_and_counts_in_lists(link, d):
         assert reader.describe(dict(view, data=2)) == "1 item [focus]; 2 in the list's pool"
 
 
-def session_changes_are_logged_once(link, d):
-    """Read a made-up session at the lowest accepted address and check the order of all three kinds of change."""
+def session_changes_are_logged_once(d):
+    """Check the order of the leadership, lobby state and player reports
+    for a made-up session at the lowest accepted address. Moving between
+    two live states must add no lines. Leaving the live range must end
+    leadership and report no session, each just once. Changing the owner's
+    state replaces its mark, and losing the manager removes the mark."""
     symbols = [(0, "D", menu_screens.SESSION_MANAGER), (256, "D", menu_screens.SLOTS)]
     with mock.patch.object(menu_screens, "image_symbols", return_value=(symbols, 0)):
         session = menu_screens.Session("test")
@@ -199,29 +208,46 @@ def session_changes_are_logged_once(link, d):
 
     history = {}
     with mock.patch.object(menu_screens, "open", open_copy, create=True):
-        for t, state in enumerate((3, 8, 9, 2)):
+        first_live, last_live = 3, 8
+        for t, state in enumerate((first_live, last_live, last_live + 1, first_live - 1)):
             data[address + menu_screens.SESSION_LIVE] = state
             session.look(copy, t, history)
             session.log_session_details(copy, t)
+        assert menu_screens.session_state(history[copy.name]) == 1
+        data[menu_screens.SESSION_STATE] = menu_screens.SESSION_IN_GAME
+        session.look(copy, 4, history)
+        assert menu_screens.session_state(history[copy.name]) == menu_screens.SESSION_IN_GAME
+        data[0] = 0
+        session.look(copy, 5, history)
+        assert menu_screens.session_state(history[copy.name]) is None
     with open(os.path.join(d, "session.txt")) as log:
         assert log.read().splitlines() == [
             "     0.0 leads the session",
             "     0.0 1 pre-game (the lobby)",
             "     0.0 1 machine, 2 players, game type 0; this machine's own players: 0",
             "     2.0 does not lead the session",
-            "     2.0 no session; this machine's own players: 0"]
+            "     2.0 no session; this machine's own players: 0",
+            "     4.0 3 in the game",
+            "     5.0 no session manager"]
 
 
 def main():
     link.child_subreaper(True)      # (so the test adopts the program and can read its memory)
     failed = 0
     with tempfile.TemporaryDirectory() as d:
-        for check in (a_copy_runs_on_its_own_desktop, a_program_that_never_starts_ends_the_copy,
-                      the_option_is_refused_where_it_means_nothing, a_caller_gets_its_own_calls,
-                      windows_reports_the_callers, plan_notes_follow_the_heading, names_and_counts_in_lists,
-                      session_changes_are_logged_once):
+        checks = (
+            (a_copy_runs_on_its_own_desktop, d),
+            (a_program_that_never_starts_ends_the_copy, d),
+            (the_option_is_refused_where_it_means_nothing, d),
+            (a_caller_gets_its_own_calls,),
+            (windows_reports_the_callers,),
+            (plan_notes_follow_the_heading,),
+            (names_and_counts_in_lists,),
+            (session_changes_are_logged_once, d),
+        )
+        for check, *args in checks:
             try:
-                check(link, d)
+                check(*args)
                 print("ok      " + check.__name__)
             except AssertionError as e:
                 failed += 1

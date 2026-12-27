@@ -15,7 +15,10 @@
    again. One mode a run, the first argument (README.md, "Tests", has a table of
    them); each check prints "PASS <part> <what>" or "FAIL <part> <what>".
 
-   What every mode needs is here; the modes are in the parts included below. */
+   Start at main. It handles the library checks and the tests that need
+   no working window. It passes the other modes to run_mode, which finds
+   each test by name. The six headers under "the modes" contain the tests.
+   This file provides the helpers they share. */
 
 #include "test.h"
 #include "host_input.h"
@@ -350,7 +353,9 @@ static int present_test_frame()
 	return port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
-/* the window open and its gamepad opened for the game */
+/* Present a frame to open the window and open its gamepad for the game.
+   Return true if the frame is shown and the gamepad opens. Check separately
+   that the game sees the gamepad arrive on the expected port. */
 static bool open_window_and_pad(int expect_port)
 {
 	DWORD insertions = 0, removals = 0;
@@ -416,7 +421,9 @@ static const struct
 	{"fullscreen", mode_fullscreen}, {"fullscreen-start", mode_fullscreen_start},
 	{"fullscreen-key", mode_fullscreen_key}, {"answer", mode_answer}};
 
-/* a mode by its name and its words; false: no such name or too few words */
+/* Run the named mode with its arguments. Return true if the mode runs,
+   even if a check fails. Return false for an unknown mode or too few
+   arguments. The checks record their own failures in test_failures. */
 static bool run_mode(const char *mode, int words, char **word)
 {
 	for (unsigned i = 0; i < sizeof(g_modes) / sizeof(g_modes[0]); i++)

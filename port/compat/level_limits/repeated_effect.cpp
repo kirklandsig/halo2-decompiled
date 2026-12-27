@@ -1,5 +1,6 @@
-// An effect that repeats, such as smoke or sparks. Each of its events has a chance to be skipped. In a level that
-// somebody made the chance can be so high that no event is left to play.
+// Tests that a repeating effect such as smoke or sparks uses the expected random numbers
+// to choose its next event. Each event has a chance to be skipped. If a level makes every
+// event impossible to play, the effect must end.
 
 #include "../../../src/effect_instances.cpp"
 #include "../network_limits/limits.h"

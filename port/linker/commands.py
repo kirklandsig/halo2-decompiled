@@ -215,7 +215,8 @@ HOST_MEMBER_CALL_DEFINE = "-D__thiscall=__attribute__((cdecl))"
 
 
 def linux_name_defines(args, src):
-    """The macros a port file gets in a link with Linux names; none in the port's own compiler's."""
+    """Return the extra macros a port file needs when the game objects use Linux names.
+    Return an empty list when the objects use Microsoft names."""
     if microsoft_names(args):
         return []
     return ([HOST_MEMBER_CALL_DEFINE] if src.endswith(".c") else []) + \

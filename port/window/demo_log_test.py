@@ -44,8 +44,9 @@ def demo_run_lines():
     window's lines of counts tell of"""
     checks = []
     window, said = demo_log.run_lines(DEMO_LINES)
-    checks.append(("PASS" if window == ["port window: line %d" % i for i in range(4)] + ["..."] +
-                   ["port window: line %d" % i for i in range(8, 12)] and
+    lines = ["port window: line %d" % i for i in range(12)]
+    short = all(demo_log.run_lines("\n".join(lines[:n])) == (lines[:n], []) for n in range(9))
+    checks.append(("PASS" if short and window == lines[:4] + ["..."] + lines[-4:] and
                    said == ["sound: auto output: alsa", "sound: alsa output: 3 underruns, 0 frames dropped"]
                    else "FAIL", "demo",
                    "after a run demo.py prints the window's first and last four lines of the run's log and every "
@@ -313,12 +314,14 @@ def demo_long_windows_log(work):
     return checks
 
 
-def demo_level_lines():
-    """the first level's lines of a run's log, and which logs they are read from: the run's, and the Windows
-    program's (the link's --windows), each only when written since the run began"""
+def demo_physics_startup_lines():
+    """Check the physics start-up messages and the choice of logs.
+    Read only logs written since the run began, including the Windows program's with --windows."""
     checks = []
-    level = demo_log.level_lines("\n".join(["port link: building", "port window: line 1", DEMO_LOADER, "sound: auto output: alsa"]))
-    checks.append(("PASS" if level == [DEMO_LOADER] and demo_log.level_lines(DEMO_LINES) == [] else "FAIL", "demo",
+    log = ["port link: building", "port window: line 1", DEMO_LOADER, "sound: auto output: alsa"]
+    physics = demo_log.physics_startup_lines("\n".join(log))
+    checks.append(("PASS" if physics == [DEMO_LOADER] and demo_log.physics_startup_lines(DEMO_LINES) == []
+                   else "FAIL", "demo",
                    "after a run demo.py prints the first level's line of the run's log: the loader's word on the "
                    "physics library's start-up values, and nothing else"))
     out = OUT / "demo-logs"
@@ -350,4 +353,4 @@ def demo_logs(log):
         shutil.rmtree(work, ignore_errors=True)
         checks += part()
         shutil.rmtree(work, ignore_errors=True)
-    return checks + demo_level_lines()
+    return checks + demo_physics_startup_lines()

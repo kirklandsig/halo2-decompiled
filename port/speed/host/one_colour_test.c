@@ -209,12 +209,14 @@ static void test_scene(int still, DWORD words[2][TEST_WORDS])
 
 int main(int argc, char **argv)
 {
+	static DWORD const colours[TEST_TEXTURES] = {
+		0xffffffffu, 0x80ffffffu, 0x00000000u, 0xff336699u, 0x40c08040u, 0xff000000u };
 	unsigned scenes = test_count_of(argc, argv, 200), s, k, buffer;
 	unsigned long long wrong = 0, sum = TEST_SUM;
 	for (k = 0; k < TEST_TEXTURES; k++)
 		for (s = 0; s < TEST_TEXELS * TEST_TEXELS; s++)
-			test_texels[k][s] = k == 0 ? 0xffffffffu : k == 1 ? 0x80ffffffu : k == 2 ? 0x00000000u : k == 3 ? 0xff336699u :
-				k == 4 ? 0x40c08040u : 0xff000000u + (s == 5) * 0x10u;
+			test_texels[k][s] = colours[k];
+	test_texels[5][5] = 0xff000010u;   /* One different texel rules out a uniform texture. */
 	for (k = 0; k < 32; k++)
 		test_stipple[k] = test_next(1u << 30) * 4u;
 	for (s = 0; s < scenes; s++)

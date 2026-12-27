@@ -1,5 +1,8 @@
 """Connect game objects built with GCC or clang's Linux target to the port's Microsoft-named definitions.
 
+Start with bridge_names. Bridge.make shows how the link checks names, builds the bridge
+and records its decisions.
+
 The bridge object supplies jumps between names for the same function. A jump leaves arguments and
 results untouched. Where the names alone cannot establish a match, the compiler checks the declaration
 in a game file that uses it.
@@ -8,8 +11,8 @@ The bridge also handles four special cases.
 
 - A missing constructor or destructor variant can jump to the other variant if the source has no
   virtual bases. C1 and D1 are the complete-object variants, C2 and D2 the base-object variants.
-- A Linux virtual function table starts with two unused words. Each slot jumps through the
-  corresponding slot in the port's table.
+- The bridge puts two zero words before the function slots in each Linux virtual function table
+  it generates. Each slot points to code that jumps through the corresponding slot in the port's table.
 - Data symbols take their Linux names in the object copies (Renames.data).
 - A Microsoft-named C++ call from the port can jump to the function the game uses. This lets both
   use the same library to allocate and release memory. A competing port definition becomes local
@@ -32,7 +35,9 @@ from .runtime_calls import GAME_RUNTIME_PREFIX
 
 LINUX_NAMES_ARITY = 24      # the most parameters a checked declaration may have
 
-CC_NAMES = {1: "__cdecl", 2: "__stdcall", 3: "__fastcall", 4: "a member call", 5: "data"}
+CC_CDECL, CC_STDCALL, CC_FASTCALL, CC_MEMBER, CC_DATA = 1, 2, 3, 4, 5
+CC_NAMES = {CC_CDECL: "__cdecl", CC_STDCALL: "__stdcall", CC_FASTCALL: "__fastcall",
+            CC_MEMBER: "a member call", CC_DATA: "data"}
 CC_NUMBER = {name: number for number, name in CC_NAMES.items()}
 MS_TABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)@@6B@$")     # a plain class's table of virtual functions
 
@@ -54,17 +59,17 @@ def abi_check_templates():
            "template <class T> struct slot { enum { size = (sizeof(T) + 3) & ~3 }; };",
            "template <class T> struct slot<T &> { enum { size = 4 }; };",
            "template <class T> struct of { enum { port_cc = 0, port_bytes = -1, port_aggregate = 0 }; };"]
-    # a member with no convention of its own (4: the link's member call), its bytes with the object's
+    # A member without an explicit convention takes an implicit object pointer.
     for n in range(LINUX_NAMES_ARITY + 1):
         ps, args, size = abi_parameters(n, ("4",))  # The object pointer occupies four bytes.
         for const in ("", " const"):
-            out.append("template <class R, class C%s> struct of<R (C::*)(%s)%s> { enum { port_cc = 4, "
+            out.append("template <class R, class C%s> struct of<R (C::*)(%s)%s> { enum { port_cc = %d, "
                        "port_bytes = %s, port_aggregate = __is_class(R) || __is_union(R) }; };" % (
-                           ps, args, const, size))
+                           ps, args, const, CC_MEMBER, size))
     # each convention written out: the default one is not always cdecl (the probe's clang command makes fastcall the default,
     # as the console's /Gr)
-    for num, attr in ((1, " __attribute__((cdecl))"), (2, " __attribute__((stdcall))"),
-                      (3, " __attribute__((fastcall))")):
+    for num, attr in ((CC_CDECL, " __attribute__((cdecl))"), (CC_STDCALL, " __attribute__((stdcall))"),
+                      (CC_FASTCALL, " __attribute__((fastcall))")):
         for n in range(LINUX_NAMES_ARITY + 1):
             ps, args, size = abi_parameters(n)
             out.append("template <class R%s> struct of<R%s (%s)> { enum { port_cc = %d, port_bytes = %s, "
@@ -105,7 +110,7 @@ def virtual_bases():
                 except OSError:
                     continue
                 for m in VIRTUAL_BASE_RE.finditer(text):
-                    hits.append("%s:%d" % (os.path.relpath(path, ROOT), text.count("\n", 0, m.start()) + 1))
+                    hits.append("%s:%d" % (from_root(path), text.count("\n", 0, m.start()) + 1))
     return hits
 
 
@@ -132,7 +137,7 @@ def ms_number_size(demangled, name):
     return MS_NUMBER_SIZES[words[0]] if len(words) == 1 else None
 
 
-Row = collections.namedtuple("Row", "name plain to convention bytes objects checked_in answer status")
+Row = collections.namedtuple("Row", "name plain target_name convention bytes objects checked_in answer status")
 Row.__new__.__defaults__ = ("", "", "", "", "", "")
 
 
@@ -140,8 +145,9 @@ class Candidate:
     """A name the game lacks and what of the port's might answer it: a "C" name (its Microsoft forms are looked up), a
     "function", "data", or a "variant" of a constructor or destructor."""
 
-    def __init__(self, name, plain, to, kind, target_plain=""):
-        self.name, self.plain, self.to, self.kind, self.target_plain = name, plain, to, kind, target_plain
+    def __init__(self, name, plain, target_name, kind, target_plain=""):
+        self.name, self.plain, self.kind = name, plain, kind
+        self.target_name, self.target_plain = target_name, target_plain
         self.convention = None                  # the one the port defines it with (CC_NAMES); None: any its C forms have
 
 
@@ -229,7 +235,8 @@ class Bridge:
         return found
 
     def refuse(self, c, why, **more):
-        self.rows[c.name] = Row(c.name, c.plain, c.to or "", objects=self.asked_in(self.game_refs[c.name], self.game_file),
+        self.rows[c.name] = Row(c.name, c.plain, c.target_name or "",
+                                objects=self.asked_in(self.game_refs[c.name], self.game_file),
                                 status="not bridged: " + why, **more)
 
     def decide(self, candidates):
@@ -245,7 +252,7 @@ class Bridge:
             elif c.kind == "variant":
                 self.bridge(c, variants)
             elif c.kind in ("C", "data"):
-                c.convention = 5 if c.kind == "data" else None
+                c.convention = CC_DATA if c.kind == "data" else None
                 to_check.append(c)
             elif member and not member.group(2):
                 self.decide_member(c, members, to_check)
@@ -262,29 +269,33 @@ class Bridge:
             self.refuse(c, "a deleting destructor (the port's is the destructor only)")
         elif not re.search(r"\b__thiscall\b", c.target_plain):
             self.refuse(c, "the port's member has a convention of its own (%s)" % c.target_plain.split("(")[0])
-        elif c.to.startswith(("??0", "??1")):
-            self.bridge(c, members, convention=CC_NAMES[4], answer="by its name and parameters (a constructor's or destructor's "
-                        "address cannot be taken)")
+        elif c.target_name.startswith(("??0", "??1")):
+            self.bridge(c, members, convention=CC_NAMES[CC_MEMBER],
+                        answer="by its name and parameters (a constructor's or destructor's address cannot be taken)")
         else:
-            c.convention = 4
+            c.convention = CC_MEMBER
             to_check.append(c)
 
     def bridge(self, c, jumps, **more):
-        self.rows[c.name] = Row(c.name, c.plain, c.to, objects=self.asked_in(self.game_refs[c.name], self.game_file),
+        self.rows[c.name] = Row(c.name, c.plain, c.target_name,
+                                objects=self.asked_in(self.game_refs[c.name], self.game_file),
                                 status="bridged", **more)
-        jumps.append((c.name, c.to))
+        jumps.append((c.name, c.target_name))
 
     # ---- the check: how the game file that calls a name declares it
 
     def share_out(self, to_check):
-        """[(game file, the candidates checked in it)]: each time the file that calls the most of those left."""
+        """Return pairs of game files and the candidates to check in each file.
+        Repeatedly choose the file that references the most remaining candidates and assign them to it.
+        Record a refusal for each candidate that no built game file references."""
         callers = dict((c, set(self.game_file[o] for o in self.game_refs[c.name] if o in self.game_file)) for c in to_check)
         left, units = list(to_check), []
         while left:
             count = collections.Counter(f for c in left for f in callers[c])
             if not count:
                 for c in left:
-                    self.rows[c.name] = Row(c.name, c.plain, c.to or "", status="not bridged: no built game file calls it")
+                    self.rows[c.name] = Row(c.name, c.plain, c.target_name or "",
+                                            status="not bridged: no built game file calls it")
                 break
             file = min(count, key=lambda f: (-count[f], f))
             units.append((file, [c for c in left if file in callers[c]]))
@@ -335,16 +346,22 @@ class Bridge:
             name = name if "::" in name or c.kind == "C" else "::" + name
             line_of[first + number] = c
             if c.kind == "data":
-                values = "5, (int)sizeof(%s), 0, 1" % name
+                values = "%d, (int)sizeof(%s), 0, 1" % (CC_DATA, name)
             else:
-                form = "port_link_abi::of<__typeof__(%s%s)>::" % ("&" if c.convention == 4 else "", name)
+                form = "port_link_abi::of<__typeof__(%s%s)>::" % ("&" if c.convention == CC_MEMBER else "", name)
                 values = "%sport_cc, %sport_bytes, %sport_aggregate, 1" % (form, form, form)
             lines.append('extern "C" const int port_link_abi_check_%d[4] = { %s };' % (number, values))
         source.write_text("\n".join(lines) + "\n")
         return line_of
 
     def read_check(self, listing, file, wanted):
-        """The numbers from the compiler's assembly."""
+        """Read the compiler's classification of each candidate from the assembly listing.
+        Return a map from candidate to (file, values). Each record has four words.
+        The first three give the calling convention or data code, the argument or variable
+        size in bytes, and whether the function returns a class or union. For data the
+        third word is 0. The fourth word is always 1. It counts toward the record length
+        but plays no part in the decision. Use (file, "not classified") if four values
+        cannot be read."""
         got = dict((c, (file, "not classified")) for c in wanted)
         text = listing.read_text(errors="replace")
         for m in re.finditer(r"^port_link_abi_check_(\d+):.*\n(?=((?:.*\n){1,7}))", text, re.M):
@@ -368,8 +385,8 @@ class Bridge:
         Match C calls by convention and argument bytes, data by size, and C++ calls by convention
         after candidates() has matched their signatures."""
         if isinstance(answer, str):
-            to = c.to or ", ".join(form[0] for form in self.c_forms.get(c.name, ()))
-            self.rows[c.name] = Row(c.name, c.plain, to, checked_in=file, answer=answer,
+            target_name = c.target_name or ", ".join(form[0] for form in self.c_forms.get(c.name, ()))
+            self.rows[c.name] = Row(c.name, c.plain, target_name, checked_in=file, answer=answer,
                                     status="not bridged: the check did not classify it (%s)" % answer)
             return
         convention, size, aggregate, _ = answer
@@ -380,22 +397,22 @@ class Bridge:
             forms = self.c_forms[c.name]
             form = next((form for form in forms if form[1:] == (convention, size)), None)
             want, wanted_size = CC_NAMES[(form or forms[0])[1]], (form or forms[0])[2]
-            c.to = form[0] if form else ", ".join(form[0] for form in forms)
-            why = "" if form else "the game calls it as %s; the port defines %s" % (words, c.to)
+            c.target_name = form[0] if form else ", ".join(form[0] for form in forms)
+            why = "" if form else "the game calls it as %s; the port defines %s" % (words, c.target_name)
         elif c.kind == "data":
-            wanted_size, words = self.size.get(c.to), "data, %d bytes" % size
+            wanted_size, words = self.size.get(c.target_name), "data, %d bytes" % size
             why = "" if size == wanted_size else "the game's is %d bytes, the port's %s" % (size, wanted_size)
         elif convention != c.convention:
             why = "the game calls it as %s; the port defines it as %s" % (words, want)
-        self.rows[c.name] = Row(c.name, c.plain, c.to, want, "" if wanted_size is None else wanted_size,
+        self.rows[c.name] = Row(c.name, c.plain, c.target_name, want, "" if wanted_size is None else wanted_size,
                                 self.asked_in(self.game_refs[c.name], self.game_file), file, words,
                                 "not bridged: " + why if why else "bridged")
         if why:
             return
         if c.kind == "data":
-            self.data[c.to] = c.name
+            self.data[c.target_name] = c.name
         else:
-            self.jumps.append((c.name, c.to))
+            self.jumps.append((c.name, c.target_name))
 
     # ---- the tables of virtual functions
 
@@ -450,18 +467,19 @@ class Bridge:
 
     def bridge_back(self, name, words, linux, twins):
         own = GAME_RUNTIME_PREFIX + linux
-        to = own if own in self.defined else linux
-        where = "the port's own definition for the game, %s" % own if to == own else \
+        target_name = own if own in self.defined else linux
+        where = "the port's own definition for the game, %s" % own if target_name == own else \
             "the host's %s" % (self.host.runtime.get(linux) or self.host.helper.get(linux) or "runtime")
         for obj in twins:
             self.aside[obj].add(name)
         why = "the port's own code calls it by this name; " if not twins else \
             "%s defines it for a link whose game objects carry Microsoft names; here that definition steps aside (local to its " \
             "object), and any call by this name goes where the game's go: " % self.asked_in(twins, self.port_file)
-        self.rows[name] = Row(name, words, to, CC_NAMES[1], "", self.asked_in(self.port_refs[name], self.port_file), "",
+        self.rows[name] = Row(name, words, target_name, CC_NAMES[CC_CDECL], "",
+                              self.asked_in(self.port_refs[name], self.port_file), "",
                               why + "the game's objects call the same function as %s (%s)" % (linux, where), "bridged")
         self.backed.add(name)
-        self.jumps.append((name, to))
+        self.jumps.append((name, target_name))
 
     def find_data_back(self):
         """A global of the game's that the port's code names by its Microsoft name takes the game's plain one, where exactly one
@@ -487,7 +505,7 @@ class Bridge:
             number = ms_number_size(words, linux)
             same = number is None or size is None or number == size
             self.rows[name] = Row(
-                name, words, linux, CC_NAMES[5], "" if size is None else size,
+                name, words, linux, CC_NAMES[CC_DATA], "" if size is None else size,
                 self.asked_in(self.port_refs[name], self.port_file), "",
                 "the port's own code names the game's global by this name; %s defines it as %s" % (
                     self.game_file.get(obj, obj), linux),
@@ -509,9 +527,9 @@ class Bridge:
                       '\t.type\t"%s", @object' % linux, "\t.p2align\t2", '"%s":' % linux, "\t.long\t0, 0"]
             lines += ["\t.long\t.Lport_link_slot_%d_%d" % (number, k) for k in range(slots)]
             lines += ['\t.size\t"%s", .-"%s"' % (linux, linux), "\t.text"]
-        for name, to in self.jumps:
+        for name, target_name in self.jumps:
             lines += ['\t.globl\t"%s"' % name, '\t.type\t"%s", @function' % name, "\t.p2align\t2",
-                      '"%s":' % name, '\tjmp\t"%s"' % to, '\t.size\t"%s", .-"%s"' % (name, name)]
+                      '"%s":' % name, '\tjmp\t"%s"' % target_name, '\t.size\t"%s", .-"%s"' % (name, name)]
         return "\n".join(lines) + "\n" + STACK_NOTE
 
     def assemble(self):
@@ -552,25 +570,29 @@ class Bridge:
         if not self.rows:
             return "linux names: none to bridge (no name the game lacks is one the port defines under a Microsoft name)"
         ok = [r for r in self.rows.values() if r.status == "bridged"]
-        there = [r for r in ok if r.name not in self.backed | self.backed_data]
+        reverse = self.backed | self.backed_data
+        game_to_port = [r for r in ok if r.name not in reverse]
+        data_count = sum(1 for r in game_to_port if r.convention == CC_NAMES[CC_DATA])
         why = collections.Counter(re.sub(r"^not bridged: | \(.*$|: the game calls.*$", "", r.status)
                                   for r in self.rows.values() if r.status != "bridged")
-        back = [r for r in ok if r.name in self.backed]
+        port_to_runtime = [r for r in ok if r.name in self.backed]
+        globals_kept = [r.target_name for r in ok if r.name in self.backed_data]
         return "linux names: %d of %d names the game lacks bridged (linux-names.tsv): %d functions, %d of them members, checked in " \
             "%d game files, %d data and %d tables of virtual functions%s%s%s" % (
-                len(there), len(self.rows) - len(self.backed | self.backed_data),
-                len(there) - sum(1 for r in there if r.convention == CC_NAMES[5]) - len(self.tables),
-                sum(1 for r in there if r.convention == CC_NAMES[4]), len(self.units),
-                sum(1 for r in there if r.convention == CC_NAMES[5]), len(self.tables),
+                len(game_to_port), len(self.rows) - len(reverse),
+                len(game_to_port) - data_count - len(self.tables),
+                sum(1 for r in game_to_port if r.convention == CC_NAMES[CC_MEMBER]), len(self.units),
+                data_count, len(self.tables),
                 "; not bridged: " + ", ".join("%d %s" % (n, reason) for reason, n in why.most_common()) if why else "",
                 "; the other way round, %d Microsoft name%s only the port's own code calls: %s%s" % (
-                    len(back), plural(len(back)), ", ".join("%s to %s" % (r.plain, r.to) for r in back),
+                    len(port_to_runtime), plural(len(port_to_runtime)),
+                    ", ".join("%s to %s" % (r.plain, r.target_name) for r in port_to_runtime),
                     "; %d of them defined by %s, whose definitions step aside" % (
                         len(set(n for names in self.aside.values() for n in names)), self.asked_in(self.aside, self.port_file))
-                    if self.aside else "") if back else "",
+                    if self.aside else "") if port_to_runtime else "",
                 "; %d of %d globals of the game's that only the port's own code names given the game's names (%s)" % (
-                    sum(1 for r in ok if r.name in self.backed_data), len(self.backed_data),
-                    ", ".join(r.to for r in ok if r.name in self.backed_data) or "none") if self.backed_data else "")
+                    len(globals_kept), len(self.backed_data),
+                    ", ".join(globals_kept) or "none") if self.backed_data else "")
 
 
 def bridge_names(link):
@@ -584,5 +606,6 @@ def bridge_names(link):
         link.add_object(made.with_suffix(".s"), made, read_symbols(made))
     link.renames.data.update(bridge.data)
     link.renames.local.update(bridge.aside)
-    say(bridge.words())
-    link.tell("linux names", bridge.words())
+    summary = bridge.words()
+    say(summary)
+    link.tell("linux names", summary)

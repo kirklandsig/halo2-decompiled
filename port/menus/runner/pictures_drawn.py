@@ -105,14 +105,17 @@ def frame_at(rows, second):
     return row[1] if row is not None else None
 
 
-def frame_intervals(rows, after=0.0):
-    """The seconds between rows showing new frames, from AFTER on (the counters are read every 0.1 s)."""
-    times, prev = [], None
-    for s, n in rows:
-        if prev is not None and n > prev and s >= after:
-            times.append(s)
-        prev = n
-    return [b - a for a, b in zip(times, times[1:]) if b > a]
+def frame_rate(rows, after=0.0):
+    """Return the frame count, elapsed seconds and longest gap between observed increases from AFTER onward.
+    Include the first and last observations as gap boundaries even if the count never increases.
+    Return None for less than ten seconds of observations. ROWS samples the frame count about ten times
+    a second on Linux and once a second on Windows. These samples cannot give the time between individual frames."""
+    rows = [row for row in rows if row[0] >= after]
+    if not rows or rows[-1][0] - rows[0][0] < 10:
+        return None
+    news = [rows[0][0]] + [b[0] for a, b in zip(rows, rows[1:]) if b[1] > a[1]] + [rows[-1][0]]
+    return {"frames": sum(max(b[1] - a[1], 0) for a, b in zip(rows, rows[1:])), "seconds": round(rows[-1][0] - rows[0][0], 2),
+            "longest": round(max(b - a for a, b in zip(news, news[1:])), 2)}
 
 
 # a picture with less than one pixel in BLACK_PART lit is a black one: every menu screen draws over the 3D backdrop or a
@@ -121,9 +124,11 @@ BLACK_PART = 300
 
 
 def draw_frames_env(what):
-    """--draw-frames' setting for the run: WHAT is a whole number N (one frame in N, even N rounded up) or a number with an s
-    after it (one every so many seconds), as port/graphics reads it; None for anything else. More than DRAW_FRAMES_MOST
-    seconds between two drawn frames would leave a press with no picture of its own screen."""
+    """Return the environment assignment for --draw-frames, or None if WHAT is invalid.
+    A whole number N from 1 to 1000 requests one frame in N. The graphics code rounds even N up.
+    A positive number followed by s requests one frame at that interval in seconds. The limit is
+    DRAW_FRAMES_MOST seconds because a longer interval can leave a press without a picture of its screen.
+    The assignment keeps WHAT as written."""
     m = re.match(r"^(\d+)$|^(\d+(?:\.\d+)?)s$", what or "")
     if not m or (m.group(1) and not 1 <= int(m.group(1)) <= 1000) or \
             (m.group(2) and not 0 < float(m.group(2)) <= DRAW_FRAMES_MOST):

@@ -37,7 +37,8 @@ static int port_vk_wait_number(uint64_t number);
    everything the card was given */
 enum { PORT_VK_WAITED_NONE, PORT_VK_WAITED_ONE, PORT_VK_WAITED_ALL };
 static unsigned long port_vk_query_settles[PORT_VULKAN_SETTLES];
-/* and, last, the textures a draw might still have read: always 0 (port_vk_texture_read_yet) */
+/* The last slot counts textures released while a draw might still read them.
+   port_vk_texture_may_still_be_read should always return 0 at release. */
 static unsigned long port_vk_texture_lets[PORT_VULKAN_SETTLES + 1];
 
 /* ---- the queries ---- */
@@ -79,8 +80,8 @@ static int port_vk_queries_ready(void)
 }
 
 static void port_vk_queries_finished(void);
-/* whether every query of the pool holds a count not read yet, the
-   finished ones read first */
+/* Returns 1 if every pool slot is still in use after reading the finished queries.
+   A slot stays in use from reservation until its result is read. */
 static int port_vk_queries_full(void)
 {
 	if (port_vk_query_used - port_vk_query_done >= PORT_VULKAN_QUERIES)

@@ -61,10 +61,11 @@ static void visit(void)
     if (this_thread() == main_thread || __sync_lock_test_and_set(&entered, 1))
         return;
 #ifdef _WIN32
+    enum { priority_lookup_failed = -100 };
     void *system = dlopen("kernel32.dll", RTLD_NOW);
     void *(__stdcall *self)(void) = dlsym(system, "GetCurrentThread");
     int (__stdcall *priority)(void *) = dlsym(system, "GetThreadPriority");
-    measured = self && priority ? priority(self()) : -100;
+    measured = self && priority ? priority(self()) : priority_lookup_failed;
 #else
     stack_t now;
     measured = sigaltstack(NULL, &now) == 0 && !(now.ss_flags & SS_DISABLE) ? (long)now.ss_size : 0;

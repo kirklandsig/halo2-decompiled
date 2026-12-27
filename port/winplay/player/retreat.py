@@ -294,7 +294,8 @@ class Retreat:
 
     @staticmethod
     def join_nearest(k, u):
-        """The way K goes on from its place nearest the unit at U."""
+        """Rejoin route K at the point nearest U in horizontal distance among points within WAY_HIGH in height.
+        Leave the route unchanged if no such point is within WAY_JOIN."""
         near = [(flat(u, q), j) for j, q in enumerate(k["places"]) if abs(u[2] - q[2]) <= WAY_HIGH]
         away, at = min(near) if near else (math.inf, None)
         if away <= WAY_JOIN:

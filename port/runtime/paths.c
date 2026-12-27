@@ -16,7 +16,9 @@
      program is in where Windows names none;
    - drive X: is <root>/x (the letter in lower case), or the folder
      $HALO2_PORT_DRIVE_X names (upper-case letter), so the game's disc
-     (d:) can stay where it is;
+     (d:) can stay where it is. d: can also be the image of the disc: then
+     the path goes on behind the image's name, "/games/disc.iso/maps/x.map",
+     and disc_files.c finds the place in it;
    - a path without a drive is on d:, the title's own drive; an empty
      path names nothing, and fails as a path not found;
    - backslashes become slashes; "." is dropped and ".." goes up, never
@@ -28,8 +30,9 @@
      want of a descriptor or memory, or the disk fails, the mapping fails
      with that error, since a name not found then would tell the game a
      file is missing that is there;
-   - a drive's folder is made on first use, except for a named d: or
-     a start that only looks;
+   - the port tries to create a drive's folder on first use. It skips
+     this for a d: named by HALO2_PORT_DRIVE_D and during the data check.
+     The path can still be mapped if the folder cannot be created;
    - a map pack's files on t: are where the player has put them (map_packs.c).
 
    port_host_path is also the port's C call for this mapping
@@ -54,6 +57,7 @@
 #endif
 
 #include "runtime.h"
+#include "disc_files.h"
 #include "host_settings.h"
 #include "monotonic.h"
 
@@ -245,10 +249,12 @@ static int port_match_case(char *path, char *name)
 	return 0; /* Windows finds a name in any case itself */
 }
 #else
-/* The two folders that were listed last. At each start the game deletes the
-   copies of maps that another version of it may have left: 28 missing names in
-   a row, on z: and n: in turn. To list the folder anew for each takes four
-   calls to the disk every time, which is long where that is on another PC.
+/* Keep two folder listings for up to a second each. Replace them in turn
+   when a folder needs a fresh listing. At each start the game deletes the
+   copies of maps that another version may have left. It looks for 28 missing
+   names in a row, alternating between z: and n:. Listing the folder for
+   each name takes four disk calls each time. That is slow when the disk
+   is on another PC.
 
    A name that was missing joins the list, since the caller may make that file
    next. A file that another program puts there is found at once by its own
@@ -323,6 +329,8 @@ static int port_match_case(char *path, char *name)
 	struct port_listed_folder *listed;
 	struct stat status;
 	int result = 0;
+	if (port_disc_in_image(path)) /* (disc_files.c takes a name in any case) */
+		return 0;
 	if (lstat(path, &status) == 0)
 		return 0;
 	name[-1] = 0; /* the folder alone */
@@ -459,10 +467,10 @@ int port_folder_above(char *folder)
 int port_parent_exists(const char *host_path)
 {
 	char folder[1024];
-	struct stat status;
+	struct port_disc_status status;
 	if (snprintf(folder, sizeof(folder), "%s", host_path) >= (int)sizeof(folder))
 		return 0;
 	if (!port_folder_above(folder))
 		return 1;
-	return stat(folder, &status) == 0 && S_ISDIR(status.st_mode);
+	return port_disc_look(folder, &status) == 0 && status.is_folder;
 }

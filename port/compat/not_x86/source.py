@@ -22,12 +22,19 @@ VOLATILE is the second list: members that another thread writes and that the gam
 one thread's writes to another in their order. ARM does so for a volatile member alone (with -fms-volatile, which
 port/probe.py gives), so there the member is declared volatile, or read or written through a volatile pointer.
 
-KINDS is the third: a call through a class whose declaration is not the function's, in a way that only an x86 lets
-pass. It hands floats and whole numbers over on the stack alike; ARM has registers for each kind, and the function would
-find other values in its own. And a function that returns a small class writes it where a hidden pointer says, which an
-x86 function also returns as a number; ARM's does not. A record by value lies on the stack in an x86 whether its class
-has a constructor for copies or not; on ARM the one goes as an address and the other in registers, so a caller and a
-function whose classes differ in that do not understand each other.
+KINDS is the third list. It changes declarations and calls so the caller and the function agree on how ARM passes
+arguments and returns results. Some calls through a class use a declaration that differs from the function's.
+Three differences matter here.
+
+On x86 these calls pass floats and integers on the stack alike. ARM uses separate registers for each kind.
+If the caller passes an integer where the function expects a float, the function reads the wrong register.
+
+A function that returns a small class writes the result through a hidden pointer. On x86 it also returns that
+address as a number. On ARM the caller must use the address it supplies.
+
+On x86 a record passed by value goes on the stack whether its class has a copy constructor or not. On ARM the
+caller passes the address of a copy if the class has a copy constructor. Otherwise it passes the record in
+registers. The caller and the function must agree on which form the class takes.
 
 These two lists have to name a file, and a pattern of the passage in it, with as few of its names as will do. When a
 passage is not found, the error says what it was and why it matters.

@@ -78,7 +78,7 @@ static struct {
    running; while it runs it is sent again after half of that (milliseconds) */
 #define RUMBLE_LASTS 1000
 #define RUMBLE_AGAIN 500
-#define SCAN_EVERY 500
+#define SCAN_INTERVAL_MS 500
 #define RUMBLE_STOP_MS 50
 #define STOP_LOCK_ATTEMPTS 20
 #define STOP_LOCK_RETRY_US 5000
@@ -155,13 +155,18 @@ static int initialize(void)
     return 0;
 }
 
-/* Close the controller, clear its slot and tell the runtime that the gamepad is gone.
-   The caller holds the lock, as for all access to pads. */
+/* Clear the slot and tell the runtime the gamepad is gone. The caller holds the lock. */
+static void forget_controller(int port)
+{
+    memset(&pads[port], 0, sizeof(pads[port]));
+    port_gamepad_disconnect(port);
+}
+
+/* Close a detached controller. After SDL shuts down, update only forgets the old handles. */
 static void take_out(int port)
 {
     sdl.GameControllerClose(pads[port].controller);
-    memset(&pads[port], 0, sizeof(pads[port]));
-    port_gamepad_disconnect(port);
+    forget_controller(port);
     fprintf(stderr, "port runtime: gamepads: gamepad %d is gone\n", port + 1);
 }
 
@@ -287,10 +292,8 @@ static int update(void)
 {
     if (!sdl.WasInit(SDL_INIT_GAMECONTROLLER)) {
         for (int port = 0; port < PADS; ++port)
-            if (pads[port].controller) {
-                memset(&pads[port], 0, sizeof(pads[port]));
-                port_gamepad_disconnect(port);
-            }
+            if (pads[port].controller)
+                forget_controller(port);
         if (!initialize())
             return running = 0;
     }
@@ -306,7 +309,7 @@ void PORT_HOST_CALL port_mac_gamepads_poll(void)
     if (!running || !pthread_main_np())
         return;
     uint64_t now = milliseconds();
-    int search = now - scanned >= SCAN_EVERY;
+    int search = now - scanned >= SCAN_INTERVAL_MS;
     /* without a window nothing else runs the first thread's loop, where the system tells of devices. Before the lock:
        what runs there may come back here (a window losing the focus stops the motors, send_rumble) */
     if (search)
@@ -334,21 +337,27 @@ static void PORT_HOST_CALL before_read(int port)
     pthread_mutex_unlock(&lock);
 }
 
-/* input.c's stop of every motor (at exit) and its stop while the player is away. The library may hand a speed to a
-   thread of its own, and the program ends soon after the last call: a stop is given time to reach the pad */
+/* Return true if the last speeds sent to any pad would run a motor. */
+static int any_motor_running(void)
+{
+    for (int port = 0; port < PADS; ++port)
+        if (pads[port].left || pads[port].right)
+            return 1;
+    return 0;
+}
+
+/* Send the requested motor speeds when the window loses or regains focus and when input.c stops all motors at exit.
+   The runtime supplies zero speeds for gamepads while the player is away.
+   If the last running motor stops, give the stop time to reach the pad.
+   SDL may send the speeds from another thread, and the program ends soon after the last call. */
 static void PORT_HOST_CALL send_rumble(void)
 {
-    int stopped = 0;
     if (!running)
         return;
     pthread_mutex_lock(&lock);
-    for (int port = 0; port < PADS; ++port)
-        stopped |= pads[port].left | pads[port].right;
+    int was_running = any_motor_running();
     motors();
-    for (int port = 0; port < PADS; ++port)
-        if (pads[port].left | pads[port].right)
-            stopped = 0;
-    if (stopped)
+    if (was_running && !any_motor_running())
         sdl.Delay(RUMBLE_STOP_MS);
     pthread_mutex_unlock(&lock);
 }

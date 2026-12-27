@@ -58,7 +58,9 @@ static struct {
 /* A call of the library: the pointer it goes to, and its name. */
 struct pulse_call { void *call; const char *name; };
 
-/* 1 when the library has all of them. */
+/* Looks up the COUNT calls in WANTED and stores each address in its
+   function pointer. Returns 1 if all calls are present. At the first
+   missing call it returns 0 and leaves the earlier addresses in place. */
 static inline int pulse_look_up(void *library, const struct pulse_call *wanted, size_t count)
 {
     for (size_t i = 0; i < count; ++i) {
@@ -132,8 +134,10 @@ static inline int pulse_await_stream(struct pulse_server *server)
     return 1;
 }
 
-/* Hands samples over as the server has room for them; 0 when the stream is
-   over. The last of them leave with the loop's next turns (pulse_send). */
+/* Hands samples to the library as the server makes room for them.
+   Returns 1 when the library accepts all BYTES. Returns 0 if a write or
+   the main loop fails, or if the connection or stream ends.
+   The next turns of the loop send the last samples (pulse_send). */
 static inline int pulse_write(struct pulse_server *server, const void *samples, size_t bytes)
 {
     const char *next = samples;

@@ -4,7 +4,7 @@ The next group tests known places out of sight. The last group covers failed ret
 import math
 import struct
 
-from driver import levels, watches
+from driver import levels, walk, watches
 from driver.enemies import Actor
 from driver.geometry import level_box
 from driver.levels import level3, level4, level7
@@ -14,8 +14,8 @@ from tests.common import AHEAD, ORIGIN, a_driver, box_reads, check, fighter, fra
 
 @check
 def retreat_along_the_trail():
-    """The way back along the trail to where the shield was full, 4 or more from where it fell, and farther back when
-    the body still falls there."""
+    """Check that the unit retraces its trail to a point where its shield was full, at least
+    4 units from where the shield dropped. Further damage at that point sends it farther back."""
     d, out, _ = a_driver()
     for x in range(0, 11):
         d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 1.0)
@@ -240,12 +240,13 @@ NEAR_ONE = [Actor(0, 60, 3, (4.2, 0.0, 0.0), 3)]
 @check
 def retreat_from_those_that_cannot_die():
     """At a retreat's end still under fire from squads that cannot die: on after 60 ticks, with no retreat for 500."""
-    for goal, hit, on in ((17, 1060, True), (17, 900, False), (40, 1060, False)):
+    for goal, hit, resumes_route in ((17, 1060, True), (17, 900, False), (40, 1060, False)):
         d, log = low_on_shield(goal, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, hit_at=hit,
                                retreat_path=[])
         assert d.shield(1.0, 1000, ORIGIN, AHEAD) and d.shield(1.1, 1040, ORIGIN, AHEAD)
-        assert d.shield(1.2, 1061, ORIGIN, AHEAD) != on == ("those that cannot die: on" in " ".join(log)), log
-        if on:
+        assert d.shield(1.2, 1061, ORIGIN, AHEAD) == (not resumes_route), log
+        assert ("those that cannot die: on" in " ".join(log)) == resumes_route, log
+        if resumes_route:
             assert not d.shield(1.3, 1200, ORIGIN, AHEAD) and "retreat" not in d.s
             d.s["trail"], d.s["trail_healed"] = [(3.0, 0.0, 0.0)], [True]
             assert d.shield(1.4, 1600, ORIGIN, AHEAD) and d.s["retreat"] == 1600, "a retreat again later"
@@ -254,14 +255,15 @@ def retreat_from_those_that_cannot_die():
 @check
 def retreat_that_is_no_use():
     """With the body falling at a retreat's end and the bursts doing no harm: a run along the way."""
-    for body, hit, harm, on in ((0.7, 1060, 0, True), (0.9, 1060, 0, False), (0.7, 990, 0, False),
-                                (0.7, 1060, 1040, False)):
+    for body, hit, harm, starts_run in ((0.7, 1060, 0, True), (0.9, 1060, 0, False), (0.7, 990, 0, False),
+                                        (0.7, 1060, 1040, False)):
         d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[],
                                fight={"harm_at": harm})
         assert d.shield(1.0, 1000, ORIGIN, AHEAD)
         d.s.update(vitality=Vitality(30.0, 70.0, body, 0.0), hit_at=hit)
-        assert d.shield(1.2, 1061, ORIGIN, AHEAD) != on == ("a run for it" in " ".join(log)), (body, log)
-        assert d.rush(1.3, 1400, ORIGIN, 35, None) == on and not d.rush(1.4, 1470, ORIGIN, 35, None), d.s
+        assert d.shield(1.2, 1061, ORIGIN, AHEAD) == (not starts_run), (body, log)
+        assert ("a run for it" in " ".join(log)) == starts_run, (body, log)
+        assert d.rush(1.3, 1400, ORIGIN, 35, None) == starts_run and not d.rush(1.4, 1470, ORIGIN, 35, None), d.s
     # (the last fight of the seventh level is no way to anywhere: no run, but the fight again and no turning back)
     d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[])
     d.s.update(level=7, goal=level7.GOALS.index("boss7"))
@@ -292,9 +294,10 @@ def ahead(off):
 
 @check
 def run_on_the_last_stretch():
-    """The last stretch to volume 4 is run: from within 10 of it, no fight and no way back until the unit is there,
-    however low the shield gets, for 1,200 ticks, which is enough for a way of 60. No start farther off, nor with less
-    than 0.6 of the shield, or from a retreat with less than 0.95 of it."""
+    """Check that the unit runs the last stretch to volume 4 without fighting or retreating.
+    The run can start less than 10 horizontal units from the center of the volume. It requires
+    at least 0.6 shield, or 0.95 during a retreat. Once it starts, the run can continue even
+    with an empty shield for up to 1,200 ticks, enough to travel 60 units."""
     for off, shield, later, runs in ((6.0, 0.96, 0, True), (6.0, 0.96, 1100, True), (6.0, 0.96, 1250, False),
                                      (12.0, 0.96, 0, False), (6.0, 0.9, 0, False)):
         d, sent, log = fighter([Actor(1, 61, 3, (1.5, 0.0, 0.0), 3, 2.0)], hints=0)
@@ -357,8 +360,9 @@ def trail_goes_on_in_a_run():
 
 @check
 def run_goes_on():
-    """A run that is on goes on over the goal passed, its time begun again, but not to one that is fought for, nor where
-    those that the unit ran past (ARMOURED) are left behind."""
+    """Check that passing a goal restarts the timer for a run that continues.
+    The run ends if the next goal requires a fight. A timed run past armored enemies also ends
+    when the current goal is in ARMOURED and the next one is outside it."""
     for goal, on in ((1031, True), (1037, False), (1017, True), (1018, False)):
         d, sent, logs = fighter([], face=-1)
         d.s.update({"level": 4, "goal": level4.GOALS.index(goal), "rush": 400, "rush_for": 500,
@@ -366,3 +370,27 @@ def run_goes_on():
         d.passed(10.0, 800, ORIGIN, "test")
         assert (d.s.get("rush") == 800) == on and ("rush_for" in d.s) == on, (goal, d.s)
     assert level4.GOALS[level4.GOALS.index(1037) + 1] in levels.FIGHT_FOR
+
+
+@check
+def retreat_push_limits():
+    """Trail pushes get an extra tick. The driver waits five ticks after either kind of push."""
+    d, _, _ = fighter([])
+    assert not d.pending_push(0)
+    d.s["pending"] = {"t0": 100, "n": 7}
+    assert d.pending_push(111) and not d.pending_push(112)
+    assert walk.push_ticks(0.66) == 12
+    assert [walk.push_ticks(far, least=4, extra=3) for far in (0, 0.66, 100)] == [4, 13, walk.PUSH]
+
+
+@check
+def return_lost_on_run_or_restore():
+    """A run and a return to a checkpoint both discard the old route and its progress."""
+    d, _, _ = fighter([])
+    keys = {"return", "return_last", "return_stuck", "return_from"}
+    d.s.update(dict.fromkeys(keys, 1))
+    d.run_for(2, 100, ORIGIN, "test")
+    assert keys.isdisjoint(d.s)
+    d.s.update(dict.fromkeys(keys, 1), max_tick=100, passed=[])
+    d.set_back(3, 20, ORIGIN)
+    assert keys.isdisjoint(d.s)

@@ -29,6 +29,7 @@ PORT_IMPORT int __stdcall GetComputerNameW(port_wide *name, unsigned long *size)
 PORT_IMPORT port_wide __stdcall RtlUpcaseUnicodeChar(port_wide letter);
 
 #define UTF_8 65001u
+enum { CP_ACP = 0, MB_ERR_INVALID_CHARS = 8 };
 #define NAME_ROOM 1024
 
 /* ---- a text that grows ---- */
@@ -138,7 +139,9 @@ static int begins_words(const port_wide *line, size_t length, size_t at, const c
 	return 1;
 }
 
-/* the longest first, so that a folder goes before the one it is in */
+/* Records a name and its replacement, longest names first so a folder
+   matches before its parent. If the name is already present, keep the
+   first replacement. Cut the line if either entry calls for it. */
 static void put_name(struct name *list, int *count, const port_wide *text, size_t length, const char *word, int cut)
 {
 	int i, at;
@@ -264,10 +267,13 @@ static int environment(const char *name, port_wide *value)
 static port_wide *widened(const char *from, size_t size, size_t *length)
 {
 	unsigned int letters = UTF_8;
-	int need = size ? MultiByteToWideChar(letters, 8, from, (int)size, NULL, 0) : 0, i;
+	int need = size ? MultiByteToWideChar(letters, MB_ERR_INVALID_CHARS, from, (int)size, NULL, 0) : 0, i;
 	port_wide *text;
 	if (size && need <= 0 && GetACP() != UTF_8)
-		need = MultiByteToWideChar(letters = 0, 8, from, (int)size, NULL, 0);
+	{
+		letters = CP_ACP;
+		need = MultiByteToWideChar(letters, MB_ERR_INVALID_CHARS, from, (int)size, NULL, 0);
+	}
 	text = (port_wide *)malloc(((need > 0 ? (size_t)need : size) + 1) * sizeof(*text));
 	if (!text)
 		return NULL;
@@ -326,6 +332,7 @@ static void learn_home(void)
 
 static void learn_pc(void)
 {
+	enum { ComputerNameMax = 8 };
 	static const char *const settings[] = {"USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE", "COMPUTERNAME"};
 	int (__stdcall *name_of)(int, port_wide *, unsigned long *) = NULL;
 	port_wide value[NAME_ROOM];
@@ -342,7 +349,7 @@ static void learn_pc(void)
 	library = dlopen("kernel32.dll", RTLD_NOW);
 	if (library)
 		*(void **)&name_of = dlsym(library, "GetComputerNameExW");
-	for (kind = 0; name_of && kind < 8; kind++)
+	for (kind = 0; name_of && kind < ComputerNameMax; kind++)
 	{
 		size = NAME_ROOM;
 		if (name_of(kind, value, &size) && size)
@@ -352,6 +359,7 @@ static void learn_pc(void)
 
 static void learn_user(void)
 {
+	enum { NameDisplay = 3 };
 	unsigned char (__stdcall *name_of)(int, port_wide *, unsigned long *) = NULL;
 	port_wide value[NAME_ROOM];
 	unsigned long size = NAME_ROOM;
@@ -367,7 +375,7 @@ static void learn_user(void)
 	library = dlopen("secur32.dll", RTLD_NOW);
 	if (library)
 		*(void **)&name_of = dlsym(library, "GetUserNameExW");
-	if (name_of && name_of(3, value, &size) && size)
+	if (name_of && name_of(NameDisplay, value, &size) && size)
 		put_person(value, "(user)", 1);
 }
 
@@ -769,12 +777,7 @@ static int is_of_file(port_wide c) { return is_of_word(c) && !is_slash(c) && c !
 /* the map files every copy of the game has, named by the port itself */
 static int is_needed(const port_wide *name, size_t length)
 {
-	static const char *const needed[] = {"mainmenu", "shared", "single_player_shared"};
-	size_t i;
-	for (i = 0; i < sizeof(needed) / sizeof(needed[0]); i++)
-		if (length == strlen(needed[i]) && begins_words(name, length, 0, needed[i]))
-			return 1;
-	return 0;
+	return one_of(name, length, "mainmenu shared single_player_shared");
 }
 
 /* the length of a map file's name without its ".map" that begins at AT, or 0 */
@@ -855,8 +858,11 @@ static int rule_finds(const struct rule *rule, const port_wide *line, size_t len
 	return !(*size == 7 && begins_words(line, end, *start, "default")) && !begins_words(line, end, *start, "(its name ");
 }
 
-/* LINE without the names that the rules find, which the caller frees, or NULL
-   when it has none. *length gives its size, without a terminating zero added */
+/* Returns a copy of LINE with the names found by the rules replaced.
+   The caller frees the copy. If no rule matches, return NULL and leave
+   *length unchanged. The copy has *length characters and no terminating
+   zero. If a replacement runs out of memory, set *length to zero so the
+   caller omits the line. Free any buffer returned in that case too. */
 static port_wide *hide(const port_wide *line, size_t *length)
 {
 	port_wide *last = NULL;
@@ -887,24 +893,28 @@ static port_wide *hide(const port_wide *line, size_t *length)
 	return last;
 }
 
+#define STACK_PREFIX "; stack words:"
+enum { STACK_WORD_WIDTH = sizeof(" 0x00000000") - 1 };
+
+static size_t base, span;
+
 /* Copies the stack words that point inside the program and reports how many
    it leaves out. Returns the position after the last word it scans.
    add_program reads the image base and size from the executable. */
-static size_t base, span;
 static size_t add_stack_words(struct wide_text *out, const port_wide *line, size_t length, size_t at)
 {
 	unsigned long left = 0;
 	size_t i;
-	while (at + 11 <= length && line[at] == ' ' && line[at + 1] == '0' && line[at + 2] == 'x')
+	while (at + STACK_WORD_WIDTH <= length && line[at] == ' ' && line[at + 1] == '0' && line[at + 2] == 'x')
 	{
 		unsigned long word = 0;
-		for (i = at + 3; i < at + 11; i++)
+		for (i = at + sizeof(" 0x") - 1; i < at + STACK_WORD_WIDTH; i++)
 			word = word << 4 | (unsigned long)(is_digit(line[i]) ? line[i] - '0' : (folded(line[i]) - 'A' + 10) & 15);
 		if (word - base < span)
-			add_wide(out, line + at, 11);
+			add_wide(out, line + at, STACK_WORD_WIDTH);
 		else
 			left++;
-		at += 11;
+		at += STACK_WORD_WIDTH;
 	}
 	add_number(out, " (%lu that are no place in the program are left out)", left);
 	return at;
@@ -1058,13 +1068,15 @@ static size_t clean_identifier_at(struct wide_text *out, const port_wide *line, 
 
 static size_t clean_name_at(struct wide_text *out, const port_wide *line, size_t length, size_t at, int first)
 {
+	enum { MIN_NAME_LENGTH_INSIDE_WORD = 5 };
 	size_t found;
 	int i;
 	for (i = 0; i < name_count; i++)
 	{
 		const size_t end = at + names[i].length;
 		if (begins(line, length, at, names[i].text, names[i].length) &&
-			(names[i].length >= 5 || (first && (end == length || !is_word_character(line[end])))))
+			(names[i].length >= MIN_NAME_LENGTH_INSIDE_WORD ||
+				(first && (end == length || !is_word_character(line[end])))))
 			break;
 	}
 	if (i < name_count)
@@ -1104,10 +1116,10 @@ static void clean_line(struct wide_text *out, const port_wide *line, size_t leng
 			at = next;
 			continue;
 		}
-		if (begins_words(line, length, at, "; stack words: 0x"))
+		if (begins_words(line, length, at, STACK_PREFIX " 0x"))
 		{
-			add(out, "; stack words:");
-			at = add_stack_words(out, line, length, at + 14);
+			add(out, STACK_PREFIX);
+			at = add_stack_words(out, line, length, at + sizeof(STACK_PREFIX) - 1);
 			continue;
 		}
 		add_wide(out, line + at, 1);
@@ -1305,9 +1317,11 @@ void port_build_named(const char *path, char *name)
 	*name = 0;
 }
 
-/* the program's size and the number the shell's cksum gives for it, by which
-   a build is known again, and one that was cut short or changed; its place in
-   memory is noted for a crash's stack words */
+/* Identifies the game's executable in the report and compares its build
+   name with the one in play.cmd. The file size and the checksum from the
+   shell's cksum command help identify a build and detect a changed or
+   incomplete file. Save the executable's address range so the report can
+   recognize addresses in the program on a crash's stack. */
 static void add_program(struct wide_text *out, const char *own, const char *image)
 {
 	char play[PORT_HOST_WIDE_SIZE], build[PORT_BUILD_NAME_SIZE], start_build[PORT_BUILD_NAME_SIZE];

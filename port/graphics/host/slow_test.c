@@ -1,9 +1,12 @@
-/* Tests the log that graphics_slow.c writes for unusually slow frames
-   and a frame rate that stays low. Start with main for the checks.
+/* Test the slow frame log in graphics_slow.c and the frame measurements
+   in graphics_time.c. Start with main for the checks.
    test_said runs a case in a child process and collects its log through exit.
 
-   The tests check which frames get a line, how the log describes and orders
-   the causes, how often lines appear and what the final summary says. */
+   The log tests check unusually slow frames and a frame rate that stays low.
+   They check which frames get a line, how the log describes and orders
+   the causes, how often lines appear and what the final summary says.
+   The timing tests check the counts for each frame, which part accounts
+   for a nested wait and how the clocks distinguish work from sleep. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -194,15 +197,45 @@ static void test_measured(void)
 	port_time_frame();
 }
 
+/* Record three frames with different draw totals and unchanged or changing backend counts. */
+static void test_frame_counts(void)
+{
+	setenv("HALO2_PORT_GRAPHICS_TIMES", "/dev/stderr", 1);
+	port_target_counts.backend_draws = 3;
+	port_target_counts.software_draws = 2;
+	port_target_counts.triangles = 17;
+	port_time_pass(1);
+	port_time_count(PORT_COUNT_COPIES);
+	port_time_frame();
+	port_target_counts.software_draws++;
+	port_target_counts.triangles += 4;
+	port_time_pass(1);
+	port_time_pass(2);
+	port_time_count(PORT_COUNT_BARRIERS);
+	port_time_frame();
+	port_time_frame();
+}
+
+/* Match the count columns after the frame number, duration and times for each part. */
+static int test_row_counts(char const *text, char const *row, char const *counts)
+{
+	char const *at = strstr(text, row);
+	int column;
+	for (column = 0; at && column < 2 + PORT_TIME_PARTS; column++)
+		at = strchr(at + 1, '\t');
+	return at && !strncmp(at, counts, strlen(counts));
+}
+
 /* Nest untimed parts beyond the timing stack, then check which timed part owns each wait. */
 static void test_nested_waits(void)
 {
+	enum { TEST_NESTING_DEPTH = 32 };   /* Exceed the 16 entries of PORT_TIME_DEPTH in graphics_time.c. */
 	struct port_time_totals times;
 	int i;
 	port_time_enter(PORT_TIME_TEXTURE);
-	for (i = 0; i < 32; i++)
+	for (i = 0; i < TEST_NESTING_DEPTH; i++)
 		port_time_enter(PORT_TIME_VERTEX);
-	for (i = 0; i < 32; i++)
+	for (i = 0; i < TEST_NESTING_DEPTH; i++)
 		port_time_leave();
 	port_time_enter(PORT_TIME_WAIT);
 	port_time_leave();
@@ -634,6 +667,11 @@ int main(void)
 		"8 ms shaders were put together; 8 ms waited for the card (its commands; first; second; third)") != NULL &&
 		strstr(said, "8 ms shaders, 8 ms waiting for the card") != NULL);
 	test_waits_at_a_checkpoint();
+	said = test_said(test_frame_counts);
+	test_check("each row counts just its own draws, triangles and backend commands",
+		test_row_counts(said, "\n1\t", "\t0\t5\t17\t1\t1\t0\t1\t") &&
+		test_row_counts(said, "\n2\t", "\t0\t1\t4\t2\t1\t1\t0\t") &&
+		test_row_counts(said, "\n3\t", "\t0\t0\t0\t0\t0\t0\t0\t"));
 	test_check("untimed parts beyond the timing stack unwind to the right caller",
 		strstr(test_said(test_nested_waits), "waits 1 1\n") != NULL);
 	test_rare_parts_separate_work_from_sleep();

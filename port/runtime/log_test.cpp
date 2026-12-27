@@ -109,7 +109,10 @@ static long length_now()
    cut any more */
 static const long most = 1 << 20;
 
-/* 100 bytes each: who, a number of seven digits, and more */
+/* Writes lines numbered from from through to, including both ends.
+   Each line has 100 bytes before any Windows newline conversion.
+   It starts with the writer's letter and seven digits. In two-thread
+   mode each writer pauses after every 200th line. */
 static void lines(char who, long from, long to)
 {
 	char text[101];
@@ -152,11 +155,15 @@ static DWORD WINAPI one_of_two(void *who)
 	return 0;
 }
 
-/* Tell the runner that the checks are complete before the deliberate fault. */
-static void announce_crash()
+/* Announce completion and fault during the cut. A normal cut may finish
+   before we see g_cutting, so stop waiting if the log is short again. */
+static void crash_during_cut(bool can_finish)
 {
 	printf("done ok\n");
 	fflush(NULL);
+	for (int i = 0; i < 5000 && !g_cutting && (!can_finish || length_now() > most); i++)
+		Sleep(1);
+	*(volatile long *)8 = 1;
 }
 
 int main()
@@ -167,11 +174,7 @@ int main()
 	if (mode_is("endless"))
 	{
 		lines('a', 1, 11000);
-		announce_crash();
-		/* This cut never finishes, so wait only for it to start. */
-		for (int i = 0; i < 5000 && !g_cutting; i++)
-			Sleep(1);
-		*(volatile long *)8 = 1;
+		crash_during_cut(false);
 	}
 	else if (mode_is("two"))
 	{
@@ -195,13 +198,7 @@ int main()
 		TEST_CHECK("port_log_watch", "and the next lines come right after", length_now() <= most + 2000);
 		lines('a', 30011, 60000);
 		if (mode_is("crash"))
-		{
-			announce_crash();
-			/* A normal cut may already have finished before we see g_cutting. */
-			for (int i = 0; i < 5000 && !g_cutting && length_now() > most; i++)
-				Sleep(1);
-			*(volatile long *)8 = 1;
-		}
+			crash_during_cut(true);
 		TEST_CHECK("port_log_watch", "and once more", short_again());
 		lines('a', 60001, 60010);
 		if (mode_is("memory"))

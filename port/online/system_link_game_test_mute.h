@@ -27,6 +27,7 @@
    the list empty again, the client's voice output off, and on again. For the
    turns in the map the host is muted once more. */
 
+#include "network_player_limits.h"
 #include "network_voice_state.h"
 
 bool voice_player_is_muted(long listener_player, long talker_player);
@@ -44,6 +45,8 @@ enum
 	MUTE_OUTPUT_ON,
 	MUTE_PARTS,
 
+	MUTE_START_DELAY_MS = 1000,
+	MUTE_START_TIMEOUT_MS = 10000,
 	MUTE_SETTLE = 3000,	/* until every copy has the marks: they come with the players' records, up to two seconds later */
 	MUTE_TALK = 2500,
 	MUTE_LISTEN = 1000,
@@ -64,9 +67,11 @@ static bool voice_is_off(long player)
 	return (voice_get_session_player_flags(player) >> _voice_player_turned_off_bit & 1) != 0;
 }
 
-/* Makes a controller's mute list: that player, or nobody (NONE). The game reads
-   it in its next frame, and only for a player signed in with an account, so the
-   player is one until the caller calls mute_list_read after that frame */
+/* Sets the controller's mute list to contain just player, or clears it
+   if player is NONE. The game reads the list in the next frame only
+   if the local player has a signed-in account. This function sets the
+   local controller's account flag. The caller must call mute_list_read
+   for the same controller after that frame to clear the flag. */
 static void mute_list(long player, long controller = 0)
 {
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
@@ -93,7 +98,7 @@ static void mute_list_read(long controller = 0)
    is one of bits 0 through 15. Otherwise returns NONE. */
 static long only_bit(dword mask)
 {
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 		if (mask & (1 << i))
 			return mask == (dword)(1 << i) ? i : NONE;
 	return NONE;
@@ -108,11 +113,11 @@ static unsigned int muting_begins(const char *directory)
 	path(file, directory, numbered("mute-from"));
 	if (this_is_the_host())
 	{
-		begin = port_link_test_shared_milliseconds() + 1000;
+		begin = port_link_test_shared_milliseconds() + MUTE_START_DELAY_MS;
 		check(port_link_test_write(file, &begin, sizeof(begin)) == 0, "mute: the host says when");
 	}
 	unsigned int waited = port_link_test_milliseconds();
-	while (!begin && port_link_test_milliseconds() - waited < 10000)
+	while (!begin && port_link_test_milliseconds() - waited < MUTE_START_TIMEOUT_MS)
 	{
 		frame();
 		pace();

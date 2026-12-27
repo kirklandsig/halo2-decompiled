@@ -35,9 +35,6 @@
 /* the state asked for with execution_state: from now on the display stays on, or nothing is asked */
 #define PORT_SYSTEM_KEEP_DISPLAY_ON 0x80000002u
 #define PORT_SYSTEM_DISPLAY_MAY_REST 0x80000000u
-/* a look at the queue that leaves the message there, and one that takes it */
-#define PORT_SYSTEM_LEAVE 0
-#define PORT_SYSTEM_REMOVE 1
 #define PORT_SYSTEM_TAKE_MOST 4096     /* so many messages at one look, so that a flood of them holds no frame */
 #define PORT_SYSTEM_HIDE 0             /* for show_window */
 #define PORT_SYSTEM_INSIDE 1           /* where a press was: in the window's inside, and not on its frame */
@@ -112,9 +109,11 @@ void port_system_player_is_here(void)
 /* Bring the game back to the front if its own text window takes the front
    during startup. A terminal that displays the text can own that window,
    so check the owner too. Leave other programs alone.
-   On a busy PC the text window can appear late. Until the player clicks
-   the game, neither keys nor gamepads reach it (port_window_pads_away in
-   window_player.c). The text window can also appear more than once.
+   On a busy PC the text window can appear late or more than once.
+   If it takes focus from the game, the game loses keyboard input and
+   stops taking input from other gamepad ports until it regains focus.
+   Before the game first gets focus, gamepads still work. See
+   port_window_pads_away in window_player.c.
    Take the front back at most three times in the first 30 seconds.
    Stop at the first key or button press in the game. From then on, assume
    the player brings the text window forward on purpose. */
@@ -253,13 +252,22 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 	return port_system.default_answer(window, message, wparam, lparam);
 }
 
+/* Count the whole keyboard and mouse message ranges. The keyboard look-ahead
+   in window_system_input.c stops earlier, at PORT_SYSTEM_KEYS_LAST. */
+enum
+{
+	PORT_SYSTEM_COUNT_KEYS_FIRST = PORT_SYSTEM_KEYS_FIRST, PORT_SYSTEM_COUNT_KEYS_LAST = 0x10f,
+	PORT_SYSTEM_COUNT_MOUSE_FIRST = 0x200, PORT_SYSTEM_COUNT_MOUSE_LAST = 0x20f
+};
+
 /* a message's kind for the events' parts (window.h): input (the keys'
    messages, the mouse's, the raw input), the window's own (its size,
    place, focus, a repaint, the close, the display's change) or other */
 static int port_system_kind(uint32_t message)
 {
-	if (message == PORT_SYSTEM_INPUT || (message >= 0x100 && message <= 0x10f) ||
-		(message >= 0x200 && message <= 0x20f))
+	if (message == PORT_SYSTEM_INPUT ||
+		(message >= PORT_SYSTEM_COUNT_KEYS_FIRST && message <= PORT_SYSTEM_COUNT_KEYS_LAST) ||
+		(message >= PORT_SYSTEM_COUNT_MOUSE_FIRST && message <= PORT_SYSTEM_COUNT_MOUSE_LAST))
 		return PORT_WINDOW_MESSAGE_INPUT;
 	switch (message)
 	{
@@ -336,8 +344,10 @@ static int port_system_register_class(void)
 	return port_system.register_class(&window_class) != 0;
 }
 
-/* the window opened on the thread that calls: its own (port_system_open),
-   or the presenting one */
+/* Open the window on the calling thread and return 1 on success.
+   This can be the window's own thread or the presenting thread.
+   On failure, write the reason in why, release the window library
+   if loaded and return 0. */
 static int port_system_open_here(char *why, size_t room)
 {
 	struct port_system_raw_device mouse = {.usage_page = 1, .usage = 2};
@@ -397,8 +407,11 @@ static int port_system_capture(int on)
 	return port_system_hold(on);
 }
 
-/* Covers the display without a frame or restores the window as it was, asking the window's thread
-   to do so if called from another thread. */
+/* Switch to full screen without a frame or restore the previous window.
+   Ask the window's thread to do this if the caller is on another thread.
+   Return 0 if that request fails or times out, or if entering full screen
+   requires bounds we cannot get. Otherwise return 1, even if the requested
+   mode is already on. */
 static int port_system_fullscreen(int on)
 {
 	if (port_system_elsewhere())
@@ -518,8 +531,10 @@ static void *port_system_run(void *unused)
 	return NULL;
 }
 
-/* the window with a thread of its own, or, with HALO2_PORT_WINDOW_THREAD=0
-   or where no thread can be had, on the presenting thread */
+/* Open the window and return 1 on success or 0 with the reason in why.
+   Use the presenting thread if HALO2_PORT_WINDOW_THREAD=0 or the window's
+   own thread cannot start. If that thread starts but cannot open the
+   window, return its failure. */
 static int port_system_open(char *why, size_t room)
 {
 	const char *asked = port_window_setting("HALO2_PORT_WINDOW_THREAD");
@@ -572,11 +587,14 @@ static void port_system_pump(void)
 	}
 }
 
-/* Whether the queue may hold a message (docs/scripts_and_counts.md, "Where the events'
-   time goes"): by the system's status of it, whose high half has the kinds that wait, read
-   without a turn of Wine's server. Once a second the answer is yes all the same: only an ask
-   of the queue tells the system that the program still answers, and the pointer's hold is
-   looked at then */
+/* Return 1 if the caller should check the message queue.
+   Return 0 if the window's own thread handles messages elsewhere.
+   Otherwise check while a frame press or pointer hold is pending and
+   at least once a second. Checking the queue tells Windows the program
+   still answers and gives us a chance to check the pointer's hold.
+   Between checks, the high half of the queue status tells us which
+   kinds of messages are waiting without a call to Wine's server.
+   See docs/scripts_and_counts.md, "Where the events' time goes". */
 #define PORT_SYSTEM_ALL_KINDS 0x04ffu
 static int port_system_has_messages(void)
 {

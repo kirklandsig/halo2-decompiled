@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "../../graphics/graphics_stages.h"
+#include "test_random.h"
 
 #define TEST_ROUNDS 200000
 
@@ -30,7 +31,7 @@ static uint32_t test_random(void)
 }
 
 /* a word: any bits, a number of a picture's size, or one of the special ones */
-static uint32_t test_word(void)
+static uint32_t test_vector_word(void)
 {
 	static uint32_t const special[] = {
 		/* Signed zeros, subnormals, units and halfway rounding cases. */
@@ -60,7 +61,7 @@ static uint32_t test_word(void)
 /* SUM with one answer of a step added, BYTES long. Of FLOATS every NaN
    counts as the same one: its sign differs between processors, and the
    drawing does not look at it */
-static uint64_t test_sum(uint64_t sum, void const *answer, size_t bytes, int floats)
+static uint64_t test_sum_answer(uint64_t sum, void const *answer, size_t bytes, int floats)
 {
 	uint32_t word[8];
 	size_t i;
@@ -69,7 +70,7 @@ static uint64_t test_sum(uint64_t sum, void const *answer, size_t bytes, int flo
 	{
 		if (floats && (word[i] & 0x7fffffff) > 0x7f800000)
 			word[i] = 0x7fc00000;
-		sum = (sum ^ word[i]) * 0x100000001b3ull;
+		sum = test_sum(sum, word[i]);
 	}
 	return sum;
 }
@@ -79,7 +80,7 @@ static uint64_t test_sum(uint64_t sum, void const *answer, size_t bytes, int flo
 #define TEST_FLOATS(name, call) TEST_STEP(name, call, 1)
 #define TEST_WHOLES(name, call) TEST_STEP(name, call, 0)
 #define TEST_STEP(name, call, floats) do { \
-	uint64_t sum = 0xcbf29ce484222325ull; \
+	uint64_t sum = TEST_SUM; \
 	unsigned n; \
 	test_seed = 1; \
 	for (n = 0; n < TEST_ROUNDS; n++) \
@@ -88,7 +89,7 @@ static uint64_t test_sum(uint64_t sum, void const *answer, size_t bytes, int flo
 		__m256i ai, bi, ci; \
 		int i; \
 		for (i = 0; i < 24; i++) \
-			words[i / 8][i % 8] = test_word(); \
+			words[i / 8][i % 8] = test_vector_word(); \
 		memcpy(&ai, words[0], 32); \
 		memcpy(&bi, words[1], 32); \
 		memcpy(&ci, words[2], 32); \
@@ -96,11 +97,12 @@ static uint64_t test_sum(uint64_t sum, void const *answer, size_t bytes, int flo
 			__m256 const a = (__m256)ai, b = (__m256)bi, c = (__m256)ci; \
 			__typeof__(call) const answer = (call); \
 			(void)a; (void)b; (void)c; \
-			sum = test_sum(sum, &answer, sizeof(answer), floats); \
+			sum = test_sum_answer(sum, &answer, sizeof(answer), floats); \
 		} \
 	} \
 	printf("vector_steps: %-16s %016llx\n", name, (unsigned long long)sum); \
-	test_all = (test_all ^ sum) * 0x100000001b3ull; \
+	/* XOR all 64 bits before test_sum multiplies. Its word argument holds only 32 bits. */ \
+	test_all = test_sum(test_all ^ sum, 0); \
 	test_sums++; \
 	} while (0)
 

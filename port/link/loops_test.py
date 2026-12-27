@@ -32,6 +32,8 @@ MADE = (
     # loops.py leaves these two out.
     ("calls_a_function_each_time", None, False, "1: call another\n cmpl $0, a_flag\n je 1b"),
     ("does_long_work_each_time", None, False, "1:" + " xorl %edx, %eax\n" * loops.MAX_LOOP + " cmpl $0, a_flag\n je 1b"))
+LISTED_KINDS = [kind for _, kind, _, _ in MADE if kind is not None]
+ABANDONED = sum(given_up for _, _, given_up, _ in MADE)
 check = CheckResults()
 
 
@@ -48,7 +50,7 @@ def check_each_loop(made):
     for name, kind, _, _ in MADE:
         check("%s: %s" % (name.replace("_", " "), kind or "not listed"), kinds.get(name) == kind, rows)
     check("a loop whose walk is given up counts once, however many ways lead into it",
-          gave_up == sum(given_up for _, _, given_up, _ in MADE), gave_up)
+          gave_up == ABANDONED, gave_up)
 
 
 def check_kept_rows(folder, made):
@@ -71,9 +73,11 @@ def check_command(made):
             status = loops.main()
     finally:
         sys.argv = before
+    expected = "1 objects: %d waits, %d endless loops; %d loops grow" % (
+        LISTED_KINDS.count("wait"), LISTED_KINDS.count("endless"), ABANDONED)
     check("the command: a line for each loop it lists, and the counts", status == 0 and
-          len(out.getvalue().splitlines()) == 1 + sum(kind is not None for _, kind, _, _ in MADE) and
-          said.getvalue().startswith("1 objects: 1 waits, 2 endless loops; 2 loops grow"), out.getvalue(), said.getvalue())
+          len(out.getvalue().splitlines()) == 1 + len(LISTED_KINDS) and
+          said.getvalue().startswith(expected), out.getvalue(), said.getvalue())
 
 
 def main():

@@ -22,12 +22,13 @@ from measures.layout import (
     MAP_LANGUAGE, OBJECTS, POOL_MAXIMUM, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
 from measures.places import (
     ANY, CHOICES, NOTHING, PLACES, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT, STATES_AT,
-    STATE_SIZE, respawn_seconds, wait_right)
+    STATE_SIZE, named_things, respawn_seconds, wait_right, watch_map_places)
 from measures.probe import Probe, probe_name
 from measures.profile import (
     BUTTONS_AT, FLAGS_AT, KEPT_FILE, LAYOUTS, MASK_AT, OFFLINE_AT, OUTPUT_AT, SPEEDS_ACROSS, SPEEDS_UP, SPEED_AT,
     STICKS_AT, SUBTITLES_AT, keep_profiles)
 from measures.variant import EVERY, FIELDS, NOT_OFFERED, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
+from measures.walking import walking_controls
 from measures.words import is_finished, measurement_faults, measurement_lines
 from runner import ROOT
 from runner.facts import EDITED_VARIANT, TAGS, TAG_DATA, TAG_SIZE, VARIANT_ENGINE
@@ -42,9 +43,10 @@ from tests.made_up import PlayedLevel
 
 @check
 def the_settings_readings_are_where_the_source_keeps_them():
-    """The offsets of the measurements against the source's records (clang, the console's layout), its table of a
-    variant's settings against the source's own, and its speeds, layouts and actions against the code that makes the
-    gamepad preferences of a profile."""
+    """Check the runner's field offsets, variant settings and gamepad preferences against the game's source.
+    Clang gives the field offsets for the console's record layout.
+    Compare the variant fields with the game's settings table.
+    Compare look speeds, button layouts and actions with the code that applies a player's profile."""
     settings = variant_setting_fields()
     for setting, field in FIELDS.items():
         assert settings[setting] == field, "setting 0x%x is %s, not %s" % (setting, settings[setting], field)
@@ -89,8 +91,9 @@ def the_settings_readings_are_where_the_source_keeps_them():
 
 @check
 def a_level_shows_what_each_setting_does():
-    """The measurement on a made-up level: every setting is right on a game that does what the profile asks, whatever it
-    asks, and a setting that is kept and does nothing is named, and it alone except for the stick layout."""
+    """Check that the runner accepts a simulated level that follows the player's profile.
+    If a saved setting has no effect, the runner must report only that setting.
+    A wrong stick layout can also change the measured look speeds."""
     asked = [{}, {"sticks": 1, "buttons": 2, "speed": 8, "inverted": True, "auto level": True, "vibration off": True},
              {"sticks": 2, "buttons": 1, "speed": 1}, {"sticks": 3, "buttons": 3, "speed": 10, "inverted": True}]
     for settings in asked:
@@ -153,6 +156,14 @@ def each_gamepad_at_one_screen_is_measured_alone():
         wrong = measurement_faults(PlayedLevel(("others",), pad=pad, **asked).measure())
         assert len(wrong) == 1 and wrong[0].startswith("the others, ") and "view" in wrong[0], (pad, wrong)
         assert any(w.startswith("looks, ") for w in measurement_faults(PlayedLevel(("looks",), pad=pad).measure())), pad
+    # A walker can control a different pad from the one that issued the step.
+    level = PlayedLevel(pad=2, **asked)
+    probe = Probe(None, level.names.get, None, pad=2)
+    probe.mem = level
+    axes, jump, up = walking_controls(probe)
+    assert (axes["ahead"][0], jump, up) == ("right", "a-button", -1)
+    axes, jump, up = walking_controls(probe, 0)
+    assert (axes["ahead"][0], jump, up) == ("left", "a-button", 1)
     # each gamepad's player is held to the profile that gamepad had before
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         path = os.path.join(d, KEPT_FILE)
@@ -165,7 +176,9 @@ def each_gamepad_at_one_screen_is_measured_alone():
 
 @check
 def automatic_subtitles_use_the_loaded_maps_language():
-    """Without a scenario or with an unknown language the game uses language zero."""
+    """Check that automatic subtitles appear when the map's spoken language differs from the player's language.
+    The game uses zero for the spoken language when there is no scenario or the language is unknown.
+    The explicit on and off settings apply regardless of language."""
     game = PlayedLevel()
     probe = Probe(None, game.names.get, lambda mem: game.session)
     probe.mem = game
@@ -183,8 +196,10 @@ def automatic_subtitles_use_the_loaded_maps_language():
 
 @check
 def a_variant_is_held_to_the_one_that_was_kept():
-    """A variant's readings: every setting its type offers must change unless the shared pages are left alone, and the
-    running game must have the kept one, in the same run and in a later one on the same saves (settings.json)."""
+    """Check which variant settings change and whether the running game uses the saved variant.
+    The runner accepts changes to every offered setting or to every setting outside the shared pages
+    with all shared settings unchanged.
+    Check the saved variant in the same run and in a later run that uses the same saves and settings.json."""
     def variant(engine, change=()):
         raw = bytearray(VARIANT_SIZE)
         struct.pack_into("<i", raw, VARIANT_ENGINE, engine)
@@ -292,9 +307,9 @@ def a_value_no_menu_offers_is_put_into_the_variant():
 
 @check
 def every_value_put_into_a_variant_is_one_the_game_keeps():
-    """The game checks a variant as it saves and loads it (game_variant_validate_or_reset) and puts its own defaults in
-    place of one with a value out of range. So each {variant puts} in a script gives a setting its type has, and a value
-    in that range."""
+    """Check that each {variant puts} in a script uses a setting for that game type and a value in range.
+    The game calls game_variant_validate_or_reset when it saves and loads a variant.
+    A value outside the allowed range causes the game to replace the variant with its defaults."""
     text = read_file(os.path.join(ROOT, "src", "game_variant_validation.cpp"))
     constants = text + "".join(read_file(os.path.join(ROOT, "include", header)) for header in (
         "saved_game_variant_types.h", "game_variant_validation.h", "globals.h"))
@@ -430,6 +445,12 @@ def the_rules_lists_keep_only_the_tag_numbers():
     game.put(level.rules + EXTRAS[0], "<I", at)
     game.put(level.rules + EXTRAS[1], "<I", at + 8)
     assert level.listed() == [0x1234, 0xffff, 0]
+    collection, entries = probe.tag(6), game.room(32)
+    game.put(collection, "<II", 2, entries)
+    game.put(entries, "<8xI12xI4x", 0xe0011234, 0xffffffff)
+    assert named_things(probe, b"chev", 6) == [0x1234, 0xffff]
+    game.put(collection, "<I", 0)
+    assert named_things(probe, b"chev", 6) == []
     assert level.extras() == [[0x1234, 0xffff], [0xffff, 0]]
     game.put(game.names[MAP_GLOBALS], "<I", 0)
     missing = Level(probe)
@@ -534,6 +555,17 @@ def every_place_holds_what_its_setting_asks():
     the_requested_objects_and_waits_are_accepted()
     a_wrong_vehicle_is_reported()
     nothing = [7] * 2 + [4] * 3 + [6] * 2
+    # A long countdown uses only the real clock, even when the level runs far ahead.
+    game = make_level_with_places(nothing, 0, ())
+    probe = Probe(None, game.names.get, None)
+    probe.mem, probe.tick = game, 0
+    places = [(0, 1, 200, None, 199)]
+    with replaced(map_places=lambda probe: places):
+        waiting = next(watch_map_places(probe))
+        probe.tick, probe.now = 300 * TICKS, 149
+        assert not waiting()
+        probe.now = 150
+        assert waiting()
     a_vehicle_in_an_empty_place_is_reported(nothing)
     the_extra_place_counts_only_when_this_game_uses_it()
     a_doubled_wait_is_reported(nothing)

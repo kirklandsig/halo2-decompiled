@@ -135,8 +135,9 @@ static int test_bytes_wrong(struct port_sampler const *s, unsigned which, DWORD 
 	return wrong | test_guard_broken(test_out + 4 * texels);
 }
 
-/* the texels four together, each with its neighbours to the right and below,
-   round the level's edges */
+/* Returns true if a group of four texels is wrong or the bytes past the output change.
+   Each group contains the texel, its right neighbor, the one below it and the
+   one diagonally below and to the right. Both coordinates wrap at the edges. */
 static int test_fours_wrong(DWORD width, DWORD height)
 {
 	size_t const texels = (size_t)width * height;

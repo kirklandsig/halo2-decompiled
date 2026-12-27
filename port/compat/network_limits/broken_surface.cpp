@@ -1,5 +1,6 @@
-// A surface that broke on the host. The message names it by three numbers, and the game follows the edges of the
-// surface that lies there in the map.
+// Tests that the game plays effects for a surface that breaks on the host only when the message matches the map.
+// The message gives the instance, the breakable index and the collision surface index.
+// The game needs the right surface because it follows that surface's edges.
 
 #include "../../../src/simulation_damage_events_apply.cpp"
 #include "../../../src/breakable_surface_groups.cpp"
@@ -22,7 +23,7 @@ static s_breakable_surface_state state;
 /* Counts effects for a hit identified by instance, breakable index and collision surface index. */
 static long shows(long instance, long breakable_index, long collision_surface_index)
 {
-	static long definition[16];
+	static c_breakable_surface_damage_event_definition definition;
 	s_surface_damage_event_data event;
 
 	memset(&event, 0, sizeof(event));
@@ -30,8 +31,7 @@ static long shows(long instance, long breakable_index, long collision_surface_in
 	event.breakable_index = breakable_index;
 	event.collision_surface_index = collision_surface_index;
 	shown = 0;
-	((c_breakable_surface_damage_event_definition *)definition)->c_breakable_surface_damage_event_definition::apply(
-		0, 0, sizeof(event), &event);
+	definition.apply(0, NULL, sizeof(event), &event);
 	return shown;
 }
 

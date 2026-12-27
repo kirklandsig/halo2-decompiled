@@ -1,10 +1,13 @@
-"""port/compat/float_rules/waiting.py: part of a compiler pass over LLVM's text form (__init__.py): how long a value waits
-on the float unit, and where it is stored, and so rounded, instead. It decides as a register allocator does, from the
-values' liveness, for the unit's registers, which are a stack."""
+"""This part of the compiler pass in __init__.py decides when the console stores a float and rounds it.
+The float unit keeps values on a stack. The decision depends on which values are still needed and in what order.
+
+Start with lasting for the values available at each block boundary. Then read in_memory for the values that
+must be stored and the uses that can still read them unrounded. For files without SSE arithmetic, read_back
+also checks when an update to a field forces the game to read it again from memory."""
 
 import re
 
-from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LOAD, MATHS, NAME, PLACE, STORE
+from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LIBRARY, LOAD, MATHS, NAME, PLACE, STORE
 
 
 def find_expression_end(f, i):
@@ -19,7 +22,8 @@ def find_expression_end(f, i):
 
 def resolve_stack(f, on, values, across_blocks, memory, whole):
     """Add to memory the values that cannot wait on the stack while other values are used or discarded.
-    ACROSS_BLOCKS: those of the values that another basic block uses."""
+    Pass values in order of increasing line number. across_blocks contains the values that another
+    basic block uses."""
     last_local_use = {i: max((u for u in f.reads(i) if f.used_in_block(i, u)), default=i) for i in values}
     # a variable that an arm works on in place (t *= x) and that is live behind it lies at the bottom on every path
     carried = carried_on(f, on, memory) if whole else set()
@@ -54,8 +58,10 @@ def find_unrounded_uses(f, on, memory, copied, lasts):
     direct = set()
 
     def opens_sum(i, u):
-        """whether line u is the square of the value that was made last, line i, in a sum of squares: the console begins with
-        it, wherever it stands in the source"""
+        """Return true if line u fits the pattern for the first square in a sum of squares.
+        The console starts with the last value computed, wherever its square appears in the source.
+        The rule looks for two uses of that value as the operands of u. It does not check the
+        operation itself."""
         squared = u in on and f.operands(u) == [f.steps[i][1].group(1)] * 2
         return squared and not any(f.stores[i + 1:u]) and all(
             find_expression_end(f, k) == find_expression_end(f, u)
@@ -74,9 +80,11 @@ def find_unrounded_uses(f, on, memory, copied, lasts):
         copy = next((u for u in near if STORE.match(f.lines[u])), None)
         if copy is not None and i not in copied and not any(u in f.steps and u not in on for u in near if u < copy):
             direct.update((i, u) for u in near if u < copy)
-        u = near[0]
-        if begins(f, i, u, on, memory) and not any(k in on or MATHS.match(f.lines[k]) or IN_DOUBLE.match(f.lines[k]) or
-                                           f.lines[k].startswith("  store ") for k in range(i + 1, u)):
+        # (its own store may stand between, but not for a comparison: that reads the stored one)
+        u = next((u for u in near if u != copy), near[0])
+        between = [k for k in range(i + 1, u) if k != copy or f.steps.get(u, ("",))[0] == "compare"]
+        if begins(f, i, u, on, memory) and not any(k in on or f.stores[k] or MATHS.match(f.lines[k]) or
+                                           IN_DOUBLE.match(f.lines[k]) or f.lines[k].startswith("  store ") for k in between):
             direct.add((i, u))
         direct.update((i, u) for u in near if opens_sum(i, u))
     return direct
@@ -95,6 +103,9 @@ def in_memory(function, on, stored, availability):
 
     def lasts(i, u):
         """is the value of line i still on the unit at line u"""
+        # (a function of the C library takes from the unit only what the same basic block has made)
+        if (f.block[i] != f.block[u] or f.steps[i][0] == "phi") and any(LIBRARY.match(f.lines[c]) for c in f.reads(u)):
+            return False
         if f.used_in_block(i, u):
             return reaches(f, i, u)
         name = f.steps[i][1].group(1)
@@ -255,10 +266,11 @@ def lasting(function, on):
 
 
 def read_back(function, on):
-    """For a whole file: the values that go into the field they were worked out from, with a number that came through
-    another pointer (field += *step). What the source does with the field afterwards reads it back from memory, rounded;
-    only a step right behind the store finds the value still on the float unit. {name: (the line of the store, the line of
-    that step or None)}"""
+    """Find updates that combine a field with a number read through another pointer and store the result in that
+    field (field += *step). This rule applies to files without SSE arithmetic.
+    Later uses read the rounded field from memory. The first later use in the same block can still read the value
+    on the float unit if no store or call that clears the unit intervenes.
+    Return {name: (the line of the store, the line of that use or None)}."""
     f, found = function, {}
 
     def record(pointer):

@@ -109,8 +109,10 @@ const unsigned port_read_time = 8;
 const unsigned port_read_least = 64;
 void port_read_anew(void);                 /* a new frame: every socket may be read again */
 
-/* what others can make this machine send or play is limited: most at once,
-   and one more for every time milliseconds */
+/* Limits how often other machines can make this one send or play
+   something. port_allowed returns true and spends one unit if any
+   remain. Otherwise it returns false. The allowance holds at most
+   most units and regains one every time milliseconds. */
 struct port_allowance
 {
 	unsigned used;
@@ -121,7 +123,10 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time);
 const unsigned port_broadcast_most = 32;
 const unsigned port_broadcast_time = 50;
 
-/* whether another program has one of the game's ports; and the ports asked for afresh */
+/* port_is_taken returns true when a port conflict should keep the link
+   down. After a bind failure on a configured base, the first poll still
+   returns false so the game sees the link up before it tries to stop it.
+   port_ports_anew clears the recorded bind failure for a fresh start. */
 bool port_is_taken(void);
 void port_ports_anew(void);
 

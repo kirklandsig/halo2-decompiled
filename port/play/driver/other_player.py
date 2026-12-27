@@ -1,13 +1,16 @@
-"""A player after the first in a campaign on one copy: the second, the third or the fourth, beside the driver's own.
+"""Control the second, third or fourth player in a split-screen campaign.
 
-It walks after the first player on a gamepad of its own, over the places that one has walked, comes right up to it
-where it stands, goes with it into a volume that waits for both players, and takes a seat beside it in a vehicle. It
-never shoots and takes no weapon: a run shows what the game does with a player who is only there. shared_campaign.py
-calls look() at each sample; the lines it sends go into the run's script."""
+Start with look(), which shared_campaign.py calls at each sample. It sends commands for the follower's
+gamepad to the run's script. The follower walks the first player's trail, catches up when the first player
+stops, enters volumes that require both players and tries to ride with the first player.
+
+If the first player flies, fly() follows in a separate vehicle. Without a vehicle, stays_behind() keeps
+the follower from walking over an edge. The follower never shoots or takes a weapon. This lets a run
+show what the game does with an extra player who takes no part in combat."""
 import collections
 import math
 
-from driver.geometry import DEEP, TO_THE_RIM, bearing, half_turn
+from driver.geometry import DEEP, TO_THE_RIM, bearing, flat, half_turn, heading
 from driver.look import move_stick
 from driver.watches import other_specs, triple
 
@@ -22,7 +25,7 @@ LEVEL = 0.5                                 # and no more over or under it: a ra
 PUT = 6.0                                   # a player that far from where the last look saw it was put there
 # so near one that has stood for so many ticks: some doors and lifts wait until both players are in a volume
 CLOSE, WAITS = 0.9, 60
-ROOM = 1.6                                  # it gives a first one so much of it that feels for its way
+ROOM = 1.6                                  # move away within this distance when the first player needs room
 INSET = 0.4                                 # so far inside a volume that waits for both it stands
 HELD, HOP = 45, 60                          # ticks with no way made before a jump, and from one jump to the next
 # ticks with none before a step aside, those of the first one, and how many before it gives the place up
@@ -43,6 +46,7 @@ CAR_LOOKS, CAR_WAIT = (0, 50, -50), 5
 OWN_SIDES = (180, 140, -140, 110, -110)     # the sides of a flying vehicle of its own, from behind first
 # in the air: so many of the trail's places ahead it looks, and so near the first one it waits
 AIR_AHEAD, AIR_NEAR = 14, 8.0
+FLIGHT_SEARCH_POINTS = 80   # Search this many points at the front of the trail for the nearest one.
 # so near the first one, on foot by then, it gets out: any nearer its vehicle comes down on that one
 LANDS_BESIDE = 4.5
 AGAIN_NEAR = 15.0           # left behind on foot by a first one that flies, it walks again once that one is so near
@@ -134,7 +138,7 @@ class OtherPlayer:
             return
         self.air = None
         self.note_trail(first)
-        came = [i for i, p in enumerate(self.trail) if math.dist(at[:2], p[:2]) < REACHED and abs(at[2] - p[2]) < LEVEL]
+        came = [i for i, p in enumerate(self.trail) if flat(at, p) < REACHED and abs(at[2] - p[2]) < LEVEL]
         if came:
             self.come_by(came[-1] + 1)
         if not plays or faces is None:
@@ -208,9 +212,11 @@ class OtherPlayer:
         del self.trail[:n]
 
     def goes_for(self, car, at, first, flight):
-        """Whether it leaves the trail now for a seat of that vehicle: once it is near the first one by the trail's
-        places too, since a wall may stand between. What it has begun it goes on with; and to a vehicle of its own it
-        goes from anywhere near that when the first one is in the air already."""
+        """Return True when the follower should leave the trail to board this vehicle.
+        Check both the distance to the first player and the estimated length of the remaining trail.
+        A wall can separate players who appear close. Allow a longer approach once boarding starts.
+        For a vehicle of its own, the follower must stay within OWN_FAR of it. Once the first player
+        flies, the follower can approach that vehicle regardless of the distance to the first player."""
         if car["handle"] in self.refused or "place" not in car:
             return False                    # (it has just got out of the one without a place)
         begun, off = self.car is not None, max(math.dist(at, first), STEP * len(self.trail))
@@ -262,17 +268,17 @@ class OtherPlayer:
         away = math.dist(at, first)
         if not close and away < ROOM and abs(at[2] - first[2]) < 1.0:
             # (straight from it, or to a side by turns)
-            way = math.atan2(at[1] - first[1], at[0] - first[0]) + math.radians((0, 60, -60, 120)[tick // 40 % 4])
+            way = heading(first, at) + math.radians((0, 60, -60, 120)[tick // 40 % 4])
             self.toward = None
             self.push(*self.steer(faces, math.cos(way), math.sin(way)))
             return
         inner = self.inside(into, at) if into is not None and away < 4.0 else None
         if away < (CLOSE if close and tick - self.stands_since > WAITS else NEAR) and \
-                (inner is None or math.dist(inner[:2], at[:2]) < 0.15):
+                (inner is None or flat(inner, at) < 0.15):
             self.stop()
             return
         to = inner if inner is not None and away < NEAR else self.trail[0] if self.trail else first
-        off, (x, y) = math.dist(at[:2], to[:2]), self.steer(faces, to[0] - at[0], to[1] - at[1])
+        off, (x, y) = flat(at, to), self.steer(faces, to[0] - at[0], to[1] - at[1])
         if (x, y) == (0.0, 0.0):
             self.push(0.0, 0.0)
             return
@@ -293,7 +299,7 @@ class OtherPlayer:
 
     def goes_deep(self, at):
         """Whether it is at the rim of a deep drop of the trail, or in the air over its foot."""
-        near = [p for p in self.trail[:6] if math.dist(p[:2], at[:2]) < TO_THE_RIM + STEP and at[2] - p[2] > DEEP]
+        near = [p for p in self.trail[:6] if flat(p, at) < TO_THE_RIM + STEP and at[2] - p[2] > DEEP]
         if near:
             self.foot = near[-1]
         elif self.foot and at[2] - self.foot[2] < LEVEL:
@@ -344,13 +350,14 @@ class OtherPlayer:
             math.dist(self.own, first) < CAR_FAR
 
     def board(self, seconds, tick, at, faces, car, turn, offer=0):
-        """To a vehicle and into a seat of it, from one side after the other: round it to the side ("to"), in until it
-        is held there ("at"), the view at it and to both sides of it ("turn"), and the action button as soon as the game
-        offers a seat ("held")."""
+        """Try to board the vehicle from each available side.
+        In "to", walk around the vehicle to the chosen side. In "at", approach the seat.
+        In "turn", look at the vehicle and then to either side.
+        As soon as the game offers a seat, hold the action button and wait in "held" for the result."""
         c, whose = self.car, "its own" if car.get("own") else "the first one's"
         if c is None or c["handle"] != car["handle"] or c["since"] > tick + 60:
             c = self.car = {"handle": car["handle"], "sides": list(OWN_SIDES if car.get("own") else CAR_SIDES),
-                            "since": tick, "step": "to", "best": (1e9, tick), "turns": 0, "n": 0}
+                            "since": tick, "step": "to", "best": (1e9, tick), "turns": 0, "look_index": 0}
             self.tell(seconds, tick, "goes to %s vehicle, %.1f away" % (whose, math.dist(at, car["place"])))
         seat = offered_seat(offer)
         if not c["sides"]:
@@ -363,7 +370,7 @@ class OtherPlayer:
             self.send("stick right 0 0", ACTION)
             c.update(step="held", since=tick)
             self.tell(seconds, tick, "is offered seat %d and holds the action button, %.1f from the middle of it" % (
-                seat, math.dist(at[:2], car["place"][:2])))
+                seat, flat(at, car["place"])))
         elif c["step"] in ("to", "at"):
             walk = self.round_car(tick, at, c, car) if c["step"] == "to" else None
             walk = walk or self.up_to_car(tick, at, c, car)
@@ -425,25 +432,28 @@ class OtherPlayer:
             goes_on = off > CAR_NEAR and tick - since < CAR_STUCK_TICKS and tick - c["since"] < CAR_WALK
         if goes_on:
             return dx, dy
-        c.update(step="turn", since=tick, turns=0, n=0)
+        c.update(step="turn", since=tick, turns=0, look_index=0)
         return None
 
     def look_for_seat(self, tick, at, faces, c, place, turn):
         """The view at the vehicle's middle, then beside it, up to two pushes for each; then the next side."""
-        side = half_turn(bearing(at, place) - bearing((0.0, 0.0), faces) + CAR_LOOKS[c["n"]])
+        look_index = c["look_index"]
+        side = half_turn(bearing(at, place) - bearing((0.0, 0.0), faces) + CAR_LOOKS[look_index])
         up = -15.0 - self.pitch(faces)
         if turn is not None and (abs(side) > 12.0 or abs(up) > 25.0) and c["turns"] < 2:
             c.update(turns=c["turns"] + 1, since=tick + self.turn_view(turn, side, up) + CAR_WAIT)
-        elif c["n"] + 1 < len(CAR_LOOKS):
-            c.update(n=c["n"] + 1, turns=0)
+        elif look_index + 1 < len(CAR_LOOKS):
+            c.update(look_index=look_index + 1, turns=0)
         else:
             self.next_side(tick, c)
 
     # ---- in one
 
     def ride_along(self, seconds, tick, at, faces, first, plays, car, turn, flight):
-        """In a seat: it only rides along, and gets out when it was left behind in it; but a vehicle of its
-        own in the air it flies."""
+        """Ride with the first player, fly a separate vehicle or try to get out.
+        A seat in the first player's vehicle or a gun mounted on it counts as riding along.
+        During flight and landing, fly a separate vehicle from its pilot's seat.
+        Otherwise, try to get out during play if the first player no longer shares the ride."""
         with_first = car is not None and car["handle"] in (self.sits.vehicle, self.sits.on)
         if plays and flight and faces is not None and self.sits.number == 0 and \
                 (car is None or car.get("own") or car["handle"] != self.sits.vehicle):
@@ -466,8 +476,10 @@ class OtherPlayer:
         ticks, moved = tick - a["t"], math.dist(at, a["last"])
         a["t"], a["last"] = tick, at
         self.note_trail(first)
-        del trail[:min(range(min(len(trail), 80)), key=lambda k: math.dist(at, trail[k]), default=0)]
-        off = math.dist(at[:2], first[:2])
+        candidates = range(min(len(trail), FLIGHT_SEARCH_POINTS))
+        nearest = min(candidates, key=lambda k: math.dist(at, trail[k]), default=0)
+        del trail[:nearest]
+        off = flat(at, first)
         lands = over and off < 14.0
         if lands and off < LANDS_BESIDE and at[2] - first[2] < 2.5:
             self.push(0.0, 0.0)
@@ -478,7 +490,7 @@ class OtherPlayer:
             return
         to = trail[min(AIR_AHEAD, len(trail) - 1)] if trail and not lands else first
         side = half_turn(bearing(at, to) - bearing((0.0, 0.0), faces))
-        up = math.degrees(math.atan2(to[2] - at[2], max(math.dist(to[:2], at[:2]), 0.5))) - self.pitch(faces)
+        up = math.degrees(math.atan2(to[2] - at[2], max(flat(to, at), 0.5))) - self.pitch(faces)
         if turn is not None and tick >= a["until"] and max(abs(side), abs(up)) > 4.0:
             a["until"] = tick + 2 + self.turn_view(turn, max(-60.0, min(60.0, side)), max(-40.0, min(40.0, up)))
         ahead = 0.0 if abs(side) > 70.0 or not over and math.dist(at, first) < AIR_NEAR else 0.5 if over and \

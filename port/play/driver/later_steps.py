@@ -30,8 +30,8 @@ class LaterSteps:
     """What one sample of a step does."""
 
     def step_to(self, pos, fw, to, ticks, tick, **how):
-        """A push toward a place that the next sample may take back, in place of what the last one has still to send:
-        the end of that one's push would end this one."""
+        """Push toward a place until the push ends or a later sample cancels it.
+        Cancel the previous push first. Its scheduled release would stop the new push."""
         self.later_stop()
         self.push(pos, fw, to, ticks, tick, "later", **how)
         self.s.pop("pending", None)
@@ -45,8 +45,10 @@ class LaterSteps:
     # ---- a control
 
     def use_control(self, seconds, tick, reads, pos, fw, key, about, front, on_plate):
-        """To a control, and the action button held before it. on_plate: it is used from a lift's plate
-        that the unit stands on."""
+        """Approach a control and hold the action button in front of it.
+        about gives either a position or a list of script object numbers. For a list of numbers,
+        choose the nearest control. With on_plate, the unit uses the control from a lift platform
+        it stands on."""
         s, place = self.s, self.nearest_control(seconds, tick, reads, pos, key.goal,
                                                 about) if isinstance(about[0], int) else about
         if place is None:
@@ -144,9 +146,9 @@ class LaterSteps:
             self.over_the_edge(tick, pos, fw, key, place)
 
     def over_the_edge(self, tick, pos, fw, key, place):
-        """Straight on; where the unit does not get nearer for 60 ticks, aside and on, to the one side and then the
-        other, each pair of times for longer; and after a step aside that did not help a hop over what stands in the
-        way, a rim or a wreck that the floors do not have. A step begun again later starts with none of that."""
+        """Walk straight toward the hole. After 60 ticks without progress, step aside and try again.
+        Alternate sides and make each pair of steps longer. If sidestepping fails, try jumping over a rim
+        or wreck that the floor map misses. Start straight ahead again after progress or a break of 60 ticks."""
         s, d, fall = self.s, flat(pos, place), self.s.get("later_fall")
         if not fall or fall["key"] != key or d < fall["best"] - 0.2 or not 0 <= tick - fall["seen"] < 60:
             fall = s["later_fall"] = {"key": key, "best": d, "tick": tick, "hops": 0}
@@ -168,8 +170,9 @@ class LaterSteps:
         self.step_to(pos, fw, place, 12, tick, pace=SLOW)
 
     def waits_at_edge(self, tick, pos, key):
-        """In a campaign for two or more, whether another player is still on its way to the edge of a hole: near enough
-        to be meant, and not down already."""
+        """Return True while the unit should wait at the hole for another player in a shared campaign.
+        Wait up to WAITS_FOR_OTHER ticks for a player still approaching the edge. Ignore players too far
+        away to join the group, already close enough or already down."""
         places = [other.own for other in self.followers if other.own is not None]
         coming = any(3.0 < math.dist(at, pos) < 25.0 and at[2] >= pos[2] - 1.5 for at in places)
         if not coming or not self.o["menus"].startswith("shared"):
@@ -181,8 +184,8 @@ class LaterSteps:
         return tick - since < WAITS_FOR_OTHER
 
     def leap(self, tick, pos, fw, place, front):
-        """From the first place, stood on, to the other: a jump crouched in the air, tried again after a fall short; or
-        from what the unit stands on already, higher than the first place and nearer."""
+        """Walk to front and jump toward place. Crouch in the air and try again if the jump falls short.
+        Jump from the current position if the unit already stands higher than front and closer to place."""
         s = self.s
         s["later_moves"] = True
         if 0 <= tick - s.get("leapt_at", -1000) <= 70:
@@ -220,8 +223,9 @@ class LaterSteps:
             self.step_to(pos, fw, back, max(3, min(12, int(flat(pos, back) / 0.05))), tick, pace=0.6)
 
     def keep_aboard(self, tick, reads, pos, fw, ship, far):
-        """On a ship's sunken ring: round its tower, not through it, to where that is between the unit and the
-        enemies."""
+        """Walk around the ship's sunken ring to put the tower between the unit and nearby enemies.
+        Take short turns around the tower to avoid walking through it. Without enemies, keep the
+        current direction from the tower and move to distance far from its center."""
         at = triple(reads.get(middle_specs(ship).middle))
         if not at:
             return
@@ -237,9 +241,10 @@ class LaterSteps:
     # ---- whoever is left
 
     def later_hunt(self, seconds, tick, reads, pos, fw, reach=60.0):
-        """To an enemy within reach, favoring those near and on the same floor, over a planned way. One that the
-        fight has left alone, since bursts do it no harm from there, is gone right up to, and is an enemy again then.
-        False with none."""
+        """Approach an enemy along a planned route or turn to face it at close range.
+        Favor nearby enemies on the same floor. If bursts from a distance do no harm and the fight
+        ignores the enemy, move within step_away so the fight can target it again.
+        Return True if there is an enemy to pursue, False otherwise."""
         s = self.s
         foe = self.hunted(tick, pos, reach)
         if foe is None:
@@ -253,7 +258,10 @@ class LaterSteps:
         return True
 
     def hunted(self, tick, pos, reach):
-        """The enemy gone to, kept in s["later_foe"] as a Hunted until its time is over; or None."""
+        """Return the enemy to pursue, or None if no eligible enemy is in reach.
+        Keep its record number, starting tick and chosen position in s["later_foe"] as a Hunted.
+        Choose again if the enemy moves more than six units from that position or leaves the search.
+        After HUNT_FOR ticks of pursuit, leave the enemy alone for LEFT_FOR ticks."""
         s, left, h = self.s, self.s.setdefault("later_left", {}), self.s.get("later_foe")
         foes = [a for a in self.foes(pos, reach) if not 0 <= tick - left.get(a.record, -10000) < LEFT_FOR]
         a = next((a for a in foes if h and a.record == h.record), None)

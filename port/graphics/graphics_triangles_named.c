@@ -133,13 +133,16 @@ static inline __attribute__((always_inline)) int port_corner_in_range(float z, f
 		port_depth_bound_distance(z, w, 0, (float)PORT_DEPTH_MAX) >= 0.0f;
 }
 
-/* every vertex looked at, and stepped where no cut touches it; the marks of all
-   of them together */
+/* Marks each vertex and returns the bitwise OR of all the marks.
+   Saves the original x and y in port_corner_from for culling and clipping.
+   Where no cut is needed, rounds x and y in place to the raster grid
+   and marks the sides of the rectangle the rounded position lies past.
+   Also checks the texture coordinates the draw reads. */
 static unsigned port_corner_look(struct port_corner_draw *draw)
 {
 	/* the bounds of x, y, z and w in two compares of four: a number that is
 	   none fails both */
-	float const w_least = draw->depth == 2 && draw->near > PORT_EYE_NEAR ? draw->near : PORT_EYE_NEAR;
+	float const w_least = draw->depth == D3DZB_USEW && draw->near > PORT_EYE_NEAR ? draw->near : PORT_EYE_NEAR;
 	__m128 const from = _mm_setr_ps(-PORT_GUARD, -PORT_GUARD, -FLT_MAX, w_least);
 	__m128 const to = _mm_setr_ps(PORT_GUARD, PORT_GUARD, FLT_MAX, FLT_MAX);
 	__m128 sum = _mm_setzero_ps();
@@ -159,7 +162,7 @@ static unsigned port_corner_look(struct port_corner_draw *draw)
 			port_corner_marks[i] = (unsigned char)port_corner_sides(draw, on);
 		}
 		else
-			port_corner_marks[i] = draw->depth == 2 && v->w < draw->near ? PORT_CORNER_CUT | PORT_CORNER_BEFORE :
+			port_corner_marks[i] = draw->depth == D3DZB_USEW && v->w < draw->near ? PORT_CORNER_CUT | PORT_CORNER_BEFORE :
 				PORT_CORNER_CUT;
 		any |= port_corner_marks[i];
 		port_corner_sum(&sum, v, draw);
@@ -190,27 +193,23 @@ static void port_corner_triangle(struct port_corner_draw const *draw, unsigned c
 	}
 }
 
-/* what the cut its depth test asks for leaves of a triangle, into PIECES; how
-   many, -1 where the draw is the long way's: a corner of no finite place with
-   the depth on w, or one of no finite place or at or behind the eye with the
-   depth on z and no cut at its range */
+/* Applies the clipping required by the depth test to one triangle.
+   Writes the surviving triangles to pieces and returns their count.
+   Returns -1 if the caller must use ordinary assembly for the whole draw.
+   With depth tested on w, this happens if any coordinate is nonfinite.
+   With depth tested on z and no depth range cut, it happens if any
+   coordinate is nonfinite or any corner lies at or behind the eye. */
 static int port_corner_pieces(struct port_corner_draw const *draw, struct port_triangle const *one,
 	struct port_triangle pieces[8])
 {
 	struct port_triangle between[4];
-	int k, finite = 1, eye = 0;
-	for (k = 0; k < 3; k++)
-	{
-		finite &= isfinite(one->x[k]) && isfinite(one->y[k]) && isfinite(one->z[k]) && isfinite(one->w[k]);
-		eye |= !(one->w[k] > 0.0f);
-	}
-	if (draw->depth == 2)
-		return finite ? (int)port_clip_near(one, 1, pieces, draw->near) : -1;
+	if (draw->depth == D3DZB_USEW)
+		return port_triangle_placed(one) ? (int)port_clip_near(one, 1, pieces, draw->near) : -1;
 	if (draw->z_range)
 		return (int)port_clip_depth_range(one, 1, pieces, between, (float)PORT_DEPTH_MAX);
-	if (draw->depth == 0)
+	if (draw->depth == PORT_DEPTH_DISABLED)
 		return (int)port_clip_eye(one, 1, pieces);
-	if (!finite || eye)
+	if (!port_triangle_placed(one) || !port_triangle_in_front(one))
 		return -1;
 	pieces[0] = *one;
 	return 1;
@@ -235,8 +234,9 @@ static unsigned port_corner_add(struct port_corner_draw *draw, struct port_trian
 	return draw->used++;
 }
 
-/* the triangle of three vertices through the device's cuts and its cull, what is
-   left of it kept; 0 where the draw is the long way's */
+/* Clips and culls one triangle and adds the surviving pieces to the list.
+   Returns 1 even if no piece survives. Returns 0 if the caller must
+   use ordinary assembly for the whole draw. */
 static __attribute__((noinline)) int port_corner_cut(struct port_corner_draw *draw, unsigned a, unsigned b, unsigned c)
 {
 	unsigned const vertex[3] = { a, b, c };
@@ -280,8 +280,10 @@ static inline __attribute__((always_inline)) void port_corner_put(struct port_co
 	corner[2] = order ? order[c] : c;
 }
 
-/* one triangle, its corners by their numbers in the draw's order; 0 where the
-   draw is the long way's */
+/* Tests one triangle for clipping and culling and keeps what survives.
+   The three arguments give positions in the draw's order.
+   Returns 1 even if the triangle drops out. Returns 0 if the caller
+   must use ordinary assembly for the whole draw. */
 static inline __attribute__((always_inline)) int port_corner_one(struct port_corner_draw *draw, unsigned a, unsigned b,
 	unsigned c)
 {
@@ -321,7 +323,8 @@ static inline unsigned port_corner_word(unsigned char const *at)
 	return word;
 }
 
-/* Each word holds four marks. A single marked corner sends the group to the clipping tests. */
+/* Returns 1 if any corner in the group has PORT_CORNER_CUT set.
+   Each word holds four marks. Rectangle marks alone do not require clipping. */
 static inline __attribute__((always_inline)) int port_four_need_cut(unsigned a, unsigned b, unsigned c)
 {
 	return ((a | b | c) & PORT_CORNER_FOUR(PORT_CORNER_CUT)) != 0;
@@ -360,8 +363,10 @@ static inline __attribute__((always_inline)) unsigned port_corner_four(struct po
 	return 15u & ~(drops | none);
 }
 
-/* the four's count, and of those kept the ones that lie past a side: SIDES, the
-   three corners' marks in common, a byte a triangle */
+/* Adds the surviving triangles to draw->left and counts those wholly
+   past one side of the rectangle in draw->past.
+   Bit i of keep says whether triangle i survives. Byte i of sides
+   holds the side marks common to all three of its corners. */
 static inline __attribute__((always_inline)) void port_corner_kept(struct port_corner_draw *draw, unsigned keep,
 	unsigned sides)
 {
@@ -369,6 +374,21 @@ static inline __attribute__((always_inline)) void port_corner_kept(struct port_c
 	if (sides)
 		draw->past += port_corner_bits[keep & (unsigned)_mm_movemask_epi8(_mm_cmpgt_epi8(_mm_cvtsi32_si128((int)sides),
 			_mm_setzero_si128()))];
+}
+
+/* Swap the first two corners on odd triangles to preserve the strip's winding. */
+static inline __attribute__((always_inline)) void port_corner_strip_pair(unsigned i, unsigned *a, unsigned *b)
+{
+	*a = i + (i & 1);
+	*b = i + 1 - (i & 1);
+}
+
+/* Process a single strip triangle, returning zero if the draw needs ordinary assembly. */
+static inline __attribute__((always_inline)) int port_corner_strip_one(struct port_corner_draw *draw, unsigned i)
+{
+	unsigned a, b;
+	port_corner_strip_pair(i, &a, &b);
+	return port_corner_one(draw, a, b, i + 2);
 }
 
 /* Processes a triangle strip and returns 1 on success. Returns 0 if the
@@ -392,7 +412,7 @@ static inline __attribute__((always_inline)) int port_corner_strip(struct port_c
 				continue;
 			}
 			for (k = i; k < i + 4; k++)
-				if (!port_corner_one(draw, k + (k & 1), k + 1 - (k & 1), k + 2))
+				if (!port_corner_strip_one(draw, k))
 					return 0;
 			continue;
 		}
@@ -408,12 +428,14 @@ static inline __attribute__((always_inline)) int port_corner_strip(struct port_c
 		port_corner_kept(draw, keep, m0 & m1 & m2);
 		for (k = 0; k < 4; k++, keep >>= 1)
 		{
-			port_corner_put(draw, i + k + (k & 1), i + k + 1 - (k & 1), i + k + 2);
+			unsigned a, b;
+			port_corner_strip_pair(i + k, &a, &b);
+			port_corner_put(draw, a, b, i + k + 2);
 			draw->kept += keep & 1;
 		}
 	}
 	for (; i + 2 < count; i++)
-		if (!port_corner_one(draw, i + (i & 1), i + 1 - (i & 1), i + 2))
+		if (!port_corner_strip_one(draw, i))
 			return 0;
 	return 1;
 }
@@ -489,11 +511,13 @@ static void port_corner_inside_list(struct port_corner_draw *draw)
 
 /* ---- a draw ---- */
 
-/* the triangles of each kind of primitive (port_assemble's loops); 0 where the
-   draw is the long way's */
+/* Builds the triangle list in the same order as port_assemble for each
+   kind of primitive. Returns 1 on success. Returns 0 if the caller must
+   use ordinary assembly for the whole draw. */
 static int port_corner_triangles(struct port_corner_draw *draw, D3DPRIMITIVETYPE primitive)
 {
 	unsigned i;
+	/* Pass constant modes so port_corner_four needs no mode tests inside either loop. */
 	switch ((int)primitive)
 	{
 	case D3DPT_TRIANGLESTRIP:
@@ -545,7 +569,7 @@ static void port_corner_begin(struct port_corner_draw *draw, struct port_pixel_s
 	draw->culls = draw->mode == D3DCULL_CW || draw->mode == D3DCULL_CCW;
 	draw->depth = pixel->depth;
 	draw->near = pixel->depth_near > 0.0f ? pixel->depth_near : 1.0f;
-	draw->z_range = draw->depth == 1 && port_depth_culled();
+	draw->z_range = draw->depth == PORT_DEPTH_WINDOW_Z && port_depth_culled();
 	draw->low = _mm_setr_ps((float)rectangle[0] - 1.0f, (float)rectangle[1] - 1.0f, -INFINITY, -INFINITY);
 	draw->high = _mm_setr_ps(INFINITY, INFINITY, (float)rectangle[2] + 1.0f, (float)rectangle[3] + 1.0f);
 	draw->stage_count = 0;

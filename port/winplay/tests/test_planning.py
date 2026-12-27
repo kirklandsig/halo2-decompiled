@@ -127,6 +127,7 @@ def search_no_goals():
 class CarrierMemory:
     """What the planner reads of an object THING (definition 5) whose model has a floor on node 0 and a wall on node 1, which is
     turned a quarter to the left; both nodes are AT one place. BARE is an object with no collision model."""
+    TAG_ENTRY_BYTES, TAG_DEFINITION_AT = 16, 8
     TAGS, THING, DEFINITION, MODEL, SHAPE = 0x100000, 0x200000, 0x300000, 0x400000, 0x500000
     REGIONS, LOOKS, MESHES, BARE, NO_MODEL = 0x600000, 0x610000, 0x620000, 0x700000, 0x710000
 
@@ -136,12 +137,12 @@ class CarrierMemory:
                       self.THING + carriers.CARRIER_MATRICES: ("<h", 0x200), self.BARE + carriers.CARRIER_MATRICES: ("<h", 0x200),
                       self.DEFINITION + carriers.CARRIER_MODEL: ("<I", 0xe0000006),
                       self.NO_MODEL + carriers.CARRIER_MODEL: ("<I", 0xffffffff),
-                      self.SHAPE + surfaces.SHAPE_REGIONS: ("<iI", 1, self.REGIONS),
-                      self.REGIONS + surfaces.SHAPE_LOOKS: ("<iI", 2, self.LOOKS),
-                      self.LOOKS + surfaces.SHAPE_MESHES: ("<iI", 2, self.MESHES),
-                      self.MESHES: ("<h", 0), self.MESHES + surfaces.SHAPE_MESH: ("<h", 1)}
+                      self.SHAPE + surfaces.SHAPE_REGIONS_AT: ("<iI", 1, self.REGIONS),
+                      self.REGIONS + surfaces.SHAPE_LOOKS_AT: ("<iI", 2, self.LOOKS),
+                      self.LOOKS + surfaces.SHAPE_MESHES_AT: ("<iI", 2, self.MESHES),
+                      self.MESHES: ("<h", 0), self.MESHES + surfaces.SHAPE_MESH_BYTES: ("<h", 1)}
         for kind, where in ((5, self.DEFINITION), (6, self.MODEL), (7, self.SHAPE), (8, self.NO_MODEL)):
-            self.known[self.TAGS + 16 * kind + 8] = ("<I", where)
+            self.known[self.TAGS + self.TAG_ENTRY_BYTES * kind + self.TAG_DEFINITION_AT] = ("<I", where)
 
     def bytes(self, address, size):
         if address == self.MODEL:
@@ -171,7 +172,7 @@ class CarrierMesh:
     """Mesh 0 a floor 4 by 4, mesh 1 a wall across its node's x, 1 ahead."""
     @staticmethod
     def polygons(held_memory, mesh):
-        if mesh == CarrierMemory.MESHES + surfaces.SHAPE_POLYGONS:
+        if mesh == CarrierMemory.MESHES + surfaces.SHAPE_POLYGONS_AT:
             return [([[-2, -2, 0], [2, -2, 0], [2, 2, 0], [-2, 2, 0]], [0, 0, 1])]
         return [([[1, -2, 0], [1, 2, 0], [1, 2, 3], [1, -2, 3]], [1, 0, 0])]
 
@@ -242,7 +243,8 @@ def way_file_check():
         long = b[1] > 3.0
         return {"whole": not shut, "length": (9.0 if long else 1.0) * math.dist(a, b)}
     places = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [8.0, 0.0, 0.0], [8.0, 2.0, 0.0], [8.0, 6.0, 0.0]]
-    assert way_check.legs_held(answer, places) == [2, 4] and len(asked) == 4 and all(q["margins"] == [way_check.LEG_ROOM] for q in asked)
+    assert way_check.failed_legs(answer, places) == [2, 4]
+    assert len(asked) == 4 and all(q["margins"] == [way_check.LEG_ROOM] for q in asked)
     ways = {"start": [10.0, 20.0, 1.0, 90.0], "ways": {7: places, 9: [[0.0, 9.0, 0.0], [4.0, 9.0, 0.0]]}}
     world = way_check.world_ways(ways)
     assert max(abs(p - q) for p, q in zip(world[7][2], [10.0, 28.0, 1.0])) < 1e-6, world[7]
@@ -279,3 +281,18 @@ def way_file_of_a_made_up_level():
     assert [line.split(": ")[1] for line in lines if line.startswith("a weapon ")] == [
         "leg 3 of the way to 1 passes 0.52 from it, near enough for its rounds"], lines
     return "4 legs, the one through the wall told; a weapon beside the third"
+
+
+@check
+def plan_transformed_face():
+    """Turn a wall a quarter turn. Only its vertices get the scale and translation."""
+    points = [[0, 0, 0], [0, 1, 0], [0, 0, 1]]
+    assert surfaces.moved(points, None) is points
+    matrix = [2, 0, 1, 0, -1, 0, 0, 0, 0, 1, 5, 6, 7]
+    polygons = [(points, [1, 0, 0])]
+    laid = []
+    mesh = SimpleNamespace(lay=lambda faces, transform: laid.extend(faces), stand=lambda: None)
+    planner = Planner(SimpleNamespace(Mesh=lambda: mesh, Ways=lambda mesh: mesh), None)
+    planner.lots = [(polygons, matrix, surfaces.bounds(polygons, matrix))]
+    planner.part([0, 0, 0], [10, 10, 10])
+    assert laid == [([[5, 6, 7], [3, 6, 7], [5, 6, 9]], [0, 1, 0])], laid

@@ -3,22 +3,25 @@
    the game's built-in vertex program and render_view_set_constants's
    window registers. test.py copies the program from the game's source.
 
-   test.py runs the test on the software rasteriser, on Vulkan and with
-   both drawing each frame for comparison.
+   Start at main at the end of the file. It sets up the device and calls
+   first_frame through seventh_frame in order. test.py runs the test on
+   the software rasterizer, on Vulkan and with both drawing each frame
+   for comparison.
 
    Frames 1 to 4 test primitive coverage, colour masks, clipping and writes
    through a lock. The test keeps its own copy of the expected pixels.
    test.py also checks the file of frame 4 against that copy.
 
    Frame 5 has triangles at arbitrary positions with flat and interpolated
-   colours. There is no expected picture. The test prints the back buffer's
-   checksum as "drawn 5 <checksum>" for comparison across runs.
+   colors. There is no expected picture. Use "drawn 5 <checksum>" to
+   compare the back buffer across runs. The "frame 5" line comes from
+   the test's copy, which contains only the clear color for this frame.
 
    Frame 6 mixes device calls with words the game writes into the push buffer.
    Frame 7 tests vertex streams with and without indices, then a vertex
    program that needs a paired scalar result in temporary 1. */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 static void *g_device;
@@ -53,47 +56,8 @@ static void expect_rectangle(long x0, long y0, long x1, long y1, DWORD mask, DWO
 static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD color)
 {
 	set_viewport(x, y, width, height);
-	D3DDevice_Clear(0, NULL, 0xf0, color, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, color, 1.0f, 0);
 	expect_rectangle(x, y, x + width, y + height, 0xffffffffu, color);
-}
-
-/* vertex_shader_load and vertex_shader_apply: the built-in program loaded at 0 and
-   selected */
-static void use_game_program(void)
-{
-	D3DDevice_LoadVertexShaderProgram(game_program, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-}
-
-/* render_view_set_constants's registers -86 and -85 for a window of that size at its
-   corner, the scale 1 (half the width, minus half the height, the 24-bit
-   depth; the centre plus a half), and interface_quad_set_material's five at 81 (the
-   transform, here the identity, and register 85, the first texture
-   coordinates' scale) */
-static void set_window_registers(DWORD width, DWORD height)
-{
-	set_window_constants(width, height, DEPTH_STEPS);
-	float rows[20];
-	for (int i = 0; i < 20; i++)
-		rows[i] = (i % 5 == 0 && i < 16) ? 1.0f : 0.0f;
-	D3DDevice_SetVertexShaderConstant(81, rows, 5);
-}
-
-/* Map the window to the built-in program's range of -1 to 1. Whole coordinates land at pixel centres. */
-static inline __attribute__((always_inline)) void window_position(float x, float y, float place[4])
-{
-	place[0] = (x - 320.0f) / 320.0f;
-	place[1] = (240.0f - y) / 240.0f;
-	place[2] = 0.5f;
-	place[3] = 1.0f;
-}
-
-/* Both the whole vertex and the position register end a vertex with the current colour. */
-static inline __attribute__((always_inline)) void send_position(int reg, float x, float y)
-{
-	float place[4];
-	window_position(x, y, place);
-	D3DDevice_SetVertexData4f(reg, place[0], place[1], place[2], place[3]);
 }
 
 static void vertex(float x, float y, DWORD color, bool whole_vertex = true)
@@ -142,18 +106,13 @@ static bool backend_holds_expected(void)
 	return true;
 }
 
-/* Advance one sequence and return its upper 24 bits. Lines and triangles have independent seeds. */
-static inline __attribute__((always_inline)) DWORD next_24_bits(DWORD &state)
-{
-	state = state * 1664525u + 1013904223u;
-	return state >> 8;
-}
-
 /* Checks 48 random lines against the coverage rule of port_line_triangles, each in an 80 x 80 pixel square.
    Endpoints are in sixteenths of a pixel and widths in eighths. A covered pixel's center lies between the
    perpendiculars through the endpoints and within half the effective width of the line. For the longer and
-   shorter axis spans, that width is width * (long + short / 2) / length. The test accepts either result
-   within 1/64 of a pixel of any edge because the rasterizer rounds corners to 1/256 of a pixel. */
+   shorter axis spans, that width is width * (long + short / 2) / length.
+   The rasterizer rounds corners to 1/256 of a pixel. Within 1/64 of a pixel
+   of any edge, the test copies the drawn pixel into the expected frame
+   without checking its value. */
 static void lines_by_rule(void)
 {
 	static struct { long x[2], y[2], eighths; } lines[48];
@@ -234,8 +193,10 @@ static bool surface_matches(D3DSurface *surface, DWORD const *expected)
 	return same;
 }
 
-/* the front buffer's memory through a lock (the backend's newer pixels come to
-   it first unless the check is on) against the copy of the frame last presented */
+/* Returns true if the locked front buffer matches the expected copy of the
+   last frame presented. Returns false if the front buffer is unavailable.
+   Unless the backend check is on, the lock first brings any newer pixels
+   from the backend into memory. */
 static bool shown_holds_expected(void)
 {
 	D3DSurface *front = NULL;
@@ -268,15 +229,8 @@ static bool draws_made(draw_counts const &before, unsigned long draws)
 }
 
 /* vertex_shader_build_inputs's attribute table: 16 entries of 16 bytes (stream, offset, format, two flags) */
-static struct attribute { LONG stream, offset, format; unsigned char flags[2]; short unused; } g_attributes[16];
-static_assert(sizeof(attribute) == 16, "The device reads 16 bytes per vertex attribute");
-
-/* The decoder in graphics_draw_internal.h reads signed fractions and unscaled shorts separately. */
-enum
-{
-	ATTRIBUTE_COLOR = 0, ATTRIBUTE_SIGNED = 1, ATTRIBUTE_FLOATS = 2,
-	ATTRIBUTE_BYTES = 4, ATTRIBUTE_SHORTS = 5, ATTRIBUTE_PACKED = 6
-};
+static port_attribute_entry g_attributes[16];
+static_assert(sizeof(port_attribute_entry) == 16, "The device reads 16 bytes per vertex attribute");
 
 /* Pack the component count above the four-bit type as vertex_element_get_device_type does. */
 static constexpr LONG attribute_format(LONG components, LONG type)
@@ -289,22 +243,24 @@ static void attributes_place_and_colour(void)
 {
 	memset(g_attributes, 0, sizeof(g_attributes));
 	for (int i = 0; i < 16; i++)
-		g_attributes[i].format = attribute_format(0, ATTRIBUTE_FLOATS);
-	g_attributes[0].format = attribute_format(4, ATTRIBUTE_FLOATS);
-	g_attributes[9].format = attribute_format(4, ATTRIBUTE_COLOR);
+		g_attributes[i].format = ATTRIBUTE_EMPTY;
+	g_attributes[0].format = ATTRIBUTE_FLOAT4;
+	g_attributes[9].format = ATTRIBUTE_PACKED_COLOR;
 	g_attributes[9].offset = 16;
 }
 
 /* the device's push pointer, with room before the limit, as the game's own writers take it */
 static DWORD *push_space(void)
 {
-	DWORD **device = (DWORD **)D3D__pDevice;
-	return device[0] >= device[1] ? D3DDevice_MakeSpace() : device[0];
+	struct port_device_words const *device = (struct port_device_words const *)D3D__pDevice;
+	DWORD *push = PORT_LOAD(DWORD *, device->push);
+	return push >= PORT_LOAD(DWORD *, device->push_limit) ? D3DDevice_MakeSpace() : push;
 }
 
 static void push_end(DWORD *push)
 {
-	*(DWORD **)D3D__pDevice = push;
+	struct port_device_words *device = (struct port_device_words *)D3D__pDevice;
+	device->push = PORT_STORE(push);
 }
 
 /* a method and its one word at the push pointer */
@@ -466,7 +422,7 @@ static void write_mask(void)
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1000001);
 	quad(150, 230, 250, 280, 0xaabbccdd);
 	expect_rectangle(150, 230, 250, 280, 0xff0000ffu, 0xaabbccdd);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	TEST_CHECK("draw", "the write mask (0x10101 the colours without the alpha, one bit per byte) keeps the other bytes",
 		backend_holds_expected());
 }
@@ -593,8 +549,9 @@ static void points_above_the_largest(void)
 		"63 pixels square, and one of 62 pixels at its own", backend_holds_expected() && draws_made(before, 1));
 }
 
-/* the widths and heights public pictures of the console's points have at a whole pixel's corner: an edge that lies on
-   pixels' centres keeps them, but the right and the bottom one of a point one pixel large */
+/* Checks the width and height of points centered at a pixel corner against
+   public pictures of the console's points. A point includes pixel centers
+   on its edges. A one-pixel point excludes those on its right and bottom edges. */
 static void points_at_a_corner(void)
 {
 	static struct { float size; long before, after; } const edges[5] =
@@ -642,7 +599,7 @@ static void points(void)
 		backend_holds_expected() && draws_made(before, 2));
 	points_above_the_largest();
 	points_at_a_corner();
-	use_game_program();
+	use_game_program(game_program);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, cull_mode);
 }
 
@@ -657,7 +614,9 @@ static void second_frame(void)
 	TEST_CHECK("draw", "the second frame, byte for byte", shown_holds_expected());
 }
 
-/* frame 3: the game reads what was drawn (a lock) and writes into it; a draw after that keeps the game's pixels */
+/* Frame 3 checks that a lock exposes the first frame's pixels and that a
+   later draw preserves the game's writes outside the quad. Then lines_by_rule
+   clears the back buffer and checks line coverage. The test presents the lines. */
 static void third_frame(void)
 {
 	TEST_CHECK("draw", "the back buffer's memory holds what was drawn into it (since the flip, the first frame's), "
@@ -724,7 +683,7 @@ static void fan_drawn_once(void)
 		vertex(ring[i + 1][0], ring[i + 1][1], 0xffffffff);
 		D3DDevice_End();
 	}
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	unsigned bytes = g_width * g_height * 4;
 	unsigned long covered = 0;
 	if (port_backend_read_back_buffer(g_read, bytes) == bytes)
@@ -790,13 +749,14 @@ static void memory_holds_the_draws(void)
 		for (DWORD y = 0; y < 480; y++)
 			for (DWORD x = 0; x < 640; x++)
 			{
-				DWORD a = ((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x], b = ((DWORD *)g_read)[y * 640 + x];
-				if (a == b)
+				DWORD const locked_pixel = ((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x];
+				DWORD const backend_pixel = ((DWORD *)g_read)[y * 640 + x];
+				if (locked_pixel == backend_pixel)
 					continue;
 				apart++;
 				for (int shift = 0; shift < 32; shift += 8)
 				{
-					int d = (int)((a >> shift) & 0xff) - (int)((b >> shift) & 0xff);
+					int d = (int)((locked_pixel >> shift) & 0xff) - (int)((backend_pixel >> shift) & 0xff);
 					if (d < 0)
 						d = -d;
 					if (d > most)
@@ -903,7 +863,7 @@ static void sixth_frame(void)
 	D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)g_attributes, 0);
 	draw_counts const before = read_draw_counts();
 	push_two_quads();
-	g_attributes[9].format = attribute_format(0, ATTRIBUTE_FLOATS);
+	g_attributes[9].format = ATTRIBUTE_EMPTY;
 	D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)g_attributes, 0);
 	push_constant_colour();
 	present();
@@ -957,12 +917,12 @@ static void make_streams(void)
 static void draw_two_streams(void)
 {
 	static struct { LONG format, byte_offset; } const kinds[6] = {
-		{ attribute_format(4, ATTRIBUTE_SIGNED), 12 },
-		{ attribute_format(3, ATTRIBUTE_SHORTS), 2 },
-		{ attribute_format(2, ATTRIBUTE_BYTES), 5 },
-		{ attribute_format(1, ATTRIBUTE_PACKED), 16 },
-		{ attribute_format(1, ATTRIBUTE_SIGNED), 18 },
-		{ attribute_format(3, ATTRIBUTE_BYTES), 9 }
+		{ attribute_format(4, PORT_ATTRIBUTE_SIGNED), 12 },
+		{ attribute_format(3, PORT_ATTRIBUTE_SHORTS), 2 },
+		{ attribute_format(2, PORT_ATTRIBUTE_BYTES), 5 },
+		{ attribute_format(1, PORT_ATTRIBUTE_PACKED), 16 },
+		{ attribute_format(1, PORT_ATTRIBUTE_SIGNED), 18 },
+		{ attribute_format(3, PORT_ATTRIBUTE_BYTES), 9 }
 	};
 	static WORD const list[6] = { 0, 1, 2, 0, 2, 3 };
 	g_attributes[9].stream = 1;
@@ -973,14 +933,15 @@ static void draw_two_streams(void)
 		g_attributes[10 + i].offset = kinds[i].byte_offset;
 	}
 	D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)g_attributes, 2, (D3DSTREAM_INPUT *)g_streams);
-	/* The base belongs to each different vertex, once. */
+	/* Add the base of 12 once to each index. The six indices select vertices
+	   12, 13, 14, 12, 14 and 15, so two vertices occur twice. */
 	D3DDevice_SetIndices(NULL, 12);
 	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, 6, list);
 	D3DDevice_SetIndices(NULL, 0);
 	expect_rectangle(480, 300, 600, 400, 0xffffffffu, g_list_color);
 	for (int i = 10; i < 16; i++)
 	{
-		g_attributes[i].format = attribute_format(0, ATTRIBUTE_FLOATS);
+		g_attributes[i].format = ATTRIBUTE_EMPTY;
 		g_attributes[i].offset = 0;
 	}
 }
@@ -1020,17 +981,27 @@ static void draw_by_a_paired_result(void)
 	own[0] = 3u << 16;
 	/* 0: move v9 to the colour output (3) */
 	own_program_move(own + 1, 9, 3);
+	/* Instruction fields as read by port_program_decode. Operand A is v0 in both multiplies. */
+	enum
+	{
+		MULTIPLY = 2u << 21, CLAMPED_RECIPROCAL = 3u << 25,
+		INPUT = 2, TEMPORARY = 1, XYZW = 0x1b, WWWW = 0xff,
+		INPUT_A = INPUT << 26, INPUT_B = INPUT << 11, INPUT_C = INPUT << 28,
+		TEMPORARY_1_B = (TEMPORARY << 11) | (1u << 13),
+		SCALAR_W = 1u << 16, OUTPUT_XY = 0xcu << 12, OUTPUT_XYZW = 0xfu << 12,
+		OUTPUT_REGISTER = 1u << 11, LAST = 1
+	};
 	/* 4: write v0 * v0 to output 9's x and y. The paired reciprocal
 	   of v0.w goes to temporary 1's w despite the encoded 10. */
 	own[5 + 0] = 0;
-	own[5 + 1] = (3u << 25) | (2u << 21) | (0u << 9) | 0x1bu;
-	own[5 + 2] = (2u << 26) | (2u << 11) | (0x1bu << 17) | (0xffu << 2);
-	own[5 + 3] = (2u << 28) | (10u << 20) | (1u << 16) | (0xcu << 12) | (1u << 11) | (9u << 3);
-	/* 8: the position: v0 times temporary 1, wwww; the last one */
+	own[5 + 1] = CLAMPED_RECIPROCAL | MULTIPLY | XYZW;
+	own[5 + 2] = INPUT_A | INPUT_B | (XYZW << 17) | (WWWW << 2);
+	own[5 + 3] = INPUT_C | (10u << 20) | SCALAR_W | OUTPUT_XY | OUTPUT_REGISTER | (9u << 3);
+	/* 8: multiply v0 by temporary 1's w and write the position (output 0). */
 	own[9 + 0] = 0;
-	own[9 + 1] = (2u << 21) | (0u << 9) | 0x1bu;
-	own[9 + 2] = (2u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17);
-	own[9 + 3] = (0xfu << 12) | (1u << 11) | (0u << 3) | 1u;
+	own[9 + 1] = MULTIPLY | XYZW;
+	own[9 + 2] = INPUT_A | TEMPORARY_1_B | (WWWW << 17);
+	own[9 + 3] = OUTPUT_XYZW | OUTPUT_REGISTER | LAST;
 	D3DDevice_LoadVertexShaderProgram(own, 0);
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
 	DWORD const own_color = 0xffc040a0;
@@ -1043,7 +1014,7 @@ static void draw_by_a_paired_result(void)
 	}
 	D3DDevice_End();
 	expect_rectangle(480, 40, 600, 100, 0xffffffffu, own_color);
-	use_game_program();
+	use_game_program(game_program);
 }
 
 /* a draw from a header whose data word cannot be the game's memory: not drawn */
@@ -1148,7 +1119,7 @@ int main()
 	set_viewport(0, 0, 640, 480);
 
 	no_program_yet();
-	use_game_program();
+	use_game_program(game_program);
 	set_window_registers(640, 480);
 
 	first_frame();

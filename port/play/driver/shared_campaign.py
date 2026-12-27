@@ -12,6 +12,7 @@ from driver.other_player import OtherPlayer
 # as long to look twice
 BOTH_FOR = 45
 BOTH_MOST = 1800             # and the ticks the others are waited for at most: the script may be over
+FLIGHT_SIGNAL_TICKS = 3000   # how long followers still check for a landing after the last flight sample
 VEHICLE_WAIT = 1500          # and the ticks the wingman has to get into a flying vehicle of its own
 
 
@@ -77,8 +78,9 @@ class SharedCampaign:
                 "own": True, "since": since}
 
     def wingman_still_boards(self, waited):
-        """Whether the wingman is yet to get into the vehicle that is its own, after so many ticks: the first one leaves
-        it the time to."""
+        """Return True if the leader should keep waiting for the wingman to board its own vehicle.
+        The wingman must have a unit, be on foot and still accept the assigned vehicle.
+        The leader waits at most VEHICLE_WAIT ticks."""
         wingman, car = self.wingman, self.s.get("other_car")
         return bool(car) and wingman is not None and wingman.own is not None and wingman.sits is None and \
             car["handle"] not in wingman.refused and waited < VEHICLE_WAIT
@@ -99,12 +101,15 @@ class SharedCampaign:
         return ((0.0, 0.0), 1) if self.look is None else self.stick_for(side, up)
 
     def flight(self, tick):
-        """For the others: "on" while the first one flies, "over" for some time after it has got out, None
-        otherwise. (The seventh level's scene puts two players into their vehicles in one tick.)"""
+        """Tell the followers whether the leader is still flying or has landed.
+        For FLIGHT_SIGNAL_TICKS after the last flight sample, return "on" while seated and "over" on foot.
+        Return None outside that interval or when the leader is about to board on level six.
+        On level seven, return "on" as soon as the leader is seated at a flight goal.
+        The scene puts two players into their vehicles in one tick."""
         since = self.s.get("in_flight")
         if self.level == 7 and self.s.get("seat") and self.goal in level7.IN_FLIGHT:
             return "on"
-        if since is None or tick is None or not 0 <= tick - since < 3000 or self.goes_to_fly():
+        if since is None or tick is None or not 0 <= tick - since < FLIGHT_SIGNAL_TICKS or self.goes_to_fly():
             return None
         return "on" if self.s.get("seat") else "over"
 

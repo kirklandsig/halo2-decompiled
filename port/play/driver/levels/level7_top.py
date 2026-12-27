@@ -192,7 +192,9 @@ class Top:
         return tuple(axes.place[i] + sum(d[k] * axes[k][i] for k in range(3)) for i in range(3))
 
     def web(self, pos, to):
-        """The shortest way over the floor's lines (WEB) from the place of theirs nearest pos to the one nearest to."""
+        """Return the shortest route along WEB between the points nearest pos and to.
+        Both inputs and the route use the still floor's coordinates. When choosing each endpoint,
+        count each unit of height difference as three units of horizontal distance."""
         links = {}
         for line in WEB:
             for a, b in zip(line, line[1:]):
@@ -216,7 +218,8 @@ class Top:
         return way[::-1]
 
     def walk_web(self, name, place, near, seconds, tick, pos, fw):
-        """The walk over the floor to within near of a place. True once it is there."""
+        """Walk toward place in world coordinates. Return True within near units horizontally.
+        Keep the route in the still floor's coordinates and move its points with the swinging floor."""
         w, here = self.s.get("web"), self.swung(pos, True)
         if w is None or w["name"] != name or not 0 <= tick - w["t0"] < 1500 or \
                 min(flat(here, p) for p in w["way"]) > 3.5:
@@ -233,8 +236,9 @@ class Top:
         return False
 
     def cut7(self, seconds, tick, reads, pos, fw):
-        """The three parts, one after the other, each cut with a blade at its mark, while the script lets them be harmed
-        (global 30, or none cut yet)."""
+        """Cut the three parts one at a time with a blade at each part's mark.
+        Wait if the part is invulnerable or if global 36 is set while global 30 is clear.
+        Global 3 signals that all three cuts are complete."""
         s = self.s
         if self.script_global(3):
             self.passed(seconds, tick, pos, "the three parts are cut (global 3)")
@@ -265,7 +269,6 @@ class Top:
             s.pop("web", None)
         if not self.walk_web("part %d" % n, self.swung(s["stand7"]), 0.5, seconds, tick, pos, fw):
             return
-        s["cutting"] = tick
         # (the machine swings, and nothing harms its parts)
         if found[n]["proof"] or self.script_global(36) and not self.script_global(30):
             self.rest(fw, tick)
@@ -357,8 +360,8 @@ class Top:
         Return False if the unit holds a blade or has no rounds in its current weapon."""
         s = self.s
         there = [a for a in self.foes(pos, 4.0, 0.6) if self.sees(a)]
-        (_, blade_in_hand), (rounds, _) = self.blade_carried_and_in_hand(), s.get("rounds") or (0, 0)
-        if not there or blade_in_hand or not rounds:
+        rounds, _ = s.get("rounds") or (0, 0)
+        if not there or self.blade_in_hand() or not rounds:
             return False
         if not 0 <= tick - s.get("landing7", tick + 1) < 3000:
             s["landing7"] = tick
@@ -370,8 +373,9 @@ class Top:
         return True
 
     def take_blade(self, seconds, tick, pos, fw):
-        """To the nearest of the blades that lie there, and the action button held over it; to
-        another after four presses."""
+        """Walk to the nearest available blade and hold the action button over it.
+        Keep trying that blade at least 60 ticks apart. Four presses with gaps under 200 ticks
+        rule it out for 1500 ticks. If that rules out every blade, allow all of them again."""
         s = self.s
         gone = s.setdefault("blades_gone", {})
         there = [b for b in BLADES if not 0 <= tick - gone.get(b, -10000) < 1500] or list(BLADES)

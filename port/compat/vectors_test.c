@@ -27,9 +27,16 @@
    converted integers or special cases near conversion and rounding limits. */
 static uint32_t word(void)
 {
-	static uint32_t const parts[] = {0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x00800000, 0x7f7fffff, 0xff7fffff, 0x7f800000,
-		0xff800000, 0x7fc00000, 0xffc00000, 0x7f800001, 0x4effffff, 0x4f000000, 0xcf000000, 0xcf000001, 0x3f000000,
-		0xbf000000, 0x3fc00000, 0x40200000, 0x4b000001, 0x7fffffff, 0xffffffff, 0x00ff00ff, 0x80008000};
+	static uint32_t const parts[] = {
+		0, 0x80000000, 1, 0x80000001,                    /* signed zeros and smallest subnormals */
+		0x007fffff, 0x00800000,                          /* either side of the normal boundary */
+		0x7f7fffff, 0xff7fffff, 0x7f800000, 0xff800000,  /* largest finite magnitudes and infinities */
+		0x7fc00000, 0xffc00000, 0x7f800001,              /* quiet and signaling NaNs */
+		0x4effffff, 0x4f000000, 0xcf000000, 0xcf000001,  /* signed 32-bit conversion limits */
+		0x3f000000, 0xbf000000, 0x3fc00000, 0x40200000,  /* +/-0.5, 1.5 and 2.5 */
+		0x4b000001,                                      /* 2^23 + 1 */
+		0x7fffffff, 0xffffffff, 0x00ff00ff, 0x80008000   /* integer limits and repeated 16-bit patterns */
+	};
 	uint32_t r = next_word(), bits;
 	float f;
 	switch (r & 7)
@@ -63,7 +70,7 @@ static union block a, b, x, y;
 static struct { char const *name; unsigned long wrong; uint32_t sum; union block a, b, x, y; } calls[160];
 static int call_count, at;
 
-static int not_number(uint32_t v) { return (v & 0x7fffffff) > 0x7f800000; }
+static int is_nan_bits(uint32_t v) { return (v & 0x7fffffff) > 0x7f800000; }
 enum comparison { exact_bits, four_floats, two_doubles };
 /* Compares the vector results, updates the C result's checksum and saves the first mismatch for each operation. */
 static void compare(char const *name, enum comparison kind)
@@ -79,13 +86,13 @@ static void compare(char const *name, enum comparison kind)
 			same &= memcmp(&x.d[i], &y.d[i], 8) == 0 || (x.d[i] != x.d[i] && y.d[i] != y.d[i]);
 	else
 		for (i = 0; i < 4; i++)
-			same &= x.w[i] == y.w[i] || (kind == four_floats && not_number(x.w[i]) && not_number(y.w[i]));
+			same &= x.w[i] == y.w[i] || (kind == four_floats && is_nan_bits(x.w[i]) && is_nan_bits(y.w[i]));
 
 	/* Give equivalent NaNs the same checksum on every processor. */
 	for (i = 0; i < 4; i++)
 	{
 		uint32_t v = y.w[i];
-		if (kind == four_floats && not_number(v))
+		if (kind == four_floats && is_nan_bits(v))
 			v = 0x7fc00000;
 		if (kind == two_doubles && y.d[i / 2] != y.d[i / 2])
 			v = 0x7ff80000;
@@ -102,10 +109,10 @@ static void compare(char const *name, enum comparison kind)
 }
 
 #define TELL(name, kind) compare(#name, kind)
-#define PS(name, ...) (x.ps = REAL(name, __VA_ARGS__), y.ps = written_##name(__VA_ARGS__), TELL(name, four_floats))
-#define PB(name, ...) (x.ps = REAL(name, __VA_ARGS__), y.ps = written_##name(__VA_ARGS__), TELL(name, exact_bits))
-#define PD(name, ...) (x.pd = REAL(name, __VA_ARGS__), y.pd = written_##name(__VA_ARGS__), TELL(name, two_doubles))
-#define DB(name, ...) (x.pd = REAL(name, __VA_ARGS__), y.pd = written_##name(__VA_ARGS__), TELL(name, exact_bits))
+#define PS_FLOATS(name, ...) (x.ps = REAL(name, __VA_ARGS__), y.ps = written_##name(__VA_ARGS__), TELL(name, four_floats))
+#define PS_BITS(name, ...) (x.ps = REAL(name, __VA_ARGS__), y.ps = written_##name(__VA_ARGS__), TELL(name, exact_bits))
+#define PD_DOUBLES(name, ...) (x.pd = REAL(name, __VA_ARGS__), y.pd = written_##name(__VA_ARGS__), TELL(name, two_doubles))
+#define PD_BITS(name, ...) (x.pd = REAL(name, __VA_ARGS__), y.pd = written_##name(__VA_ARGS__), TELL(name, exact_bits))
 #define SI(name, ...) (x.si = REAL(name, __VA_ARGS__), y.si = written_##name(__VA_ARGS__), TELL(name, exact_bits))
 #define ONE(name, ...) (x.si = REAL(set1_epi32, REAL(name, __VA_ARGS__)), \
 	y.si = REAL(set1_epi32, written_##name(__VA_ARGS__)), \
@@ -116,14 +123,14 @@ static void compare(char const *name, enum comparison kind)
 
 static void setting(void)
 {
-	PB(setzero_ps);
-	PB(set1_ps, a.f[0]);
-	PB(setr_ps, a.f[0], a.f[1], b.f[2], b.f[3]);
-	PB(set_ss, a.f[1]);
-	DB(setzero_pd);
-	DB(set1_pd, a.d[0]);
-	DB(setr_pd, a.d[1], b.d[0]);
-	DB(set_sd, a.d[1]);
+	PS_BITS(setzero_ps);
+	PS_BITS(set1_ps, a.f[0]);
+	PS_BITS(setr_ps, a.f[0], a.f[1], b.f[2], b.f[3]);
+	PS_BITS(set_ss, a.f[1]);
+	PD_BITS(setzero_pd);
+	PD_BITS(set1_pd, a.d[0]);
+	PD_BITS(setr_pd, a.d[1], b.d[0]);
+	PD_BITS(set_sd, a.d[1]);
 	SI(setzero_si128);
 	SI(set1_epi32, (int)a.w[0]);
 	SI(setr_epi32, (int)a.w[0], (int)a.w[1], (int)b.w[0], (int)b.w[1]);
@@ -140,11 +147,11 @@ static void loading(int count)
 	char room[64] __attribute__((aligned(16))); /* Offset the unaligned loads from a 16-byte boundary. */
 	int k = 4 * (1 + (count & 1));
 	memcpy(room + k, &a, 16);
-	PB(loadu_ps, (float const *)(void *)(room + k));
-	PB(load_ss, (float const *)(void *)(room + k));
-	PB(loadl_pi, b.ps, (__m64 const *)(void *)(room + k));
-	PB(loadh_pi, b.ps, (__m64 const *)(void *)(room + k));
-	DB(load_sd, (double const *)(void *)(room + k));
+	PS_BITS(loadu_ps, (float const *)(void *)(room + k));
+	PS_BITS(load_ss, (float const *)(void *)(room + k));
+	PS_BITS(loadl_pi, b.ps, (__m64 const *)(void *)(room + k));
+	PS_BITS(loadh_pi, b.ps, (__m64 const *)(void *)(room + k));
+	PD_BITS(load_sd, (double const *)(void *)(room + k));
 	SI(loadu_si128, (__m128i const *)(void *)(room + k));
 	SI(loadl_epi64, (__m128i const *)(void *)(room + k));
 	SI(load_si128, &a.si);
@@ -169,9 +176,9 @@ static void casts_and_moves(void)
 {
 	float g;
 	SI(castps_si128, a.ps);
-	DB(castps_pd, a.ps);
-	PB(castpd_ps, a.pd);
-	PB(castsi128_ps, a.si);
+	PD_BITS(castps_pd, a.ps);
+	PS_BITS(castpd_ps, a.pd);
+	PS_BITS(castsi128_ps, a.si);
 	x.si = y.si = REAL(setzero_si128);
 	g = REAL(cvtss_f32, a.ps);
 	memcpy(&x, &g, 4);
@@ -181,21 +188,21 @@ static void casts_and_moves(void)
 	ONE(cvtsi128_si32, a.si);
 	SI(cvtsi32_si128, (int)a.w[0]);
 	SI(move_epi64, a.si);
-	PB(move_ss, a.ps, b.ps);
+	PS_BITS(move_ss, a.ps, b.ps);
 }
 
 static void arithmetic(void)
 {
-	PS(add_ps, a.ps, b.ps);
-	PS(sub_ps, a.ps, b.ps);
-	PS(mul_ps, a.ps, b.ps);
-	PS(div_ps, a.ps, b.ps);
-	PS(sub_ss, a.ps, b.ps);
-	PS(mul_ss, a.ps, b.ps);
-	PS(div_ss, a.ps, b.ps);
-	PD(mul_pd, a.pd, b.pd);
-	PD(sub_sd, a.pd, b.pd);
-	PS(sqrt_ps, a.ps);
+	PS_FLOATS(add_ps, a.ps, b.ps);
+	PS_FLOATS(sub_ps, a.ps, b.ps);
+	PS_FLOATS(mul_ps, a.ps, b.ps);
+	PS_FLOATS(div_ps, a.ps, b.ps);
+	PS_FLOATS(sub_ss, a.ps, b.ps);
+	PS_FLOATS(mul_ss, a.ps, b.ps);
+	PS_FLOATS(div_ss, a.ps, b.ps);
+	PD_DOUBLES(mul_pd, a.pd, b.pd);
+	PD_DOUBLES(sub_sd, a.pd, b.pd);
+	PS_FLOATS(sqrt_ps, a.ps);
 	SI(add_epi16, a.si, b.si);
 	SI(mullo_epi16, a.si, b.si);
 	SI(mulhi_epu16, a.si, b.si);
@@ -211,11 +218,11 @@ static void single_bits(int count)
 	SI(srli_si128, a.si, 8);
 	SI(srli_si128, a.si, 15);
 	SI(srli_si128, a.si, 16);
-	PB(and_ps, a.ps, b.ps);
-	PB(andnot_ps, a.ps, b.ps);
-	PB(or_ps, a.ps, b.ps);
-	PB(xor_ps, a.ps, b.ps);
-	DB(andnot_pd, a.pd, b.pd);
+	PS_BITS(and_ps, a.ps, b.ps);
+	PS_BITS(andnot_ps, a.ps, b.ps);
+	PS_BITS(or_ps, a.ps, b.ps);
+	PS_BITS(xor_ps, a.ps, b.ps);
+	PD_BITS(andnot_pd, a.pd, b.pd);
 	SI(and_si128, a.si, b.si);
 	SI(andnot_si128, a.si, b.si);
 	SI(or_si128, a.si, b.si);
@@ -231,30 +238,30 @@ static void single_bits(int count)
 
 static void comparing(void)
 {
-	PB(cmpeq_ps, a.ps, b.ps);
-	PB(cmplt_ps, a.ps, b.ps);
-	PB(cmple_ps, a.ps, b.ps);
-	PB(cmpgt_ps, a.ps, b.ps);
-	PB(cmpge_ps, a.ps, b.ps);
-	PB(cmpunord_ps, a.ps, b.ps);
+	PS_BITS(cmpeq_ps, a.ps, b.ps);
+	PS_BITS(cmplt_ps, a.ps, b.ps);
+	PS_BITS(cmple_ps, a.ps, b.ps);
+	PS_BITS(cmpgt_ps, a.ps, b.ps);
+	PS_BITS(cmpge_ps, a.ps, b.ps);
+	PS_BITS(cmpunord_ps, a.ps, b.ps);
 	SI(cmpeq_epi32, a.si, b.si);
 	SI(cmpgt_epi32, a.si, b.si);
 	SI(cmpgt_epi8, a.si, b.si);
 	ONE(comige_ss, a.ps, b.ps);
 	ONE(comineq_ss, a.ps, b.ps);
 	ONE(comilt_sd, a.pd, b.pd);
-	PB(min_ps, a.ps, b.ps);
-	PB(max_ps, a.ps, b.ps);
-	PB(max_ss, a.ps, b.ps);
+	PS_BITS(min_ps, a.ps, b.ps);
+	PS_BITS(max_ps, a.ps, b.ps);
+	PS_BITS(max_ss, a.ps, b.ps);
 }
 
 static void packing_and_shuffling(void)
 {
-	PB(movelh_ps, a.ps, b.ps);
-	PB(movehl_ps, a.ps, b.ps);
-	PB(unpacklo_ps, a.ps, b.ps);
-	PB(unpackhi_ps, a.ps, b.ps);
-	DB(unpackhi_pd, a.pd, b.pd);
+	PS_BITS(movelh_ps, a.ps, b.ps);
+	PS_BITS(movehl_ps, a.ps, b.ps);
+	PS_BITS(unpacklo_ps, a.ps, b.ps);
+	PS_BITS(unpackhi_ps, a.ps, b.ps);
+	PD_BITS(unpackhi_pd, a.pd, b.pd);
 	SI(unpacklo_epi64, a.si, b.si);
 	SI(unpackhi_epi64, a.si, b.si);
 	SI(unpacklo_epi32, a.si, b.si);
@@ -265,9 +272,9 @@ static void packing_and_shuffling(void)
 	SI(unpackhi_epi16, a.si, b.si);
 	SI(packus_epi16, a.si, b.si);
 	SI(shuffle_epi8, a.si, b.si);
-	PB(shuffle_ps, a.ps, b.ps, 0x1b);
-	PB(shuffle_ps, a.ps, b.ps, 0xd8);
-	PB(shuffle_ps, a.ps, b.ps, 0x4e);
+	PS_BITS(shuffle_ps, a.ps, b.ps, 0x1b);
+	PS_BITS(shuffle_ps, a.ps, b.ps, 0xd8);
+	PS_BITS(shuffle_ps, a.ps, b.ps, 0x4e);
 	SI(shuffle_epi32, a.si, 0x4e);
 	SI(shuffle_epi32, a.si, 0xb1);
 	SI(shuffle_epi32, a.si, 0xf6);
@@ -275,10 +282,10 @@ static void packing_and_shuffling(void)
 
 static void from_numbers(void)
 {
-	PS(cvtepi32_ps, a.si);
-	PD(cvtepi32_pd, a.si);
-	PS(cvtpd_ps, a.pd);
-	PS(cvtsd_ss, a.ps, b.pd);
+	PS_FLOATS(cvtepi32_ps, a.si);
+	PD_DOUBLES(cvtepi32_pd, a.si);
+	PS_FLOATS(cvtpd_ps, a.pd);
+	PS_FLOATS(cvtsd_ss, a.ps, b.pd);
 }
 
 /* Tests ordered vector multiplication and addition bit for bit, including the sign and payload of a propagated NaN.
@@ -309,9 +316,9 @@ static void to_numbers(void)
 	SI(cvttps_epi32, a.ps);
 	/* doubles of a usual size, which random bits seldom are */
 	usual.pd = REAL(setr_pd, a.f[0], (double)b.f[0] / 3.0);
-	PS(cvtpd_ps, usual.pd);
-	PS(cvtsd_ss, a.ps, REAL(unpackhi_pd, usual.pd, usual.pd));
-	PD(mul_pd, usual.pd, b.pd);
+	PS_FLOATS(cvtpd_ps, usual.pd);
+	PS_FLOATS(cvtsd_ss, a.ps, REAL(unpackhi_pd, usual.pd, usual.pd));
+	PD_DOUBLES(mul_pd, usual.pd, b.pd);
 	ONE(comilt_sd, usual.pd, REAL(set1_pd, b.f[0]));
 }
 

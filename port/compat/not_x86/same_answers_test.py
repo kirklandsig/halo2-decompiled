@@ -13,6 +13,8 @@ from unittest.mock import Mock, patch
 import same_answers
 from same_answers import Answer, CHANGE, HEADER, KEPT, KINDS, ROOT, Program, kind_of_difference
 
+FIRST_POINTER_OFFSET = 0x400  # Byte offset in trial memory for a pointer in argument word zero.
+
 ROWS = """
 #include "same_answers.c"
 
@@ -63,7 +65,7 @@ const int row_count = 1;
 
 
 def check_program(folder):
-    """Check function selection, argument word offsets and the boundary between two records."""
+    """Check function selection, stand-ins, argument word offsets and the boundary between two records."""
     with patch.object(same_answers, "OUT", folder):
         program = Program("pc", None, Mock())
     program.files = ["x.o"]
@@ -74,7 +76,18 @@ def check_program(folder):
     assert same_answers.signature(" __cdecl missing(void)") is None
     assert same_answers.signature("public: __thiscall C::C(void)") == ("thiscall", "v", ["p"], "C::C")
 
-    program.defined.add("?test")
+    # A defined function that opens files still gets a stand-in.
+    program.defined.update({"port_fopen", "?test"})
+    program.used = {"port_fopen", "?test", "sqrt", "__aeabi_idiv", "?absent@@YAXXZ"}
+    assert program.new_name("?absent@@YAXXZ") == "missing~?absent~~YAXXZ"
+    assert program.new_name("port_fopen") == "missing~port_fopen"
+    for name in ("?test", "sqrt", "__aeabi_idiv"):
+        assert program.new_name(name) == name
+    program.calls([], Mock(map=map))
+    missing = (program.out / "missing.s").read_text()
+    assert [line for line in missing.splitlines() if line.startswith(".globl")] == [
+        '.globl "missing~?absent~~YAXXZ"', '.globl "missing~port_fopen"']
+
     signature = ("fastcall", "f", ["p", "d", "l", "f", "i"], "test")
     declaration, wrapper = program.make_caller(3, {"pc": "?test"}, signature)
     assert "float __fastcall g3(" in declaration
@@ -119,7 +132,7 @@ def check_constructors(start, program, output):
         at = trial * (HEADER.size + CHANGE.size)
         row, index, status, result, old, count, _ = HEADER.unpack_from(data, at)
         assert (row, index, status, result, count) == (0, trial, 0, 42, 1)
-        assert CHANGE.unpack_from(data, at + HEADER.size) == (0x400, old ^ 0xffffffff, old)
+        assert CHANGE.unpack_from(data, at + HEADER.size) == (FIRST_POINTER_OFFSET, old ^ 0xffffffff, old)
 
 
 def main():

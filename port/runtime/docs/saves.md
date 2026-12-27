@@ -29,8 +29,13 @@ a search gives them in the order of their folders' names, so the game lists the 
   name the save stays, whole. The game takes no notice, so the runtime tells the player.
 - **Two saves of one name.** The game asks for a save and deletes it by its name alone, and offers "Halo0001" to the
   first player on every PC. When the saves of two PCs lie in one folder, the program's start gives the later one another
-  name before the game sees it ("Halo0001 2"), and the log says which folder that is (`save_names.c`). Only the start
-  does. Later the game has the names in its memory and would ask for the save by the old one.
+  name before the game sees it ("Halo0001 2"), and the log says which folder that is (`save_names.c`). Once the game has
+  a save it has the name in its memory too and would ask for the save by the old one, so that name stays.
+- **A copy that comes while the game runs** gets the number at the next search, before the game sees it. That holds for a
+  copy whose folder comes first too: the name stands for the save that the game has had longer (`port_save_comes_first`).
+  The game remembers a player by the name alone. With that name on the copy it would sign the player in there after the
+  next level and write the settings into it. Where the start could not read the name of every save, no search gives a
+  number: the save that turns up then may have been there all the time. The next start does.
 - **The name inside a save's file.** The game shows and saves a profile or a game type under the name in its own file.
   Where that is not the name beside it, the next write is a new name for the save, and when that name is taken the game
   deletes the save that has it. So a number goes into both places, and the start gives a save whose two names differ the

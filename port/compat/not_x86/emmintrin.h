@@ -485,11 +485,13 @@ PORT_VECTOR(unsigned int, getcsr)(void) { return port_control_word(); }
 PORT_VECTOR(void, setcsr)(unsigned int word) { port_control_word_set(word); }
 #endif
 
-/* Use the initial x87 word with the current rounding mode. */
+/* Return the initial x87 control word with the current rounding mode.
+   Move bits 13 and 14 of the SSE control word to bits 10 and 11 of the x87 word. */
 #if !defined(__i386__) && !defined(__x86_64__)
 static __inline__ __attribute__((__always_inline__, __unused__)) unsigned short port_x87_control_word(void)
 {
-	return (unsigned short)(0x037f | (PORT_VECTOR_NAME(getcsr)() & 0x6000) >> 3);
+	enum { initial_x87_word = 0x037f, sse_rounding_bits = 0x6000 };
+	return (unsigned short)(initial_x87_word | (PORT_VECTOR_NAME(getcsr)() & sse_rounding_bits) >> 3);
 }
 #endif
 

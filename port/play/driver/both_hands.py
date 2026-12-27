@@ -15,7 +15,7 @@ class BothHands:
     about and fit there, as (place, tick of the look)."""
 
     def left_hand(self, tick, reads, makes):
-        """Reads what the left hand holds, and tells of a change."""
+        """Record what the left hand holds. Log when it gains a weapon or becomes empty."""
         s, before = self.s, self.s.get("left")
         s["left"] = makes.get(watches.weapon_held(reads, watches.LEFT))
         if bool(s["left"]) != bool(before):
@@ -52,8 +52,9 @@ class BothHands:
         return self.new_take(tick, place, left=True)
 
     def with_both_triggers(self, lines):
-        """Lines for the right trigger, and the same for the left one while that hand holds a weapon. Once it holds none,
-        the left one is let go of: the lines that would have done so are taken back by these."""
+        """Return the right trigger commands and copy them to the left trigger while both hands hold weapons.
+        When the left hand loses its weapon, release its trigger once if it was in use.
+        Sending new commands cancels any pending release."""
         if not self.s.get("left"):
             return lines + [(0, "up left-trigger")] * self.s.pop("left_trigger", False)
         self.s["left_trigger"] = True

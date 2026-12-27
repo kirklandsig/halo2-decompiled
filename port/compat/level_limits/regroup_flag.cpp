@@ -1,5 +1,6 @@
-// The flag of a level where the players of a cooperative game gather when the next part of the level is loaded. In a
-// level that somebody made the flag can stand inside a wall.
+// Tests where cooperative players regroup when the next part of a level loads.
+// A level can put a flag inside a wall. The game then tries the first player's position
+// for players on foot or drops the destination for vehicles.
 // @with src/record_pool.cpp
 
 #include "../../../src/player_creation.cpp"

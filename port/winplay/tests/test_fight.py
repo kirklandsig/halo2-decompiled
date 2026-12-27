@@ -1,7 +1,9 @@
 """port/winplay/tests/test_fight.py checks how the automated player fights in a simulated level.
 Start with level_fight for a fight from start to finish. level_vitality checks health, shields and deaths.
 level_load covers weapons, level_backing covers enemies that strike at close range, level_throw covers
-grenades and level_aside covers vehicles that try to ram the player."""
+grenades and level_aside covers vehicles that try to ram the player.
+For report entries with missing times, see wait_without_entry and fight_endings.
+For how the player converts gamepad reads to game ticks, see steps_in_ticks."""
 
 import copy
 import os
@@ -9,13 +11,13 @@ import re
 import struct
 import types
 
-from winplay import geometry, level_report, memory, player_report
+from winplay import geometry, level_report, memory
 from winplay.player import aim, arms, common, fight, level, movers, sight, view, vitals
 from winplay.tests.support import change, check, put_back, scratch_folder
 from winplay.tests.level_worlds import still_answer
-from winplay.tests.worlds import DeviceWorld
+from winplay.tests.worlds import DEFAULT_BOXES, DeviceWorld, level_report_text, stand_in_ways
 from winplay.tests.fight_worlds import (
-    VIEW, ArmsWatcher, ArmsWorld, FightWatcher, FightWorld, SquadWorld, UnitWatcher, at_east, beside_enemy,
+    FAR, VIEW, ArmsWatcher, ArmsWorld, FightWatcher, FightWorld, SquadWorld, UnitWatcher, at_east, beside_enemy,
     fire_world_run, quiet_answer, track_east)
 
 
@@ -38,9 +40,11 @@ def fight_endings():
 
 @check
 def level_vitality():
-    """The level answer reads the body and shield of the player's unit and the units near it (the object headers: a unit of
-    another team, one of its own), and keeps each hit with the nearest units of another team (distance, height, place) and each
-    death (a set back after its reads) with the last read near the lowest body; the report says so in counts and places."""
+    """Check how the player records hits and deaths and how the report gives their counts and locations.
+    The player reads health and shields for its own unit and nearby units through the object headers.
+    This level has one enemy and one ally nearby. Each hit records the nearest enemies' distances, heights
+    and positions. A return to a checkpoint after the readings counts as a death. The death record keeps
+    the last reading near the player's lowest health."""
     w, lv = fire_world_run(retreat=False)
     s = lv.summary()["vitality"]
     assert w.deaths >= 1 and len(s["deaths"]) == w.deaths and s["hits"], (w.deaths, s["deaths"], len(s["hits"]))
@@ -57,7 +61,7 @@ def level_vitality():
     assert lowest["others within"][1] == 1 and lowest["team within"][0] == 1, d
     assert lowest["body"] < 1.0 and d["hits in the last 30 s"] >= 1, d
     assert not s["retreats"]
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "death at" in text and "enemies within 5, 10, 20: 1, 1, 1" in text and \
         "(a biped, " in text and "the retreat off" in text, text
     return "%d death(s), the foe %.1f away at the last read" % (w.deaths, near[0][0])
@@ -74,11 +78,12 @@ def level_struck():
             return -1 if self.gone and spec[0] == common.PLAYER_UNIT_HANDLE else UnitWatcher.value(self, spec)
 
         def read_at(self, address, size):
-            if address == 0x20000 + vitals.UNIT_STRIKES:
+            idx, at = self.split_address(address)
+            if idx == 1 and at == vitals.UNIT_STRIKES:
                 return b"".join(struct.pack("<ifii", *q) for q in self.record)
-            if size == 4 and address & 0xffff == 0:
-                return struct.pack("<I", 0xe1230000 + (address >> 16))
-            if self.gone and address == 0x20000 + common.OBJECT_VITALITY:
+            if size == 4 and at == 0:
+                return struct.pack("<I", 0xe1230000 + (idx + 1))
+            if self.gone and idx == 1 and at == common.OBJECT_VITALITY:
                 return struct.pack("<4f", 1.0, 1.0, 0.0, 0.0)
             return UnitWatcher.read_at(self, address, size)
 
@@ -123,8 +128,14 @@ def level_fight():
         w.foe_gone, w.deaths, w.passed, fights)
     assert fights and sum(f["gone"] for f in fights) == 1 and bursts >= 3 and all(f["ended"] for f in fights) and \
         w.hits >= 0.8 * w.fired, (fights, w.hits, w.fired)
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "1 enemies gone" in text and "fight at" in text and "a burst at" in text, text
+    # The total includes fights beyond the thirty detailed lines.
+    sample = dict(fights[0], bursts=1, looks=2, gone=3, taken=0.25, **{"let be": 4})
+    lines = level_report.vitality_text(dict(lv.summary()["vitality"], fights=[sample] * 31))
+    assert sum("fight at" in line for line in lines) == 30
+    assert any("31 fights, 31 bursts, 62 look pushes, 93 enemies gone, 7.75 of their vitality taken, 124 let be" in line
+               for line in lines)
     w2, _, fights2 = fight_run(fight=False, retreat=False)
     assert w2.deaths >= 1 and w2.fired == 0 and not fights2, (w2.deaths, w2.fired)
     return "the enemy gone at %.0f s after %d bursts (%d of %d reads told), 0 deaths (without the fight %d)" % (
@@ -219,12 +230,11 @@ def level_load():
     """A weapon with nothing loaded and rounds to spare is taken in hand between fights and loaded, and a load that does not
     come is given up. On a way that is run, only at a rest or with no round loaded in either weapon. The live table has
     each row with the rounds held."""
-    far = (30.0, 30.0, 1.0)
-    w, lv = in_hands(rounds=((20, 40), (0, 108)), fills=36, foe=far)
+    w, lv = in_hands(rounds=((20, 40), (0, 108)), fills=36, foe=FAR)
     a = lv.summary()["vitality"]["arms"]
     assert w.held_weapons[1][1] == [36, 72] and w.held_weapons[0][1] == [20, 40] and w.filled == 1 and \
         a["loaded"] == 1 and a["swaps"] == 1 and [p[0] for p in w.passed] == [9, 12], (w.held_weapons, a, w.passed)
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "loaded between fights: 1 times" in text and "to load it (0 rounds loaded, 108 to spare)" in text, text
     with scratch_folder() as d:
         live = os.path.join(d, "level-live.tsv")
@@ -235,14 +245,15 @@ def level_load():
             rows = [line.rstrip("\n").split("\t") for line in f]
     assert [(q[0], q[3]) for q in rows] == [("5.0", "a row"), ("6.5", "another")] and "*36+72" in rows[0][2], rows
     # (one that no tap loads: its tries, then the walk)
-    w2, lv2 = in_hands(rounds=((20, 40), (0, 108)), fills=0, foe=far)
+    w2, lv2 = in_hands(rounds=((20, 40), (0, 108)), fills=0, foe=FAR)
     tries = len(loads_of(lv2))
     assert [p[0] for p in w2.passed] == [9, 12] and arms.LOADS <= tries <= 4 * arms.LOADS, (w2.passed, tries)
-    line = {"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {}, "runs": {9, 12},
-            "ways": {9: [[1.5, 1.0, 0.0], [3.0, 2.0, 0.0]], 12: [[1.0, 3.0, 0.0], [-2.0, 4.0, 0.0], [-6.0, 6.0, 0.0]]}}
+    routes = {9: [[1.5, 1.0, 0.0], [3.0, 2.0, 0.0]],
+              12: [[1.0, 3.0, 0.0], [-2.0, 4.0, 0.0], [-6.0, 6.0, 0.0]]}
+    line = stand_in_ways(routes, start=(0.0, 0.0, 1.0, 0.0), runs={9, 12})
     early = []
     for loaded in (0, 20):
-        w3, lv3 = in_hands(rounds=((loaded, 40), (0, 108)), fills=36, foe=far, ways=line)
+        w3, lv3 = in_hands(rounds=((loaded, 40), (0, 108)), fills=36, foe=FAR, ways=line)
         early.append(min(r["run second"] for r in loads_of(lv3)) < w3.passed[0][1])
     assert early == [True, False], early
     return "a weapon loaded at the first try, one that does not load left after %d" % tries
@@ -368,8 +379,8 @@ def level_backing():
 def level_throw():
     """Check that grenades shorten a fight against a shielded enemy in view.
     The enemy must be between THROW_NEAR and LEVEL_THROW_FAR away. The player throws at most three grenades
-    per fight, at least 5 seconds apart. It holds fire if a friendly unit is within 3.0 of the target or if
-    the lone enemy has lost its shield."""
+    per fight, at least 5 seconds apart. It throws no grenade if a friendly unit is within 3.0 of the target
+    or if the lone enemy has lost its shield."""
     class ThrowWorld(FightWorld):
         """A grenade takes the shield, or 0.6 of the body, 2 s after its press."""
 
@@ -401,7 +412,7 @@ def level_throw():
                             for _, d, sh in w.throws) and all(f.get("throws", 0) <= aim.THROWS for f in fights) and \
         all(b[0] - a[0] >= aim.THROW_EVERY - 0.3 for a, b in zip(w.throws, w.throws[1:])) and \
         w.foe_gone is not None, (w.throws, fights, w.foe_gone)
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "%d throws" % fights[0]["throws"] in text, text
     with put_back():
         change(THROWS=0)
@@ -454,10 +465,11 @@ class RamWatcher(FightWatcher):
     rides = False
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
-        return FightWatcher.objects(self, types, most) + [(4, 1, 0x50000)]
+        return FightWatcher.objects(self, types, most) + [(4, 1, self.object_address(4))]
 
     def read_at(self, address, size):
-        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        w = self.world
+        idx, at = self.split_address(address)
         if at == common.OBJECT_PARENT:
             return struct.pack("<i", 0x00070004 if idx == 2 and self.rides else -1)
         if idx != 4:
@@ -505,7 +517,7 @@ def level_aside():
     d = s["dodges"][0]
     assert abs(d["speed"] - 6.0) < 1.0 and d["seconds"] <= movers.MOVER_SOON and abs(d["aside"]) < movers.MOVER_WIDE and \
         d["after"], d
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "stepped aside from a vehicle that came: %d times" % s["dodged"] in text and "aside, " in text, text
     slow, lvs = go(speed=2.0)
     assert not lvs.dodged, lvs.dodges
@@ -515,11 +527,12 @@ def level_aside():
     assert abs(when - 8.0 / 6.0) < 1e-6 and abs(aside - 0.5) < 1e-6, (when, aside)
     assert lv.coming([8.0, -2.5, 0.0], 10.0) is None and lv.coming([-3.0, 0.0, 0.0], 10.0) is None and \
         lv.coming([8.0, 0.5, 5.0], 10.0) is None and lv.coming([8.0, 0.5, 0.0], 12.0) is None
-    # on a run way with a vehicle near: short pushes with the stick kept over, a step aside between any two of them
-    way = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "runs": {12}, "ways": {
+    # With a vehicle nearby, the unit keeps the stick over across several pushes on a running route.
+    # Check that at least one push is short enough to let the unit step aside soon.
+    way = stand_in_ways({
         12: [[2.4, 2.6, 0.0], [1.0, 4.0, 0.0], [-1.0, 5.2, 0.0], [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0],
-             [-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0], [-10.4, 8.8, 0.0], [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]}}
-    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-12.6, 11.8, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+             [-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0], [-10.4, 8.8, 0.0], [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]}, runs={12})
+    boxes = {9: DEFAULT_BOXES[9], 12: ((-12.6, 11.8, 0.8), 30.0, (1.2, 0.8, 2.0), common.VOLUME_NONE)}
     w3, lv3 = go(ways=way, boxes=boxes, every=8.0)
     n3 = lv3.summary()["way file"]["walked"][0]
     pushes = [int(re.search(r"\((\d+) reads", q["what"]).group(1)) for q in lv3.rows if "places" in q["what"] and
@@ -546,9 +559,9 @@ def level_aside():
 def level_no_round():
     """A unit on its way to a volume with no round left goes on past the enemies, several places a push, and strikes at none;
     and a rider further away than RIDER_NEAR is not fired at."""
-    way = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {
+    way = stand_in_ways({
         12: [[2.4, 2.6, 0.0], [1.8, 3.4, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
-             [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]}}
+             [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]})
     go = lambda: fire_world_run(watcher=ArmsWatcher, kind=ArmsWorld, foe_until=1e9, fight=True, walk=0.15, shield=0.03,
                                 body=0.01, rounds=((3, 0), (4, 0)), ways=way, foe=(-0.5, 6.4, 1.0), tells=False)
     w, lv = go()
@@ -567,7 +580,7 @@ def level_no_round():
         ride(RiderWatcher, (-1.5, 9.5, 1.0)), ride(RamWatcher, (-1.5, 9.5, 1.0)), ride(RiderWatcher, (0.5, 4.5, 1.0)))
     # (its fights begin only once it is RIDER_NEAR or less away)
     def nearest_distances(answer):
-        """Return the closest approach in each fight."""
+        """Return the distance to the nearest enemy when each fight begins."""
         return [f["nearest"] for f in answer.summary()["vitality"]["fights"]]
 
     riding, walking = nearest_distances(fv), nearest_distances(ov)

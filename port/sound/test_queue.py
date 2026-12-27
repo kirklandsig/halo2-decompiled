@@ -27,6 +27,12 @@ SHORT_HOLD_MS = 70
 SHORT_HOLD_FRAMES = 96000
 SHORT_HOLD = (["passes", SHORT_HOLD_FRAMES, "10"], {"SOUND_STAND_IN_HOLD": f"60:{SHORT_HOLD_MS}"})
 
+# A shorter queue than the default, for a sound that is heard sooner. The host starts with the 40 ms that the queue
+# keeps ahead then, and not with all the 100 ms that it can hold.
+SHORT_QUEUE_MS = 80
+SHORT_QUEUE_BEHIND_MS = (35, 75)
+SHORT_QUEUE = (["steps", "open", "write:4000", "behind", "close"], {"HALO2_PORT_SOUND_QUEUE_MS": str(SHORT_QUEUE_MS)})
+
 # The mixer's pieces while the pitch or the level of a sound swings: 32 frames, spread over most of the 10 ms. The host
 # gets whole periods all the same: Windows' keeps ten writes, however short they are.
 SMALL_PIECES_FRAMES = 480000
@@ -78,7 +84,9 @@ SETTING_FRAMES = 48000
 
 
 def sent_in_order(run, count):
-    """Whether the host took the COUNT numbered frames, each once"""
+    """Return an empty list if the host took all COUNT numbered frames once each in order.
+    Otherwise report the frame count and the first difference.
+    """
     wanted = numbered(count)
     if run.data == wanted:
         return []
@@ -91,7 +99,9 @@ def frame_steps(numbers):
 
 
 def newest_kept(run, kind, total):
-    """Whether the frames taken are in order with the newest last, and just the reported ones are missing"""
+    """Return problems with frame order, the last frame or the reported number of drops.
+    An empty list means the frame numbers increase, the newest frame arrives and the counts add up.
+    """
     numbers, dropped, problems = run.numbers(), run.counts(kind)[1], []
     if any(b <= a for a, b in zip(numbers, numbers[1:])) or numbers[-1:] != [total - 1]:
         problems.append("frames out of order or the newest missing")
@@ -101,7 +111,9 @@ def newest_kept(run, kind, total):
 
 
 def reported(run, kind, dropped="0"):
-    """Whether it said nothing but its counts"""
+    """Return an empty list if the output reports only underrun counts with zero dropped frames, or says nothing.
+    Otherwise return its messages as one problem.
+    """
     return ["said " + " | ".join(run.stderr)] if run.said_more(kind, dropped) else []
 
 
@@ -143,6 +155,14 @@ def short_hold(run, kind):
         problems.append(f"dry spells (us, frames, since the write before, in hand): {early[:5]}")
     return (f"{kind}: the host held {SHORT_HOLD_MS} ms in a write through the default queue ({SHORT_HOLD_FRAMES} frames in "
             f"order, {hold_up_text(spells)})", problems)
+
+
+def short_queue(run, kind):
+    """How far behind the mixer a shorter queue plays"""
+    delay, (least, most) = run.number("BEHIND") / 48, SHORT_QUEUE_BEHIND_MS
+    return (f"{kind}: a queue of {SHORT_QUEUE_MS} ms is heard sooner than the default's "
+            f"({delay:.0f} ms behind the mixer)",
+            [] if least <= delay <= most else [f"not {least} to {most}"])
 
 
 def small_pieces(run, kind):
@@ -199,8 +219,10 @@ def slow_passes(run, kind, calls):
 
 
 def default_queue(run, kind):
-    """The same passes through the default queue: an underrun a pass behind the first, as many as the stand-in saw but for a
-    busy machine's (which the output may miss while its own thread is held up)"""
+    """Check that the default queue runs dry between slow passes and keeps the newest frames.
+    Require at least PASSES minus two long gaps. The output must report at least as many underruns
+    as long gaps and at most as many as all gaps. It can miss short gaps while its own thread waits
+    for time on a busy machine."""
     spells, passes = run.spells(kind), run.number("PASSES")
     long_ones, others = split_dry_spells(spells)
     underruns, dropped = run.counts(kind)
@@ -255,8 +277,11 @@ class Drifted:
 
 
 def drift_owed(ppm, seen):
-    """The frames that must have been repeated or left out (DRIFT_PPM). A dry spell gives a fast device back what it had
-    played too many of"""
+    """Return the minimum number of frames the queue must repeat or leave out for drift at PPM.
+    Allow FOLLOW_AGAIN_FRAMES at the start and after each dry spell or skip before counting drift.
+    A fast device stops gaining time while dry, so subtract the accumulated dry time from each
+    later interval's drift. Require DRIFT_LEAST_SHARE of the remaining drift.
+    """
     breaks = sorted([(spell[1], spell[0] * 48 // 1000 if ppm > 0 else 0) for spell in seen.spells] +
                     [(at, 0) for at, _ in seen.skips] + [(seen.taken, 0)])
     owed = start = given_back = 0
@@ -314,8 +339,11 @@ def longest_queue(run, kind, ppm):
 
 
 def shortest_queue(run, kind, ppm):
-    """A slow device through the shortest queue, whose spare 20 ms are nearly used up when the following starts: a thread
-    that the machine holds up then has it skip its oldest frames. What came behind the last such skip is still owed"""
+    """Check how the shortest queue corrects for a slow device.
+    The queue has almost used up its spare 20 ms when it starts following the device's clock.
+    A delayed thread can then cause the queue to skip its oldest frames. Allow skips only if the
+    device runs dry and the skipped frames account for all reported drops. After the last skip,
+    allow FOLLOW_AGAIN_FRAMES before counting the drift that still needs correction."""
     seen = Drifted(run, kind, ppm)
     excused = bool(seen.dropped and seen.spells and seen.skipped == seen.dropped)
     if any(step not in (1, 2) and not (excused and step > 2) for step in seen.steps):
@@ -355,7 +383,7 @@ def minute_runs(kind, calls):
     runs = [(["passes", MINUTE_FRAMES, SLOW_PASSES_MS], {"HALO2_PORT_SOUND_QUEUE_MS": SLOW_QUEUE_MS},
              partial(slow_passes, calls=calls)),
             (["passes", DEFAULT_QUEUE_FRAMES, SLOW_PASSES_MS], {}, default_queue), (*LONG_PAUSE, long_pause),
-            (*SMALL_PIECES, small_pieces)]
+            (*SMALL_PIECES, small_pieces), (*SHORT_QUEUE, short_queue)]
     wide = DRIFT_WINDOWS_QUEUE_MS if kind == "windows" else None
     runs += [drift(ppm, followed, wide) for ppm in (DRIFT_PPM, -DRIFT_PPM)]
     if kind == "alsa":
@@ -371,11 +399,12 @@ def minute_runs(kind, calls):
 # do: an hour passes in seconds and gives the same counts on any machine. All of the drift is made up but for what the
 # level moves by before it is held, less than the lead. (parts in a million, seconds, "on" or "off", a change of devices as
 # "from:how many ms later it plays:until", "asleep:from": the PC sleeps for an hour in the middle of a write, or
-# "stands:from:how many ms": the device stands still)
+# "stands:from:how many ms[:how many more]": the device stands still, and then says for so long that it holds nothing)
 FOLLOW_SECONDS = 3600
 FOLLOW_CASES = tuple((ppm, FOLLOW_SECONDS, mode, None) for ppm, mode in (
     (DRIFT_PPM, "on"), (-DRIFT_PPM, "on"), (0, "on"), (DRIFT_PPM, "off"), (-DRIFT_PPM, "off"))) + (
     (0, 120, "on", "asleep:60"), (0, 60, "on", "stands:3:1500"), (0, 60, "on", "stands:30:1500"),
+    (0, 60, "on", "stands:30:1500:800"),
     (0, 120, "on", "stands:2:150"), (0, 120, "on", "stands:30:150"),
     (0, 120, "on", "20:180:70"), (0, 120, "on", "22:300:73"), (0, 120, "on", "20:40:70"),
     (1000, 300, "on", "60:180:200"), (-1000, 300, "on", "60:180:200"),
@@ -386,7 +415,10 @@ FOLLOW_BEHIND = 240
 
 
 def follow_check(ppm, seconds, mode, change, text):
-    """One of FOLLOW_CASES by follow_test's lines"""
+    """Check one clock test and return its label and a list of problems.
+    Read the playback delay and its largest measurement error from BEHIND.
+    Use FOLLOW to account for the frames and check how the queue handles drift or a stalled device.
+    """
     found = re.search(r"^BEHIND (\d+) (\d+) (\d+) (\d+)\nFOLLOW (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$", text, re.M)
     if not found:
         return f"followed by the count, {ppm} {mode}", ["no FOLLOW line: " + text[-300:]]
@@ -411,6 +443,7 @@ def follow_check(ppm, seconds, mode, change, text):
         device += f", the PC asleep for an hour from {change[7:]} s on"
     elif stands:
         device += f", which stands still for {stands[1]} ms from {stands[0]} s on"
+        device += f" and says for {stands[2]} ms more that it holds nothing" if stands[2:] else ""
     elif change:
         start, ms, end = change.split(":")
         device += f", from {start} to {end} s one that plays {ms} ms later"

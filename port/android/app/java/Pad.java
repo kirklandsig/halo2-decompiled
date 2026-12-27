@@ -3,12 +3,20 @@ package io.github.kirklandsig.halo2port;
 // Combine a controller's keys and axes into the state the game reads.
 // Keep them separate until snapshot() so releasing one leaves the other intact.
 final class Pad {
+    private static final int DEAD_ZONE = 9000;
+    private static final int STICK_AXES = 4;
+    private static final int LEFT_TRIGGER_AXIS = STICK_AXES, RIGHT_TRIGGER_AXIS = LEFT_TRIGGER_AXIS + 1;
+    // Pad.key bits 8 through 15 become pressure words in bridge.c.
+    private static final int FIRST_PRESSURE_BIT = 1 << 8;
+    private static final int BUTTONS = 0, PRESSURES = 1, PRESSURE_COUNT = 8, LEFT_TRIGGER = 7, RIGHT_TRIGGER = 8;
+    private static final int STICKS = PRESSURES + PRESSURE_COUNT, TOUCH = STICKS + STICK_AXES;
+
     private int keys, hat;
-    private final int[] axes = new int[6];
-    private final int[] words = new int[14];
+    private final int[] axes = new int[RIGHT_TRIGGER_AXIS + 1];
+    private final int[] words = new int[TOUCH + 1];
 
     // The touch controls send the same state as a gamepad and say so in its last word.
-    Pad(boolean touch) { words[13] = touch ? 1 : 0; }
+    Pad(boolean touch) { words[TOUCH] = touch ? 1 : 0; }
 
     void key(int bit, boolean down) {
         if (down)
@@ -42,23 +50,25 @@ final class Pad {
         if (value == 0)
             return 0;
         int limit = value < 0 ? 32768 : 32767;
-        int magnitude = 9000 + Math.round(Math.min(1, Math.abs(value)) * (limit - 9000));
+        int magnitude = DEAD_ZONE + Math.round(Math.min(1, Math.abs(value)) * (limit - DEAD_ZONE));
         return value < 0 ? -magnitude : magnitude;
     }
 
     void trigger(int index, float value) {
-        axes[4 + index] = Math.round(255 * Math.max(0, Math.min(1, value)));
+        axes[LEFT_TRIGGER_AXIS + index] = Math.round(255 * Math.max(0, Math.min(1, value)));
     }
 
-    // JNI copies these 14 words before returning. Reuse them on the next event.
-    // Buttons come first, then eight pressures, the four stick axes and 1 for touch.
+    // Return the controller's current state as 14 words. The next snapshot
+    // overwrites the array. The native bridge copies it before returning.
+    // The words hold the button bits, eight pressures, four stick axes
+    // and a final flag that is 1 for touch and 0 for a physical controller.
     int[] snapshot() {
-        words[0] = (keys & 255) | hat;
-        for (int i = 0; i < 8; i++)
-            words[1 + i] = (keys & (256 << i)) != 0 ? 255 : 0;
-        words[7] = Math.max(words[7], axes[4]);
-        words[8] = Math.max(words[8], axes[5]);
-        System.arraycopy(axes, 0, words, 9, 4);
+        words[BUTTONS] = (keys & (FIRST_PRESSURE_BIT - 1)) | hat;
+        for (int i = 0; i < PRESSURE_COUNT; i++)
+            words[PRESSURES + i] = (keys & (FIRST_PRESSURE_BIT << i)) != 0 ? 255 : 0;
+        words[LEFT_TRIGGER] = Math.max(words[LEFT_TRIGGER], axes[LEFT_TRIGGER_AXIS]);
+        words[RIGHT_TRIGGER] = Math.max(words[RIGHT_TRIGGER], axes[RIGHT_TRIGGER_AXIS]);
+        System.arraycopy(axes, 0, words, STICKS, STICK_AXES);
         return words;
     }
 }

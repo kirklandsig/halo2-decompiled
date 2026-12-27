@@ -12,6 +12,7 @@ wrong. Some agree with the host.
 
 An objective list is what full_house_test_objective.h writes: at each change the
 clock, the game time, a number for what changed, and the value."""
+import collections
 import contextlib
 import io
 import os
@@ -27,6 +28,11 @@ COPIES = ("host", "client", "client2")
 CARRIER = compare.NOTE_CARRIER                     # who carries the first thing
 OTHER_SCORE = compare.NOTE_PLAYER_SCORE + 1
 VEHICLE_SLOT = 7
+
+# Ownership codes in full_house_test_jumps.h. Code 2 marks a move by the test.
+JUMP_OTHERS, JUMP_OWN = 0, 1
+JUMP_OTHERS_VEHICLE, JUMP_OWN_VEHICLE = 3, 4
+TWO_MINUTES_TICKS = 2 * compare.TICKS_PER_MINUTE
 
 
 def game():
@@ -68,8 +74,10 @@ CASES = (
 
 
 def judged_right(good, change):
-    """Whether the comparison says of the changed list what it should; what
-    it printed."""
+    """Compare the host's objective list with a changed copy.
+    Return a pair. The first value is true if the verdict matches good,
+    including when the test expects a disagreement. The second is the
+    text the comparison prints."""
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
         notes = game()
@@ -111,14 +119,19 @@ PLACES_OVER_A_PIT = (
 )
 
 
-def places_judged_right(good, client, ground=1):
+def lists_judged_right(suffix, host, client, compare_lists, good):
+    """Check the verdict for two text files and return the comparison's output for diagnostics."""
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
-        for name, text in (("host", lying(ground=ground)), ("client", client)):
-            with open(os.path.join(exchange, name + "-lies"), "w") as f:
+        for name, text in (("host", host), ("client", client)):
+            with open(os.path.join(exchange, name + suffix), "w") as f:
                 f.write(text)
         with contextlib.redirect_stdout(said):
-            return compare.same_places(exchange, ["host", "client"]) == good, said.getvalue()
+            return compare_lists(exchange, ["host", "client"]) == good, said.getvalue()
+
+
+def places_judged_right(good, client, ground=1):
+    return lists_judged_right("-lies", lying(ground=ground), client, compare.same_places, good)
 
 
 def world(vehicle=lambda clock, place: place, wheel=lambda clock, turn: turn, vehicles=lambda clock: True, crate=lambda clock: 0.0,
@@ -144,7 +157,7 @@ def world(vehicle=lambda clock, place: place, wheel=lambda clock, turn: turn, ve
 
 def falls(clock):
     """How far a crate has fallen that tipped over at 70 seconds."""
-    return max(0.0, 5.0 * ((clock - 70000) / 1000) ** 2) if clock > 70000 else 0.0
+    return 5.0 * ((clock - 70000) / 1000) ** 2 if clock > 70000 else 0.0
 
 
 def gate(clock):
@@ -185,13 +198,7 @@ WORLDS = (
 
 
 def world_judged_right(good, client, host=world()):
-    said = io.StringIO()
-    with tempfile.TemporaryDirectory() as exchange:
-        for name, text in (("host", host), ("client", client)):
-            with open(os.path.join(exchange, name + "-world"), "w") as f:
-                f.write(text)
-        with contextlib.redirect_stdout(said):
-            return compare.same_world(exchange, ["host", "client"]) == good, said.getvalue()
+    return lists_judged_right("-world", host, client, compare.same_world, good)
 
 
 def meetings(change=lambda name, number, row: row):
@@ -258,7 +265,7 @@ MEETINGS = (
 def write_sample_header(exchange, name, own):
     """Write the two words own_players reads, a zero sample count and the local player mask."""
     with open(os.path.join(exchange, name + "-samples"), "wb") as f:
-        f.write((0).to_bytes(4, sys.byteorder) + own.to_bytes(4, sys.byteorder))
+        f.write((0).to_bytes(compare.SAMPLE_WORD_BYTES, sys.byteorder) + own.to_bytes(compare.SAMPLE_WORD_BYTES, sys.byteorder))
 
 
 def meetings_judged_right(good, text, way="start"):
@@ -272,35 +279,43 @@ def meetings_judged_right(good, text, way="start"):
             return compare.same_hits(exchange, COPIES, [], way=way) == good, said.getvalue()
 
 
-def jumps_counted_right():
-    """Of the host's player 0 the client saw a teleporter's jump, which the
-    host has too, and one that nobody else has: one jump is to be told."""
+def jump_report(host, client):
+    """Write both jump lists and return the verdict and printed counts for two local player masks."""
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
-        for name, own, extra in (("host", 1, ""), ("client", 2, "50000 0 0 1.40 0 0 0 1.4 0 0\n")):
+        for name, own, text in (("host", 1, host), ("client", 2, client)):
             write_sample_header(exchange, name, own)
             with open(os.path.join(exchange, name + "-jumps"), "w") as f:
-                f.write("%d 0 %d 9.00 0 0 0 9 0 0\n%s0 -1 3600 3600 0 0 0 0 0 0\n" % (20000 if own == 1 else 20100, own == 1, extra))
+                f.write(text)
         with contextlib.redirect_stdout(said):
             good = compare.same_jumps(exchange, ["host", "client"])
-    told = said.getvalue()
+    return good, said.getvalue()
+
+
+def jumps_counted_right():
+    """Return whether the jump counts are correct, along with the printed report.
+    Both copies see the host's player 0 teleport. Only the client sees a second
+    jump. The client should count one jump by another player. The other three
+    counts should be zero."""
+    teleport = "%d 0 %d 9.00 0 0 0 9 0 0\n"
+    extra = "50000 0 %d 1.40 0 0 0 1.4 0 0\n" % JUMP_OTHERS
+    counts = "0 -1 %d %d 0 0 0 0 0 0\n" % (TWO_MINUTES_TICKS, TWO_MINUTES_TICKS)
+    good, told = jump_report(teleport % (20000, JUMP_OWN) + counts, teleport % (20100, JUMP_OTHERS) + extra + counts)
     return good and told.count(" jumped on its screen 0 times") == 3 and "client: others' players jumped on its screen 1 times" in told, told
 
 
 def hops_counted_right():
-    """The host's player 0 drives. Its vehicle bumps into something, which
-    both see; and on the client's screen alone it stops for a tick and makes up
-    for it in the next, three lines of one hop. One is to be told."""
-    said, bump = io.StringIO(), "%d 0 %d 0.40 0 0 0 0 0 0\n"
-    slip = "".join("%d 0 3 %s 5 0 0 5 0 0\n" % (50000 + 33 * i, step) for i, step in enumerate(("0.30", "0.60", "0.30")))
-    with tempfile.TemporaryDirectory() as exchange:
-        for name, own, text in (("host", 1, bump % (20000, 4)), ("client", 2, bump % (20100, 3) + slip)):
-            write_sample_header(exchange, name, own)
-            with open(os.path.join(exchange, name + "-jumps"), "w") as f:
-                f.write(text + "0 -1 0 0 %d %d 0 0 0 0\n" % ((0, 3600) if own == 1 else (3600, 0)))
-        with contextlib.redirect_stdout(said):
-            good = compare.same_jumps(exchange, ["host", "client"])
-    told = said.getvalue()
+    """Return whether the vehicle jump counts are correct, along with the printed report.
+    Both copies see the host's player 0 bump the vehicle into something.
+    Only the client sees it stop for a tick and catch up on the next tick.
+    The client should count those three records as one jump of 0.60, the
+    largest change. The host should count no jumps by its own vehicles."""
+    bump = "%d 0 %d 0.40 0 0 0 0 0 0\n"
+    slip = "".join("%d 0 %d %s 5 0 0 5 0 0\n" % (50000 + 33 * i, JUMP_OTHERS_VEHICLE, step)
+                   for i, step in enumerate(("0.30", "0.60", "0.30")))
+    counts = "0 -1 0 0 %d %d 0 0 0 0\n"
+    good, told = jump_report(bump % (20000, JUMP_OWN_VEHICLE) + counts % (0, TWO_MINUTES_TICKS),
+                             bump % (20100, JUMP_OTHERS_VEHICLE) + slip + counts % (TWO_MINUTES_TICKS, 0))
     return good and "host: its own vehicles jumped on its screen 0 times" in told and \
         "client: others' vehicles jumped on its screen 1 times in 2 minutes of driving: 0 of less than 0.5, 1 of 0.5 to 1" in told, told
 
@@ -365,10 +380,24 @@ def looks_judged_right(good, client):
         return right, said.getvalue()
 
 
+# The comparison matches whole records. These subtypes stand for two distinct
+# announcements in this fixture only. The field order follows words_end.
+TEST_KILL, TEST_NEW_LEADER = 1, 7
+Announcement = collections.namedtuple("Announcement", "type subtype recipient_player_index cause_player_index cause_team "
+                                      "effect_player_index effect_team display_count territory_index")
+
+
+def announcement(subtype, cause, effect=-1):
+    """Build a broadcast announcement for this test's players without teams."""
+    return Announcement(type=0, subtype=subtype, recipient_player_index=-1, cause_player_index=cause, cause_team=-1,
+                        effect_player_index=effect, effect_team=-1, display_count=0, territory_index=-1)
+
+
 def words(change=lambda clock, word: [(clock, word)]):
     """A copy's announcements: four kills, the last two the same, and a new leader."""
-    kills = [(20000, (1, 0, 3)), (40000, (1, 2, 1)), (60000, (1, 3, 0)), (75000, (1, 3, 0)), (75000, (7, 3, -1))]
-    host = [(clock, (0, subtype, -1, cause, -1, effect, -1, 0, -1)) for clock, (subtype, cause, effect) in kills]
+    host = [(20000, announcement(TEST_KILL, 0, 3)), (40000, announcement(TEST_KILL, 2, 1)),
+            (60000, announcement(TEST_KILL, 3, 0)), (75000, announcement(TEST_KILL, 3, 0)),
+            (75000, announcement(TEST_NEW_LEADER, 3))]
     return [line for clock, word in host for line in change(clock, word)]
 
 
@@ -377,7 +406,7 @@ WORDS = (
     ("one that came at the third try", True, words(lambda clock, word: [(clock + 3000 * (clock == 40000), word)])),
     ("a kill that one copy never heard of", False, words(lambda clock, word: [(clock, word)] * (clock != 40000))),
     ("a kill told twice", False, words(lambda clock, word: [(clock, word)] * (1 + (clock == 60000)))),
-    ("a kill by somebody else", False, words(lambda clock, word: [(clock, word[:3] + (2,) + word[4:] if clock == 20000 else word)])),
+    ("a kill by somebody else", False, words(lambda clock, word: [(clock, word._replace(cause_player_index=2) if clock == 20000 else word)])),
 )
 
 

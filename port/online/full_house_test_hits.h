@@ -23,8 +23,10 @@
    it saw the first shot, the first loss of shield or body, and the death, by
    the clock that all copies share, how many rounds went and how many times the
    other was hurt, how far apart the two were as it began, with a clear line or
-   not, and whether its own player aimed with the mouse and through a scope. A
-   copy that only looks on has to show the rounds too.
+   not, and whether its own player aimed with the mouse and through a scope.
+   The comparison requires the copies that watch to show at least 75 percent
+   of the expected rounds between them. It excludes blows, grenade throws
+   and sword attacks, which only the attacker's copy counts by button presses.
 
    PORT_TEST_WAY (PORT_TEST_WAY2 for the second game, ...) says with what: 0
    the weapon the kind of game gives, 3 to 18 the one that number of the
@@ -55,12 +57,21 @@ short player_control_requested_magnification_index(long user_index);	/* the zoom
 enum
 {
 	HITS_START_TICKS = 5 * 30,	/* wait five seconds of game time before pairing players */
+	/* HITS_STOP through HITS_SIDE are in milliseconds. */
 	HITS_STOP = 800,	/* who is fired at stands still for so long before the other is put there, */
 	HITS_AIM = 3000,	/* and the first shot is due so long after the plan, to give the moved player time to turn */
 	HITS_FIRE = 2500,
 	HITS_AFTER = 1500,	/* and so long after it the copies still look */
 	HITS_REST = 1000,
 	HITS_SIDE = 1100,	/* a runner turns back after so long */
+	HITS_PLAN_POLL_MS = 100,
+	HITS_GRENADE_CYCLE_MS = 1000,
+	HITS_GRENADE_PRESS_MS = 200,
+	HITS_ZOOM_CYCLE_MS = 500,
+	HITS_ZOOM_PRESS_MS = 100,
+	HITS_NOTICE_MS = 200,	/* the plan must arrive more than this long before the first shot */
+	HITS_DEFAULT_MIN_ROUNDS = 16,
+	HITS_PLAN_STRIDE = 10,	/* the last decimal digit identifies the pair within a plan */
 	HITS_PAIRS = 4,		/* at a time */
 	HITS_MEETINGS = 400,
 	HITS_BLOW = 100,	/* the ways that are not a weapon's number */
@@ -76,7 +87,7 @@ enum
 	HITS_PLASMA_PISTOL = 6,
 	HITS_NEEDLER = 12,
 	HITS_SWORD = 17,	/* and the weapon that has nothing that fires */
-	HITS_ZOOM = 1500	/* so long before the first shot who fires looks for its scope */
+	HITS_ZOOM = 1500	/* milliseconds before the first shot when the shooter starts trying to zoom */
 };
 static const real HITS_ASIDE = 0.3f;	/* so far from the middle of the other a player aims: past its body, well within what the help reaches */
 
@@ -196,7 +207,7 @@ struct s_hits_manner
 	long weapon;		/* by the setting's number; 0: what the kind of game gives */
 	int button;
 	int second_button;	/* pressed with it, or 0: with a weapon in each hand the left trigger fires the second */
-	int every, pressed;	/* the button is pressed so often, for so long; every 0: held */
+	int every, pressed;	/* milliseconds between presses and milliseconds held down. Zero for every means hold continuously. */
 	real reach;		/* from how near */
 	bool is_a_press;	/* the press itself is the attack, and not the rounds that go */
 	real apart;		/* the two are put so far apart; 0: beside each other */
@@ -228,7 +239,10 @@ static s_hits_manner hits_manner(void)
 	return fires;
 }
 
-/* the next meeting under way after one (NULL: the first), or NULL */
+/* Return the next meeting this copy still watches, or NULL if none remains.
+   Pass NULL to start with the first. A meeting starts when this copy accepts
+   the plan, before the first shot is due. It ends HITS_AFTER milliseconds
+   after the firing period ends. */
 static s_hits_seen *hits_now(s_hits_seen *after = NULL)
 {
 	s_hits_seen *seen = after ? after + 1 : hits_seen + (hits_count > HITS_PAIRS ? hits_count - HITS_PAIRS : 0);
@@ -254,7 +268,9 @@ static vector3f hits_direction(const real *at, const real *there, bool attacks)
 	return along;
 }
 
-/* who attacks presses its button, near enough for that */
+/* Moves the attacker within reach and presses the attack buttons on schedule.
+   For attacks that use no rounds, each new press counts as one attack.
+   The first such press also sets the time of the first attack. */
 static void hits_attack(s_hits_seen *seen, int since, real away, s_pad_state *pad)
 {
 	s_hits_manner manner = hits_manner();
@@ -299,10 +315,9 @@ static void hits_pad(long local, s_pad_state *pad)
 	if (!hits_asked)
 		return;
 	memset(pad->analog, 0, sizeof(pad->analog));
-	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE, unit;
+	long player = house_local_player(local), unit;
 	if (player == NONE)
 		return;
-	player &= 15;
 	s_hits_seen *seen = hits_now();
 	while (seen && player != seen->plan.shooter && player != seen->plan.victim)
 		seen = hits_now(seen);
@@ -312,7 +327,7 @@ static void hits_pad(long local, s_pad_state *pad)
 		if (hits_with_two())
 			finds_pad(local, pad);
 		else if (hits_way == HITS_STICK && has_sticking_grenades(player) && unit->current_grenade_index != STICKING_GRENADE &&
-			port_link_test_milliseconds() % 1000 < 200)
+			port_link_test_milliseconds() % HITS_GRENADE_CYCLE_MS < HITS_GRENADE_PRESS_MS)
 			pad->analog[PAD_SWITCH_GRENADE] = 255;
 		return;
 	}
@@ -332,7 +347,8 @@ static void hits_pad(long local, s_pad_state *pad)
 	seen->by_mouse = attacks && port_window_mouse_aims((int)local);
 	int since = (int)(port_link_test_shared_milliseconds() - seen->from);
 	bool zoomed = player_control_requested_magnification_index(local) != NONE;
-	if (attacks && hits_way == HITS_SCOPE && !zoomed && since > -HITS_ZOOM && (since + HITS_ZOOM) % 500 < 100)
+	if (attacks && hits_way == HITS_SCOPE && !zoomed && since > -HITS_ZOOM &&
+		(since + HITS_ZOOM) % HITS_ZOOM_CYCLE_MS < HITS_ZOOM_PRESS_MS)
 		pad->buttons |= RIGHT_STICK_IN;		/* the right stick pressed */
 	if (attacks && since >= 0 && !seen->rounds)
 		seen->by_scope = zoomed;
@@ -353,10 +369,13 @@ static bool hits_is_armed(long player)
 		return has_sticking_grenades(player);	/* which kind a client's player has in its hand the host learns with the throw */
 	if (hits_with_two())
 		return holds_two_weapons(player) && weapon_has_ammunition(hits_weapon(player)) && weapon_has_ammunition(hits_weapon(player, _unit_hand_offhand));
-	return hits_way == HITS_BLOW || (hits_way ? hits_weapon(player) != NONE && weapon_has_ammunition(hits_weapon(player)) : hits_loaded(player) > 15);
+	if (!hits_way)
+		return hits_loaded(player) >= HITS_DEFAULT_MIN_ROUNDS;
+	return hits_way == HITS_BLOW || (hits_weapon(player) != NONE && weapon_has_ammunition(hits_weapon(player)));
 }
 
-/* where the shooter of a meeting is put */
+/* Searches for a place to put the shooter near the victim or at the
+   distance the attack requires. Returns true if it finds one in place. */
 static bool hits_place(const real *victim, long turn, real *place)
 {
 	real apart = hits_manner().apart;
@@ -478,22 +497,23 @@ static void hits_frame(void)
 		hits_host_frame();
 	static unsigned int read_at;
 	unsigned int now = port_link_test_shared_milliseconds();
-	if (now - read_at >= 100)
+	if (now - read_at >= HITS_PLAN_POLL_MS)
 	{
 		read_at = now;
 		s_hits_plan plan;
 		char file[1024];
 		hits_plan_file(file);
-		/* told by its time: the numbers begin anew when somebody left or came
-		   back, and the file still holds the last plan from before */
+		/* Identify a new plan by the time its first shot is due. When a player
+		   leaves or returns, plan numbers can repeat and the file can still
+		   hold the last plan from before. */
 		if (port_link_test_read(file, &plan, sizeof(plan)) == sizeof(plan) && plan.from != hits_plan.from)
 		{
 			hits_plan = plan;
 			/* one that this copy hears of too late is not looked at */
-			for (long k = 0; (int)(plan.from - now) > 200 && k < plan.count && k < HITS_PAIRS && hits_count < HITS_MEETINGS; k++)
+			for (long k = 0; (int)(plan.from - now) > HITS_NOTICE_MS && k < plan.count && k < HITS_PAIRS && hits_count < HITS_MEETINGS; k++)
 			{
 				memset(&hits_seen[hits_count], 0, sizeof(hits_seen[0]));
-				hits_seen[hits_count].number = plan.number * 10 + k;
+				hits_seen[hits_count].number = plan.number * HITS_PLAN_STRIDE + k;
 				hits_seen[hits_count].from = plan.from;
 				hits_seen[hits_count].plan = plan.pairs[k];
 				hits_seen[hits_count].weapons[_unit_hand_primary] = hits_seen[hits_count].weapons[_unit_hand_offhand] = NONE;

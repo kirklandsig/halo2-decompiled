@@ -140,6 +140,14 @@ def a_driver(opts=()):
     return load_drive().Driver(sent.extend, lambda: "", logs.append, [], options.parse_opts(list(opts))), sent, logs
 
 
+def at_third_level_end(opts=(), tick=9000, **more):
+    """Start at the closing scene of level 3, having passed the last fight at tick 9000."""
+    d, sent, logs = a_driver(opts)
+    d.s.update(play=1.0, level_seen_at=0.5, goal=level3.GOALS.index("end"), passed=[("last", 9000)],
+               max_tick=tick, **more)
+    return d, sent, logs
+
+
 def fighter(actors, **opts):
     """A driver in the third level's first goal with these actors read, what it sends, and its log."""
     d, sent, log = a_driver("%s=%s" % option for option in opts.items())
@@ -160,8 +168,9 @@ def in_world(d, q):
 
 def facing(side, up=0.0):
     """The way a unit looks, so many degrees round and up."""
-    return math.cos(math.radians(side)) * math.cos(math.radians(up)), \
-            math.sin(math.radians(side)) * math.cos(math.radians(up)), math.sin(math.radians(up))
+    yaw, pitch = math.radians(side), math.radians(up)
+    horizontal = math.cos(pitch)
+    return math.cos(yaw) * horizontal, math.sin(yaw) * horizontal, math.sin(pitch)
 
 
 def box_reads(volumes):
@@ -174,7 +183,7 @@ def kept_save_reads():
     """Simulate a save with level 3 rotated and translated. Return (watch readings, rotation in radians,
     translation) so the test can check the start frame the driver recovers."""
     turn, shift = 0.7, (31.0, -12.0, 5.0)
-    rs = {watches.VOLUMES: 52, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}
+    rs = {watches.VOLUMES: level3.VOLUMES, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}
     volumes = {}
     for n, (mx, my, mz) in level3.FRAME_BY:
         wx = shift[0] + mx * math.cos(turn) - my * math.sin(turn)
@@ -185,9 +194,9 @@ def kept_save_reads():
 
 
 class Waits:
-    """A driver at a goal in the sixth or seventh level, with readings the test supplies in d.s.
-    Records requests to stand, pass a goal or rest without carrying them out. The previous goal was passed
-    at tick since."""
+    """Set up a driver at a goal in level 6 or 7 with readings the test supplies in d.s.
+    The argument since gives the tick when the driver passed the previous goal.
+    Record requests to stand, pass a goal or rest without carrying them out."""
 
     def __init__(self, goal, since=100, **more):
         self.d, self.lines_sent, self.logs = a_driver()
@@ -217,6 +226,10 @@ class Waits:
     def passes(self, goal, pos, tick=200):
         """Return the driver's note if it passes the goal without stopping to stand, otherwise False."""
         return self.wait(goal, pos, tick) and not self.stood and bool(self.passed) and self.passed.pop()
+
+    def matches_wait(self, goal, pos, tick, done):
+        """Check that the driver passes a completed goal or stands at a pending one."""
+        return self.passes(goal, pos, tick) if done else self.stands(goal, pos, tick)
 
     def slow_look(self, looks=3):
         """Record each target and make look_to report that the turn ends on call number looks."""

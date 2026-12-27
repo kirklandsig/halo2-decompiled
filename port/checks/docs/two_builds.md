@@ -9,6 +9,7 @@ states part. What the language leaves open, a compiler may answer another way wh
     python3 port/checks/states.py --rounded --play 2 --levels 3000 --data DIR --xbe FILE -- --seconds 1500
     python3 port/checks/states.py --windows --play 2 --levels 3000 --data DIR --xbe FILE -- --seconds 1500
     python3 port/checks/states.py --checked --split-screen --levels 900 --data DIR --xbe FILE -- --seconds 1500
+    python3 port/checks/states.py --checked --play 4 --levels 900 --tour 20 --data DIR --xbe FILE -- --seconds 2400
     python3 port/checks/states.py --game-opt 0 --flag=-ftrivial-auto-var-init=zero --data DIR
     python3 port/checks/states.py --compare FIRST.tsv OTHER.tsv [AGAIN.tsv]
 
@@ -24,6 +25,12 @@ With `--split-screen` four gamepads play one game of each of the seven types on 
 reports as `run.py` does: after a change the quick way to have the checkers see every level and every type of game.
 `--checked --windows` does it on the Windows program ([The Windows program
 checked](how_it_works.md#the-windows-program-checked)).
+
+Most of what a campaign level's scripts do waits until a player is in one of the level's trigger volumes. `--tour 20`
+puts the first player into the next of them every 20 ticks, from the level's 300th on, so scripts far down a level run
+without a way to them. One that has no room for the player, or lies in a part of the level that is not loaded, is passed
+over until the tour comes round to it again. The game's log has a line for each visit (`run-stderr.txt` in the build's
+folder under `build/port`), which tells where a finding came up.
 
 The game is built with `host/states.cpp` beside its start-up, which writes a line after every tick: the map's number,
 the random seed, for each table of the game's state the number of its records and a sum of their bytes, a sum of the

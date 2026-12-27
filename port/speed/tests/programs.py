@@ -31,8 +31,11 @@ Run = collections.namedtuple("Run", "form code line numbers text")        # one 
 
 
 def emulated(number):
-    """The emulator, held to one of this PC's processors: it does not keep ARM's rule that a thread's store is seen before
-    what the thread reads next, which the drawing threads sleep and wake by, and on one processor nothing can show it."""
+    """Return a command that runs the ARM emulator on one processor allowed to this process.
+    Use the process ID and run number to spread runs across the available processors.
+    The drawing threads rely on a store becoming visible before the thread's next
+    read when they sleep and wake. The emulator can break that ordering across
+    processors. Keeping each run on one processor avoids the problem."""
     allowed = sorted(os.sched_getaffinity(0))
     return ["taskset", "-c", str(allowed[(os.getpid() + number) % len(allowed)]), "qemu-aarch64", "-L", "/usr/aarch64-linux-gnu"]
 
@@ -80,7 +83,8 @@ def compile_all(host, sources, folder, words=()):
 
 
 def drawing_objects(host):
-    """The drawing's files and the stand-ins, as objects. Each is compiled once per host. Tests link the ones they need."""
+    """Return the object paths and compiler messages for the drawing files and stand-ins.
+    Compile each file once per host. Tests link the objects they need."""
     with OBJECTS_LOCK:
         if host.name not in OBJECTS:
             OBJECTS[host.name] = compile_all(host, [os.path.join(GRAPHICS, name) for name in DRAWING_FILES + SHARED_FILES] +
@@ -138,14 +142,26 @@ def host_test(what, source, forms, name=None, words=(), host=None, without=()):
     return runs
 
 
+def compared_wrong(run):
+    """What the drawing said of its own comparison, which the test's last line does not count: the line that tells of a
+    difference, or that a form that draws each band both ways compared none. Empty when all is right."""
+    compared = [line for line in run.text.splitlines() if re.match(r"graphics: .* \d+ different\b", line)]
+    differ = [line for line in compared if not re.search(r" 0 different\b", line)]
+    if not differ and "each band both ways" in run.form and not any("bands drawn both ways" in line for line in compared):
+        return "no band was compared"
+    return "".join(differ[-1:])
+
+
 def right(runs, begins, size=None):
     """(whether every run drew all right, those that did not): its exit, a line that BEGINS so after the test's name,
-    with SIZE numbers in it when given, and none wrong."""
-    bad = ["%s: %s" % (r.form, r.line) for r in runs if r.code != 0 or " 0 wrong" not in r.line or
-           not r.line.partition(": ")[2].startswith(begins) or (size and len(r.numbers) != size)]
+    with SIZE numbers in it when given, none wrong, and no difference in the drawing's own comparison."""
+    bad = ["%s: %s" % (r.form, compared_wrong(r) or r.line) for r in runs if r.code != 0 or " 0 wrong" not in r.line or
+           not r.line.partition(": ")[2].startswith(begins) or (size and len(r.numbers) != size) or compared_wrong(r)]
     return not bad, "; ".join(bad)
 
 
 def told(runs, size, least):
-    """(whether each of RUNS, which have a fault put in on purpose, found more than LEAST wrong, their lines)."""
+    """Return whether every run detects its deliberate fault, together with the runs' result lines as text.
+    Each run must exit with a nonzero status, report SIZE numbers and end with
+    an error count greater than LEAST."""
     return all(r.code != 0 and len(r.numbers) == size and r.numbers[-1] > least for r in runs), str([r.line for r in runs])

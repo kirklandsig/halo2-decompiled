@@ -1,11 +1,16 @@
 /* port/runtime/map_pack_records.c: what one of a player's map packs holds
    (map_packs.c finds them; port/docs/map_packs.md).
 
-   A pack's patch.lvl, or its patch_v3.lvl, holds a record for each of its maps,
-   and the maps' files lie beside it. A record that is whole becomes a package
-   for the game, whatever is wrong with its map: the game lists that one too, as
-   on the console. The log gets a line for each record and for all that is none,
-   and the player one on the first thing that is wrong.
+   A pack's patch.lvl or patch_v3.lvl holds a record for each of its maps.
+   The map files lie beside it. A valid record can give the game a package
+   even if the map cannot be played, as on the console. A missing map file
+   rules out a record in patch_v3.lvl. A record in patch.lvl alone can
+   still qualify. For each map number, the first record with a map file
+   takes precedence.
+
+   The log describes each record and each stretch of bytes between or
+   outside the records. The player hears about the highest-priority fault
+   in each pack.
 
    Start at port_pack_look. It reads one pack and finds its records.
    port_pack_record decides which records become packages for the game. */
@@ -14,14 +19,12 @@
 #include "host_windows.h" /* the same calls on Windows */
 #else
 #define _GNU_SOURCE
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #endif
 
+#include "disc_files.h"
 #include "runtime.h"
 #include "map_packs.h"
 
@@ -104,26 +107,20 @@ static unsigned long port_word_at(const unsigned char *bytes)
 
 static unsigned long long port_file_length(const char *path)
 {
-	struct stat status;
-	return stat(path, &status) == 0 ? (unsigned long long)status.st_size : 0;
+	struct port_disc_status status;
+	return port_disc_look(path, &status) == 0 ? (unsigned long long)status.size : 0;
 }
 
 /* the first SIZE bytes of a file: how many were read, -1 when it does not open */
 static long port_read_start(const char *path, unsigned char *bytes, size_t size)
 {
-	size_t used = 0;
-	const int file = open(path, O_RDONLY | O_CLOEXEC);
-	if (file < 0)
+	struct port_disc_file file;
+	long got;
+	if (port_disc_open(path, &file) != 0)
 		return -1;
-	while (used < size)
-	{
-		const long got = (long)read(file, bytes + used, size - used);
-		if (got <= 0)
-			break;
-		used += (size_t)got;
-	}
-	close(file);
-	return (long)used;
+	got = port_disc_read(&file, 0, bytes, size);
+	port_disc_close(&file);
+	return got < 0 ? 0 : got;
 }
 
 static uint64_t port_time_at(const unsigned char *bytes)
@@ -174,8 +171,9 @@ static int port_say_shared(struct port_packs *found, struct port_line *line, con
 	return fits;
 }
 
-/* what a map's header tells of whether the game can play it. The menu lists
-   the map all the same, as on the console */
+/* Adds the results of checking the map file and its header to the log line.
+   Returns PACK_IS_GOOD if the checks pass or the highest-priority fault
+   otherwise. As on the console, the menu can list an unplayable map. */
 static enum port_pack_fault port_say_map(struct port_packs *found, struct port_line *line, const char *path)
 {
 	unsigned char header[MAP_HEADER_BYTES];
@@ -229,7 +227,7 @@ struct port_pack
 	const char *folder;
 	const struct port_names *files; /* all that is in the folder */
 	char patch[PORT_PATH_SIZE]; /* its file with records */
-	int several;                /* that is patch_v3.lvl */
+	int uses_patch_v3;
 	unsigned char *bytes;       /* the file's */
 	long length;
 	int map_files;             /* the maps in the folder */
@@ -239,8 +237,9 @@ struct port_pack
 	enum port_pack_fault fault;
 };
 
-/* the game's sum over a record, which counts the sum's own place as 0
-   (map_file_checksum_valid; crc32_add_bytes, src/crc.cpp) */
+/* Returns 1 if the stored checksum matches the game's checksum over
+   LENGTH bytes of the record. The calculation treats the checksum field
+   as zero (map_file_checksum_valid and crc32_add_bytes in src/crc.cpp). */
 static int port_sum_is_right(const unsigned char *record, long length)
 {
 	uint32_t sum = 0xffffffffu;
@@ -382,9 +381,10 @@ static void port_package_fill(struct port_packs *found, struct port_pack *pack, 
 		LINE_ADD(line, " No match on it can begin.");
 }
 
-/* the record at AT: a package for the game, unless its file is not there or another pack has the same map. Of two such
-   packs the first one with the map's file counts. (A pack of a single map without its file goes to the game all the
-   same, as on the console) */
+/* Give the game one package per map number. An earlier record with the
+   same number can come from this pack or another pack.
+   A record without a map file qualifies only in patch.lvl and gives way
+   to the first record with that file. */
 static void port_pack_record(struct port_packs *found, struct port_pack *pack, long at)
 {
 	const unsigned long map = port_word_at(pack->bytes + at + PATCH_MAP_ID);
@@ -400,7 +400,7 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 	same = port_package_named(found, name, strlen(name));
 	if (same && (same->has_map || fault == PACK_LACKS_MAP))
 		LINE_ADD(&line, " Left out: pack %d has the same map.", same->pack);
-	else if (fault == PACK_LACKS_MAP && pack->several)
+	else if (fault == PACK_LACKS_MAP && pack->uses_patch_v3)
 	{
 		LINE_ADD(&line, " Left out.");
 		pack->refused = 1;
@@ -425,18 +425,18 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 	char alone[PORT_PATH_SIZE], shown[PORT_PATH_SIZE];
 	const int has_patch = port_file_among(pack->files, pack->folder, PORT_PATCH_NAME, alone);
 	struct port_line line = {"", 0};
-	pack->several = port_file_among(pack->files, pack->folder, PORT_PATCHES_NAME, pack->patch);
+	pack->uses_patch_v3 = port_file_among(pack->files, pack->folder, PORT_PATCHES_NAME, pack->patch);
 	pack->unnamed = port_maps_among(pack->files, pack->folder);
 	pack->map_files = pack->unnamed.count;
-	if (!pack->several && has_patch)
+	if (!pack->uses_patch_v3 && has_patch)
 		snprintf(pack->patch, sizeof(pack->patch), "%s", alone);
 	LINE_ADD(&line, "pack %d: ", found->packs);
-	if (pack->several || has_patch)
+	if (pack->uses_patch_v3 || has_patch)
 	{
 		const unsigned long long length = port_file_length(pack->patch);
-		const unsigned long long most = (unsigned long long)PATCH_BYTES * (pack->several ? PATCH_MOST : 1);
+		const unsigned long long most = (unsigned long long)PATCH_BYTES * (pack->uses_patch_v3 ? PATCH_MOST : 1);
 		const size_t size = (size_t)(length < most ? length : most);
-		LINE_ADD(&line, "%s has %llu bytes (%llu records and %llu bytes)", pack->several ? PORT_PATCHES_NAME : PORT_PATCH_NAME,
+		LINE_ADD(&line, "%s has %llu bytes (%llu records and %llu bytes)", pack->uses_patch_v3 ? PORT_PATCHES_NAME : PORT_PATCH_NAME,
 			length, length / PATCH_BYTES, length % PATCH_BYTES);
 		pack->bytes = (unsigned char *)malloc(size + 1);
 		pack->length = pack->bytes ? port_read_start(pack->patch, pack->bytes, size) : -1;
@@ -445,10 +445,10 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 			LINE_ADD(&line, " and cannot be opened");
 			port_blame(&pack->fault, PACK_IS_SHUT);
 		}
-		if (pack->several && has_patch)
+		if (pack->uses_patch_v3 && has_patch)
 			LINE_ADD(&line, ", " PORT_PATCH_NAME " has %llu and is passed over", port_file_length(alone));
 		else
-			LINE_ADD(&line, ", there is no %s", pack->several ? PORT_PATCH_NAME : PORT_PATCHES_NAME);
+			LINE_ADD(&line, ", there is no %s", pack->uses_patch_v3 ? PORT_PATCH_NAME : PORT_PATCHES_NAME);
 	}
 	else
 	{

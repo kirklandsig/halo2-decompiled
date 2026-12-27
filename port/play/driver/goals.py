@@ -112,8 +112,9 @@ class Goals:
         s["view"] = view and tuple(half_turn(math.degrees(v)) for v in view)
 
     def waits_for_set_back(self, seconds, tick):
-        """While the pause screen is up that brings the level back to its checkpoint, nothing is sent: it would
-        take that one's presses."""
+        """Return True while the driver waits for a requested checkpoint restore.
+        Hold back commands because the pause screen would take the button presses.
+        If the restore has not happened after MENU_UP seconds, clear the request and resume play."""
         s = self.s
         if not s.get("going_back"):
             return False
@@ -139,7 +140,8 @@ class Goals:
         return passive
 
     def off_foot(self, seconds, tick, reads, pos, fw):
-        """In the air or in a vehicle's seat."""
+        """Try flying, leaving an unwanted seat or driving, in that order.
+        Return a true value if one of these actions takes this sample."""
         s = self.s
         return (self.level in (6, 7) and self.fly(seconds, tick, pos)
                 or s.get("later") and self.later_air(seconds, tick, reads, pos, fw)
@@ -161,8 +163,8 @@ class Goals:
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
         if runs and s.get("vitality"):
             self.record_trail(pos, s["vitality"].shield)        # (the way back from where the run ends)
-        # (a retreat strikes first at one at the unit's side after a recent hit. While the hit is recent
-        # the fight has first turn with any within step_away)
+        # After a recent hit during a retreat, give the fight first turn if an enemy is within 1.5.
+        # If a fight is already active, use step_away instead.
         side = self.o["step_away"] if (s.get("fight") or {}).get("on") else 1.5
         if not runs and s.get("retreat") is not None and hit and any(math.dist(a.place, pos) <= side for a in foes) and \
                 self.fight(seconds, tick, pos, fw, True):
@@ -203,7 +205,10 @@ class Goals:
                 7: self.goal7}[self.level](seconds, tick, reads, pos, fw, goal)
 
     def waits_for_door(self, seconds, tick, pos, fw, goal):
-        """The wait for a door that a script unlocks late: in cover, on the way to it, or where the unit stands."""
+        """Handle the wait for a door that a script unlocks late.
+        Return True when the unit hunts, takes cover or waits in place.
+        Return False when the caller can walk, even if the door is still closed and the unit
+        can only go as far as the approach to it."""
         s, why = self.s, self.hold(goal, tick)
         if why and (goal == 21 and self.hunt(seconds, tick, pos, fw, 20.0 if tick - self.passed_at() < 1200 else 40.0)
                     or self.shelter(goal, tick, pos, fw)):
@@ -270,7 +275,8 @@ class Goals:
             self.stands_inside(seconds, tick, pos, goal)
 
     def count_goal(self, seconds, tick, reads, pos, goal, volume):
-        """While the script's own steps run: whether they have passed the goal."""
+        """Track progress toward the goal while the script controls the unit.
+        Check the device goal or record how long the unit stays inside the goal's volume."""
         s = self.s
         if goal == "device":
             self.device_goal(seconds, tick, reads, pos)
@@ -296,15 +302,17 @@ class Goals:
             self.passed(seconds, tick, pos, "inside %d ticks" % since)
 
     def passed_at(self, none=None):
-        """The tick at which the last goal was passed, NONE before the first."""
+        """Return the tick when the last goal passed. Before the first goal passes, return the
+        caller's none argument, which defaults to None."""
         if not self.s.get("passed"):
             return none
         _, tick = self.s["passed"][-1]
         return tick
 
     def passed_by_script(self, seconds, tick, pos, goal):
-        """A goal whose script shows that it is past its wait: the unit may have been driven out of the volume again
-        before the walk counted it."""
+        """Mark the goal passed and return True if its script or global shows the wait is over.
+        The unit may have been driven out of the volume before the walk counted it.
+        Return False if neither reading establishes that the wait is over."""
         last = self.passed_at()
         since = None if last is None else tick - last
         why = self.script_is_past(goal, since)

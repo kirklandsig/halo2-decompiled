@@ -1,4 +1,11 @@
-"""The saves: every step of one, the damaged copies, and those that go from one path to the next."""
+"""Check how the runner keeps saves between scripts and detects lost or damaged saves.
+
+Start with kept_saves_go_from_one_path_to_the_next for the folders that scripts share.
+every_step_of_a_save_is_judged checks what happens at each disk operation.
+saves_are_copied_and_damaged_for_a_test checks the copies and their recovery.
+"""
+import contextlib
+import io
 import os
 import re
 import shutil
@@ -9,7 +16,7 @@ import tempfile
 from runner.saves_folders import SAVES, ready_saves, saves_env, saves_folder
 from runner.scripts import script_settings
 from saves import (
-    ACTION_MS, HARMS, NAME_FILE, build, harm, many, read_log, saves_in, sign, signed, split_name, started,
+    ACTION_MS, HARMS, NAME_FILE, build, harm, main, many, read_log, saves_in, sign, signed, split_name, started,
     steps_table, watch, watched_table)
 from tests.common import Skip, check, scratch_root, scripts, written
 
@@ -175,9 +182,38 @@ def every_step_of_a_save_is_judged():
 
 
 @check
+def the_saves_tool_answers_each_command():
+    """saves.py's commands, by the words a person types: what each says and its status, for whole saves, a damaged one,
+    a folder that is not there and a target that is."""
+    def run(*words):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            try:
+                status = main(list(words))
+            except SystemExit as e:
+                status = e.code
+        return status, said.getvalue()
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        one, two, hurt = (os.path.join(d, name) for name in ("one", "two", "hurt"))
+        os.makedirs(os.path.join(one, "u", "00000001"))
+        for n, data in ((NAME_FILE, "Kind: somebody".encode("utf-16le")), ("profile", sign(bytes(120)))):
+            with open(os.path.join(one, "u", "00000001", n), "wb") as f:
+                f.write(data)
+        assert run("many", one, two, "3") == (0, "") and run("harm", two, hurt, "cut") == (0, "")
+        assert run("judge", one, two)[0] == 0 and run("judge", two, hurt)[0] == 1
+        for words in (("many", one, two, "3"), ("harm", one, two, "cut")):
+            assert run(*words) == (1, "menus/saves.py: %s is there already\n" % two), words
+        none, new = os.path.join(d, "none"), os.path.join(d, "new")
+        for words in (("judge", none), ("many", none, new, "3"), ("harm", none, new, "cut")):
+            status, said = run(*words)
+            assert status == 2 and "there is no folder " + none in said and not os.path.exists(new), (words, said)
+
+
+@check
 def saves_are_copied_and_damaged_for_a_test():
-    """saves.py's folders for a test: as many whole saves as asked for, each with a name of its own, and one save
-    damaged in each way, the others left alone."""
+    """Check that saves.py makes the requested number of whole saves with distinct names.
+    Each damage test changes one save and leaves the others alone. The twin test adds a whole copy instead.
+    Also check which files count during recovery and which folders the next run uses."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         first, name = os.path.join(d, "a", "u", "00000001"), "Kind: somebody"
         os.makedirs(first)

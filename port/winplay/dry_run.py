@@ -19,7 +19,7 @@ def environment_text(env, beside):
 
 
 def level_words(args):
-    """How the levels after the first are played."""
+    """Describe how the player finds a route in levels after the second."""
     text = ""
     if args.level_way:
         text += "; the ways, holds, stand places and avoided places of the way file %s first" % ", ".join(

@@ -5,9 +5,9 @@ including turns, blocked paths and rides up columns. AtWait and Gap test jumps a
 """
 import math
 
-from driver import conditions, look, watches
+from driver import look, watches
 from driver.planned_walk import Nearest, WayPlace
-from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive, walk_of
+from tests.common import AHEAD, ORIGIN, a_driver, box_reads, check, facing, load_drive, walk_of
 from tests.worlds import MADE_UP, NoPlanner, ToyAim, made_up_level, one_wait
 
 STILL = (0.0, 0.0)          # the stick let go
@@ -80,7 +80,7 @@ class Walk:
         d = self.d
         self.goal = d.goal
         self.seen.add(self.goal)
-        reads = dict(box_reads(BOXES), **{conditions.global_place(n): int(n in self.on) for n in (7, 8)})
+        reads = dict(box_reads(BOXES), **{watches.global_spec(n): int(n in self.on) for n in (7, 8)})
         d.later_walk(tick / 30.0, tick, reads, tuple(self.pos), AHEAD, self.goal)
         if self.goal == "wait" and tick - d.s["passed"][-1][1] > 200:
             self.on.add(8)
@@ -132,7 +132,7 @@ WAY = [WayPlace(0.0, 0.0, 0.0, "walk"), WayPlace(8.0, 0.0, 0.0, "walk")]
 
 
 def on_a_way(places=WAY, i=1, end="there", aim=None):
-    """A way as the driver keeps it, gone to its place i."""
+    """Build a route in the driver's format. Index i identifies the next point to reach."""
     return {"way": [WayPlace(*place) for place in places], "i": i, "best": None, "tried": 0, "end": end, "t": 100, "key": 1,
             "st": 0, "aim": aim}
 
@@ -158,7 +158,7 @@ class OneWay:
         The view starts at the given angle in degrees to the left."""
         del self.sent[:]
         self.d.s["view"] = view, 0.0
-        ahead = math.cos(math.radians(view)), math.sin(math.radians(view)), 0.0
+        ahead = facing(view)
         self.d.later_follow(tick / 30.0, tick, pos, ahead, 1, w)
         return next((walk for walk in self.sent if walk != STILL), STILL)
 
@@ -186,8 +186,8 @@ def later_column():
 
 @check
 def later_wide_turn():
-    """A wide turn of the view is waited for, but only so long. One that turns to and fro and comes no nearer counts as
-    held all the same."""
+    """Check that the driver starts walking after 12 samples of a wide turn.
+    If the view swings back and forth without progress, the driver eventually reports a blocked route."""
     with made_up_level(UP):
         one = OneWay()
         first_moving_sample = next(k for k in range(20)
@@ -196,9 +196,10 @@ def later_wide_turn():
         one, blocked, w = OneWay(pushes_only=True), [], on_a_way()
         one.d.view_turning = lambda *a: False
         one.d.later_blocked = lambda seconds, tick, *more: blocked.append(tick)
-        for tick in range(4000, 6000, 8):
+        start, turn_allowance = 4000, 400
+        for tick in range(start, start + 2000, 8):
             one.follow(tick, w, view=120.0 if tick // 8 % 6 < 4 else 20.0)
-    assert blocked and 4400 < blocked[0] < 4800, blocked[:1]
+    assert blocked and turn_allowance < blocked[0] - start < 2 * turn_allowance, blocked[:1]
 
 
 @check
@@ -252,8 +253,9 @@ def later_back_onto_the_line():
 
 @check
 def later_held():
-    """Held on its way: two jumps, then a step to each side; but while the floor round the unit is not told yet only
-    over places it has stood on."""
+    """Check how the driver gets past an obstacle. On open ground it tries two jumps and a step to each side.
+    Without a floor map it tries only moves over known ground. A straight trail allows the jumps but no
+    sidesteps. Without a trail it tries neither."""
     walked = [(2.0 + 0.3 * k, 0.0, 0.0) for k in range(-9, 9)]
     for floor, trail, wanted in ((ground("." * 30), (), ["crouched"] * 2 + [None] * 2), (None, (), []),
                                  (None, walked, ["crouched"] * 2)):
@@ -278,8 +280,9 @@ def later_held_while_the_view_turns():
 
 @check
 def later_low_rim():
-    """Held before a low rim: hopped over where the way itself goes down behind it, not where the fall behind it is
-    none of the way's."""
+    """Check when the driver jumps over a low rim that blocks the unit.
+    It jumps if the planned route drops beyond the rim. It stays put if the route continues at the same height
+    but the floor ends."""
     for how, z, hops in (("drop", -3.4, 2), ("walk", 0.2, 0)):
         with made_up_level(UP):
             one = OneWay(pushes_only=True)
@@ -393,8 +396,9 @@ def later_leap():
 
 @check
 def later_leap_ends():
-    """In the air the unit is neither up nor lost; standing too low the wait begins again; and two looks alike at a
-    jump's top are no stand."""
+    """Check how the driver decides whether a jump succeeds or needs another attempt.
+    It waits for the unit to land before deciding. Landing too low restarts the wait.
+    Two samples at the same height near the top of a jump do not establish that the unit has landed."""
     with made_up_level(LEAP):
         w = AtWait("up", (1, 1200))
         assert w.step(1244, 1.5, 0.0, 1.7) == 1 and not w.d.s["passed"], w.d.s["passed"]
@@ -426,8 +430,9 @@ def later_rim_before_a_fall():
 
 @check
 def later_fall_begun_again():
-    """What a rim has cost a step counts for this try only: begun again later, from as near, it goes straight on for its
-    first 60 ticks, and not aside and over the rim as the try before did in the end."""
+    """Check that a new attempt starts with a straight walk toward the edge.
+    For the first 60 ticks the unit walks straight ahead even if it tries sidesteps and jumps at the same
+    distance on the previous attempt."""
     with made_up_level(RIM):
         w = AtWait("rim", (0, 100))
         for tick in (*range(100, 700, 4), *range(900, 960, 4)):
@@ -489,3 +494,17 @@ def later_jump_with_a_run_up():
         for blocked in (0, 260):
             w = Gap(blocked).cross()
             assert w.pos[0] > 13.8 and 9.3 < w.jumps[-1] < 10.0, (blocked, w.pos, w.jumps, w.logs)
+
+
+@check
+def projection_on_short_steps():
+    """Check the projection of the unit's position onto a route segment.
+    The calculation uses a minimum horizontal length of 1e-6 even for a shorter segment.
+    A position beyond the endpoint projects onto that endpoint."""
+    d, _, _ = a_driver()
+    w = {}
+    b = WayPlace(5e-7, 0, 0, "walk")
+    assert not d.left_the_way(1, b[:3], "goal", w, ORIGIN, b)
+    assert w["along"] == 0.25 and math.isclose(w["off"], 3.75e-7)
+    assert not d.left_the_way(2, (2, 1, 0), "goal", w, ORIGIN, AHEAD)
+    assert w["along"] == 1.0 and w["off"] == math.sqrt(2)

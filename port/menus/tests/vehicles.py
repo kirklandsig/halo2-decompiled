@@ -23,7 +23,7 @@ from runner.facts import TAGS
 from runner.screens import POOL_DATA
 from runner.source_numbers import source_in_numbers
 from tests.common import check, place_read, read_file, replaced
-from tests.made_up import PlayedGame, walking_sticks
+from tests.made_up import PlayedGame, advance_steps, walking_sticks
 from tests.things_carried import failed_measurement_names
 
 BOARD_HOLD_TICKS = 15
@@ -47,7 +47,8 @@ class MadeUpRoad:
         self.game = PlayedGame(engine, variant, players=1)
         self.probe = probe = Probe(None, self.game.names.get, lambda mem: None)
         self.mem, self.at, self.rules = self.game, self.game.names.get, 0x200
-        self.goes, self.left, self.missed, self.index = True, left, int(left > 0), 3
+        self.remove_old_vehicle, self.abandonment_seconds = True, left
+        self.respawn_on_destruction, self.index = int(left > 0), 3
         self.game.put(0x200 + NEAR_RULES, "<I", 0xa00)
         self.game.put(0xa00 + NEAR_BY, "<f", self.near)
         probe.mem, probe.pad_line, probe.control = self.game, self.line, lambda pad=None: (1, 0.0, 0.0)
@@ -80,7 +81,7 @@ class MadeUpRoad:
         if tick % TICKS:
             return
         off = abs(self.car[0]) if self.objects.get(self.vehicle_now) is self.car else 0
-        if self.missed:
+        if self.respawn_on_destruction:
             near = self.sits or abs(self.me[0] - self.car[0]) < self.near or off <= 10
             self.alone = 0 if near else self.alone + 1
             if self.wait >= 0 and self.alone > self.goes_after:
@@ -123,7 +124,8 @@ class MadeUpRoad:
             """The vehicle as it stood when the step first looked."""
             def __init__(this, level, index):
                 this.first, this.home = self.vehicle_now, self.home
-                for name in ("goes", "left", "missed", "index", "is_vehicle", "now"):
+                for name in ("remove_old_vehicle", "abandonment_seconds", "respawn_on_destruction",
+                             "index", "is_vehicle", "now"):
                     setattr(this, name, getattr(self, name))
         with replaced(Level=lambda probe: self, Vehicle=Stood, is_there=lambda level, index: index in self.objects,
                       sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
@@ -139,11 +141,9 @@ class MadeUpRoad:
                 self.step(tick)
                 self.probe.control = lambda pad=None: (
                     1, math.pi if self.me[0] > self.car[0] and abs(self.car[0]) < 5 else 0.0, 0.0)
-                if wait():
-                    try:
-                        wait = next(steps)
-                    except StopIteration:
-                        break
+                wait = advance_steps(steps, wait)
+                if wait is None:
+                    break
         return self.probe.results, tick
 
 
@@ -227,7 +227,7 @@ class BoardingTrial:
         """Run the boarding search and check that it respects the try limit and ignores the vehicle downstairs."""
         probe = Probe(None, lambda name: None, lambda mem: None)
         probe.pad_line, probe.control = self.handle_input, lambda pad=None: (1, self.yaw, 0.0)
-        probe.tick, probe.now, wait, sits = 0, 0.0, lambda: True, None
+        probe.tick, probe.now, wait, drives = 0, 0.0, lambda: True, None
         with replaced(Vehicle=BoardingTrial.vehicle_at, is_there=lambda level, index: True,
                       sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
                       carries_something=lambda got, player: False, seat_of=lambda level, unit: self.sits,
@@ -238,15 +238,13 @@ class BoardingTrial:
                 probe.tick = self.tick = tick
                 probe.now = tick / TICKS
                 self.move_player()
-                if wait():
-                    try:
-                        wait = next(steps)
-                    except StopIteration:
-                        sits = way.drives()
-                        break
-        assert (sits == (self.driver_side is not None) and self.tries <= 8 and self.nearest_below > 4
+                wait = advance_steps(steps, wait)
+                if wait is None:
+                    drives = way.drives()
+                    break
+        assert (drives == (self.driver_side is not None) and self.tries <= 8 and self.nearest_below > 4
                 and (total or not self.passenger_boardings)), (
-                    self.low, total, self.driver_side, tick, vars(self), sits)
+                    self.low, total, self.driver_side, tick, vars(self), drives)
 
 
 @check
@@ -277,8 +275,9 @@ def a_vehicle_is_tried_from_every_side():
 
 @check
 def the_seat_a_player_is_offered_is_read():
-    """What the game offers a player, out of a made-up record: a seat that steers, one that does not, another thing, and
-    nothing; and the record, the list of seats and the flag are where the source has them."""
+    """Check that offered() distinguishes a driver's seat from a seat that cannot steer.
+    It must return None for a different interaction or a missing vehicle.
+    Check the interaction record, seat list and can_steer bit against the game's source."""
     game = PlayedGame(SLAYER, {})
     game.names.update({CONTROL: 0x110, OBJECTS: 0x114, TAGS: 0x118})
     # Object 0x21 points to a vehicle with tag 5. Its two seats differ in the can_steer flag.

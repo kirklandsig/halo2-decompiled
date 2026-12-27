@@ -4,6 +4,8 @@
    hand all the same, and the numbers that make a filtered texel the game's value.
    Part of graphics_vulkan.c. */
 
+#include "../graphics_shader_internal.h"   /* PORT_LOD_* fields shared with the shader */
+
 /* a sampler as a stage's states ask for it: Vulkan's numbers for the filters and
    the address modes, the reads along a slant, the levels' bias and ends */
 struct port_vk_sampler_state
@@ -41,12 +43,16 @@ static uint32_t port_vk_border_colour(DWORD word)
 	return word >> 24 ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
 }
 
-/* Whether the shader has to make a read by hand, as the exact way does, but from
-   level 0 alone: a target's bytes under the colour sign (graphics_shader_light.c
-   says why), an unsigned flat texture with a border of another color than those above,
-   and a flat target's bytes in a draw into the stencil bytes, so that the fog has the same
-   edge there as where the software path drew it.
-   unbiased_bytes: the stage reads color bytes without a sign bias; stencils: such a draw */
+/* Returns 1 when the shader must read level 0 by hand as in the exact path.
+   unbiased_bytes means the stage reads color bytes without a sign bias.
+   stencils means the draw writes into the stencil bytes.
+   For stencil draws, read unbiased bytes by hand from a flat linear texture
+   without mip reads. This keeps the fog edge where the software path draws it.
+   If any channel is signed, read by hand only for unbiased bytes, as when
+   reading a target (graphics_shader_light.c explains why).
+   Otherwise, read a flat texture by hand if it uses a border other than
+   transparent black, opaque black or white with any alpha. This last rule
+   excludes shadow textures. */
 static int port_vk_light_by_hand(struct port_sampler const *s, int unbiased_bytes, int stencils)
 {
 	DWORD const black = s->border == 0 || s->border == 0xff000000u, white = (s->border & 0xffffffu) == 0xffffffu;
@@ -65,20 +71,22 @@ static int port_vk_light_by_hand(struct port_sampler const *s, int unbiased_byte
 static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, struct port_vk_sampler_state *state)
 {
 	int const cube = port_vk_cube_mode(mode), shadow = s->format == PORT_SHADOW_FORMAT;
-	float numbers[8];
+	float numbers[PORT_LOD_FIELDS];
 	port_stage_lod_numbers(s, numbers);
 	memset(state, 0, sizeof(*state));
 	state->magnified = s->mag_filter == D3DTEXF_LINEAR && !shadow ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
 	state->minified = s->min_filter == D3DTEXF_LINEAR && !shadow ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-	state->between = numbers[7] > 0.5f ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+	state->between = numbers[PORT_LOD_MIP_LINEAR] > 0.5f ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
 	state->address[0] = cube ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : port_vk_address_mode(s->address_u);
 	state->address[1] = cube ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : port_vk_address_mode(s->address_v);
 	state->address[2] = s->volume ? port_vk_address_mode(s->address_w) : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	state->border = port_vk_border_colour(s->border);
 	state->reads = port_vk_slants ? port_vk_spread_of(s, mode) : 1;
-	state->bias = numbers[2] < -2.0f ? -2.0f : numbers[2] > 2.0f ? 2.0f : numbers[2];   /* (as much as every card takes) */
-	state->least = numbers[6] > 0.5f ? numbers[4] : 0.0f;
-	state->most = numbers[5] > 0.5f ? numbers[3] : 0.25f;
+	/* Clamp the bias to the range every card supports. */
+	state->bias = numbers[PORT_LOD_BIAS] < -2.0f ? -2.0f :
+		numbers[PORT_LOD_BIAS] > 2.0f ? 2.0f : numbers[PORT_LOD_BIAS];
+	state->least = numbers[PORT_LOD_HELD] > 0.5f ? numbers[PORT_LOD_FIRST] : 0.0f;
+	state->most = numbers[PORT_LOD_MIP_READS] > 0.5f ? numbers[PORT_LOD_LAST] : 0.25f;
 	if (state->most < state->least)
 		state->most = state->least;
 }

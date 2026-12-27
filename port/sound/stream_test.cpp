@@ -4,7 +4,10 @@
    and a stream that plays into a buffer. */
 #include "checks.h"
 
-/* The state's bit for a stream that has not played out (stream.c). */
+/* This bit marks an unpaused stream as playing while it has packets or
+   waits for more. Discontinuity marks the end of the current batch.
+   The bit clears when that batch runs out. A new packet removes the
+   mark (stream.c). */
 static const DWORD stream_playing = 1ul << 16;
 
 struct completions {
@@ -168,10 +171,12 @@ static void queue_checks(LPDIRECTSOUND sound)
     CHECK(stream.Release, test_stream_count() == 0 && q.log.count == 6 && !q.done[0] && q.log.results[5] == q.state[0]);
 }
 
+enum { mono_packet_bytes = 100 * adpcm_bytes_per_channel };
+
 /* The game's packed samples, whose pitch changes in the middle. */
 static void change_pitch(LPDIRECTSOUNDSTREAM s)
 {
-    BYTE samples[3600] = {};
+    BYTE samples[mono_packet_bytes] = {};
     DWORD size = 0, state = 99;
     XMEDIAPACKET p = {samples, sizeof(samples), &size, &state, NULL, NULL};
     s->Process(&p, NULL);
@@ -197,20 +202,18 @@ static void set_voice(LPDIRECTSOUNDSTREAM s)
     s->SetMixBins(&bins);
     pairs[2].dwMixBin = 5;
     DSVOICEPROPS props;
-    enum { pair_count, first_bin, first_volume, second_bin, second_volume, third_bin, third_volume,
-           last_word = sizeof(props.port_unknown00) / sizeof(props.port_unknown00[0]) - 1 };
     s->GetVoiceProperties(&props);
-    CHECK(IDirectSoundStream_SetMixBins, props.port_unknown00[pair_count] == 3 && props.port_unknown00[third_bin] == 11 &&
-          (LONG)props.port_unknown00[third_volume] == -3);
+    CHECK(IDirectSoundStream_SetMixBins, props.dwMixBinCount == 3 && props.aMixBinVolumePairs[2].dwMixBin == 11 &&
+          props.aMixBinVolumePairs[2].lVolume == -3);
     DSMIXBINVOLUMEPAIR level = {11, -7200};
     bins = (DSMIXBINS){1, &level};
     IDirectSoundStream_SetMixBinVolumes(s, &bins);
     memset(&props, 0xff, sizeof(props));
     s->GetVoiceProperties(&props);
-    CHECK(IDirectSoundStream_SetMixBinVolumes, (LONG)props.port_unknown00[first_volume] == -7200 &&
-          (LONG)props.port_unknown00[third_volume] == -7200 && (LONG)props.port_unknown00[second_volume] == -600);
-    CHECK(IDirectSoundStream_GetVoiceProperties, props.port_unknown00[pair_count] == 3 &&
-          props.port_unknown00[second_bin] == 4 && props.port_unknown00[last_word] == 0);
+    CHECK(IDirectSoundStream_SetMixBinVolumes, props.aMixBinVolumePairs[0].lVolume == -7200 &&
+          props.aMixBinVolumePairs[2].lVolume == -7200 && props.aMixBinVolumePairs[1].lVolume == -600);
+    CHECK(IDirectSoundStream_GetVoiceProperties, props.dwMixBinCount == 3 &&
+          props.aMixBinVolumePairs[1].dwMixBin == 4 && props.port_unused44[5] == 0);
     s->SetVolume(-6400);
     CHECK(IDirectSoundStream_SetVolume, test_stream_voice(s)->volume == -6400);
     IDirectSoundStream_SetHeadroom(s, 5);
@@ -229,7 +232,7 @@ static void set_voice(LPDIRECTSOUNDSTREAM s)
    stream lets go of it when the buffer is given back. */
 static void play_into_buffer(LPDIRECTSOUND sound, LPDIRECTSOUNDSTREAM s)
 {
-    static BYTE samples[3600];
+    static BYTE samples[mono_packet_bytes];
     DWORD size = 0;
     XMEDIAPACKET p = {samples, sizeof(samples), &size, NULL, NULL, NULL};
     DSBUFFERDESC desc = buffer_desc(NULL, 0);
@@ -256,9 +259,9 @@ static void play_into_buffer(LPDIRECTSOUND sound, LPDIRECTSOUNDSTREAM s)
 
 static void voice_checks(LPDIRECTSOUND sound)
 {
-    enum { rate = 44100, frames_per_block = 64, block_bytes = 36 };
-    XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, 1, rate, block_bytes * (rate / frames_per_block),
-                                   block_bytes, 4, sizeof(WORD)}, frames_per_block};
+    enum { rate = 44100, blocks_per_second = rate / adpcm_frames_per_block };
+    XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, 1, rate, adpcm_bytes_per_channel * blocks_per_second,
+                                   adpcm_bytes_per_channel, 4, sizeof(WORD)}, adpcm_frames_per_block};
     LPDIRECTSOUNDSTREAM s = open_stream(sound, &format.wfx, 2);
     if (!s)
         return;

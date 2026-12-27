@@ -151,15 +151,14 @@ static void port_script_sleep_until(double at)
 		;
 }
 
-/* The most ticks the game can have run in SECONDS of the host's time, by the
-   rule of its frames (src/game_time.cpp,
-   game_time_compute_frame_ticks). They are the sum of:
-   - its pace: its ticks a second times its speed scale, or 30 where the
-     globals give none;
-   - one, for the part of a tick that a frame carries to the next;
-   - the most one frame runs, twice the scale held to 1..5, since the frame
-     may have begun before the last look.
-   In a network game or a cutscene a frame can run more. */
+/* Estimate the most ticks the game can run in SECONDS of host time.
+   Follow game_time_compute_frame_ticks in src/game_time.cpp.
+   - Multiply the elapsed time by the game's ticks per second and speed
+     scale. Use 30 ticks per second if either value is missing or zero.
+   - Add one tick for the fraction a frame carries into the next.
+   - Allow one extra frame because it may begin before the last look.
+     Its limit is twice the speed scale clamped to the range 1 to 5.
+   In a network game or a cutscene a frame can run more ticks. */
 static double port_script_ticks_within(const unsigned char *globals, double seconds)
 {
 	short per_second = __atomic_load_n((const short *)(globals + PORT_SCRIPT_GAME_RATE), __ATOMIC_RELAXED);
@@ -325,11 +324,19 @@ static void port_script_apply(struct port_script_state *state, const struct port
 	}
 }
 
+/* The first pad needs no number in the log. */
+static void port_script_pad_prefix(char *text, size_t size, int pad)
+{
+	if (pad == PORT_SCRIPT_PORT)
+		text[0] = 0;
+	else
+		snprintf(text, size, "pad %d: ", pad + 1);
+}
+
 static void port_script_describe(const struct port_script_step *step, char *text, size_t size)
 {
-	char pad[16] = "";
-	if (step->pad != PORT_SCRIPT_PORT)
-		snprintf(pad, sizeof(pad), "pad %d: ", step->pad + 1);
+	char pad[16];
+	port_script_pad_prefix(pad, sizeof(pad), step->pad);
 	switch (step->action)
 	{
 	case PORT_SCRIPT_DOWN:
@@ -422,7 +429,10 @@ static void port_script_save_clocks(double times[PORT_SCRIPT_CLOCKS], double now
 		times[clock] = port_script_clock_now(clock, now);
 }
 
-/* a step is made, now on each clock: what waits for it counts from here */
+/* Mark the step complete and record the current time on each clock.
+   For a step timed in levels, port_script_make then sets the recorded
+   tick count to the start of the level. A later step that counts ticks
+   from this step starts at the level's tick zero. */
 static void port_script_note_made(struct port_script_step *step, double now)
 {
 	step->made = 1;
@@ -438,7 +448,7 @@ static void port_script_drop(struct port_script *script, int at, double now, cha
 {
 	const struct port_script_step *drop = &script->steps[at];
 	int i, count = 0, kept = 0, first_line = 0, last_line = 0;
-	char pad[16] = "";
+	char pad[16];
 	for (i = port_script_first; i < at; i++)
 	{
 		struct port_script_step *step = &script->steps[i];
@@ -458,8 +468,7 @@ static void port_script_drop(struct port_script *script, int at, double now, cha
 		last_line = step->line;
 		count++;
 	}
-	if (drop->pad != PORT_SCRIPT_PORT)
-		snprintf(pad, sizeof(pad), "pad %d: ", drop->pad + 1);
+	port_script_pad_prefix(pad, sizeof(pad), drop->pad);
 	if (!count)
 		snprintf(text, size, "%sdrop (no step of the lines before it waits)%s", pad,
 			kept ? "; a press's release kept" : "");
@@ -550,8 +559,9 @@ static void port_script_say_front(const struct port_script_front *front, char *t
 			front->ready ? "" : ", opening or closing");
 }
 
-/* a screen of a maybe that did not come: its line's steps count as made now,
-   and the next line may count its time from them */
+/* Skip the optional "maybe" line at AT when the next required screen
+   appears first. Mark every step on the line complete now, including
+   both steps of a press. The next line can count its time from here. */
 static void port_script_pass_over(struct port_script *script, int at, double now, int screen)
 {
 	int line = script->steps[at].line;
@@ -603,9 +613,11 @@ static int port_script_next_is_there(const struct port_script *script, int at, c
 	return 0;
 }
 
-/* The steps that wait for a screen or for players, just before a read of
-   the first pad: one whose line before is made, and that finds what it
-   wants, gets this read for its time. The lock is held. */
+/* Check screen and player waits just before the game reads the first pad.
+   A wait can start once the first step of the preceding script line
+   is complete, if there is one. A press on that line can still be down.
+   When the condition holds, use this read as the step's time.
+   The caller holds the script lock. */
 static void port_script_look_waiting(struct port_script *script)
 {
 	struct port_script_front front;
@@ -658,6 +670,12 @@ static int port_script_step_waits(const struct port_script_step *step)
 	return step->action == PORT_SCRIPT_TAP && port_script_tap_waits(pad);
 }
 
+/* Does this unfinished step belong to the group due at this clock reading? */
+static inline int port_script_due_at(const struct port_script_step *step, int clock, double at)
+{
+	return !step->made && step->resolved && step->clock == clock && step->at == at;
+}
+
 /* whether one of the steps of CLOCK's time AT has to wait for a tap */
 static int port_script_taps_wait(struct port_script *script, int clock, double at)
 {
@@ -665,7 +683,7 @@ static int port_script_taps_wait(struct port_script *script, int clock, double a
 	for (i = port_script_first; i < script->count; i++)
 	{
 		struct port_script_step *step = &script->steps[i];
-		if (!step->made && step->resolved && step->clock == clock && step->at == at && port_script_step_waits(step))
+		if (port_script_due_at(step, clock, at) && port_script_step_waits(step))
 			waits = step->waited = 1;
 	}
 	return waits;
@@ -761,15 +779,14 @@ static void port_script_make_due(struct port_script *script, int clock, int befo
 		const double at = script->steps[next].at, now = port_script_now();
 		unsigned changed = 0;
 		int i, pad;
-		if (clock == PORT_SCRIPT_READS ? !before_read || (double)port_script_reads < at :
-			port_script_clock_now(clock, now) < at)
+		if ((clock == PORT_SCRIPT_READS && !before_read) || port_script_clock_now(clock, now) < at)
 			return;
 		if (port_script_taps_wait(script, clock, at))
 			return;
 		for (i = next; i < script->count; i++)
 		{
 			const struct port_script_step *step = &script->steps[i];
-			if (!step->made && step->resolved && step->clock == clock && step->at == at && port_script_make(script, i, now))
+			if (port_script_due_at(step, clock, at) && port_script_make(script, i, now))
 				changed |= 1u << step->pad;
 		}
 		while (port_script_first < script->count && script->steps[port_script_first].made)
@@ -804,6 +821,8 @@ static void port_script_taps(void)
 	{
 		if (port_script_taps_down[pad] && port_gamepad_state_read(pad))
 		{
+			char prefix[16];
+			port_script_pad_prefix(prefix, sizeof(prefix), pad);
 			for (b = 0; b < PORT_SCRIPT_BUTTONS; b++)
 			{
 				struct port_script_step up;
@@ -814,12 +833,8 @@ static void port_script_taps(void)
 				up.pad = pad;
 				up.button = b;
 				port_script_apply(&port_script_pads[pad], &up);
-				if (pad != PORT_SCRIPT_PORT)
-					fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): pad %d: %s up (read by the game)\n",
-						port_script_now(), port_script_tapped[pad][b], pad + 1, port_script_buttons[b].name);
-				else
-					fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): %s up (read by the game)\n",
-						port_script_now(), port_script_tapped[pad][b], port_script_buttons[b].name);
+				fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): %s%s up (read by the game)\n",
+					port_script_now(), port_script_tapped[pad][b], prefix, port_script_buttons[b].name);
 				port_script_tapped[pad][b] = 0;
 				port_script_release_unread[pad] |= 1u << b;
 			}

@@ -4,8 +4,8 @@ import collections
 import struct
 
 from measures.layout import (
-    ENGINE, HEADER_SIZE, MAP_GLOBALS, OBJECTS, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
-from measures.level_things import level_census
+    ENGINE, MAP_GLOBALS, OBJECTS, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
+from measures.level_things import level_census, object_address
 from measures.variant import VARIANT_AT, VARIANT_SIZE
 from runner.facts import GAME_OPTIONS, VARIANT_ENGINE
 from runner.memory import read_block, read_word
@@ -20,6 +20,7 @@ RESPAWN_AT, CHOICES_AT = 0xcc, 0xcd                     # in the variant: settin
 RULES_OBJECT_COUNT = 12
 # A tag reference holds a four-byte group followed by a handle whose low 16 bits are the tag number.
 REFERENCE_FORMAT = struct.Struct("<4xH2x")
+COLLECTION_ENTRY = struct.Struct("<8xH6x")  # low 16 bits of the tag handle in a collection entry
 PLACES_MOST = 100                                       # the engine's places
 COLLECTIONS = b"cmti", b"chev"                          # the tags that name several things: of items, of vehicles
 # one place: its number and kind, the SECONDS the map gives until the next thing, the tags of the things it NAMES, the
@@ -29,8 +30,9 @@ MapPlace = collections.namedtuple("MapPlace", "index kind seconds names stands w
 PLACES_WATCH, PLACES_SLOW = 150.0, 220.0
 # how far from its time a wait may run out: the count is in whole seconds
 CAME_SLACK = 3.0
-# what each value of a kind's setting puts there, by its place in that list:
-# a number, NOTHING, or ANY of those before it; a value not named leaves the map's own
+# CHOICES maps each placement kind and setting value to an index in the multiplayer rules' object list.
+# NOTHING leaves the place empty. ANY allows any numbered choice for that kind.
+# A setting value missing from the table keeps the map's choice.
 NOTHING, ANY = "nothing", "any"
 _LIGHT, _HEAVY = {1: 0, 2: 0, 3: 1, 4: 6, 5: 5, 6: ANY, 7: NOTHING}, {1: 2, 2: 3, 3: ANY, 4: NOTHING}
 _STATION = {1: 7, 2: 9, 3: 8, 4: 10, 5: ANY, 6: NOTHING}
@@ -127,8 +129,8 @@ def named_things(probe, group, tag):
         return [tag & 0xffff]
     at = probe.tag(tag)
     count, data = read_word(probe.mem, at), read_word(probe.mem, at and at + 4)
-    raw = read_block(probe.mem, data, count * 0x10) if count and count < 64 else None
-    return [struct.unpack_from("<i", raw, i * 0x10 + 8)[0] & 0xffff for i in range(count)] if raw else []
+    raw = read_block(probe.mem, data, count * COLLECTION_ENTRY.size) if count and count < 64 else None
+    return [tag for (tag,) in COLLECTION_ENTRY.iter_unpack(raw or b"")]
 
 
 def read_places(probe, kinds):
@@ -152,7 +154,7 @@ def read_places(probe, kinds):
             at = probe.tag(tag)
             seconds, = struct.unpack("<h", read_block(probe.mem, at and at + 8, 2) or bytes(2))
         there, wait = struct.unpack_from("<ih", states, i * STATE_SIZE)
-        at = there != -1 and read_word(probe.mem, objects + (there & 0xffff) * HEADER_SIZE + 8)
+        at = object_address(probe.mem, objects, there)
         stands = read_word(probe.mem, at) if at else None
         out.append(MapPlace(i, kind, seconds or 30, named_things(probe, group, tag),
                             None if stands is None else stands & 0xffff, wait))
@@ -195,8 +197,11 @@ def watch_map_places(probe):
     if waits:
         longest = max(max(respawn_seconds(p[2], got["respawn"]) for p in first if p[0] in waits) * 1.1 + 5, 20.0)
         # For longer countdowns, sample for PLACES_WATCH real seconds and judge the remaining time.
-        whole = probe.ticks(longest * TICKS) if longest <= PLACES_WATCH else lambda: False
-        over = probe.seconds(PLACES_SLOW if longest <= PLACES_WATCH else PLACES_WATCH, see)
+        if longest <= PLACES_WATCH:
+            whole, limit = probe.ticks(longest * TICKS), PLACES_SLOW
+        else:
+            whole, limit = (lambda: False), PLACES_WATCH
+        over = probe.seconds(limit, see)
         yield lambda: over() or whole() or len(came) + len(again) == len(waits)
     got["came"] = sorted([k, v] for k, v in came.items() if v is not None)
     got["again"] = sorted([k, v] for k, v in again.items() if v is not None)

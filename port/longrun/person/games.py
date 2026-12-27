@@ -21,9 +21,10 @@ class Games:
         while self.now < end and self.game.state != MENU:
             action = actions[turn % len(actions)]
             # Delays are relative to the previous line. Set all sticks at once, then delay only the first press.
-            sticks, presses = [], []
+            sticks, presses, expected = [], [], []
             for pad in pads:
                 x, y, u, v = moves[(turn + pad) % len(moves)]
+                expected.append((pad, x, y))
                 prefix = self.pad_prefix(pad)
                 sticks += ["+0 %sstick left %s %s" % (prefix, x, y), "+0 %sstick right %s %s" % (prefix, u, v)]
                 if action:
@@ -32,8 +33,7 @@ class Games:
             yield from self.wait(1)
             tick = self.game.tick
             yield from self.wait(2)
-            for pad in pads:
-                x, y, _, _ = moves[(turn + pad) % len(moves)]
+            for pad, x, y in expected:
                 got = self.game.sticks(pad - 1)
                 if self.game.pads[pad - 1] and got and not (
                         abs(got[0] - x * FULL_STICK) < STICK_TOLERANCE and

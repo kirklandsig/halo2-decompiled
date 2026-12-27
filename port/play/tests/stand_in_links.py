@@ -133,8 +133,9 @@ class StandIn:
         return capture(["--name", name, *self.words, *more])
 
     def start(self, name, *more):
-        """Start run.py in a separate process and wait for the stand-in to write child.pid.
-        Return the run.py process and the PID of the stand-in's child."""
+        """Start run.py in a separate process and return that process and the PID of the stand-in's child.
+        The stand-in must write the child's PID to child.pid, as HANGING_LINK does.
+        Wait up to 10 seconds for the file to contain the PID."""
         process = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), "--name", name, *self.words, *more],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         path = os.path.join(self.work, "child.pid")

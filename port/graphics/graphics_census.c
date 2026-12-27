@@ -1,6 +1,10 @@
 /* port/graphics/graphics_census.c: measure which kinds of queued software
    draws cost the most processor time.
 
+   Start at port_census_draw. It calls port_census_key_of to describe
+   the draw and port_census_row_of to find or create the row that holds
+   its totals. port_census_write writes the report.
+
    A shape groups draws by target size, write mask, combiner count,
    texture modes, kinds, filters and layouts, fog, blend and tests.
    Each row totals triangles, pixels and the processor time spent on
@@ -141,10 +145,16 @@ static void port_census_write(void)
 	char const *path = getenv("HALO2_PORT_RASTER_CENSUS");
 	static struct port_census_row const *order[PORT_CENSUS_ROWS];
 	unsigned long long total = 0;
+	static char const suffix[] = ".part";
 	char temporary[4096];
+	size_t length;
 	unsigned n = 0, i;
 	FILE *file;
-	if (!path || !port_census_rows || strlen(path) + 8 > sizeof(temporary))
+	if (!path || !port_census_rows)
+		return;
+	length = strlen(path);
+	/* Keep the two spare bytes in the census path limit. */
+	if (length > sizeof(temporary) - sizeof(suffix) - 2)
 		return;
 	for (i = 0; i < PORT_CENSUS_ROWS; i++)
 		if (port_census_rows[i].used)
@@ -155,8 +165,8 @@ static void port_census_write(void)
 	qsort(order, n, sizeof(order[0]), port_census_order);
 	/* the path, then ".part" with its ending zero (the Windows build's
 	   headers have no strcat) */
-	memcpy(temporary, path, strlen(path));
-	memcpy(temporary + strlen(path), ".part", 6);
+	memcpy(temporary, path, length);
+	memcpy(temporary + length, suffix, sizeof(suffix));
 	file = fopen(temporary, "w");
 	if (!file)
 		return;
@@ -209,6 +219,7 @@ static void port_census_write(void)
 		remove(temporary);
 		return;
 	}
+	/* A failed rename leaves the complete .part report available. */
 	rename(temporary, path);
 }
 

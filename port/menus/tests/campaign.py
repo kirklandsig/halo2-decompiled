@@ -12,7 +12,7 @@ from measures.game import CAMPAIGN, SLAYER, STATE_AT
 from measures.layout import (
     DIFFICULTY, LANGUAGE, MAP_GLOBALS, MAP_LANGUAGE, MAP_NAME, PROFILE, STORE, STORE_SAVED, STORE_TIME)
 from measures.probe import Probe
-from measures.profile import SUBTITLES_AT
+from measures.profile import LANGUAGE_COUNT, SUBTITLES_AT
 from measures.words import measurement_faults
 from runner import ROOT
 from runner.session import PLAYER_SLOTS, SLOT_FLAGS, SLOT_SIGNED_IN, SLOT_SIZE
@@ -44,6 +44,8 @@ def a_scenes_lines_are_held_to_the_profiles():
     subtitle = (9, 1, -1, 2, 1.0, *colour)
     ordinary = (2, 0, 0, 0, 1.0, 1.0, 1.0, 1.0)
 
+    DEFAULT, ON, OFF, SIGNED_OUT = 0, 1, 2, None
+
     def said(choices, drawn, language=0, spoken=0, lines=(5, 6, 7)):
         game = PlayedGame(SLAYER, {})
         map_globals, line = 0xd4, 0x180
@@ -55,9 +57,9 @@ def a_scenes_lines_are_held_to_the_profiles():
         game.put(map_globals + MAP_LANGUAGE, "<I", spoken)
         game.put(game.names[LINE], "<I", line)
         for pad, choice in enumerate(choices):
-            if choice is not None:
+            if choice is not SIGNED_OUT:
                 game.put(slots + pad * SLOT_SIZE + SLOT_FLAGS, "<I", SLOT_SIGNED_IN)
-            game.put(slots + pad * SLOT_SIZE + PROFILE + SUBTITLES_AT, "<B", choice or 0)
+            game.put(slots + pad * SLOT_SIZE + PROFILE + SUBTITLES_AT, "<B", choice or DEFAULT)
         probe = Probe(None, game.names.get, lambda mem: None)
         probe.mem, probe.tick, probe.now = game, 0, 0.0
         for look, _ in enumerate(spoken_lines(probe, "")):
@@ -67,13 +69,24 @@ def a_scenes_lines_are_held_to_the_profiles():
             record = subtitle if drawn and spoken_now else ordinary
             game.put(game.names[TEXT], "<4i4f", *record)
         return measurement_faults(probe.results)
-    for choices, wants, languages in (((0,), False, (0, 0)), ((1,), True, (0, 0)), ((0, 1), True, (0, 0)),
-                                      ((2,), False, (3, 0)), ((0,), True, (3, 0)), ((0, None, 2), False, (3, 3)),
-                                      ((2, None, None, 1), True, (0, 0)), ((0,), False, (0, 9))):
+    for choices, wants, languages in (
+            ((DEFAULT,), False, (0, 0)), ((ON,), True, (0, 0)), ((DEFAULT, ON), True, (0, 0)),
+            ((OFF,), False, (3, 0)), ((DEFAULT,), True, (3, 0)), ((DEFAULT, SIGNED_OUT, OFF), False, (3, 3)),
+            ((OFF, SIGNED_OUT, SIGNED_OUT, ON), True, (0, 0)), ((DEFAULT,), False, (0, LANGUAGE_COUNT))):
         wrong = said(choices, wants, *languages)
         assert not wrong, (choices, languages, wrong)
         assert said(choices, not wants, *languages), (choices, languages)
-    assert said((0,), False, lines=())
+    assert said((DEFAULT,), False, lines=())
+
+
+def make_campaign_level():
+    """Return a game on campaign map A and the address of its empty save area."""
+    game = PlayedGame(SLAYER, {})
+    game.names[STORE] = game.SIZE
+    game.raw += bytes(0x3000)
+    game.put(game.OPTIONS + STATE_AT, "<I", CAMPAIGN)
+    game.put(game.OPTIONS + MAP_NAME, "<4s", b"a")
+    return game, game.names[STORE]
 
 
 @check
@@ -82,11 +95,9 @@ def a_campaigns_steps_are_held_to_its_saves():
     of the level's own and without one; each is right where the source puts the game, and wrong elsewhere."""
 
     def said(steps):
-        """STEPS: [what is asked, the tick, the save's tick or None, the level]: the verdicts that are wrong."""
-        game = PlayedGame(SLAYER, {})
-        game.raw += bytes(0x1000)
-        store = game.names[STORE] = game.SIZE - 0x2000
-        game.put(game.OPTIONS + STATE_AT, "<I", CAMPAIGN)
+        """Run the campaign steps and return the names of the checks that fail.
+        Each step gives the request, current tick, save tick or None, and level name."""
+        game, store = make_campaign_level()
         game.put(game.OPTIONS + DIFFICULTY, "<h", 2)
         probe = Probe(None, game.names.get, lambda mem: None)
         probe.mem, probe.now = game, 0.0
@@ -126,16 +137,6 @@ def a_campaigns_steps_are_held_to_its_saves():
     # another game played in between is not the one that was left
     assert said([("saved", 400, 200, "a"), ("plays 2", 50, None, "b"), ("resumed", 230, 200, "a")]) == []
     assert said([("saved", 400, 200, "a"), ("plays 2", 50, None, "b"), ("resumed", 230, 200, "b")]) == ["resumed"]
-
-
-def make_campaign_level():
-    """Return a game on campaign map A and the address of its empty save area."""
-    game = PlayedGame(SLAYER, {})
-    game.names[STORE] = game.SIZE
-    game.raw += bytes(0x3000)
-    game.put(game.OPTIONS + STATE_AT, "<I", CAMPAIGN)
-    game.put(game.OPTIONS + MAP_NAME, "<4s", b"a")
-    return game, game.names[STORE]
 
 
 @check

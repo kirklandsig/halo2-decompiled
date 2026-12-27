@@ -1,4 +1,6 @@
-"""No checks: made-up menus, which answer the driver's presses as the game's do."""
+"""Simulate how the game's menus respond to the driver's button presses. This file contains no checks.
+Start with Screens for one player, SlowScreens for delayed menu frames and SharedScreens for
+players with separate gamepads."""
 import struct
 
 from driver import watches
@@ -6,6 +8,10 @@ from driver.menus import DIFFICULTIES, KEYBOARD, LEVEL_LIST, LOBBY, MAIN_MENU, N
     SIGN_IN, TITLE
 from tests.common import load_drive
 
+FIFTH_SCREEN, FIFTH_FOCUS = watches.MENU_READS[8:10]  # screen and focus of the fifth watched window
+TYPE_WORD, PARENT_WORD, ROW_WORD = 1, 4, 28
+LIST_ROW, BUTTON, TAB_BAR = 2, 3, 5
+ROW_HIGH_BITS = 7 << 16     # the driver must read only the low half of the row word
 QUESTION = 0x7              # a dialog on the way
 A, B, START = "a-button", "b-button", "start-button"
 
@@ -18,6 +24,8 @@ def widget(words):
 class Screens:
     """Simulate menus for one player. Each screen is (screen number, opening row, target row, row count, button).
     Rows start at zero. A target of None accepts any row. Record early presses and incorrect choices in wrong."""
+
+    TAB_ADDRESS, ROW_ADDRESS = 0x1000, 0x2000
 
     def __init__(self, way, screens):
         drive = load_drive()
@@ -47,7 +55,9 @@ class Screens:
 
     def memory(self, address, size):
         """The focused widget is a tab bar whose parent is the list's item, which has the row."""
-        return widget({1: 5, 4: 0x2000}) if address == 0x1000 else widget({1: 2, 28: 0x70000 + self.row})
+        if address == self.TAB_ADDRESS:
+            return widget({TYPE_WORD: TAB_BAR, PARENT_WORD: self.ROW_ADDRESS})
+        return widget({TYPE_WORD: LIST_ROW, ROW_WORD: ROW_HIGH_BITS + self.row})
 
     def done(self):
         return self.d.s.get("menus_done")
@@ -58,7 +68,7 @@ class Screens:
             over = self.at >= len(self.screens)
             reads = {watches.GAME_STATE: watches.CAMPAIGN_STATE if over and self.sec > self.up else watches.MENU_STATE}
             if not over and self.sec >= self.up:
-                reads[watches.MENU_READS[8]], reads[watches.MENU_READS[9]] = self.screens[self.at][0], 0x1000
+                reads[FIFTH_SCREEN], reads[FIFTH_FOCUS] = self.screens[self.at][0], self.TAB_ADDRESS
             self.d.sample(self.sec, int(30 * self.sec), reads)
         return self
 
@@ -107,7 +117,7 @@ class SlowScreens(Screens):
             # Let the driver read the row shown in the last frame, even if a tap has moved the focus.
             live_row = self.row
             if screen is not None:
-                reads[watches.MENU_READS[8]], reads[watches.MENU_READS[9]], self.row = screen, 0x1000, row
+                reads[FIFTH_SCREEN], reads[FIFTH_FOCUS], self.row = screen, self.TAB_ADDRESS, row
             self.d.sample(self.sec, 300 + self.tick, reads)
             self.row = live_row
         return self
@@ -118,6 +128,7 @@ class SharedScreens:
     frame is the delay in seconds before a tap takes effect. made enables reports of the last line processed.
     asks adds a dialog after the first player names a new profile. more supplies extra driver options."""
 
+    ROW_BASE, BUTTON_BASE = 0x1000, 0x2000
     ROWS = {MAIN_MENU: 6, LEVEL_LIST: 13}       # (every other list has four)
 
     def __init__(self, way, lose=(), frame=0.0, made=False, asks=False, more=()):
@@ -215,7 +226,9 @@ class SharedScreens:
 
     def memory(self, address, size):
         """A list's row is an item of a kind of its own; the lobby's two entries are not."""
-        return widget({1: 3}) if address >= 0x2000 else widget({1: 2, 28: address - 0x1000})
+        if address >= self.BUTTON_BASE:
+            return widget({TYPE_WORD: BUTTON})
+        return widget({TYPE_WORD: LIST_ROW, ROW_WORD: address - self.ROW_BASE})
 
     def play(self, most=400.0):
         while self.sec < most and not self.d.s.get("menus_done"):
@@ -227,10 +240,11 @@ class SharedScreens:
             if self.made:
                 self.d.made_line = self.made_to
             on = self.on is not None and self.sec >= self.on
-            focus = 0 if self.row is None else (0x2000 if self.screen == LOBBY else 0x1000) + self.row
+            base = self.BUTTON_BASE if self.screen == LOBBY else self.ROW_BASE
+            focus = 0 if self.row is None else base + self.row
             reads = {watches.GAME_STATE: watches.CAMPAIGN_STATE if on else watches.MENU_STATE}
             if not on:
-                reads.update({watches.MENU_READS[8]: self.screen, watches.MENU_READS[9]: focus})
+                reads.update({FIFTH_SCREEN: self.screen, FIFTH_FOCUS: focus})
             self.d.press_menus(self.sec, 300 + int(self.sec * 30), reads)
         return self
 

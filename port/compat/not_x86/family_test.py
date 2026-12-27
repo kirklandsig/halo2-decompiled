@@ -8,7 +8,8 @@
 Start at main for test selection and FamilyTests.check for one test.
 Each C++ test is built as game code and uses the port objects from the link.
 The link tests start the game on an empty drive and check its error screen.
---loader checks startup at the preferred address and after relocation.
+--loader checks a normal start and a start with the preferred address
+occupied. Only the second run must report a nonzero relocation.
 --app checks parts of the runtime and compares the library's picture on
 both page sizes with the picture from the fixed link.
 """
@@ -27,6 +28,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from link_arm import GAME_COPY, IMAGE_PAGES, HERE, ROOT, load, tool
 
+LARGE_PAGE_ARGS = ["-p", "16384"]
 FAMILIES = {
     "window": ["room"],
     "qos": ["qos"],
@@ -43,7 +45,7 @@ GIVE_UP, STOPPED = 1200, 124
 ENDS = {"window": "done 0", "library": "DONE", "sound": "DONE", "graphics": "done 0 failures"}
 # --app's small programs, each by app_NAME_test.c with these files of the runtime, built as the app has them
 APP_PARTS = {
-    "files": ("files", "map_copies", "game_waits", "handles", "saves", "save_full_disk", "errors"),
+    "files": ("files", "disc_files", "disc_image", "map_copies", "game_waits", "handles", "saves", "save_full_disk", "errors"),
     "protect": ("memory", "errors"),
     "evdev": (),
     "faults": ("arm_faults",),
@@ -164,7 +166,8 @@ class FamilyTests:
         return made
 
     def library_program(self, test):
-        made = Program([self.build("port/library/%s_test.cpp" % test)] + self.runtime(), ["pthread_create"])
+        fixture = self.build("port/library/%s_test.cpp" % test, ["-DMOVIE_TEST_WITH_RUNTIME"])
+        made = Program([fixture] + self.runtime(), ["pthread_create"])
         made.objects += [self.own("port__library__" + name)[0] for name in self.library.SOURCES[test]]
         sources = list(self.library.CALLERS[test])
         if test == "compression":
@@ -257,7 +260,7 @@ class FamilyTests:
         program = self.out / "app-memory"
         self.run(["clang"] + self.cc + self.flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-no-pie", HERE + "/app_memory_test.c",
                  *self.own("app_image", "app_threads", "low_memory"), "-pthread", "-lgcc_s", "-lm", "-o", program])
-        return "".join(self.run(self.start + pages + [program, *words]) for pages in ([], ["-p", "16384"])
+        return "".join(self.run(self.start + pages + [program, *words]) for pages in ([], LARGE_PAGE_ARGS)
                        for words in ([], ["primary"]))
 
     def app_part(self, test):
@@ -268,7 +271,7 @@ class FamilyTests:
                   "-fms-extensions", "-Wno-ignored-attributes", "-ffunction-sections", "-Wl,--gc-sections",
                   HERE + "/app_" + test + "_test.c", *("port/runtime/" + name + ".c" for name in APP_PARTS[test]), "-o", program])
         with tempfile.TemporaryDirectory(dir=self.out) as folder:
-            return self.run(self.start + ["-p", "16384", program], folder)
+            return self.run(self.start + LARGE_PAGE_ARGS + [program], folder)
 
     def app_driver(self):
         """an ordinary program with no object of the port's that loads the library as an app does"""
@@ -291,7 +294,7 @@ class FamilyTests:
             settings.update(HALO2_PORT_RASTER_THREADS="4", PORT_ONLINE_ADDRESS="off", PORT_ONLINE_PORT_BASE="30000")
         if test == "moved":
             settings["HALO2_PORT_TEST_OCCUPY"] = "1"
-            command += ["-p", "16384"]
+            command += LARGE_PAGE_ARGS
         if use_app_driver:
             settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
             command += [self.app_driver(), self.base / "libgame.so"] + [k + "=" + v for k, v in settings.items()]

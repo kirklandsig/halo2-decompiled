@@ -2,6 +2,7 @@
 // Value-initialising the objects can clear the surrounding storage too.
 
 #include "../../../src/network_memory_dispose.cpp"
+#include <string.h>
 #include "check.h"
 
 static unsigned char port_room[0x10000];
@@ -16,10 +17,7 @@ static void port_test(void)
 	int const event_dispatcher = offsetof(s_simulation_distribution_dispatchers, event_dispatcher_vtable);
 	int changed = 0;
 
-	for (int i = 0; i < (int)sizeof(port_room); i++)
-	{
-		port_room[i] = 0xcd;
-	}
+	memset(port_room, 0xcd, sizeof(port_room));
 	g_simulation_distribution = (s_simulation_distribution_dispatchers *)port_room;
 	network_memory_dispose();
 

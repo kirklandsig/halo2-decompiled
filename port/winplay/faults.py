@@ -12,7 +12,7 @@ import struct
 import subprocess
 import time
 
-from winplay.image import IMAGE_BASE, read_map
+from winplay.image import IMAGE_BASE, pe_signature_offset, read_map
 from winplay.paths import ROOT
 
 STARTED_TEXT = "port windows: start-up done; calling main"
@@ -30,9 +30,7 @@ EXCEPTIONS = {"c0000005": "an access violation", "c000001d": "an illegal instruc
               "c000013a": "the console's interrupt"}
 IMAGE_MOST = 0x4000000          # an address this far over the image's base is none of its
 FUNCTION_MOST = 0x100000        # and one this far over the name before it is in no function
-# Byte offsets from the start of the file, the PE signature and the optional header.
-PE_OFFSET = 0x3c
-PE_SIGNATURE = b"PE\0\0"
+# Byte offsets from the PE signature and from the optional header, respectively.
 PE_SECTION_COUNT, PE_OPTIONAL_SIZE, PE_OPTIONAL_HEADER = 6, 20, 24
 PE_IMAGE_BASE, PE_IMAGE_SIZE = 28, 56
 # A section's virtual size, address, file size and file offset are four consecutive 32-bit fields.
@@ -112,7 +110,7 @@ class Places:
         return self.rows[i][1], address - self.keys[i]
 
     def learn(self, addresses):
-        """The readable names of these addresses, asked for at once."""
+        """Look up readable names for these addresses in one batch and save them for where()."""
         names = set(r[0] for r in map(self.raw, addresses) if r)
         self.plain.update(plain_names(sorted(names - set(self.plain))))
 
@@ -133,8 +131,8 @@ class ImageCode:
         try:
             with open(image, "rb") as f:
                 data = f.read()
-            pe, = struct.unpack_from("<I", data, PE_OFFSET)
-            if not data.startswith(PE_SIGNATURE, pe):
+            pe = pe_signature_offset(data)
+            if pe is None:
                 return
             count, = struct.unpack_from("<H", data, pe + PE_SECTION_COUNT)
             optional_size, = struct.unpack_from("<H", data, pe + PE_OPTIONAL_SIZE)
@@ -158,7 +156,9 @@ class ImageCode:
         return b""
 
     def after_call(self, address):
-        """Whether ADDRESS can be a return address: it is in code, after a call. None when the image's bytes cannot say."""
+        """Return True if the bytes before ADDRESS could end in a call instruction.
+        The test checks opcode patterns without decoding the whole instruction.
+        Return False for a noncode section or when no pattern matches. Return None if there are too few code bytes."""
         at = address - self.base
         if any(start <= at < start + memory and not code for start, _, _, memory, code in self.sections):
             return False
@@ -171,19 +171,24 @@ class ImageCode:
                    for n in CALL_LENGTHS)
 
 
+def caller_address(return_address):
+    """Return the call's last byte address so a return at a function boundary still names the caller."""
+    return return_address - 1
+
+
 def crash_stop(c, places, code):
     """Return the crash details, fault location and possible callers from the crash line matched by C.
     Keep a possible return address unless the image's code rules it out."""
     base, at = int(c.group(3), 16), int(c.group(2), 16)
     own = [int(w, 16) - base + IMAGE_BASE for w in (c.group(6) or "").split() if 0 <= int(w, 16) - base < IMAGE_MOST]
-    callers = [a for a in own if code is None or code.after_call(a) is not False]
+    callers = [caller_address(a) for a in own if code is None or code.after_call(a) is not False]
     in_image = 0 <= at - base < IMAGE_MOST
-    places.learn(([at - base + IMAGE_BASE] if in_image else []) + [a - 1 for a in callers])
+    places.learn(([at - base + IMAGE_BASE] if in_image else []) + callers)
     return {"kind": "crash", "exception": "0x" + c.group(1), "what": EXCEPTIONS.get(c.group(1), "exception 0x" + c.group(1)),
             "at": places.where(at - base + IMAGE_BASE) if in_image else
             {"text": "0x%s, outside the image (a system library's code)" % c.group(2)},
             "access": "%s 0x%s" % (c.group(4), c.group(5)) if c.group(4) else "",
-            "stack": [places.where(a - 1) for a in callers], "stack words": len(own),
+            "stack": [places.where(a) for a in callers], "stack words": len(own),
             "not after a call": len(own) - len(callers)}
 
 
@@ -198,7 +203,7 @@ def find_stop(status, outs, errs, places, seconds, harness_stop=None, code=None,
     if crash:
         stop.update(crash_stop(crash, places, code))
     elif missing:
-        caller = int(missing.group(4), 16) - int(missing.group(5), 16) + IMAGE_BASE - 1
+        caller = caller_address(int(missing.group(4), 16) - int(missing.group(5), 16) + IMAGE_BASE)
         places.learn([caller])
         stop.update({"kind": "missing", "missing": missing.group(2), "group": missing.group(1),
                      "called from": places.where(caller)})

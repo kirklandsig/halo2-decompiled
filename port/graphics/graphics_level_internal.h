@@ -7,12 +7,17 @@
 
 #include "graphics_pixel.h"
 
-/* Pointers to the game's tags, light map, level structure, scenario and
-   render globals. graphics_level.c supplies weak null definitions under
-   the game's Microsoft symbol names. Matching game definitions replace
-   them. Without a match the pointers stay null and shapes are made at
-   draw time. See port/runtime/gamepad_script.c for why these symbols
-   need weak definitions. */
+/* These pointers let the port find a loaded level and its textures.
+   graphics_level.c supplies weak null definitions under the game's
+   Microsoft symbol names. Matching game definitions replace them.
+   An unmatched pointer stays null.
+
+   port_level_arrived needs the tags, level structure and scenario.
+   Without any one of them, the port cannot prepare shapes from the
+   level before drawing. The light map and render globals supply
+   textures. A missing light map can use a bitmap from the render globals.
+   See port/runtime/gamepad_script.c for why these symbols need weak
+   definitions. */
 extern volatile port_game_address port_level_tags __asm__("?g_tag_instances@@3PAUs_tag_instance@@A");
 extern volatile port_game_address port_level_lightmap __asm__("?g_level_baked_lighting@@3PAUs_lightmap_tag_view@@A");
 extern volatile port_game_address port_level_structure __asm__("?g_loaded_level_section@@3PAUs_structure_bsp_tag@@A");

@@ -5,9 +5,12 @@
     python3 port/compat/float_unit_test.py --arm        # and the patterns on both kinds of ARM, in an emulator
     python3 port/compat/float_unit_test.py --results    # the table EXPECTED as this build gives it
 
-1. The patterns of float_unit_test.cpp, compiled as port/link.py compiles a game file, once as a file with SSE and once as
-   one without. The results of 20,000 inputs have to be those of the console's compiler's own code, bit for bit: EXPECTED
-   has a checksum of them for each pattern.
+1. Compile the patterns in float_unit_test.cpp using the two rounding rules for game files.
+   One allows both SSE and x87 arithmetic. The other treats all float arithmetic as x87 arithmetic.
+   Both builds enable SSE instructions in clang.
+   Compare the checksum of each pattern's results on 20,000 inputs with EXPECTED. The reference checksums come
+   from running the console compiler's code or working through the same steps by hand. A None entry skips
+   that comparison because the game has no matching function for that form.
 2. What the program must leave alone: an object without optimisation, a file that is not the game's, and the vector calls.
 3. float_returns.txt: each name in it is a function of the game that returns a float. What it is for has a test with the
    game's own code, port/compat/console_results/first_shot_delay.cpp.
@@ -219,6 +222,9 @@ EXPECTED = {
     "vector_shortened_in_an_arm": ("6c871cdc", None),
     "root_with_a_sign": ("f7e38993", "f7e38993"),
     "total_beside_a_vector": ("c31b658c", "c31b658c"),
+    "loop_of_differences": ("5c396f91", None),
+    "power_behind_a_branch": ("26b71593", None),
+    "sine_of_a_stored_field": ("1ad96614", None),
 }
 PROGRAM = r"""
 #include <pthread.h>

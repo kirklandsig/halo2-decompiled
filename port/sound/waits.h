@@ -9,13 +9,13 @@
    calls a routine that keeps its sounds going. So whoever makes the game's
    thread wait says so, and past a moment the device's clock thread calls
    that same routine in the game's place, except in a campaign cutscene,
-   until the game is back. The two
-   never run at once: the game's thread comes back from
-   sound_game_back only when no such call is under way.
+   until the game is back. The game and the clock thread never run the
+   routine together. When the game's thread ends its outermost wait,
+   sound_game_back waits for any call in progress to finish.
 
-   Any thread may call the two; only the thread that does the sound's work
-   call counts, and pairs may lie in one another. They cost next to nothing.
-   Host C. */
+   Any thread may call sound_game_waits and sound_game_back. Only calls
+   from the thread that does the sound's work call count. Pairs may nest.
+   The calls cost next to nothing. Host C. */
 #ifndef PORT_SOUND_WAITS_H
 #define PORT_SOUND_WAITS_H
 

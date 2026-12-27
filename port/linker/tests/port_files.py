@@ -417,7 +417,9 @@ def check_hostfp(link, out):
 
 
 def check_hostfp_build(link, out):
-    """A port file is built with these flags, and with 'folder' by its folder's own command."""
+    """Check which floating-point flags the compiler gets when it builds a runtime file.
+    In sse mode the command must contain all HOST_FP_FLAGS.
+    In folder mode it must contain all of them only if the folder's own command does."""
     source, faults = "port/runtime/paths.c", []
     own = link.folder_c_command("port/runtime") or []
     for mode, wanted in (("sse", True), ("folder", all(flag in own for flag in link.HOST_FP_FLAGS))):
@@ -430,7 +432,8 @@ def check_hostfp_build(link, out):
 
 
 def windows_commands_of(link, mode, out):
-    """windows_port_c_commands' answer with --host-fp as mode says, and the commands as their owners wrote them."""
+    """Return the Windows compiler commands for the requested --host-fp mode and the commands used for comparison.
+    The comparison uses the probe's compiler layer and port commands. For the runtime, it replaces warning flags with -w."""
     probe = link.load_probe()
     runtime, options, layer = probe.load_runtime_test(), options_with(link, host_fp=mode), str(out / "hostfp-layer.obj")
     return link.windows_port_c_commands(options, probe, runtime, layer), {
@@ -541,3 +544,24 @@ def check_tool_sources(link, out):
         if next(path for name, path, *_ in tools.rows if name == "llvm-nm") != want:
             return failed("tool sources: wrong nm path for %r" % nm)
     return passed("tool sources: C folders, Windows sources, replacement includes and the tool for names")
+
+
+def check_windows_order(link, out):
+    """Keep the link order when a C file needs fallback headers or a reused object has a different description."""
+    files = link.WindowsFiles.__new__(link.WindowsFiles)
+    files.args = options_with(link, jobs=1)
+    files.out = fresh(out / "windows-order")
+    files.runtime = SimpleNamespace(WINDOWS_START="entry.c", WINDOWS_START_LIBRARY={"z": "z.c", "a": "port/other/a.c"})
+    starts = list(files.start_sources())
+    if starts != [("start", "port/runtime/entry.c"), ("a", "port/other/a.c"), ("z", "port/runtime/z.c")]:
+        return failed("windows order: startup sources %s" % starts)
+    files.how, files.source_of = {}, {}
+    files.port_jobs = lambda: [(name, files.out / (name + ".obj"), [], kind) for name, kind in (
+        ("cpp", link.CPP), ("z", link.PORT), ("a", link.PORT), ("layer", link.LAYER), ("runtime", link.RUNTIME))]
+    files.keep_port_file = lambda job: (job[0], job[1], "kept", None) if job[0] == "z" else None
+    files.compile_port_file = lambda job: (job[0], job[1], "fallback" if job[0] == "a" else job[3], None)
+    files.list_port_files = lambda: None
+    files.compile_port()
+    if [file for file, _ in files.port] != ["runtime", "layer", "a", "z", "cpp"] or files.how["a"] != "fallback":
+        return failed("windows order: %s, %s" % (files.port, files.how))
+    return passed("windows order: startup sources, build categories and object names")

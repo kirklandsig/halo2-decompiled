@@ -16,8 +16,10 @@
    Players who only run about seldom find a power-up or a second weapon. With
    PORT_TEST_FINDS 1 the host puts them where such things lie, one player after
    another. A power-up is taken by who touches it. At a weapon that can be held
-   beside another the player's own copy holds Y, and some seconds later it taps Y,
-   which lets the second weapon fall. The rest is the game's: the host gives a
+   beside another the player's own copy holds Y. With PORT_TEST_FINDS 1,
+   a player holding two weapons taps Y to drop the second during the first
+   FIND_TAP milliseconds of each FIND_KEEP interval. The intervals follow
+   the test clock and do not start at pickup. The rest is the game's: the host gives a
    client's player the weapon (simulation_event_request_weapon_pickup), and tells
    the others. For some of the meetings (full_house_test_hits.h) the host does so
    too, with what they are fought with: second weapons, or grenades that stick. */
@@ -259,12 +261,11 @@ static bool weapon_beside(const real *at)
    stands still and holds Y; and of one who has taken one and lets it fall */
 static void finds_pad(long local, s_pad_state *pad)
 {
-	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE, parent = NONE;
+	long player = house_local_player(local), parent = NONE;
 	unsigned int now = port_link_test_milliseconds();
 	real at[3];
 	if (player == NONE)
 		return;
-	player &= 15;
 	if (!voice_player_is_alive(player) || player_unit(player, &parent) == NONE || parent != NONE)
 		return;
 	if (holds_two_weapons(player))

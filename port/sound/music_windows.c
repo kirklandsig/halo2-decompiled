@@ -63,8 +63,6 @@ struct bytes_object {
     unsigned long length, room;
     unsigned char bytes[];
 };
-#define refused ((long)0x80004002)
-#define bad_argument ((long)0x80070057)
 
 static unsigned long __stdcall bytes_hold(struct bytes_object *b)
 {
@@ -83,7 +81,7 @@ static long __stdcall bytes_ask(struct bytes_object *b, const struct component_i
 {
     *out = NULL;
     if (memcmp(kind, &object_kind, sizeof(*kind)) && memcmp(kind, &buffer_kind, sizeof(*kind)))
-        return refused;
+        return com_no_interface;
     bytes_hold(b);
     *out = b;
     return 0;
@@ -92,7 +90,7 @@ static long __stdcall bytes_ask(struct bytes_object *b, const struct component_i
 static long __stdcall bytes_set_length(struct bytes_object *b, unsigned long length)
 {
     if (length > b->room)
-        return bad_argument;
+        return com_invalid_argument;
     b->length = length;
     return 0;
 }
@@ -132,10 +130,10 @@ typedef long(__stdcall *type_call)(void *self, unsigned long stream, const struc
                                    unsigned long flags);
 typedef long(__stdcall *break_call)(void *self, unsigned long stream);
 typedef long(__stdcall *input_call)(void *self, unsigned long stream, struct bytes_object *bytes,
-                                    unsigned long flags, long long at, long long lasts);
-struct output_place { struct bytes_object *bytes; unsigned long state; long long at, lasts; };
+                                    unsigned long flags, long long timestamp, long long duration);
+struct output_buffer { struct bytes_object *bytes; unsigned long state; long long timestamp, duration; };
 typedef long(__stdcall *output_call)(void *self, unsigned long flags, unsigned long count,
-                                     struct output_place *places, unsigned long *state);
+                                     struct output_buffer *places, unsigned long *state);
 enum { block_whole = 1, more_output = 0x1000000 };
 
 /* HALO2_PORT_SOUND_MUSIC_LIBRARY names another file with the same call
@@ -167,15 +165,16 @@ static void *make_decoder(void)
         components = dlopen("ole32.dll", RTLD_NOW);
     if (!components)
         return NULL;
-    setup_call setup = (setup_call)dlsym(components, "CoInitializeEx");
-    undo_call undo = (undo_call)dlsym(components, "CoUninitialize");
+    com_initialize_ex_call setup = (com_initialize_ex_call)dlsym(components, "CoInitializeEx");
+    com_uninitialize_call undo = (com_uninitialize_call)dlsym(components, "CoUninitialize");
     if (!setup || !undo)
         return NULL;
-    long result = setup(NULL, 0);
+    long result = setup(NULL, com_multithreaded);
     if (result < 0)
         return NULL;
     decoder = try_decoder();
-    /* Keep the first successful setup for this thread's lifetime. */
+    /* Keep the first COM setup for this thread's lifetime if the decoder
+       opens. Undo the setup if creation fails or COM was already set up. */
     if (!decoder || result != 0)
         undo();
     return decoder;
@@ -260,7 +259,7 @@ static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound
     }
     for (;;) {
         unsigned long state = 0;
-        struct output_place place = {bytes_make(d->room), 0, 0, 0};
+        struct output_buffer place = {bytes_make(d->room), 0, 0, 0};
         if (!place.bytes)
             return 0;
         long gave = ((output_call)table_call(d->object, call_output))(d->object, 0, 1, &place, &state);

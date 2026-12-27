@@ -32,6 +32,7 @@ import game_tests
 HOST = "port/compat/limits_test_host.c"
 RUNTIME = "port/compat/msvc_runtime.c"
 ARM = "port/compat/not_x86"
+TIMEOUT_STATUS = 124
 SECONDS = 120       # of a run that never ends by itself
 
 
@@ -40,7 +41,7 @@ def run(command, **more):
         return subprocess.run([str(word) for word in command], capture_output=True, text=True, errors="replace", timeout=SECONDS,
                               **more)
     except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(command, 124, "", "")
+        return subprocess.CompletedProcess(command, TIMEOUT_STATUS, "", "")
 
 
 class Failed(Exception):
@@ -55,7 +56,7 @@ def must(command, **more):
 
 
 class Linux:
-    """The port's Linux program, with and without its part, at both levels of optimisation."""
+    """Run Linux tests at -O0 and -O2 with the port's checks enabled and disabled by GAME_BUILD."""
     name = ""
 
     def __init__(self, compiler, folder):
@@ -133,20 +134,23 @@ class Arm:
         Path(pairs).write_text("".join("%s %s\n" % (name, name.replace("@", "~")) for name in names if "@" in name))
         must([self.objcopy, "--redefine-syms=" + pairs] + ["--rename-section=.init_array=game_starts"] * self.low + [obj])
 
-    def joined(self, objects, stem, *more):
+    def try_link(self, objects, stem, *more):
+        """Run the linker once and return its status and diagnostics."""
         return run(["clang", self.cc[0], *self.link, "-no-pie", "-pthread", "-Wl,--error-limit=0", "-Wl,--no-demangle", *objects, *more] +
                    ["-Wl,--wrap=pthread_create"] * self.low + ["-lm", "-o", stem])
 
-    def put_together(self, objects, stem):
-        """Link the program. What the code that a test never reaches asks for is there too: a library call of the console's
-        that returns at once, and anything else at address 0."""
-        lacking = sorted(set(re.findall(r"undefined symbol: (\S+)", self.joined(objects, stem).stderr)))
+    def link_with_stubs(self, objects, stem):
+        """Link the test program with substitutes for missing symbols in code the test never reaches.
+        Read the undefined symbols from the first link attempt. Give missing console library calls
+        a function that returns immediately. Set the other missing symbols to address 0.
+        Link again with these definitions."""
+        lacking = sorted(set(re.findall(r"undefined symbol: (\S+)", self.try_link(objects, stem).stderr)))
         source, back = stem + "-lacking.s", "ret" if self.low else "bx lr"
         Path(source).write_text('.section .note.GNU-stack,"",%progbits\n.text\n' + "".join(
             '.globl "%s"\n' % name + ('"%s": %s\n' % (name, back) if re.fullmatch(r"_\w+~\d+", name) else '.set "%s", 0\n' % name)
             for name in lacking))
         must(["clang", self.cc[0], "-c", source, "-o", stem + "-lacking.o"])
-        done = self.joined(objects, stem, stem + "-lacking.o")
+        done = self.try_link(objects, stem, stem + "-lacking.o")
         if done.returncode:
             raise Failed(done.stderr[-2000:])
 
@@ -169,7 +173,7 @@ class Arm:
                 if done.returncode:
                     raise Failed(done.stderr[-2000:])
             self.linkable(objects[-1])
-        self.put_together(objects, stem)
+        self.link_with_stubs(objects, stem)
         return run(self.start + [stem])
 
 
@@ -205,7 +209,7 @@ def main(folder, what, description):
             sys.exit("%s: %s" % (what, why))
         runs = []
         for test in tests:
-            sources = [str(test)] + " ".join(game_tests.words_of(test, "with")).split()
+            sources = game_tests.sources_for(test)
             for number, system in enumerate(systems):
                 for level, on in system.forms:
                     runs.append((test, system, level, on, pool.submit(

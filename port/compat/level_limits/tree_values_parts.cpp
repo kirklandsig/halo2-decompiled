@@ -1,6 +1,6 @@
-// The search tree of a model's parts: a stream of commands that comes with the level. Some of them set one of four
-// values, and a walk down the tree has to have room for all. These walks look for the parts that a view or a sphere
-// touches. The corner of the current box stands behind the values, so without room for them the parts there are lost.
+// Tests that a view and a sphere still find the same model parts when the level's search
+// tree sets any of four values. The walk stores the corner coordinates after the values.
+// With room for only one value, a write to another slot changes a corner coordinate.
 // @with src/havok_tree_visibility.cpp src/havok_tree_leaf_walks.cpp
 
 #include "../../../src/havok_bounds_tree_volume_queries.cpp"
@@ -84,11 +84,13 @@ static void port_test(void)
 		"also behind commands that set the first value");
 	for (long slot = 1; slot < VALUE_SLOTS; slot++)
 	{
+		/* The commands store the high byte first. Even the smallest value, 255, exceeds the reach of 100.
+		   If a value replaces a corner coordinate, the next clip starts the box beyond both queries. */
 		unsigned char const one[] = { (unsigned char)(_havok_tree_command_set_value_8_slot_0 + slot), 0xff };
 		unsigned char const two[] = { (unsigned char)(_havok_tree_command_set_value_16_slot_0 + slot), 0x7f, 0xff };
 		unsigned char const four[] = { (unsigned char)(_havok_tree_command_set_value_32_slot_0 + slot), 0x40, 0, 0, 0 };
 
-		long const axis = slot - 1;  /* Slots 1, 2 and 3 correspond to X, Y and Z. */
+		long const axis = slot - 1;  /* With room for one value, slots 1, 2 and 3 overwrite X, Y and Z respectively. */
 		bytes = bytes && finds_leaf(one, sizeof(one), axis);
 		words = words && finds_leaf(two, sizeof(two), axis);
 		longs = longs && finds_leaf(four, sizeof(four), axis);

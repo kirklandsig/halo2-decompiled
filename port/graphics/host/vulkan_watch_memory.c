@@ -111,16 +111,16 @@ EXPORT void vkGetImageMemoryRequirements(VkDevice d, VkImage i, VkMemoryRequirem
 	record_requirements(IMAGE, i, image_kinds, m);
 }
 
-/* Record an image or buffer binding at byte offset AT. Return 0 only if the allocation is gone.
+/* Record an image or buffer binding at byte offset AT. Return the allocation, or NULL if it is gone.
    Report other violations and let the driver handle the call. */
-static int object_place(struct object *o, VkDeviceMemory m, VkDeviceSize at)
+static struct object *object_place(struct object *o, VkDeviceMemory m, VkDeviceSize at)
 {
 	struct object *k = object_find(MEMORY, m);
 	char const *const what = kind_names[o->kind];
 	if (!k)
 	{
 		report("%s %s put into memory that is gone", A_KIND(o->kind), what);
-		return 0;
+		return NULL;
 	}
 	if (o->memory)
 		report("%s %s put into memory twice", A_KIND(o->kind), what);
@@ -137,8 +137,9 @@ static int object_place(struct object *o, VkDeviceMemory m, VkDeviceSize at)
 		report("%s %s that does not fit in its memory", A_KIND(o->kind), what);
 	if (!o->needed)
 		report("%s %s put into memory before its requirements were asked", A_KIND(o->kind), what);
-	/* Check images for overlap. If the card's buffer-image granularity exceeds one byte,
-	   report any allocation shared by an image and a buffer. */
+	/* Check for overlap with other live images in this allocation.
+	   If the card's buffer-image granularity exceeds one byte, report an allocation
+	   used for both an image and a buffer, even if the earlier object is gone. */
 	if (o->kind == IMAGE && k->bound_images)
 	{
 		struct object *other;
@@ -158,22 +159,24 @@ static int object_place(struct object *o, VkDeviceMemory m, VkDeviceSize at)
 		k->bound_images++;
 	else
 		k->bound_buffers++;
-	return 1;
+	return k;
 }
 
 EXPORT VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize at)
 {
-	struct object *o;
+	struct object *o, *allocation;
 	FAIL_IF_ASKED(vkBindImageMemory);
 	pthread_mutex_lock(&watch_lock);
-	if (!(o = object_find(IMAGE, i)) || !object_place(o, m, at))
+	o = object_find(IMAGE, i);
+	allocation = o ? object_place(o, m, at) : NULL;
+	if (!allocation)
 	{
 		if (!o)
 			report("an image put into memory that is gone itself");
 		pthread_mutex_unlock(&watch_lock);
 		return REFUSED;
 	}
-	if ((o = object_find(MEMORY, m)) && o->hollow)
+	if (allocation->hollow)
 		report("an image in memory that has no addresses");
 	pthread_mutex_unlock(&watch_lock);
 	return real_vkBindImageMemory(d, i, m, at);
@@ -266,30 +269,27 @@ EXPORT void vkGetBufferMemoryRequirements(VkDevice d, VkBuffer b, VkMemoryRequir
 
 EXPORT VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize at)
 {
-	struct object *o, *k;
+	struct object *o, *allocation;
 	FAIL_IF_ASKED(vkBindBufferMemory);
 	pthread_mutex_lock(&watch_lock);
 	o = object_find(BUFFER, b);
-	k = object_find(MEMORY, m);
-	if (!o || !object_place(o, m, at))
+	allocation = o ? object_place(o, m, at) : NULL;
+	if (!allocation)
 	{
 		if (!o)
 			report("a buffer put into memory that is gone itself");
 		pthread_mutex_unlock(&watch_lock);
 		return REFUSED;
 	}
-	if (o && k)
-	{
-		VkFlags const kind = kind_flags(k->memory_kind), both = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
-			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
-		if (k->hollow)
-			report("a buffer in memory that has no addresses");
-		/* (the card's own memory that the processor writes) */
-		if (memory_kind_count && (kind & both) == both)
-			seen_buffers++;
-		if (o->usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT)
-			k->copied_into = o->usage;
-	}
+	VkFlags const kind = kind_flags(allocation->memory_kind), both = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+	if (allocation->hollow)
+		report("a buffer in memory that has no addresses");
+	/* (the card's own memory that the processor writes) */
+	if (memory_kind_count && (kind & both) == both)
+		seen_buffers++;
+	if (o->usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT)
+		allocation->copied_into = o->usage;
 	pthread_mutex_unlock(&watch_lock);
 	return real_vkBindBufferMemory(d, b, m, at);
 }
@@ -454,7 +454,7 @@ EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
 
 /* Check mapped ranges and track visibility for WATCH_STALE.
    A flush makes the processor's writes visible to the card. An invalidation does the reverse. */
-static VkResult check_ranges(VkDevice d, uint32_t n, const mapped_range *r, int flush)
+static VkResult check_ranges(VkDevice d, uint32_t n, const VkMappedMemoryRange *r, int flush)
 {
 	uint32_t k;
 	pthread_mutex_lock(&watch_lock);
@@ -482,15 +482,17 @@ static VkResult check_ranges(VkDevice d, uint32_t n, const mapped_range *r, int 
 			o->card_wrote = 0;
 	}
 	pthread_mutex_unlock(&watch_lock);
-	return flush ? (real_flush ? real_flush(d, n, r) : 0) : (real_invalidate ? real_invalidate(d, n, r) : 0);
+	if (flush)
+		return real_vkFlushMappedMemoryRanges ? real_vkFlushMappedMemoryRanges(d, n, r) : VK_SUCCESS;
+	return real_vkInvalidateMappedMemoryRanges ? real_vkInvalidateMappedMemoryRanges(d, n, r) : VK_SUCCESS;
 }
 
-EXPORT VkResult vkFlushMappedMemoryRanges(VkDevice d, uint32_t n, const mapped_range *r)
+EXPORT VkResult vkFlushMappedMemoryRanges(VkDevice d, uint32_t n, const VkMappedMemoryRange *r)
 {
 	return check_ranges(d, n, r, 1);
 }
 
-EXPORT VkResult vkInvalidateMappedMemoryRanges(VkDevice d, uint32_t n, const mapped_range *r)
+EXPORT VkResult vkInvalidateMappedMemoryRanges(VkDevice d, uint32_t n, const VkMappedMemoryRange *r)
 {
 	return check_ranges(d, n, r, 0);
 }

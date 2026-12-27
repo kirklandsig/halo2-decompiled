@@ -1,8 +1,11 @@
-/* port/runtime/saves_test_names.h: part of the test of the saves
-   (saves_test.cpp): two saves of one name (save_names.c), as a player's own
-   copying leaves them, and saves whose name beside their file is not the one
-   inside. The files are made of the game's own records, and written again by
-   the game's own rule: under the name in the file. */
+/* port/runtime/saves_test_names.h tests how the runtime handles copied
+   saves with the same name and saves whose listed name differs from the
+   name inside the file (save_names.c).
+   Start with names() for the checks in one run of saves_test.cpp.
+   The tests use the game's own records and follow its rule for writing
+   a save again under the name inside the file.
+   names_ended() tests what survives an interruption or a full disk while
+   startup gives two saves different names. */
 
 #include "player_profile_storage.h"
 #include "game_variant_validation.h"
@@ -71,7 +74,8 @@ static wchar_t *name_in(const s_namesake &save, BYTE *bytes)
 	return is_profile(save) ? ((s_player_profile *)bytes)->name : ((s_game_variant *)bytes)->name;
 }
 
-/* The next call but three overwrites the path returned here. */
+/* Return the path of name in the save's folder. The next three calls
+   leave the path intact. The fourth overwrites it. */
 static const char *file_in(const s_namesake &save, const char *name)
 {
 	static char paths[4][300];
@@ -126,10 +130,13 @@ static bool is_tidy(const s_namesake &save)
 	return !is_there(file_in(save, "savename.new")) && !is_there(file_in(save, "savename.new-file"));
 }
 
-/* Changes a setting as the game does, in a save that its list has by the name KNOWN (saved_game_file_write_async): it
-   writes the file where the name inside is that one. Else it takes the other for a new name and makes a save of it. Then
-   it deletes the old one, by its name; or, where the new one could not be made, what has the new name
-   (saved_game_file_copy_update). Returns whether NUMBER is written. */
+/* Change a setting as the game does in saved_game_file_write_async.
+   Return true if the write succeeds and the signed file reads back with NUMBER.
+   KNOWN is the name on the game's list. If the name inside the file agrees,
+   write the change to that file. Otherwise try to create a save under the
+   name from the file, as in saved_game_file_copy_update.
+   If creation succeeds, ask to delete KNOWN before writing the change.
+   If creation fails, ask to delete the new name and return false. */
 static bool changed_by_the_game(const s_namesake &save, const wchar_t *known, DWORD number)
 {
 	const DWORD size = own_file_size(save);
@@ -231,24 +238,107 @@ static void saves_of_two_players()
 	RemoveDirectoryA(too_long.folder);
 }
 
-/* A copy that comes while the game runs. The game has the names in its memory, and would ask for a save by the old one. */
+/* ---- a copy that comes while the game runs ---- */
+
+/* whether both saves lie there as they came, without a search, which could change them */
+static bool both_untouched()
+{
+	return file_agrees(g_first, 1, g_first.copied) && file_agrees(g_second, 2, g_second.copied) &&
+		is_there(file_in(g_first, "savename.port")) && is_there(file_in(g_second, "savename.port"));
+}
+
+/* The copy's folder comes after the save that the game has. */
 static void a_copy_that_comes_late()
 {
 	copied_save(g_first, 1);
 	port_saves_start();
 	list();
 	copied_save(g_second, 2);
-	TEST_CHECK("XFindFirstSaveGame", "a copy that comes while the game runs keeps its name until the next start", still_alike(2));
 	XDeleteSaveGame("u:\\", g_first.listed);
-	TEST_CHECK("XDeleteSaveGame", "a delete that may mean either of two saves takes none", still_alike(2));
+	TEST_CHECK("XDeleteSaveGame", "a delete that may mean either of two saves takes none", both_untouched());
 	g_held = "/00000001 - Copy/savename.port";
 	XDeleteSaveGame("u:\\", g_first.listed);
 	unwatch();
-	TEST_CHECK("XDeleteSaveGame", "nor where the name of the other cannot be read", still_alike(2));
+	TEST_CHECK("XDeleteSaveGame", "nor where the name of the other cannot be read", both_untouched());
+	g_hold_names = true;
+	list();
+	unwatch();
+	TEST_CHECK("XFindFirstSaveGame", "a copy that comes while the game runs, and whose name is held then, keeps that until the next start",
+		still_alike(2));
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "the next start tells them apart", told_apart(2));
 	XDeleteSaveGame("u:\\", g_second.listed);
 	TEST_CHECK("XDeleteSaveGame", "and then a delete takes the one it means", list() == 1 && file_agrees(g_first, 1, g_first.listed));
+	empty_u();
+}
+
+/* the copy, in a folder before the save that the game has, and that save */
+static const s_namesake g_late_and_own[2] = {
+	{"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001 2"},
+	{"u:\\00000002", L"Profile: Halo0001", L"Profile: Halo0001"}};
+static const s_namesake &g_late = g_late_and_own[0], &g_own = g_late_and_own[1];
+
+/* whether the name that both came with stands for the save that the game has */
+static bool own_is_meant()
+{
+	char path[256];
+	return XCreateSaveGame("u:\\", g_own.listed, OPEN_EXISTING, 0, path, sizeof(path)) == ERROR_SUCCESS && test_same(path, "u:\\00000002\\");
+}
+
+/* The game knows a player by the name alone. If the name stood for the copy, the player's next setting would go there. */
+static void a_copy_before_a_listed_save()
+{
+	copied_save(g_own, 1);
+	port_saves_start();
+	list();
+	copied_save(g_late, 2);
+	TEST_CHECK("XCreateSaveGame", "until the next search the name stands for the save that the game has", own_is_meant());
+	g_hold_names = true;
+	list();
+	unwatch();
+	TEST_CHECK("XCreateSaveGame", "and so it does where the copy could get no other name", own_is_meant());
+	empty_u();
+
+	copied_save(g_own, 1);
+	port_saves_start();
+	list();
+	copied_save(g_late, 2);
+	TEST_CHECK("XFindFirstSaveGame", "the search gives the number to the copy that came while the game ran, whichever folder is first",
+		namesakes_listed(g_late_and_own, 2) && file_agrees(g_late, 2, g_late.listed) && file_agrees(g_own, 1, g_own.listed));
+	TEST_CHECK("CreateFileA", "a change of the save that the game has is kept, and touches no other",
+		changed_by_the_game(g_own, g_own.listed, 101) && file_agrees(g_own, 101, g_own.listed) && file_agrees(g_late, 2, g_late.listed));
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "and at the next start each still has its name", namesakes_listed(g_late_and_own, 2));
+	empty_u();
+}
+
+/* A save that could not be read at the start is no newcomer, whenever it turns up. */
+static void a_save_that_was_out_of_reach()
+{
+	copied_save(g_first, 1);
+	copied_save(g_second, 2);
+	g_held = "/00000001/savename.port";
+	port_saves_start();
+	list();
+	unwatch();
+	TEST_CHECK("XFindFirstSaveGame", "a save whose name was held at the start gets no number when it is listed again", still_alike(2));
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "and at the next start the copy gets it", told_apart(2));
+	empty_u();
+}
+
+static void a_copy_before_a_new_save()
+{
+	const wchar_t *const deleted = L"Profile: Other";
+	char path[256];
+	port_saves_start();
+	XCreateSaveGame("u:\\", deleted, CREATE_NEW, 0, path, sizeof(path)); /* (it takes the first folder) */
+	XCreateSaveGame("u:\\", g_own.listed, CREATE_NEW, 0, path, sizeof(path));
+	copied_save(g_own, 1);
+	XDeleteSaveGame("u:\\", deleted);
+	copied_save(g_late, 2);
+	TEST_CHECK("XFindFirstSaveGame", "a save that the game has just made keeps its name, and a copy in a deleted save's folder does not",
+		test_same(path, "u:\\00000002\\") && namesakes_listed(g_late_and_own, 2));
 	empty_u();
 }
 
@@ -314,7 +404,8 @@ static void names_changed_halfway()
 	port_saves_start();
 	unwatch();
 	bool good = file_agrees(g_second, 2, g_second.listed) && namesakes_listed(g_both_alike, 2);
-	/* The game makes a save of the name inside and deletes the old name, which both have. */
+	/* The game creates a save under the name inside the file. It asks to delete
+	   the old name. Both original saves have that name, so both must stay. */
 	good = good && changed_by_the_game(g_second, g_second.copied, 3);
 	TEST_CHECK("XDeleteSaveGame", "a name that changed in the file alone: the next change is kept, and costs no save", good &&
 		list() == 3 && file_agrees(g_first, 1, g_first.listed) && file_agrees(g_second, 2, g_second.listed));
@@ -459,7 +550,8 @@ static void names_that_differ()
 	g_held = "/profile";
 	port_saves_start();
 	unwatch();
-	/* The game cannot make a save of the name inside, and deletes what has that name. */
+	/* The game cannot create a save under the name inside the file.
+	   It asks to delete that name. The runtime must keep both saves. */
 	bool good = !changed_by_the_game(g_second, g_second.listed, 3);
 	TEST_CHECK("XDeleteSaveGame", "a new save that could not be made costs no other of its name", good && list() == 2 &&
 		file_agrees(g_first, 1, g_first.listed) && file_agrees(g_second, 2, g_second.copied));
@@ -499,6 +591,9 @@ static void names()
 {
 	saves_of_two_players();
 	a_copy_that_comes_late();
+	a_copy_before_a_listed_save();
+	a_copy_before_a_new_save();
+	a_save_that_was_out_of_reach();
 	names_that_cannot_change();
 	a_name_that_may_be_taken();
 	names_changed_halfway();
@@ -523,8 +618,12 @@ static bool both_named(const wchar_t *second)
 	return namesakes_listed(saves, 2) && file_agrees(saves[0], 1, saves[0].listed) && file_agrees(saves[1], 2, second);
 }
 
-/* Looks at what the start before left, which ended at a host call: both saves have to be there, each by its name. Then it
-   makes the two again and starts anew, and ends at the host call LAST_CALL as HOST says. */
+/* Check that startup recovers both saves from the previous run with distinct
+   names that agree with the names inside their files. Make the two saves
+   again with the same name and run startup again.
+   At last_call, end the program or cut the power as host specifies.
+   With host "filled", fill the disk instead and let startup finish.
+   Both saves may still share a name if each file agrees with the list. */
 static int names_ended(const char *host, int last_call)
 {
 	const bool filled = host && test_same(host, "filled");

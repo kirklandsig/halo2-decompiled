@@ -84,7 +84,7 @@ TEST_WALK = "window_test_walk.c"
 TEST_LIBRARY_WALK = "window_test_library_walk.c"
 WALK_STEPS = 1500
 WALK_SEEDS = {"walk": (1, 2, 3, 4, 5, 6), "library_walk": (1, 2, 3)}
-TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror")
+TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror", "stat")
 # the map lines of the map mode: a gamepad's line (left alone), a first
 # keyboard line, then the one that rules, with two pairs that bind
 # nothing the window knows
@@ -105,8 +105,9 @@ MAP_FILE_LINES = "# a keyboard map: the last keyboard line rules\nkeyboard,early
 
 
 def key_state_checks():
-    """the comparison itself, on made-up runs: what it must let pass and
-    what it must not"""
+    """Check how key_states_differ compares two made-up runs.
+    The read counts, buttons and stick positions set by keys must match.
+    A mouse movement may start or end one read early or late."""
     rest, right, up = ((("0000", "0" * 16, 0, 0) + axes) for axes in ((0, 0), (20883, 0), (0, 14941)))
     key, end = ("0000", "ff" + "0" * 14, 0, 0, 0, 0), ("0000", "0" * 16, 0, 0, 32767, 0)
     ours = [rest] * 3 + [key] * 2 + [rest] * 3 + [end] * 2 + [rest] * 3 + [right] * 5 + [rest] * 3 + [up] * 5 + [rest] * 2
@@ -185,7 +186,9 @@ def window_files(*without):
 
 
 def build(log):
-    """the program: (path, window objects, list of problems, probe)"""
+    """Build the Linux test program from the runtime, window and test objects.
+    Skip linking if any compilation fails. Return the program path, the window
+    object paths, the list of problems and the probe module."""
     probe = load_probe()
     problems = []
     objs = []
@@ -273,13 +276,12 @@ def names_check():
 
 
 def default_signals():
-    """once, before the first test program starts: the interrupt and
-    termination signals taken by this script, so that each program it starts
-    has their default actions (a handler does not outlive the start of
-    another program; a signal that is ignored stays so). A test.py started
-    in the background of a script inherits the interrupt signal as ignored,
-    and the modes that send it would then measure the shell, not the
-    window."""
+    """Give each test program the default actions for interrupt and termination.
+    Call this once before starting the first test program. A new program loses
+    an installed signal handler but keeps ignoring a signal that was ignored.
+    A shell script that starts test.py in the background can leave it ignoring
+    interrupts. The modes that send an interrupt would then test the shell's
+    choice instead of the window's behavior."""
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
 
@@ -383,7 +385,12 @@ def vsync_runs(exe, driver, offscreen_auto, accelerates, on_3, log):
 
 
 def run_mode(exe, label, args, extra, log, expect_signal=None):
-    # (the made-up programs run beside each other: made_up_runs left out its own)
+    """Run one test mode and return its checks, standard output and standard error.
+    Check for a normal exit and the final success line unless the caller expects a signal.
+    For a mode the user skips, return an empty list and two empty strings.
+    Checks then ignores results until collection resumes.
+    made_up_runs selects its own modes before running them in parallel, so those
+    runs leave the shared Checks flag alone."""
     if not label.startswith("made-up-"):
         Checks.dropping = not asked_for(label)
         if Checks.dropping:
@@ -419,7 +426,7 @@ def window_lines(err):
 
 
 def state_file(label):
-    """a mode's state file, none there before the run"""
+    """Remove the mode's previous state file if it exists and return its path."""
     path = OUT / (label + ".state")
     if path.exists():
         path.unlink()
@@ -551,11 +558,12 @@ def lost_run(exe, driver, log):
 
 
 def made_up_runs(window_objs, log):
-    """the checks on a made-up window library and on a made-up window
-    system (the system with each way of
-    taking the window's messages), and each one's threads under the
-    compiler's race detector (64-bit programs; a note when this host has no
-    detector)"""
+    """Build and run the selected tests with a simulated library, window system
+    or game. Return the checks and notes. The tests cover the key map, room
+    in the program's address space, both ways of handling window messages
+    and random walks through both backends.
+    Run the thread tests for both backends as 64-bit programs under the
+    compiler's race detector. Add a note if the host has no detector."""
     # the calls renamed by the compiler for the detector: the linker would
     # hand over the detector's own calls too
     detector = ["clang", "-std=gnu99", "-O1", "-g", "-w", "-fsanitize=thread", "-Iport/platform"]
@@ -647,7 +655,7 @@ def host_library_link():
     return link
 
 
-def screen_checks(window_objs, win_objs, checks):
+def screen_checks(window_objs, win_objs, checks, probe):
     """what the sources and the objects show with nothing run: nothing of the library imported, only four
     newer system calls looked up, every defined name the window's own"""
     imported = sorted({s for obj in window_objs + win_objs if os.path.exists(obj) for s in symbols(obj, True)
@@ -655,8 +663,13 @@ def screen_checks(window_objs, win_objs, checks):
     checks.append(("PASS" if not imported else "FAIL", "screen",
                    "no object imports a window library's call (%s)" % (", ".join(imported) or "none")))
     texts = {src.name: src.read_text() for src in window_sources()}
-    looked_up = set(re.findall(r'dlsym\((?:port_system_user|dlopen\([^()]*\)), "(\w+)"\)', "".join(texts.values())))
-    checks.append(("PASS" if looked_up == LOOKED_UP else "FAIL", "screen", "the system's calls looked up by name are the four "
+    # Expand the optional call list to check the names actually passed to dlsym.
+    expand = windows_cc(probe) + ["-E", "-P", "port/window/window_system_calls.c"]
+    expanded = subprocess.run(expand, cwd=ROOT, text=True, capture_output=True)
+    sources = "".join(texts.values()) + expanded.stdout
+    looked_up = set(re.findall(r'dlsym\((?:port_system_user|dlopen\([^()]*\)), "(\w+)"\)', sources))
+    checks.append(("PASS" if expanded.returncode == 0 and looked_up == LOOKED_UP else "FAIL", "screen",
+                   "the system's calls looked up by name are the four "
                    "of a newer Windows (others: %s)" % (", ".join(sorted(looked_up ^ LOOKED_UP)) or "none")))
     heard = sorted({"%s in %s" % (m, name) for name, text in texts.items() for m in OTHERS_KEYS_RE.findall(text)})
     checks.append(("PASS" if not heard else "FAIL", "screen",
@@ -763,9 +776,9 @@ def script_runs(exe, log, checks, notes):
                        "mouse have, or that they have none" % (label, len(said))))
         checks.append(("PASS" if any("unplugged: the four gamepad ports are taken" in line for line in lines) == bool(more)
                        else "FAIL", "script", "%s: so does the opening line" % label))
-    # the scripted keyboard and mouse beside the scripted
-    # gamepad, the same steps: every read the same state (docs/scripts_and_counts.md,
-    # "A scripted keyboard and mouse")
+    # Compare the keyboard and mouse with the gamepad at every read of the
+    # steps they share. Then test the remaining keyboard and mouse steps
+    # alone (docs/scripts_and_counts.md, "A scripted keyboard and mouse").
     pad_text, key_text = keys_scripts()
     pad_script = OUT / "keys-gamepad-script.txt"
     pad_script.write_text(pad_text)
@@ -1150,7 +1163,8 @@ def close_runs(exe, log, checks, notes):
 
 
 def linux_runs(exe, log, checks, notes, args):
-    """the Linux program's modes, one after another: what was skipped"""
+    """Run the Linux test modes in order and add their results to checks and notes.
+    Return a list of reasons for skipping tests, empty if the library is available."""
     p = run([str(exe), "library"], log, env=environment("library", {}))
     has_library, on_3 = "LIBRARY yes" in p.stdout, "made on version 3" in p.stdout
     print("window library %s: %s" % (LIBRARY, "not on this host" if not has_library else
@@ -1230,7 +1244,7 @@ def main():
     if not win_problems:
         checks.append(("PASS", "build", "the window's C files compile for Windows (%d objects)" % len(win_objs)))
     if not ONLY or asked_for("screen"):
-        screen_checks(window_objs, win_objs, checks)
+        screen_checks(window_objs, win_objs, checks, probe)
     if asked_for("demo"):
         checks.take(demo_checks(log))
     # the modes under Wine run beside the Linux ones (which share neither their folder nor their display), still one

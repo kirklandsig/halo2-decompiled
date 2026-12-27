@@ -11,6 +11,7 @@
 #include "../compat/symbol_names.h"
 #include "static_memory_pool_state.h"
 #include "globals.h"
+#include "sound_mixbins.h"
 #include "sound_driver.h"
 #include "sound_driver_initialization.h"
 #include "sound_effects_image.h"
@@ -41,9 +42,10 @@ s_physical_memory_globals g_physical_memory_stages;
 static vector3f forward = {{1, 0, 0}}, up = {{0, 0, 1}};
 vector3f *g_real_math_forward3d = &forward, *g_real_math_up3d = &up;
 static byte pool[0x10000];
-static byte cached_samples[3 * 4096];
-static s_sound_cache_entry entries[3];
-static s_sound_cache_page pages[3];
+enum { cache_pages = 3, page_shift = 12, page_bytes = 1 << page_shift };
+static byte cached_samples[cache_pages * page_bytes];
+static s_sound_cache_entry entries[cache_pages];
+static s_sound_cache_page pages[cache_pages];
 static s_record_pool entry_pool, page_pool;
 static s_sound_cache_allocator cache;
 
@@ -63,11 +65,11 @@ static void cache_setup()
     entry_pool.data = (byte *)entries;
     page_pool.data = (byte *)pages;
     cache.pages = &page_pool;
-    cache.page_shift = 12;
+    cache.page_shift = page_shift;
     g_sound_cache_entries = &entry_pool;
     g_sound_cache_memory = (dword)cached_samples;
     g_sound_cache_allocator = &cache;
-    for (long i = 0; i < 3; ++i) {
+    for (long i = 0; i < cache_pages; ++i) {
         pages[i].offset = i;
         entries[i].read_finished = 1;
     }
@@ -96,7 +98,7 @@ static void impulse_playback(s_sound_driver_globals *driver, bool capture)
     struct { byte type, flags, curves[2]; real low, high; dword unused[2]; } identity = {};
     identity.high = 1.0f;
     s_tag_data curve = {sizeof(identity), (byte *)&identity};
-    s_looping_impulse_parameters params = {0, 14, 0, &curve, 27};
+    s_looping_impulse_parameters params = {0, _mixbin_impulse, 0, &curve, 27};
     sound_driver_trigger_impulse(&params);
     void *data;
     DWORD size;
@@ -171,11 +173,16 @@ static void cached_adpcm(s_sound_stream *channel, unsigned channels, bool captur
     sound_stream_update(channel);
     CHECK(test.cached_packet, channel->started_count == 1 && entries[0].lock_count == 1 &&
           entries[0].reference_count == 1);
-    test_advance(200);
+    /* The packet lasts just under 209 ms. Check its cache lock on both sides of the end. */
+    enum { before_end_ms = 200, after_end_ms = 215, rate = 44100 };
+    const unsigned packet_frames = blocks * adpcm_frames_per_block;
+    static_assert(before_end_ms * rate < packet_frames * 1000 && packet_frames * 1000 < after_end_ms * rate,
+                  "the two checks must bracket the packet end");
+    test_advance(before_end_ms);
     sound_driver_begin_frame();
     CHECK(test.cached_packet, channel->chunk_count == 1 && entries[0].reference_count == 1 &&
           entries[0].lock_count == 1);
-    test_advance(15);
+    test_advance(after_end_ms - before_end_ms);
     sound_driver_begin_frame();
     CHECK(test.cached_packet, !channel->chunk_count && !channel->started_count &&
           !entries[0].reference_count && !entries[0].lock_count);
@@ -230,7 +237,7 @@ static bool repeated_stream_endings(s_sound_stream *channels)
         }
         if (active[0] || active[1])
             return false;
-        for (unsigned i = 0; i < 3; ++i)
+        for (unsigned i = 0; i < cache_pages; ++i)
             if (entries[i].lock_count || entries[i].reference_count)
                 return false;
     }
@@ -243,12 +250,13 @@ static bool repeated_stream_endings(s_sound_stream *channels)
 
 static void decoded_stream(s_sound_stream *channel)
 {
-    const long base = 0x61000, bytes = k_wma_packet_count * k_wma_packet_size;
-    XPhysicalAlloc(bytes, base, 0, PAGE_READWRITE);
-    g_physical_memory_stages.stage_bottoms[0] = base;
-    g_physical_memory_stages.stage_tops[0] = base + bytes;
+    const long physical_start = 0x61000, bytes = k_wma_packet_count * k_wma_packet_size;
+    const dword physical_address_mask = 0x80000000ul;
+    XPhysicalAlloc(bytes, physical_start, 0, PAGE_READWRITE);
+    g_physical_memory_stages.stage_bottoms[0] = physical_start;
+    g_physical_memory_stages.stage_tops[0] = physical_start + bytes;
     sound_wma_allocate_packets(SOUND_WMA_CODEC);
-    byte *decoded = (byte *)(base | 0x80000000ul);
+    byte *decoded = (byte *)(physical_start | physical_address_mask);
     memset(decoded, 0x7f, bytes);
     s_sound_chunk chunk = {0, 31, 2};
     sound_stream_add_chunk(channel, &chunk);
@@ -266,17 +274,26 @@ int main(int argc, char **)
     test_real_clock();
     g_static_memory_pool.base = (dword)pool;
     cache_setup();
-    s_sound_driver_counts counts = {{40, 41, 1}, {36, 0, 36, 0, 1, 0}, 51};
+    /* As in sound_system_initialize, each voice count occupies two bytes, low byte first. */
+    enum { mono_channels = 40, stereo_channels = 41, wma_channels = 1,
+           mono_voices = 36, stereo_voices = 36, wma_voices = 1 };
+    s_sound_driver_counts counts = {
+        {mono_channels, stereo_channels, wma_channels},
+        {mono_voices, 0, stereo_voices, 0, wma_voices, 0},
+        k_sound_driver_standard_voice_count
+    };
     bool started = sound_driver_initialize(&counts);
     CHECK(test.driver, started && g_sound_driver_globals);
     if (!started) return finish();
     s_sound_driver_globals *driver = SOUND_DRIVER_GLOBALS;
     CHECK(test.driver, driver->is_initialized && !driver->surround && driver->channel_count == 82 &&
-          driver->standard_voice_count == 51 && driver->voice_count == 52 && test_stream_count() == 82);
+          driver->standard_voice_count == k_sound_driver_standard_voice_count && driver->voice_count == 52 &&
+          test_stream_count() == 82);
     CHECK(test.driver, g_sound_effects_image &&
           g_sound_effects_image->description->dwEffectCount == k_image_effect_count &&
           driver->effects && test_buffer_count() == 68 && g_static_memory_pool.size < (long)sizeof(pool));
-    CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == 0x20000000);
+    enum { required_stream_flag = 0x20000000 };
+    CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == required_stream_flag);
     const DWORD effect = _image_effect_front_left, offset = 0x20, byte_count = sizeof(DWORD);
     DWORD block[] = {0, 1ul << effect, 0, (byte_count << 16) | offset, 0x31570246};
     sound_driver_apply_effect_blocks(sizeof(block), block);

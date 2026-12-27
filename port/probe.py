@@ -332,15 +332,17 @@ def port_module(name, path):
 
 
 def arm_object(cmd, obj, env):
-    """An object for 32-bit ARM Linux with Microsoft's layout, from a syntax
-    check's command (--target arm --objects). clang 18 lays classes out as
-    Microsoft's compiler does on ARM only for Windows objects, and its ARM
-    code generator stops with an internal error when asked for ELF ones
-    there. Its intermediate form knows no classes any more, only offsets, so
-    the first step writes that, the target's two lines are replaced, and the
-    second step makes the object for Linux. For the target arm64-32 the second
-    step is arm64.py's. Returns the compiler's exit code and messages, the
-    first step's or the second's."""
+    """Compile one ARM object with Microsoft's class layout.
+    The caller removes -fsyntax-only from the syntax check command and adds
+    the optimization level. Return the compiler result from the first step
+    if it fails, or from the second step otherwise.
+
+    Clang 18 gives ARM classes Microsoft's layout only for Windows targets.
+    Its ARM code generator stops with an internal error if asked to write
+    ELF objects for those targets. The first step writes intermediate code
+    in which class members already have fixed offsets. For 32-bit ARM Linux,
+    replace the two target lines and compile that code into an ELF object.
+    For arm64-32, arm64.py handles the second step."""
     floats = port_module("not_x86_console_floats", "port/compat/not_x86/console_floats.py").Floats(cmd)
     text = subprocess.run(cmd + floats.clang_flags + ["-emit-llvm", "-S", "-Xclang", "-disable-llvm-passes", "-o", "-"], cwd=ROOT, env=env,
                           capture_output=True, text=True, errors="surrogateescape")
@@ -677,10 +679,13 @@ def load_runtime_test():
 
 
 def coff_names(tools, objects, run, step=200):
-    """{object: (its defined names, {name: nm type letter}; its undefined
-    names)}. One start of nm reads up to step objects (-A puts each line's
-    object in front of it): starting it takes far longer than reading an
-    object's names."""
+    """Return two collections for each object. The first maps names defined
+    in code, initialized data, uninitialized data or read-only data to their
+    nm type letters (T, D, B or R). The second holds names marked U.
+
+    Read up to step objects per nm call. Starting nm takes far longer than
+    reading one object's names. The -A option puts the object's path at
+    the start of each line."""
     names = dict((obj, ({}, set())) for obj in objects)
     by_path = dict((str(obj), obj) for obj in names)
     paths = list(by_path)
@@ -757,8 +762,8 @@ def windows_decorated_libraries(tools, dll_dir, win, run, objects):
 
     Return four items in order:
       the import libraries,
-      a map from each defined call's name to its argument size in bytes,
-      a map from each defined symbol to the name of its object file,
+      a map from Name to N for definitions spelled _Name@N,
+      a map from each such _Name@N to the name of its object file,
       a map from each shared name to the DLL that exports it."""
     own, owner, imported = {}, {}, {}
     for obj, (defined, undefined) in coff_names(tools, objects, run).items():
@@ -922,11 +927,16 @@ def failure_lines(failing, every):
     return lines
 
 
-def comparison_lines(tag, files, failing):
+def results_of(tag):
+    """Return what an earlier run wrote of each file. Without it the probe ends, since a comparison with nothing would
+    look like no change."""
     try:
-        before = json.loads((ROOT / "build" / "port" / tag / "results.json").read_text())
+        return json.loads((ROOT / "build" / "port" / tag / "results.json").read_text())
     except (OSError, ValueError):
-        return ["compare: no results of a run %s" % tag]
+        sys.exit("--compare %s: build/port/%s has no results of an earlier run" % (tag, tag))
+
+
+def comparison_lines(tag, before, files, failing):
     lost = [path for path in files if path in failing and before.get(path, {}).get("status") == 0]
     gained = [path for path in files if path not in failing and before.get(path, {}).get("status")]
     return ["compare with %s: %d now pass that failed there, %d now fail that passed there" % (tag, len(gained), len(lost))] + \
@@ -938,6 +948,7 @@ def main():
     files = expand_files(args.files)
     if not files:
         sys.exit("no files match %s" % " ".join(args.files))
+    before = results_of(args.compare) if args.compare else None
     ensure_shims()
     out_dir = ROOT / "build" / "port" / args.tag
     (out_dir / "obj" if args.objects else out_dir).mkdir(parents=True, exist_ok=True)
@@ -947,7 +958,7 @@ def main():
     lines = ["probe %s (%s): %d of %d files compile" % (args.tag, mode_name(args), len(files) - len(failing), len(files))]
     lines += failure_lines(failing, args.list)
     if args.compare:
-        lines += comparison_lines(args.compare, files, failing)
+        lines += comparison_lines(args.compare, before, files, failing)
     if args.objects:
         lines += symbol_survey(args, out_dir)
     if args.compiler == "gcc" and any(error["kind"] == "inline assembly" for error in failing.values()):

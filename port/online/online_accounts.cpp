@@ -117,8 +117,8 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
 	if (task)
 		*task = NULL;
 	bool known = false;
-	for (int i = 0; users && i < XONLINE_MAX_LOGON_USERS; i++)
-		known = known || port_is_account(&users[i]);
+	for (int i = 0; users && !known && i < XONLINE_MAX_LOGON_USERS; i++)
+		known = port_is_account(&users[i]);
 	if (!known || !task)
 		return E_FAIL;
 	for (int i = 0; i < port_logon_task_room; i++)

@@ -65,9 +65,9 @@ def load(name, path):
 def by_hand_items():
     """Returns the checks a person makes from windows_by_hand.md, as (number, title, text) for each item."""
     text = (ROOT / README).read_text()
-    part = text[text.index("\n" + README_HEADING + "\n"):]
-    end = re.search(r"\n##+ ", part[2 + len(README_HEADING):])
-    lines = part[:end.start() + 2 + len(README_HEADING)] if end else part
+    heading = "\n" + README_HEADING + "\n"
+    part = text[text.index(heading) + len(heading):]
+    lines = re.split(r"\n##+ ", part, maxsplit=1)[0]
     return [m.groups() for m in map(ITEM_RE.match, lines.splitlines()) if m]
 
 

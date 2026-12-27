@@ -1,5 +1,6 @@
-// Check five square roots built from products and sums. The console keeps the intermediate results unrounded
-// unless the source asks for a store.
+// Compare five expressions that use square roots with the console's results.
+// The console keeps intermediate results unrounded unless the source asks for a store.
+// Also check that PORT_ROUNDED gives the same vector length as storing each product and sum as a float.
 
 #include "../../../src/sound_speaker_gains.cpp"
 #include <string.h>

@@ -23,14 +23,17 @@
 	"fedora arch windows wine program window sound music picture graphics online name report saves copy folder address " \
 	"this the and of for file files log line lines settings on in is it no not workgroup"
 
-/* call once before the check changes a setting for its parts: notes the names
-   that must not come through, and the player's settings. OWN is the program's
-   folder, SAVES the one of the saves */
+/* Records the names to hide in the report and the player's settings.
+   Call once before the PC check changes settings for the individual tests.
+   OWN is the program's folder. SAVES is the folder for saved games. */
 void port_report_begin(const char *own, const char *saves);
 
-/* the name of the build a file is of, "" where it has none: the game's program
-   has it in the first line of its log, and play.cmd in the setting the launcher
-   checks (port/runtime/launch_windows.c). NAME has room for PORT_BUILD_NAME_SIZE */
+/* Reads the build name from the file at PATH and puts it in NAME.
+   Pass the game's executable or play.cmd. The executable contains the
+   first line of its log. play.cmd contains the setting the launcher checks
+   (port/runtime/launch_windows.c). NAME must have room for PORT_BUILD_NAME_SIZE
+   bytes. It receives an empty string if the file cannot be read or no build
+   name is found. */
 #define PORT_BUILD_NAME_SIZE 48
 void port_build_named(const char *path, char *name);
 

@@ -204,14 +204,15 @@ void port_window_on_switch(void)
 
 /* ---- the events ---- */
 
-/* The system's events taken, at SOURCE (PORT_WINDOW_AT_..., window.h): the backend's
-   pump, the script's steps, and then the gamepad's state from all of it.
+/* Handles system events and script steps at SOURCE (PORT_WINDOW_AT_..., window.h),
+   then updates the player's controls.
 
-   A frame's events are left to the game's next read when a read took them since the last
-   frame and the system's queue holds nothing now: the pump would take nothing, and the
-   read's own taking comes within the next frame (docs/scripts_and_counts.md, "Where the
-   events' time goes"). The mouse's speed is measured all the same, so every read's answer
-   is the same */
+   If a gamepad read handles events since the last frame, the next frame can skip
+   the backend's pump when the backend says it would take no messages. The queue
+   may be empty, or the window's own thread may handle the messages. The next
+   read can check again within the next frame (docs/scripts_and_counts.md,
+   "Where the events' time goes"). The frame still measures mouse speed so the
+   game gets the same result at each read. */
 static void port_window_events(int source)
 {
 	int pump = 1;
@@ -290,14 +291,15 @@ void port_window_on_loop(int begins)
 
 /* ---- the close ---- */
 
-/* The window closed: the run ends as Ctrl+C ends it, by the runtime's port_host_interrupt
-   (host_faults.h). On Linux that is the interrupt signal, whose default action ends the
-   program at once, as neither the port nor the window library sets a handler for it. On
-   Windows the program exits on a thread of its own while the game's threads go on.
+/* Closes the window and asks the runtime to end the run as Ctrl+C does through
+   port_host_interrupt (host_faults.h). On Linux the interrupt signal normally ends
+   the program at once. Neither the port nor the window library installs a handler.
+   On Windows a separate thread exits the program while the game's threads continue.
 
-   So the program may live for a while yet, and the window is done with first: the mouse let
-   go, the window hidden, and its gamepad left plugged in with nothing held, for the game's
-   reads until the end. No event is taken and no frame shown after the close */
+   The program may therefore keep running for a while. First release the mouse,
+   ask the backend to hide the window and leave its gamepad plugged in with nothing
+   held for the game's remaining reads. An event batch already in progress can
+   continue. Later calls to present a frame or answer events return immediately. */
 void port_window_end(void)
 {
 	int hidden, closed;
@@ -369,9 +371,10 @@ static void port_window_ask_scale(void)
 /* the settings, read once */
 static void port_window_ask(void)
 {
-	const char *wanted = port_window_setting("HALO2_PORT_WINDOW"), *fullscreen;
+	const char *wanted, *fullscreen;
 	if (port_window.asked)
 		return;
+	wanted = port_window_setting("HALO2_PORT_WINDOW");
 	port_window.asked = 1;
 #ifdef __ANDROID__ /* on unless it is told off (README.md) */
 	port_window.wanted = !wanted || strcmp(wanted, "0") != 0;

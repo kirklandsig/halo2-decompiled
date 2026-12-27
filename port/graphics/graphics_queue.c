@@ -5,7 +5,9 @@
    Start at port_raster_list under "the device's draw". It decides whether
    to queue the draw or draw it here. port_raster_enqueue saves the target's
    description, the triangles, the rectangle and mask, the pixel state and
-   everything else the draw depends on.
+   the drawing environment. The saved state normally points to the game's
+   textures and palettes. Their memory must stay valid until the draw
+   finishes. See port_raster_own_read for textures the draw itself writes.
 
    Each band (a set of rows assigned to one worker at a time) draws its rows
    in queue order. Bands can run ahead of one another (graphics_bands.c).
@@ -13,9 +15,11 @@
    code uses copies of the same values in the same environment. Draws that
    share memory across bands wait for one another as needed (graphics_meets.c).
 
-   The device waits before it reads or writes memory a queued draw may
-   still write, or reads what a draw counts. For a wait for every draw,
-   port_raster_wait in graphics_target.c calls port_raster_finish.
+   The device waits before it reads memory a queued draw may still write.
+   Before the game changes or frees memory, the device also waits for
+   queued draws that still read it. It waits for a draw's count when it
+   needs the result. To wait for every draw, port_raster_wait in
+   graphics_target.c calls port_raster_finish.
 
    Draws before the device's first wait are drawn at once, as a device
    without waits (a test's) must have them. The device waits for a queued
@@ -276,7 +280,7 @@ unsigned long long port_raster_stage_hash(struct port_pixel_state const *pixel, 
 	for (i = 0; i < end; i++)
 		hash = (hash ^ sampler->bits[i]) * 1099511628211ull;
 	if (sampler->palette)
-		for (i = 0; i < 256; i++)
+		for (i = 0; i < PORT_PALETTE_ENTRIES; i++)
 			hash = (hash ^ sampler->palette[i]) * 1099511628211ull;
 	return hash;
 }
@@ -294,8 +298,9 @@ static void port_raster_hashes(struct port_raster_queued *q, struct port_pixel_s
 }
 
 /* Checks at handover whether the stage data or fog color changed while the draw was queued.
-   Skips stages an earlier draw may have changed. The draw uses the fog color it was queued with
-   (port_pixel_fog_hold). */
+   Skips a stage if its texture overlaps an earlier queued target or depth buffer.
+   The hash includes the palette, but the overlap test checks only the texture.
+   The draw uses the fog color it was queued with (port_pixel_fog_hold). */
 void port_raster_queue_checks(struct port_raster_queued const *q, unsigned long number)
 {
 	unsigned stage;
@@ -403,9 +408,9 @@ void port_raster_drawn_told(void)
 		pthread_cond_broadcast(&port_raster_queue_room);
 }
 
-/* until the draws before FIRST are drawn: the device's thread draws with the
-   others meanwhile. One thread at a time can do so; a second that waits just
-   then sleeps from draw to draw */
+/* Waits for all draws numbered before FIRST to finish. FIRST itself
+   is outside the wait. One waiting thread at a time helps the drawing
+   threads. Other waiting threads sleep until a draw finishes and try again. */
 static void port_raster_wait_drawn(unsigned long first)
 {
 	static int taken;
@@ -811,13 +816,14 @@ static inline __attribute__((always_inline)) void port_raster_list_copy(struct p
 	}
 }
 
-/* a draw's triangles into its place, whichever way the device has them; the
-   fence makes the stores seen before the place is published
-   (port_raster_place_filled). Those that come as their corners' numbers are put
-   together here for the first time, four at a time beside the thread's other
-   data: four are 87 stores of 16 bytes, so each four begin where the last ended
-   on such a boundary. Out of line, so that a sampled run shows the copy under
-   this name. */
+/* Copies the draw's triangles into its queue slot. If the device supplies
+   corner numbers, this thread builds the triangles here for the first
+   time, four at a time in local storage. Four triangles occupy 87 blocks
+   of 16 bytes, so each full group preserves the starting alignment.
+   An aligned group takes 87 stores of 16 bytes.
+   The fence makes the stores visible before port_raster_place_filled
+   publishes the slot. This function stays out of line so a sampling
+   profiler shows the copy under this name. */
 static __attribute__((noinline)) void port_raster_list_fill(struct port_triangle *to, struct port_triangle_list const *list)
 {
 	struct port_triangle four[4];
@@ -902,6 +908,24 @@ static void port_raster_visibility_ask(struct port_raster_queued *q)
 	port_raster_visibility_last = 1;
 }
 
+/* Set the target rectangle and reset the draw fields when reusing a queue slot.
+   Keep the triangle storage and its capacity for later draws. */
+static inline __attribute__((always_inline)) void port_raster_prepare_slot(struct port_raster_queued *q,
+	enum port_queued_kind kind, struct port_target const *target, DWORD x0, DWORD y0, DWORD x1, DWORD y1)
+{
+	q->kind = kind;
+	q->target = *target;
+	q->count = 0;
+	q->x0 = x0;
+	q->y0 = y0;
+	q->x1 = x1;
+	q->y1 = y1;
+	q->mask = 0;
+	q->pixel_on = 0;
+	q->visibility = 0;
+	q->answered = 0;
+}
+
 /* Returns 1 if the queue takes the draw, including a draw held for
    joining or added to an earlier draw. Returns 0 if no drawing thread
    starts or there is no room for the triangles. The caller then tries
@@ -923,15 +947,9 @@ static int port_raster_enqueue(struct port_target const *target, struct port_tri
 	if (!q || !port_raster_list_room(q, count))
 		return 0;
 	port_raster_list_fill(q->triangles, list);
-	q->kind = PORT_QUEUED_DRAW;
-	q->target = *target;
+	port_raster_prepare_slot(q, PORT_QUEUED_DRAW, target, x0, y0, x1, y1);
 	q->count = count;
-	q->x0 = x0;
-	q->y0 = y0;
-	q->x1 = x1;
-	q->y1 = y1;
 	q->mask = mask;
-	q->visibility = 0;
 	q->answered = answered;
 	q->pixel_on = pixel != NULL;
 	if (pixel)
@@ -1013,17 +1031,7 @@ static struct port_raster_queued *port_raster_place_of(enum port_queued_kind kin
 	q = port_raster_place();
 	if (!q)
 		return NULL;
-	q->kind = kind;
-	q->target = *target;
-	q->count = 0;
-	q->x0 = x0;
-	q->y0 = y0;
-	q->x1 = x1;
-	q->y1 = y1;
-	q->mask = 0;
-	q->pixel_on = 0;
-	q->visibility = 0;
-	q->answered = 0;
+	port_raster_prepare_slot(q, kind, target, x0, y0, x1, y1);
 	q->rows = NULL;
 	return q;
 }
@@ -1170,7 +1178,8 @@ static int port_raster_queued_touches(struct port_raster_queued const *q, BYTE c
 		struct port_sampler const *sampler = &q->pixel.samplers[stage];
 		if (sampler->on && sampler->bits &&
 			(port_raster_overlap(bits, bytes, sampler->bits, port_raster_stage_bytes(sampler)) ||
-				port_raster_overlap(bits, bytes, (BYTE const *)sampler->palette, 256 * sizeof(*sampler->palette))))
+				port_raster_overlap(bits, bytes, (BYTE const *)sampler->palette,
+					PORT_PALETTE_ENTRIES * sizeof(*sampler->palette))))
 			return 1;
 	}
 	return 0;
@@ -1178,8 +1187,7 @@ static int port_raster_queued_touches(struct port_raster_queued const *q, BYTE c
 
 void port_raster_wait_memory(void const *bits, size_t bytes)
 {
-	unsigned long n, last = 0, queued;
-	int found = 0;
+	unsigned long drawn, queued, until;
 	port_raster_queue_begun();
 	if (!bits || !bytes)
 	{
@@ -1196,21 +1204,19 @@ void port_raster_wait_memory(void const *bits, size_t bytes)
 	if (port_raster_held && port_raster_queued_touches(&port_raster_queue[port_raster_queued_count % PORT_RASTER_QUEUE_DRAWS],
 			(BYTE const *)bits, bytes))
 		port_raster_held_out();
-	/* the queued draws not drawn yet; each place is as this thread left it */
-	n = __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE);
+	/* Look back to the last draw that touches this memory. UNTIL is the
+	   ticket just past it. Both counters can wrap through zero. */
+	drawn = __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE);
 	queued = port_raster_queued_count;
-	for (; n != queued; n++)
-		if (port_raster_queued_touches(&port_raster_queue[n % PORT_RASTER_QUEUE_DRAWS], (BYTE const *)bits, bytes))
-		{
-			last = n;
-			found = 1;
-		}
-	if (!found)
+	for (until = queued; until != drawn; until--)
+		if (port_raster_queued_touches(&port_raster_queue[(until - 1) % PORT_RASTER_QUEUE_DRAWS], bits, bytes))
+			break;
+	if (until == drawn)
 		port_raster_memory_left += queued - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_RELAXED);
 	else
 	{
-		port_raster_memory_left += queued - (last + 1);
-		port_raster_drain_until(last + 1, PORT_WAIT_MEMORY);
+		port_raster_memory_left += queued - until;
+		port_raster_drain_until(until, PORT_WAIT_MEMORY);
 	}
 	/* (after the wait, or a draw still at the memory could find a kept level
 	   right once more, just before the game writes it) */
@@ -1260,16 +1266,22 @@ static void port_raster_visibility_compare(struct port_target const *target, str
 			v->serial, v->pixels, now);
 }
 
-/* The state to draw with: PIXEL itself, or where a stage reads memory that
-   the draw writes, OWN, the same state with that stage turned to a copy of
-   its memory taken before the draw, as the drawing backend does it. The
-   bands of one draw go on at the same time, so a pixel that read its own
-   target at other rows would find old or new pixels as the threads happened
-   to run, and even one thread would find those it had just drawn. A stage
-   each of whose pixels reads its own texel alone (port_raster_own_texel: the
-   game's copy of the whole screen onto itself, once a frame) needs no copy.
-   A copy's memory is written once every draw before is drawn, so none still
-   reads it. Without memory for one the draw reads its target as it stands */
+/* Returns the pixel state for this draw. It returns PIXEL unless it
+   copies at least one texture. Then it returns OWN, a copy of PIXEL
+   whose affected stages point to the saved texture bytes.
+
+   As in the drawing backend, a stage that reads memory the draw writes
+   gets a copy taken before the draw. Otherwise bands running at the same
+   time could read old or new pixels from other rows depending on which
+   thread gets there first. Even one thread could read pixels it just drew.
+
+   A stage that reads only each pixel's own texel needs no target copy.
+   port_raster_own_texel recognizes the game's once-a-frame copy of the
+   whole screen onto itself.
+
+   Before reusing the storage, this thread waits for all earlier draws
+   to finish so none still reads it. If allocation fails for a stage,
+   that stage reads the original memory as it stands. */
 static BYTE *port_raster_own_copy[PORT_TEXTURE_STAGES];
 static size_t port_raster_own_room[PORT_TEXTURE_STAGES];
 

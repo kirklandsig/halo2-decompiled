@@ -1,5 +1,6 @@
-// A part of a level on its way into memory. The game has room for 512 clusters, 512 portals of 64 points, 1,024
-// instances, 64 background sounds and 64 sound environments.
+// Tests that the game refuses to load a level part if any one count exceeds its limit.
+// A part can have 512 clusters, 512 portals of 64 points each, 1,024 instances, 64 background sounds
+// and 64 sound environments.
 
 #include "../../../src/map_tags_and_load_progress.cpp"
 #include "../network_limits/limits.h"

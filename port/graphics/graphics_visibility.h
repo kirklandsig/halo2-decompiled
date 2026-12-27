@@ -18,8 +18,12 @@ void port_visibility_clear(DWORD value);
 void port_visibility_enable(DWORD value);
 /* the test the draws count for: a number of its own for each clear, its *serial*; 0 while counting is off */
 unsigned long port_visibility_serial(void);
-/* the software path drew a draw: the pixels that passed. answer: 1 where they are the test's answer, 0 where the backend
-   drew the draw too and they are only held against its count (the check) */
+/* Records the software path's pixel count for the current test.
+   Pass answer = 1 when this count contributes to the result.
+   Pass answer = 0 when the backend also draws and the software count
+   serves only to check its result.
+   If the draw stays in the software queue, pass zero pixels. The count
+   is pending until the queue supplies it. */
 void port_visibility_software(unsigned long pixels, int answer);
 /* what became of a test's draw, for the log */
 enum

@@ -27,8 +27,10 @@ BLADES, BLADES_NEAR = 149, 5.5  # squad with blades before the ninth level's hal
 
 ENDS = 6082                     # Stop clearing this goal when ENDLESS starts.
 ENDLESS = 280                   # script that keeps sending enemies
-# the goals before which whoever is near is beaten first
-CLEAR = (FOOT, ENDS, 7039, 9075, 9018, 9047, 10027)
+# the goals before which whoever is near is beaten first. On the eighth level's terrace each of four volumes sends in the next
+# group (script 279), and the game makes no checkpoint while one of them sees the unit
+TERRACE = (5048, 5049, 5050, 5051)
+CLEAR = TERRACE + (FOOT, ENDS, 7039, 9075, 9018, 9047, 10027)
 # Wait back from these goals. On level 12, pursuing one group too soon brings the next into the fight.
 # On level 10, script 301 sends more enemies while somebody is in the volume or the one behind it.
 AWAIT = {9075: (377.3, -172.2, -9.9), 9018: (384.5, -172.9, -9.9),
@@ -118,7 +120,9 @@ class Stretches(Rule):
             "take")
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
-        # (a run under way, as past armoured enemies, stops for nobody)
+        # Walk toward the goal once the area is clear. Until then, wait at the
+        # assigned position or hunt nearby enemies. A run already underway,
+        # such as a run past armored enemies, continues without stopping.
         if goal not in CLEAR or cleared(self, tick, pos, goal) or "rush" in self.s:
             super().later_walk(seconds, tick, reads, pos, fw, goal)
             return
@@ -129,7 +133,8 @@ class Stretches(Rule):
             self.later_stop()
 
     def later_hunt(self, seconds, tick, reads, pos, fw, *reach):
-        # The usual driver hunts during a wait. At a HOLD_OUT goal the unit returns to cover and stays there.
+        # At a HOLD_OUT goal, send the unit back to cover and return True while it approaches.
+        # Return False once it arrives so the caller stops the unit. Elsewhere the driver hunts as usual during a wait.
         goal = goal_now(self)
         if goal not in HOLD_OUT:
             return super().later_hunt(seconds, tick, reads, pos, fw, *reach)
@@ -144,7 +149,8 @@ class Stretches(Rule):
         return super().fight(seconds, tick, pos, fw, *more, **named)
 
     def shield(self, seconds, tick, pos, fw):
-        # (the way back leads through the same enemies)
+        # While running, cancel the shield retreat and the return trip.
+        # The way back leads through the same enemies. False lets the driver keep moving.
         return no_way_back(self) if runs(self, tick, pos) else super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):

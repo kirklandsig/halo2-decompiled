@@ -1,4 +1,7 @@
 /* Check limits and failure paths of the Vulkan watch without submitting work.
+   Start with main for the checks on cards, memory, fences, buffer accesses,
+   barriers, copies and submissions. The report checks cover deliberately invalid calls.
+
    Run from the root with WATCH_ settings unset. The test supplies the driver
    calls it uses, so it can run even if the watch finds no 32-bit loader.
 
@@ -17,7 +20,9 @@ enum { TEST_REFUSED = -3 };
 /* Call the watch directly. Its real_vk... pointers below lead to test functions. */
 #define X(name, result, arguments) extern result name arguments;
 PORT_VULKAN_CALLS(X)
+PORT_VULKAN_CALLS_ASKED(X)
 #undef X
+extern void watch_fail(char const *name, long count, int result);
 
 /* Supply a driver whose limits exceed every simulated card's except for viewport height. */
 static void test_properties(VkPhysicalDevice device, port_vk_physical_device_properties *p)
@@ -230,24 +235,207 @@ static void test_watch_copies(void)
 	object_drop(MEMORY, 1);
 }
 
-/* Check the diagnostics from the deliberately invalid operations in this run. */
-static void test_watch_reports(char const *path)
+/* Replacing an existing failure must not use up another slot, even when the table is full. */
+static void test_failure_slots(void)
 {
-	char text[2048] = { 0 };
+	int result, i;
+	char name[] = "a";
+	watch_fail(name, 2, -1);
+	test_check("a new failure starts with the next call", call_fails(name, &result) && result == -1);
+	watch_fail(name, 0, -1);
+	test_check("zero cancels the remaining failures", !call_fails(name, &result));
+	for (i = 1; i <= 8; i++)
+	{
+		name[0] = 'a' + i;
+		watch_fail(name, 1, -2);
+	}
+	watch_fail("a", 1, -3);
+	test_check("eight distinct failures fit and a full table still accepts replacements",
+		call_fails("h", &result) && !call_fails("i", &result) && call_fails("a", &result) && result == -3 &&
+		!call_fails("a", &result));
+}
+
+/* Two handles with the same low 48 bits share a bucket. Drop the older one first. */
+static void test_object_links(void)
+{
+	uint64_t const other = 1 + ((uint64_t)1 << 48);
+	struct object *first = object_make(BUFFER, 1), *second = object_make(BUFFER, other);
+	test_check("find the older object behind a collision", second->next == first && object_find(BUFFER, 1) == first);
+	object_drop(BUFFER, 1);
+	test_check("unlink only the matching handle", !object_find(BUFFER, 1) && object_find(BUFFER, other) == second);
+	object_drop(BUFFER, other);
+}
+
+/* Both binding commands should reach the driver only for a live allocation. */
+static VkResult test_bind(VkDevice device, uint64_t resource, VkDeviceMemory memory, VkDeviceSize offset)
+{
+	return VK_SUCCESS;
+}
+
+static void test_bindings(void)
+{
+	struct object *image = object_make(IMAGE, 1), *buffer = object_make(BUFFER, 1), *memory = object_make(MEMORY, 1);
+	real_vkBindBufferMemory = real_vkBindImageMemory = test_bind;
+	image->needed = buffer->needed = 16;
+	buffer->usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+	memory->size = 32;
+	test_check("a missing allocation leaves both resources unbound",
+		vkBindImageMemory(NULL, 1, 2, 0) == TEST_REFUSED && vkBindBufferMemory(NULL, 1, 2, 16) == TEST_REFUSED &&
+		!image->memory && !buffer->memory);
+	test_check("bindings retain the allocation serial and copy usage",
+		!vkBindImageMemory(NULL, 1, 1, 0) && !vkBindBufferMemory(NULL, 1, 1, 16) &&
+		image->memory_serial == memory->serial && buffer->memory_serial == memory->serial &&
+		memory->bound_images == 1 && memory->bound_buffers == 1 && memory->copied_into == buffer->usage);
+	object_drop(IMAGE, 1);
+	object_drop(BUFFER, 1);
+	object_drop(MEMORY, 1);
+}
+
+/* Return a distinct result to show that the optional call received the whole range. */
+static VkResult test_range(VkDevice device, uint32_t count, VkMappedMemoryRange const *ranges)
+{
+	return count == 1 && ranges->memory == 1 && ranges->size == VK_WHOLE_SIZE ? TEST_REFUSED : VK_SUCCESS;
+}
+
+/* Missing optional calls still update the watch's record of which writes are visible. */
+static void test_mapped_ranges(void)
+{
+	struct object *memory = object_make(MEMORY, 1);
+	VkMappedMemoryRange range = { .memory = 1, .size = VK_WHOLE_SIZE };
+	memory->size = memory->mapped_end = 256;
+	memory->mapped = memory->card_wrote = 1;
+	real_vkFlushMappedMemoryRanges = real_vkInvalidateMappedMemoryRanges = NULL;
+	test_check("the watch tracks mapped ranges without a driver",
+		!vkFlushMappedMemoryRanges(NULL, 1, &range) && memory->flushed == submission_recorded &&
+		!vkInvalidateMappedMemoryRanges(NULL, 1, &range) && !memory->card_wrote);
+	real_vkFlushMappedMemoryRanges = real_vkInvalidateMappedMemoryRanges = test_range;
+	test_check("both optional calls return the driver result",
+		vkFlushMappedMemoryRanges(NULL, 1, &range) == TEST_REFUSED &&
+		vkInvalidateMappedMemoryRanges(NULL, 1, &range) == TEST_REFUSED);
+	memory->mapped = 0;
+	object_drop(MEMORY, 1);
+}
+
+/* Only the watch needs to see the copy. */
+static void test_copy_image(VkCommandBuffer c, VkImage source, uint32_t from, VkImage dest, uint32_t to,
+	uint32_t count, VkImageCopy const *regions)
+{
+}
+
+/* Both kinds of copy must report the same unwritten source. */
+static void test_unwritten_image(void)
+{
+	struct object *src = object_make(IMAGE, 1), *dest = object_make(IMAGE, 2);
+	struct object *buffer = object_make(BUFFER, 1), *memory = object_make(MEMORY, 1);
+	src->memory = dest->memory = memory->handle;
+	src->memory_serial = dest->memory_serial = memory->serial;
+	src->layout = dest->layout = VK_IMAGE_LAYOUT_GENERAL;
+	src->usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	dest->usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	buffer->usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+	real_vkCmdCopyImage = test_copy_image;
+	real_vkCmdCopyImageToBuffer = test_copy_from_image;
+	vkCmdCopyImage(NULL, 1, src->layout, 2, dest->layout, 0, NULL);
+	vkCmdCopyImageToBuffer(NULL, 1, src->layout, 1, 0, NULL);
+	submissions_end(submission_recorded++);
+	object_drop(BUFFER, 1);
+	object_drop(IMAGE, 2);
+	object_drop(IMAGE, 1);
+	object_drop(MEMORY, 1);
+}
+
+/* Reject an overflowing range and an index equal to the pool size before forwarding any command. */
+static void test_pool_bounds(void)
+{
+	VkDescriptorSetLayout layout = 1;
+	VkDescriptorSetAllocateInfo info = { .descriptorPool = 1, .descriptorSetCount = 1, .pSetLayouts = &layout };
+	struct object *pool = object_make(POOL, 1), *set = object_make(LAYOUT, layout);
+	struct object *queries = object_make(QUERIES, 1);
+	queries->size = 2;
+	vkCmdResetQueryPool(NULL, 1, 1, UINT32_MAX);
+	vkCmdBeginQuery(NULL, 1, 2, 0);
+	vkCmdEndQuery(NULL, 1, 2);
+	vkCmdEndQuery(NULL, 2, 0);
+	set->held[VK_DESCRIPTOR_TYPE_SAMPLER] = 2;
+	pool->held_most[VK_DESCRIPTOR_TYPE_SAMPLER] = 1;
+	test_check("a descriptor and a set shortage refuse the allocation",
+		vkAllocateDescriptorSets(NULL, &info, NULL) == VK_ERROR_OUT_OF_POOL_MEMORY &&
+		!pool->held[SET_COUNT_INDEX]);
+	object_drop(QUERIES, 1);
+	object_drop(LAYOUT, layout);
+	object_drop(POOL, 1);
+}
+
+/* WATCH_LAZY must retain the two tracked buffers even if the original count is larger. */
+static uint32_t submitted_buffers;
+static VkResult test_submit(VkQueue queue, uint32_t n, VkSubmitInfo const *s, VkFence fence)
+{
+	submitted_buffers = n ? s->commandBufferCount : 0;
+	return VK_SUCCESS;
+}
+
+static void test_submission_limit(void)
+{
+	VkCommandBuffer commands[] = { (VkCommandBuffer)1, (VkCommandBuffer)2, (VkCommandBuffer)3 };
+	VkSubmitInfo info = { .commandBufferCount = 3, .pCommandBuffers = commands };
+	struct object *first = object_make(COMMANDS, 1), *second = object_make(COMMANDS, 2);
+	real_vkQueueSubmit = test_submit;
+	option_lazy = 1;
+	first->flags = second->flags = COMMANDS_ENDED;
+	frame_commands = commands[2];
+	test_check("only the original last buffer is the frame",
+		!vkQueueSubmit(NULL, 1, &info, 0) && first->pending && second->pending &&
+		!submissions_let_go() && submitted_buffers == 2);
+	test_check("a fence-only submission needs no buffer list",
+		!vkQueueSubmit(NULL, 0, NULL, 0) && !submissions_let_go() && !submitted_buffers);
+	submissions_end(submission_recorded - 1);
+	frame_commands = NULL;
+	option_lazy = 0;
+	object_drop(COMMANDS, 1);
+	object_drop(COMMANDS, 2);
+}
+
+/* Read the watch's report after each group of checks. */
+static void test_read_report(char const *path, char *text, size_t size)
+{
 	FILE *file;
 	write_log();
 	file = fopen(path, "r");
+	text[0] = 0;
 	if (file)
 	{
-		fread(text, 1, sizeof(text) - 1, file);
+		size_t const bytes = fread(text, 1, size - 1, file);
+		text[bytes] = 0;
 		fclose(file);
 	}
+}
+
+/* Check the diagnostics from the deliberately invalid operations in this run. */
+static void test_watch_reports(char const *path)
+{
+	char text[2048];
+	test_read_report(path, text, sizeof(text));
 	test_check("both fence operations name the missing fence", strstr(text, "a wait: a fence that is gone") &&
 		strstr(text, "a fence taken back: a fence that is gone"));
 	test_check("each copy names the missing end", strstr(text, "a copy: a buffer that is gone") &&
 		strstr(text, "a copy: an image that is gone"));
 	test_check("both alignments reported and no other faults", strstr(text, "no multiple of the pixel's 4 bytes") &&
 		strstr(text, "no multiple of the pixel's 16 bytes") && strstr(text, "TOTAL reports 6,"));
+}
+
+/* Each kind of fault should appear once with its count, even if two pool capacities are exceeded. */
+static void test_limit_reports(char const *path)
+{
+	char text[4096];
+	test_read_report(path, text, sizeof(text));
+	test_check("both copies report the unwritten image",
+		strstr(text, "REPORT 2 x a copy out of an image that nothing was written to") != NULL);
+	test_check("all three query commands reject indices outside the pool",
+		strstr(text, "REPORT 3 x a query past its pool's count") && strstr(text, "REPORT 1 x a query of a pool that is gone"));
+	test_check("only the first shortage is reported", strstr(text, "no room for its descriptors (made for 1") &&
+		!strstr(text, "no room for one more"));
+	test_check("the original buffer count is checked", strstr(text, "or of more than two (not followed)") &&
+		!strstr(text, "in another order"));
 }
 
 int main(void)
@@ -265,6 +453,14 @@ int main(void)
 	test_barrier_sources();
 	test_watch_copies();
 	test_watch_reports(path);
+	test_failure_slots();
+	test_object_links();
+	test_bindings();
+	test_mapped_ranges();
+	test_unwritten_image();
+	test_pool_bounds();
+	test_submission_limit();
+	test_limit_reports(path);
 	unsetenv("WATCH_LOG");
 	remove(path);
 	return test_done();

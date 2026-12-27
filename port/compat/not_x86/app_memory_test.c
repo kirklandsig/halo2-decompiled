@@ -99,6 +99,20 @@ static void *producer(void *unused)
 	return unused;
 }
 
+/* A truncated map heading must leave all bytes beyond the requested size alone. */
+static void check_short_map(void)
+{
+	char text[64];
+	for (size_t size = 0; size <= sizeof(text); size++)
+	{
+		memset(text, '#', sizeof(text));
+		port_low_map_text(text, size);
+		CHECK(!size || memchr(text, 0, size));
+		for (size_t i = size; i < sizeof(text); i++)
+			CHECK(text[i] == '#');
+	}
+}
+
 /* Two pieces with the same name do not own the gap between them. */
 static void check_gap(void)
 {
@@ -117,7 +131,10 @@ static void check_gap(void)
 	void *beside = (char *)gap + 16384;
 	CHECK(mmap(gap, 16384, rw, flags, file, 0) == gap && mmap(beside, 16384, rw, flags, file, 0) == beside);
 	CHECK(port_app_mmap(gap, 32768, rw, flags | MAP_ANONYMOUS, -1, 0) == gap);
+	/* A partial release must leave the whole borrowed range on the list. */
+	CHECK(port_app_munmap(gap, 16384) == -1);
 	CHECK(!port_app_munmap(gap, 32768) && !munmap(gap, 32768) && !munmap(first, 16384));
+	CHECK(port_app_munmap(gap, 32768) == -1);
 	close(file);
 	puts("PASS Java mappings side by side borrowed as one");
 }
@@ -185,6 +202,11 @@ static void check_clocks(void)
 	usleep(10000);
 	port_app_clock_gettime(CLOCK_MONOTONIC, &second);
 	CHECK(first.tv_sec == second.tv_sec && first.tv_nsec == second.tv_nsec);
+	/* Subtracting the pause borrows a second from the wall clock. */
+	session->paused_wall_time = 3000000010ull;
+	session->paused_duration = 1000000020ull;
+	CHECK(!port_app_clock_gettime(CLOCK_REALTIME, &second));
+	CHECK(second.tv_sec == 1 && second.tv_nsec == 999999990);
 	session->pause_start = 0;
 	puts("PASS frozen game clock");
 	session->paused_duration = 5000000000ull;
@@ -240,6 +262,7 @@ int port_low_main(int argc, uint32_t *argv)
 	check_words(argc, argv);
 	check_threads(argv);
 	check_clocks();
+	check_short_map();
 	check_gap();
 	check_pause();
 	check_kept_lines();

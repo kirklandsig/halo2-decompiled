@@ -39,6 +39,12 @@ static void read_at(uint64_t at, void *to, size_t size)
 static unsigned le16(const unsigned char *p) { return p[0] | p[1] << 8; }
 static uint32_t le32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
+/* Convert a sector within the partition to a byte offset in the image. */
+static uint64_t sector_offset(uint32_t sector)
+{
+    return partition + (uint64_t)sector * SECTOR;
+}
+
 static void copy_file(uint64_t at, uint32_t size, const char *path)
 {
     static unsigned char block[1 << 20];
@@ -85,13 +91,14 @@ static void copy_entry(const unsigned char *entry, uint32_t room, const char *fo
         copy_directory(sector, size, path, depth + 1);
     } else {
         printf("%s\n", path);
-        copy_file(partition + (uint64_t)sector * SECTOR, size, path);
+        copy_file(sector_offset(sector), size, path);
     }
 }
 
-/* A directory is a tree of entries: each has a link to the names before its own and one to those after it, in units of
-   four bytes from the directory's start, 0 for none. In a damaged one a link may lead back into the tree, so no entry is
-   taken twice. */
+/* Copy the directory and its contents into folder. Each entry in the directory tree has two links,
+   one to names before its own and one to names after it. A link counts four-byte units from the start
+   of the directory. Zero means no link. Reject a repeated link because a damaged tree can lead back
+   to an entry we have already seen. */
 static void copy_directory(uint32_t sector, uint32_t size, const char *folder, int depth)
 {
     if (!size)
@@ -103,7 +110,7 @@ static void copy_directory(uint32_t sector, uint32_t size, const char *folder, i
     uint32_t *waiting = malloc((units + 1) * sizeof(*waiting)); /* links still to follow; each is met once, so all fit */
     if (!table || !met || !waiting)
         fail("out of memory");
-    read_at(partition + (uint64_t)sector * SECTOR, table, size);
+    read_at(sector_offset(sector), table, size);
 
     met[0] = 1;
     waiting[waiting_count++] = 0;

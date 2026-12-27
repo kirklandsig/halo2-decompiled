@@ -4,7 +4,6 @@ import time
 
 from person import screens
 from person.hands import GaveUp
-from person.reading import CAMPAIGN
 from rules.saves import judge_left, left_too_young, saves
 from rules.troubles import drives_said, judge_folder, judge_found
 
@@ -13,8 +12,9 @@ BLOCKED = {"folder-full": "full", "folder-no-new": "taking no new file", "folder
 
 
 class BlockedSaves:
-    def folder(self, kept):
-        """A level left with a save, gone on with, and left again with the saves' folder as the case blocks it."""
+    def test_blocked_folder(self, kept):
+        """Save a level, resume it and try to save again with the folder restricted.
+        Change the settings under the same restriction. Restore access and check where the campaign resumes."""
         yield from self.begin(kept)
         yield from self.some_level(kept)
         yield from self.quit_campaign()                 # a whole save, with room for it
@@ -47,7 +47,7 @@ class BlockedSaves:
         yield from self.walk(12, [1], fire=False)
 
     def some_level(self, kept):
-        """A level, played for some seconds."""
+        """Start or resume the campaign, then play the level for twelve seconds."""
         yield from self.to_level(kept)
         yield from self.play_level()
 
@@ -63,7 +63,8 @@ class BlockedSaves:
         self.stop("settings changed with the folder blocked")
 
     def after_blocked(self, kept):
-        """The campaign gone on with once the folder is as before, and saved again."""
+        """Check where the campaign resumes after access returns and whether the game gives the required warning.
+        If the campaign resumes, save again and check for unfinished saves."""
         found = yield from self.goes_on()
         self.run.told.append("gone on with after it at tick %s, the whole save's %s" % (found and found[1], kept.place and kept.place[1]))
         self.run.told.append("the port told the player %s" % (
@@ -77,13 +78,14 @@ class BlockedSaves:
                 self.fault(fault)
 
     def goes_on(self):
-        """The campaign gone on with: (map, tick) it begins at, or None."""
+        """Try to resume the campaign from the first row of the campaign menu.
+        Return (map key, tick) at the first nonzero campaign tick observed, or None if the wait times out."""
         # Let judge_folder or judge_found check the resumed position against the last complete save.
         self.progress.pending_resume = None
         yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         yield from self.row(0)
         self.tap("a-button")
-        if (yield from self.until(lambda: self.game.state == CAMPAIGN and self.game.tick, 420)):
+        if (yield from self.wait_for_campaign_tick()):
             return self.game.map_key, self.game.tick
         return None
 

@@ -143,7 +143,8 @@ final class GameFiles {
             if (inside.get(name).folder)
                 continue;
             map |= name.endsWith(".map");
-            // A packed file beside the folder it was unpacked into has done its work.
+            // Treat an archive as already unpacked if a file or folder beside it
+            // has the same name without the archive extension.
             packed |= name.matches(".*\\.(zip|rar|7z)") && !inside.containsKey(name.substring(0, name.lastIndexOf('.')));
         }
         if (pack)
@@ -151,8 +152,9 @@ final class GameFiles {
         return map ? Fault.NO_LIST : packed ? Fault.PACKED : null;
     }
 
-    // Reject an incomplete inventory before the launcher gives up the
-    // previous selection and the copy worker removes its partial files.
+    // Add up the file sizes. Reject an unknown size or a total that exceeds
+    // Long.MAX_VALUE before the launcher gives up the previous selection
+    // and the copy worker removes its partial files.
     private void addUp() throws IOException {
         for (Entry file : files.values()) {
             if (file.bytes < 0 || file.bytes > Long.MAX_VALUE - total)
@@ -172,6 +174,14 @@ final class GameFiles {
             if (path.startsWith(content + "/"))
                 packs.add(path.substring(0, path.lastIndexOf('/')));
         return packs;
+    }
+
+    // Whether there is nothing here but map packs, as beside a disc image.
+    boolean onlyPacks() {
+        for (String path : files.keySet())
+            if (!path.startsWith(content + "/"))
+                return false;
+        return true;
     }
 
     // The folders in content that are a pack or have some in them.
@@ -201,7 +211,12 @@ final class GameFiles {
     }
 
     static GameFiles installed(File game) throws IOException {
-        Tree disk = new Tree() {
+        return new GameFiles(disk(), game.getPath());
+    }
+
+    // Folders of the app's own, by their paths.
+    static Tree disk() {
+        return new Tree() {
             public String name(String folder) {
                 return new File(folder).getName();
             }
@@ -224,6 +239,5 @@ final class GameFiles {
                 return new FileInputStream(path);
             }
         };
-        return new GameFiles(disk, game.getPath());
     }
 }

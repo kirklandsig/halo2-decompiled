@@ -107,7 +107,8 @@ static int copy_settings(const struct port_setting_pair *settings, size_t count)
 	return 1;
 }
 
-/* Starts the monitor thread with a copy of the game's settings. The caller holds the lock. */
+/* Returns true if it copies the game's settings and starts the monitor thread.
+   The thread loads the game separately. The caller holds the lock. */
 static int start_monitor(const struct port_setting_pair *settings, size_t count)
 {
 	if (!copy_settings(settings, count))
@@ -166,8 +167,8 @@ static void forget_tilt(void)
 }
 #endif
 
-/* Requests a pause or a resume and waits for the game to acknowledge it,
-   a stop request or the end of the game.
+/* Requests a pause or a resume and returns zero when the game reaches the requested state.
+   Returns -1 if the game has not started, a stop is requested or the game ends.
    The game acknowledges a pause at a frame boundary. The host serializes control calls. */
 static int set_paused(int pause)
 {

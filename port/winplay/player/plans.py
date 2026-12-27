@@ -22,7 +22,7 @@ class Plans:
     def fresh(self):
         self.planner = None                         # what plans the ways (planner.WayPlanner), if anything does
         self.plan_via = []                          # the places of the file's way sent with the last question about a wait
-        self.plan_stale, self.stales = {}, 0        # the questions whose answer came too late; how many in all
+        self.plan_stale, self.stales = {}, 0        # consecutive answers discarded per key because the unit moved, and total discards
         self.plans = []                             # each plan's note
         Plans.begin_again(self)
 

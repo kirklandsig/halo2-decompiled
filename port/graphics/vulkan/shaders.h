@@ -1,8 +1,11 @@
 /* port/graphics/vulkan/shaders.h: Builds a key for each pixel shader shape and keeps one shader per key.
    Start at port_vk_key_of for the draw's state and port_vk_fixed_of for each texture stage.
-   port_vk_shader_of finds or creates the shader. On first use, port_vk_pixel_start makes
-   the shared vertex shader and the layouts for the pixel stage.
+   port_vk_shader_of finds or creates the table entry for a key. port_vk_shader_module makes
+   its fragment shader only when a draw needs to build its own pipeline.
+   On first use, port_vk_pixel_start makes the shared vertex shader and the layouts for the pixel stage.
    Part of graphics_vulkan.c. */
+
+#include "../graphics_shader_internal.h"  /* PORT_LOD_ fields shared with the fragment shader */
 
 /* ---- the pixel stage's shaders (graphics_shader_*.c) ----
 
@@ -174,16 +177,21 @@ static void port_vk_key_of(struct port_pixel_state const *state, int color_pass,
    The initial value -1 means the setting has not been read yet. */
 static int port_vk_fixed_state = -1;
 
-/* open shapes alone (port_vk_open_shape): a draw's own shape
-   leaves the levels' numbers to the uniform buffer, and no pipeline is made
-   for each state its bitmaps were in. So where the processor draws, whose
-   driver keeps several megabytes of the program's addresses for a pipeline
-   and does not give all of them back; a card has the shorter shaders.
-   Nor does a settled one take over there once the bitmaps have kept one
-   state for a while: three quarters of the draws had one then, and a frame
-   took 2% less of the processor's time, for a fifth more pipelines. The open
-   one could not go for it, as most were soon needed again.
-   HALO2_PORT_VULKAN_OPEN_SHAPES: 1 and 0, so on either */
+/* port_vk_open_only makes draws use only open shapes (port_vk_open_shape).
+   An open shape reads the texture level settings from the uniform buffer.
+   Changes to those settings then need no new pipeline.
+
+   This is the default when the processor draws. Its driver keeps several
+   megabytes of address space per pipeline and does not return all of it.
+   A graphics card defaults to shorter shaders with the settings in the key.
+
+   On the processor, switching to a fixed shape once the settings stay the
+   same saves 2% of the processor time per frame in a test where three quarters
+   of the draws use a fixed shape. It costs a fifth more pipelines. Most open
+   shapes are needed again soon, so their pipelines have to stay too.
+
+   HALO2_PORT_VULKAN_OPEN_SHAPES overrides either default. 1 requires open
+   shapes and 0 allows fixed shapes. */
 static int port_vk_open_only;
 static void port_vk_fixed_state_read(void)
 {
@@ -206,8 +214,9 @@ static int port_vk_fixed_power(DWORD size)
 	return !(size & (size - 1)) && size < 65536;
 }
 
-/* a flat texture read at the stage's own coordinates: the most reads a
-   pixel takes along its slant (graphics_samplers.c's port_pixel_spreads) */
+/* Returns the most samples a pixel takes along the slant of a flat texture
+   at the stage's own coordinates (graphics_samplers.c's port_pixel_spreads).
+   Other modes take one sample here. */
 static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 {
 	return mode == 1 && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
@@ -221,8 +230,9 @@ PORT_VK_INLINE int port_vk_cube_mode(DWORD mode)
 
 /* Returns the PORT_FIXED_ bits for one texture stage in the shader key (graphics_shader.h).
    These encode flags and modes from port_vk_pixel_uniforms. Texture sizes stay in the uniform buffer.
-   bytes means the stage reads an image of bytes. fours gives the divisors for an image of fours,
-   or NULL. by_hand means the lighter shader reads the texels itself.
+   bytes means the stage reads the texel's channels as bytes. With fours, each texel holds
+   its own bytes and those of three neighbors. fours gives the channel divisors for that
+   image or is NULL for other images. by_hand means the lighter shader reads the texels itself.
 
    Omit settings the shader never uses so draws that need the same shader share a key.
    With one level and matching filters, the mip filter, bias and other level settings have no effect.
@@ -234,7 +244,7 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 {
 	int const cube = port_vk_cube_mode(mode), volume = mode == 2 && !shadow;
 	DWORD const linear_filters = PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR;
-	float numbers[8];
+	float numbers[PORT_LOD_FIELDS];
 	DWORD fixed = (port_vk_spread_of(s, mode) - 1u) << PORT_FIXED_SPREAD;
 	/* in the lighter way the card's sampler has all of it, but for the one
 	   read by hand */
@@ -270,15 +280,15 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 	}
 	if (volume)
 		fixed |= port_vk_fixed_address(s->address_w) << PORT_FIXED_ADDRESS_W;
-	if (numbers[3] == 0.0f && numbers[4] == 0.0f)
+	if (numbers[PORT_LOD_LAST] == 0.0f && numbers[PORT_LOD_FIRST] == 0.0f)
 		fixed |= PORT_FIXED_ONE_LEVEL;
-	if (numbers[2] == 0.0f)
+	if (numbers[PORT_LOD_BIAS] == 0.0f)
 		fixed |= PORT_FIXED_NO_BIAS;
-	if (numbers[5] > 0.5f)
+	if (numbers[PORT_LOD_MIP_READS] > 0.5f)
 		fixed |= PORT_FIXED_MIP_READS;
-	if (numbers[6] > 0.5f)
+	if (numbers[PORT_LOD_HELD] > 0.5f)
 		fixed |= PORT_FIXED_HELD;
-	if (numbers[7] > 0.5f)
+	if (numbers[PORT_LOD_MIP_LINEAR] > 0.5f)
 		fixed |= PORT_FIXED_MIP_LINEAR;
 	/* one level and one filter: the level of detail is not looked at
 	   (port_shader_sample_lod), nor is anything it is made of */
@@ -294,6 +304,13 @@ static unsigned long port_vk_stipple_draws;
 unsigned long port_vulkan_stipple_draws(void)
 {
 	return port_vk_stipple_draws;
+}
+
+/* Returns 1 if this slot still holds the requested shader. A released slot can have a matching zero key. */
+PORT_VK_INLINE int port_vk_shader_matches(int index, struct port_shader_key const *key)
+{
+	struct port_vulkan_shader const *shader = &port_vk_shaders[index];
+	return !shader->gone && !memcmp(&shader->key, key, sizeof(*key));
 }
 
 /* the shape's entry in the table, made the first time (the lock held); -1 when the table cannot be started or is
@@ -316,7 +333,7 @@ static int port_vk_shader_of(struct port_shader_key const *wanted)
 			continue;
 		}
 		port_vk_lookups[2]++;
-		if (!port_vk_shaders[i].gone && !memcmp(&port_vk_shaders[i].key, &key, sizeof(key)))
+		if (port_vk_shader_matches(i, &key))
 			return i;
 	}
 	/* (an entry given back first: the pipelines' keys hold the numbers of

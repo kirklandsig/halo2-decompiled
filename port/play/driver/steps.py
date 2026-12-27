@@ -17,6 +17,12 @@ STUCK = 0.2                 # a step that moved the unit less than this met a wa
 Move = collections.namedtuple("Move", "second vx vy")       # what the feet do from a second on, for the aim
 
 
+def move_command(way, yaw):
+    """Return the move-stick command for a world direction in radians and a view yaw in degrees."""
+    off = way - math.radians(yaw)
+    return "stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off))
+
+
 class Steps:
     """One step at a time, in f["step"]: the tick and the place it began at, its way in the world, and what it is
     for."""
@@ -48,9 +54,8 @@ class Steps:
         f["stepping"] = bool(st)
         if not st:
             return [(0, "stick left 0 0")] if moved else []
-        off = st["way"] - math.radians(yaw)
         duration = DODGE + DODGE_EXTRA_TICKS if st.get("dodge") else STEP
-        return [(0, "stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off))),
+        return [(0, move_command(st["way"], yaw)),
                 (max(1, st["t0"] + duration - tick), "stick left 0 0")]
 
     def footing(self, pos, way, reach=STEP_WIDE):
@@ -103,8 +108,10 @@ class Steps:
                 return
 
     def dodge(self, f, tick, pos, d, a):
-        """Under fire from an enemy that is not close, a step to the side, square to the way to it, and the next one
-        back over the place it began from. What the feet do from when is kept in f["moves"], for the aim."""
+        """Start a sideways dodge under fire when the enemy is far enough away and there is footing.
+        Step at a right angle to the direction of the enemy. Favor a return toward the starting line
+        when the unit has moved away from it. Store the predicted motion and reversal in f["moves"]
+        so the aim can account for them. The next dodge gets its own check for footing."""
         s = self.s
         home = f.setdefault("home", pos)
         vitality = s.get("vitality")

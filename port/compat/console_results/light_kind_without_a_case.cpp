@@ -10,22 +10,12 @@ s_render_view_storage g_render_view_storage;
 s_render_queues g_render_queues;
 s_texture_stage_storage g_texture_stage_storage;
 real g_shadow_map_vertex_constants[k_shadow_row_count * k_shadow_row_width];
-static int port_unreached;
+static int port_assume_hits;
 
 void texture_stages_apply(void) {}
 void render_target_set_size(long, dword, dword) {}
 long real_ceiled_to_long(real value) { return (long)value; }
-extern "C" void __cdecl port_assume_reached(const char *, int, const char *) { port_unreached++; }
-
-/* Fills 512 words on the stack with value and returns the last word.
-   A later call can read these values if it leaves a local variable unset. */
-static __declspec(noinline) real port_fill_stack(real value)
-{
-	real volatile words[512];
-	for (int i = 0; i < NUMBEROF(words); i++)
-		words[i] = value;
-	return words[NUMBEROF(words) - 1];
-}
+extern "C" void __cdecl port_assume_reached(const char *, int, const char *) { port_assume_hits++; }
 
 /* Check the depth row and compare unhandled modes with the constants saved for mode 2. */
 static void port_check_mode(short mode)
@@ -47,9 +37,11 @@ static void port_check_mode(short mode)
 	g_shader_input_state.shadow_resolution_scale = 1.0f;
 
 	memset(g_shadow_map_vertex_constants, 0, sizeof(g_shadow_map_vertex_constants));
-	port_fill_stack(1.0e10f);
+	port_fill_stack<real, 512>(1.0e10f);
 	light_shadow_set_constants(&source, &shape, &definition);
 	bool const has_offset = mode == _light_depth_from_near_plane;
+	/* Only unhandled modes contribute to the difference count. Mode 1 has its own offset
+	   and mode 2 supplies the reference values. */
 	if (mode == _light_depth_from_light)
 		memcpy(of_kind_2, g_shadow_map_vertex_constants, sizeof(of_kind_2));
 	else if (!has_offset)
@@ -72,5 +64,5 @@ static void port_test(void)
 	port_check_mode(_light_depth_from_light);
 	for (int i = 0; i < NUMBEROF(unhandled); i++)
 		port_check_mode(unhandled[i]);
-	port_check(!port_unreached, "no place is reached that the source says is not");
+	port_check(!port_assume_hits, "no place is reached that the source says is not");
 }

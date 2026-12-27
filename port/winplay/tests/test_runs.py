@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-from winplay import faults, frame_compare, image, paths, report, title_times, wine
+from winplay import faults, frame_compare, image, options, paths, report, title_times, wine
 from winplay.paths import ROOT
 from winplay.tests.support import HERE, Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
@@ -91,13 +91,14 @@ def start_up_lines():
               "port windows: still running after "]
     for piece in pieces:
         assert '"%s"' % piece in text, "the start-up no longer writes %r" % piece
-    # a crash line put together from the start-up's own pieces
-    line = pieces[0] + "0xc0000005" + pieces[1] + "0x00b1e3d3" + pieces[2] + "0x00400000)" + pieces[4] + \
-        "0x00000000" + pieces[5] + "0x00b1e638 0x006f0001"
-    m = faults.CRASH_RE.search(line)
-    assert m and m.group(1) == "c0000005" and m.group(2) == "00b1e3d3" and m.group(4) == "reading" and \
-        m.group(6).split() == ["0x00b1e638", "0x006f0001"], "the crash line's pattern does not read %r" % line
-    assert faults.TIME_RE.search(pieces[6] + "420 s; the program ends itself").group(1) == "420"
+    crash, at, base, writing, reading, stack, timeout = pieces
+    for access, action in ((reading, "reading"), (writing, "writing")):
+        line = (f"{crash}0xc0000005{at}0x00b1e3d3{base}0x00400000)"
+                f"{access}0x00000000{stack}0x00b1e638 0x006f0001")
+        m = faults.CRASH_RE.search(line)
+        assert m and m.group(1) == "c0000005" and m.group(2) == "00b1e3d3" and m.group(4) == action and \
+            m.group(6).split() == ["0x00b1e638", "0x006f0001"], "the crash line's pattern does not read %r" % line
+    assert faults.TIME_RE.search(timeout + "420 s; the program ends itself").group(1) == "420"
     # each ends the program with its own status: the last call of its function
     def ends_with_status(body, status):
         # the status written as its number or as a name the start-up defines to it
@@ -129,6 +130,45 @@ def frame_requests():
         counted = any(option.values())
         assert ("reached: frame 7 " in lines[0]) == counted, lines
         assert ("the frame notes show no pause" in lines[1]) == counted, lines
+
+
+@check
+def executable_path_forms():
+    """Reports hide the entire path, including Wine's drive letter with either separator."""
+    path = os.path.join(ROOT, "build", "example.exe")
+    before = paths.HIDDEN[:]
+    try:
+        paths.HIDDEN[:] = options.executable_paths(path)
+        for name in (path, "Z:" + path, "Z:" + path.replace("/", "\\")):
+            assert paths.tidy(name) == "(the player's executable)"
+    finally:
+        paths.HIDDEN[:] = before
+
+
+@check
+def answer_errors_in_order():
+    """The first unmet dependency, range or gamepad condition still gives the reason for refusal."""
+    for extra, reason in (([], "--answer-level needs --answer-view"),
+                          (["--answer-view", "--scripts", "0.1"], "--scripts is 0.2 seconds or more"),
+                          (["--answer-view"], "--answer-view needs --pad follow"),
+                          (["--answer-view", "--pad", "follow"], "--answer-level needs --answer-volume")):
+        args = options.parser("").parse_args(["--answer-level", *extra])
+        try:
+            options.needs(args)
+        except SystemExit as e:
+            assert str(e).startswith("run.py: " + reason), str(e)
+        else:
+            raise AssertionError(extra)
+
+
+@check
+def answer_watch_order():
+    """Keep the user's order and repetitions, appending each extra watch once without changing the original list."""
+    args = options.parser("").parse_args(["--answer-view", "--pad", "follow", "--watch", "camera", "--watch", "camera"])
+    original = args.watch
+    options.add_answer_watches(args)
+    assert original == ["camera", "camera"]
+    assert args.watch == original + list(options.LOOK_COUNTS)
 
 
 @check
@@ -321,6 +361,39 @@ def stop_at_a_crash():
 
 
 @check
+def report_only_menu_and_map():
+    """A supplied image uses its own map in both reports. An absent line count and zero have different meanings."""
+    with Stage() as stage:
+        program = os.path.join(stage.dir, "test.build.exe")
+        with open(program, "wb") as f:
+            f.write(b"stand-in")
+        with open(os.path.join(stage.dir, "test.build.map"), "w") as f:
+            f.write(" 0001:00000000 _test_caller 00403000 test.obj\n")
+        argv = stage.argv("--no-data", "--image", program, "--name", "custom")
+        status, out, err = capture(argv, stage.env("missing"))
+        assert status == 0, err + out
+        data = stage.report("custom")
+        caller = data["summary"]["stop"]["called from"]
+        assert caller["function"] == "test_caller" and caller["offset"] == "0xf"
+        folder = os.path.join(stage.out, "custom")
+        with open(os.path.join(folder, "progress.tsv"), "w") as f:
+            f.write("seconds\tframe\n1\t1\n")
+        data["summary"]["gamepad"] = [{"script second": t, "run second": t, "line": 1, "what": "a-button " + what,
+                                      "note": ""} for t, what in ((0, "down"), (2, "up"))]
+        del data["settings"]["script_lines"]
+        for count in (None, 0):
+            if count is not None:
+                data["settings"]["script_lines"] = count
+            with open(os.path.join(folder, "report.json"), "w") as f:
+                json.dump(data, f)
+            status, out, err = capture(argv + ["--report-only"], stage.env())
+            assert status == 0, err + out
+            summary = stage.report("custom")["summary"]
+            assert summary["stop"]["called from"] == caller
+            assert len(summary["presses"]) == (1 if count is None else 0), (count, summary["presses"])
+
+
+@check
 def both_libraries():
     """--library both: one run for each C library DLL's image and their frames compared."""
     with Stage() as stage:
@@ -366,7 +439,7 @@ def outlives_its_limit():
 @check
 def stopped_from_outside():
     """The harness stopped (SIGTERM) while a run goes: the program is gone, and the scratch folders with it."""
-    # (an answer's own guard must not take the stop for a fault)
+    # The player's handlers catch Exception. A request to stop must pass through them.
     assert not issubclass(image.Stopped, Exception)
     with Stage() as stage:
         argv = [sys.executable, os.path.join(HERE, "run.py")] + stage.argv("--no-data", "--name", "stopped")

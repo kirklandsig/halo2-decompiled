@@ -52,6 +52,7 @@ bool __stdcall collision_trace_line(long, point3f const *, vector3f const *, lon
 
 static void port_test(void)
 {
+	long const shot_time = 17;
 	static s_player_datum player;
 	static s_record_pool players, objects;
 	static s_object_header_datum headers[3];
@@ -68,7 +69,7 @@ static void port_test(void)
 
 	g_current_game = &game;
 	g_game_time_globals = &time;
-	time.game_time = 17;
+	time.game_time = shot_time;
 	g_player_records = &players;
 	players.data = (byte *)&player;
 	g_object_headers = &objects;
@@ -90,19 +91,20 @@ static void port_test(void)
 	aim.target_marker_index = NONE;
 	aim.primary_aim_strength = 1.0f;
 
-	/* Try mouse aim, gamepad assistance and gamepad tracking without assistance, in that order. */
-	for (int i = 0; i < 3; ++i)
+	enum { mouse_aim, gamepad_assisted, gamepad_tracking_only, mode_count };
+	for (int mode = 0; mode < mode_count; ++mode)
 	{
-		mouse = i == 0;
-		aim.aim_flags_low = i == 2 ? k_aim_tracking_only : 0;
+		mouse = mode == mouse_aim;
+		aim.aim_flags_low = mode == gamepad_tracking_only ? k_aim_tracking_only : 0;
 		player.last_shot_target_index = NONE;
 		player.last_shot_target_time = 0;
 		point3f origin = {};
 		vector3f direction = { 1, 0, 0 };
 		bool target_accepted = player_adjust_shot_direction(0, &aim,
 			true, &origin, &direction);
-		port_check(target_accepted && player.last_shot_target_index == 2 && player.last_shot_target_time == 17,
+		port_check(target_accepted && player.last_shot_target_index == aim.target_object_index &&
+			player.last_shot_target_time == shot_time,
 			"a full score records the target and time");
-		port_check(i == 1 ? direction.j > 0 : direction.j == 0, "only the gamepad shot bends");
+		port_check(mode == gamepad_assisted ? direction.j > 0 : direction.j == 0, "only the gamepad shot bends");
 	}
 }

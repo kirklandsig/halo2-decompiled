@@ -40,8 +40,10 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad)
 }
 
 /* Finds a port for a pad that has none. The caller holds the lock.
-   A virtual pad first tries the lowest port held by a real pad that
-   has sent no input in that port since it claimed it. */
+   A virtual pad first tries the lowest port held by a real pad with
+   no input recorded for that port. A real pad that reclaims its
+   remembered port keeps its input history. A new claimant that gets
+   a port through port_gamepad_claim clears that history. */
 static void port_evdev_play(struct port_evdev_pad *pad)
 {
 	int i, silent = -1;
@@ -74,15 +76,22 @@ static void port_evdev_play(struct port_evdev_pad *pad)
 		pad->port + 1, silent >= 0 ? ", in the place of one that has said nothing" : "");
 }
 
-/* whether a program's press at WHEN is a real pad's at THEIRS too */
+/* Returns 1 if the virtual pad's press at WHEN falls between 40 ms before
+   and 150 ms after the real pad's press at THEIRS, inclusive. A zero
+   THEIRS means no press. Only the times have to match. */
 static int port_evdev_shared(uint64_t when, uint64_t theirs)
 {
 	return theirs && theirs <= when + PORT_EVDEV_COPY_BEFORE && theirs + PORT_EVDEV_COPY_AFTER >= when;
 }
 
-/* Counts a press of a program's pad, COPY, that the real PAD had too. It came
-   AFTER nanoseconds later than PAD's (below 0: earlier). With enough of them in
-   a row PAD has the port of COPY from then on; with the lock */
+/* Records a match between virtual pad COPY and real pad PAD. The caller
+   holds the lock. AFTER is the time of COPY's press minus the time of
+   PAD's press in nanoseconds. A negative value means COPY came first.
+
+   Clear the pending press even if COPY has no port. If it has a port,
+   count consecutive matches with the same real pad at similar delays.
+   After enough matches, disconnect both pads and try to give COPY's
+   port to PAD. */
 static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad *pad, long long after)
 {
 	const int port = copy->port;
@@ -191,7 +200,7 @@ void port_evdev_look(struct port_evdev_pad *pad)
 int port_evdev_settle(void)
 {
 	uint64_t now = port_monotonic_ns();
-	int i, real = 0, looked_at = 0;
+	int i, real = 0, waiting_for_match = 0;
 	for (i = 0; i < PORT_EVDEV_MAX; i++)
 		real |= port_evdev_pads[i].fd >= 0 && !port_evdev_pads[i].is_virtual;
 	for (i = 0; i < PORT_EVDEV_MAX; i++)
@@ -201,7 +210,7 @@ int port_evdev_settle(void)
 			continue;
 		if (now < pad->pressed + PORT_EVDEV_COPY_AFTER)
 		{
-			looked_at = 1;
+			waiting_for_match = 1;
 			continue;
 		}
 		pad->pressed = 0;
@@ -210,5 +219,5 @@ int port_evdev_settle(void)
 		if (pad->port < 0)
 			port_evdev_play(pad);
 	}
-	return looked_at;
+	return waiting_for_match;
 }

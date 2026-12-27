@@ -19,10 +19,13 @@ word FAULT where the game did not do what its code says:
 - a new level (its game time begins again) has no save of the level before. (As its opening scene ends, the game goes
   back to the save made at its first tick: that is told as SET BACK too.)
 
-DIED is told when the player's unit is gone, so a way back that a death made can be told from one that a script made.
+DIED marks a change from a player unit to no unit in the campaign after tick 60.
+It helps distinguish a return after a death from one the game script requests.
 
---leave: at that second of the run the player saves and leaves, and the game is closed. kept.tsv then says what the
-profile must hold; --kept names it to a later run that starts from those saves (run.py --keep-saves, --saves-from).
+--leave takes control from the level driver at the given second. Zero disables it.
+In the campaign the player asks to save and leave. Outside the campaign it waits for the profile write
+before asking the game to close. kept.tsv records what the profile must hold. Use --kept to give that
+file to a later run that starts from those saves (run.py --keep-saves, --saves-from).
 
 OUT (default: beside the driver's log) gets progress.tsv. Maps get letters in order seen, with A reserved for --kept's map.
 """
@@ -40,6 +43,10 @@ from person import addresses                                                    
 from person.reading import CAMPAIGN, NAMES, Game, Memory, symbols                                           # noqa: E402
 from rules.progress import STORE, Progress, last_save                                                       # noqa: E402
 
+LEAVE_RETRY_SECONDS = 60
+PROFILE_WRITE_WAIT_SECONDS = 15     # The game writes the profile behind the progress screen.
+ROOM_SAMPLE_SECONDS = 60
+DEATH_THRESHOLD_TICKS = 60
 CLOSE_RETRY_DELAY_SECONDS = 3600    # Added to the usual wait for the profile write after a close request.
 NO_UNIT = (None, 0xffffffff, -1)            # the driver's watch of the first player's unit, while there is none
 
@@ -56,14 +63,14 @@ class Leave:
         if not self.at or seconds < self.at:
             return False
         if state == CAMPAIGN:
-            if self.began is None or seconds - self.began > 60:
+            if self.began is None or seconds - self.began > LEAVE_RETRY_SECONDS:
                 self.note("LEAVES the campaign" + (" (once more)" if self.began else ""))
                 again = ["+0 tap b-button", "+2 tap b-button"] if self.began else []
                 self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"] + again + list(lines))
                 self.began = seconds
         elif self.out is None:
             self.out = seconds
-        elif seconds - self.out > 15:           # (the profile is written behind the progress screen)
+        elif seconds - self.out > PROFILE_WRITE_WAIT_SECONDS:
             self.note("CLOSES the game from the menu")
             os.kill(pid, signal.SIGTERM)
             self.out = seconds + CLOSE_RETRY_DELAY_SECONDS
@@ -80,7 +87,7 @@ class Beside:
         os.makedirs(self.folder, exist_ok=True)
         self.file = open(os.path.join(self.folder, "progress.tsv"), "a")
         self.game = self.unit = self.place = self.wrote = None
-        self.now, self.room_at = 0.0, -99.0
+        self.now, self.room_at = 0.0, float("-inf")
         self.progress = Progress(self.note)
         self.leave = Leave(float(os.environ.get("HALO2_LONGRUN_LEAVE") or 0), self.send, self.note)
         self.driver.begin(view)
@@ -90,7 +97,8 @@ class Beside:
         self.file.flush()
 
     def send(self, lines):
-        """Lines for the followed script, by the driver's own hand, which counts them."""
+        """Ask the level driver to append the presses to the script the game follows.
+        The driver counts the lines it sends. If it has no active instance, send nothing."""
         beside = getattr(self.driver, "BESIDE", None)
         if beside:
             beside[0].send(lines)
@@ -113,11 +121,11 @@ class Beside:
         saved, at = last_save(g.memory)
         self.progress.look(view.seconds, g.state, g.map, g.tick, saved, at)
         self.keep()
-        if view.seconds - self.room_at >= 60:
+        if view.seconds - self.room_at >= ROOM_SAMPLE_SECONDS:
             self.room_at = view.seconds
             self.measure(view.pid)
         unit = next((v for k, v in view.reads.items() if k.startswith("unit=")), None) if view.reads else None
-        if g.state == CAMPAIGN and unit in NO_UNIT and self.unit not in NO_UNIT and (g.tick or 0) > 60:
+        if g.state == CAMPAIGN and unit in NO_UNIT and self.unit not in NO_UNIT and (g.tick or 0) > DEATH_THRESHOLD_TICKS:
             self.note("DIED: map %s at tick %s, %s past the save" % (g.map, g.tick, (g.tick or 0) - (at or 0)))
         self.unit = unit
         if not self.leave.hold(view.seconds, g.state, self.driver.QUIT_LINES, view.pid):

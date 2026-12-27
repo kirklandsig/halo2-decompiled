@@ -21,7 +21,8 @@ from .endings import press_ctrl_c
 
 
 def unit_command(tag, *flags):
-    """The command of a unit the link makes in the tag's own folder, as the Windows program's are."""
+    """Return a compiler command for a source file generated in the tag's build folder.
+    Both the source and the object are in that folder, as they are for the Windows program."""
     return ["clang++"] + list(flags) + ["-c", "-o", str(tag / "keep" / "x.obj"), str(tag / "keep" / "x.cpp")]
 
 
@@ -65,6 +66,13 @@ def states_of(link, folder):
                 r=link.source_state(folder / "b.cpp", own=False), h=link.headers_state(folder), m=link.made_of(folder / "a.cpp"))
 
 
+def rewrite_preserving_times(file, data):
+    """Replace a file's bytes and restore its access and modification times, leaving the change time new."""
+    stat = file.stat()
+    file.write_bytes(data)
+    os.utime(file, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+
 def check_made_of(link, out):
     """What an object is made of: its source with the .cpp and .inl files it includes by name, and every header under include/.
     The texts count, never the times."""
@@ -74,10 +82,10 @@ def check_made_of(link, out):
                                    ("c.inl", "int d;\n", None, "abhmr"), ("x.h", "int y;\n", None, ""),
                                    ("include/y.h", "int y;\n", None, "h"), ("a.cpp", None, 10 ** 9, "")):
         file = folder / name
-        stat = file.stat()
         if text is not None:
-            file.write_text(text)
-        os.utime(file, ns=(stat.st_atime_ns, when or stat.st_mtime_ns))
+            rewrite_preserving_times(file, text.encode())
+        else:
+            os.utime(file, ns=(file.stat().st_atime_ns, when))
         now = states_of(link, folder)
         file.write_text(MADE_OF[name])
         changed = "".join(letter for letter in sorted(first) if now[letter] != first[letter])
@@ -144,10 +152,8 @@ def check_changed_meanwhile(link, out):
         link.write_record(folder / "b.cmd", "b", folder / "b.cpp")
         link.write_record(folder / "x.cmd", "x", folder / "own.cpp")
         if changed:
-            stat = (folder / changed).stat()
-            # Rewrite the same bytes and restore the modification time. Only the file's change time gives it away.
-            (folder / changed).write_text(MADE_OF[changed])
-            os.utime(folder / changed, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            # Only the file's change time gives this rewrite away.
+            rewrite_preserving_times(folder / changed, MADE_OF[changed].encode())
         said = [os.path.basename(file) for file in link.changed_meanwhile()]
         gone = [name for name in ("b.cmd", "x.cmd") if not (folder / name).exists()]
         if gone != want or said != ([changed] if changed else []):
@@ -159,7 +165,9 @@ def check_changed_meanwhile(link, out):
 
 
 def check_leftovers(link, out):
-    """What lies in a folder of objects for a file that is not in the tree any more goes; the rest and other folders stay."""
+    """Check that the linker deletes build files for sources that have left the tree.
+    It keeps the other build files and leaves subfolders alone.
+    Also check how it reports sources that appear only in the current tree or only in the previous link."""
     folder, faults = fresh(out / "leftovers"), []
     kept = ["a.o", "a.log", "a.cmd", "a.try0.o", "a_b.o", "port__link__a.o"]
     gone = ["b.o", "b.cmd", "b.cpp", "a-5b16cace.o.tmp", "port__link__b.o"]
@@ -251,8 +259,9 @@ def check_port_objects(link, out):
 
 
 def check_windows_wait(link, out):
-    """The wait for the Windows program, with a plain host program in Wine's place: its own status; and at Ctrl+C, which the
-    program gets too, its end by the interrupt and when that came. It is never stopped from here."""
+    """Check that windows_wait returns the program's exit status and the time of Ctrl+C if it occurs.
+    A host program stands in for Wine. The test sends Ctrl+C to both the program and the waiting process,
+    as a terminal does. The program exits on that signal. windows_wait must let it exit on its own."""
     faults = []
 
     def wait(*command):
@@ -390,7 +399,7 @@ COFF_BUILD = ["clang", "--target=i686-pc-windows-msvc"]
 
 
 def symbol_objects(link, folder, builds):
-    """The objects of SYMBOLS_SOURCE, one a compile command."""
+    """Compile SYMBOLS_SOURCE with each command and return the object paths in command order."""
     source = folder / "kinds.cpp"
     source.write_text(SYMBOLS_SOURCE)
     objects = [folder / ("kinds%d.o" % i) for i in range(len(builds))]
@@ -527,8 +536,8 @@ def index_tree(link, out, name):
 
 
 def check_source_index(link, out):
-    """What a relink takes of the source's text from an earlier link's record: the same as from the text itself, and only of
-    the files whose text is the same. Each address mark is the next definition's alone."""
+    """Check that rebuilding the source index from a saved record gives the same results as a fresh scan.
+    Only files whose text is unchanged can reuse their entries. Each address mark belongs to the next definition alone."""
     with index_tree(link, out, "source-index") as tree:
         first = link.SourceIndex().scan(tree.record)
         tree.expect(not first.kept_files and tree.record.exists(), "a first scan: %d files from a record, record written: %s" % (
@@ -544,11 +553,19 @@ def check_source_index(link, out):
                     "the made-up tree's own facts are not in the index (addresses %s)" % dict(index.retail))
         tree.expect(not link.SourceIndex().scan(tree.record, False).kept_files, "a link without --reuse took files from the "
                                                                                 "record")
+        # A nested source comes after top-level sources. A header under src is read only at the top level.
+        nested = tree.folder / "src/nested"
+        nested.mkdir()
+        extra = nested / "other.cpp"
+        extra.write_text("int g_2000;")
+        (nested / "other.h").write_text("int ignored;")
+        scan = link.SourceIndex().scan()
+        tree.expect([d.file for d in scan.defs["g_2000"]] == ["src/two.cpp", "src/nested/other.cpp"] and
+                    "ignored" not in scan.defs, "source order or header coverage changed")
+        extra.unlink()
         # a file changed though its time says otherwise: the text decides
         two = tree.folder / "src/two.cpp"
-        stat = two.stat()
-        two.write_text(INDEX_TREE["src/two.cpp"].replace("g_2000", "g_3000"))
-        os.utime(two, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        rewrite_preserving_times(two, INDEX_TREE["src/two.cpp"].replace("g_2000", "g_3000").encode())
         index = tree.compare("a changed file", len(INDEX_TREE) - 1)
         tree.expect(index.defs.get("g_3000") and not index.defs.get("g_2000"), "a changed file: its old names stayed")
         (tree.folder / "src/new.cpp").write_text("int g_4000;\n")
@@ -585,7 +602,10 @@ def check_source_record(link, out):
         tree.expect([bool(c) for c in counted] == [False, False, True, True] and record.read_text() == whole,
                     "a process of its own: the record counts %s, and is%s the same" % (counted, "" if record.read_text() == whole else " not"))
         tree.compare("read in a process of its own", len(INDEX_TREE))
-        tree.expect(not index.beside_done(os.fork() or os._exit(1)), "a reader that failed counts as done")
+        pid = os.fork()
+        if pid == 0:
+            os._exit(1)
+        tree.expect(not index.beside_done(pid), "a reader that failed counts as done")
     return verdict("source record", tree.faults, "a record of another link.py's, of another shape or cut off is read past and "
                    "written again; a process of its own leaves the same one")
 
@@ -608,9 +628,10 @@ class Counted:
 
 
 def check_kept_or_built(link):
-    """Many compiles at once (kept_or_built): what is kept is asked on this thread, one after another, what is built is built on
-    others, and the answers keep the order; the largest file begins first; two pools share one link's room; none begins once
-    the link is stopped."""
+    """Check how kept_or_built divides work among threads and orders the results.
+    The calling thread checks for reuse one file at a time. Worker threads compile the remaining files.
+    The largest file starts first, but results come back in input order.
+    Two pools share the link's limit on simultaneous compilations. A stopped link starts no more work."""
     here, asked, made, faults = threading.get_ident(), [], [], []
 
     def keep(n):
@@ -645,7 +666,9 @@ def check_kept_or_built(link):
                 raise KeyboardInterrupt
     except KeyboardInterrupt:
         pass
-    if len(sized.begun) > 3 or not compiles.stopped:
+    # Allow the first result and up to two more starts while the caller cancels queued work.
+    max_starts = 3
+    if len(sized.begun) > max_starts or not compiles.stopped:
         faults.append("a stopped link went on to %d compiles" % len(sized.begun))
     return verdict("kept or built", faults, "asked on one thread, built on others, in the order given; the largest first; two "
                    "pools never over their shared room; a stopped link begins no more")
@@ -733,9 +756,8 @@ def check_start_key(link, out):
                                                                                               "or command")
     for name in KEY_FILES:
         file = tree / name
-        stat, before = file.stat(), key()
-        file.write_text(name.swapcase())
-        os.utime(file, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        before = key()
+        rewrite_preserving_times(file, name.swapcase().encode())
         expect((key() != before) == (not name.endswith((".md", ".txt"))), "%s changed: the key is %s" % (
             name, "another" if key() != before else "the same"))
     first = key()
@@ -811,9 +833,7 @@ def check_start_record(link, out):
                ("a compiler that is gone", dict(record, outside=[[str(tag / "no-tool"), None]]), "k"),
                ("no word on the compilers", dict(record, outside=[]), "k"))
     faults += ["started with " + what for what, kept, key in refused if starts.start(kept, key)[0] is not None]
-    data, stat = image.read_bytes(), image.stat()
-    image.write_bytes(data)                          # same bytes, new change time even after restoring the modification time
-    os.utime(image, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    rewrite_preserving_times(image, image.read_bytes())
     if starts.start()[0] is not None:
         faults.append("started another program than the record's")
     if link.EARLY:
@@ -905,6 +925,10 @@ def check_declarations(link):
         got = index.visible_decl(name, src, defines)
         if got != wanted:
             return failed("declarations: %s gave %s, expected %s" % (name, got, wanted))
+    index.scan_file(src, "typedef int grid[2][3]; static grid left[4], right[5];")
+    if index.decls["grid"] != [(src, 1, "typedef")] or [index.defs[n][0].type_or_qualified_name for n in ("left", "right")] != [
+            "static grid left[4]", "static grid right[5]"]:
+        return failed("declarations: array typedef or variables")
     if index.defs["constant"] != [link.Def(header, 2, "variable", "header", "const int constant")] or \
             index.var_decls["pointer"] != [(src, 3, "int *pointer")]:
         return failed("declarations: wrong linkage or type for constant or pointer")

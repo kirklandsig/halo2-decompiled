@@ -31,7 +31,9 @@ void port_android_screen_driver(int answers)
 	atomic_store(&code_late, !answers);
 }
 
-/* Hold the lock when calling driver_is_late or replace_window. */
+/* Return 1 if a frame is still overdue or the renderer still needs an
+   answer from the driver. Check an overdue frame again without waiting.
+   Hold the lock when calling driver_is_late or replace_window. */
 static int driver_is_late(void)
 {
 	if (frame_late && port_surface_idle(0))

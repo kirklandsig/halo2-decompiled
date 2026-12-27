@@ -17,17 +17,19 @@ static int both_nan(unsigned a, unsigned b)
 /* Accept zero and plausible float exponents for the approximate comparison in near_word. */
 static int has_plausible_float_exponent_or_zero(unsigned a)
 {
+	enum { EXPONENT_LOWER_BOUND = 60, EXPONENT_UPPER_BOUND = 190 };
 	const unsigned exponent = a >> 23 & 0xff;
-	return !(a << 1) || (exponent > 60 && exponent < 190);
+	return !(a << 1) || (exponent > EXPONENT_LOWER_BOUND && exponent < EXPONENT_UPPER_BOUND);
 }
 
 static int near_word(unsigned a, unsigned b)
 {
+	const float relative_tolerance = 1e-3f, absolute_tolerance = 1e-4f;
 	float x, y;
 	memcpy(&x, &a, 4);
 	memcpy(&y, &b, 4);
 	return has_plausible_float_exponent_or_zero(a) && has_plausible_float_exponent_or_zero(b) &&
-		fabsf(x - y) <= 1e-3f * (fabsf(x) + fabsf(y)) + 1e-4f;
+		fabsf(x - y) <= relative_tolerance * (fabsf(x) + fabsf(y)) + absolute_tolerance;
 }
 
 static int show; /* so many differences are still to be told */
@@ -48,26 +50,27 @@ static int compare(struct function const *f, struct way const *console, struct t
 {
 	static struct trial ours;
 	const int words = shape.blocks * NUMBERS;
-	unsigned a, b;
+	unsigned port_result, console_result;
 	int i, worst = SAME;
-	if (!run(f, NULL, input, &a))
+	if (!run(f, NULL, input, &port_result))
 		return NO_INPUT;
 	memcpy(&ours, working_trial, trial_size());
-	if (!run(f, console, input, &b))
+	if (!run(f, console, input, &console_result))
 		return NO_ANSWER;
-	*kinds = a;
+	*kinds = port_result;
 	for (i = -1; i < words; i++)
 	{
-		const unsigned x = i < 0 ? a : ours.words[i], y = i < 0 ? b : working_trial->words[i];
-		if (i >= 0 && x != input->words[i])
-			*kinds = *kinds * 31 + x;
+		const unsigned port_word = i < 0 ? port_result : ours.words[i];
+		const unsigned console_word = i < 0 ? console_result : working_trial->words[i];
+		if (i >= 0 && port_word != input->words[i])
+			*kinds = *kinds * 31 + port_word;
 		/* Two NaNs count as equal in memory or in a float result. An integer result
 		   can be a packed color whose bits happen to look like a NaN. */
-		if (x == y || ((i >= 0 || f->result == 'f') && both_nan(x, y)))
+		if (port_word == console_word || ((i >= 0 || f->result == 'f') && both_nan(port_word, console_word)))
 			continue;
-		worst = worst == OTHERWISE || !near_word(x, y) ? OTHERWISE : NEAR;
+		worst = worst == OTHERWISE || !near_word(port_word, console_word) ? OTHERWISE : NEAR;
 		if (show > 0 && show--)
-			tell(i, y, x);
+			tell(i, console_word, port_word);
 	}
 	return worst;
 }
@@ -79,10 +82,18 @@ static struct
 	int next;                /* the score of the runner-up */
 } best;
 
-/* Scores a possible way of calling the console function against the port's results and keeps the best so far.
-   Exact matches count twice as much as large differences or failed calls cost. The limit on misses rises
-   as the trials proceed. Only assignments that finish all the trials can win. */
-static void score(struct function const *f, struct trial const *tests, struct way *console)
+/* Locate a trial in the packed array. Each trial stores only the blocks in the learned layout. */
+static struct trial *trial_at(struct trial *tests, unsigned index)
+{
+	return (struct trial *)((char *)tests + index * trial_size());
+}
+
+/* Score a possible way of calling the console function against the port's results and keep the best so far.
+   An exact match earns two points. A close match earns none. A large difference
+   or a failed console call costs one point. Skip inputs on which the port fails.
+   The limit on misses rises as the trials proceed. Only assignments that finish
+   all the trials can win. */
+static void score(struct function const *f, struct trial *tests, struct way *console)
 {
 	int i;
 	for (console->from_unit = 0; console->from_unit <= (f->result == 'f'); console->from_unit++)
@@ -91,7 +102,7 @@ static void score(struct function const *f, struct trial const *tests, struct wa
 		unsigned last = 0, kinds = 0;
 		for (i = 0; i < TRIES && far < FIRST_MISSES + i / TRIES_PER_MISS; i++)
 		{
-			const int apart = compare(f, console, (void *)((char *)tests + i * trial_size()), &kinds);
+			const int apart = compare(f, console, trial_at(tests, i), &kinds);
 			if (apart == NO_INPUT)
 				continue;
 			equal += apart == SAME;
@@ -126,16 +137,20 @@ static int leaves_out_the_end(struct way const *way, int count)
 	return 0;
 }
 
-/* Ways of passing the arguments from i onward in registers or on the stack. The bits of taken mark the integer and
-   vector registers already in use, on_stack counts what is on the stack. Only registers of the mask FREE are tried, each
-   of them has to be in use at the end, and SPARE arguments may be left out. */
+/* The first search must use all registers in the free mask and may leave out spare arguments.
+   The fallback search may use any registers but must pass every argument. */
 struct search
 {
 	struct function const *f;
-	struct trial const *tests;
+	struct trial *tests;
 	unsigned free;
 	int all_used;
 };
+
+/* Try each allowed way to pass or omit the arguments from i onward.
+   The bits of taken mark the integer and vector registers already in use.
+   on_stack counts the arguments assigned to stack slots. spare is the number
+   of arguments the search may still leave out. */
 static void try_ways(struct search const *s, struct way *console, int i, unsigned taken, int on_stack, int spare)
 {
 	struct function const *f = s->f;
@@ -181,7 +196,7 @@ static void find_way(struct function const *f)
 	struct search s = {f, tests, f->registers, 1};
 	unsigned i;
 	for (i = 0; i < TRIES; i++)
-		make_input(f, i, (void *)((char *)tests + i * trial_size()));
+		make_input(f, i, trial_at(tests, i));
 	try_ways(&s, &console, 0, 0, 0, (int)strlen(f->arguments) - f->on_stack - __builtin_popcount(f->registers));
 	if (best.score <= 0)
 	{

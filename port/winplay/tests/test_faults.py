@@ -2,6 +2,7 @@
 Start with files_trace for Wine's file log, FaultStage for the host's fault records and fault_stop_text for
 the report. test.py runs these checks."""
 
+import io
 import json
 import os
 import shutil
@@ -118,6 +119,13 @@ def traced_run():
 # Sizes in bytes for the 32-bit ELF files written below.
 ELF_HEADER, PROGRAM_HEADER, SECTION_HEADER = 52, 32, 40
 ELF_X86, SHARED_LIBRARY = 3, 3
+ELF_SYMBOL = struct.Struct("<IIIBBH")
+GLOBAL_FUNCTION = 0x12
+DYNAMIC_SYMBOL_TABLE, STRING_TABLE = 11, 3
+
+# The 32-bit host stores a thread ID and 17 registers in each status note.
+THREAD_ID_AT, REGISTERS_AT, REGISTER_COUNT = 24, 72, 17
+STATUS_BYTES, SIGNAL_BYTES, PAGE_BYTES = 144, 128, 4096
 
 
 def elf_header(kind, programs, sections_at=0, sections=0):
@@ -125,6 +133,15 @@ def elf_header(kind, programs, sections_at=0, sections=0):
     return b"\x7fELF\x01\x01\x01" + b"\0" * 9 + struct.pack(
         "<HHIIIIIHHHHHH", kind, ELF_X86, 1, 0, ELF_HEADER, sections_at, 0, ELF_HEADER, PROGRAM_HEADER, programs,
         SECTION_HEADER if sections else 0, sections, 0)
+
+
+@check
+def extended_program_count():
+    """An extended segment count is stored in the first section even when there is only one section."""
+    header = elf_header(elf.CORE, 0xffff, ELF_HEADER + 2 * PROGRAM_HEADER, 1)
+    part = struct.pack("<8I", elf.NOTES, 0, 0, 0, 0, 0, 0, 4)
+    section = struct.pack("<10I", 0, 0, 0, 0, 0, 0, 0, 2, 0, 0)
+    assert len(elf.ElfFile(io.BytesIO(header + part * 2 + section)).parts()) == 2
 
 
 def fault_file(path, threads, signal_code, address, ranges, files, call_page=0xf7f00000):
@@ -141,22 +158,26 @@ def fault_file(path, threads, signal_code, address, ranges, files, call_page=0xf
         named.update(eip=ip, esp=sp)
         regs = [named.get(name, 0) for name in fault_record.REGS_32]
         thread_id = 5000 + (len(threads) if n == 0 else n)
-        status = (struct.pack("<iiiHH", 11, 0, 0, 11, 0) + b"\0" * 8 + struct.pack("<i", thread_id) +
-                  b"\0" * 44 + struct.pack("<17I", *regs) + b"\0" * 4)
+        status = bytearray(STATUS_BYTES)
+        struct.pack_into("<iiiHH", status, 0, signal.SIGSEGV, 0, 0, signal.SIGSEGV, 0)
+        struct.pack_into("<i", status, THREAD_ID_AT, thread_id)
+        struct.pack_into("<%dI" % REGISTER_COUNT, status, REGISTERS_AT, *regs)
         notes += note(fault_record.NOTE_STATUS, status)
         if n == 0:
-            notes += note(fault_record.NOTE_SIGNAL, struct.pack("<iiiI", 11, 0, signal_code, address) + b"\0" * 112)
+            info = bytearray(SIGNAL_BYTES)
+            struct.pack_into("<iiiI", info, 0, signal.SIGSEGV, 0, signal_code, address)
+            notes += note(fault_record.NOTE_SIGNAL, info)
             notes += note(fault_record.NOTE_TABLE, struct.pack("<4I", fault_record.TABLE_CALL_PAGE, call_page, 0, 0))
             names = b"".join(name.encode() + b"\0" for _, _, _, name in files)
-            notes += note(fault_record.NOTE_FILES, struct.pack("<II", len(files), 4096) + b"".join(
-                struct.pack("<III", start, end, offset // 4096) for start, end, offset, _ in files) + names)
+            notes += note(fault_record.NOTE_FILES, struct.pack("<II", len(files), PAGE_BYTES) + b"".join(
+                struct.pack("<III", start, end, offset // PAGE_BYTES) for start, end, offset, _ in files) + names)
     count = 1 + len(ranges)
     at = ELF_HEADER + PROGRAM_HEADER * count
     table = struct.pack("<8I", elf.NOTES, at, 0, 0, len(notes), 0, 0, 4)
     body_at = at + len(notes)
     body = b""
     for start, end, flags, kept in ranges:
-        table += struct.pack("<8I", elf.LOADED, body_at + len(body), start, 0, kept, end - start, flags, 4096)
+        table += struct.pack("<8I", elf.LOADED, body_at + len(body), start, 0, kept, end - start, flags, PAGE_BYTES)
         body += b"\0" * kept
     head = elf_header(elf.CORE, count)
     with open(path, "wb") as f:
@@ -167,18 +188,19 @@ def host_library(path, functions, base=0x1000, code_at=0x400):
     """A made-up 32-bit host library with no code in it: one loaded part (the file from CODE_AT on, at address BASE) and a
     table of the names it gives other files, FUNCTIONS as (name, address, bytes)."""
     text = b"\0" + b"".join(name.encode() + b"\0" for name, _, _ in functions)
-    table, at = b"\0" * 16, 1
+    table, at = bytes(ELF_SYMBOL.size), 1
     for name, address, size in functions:
-        table += struct.pack("<IIIBBH", at, address, size, 0x12, 0, 1)
+        table += ELF_SYMBOL.pack(at, address, size, GLOBAL_FUNCTION, 0, 1)
         at += len(name) + 1
     sections_at = ELF_HEADER + PROGRAM_HEADER
     table_at = sections_at + 3 * SECTION_HEADER
     text_at = table_at + len(table)
     assert text_at + len(text) <= code_at
     head = elf_header(SHARED_LIBRARY, 1, sections_at, 3)
-    part = struct.pack("<8I", elf.LOADED, code_at, base, base, 0x2000, 0x2000, 5, 0x1000)
-    sections = b"\0" * SECTION_HEADER + struct.pack("<10I", 0, 11, 2, 0, table_at, len(table), 2, 1, 4, 16) + \
-        struct.pack("<10I", 0, 3, 2, 0, text_at, len(text), 0, 0, 1, 0)
+    part = struct.pack("<8I", elf.LOADED, code_at, base, base, 0x2000, 0x2000, 5, PAGE_BYTES)
+    sections = bytes(SECTION_HEADER)
+    sections += struct.pack("<10I", 0, DYNAMIC_SYMBOL_TABLE, 2, 0, table_at, len(table), 2, 1, 4, ELF_SYMBOL.size)
+    sections += struct.pack("<10I", 0, STRING_TABLE, 2, 0, text_at, len(text), 0, 0, 1, 0)
     body = head + part + sections + table + text
     with open(path, "wb") as f:
         f.write(body + b"\0" * (code_at + 0x2000 - len(body)))
@@ -194,7 +216,22 @@ class FaultMap:
         self.learnt += list(addresses)
 
     def where(self, address):
-        return {"text": "function_at_0x%x" % (address & ~0xfff)}
+        return {"text": "function_at_0x%x" % (address & ~(PAGE_BYTES - 1))}
+
+
+# Keep the simulated header layout independent of the reader in faults.py.
+PE_AT, PE_POINTER_AT = 0x80, 0x3c
+MACHINE_AT, OPTIONAL_HEADER_AT = PE_AT + 4, PE_AT + 24
+IMAGE_SIZE_AT = OPTIONAL_HEADER_AT + 56
+
+
+def windows_header(size):
+    """Build a blank Windows program header with the DOS and PE signatures in place."""
+    head = bytearray(size)
+    head[:2] = b"MZ"
+    struct.pack_into("<I", head, PE_POINTER_AT, PE_AT)
+    head[PE_AT:MACHINE_AT] = b"PE\0\0"
+    return head
 
 
 class FaultStage:
@@ -206,12 +243,9 @@ class FaultStage:
         d = self.dir = self.folder.name
         self.image, self.core = os.path.join(d, "image.exe"), os.path.join(d, "core")
         with open(self.image, "wb") as f:
-            head = bytearray(0x400)
-            head[:2] = b"MZ"
-            struct.pack_into("<I", head, 0x3c, 0x80)
-            head[0x80:0x84] = b"PE\0\0"
-            struct.pack_into("<I", head, 0x80 + 24 + 56, 0x300000)      # the image's extent once loaded
-            f.write(bytes(head))
+            head = windows_header(0x400)
+            struct.pack_into("<I", head, IMAGE_SIZE_AT, 0x300000)
+            f.write(head)
         self.data = os.path.join(d, "data")
         os.makedirs(os.path.join(self.data, "maps"))
         level = os.path.join(self.data, "maps", "example_level.map")
@@ -251,9 +285,11 @@ IN_LIBRARY = [(0xf000061a, 0x7f0ff000, dict(gs=0, eax=0x10, ebx=0xf0001000, esi=
 
 @check
 def fault_in_host_library():
-    """The host's record of a fault that ends the process by a signal is read as counts and places and holds none of the
-    process's memory: where the faulting thread's instruction, the address at fault and the stack pointer lie (here in a host
-    library's code, on a thread whose stack ran out), and which of the threads it was."""
+    """Check how the report identifies the thread whose fault ends the process and locates three addresses.
+    The instruction is in a host library. The thread runs out of stack space. Its stack pointer
+    and the address at fault both lie just below the stack, outside any mapped range.
+    The record gives counts and locations and keeps none of the process's memory.
+    The host's own pages count separately."""
     with FaultStage() as s:
         got, text = s.words([(0xf0012345, 0x7effffe0), (0x402000, 0x7f080000), (0x20000100, 0x7f090000), (0xf0000010, 0x7f0a0000)],
                             1, 0x7effffdc)
@@ -308,9 +344,10 @@ def fault_registers():
 
 @check
 def fault_thread():
-    """Whose thread it was, by the threads' names and blocked signals as read while the process ran: a faulting thread that
-    blocks Wine's own signal is one a host library made, and its bad memory access with no selector in gs is a second fault;
-    one that leaves that signal open is one Wine made."""
+    """Check how the report identifies the faulting thread from names and blocked signals read while the process runs.
+    A thread that blocks the signal Wine uses to stop its threads appears to come from a host library.
+    A bad memory access on that thread with no selector in gs indicates a second fault.
+    A thread that leaves the signal open looks like one Wine creates."""
     with FaultStage() as s:
         _, files = s.made_library()
         got, text = s.words(IN_LIBRARY, 128, 0, files=files)
@@ -414,7 +451,8 @@ def real_fault(folder, inside):
 
 @check
 def fault_record_real():
-    """A real process of the host's: the record is let on only when its folder is inside the run's, read and then deleted."""
+    """Check that the harness allows a real host process to leave a fault record only inside the run's folder.
+    The harness reads the record and deletes it."""
     with FaultStage() as s:
         work = os.path.join(s.dir, "run", "work")
         os.makedirs(work)

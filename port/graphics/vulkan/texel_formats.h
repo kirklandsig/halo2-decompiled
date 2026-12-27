@@ -14,8 +14,6 @@ static unsigned char port_vk_bytes_refused[256];     /* formats whose byte encod
    four floats (not a render target's own), fillings of bytes, failed
    attempts to stage texels as bytes */
 static unsigned long long port_vk_byte_counts[4];
-static float port_vk_over[4][256];                   /* k / 255, 63, 31 and 15: port_over_255 and the rest */
-static int port_vk_over_made;
 static float *port_vk_decoded;                       /* a level's decoded texels, before their bytes */
 static size_t port_vk_decoded_room;
 
@@ -46,9 +44,11 @@ static int port_vk_texture_fours_on(void)
 	return port_vk_texture_fours_mode && port_vk_fixed_state;
 }
 
-/* Returns 1 when the lighter path uses rounded bytes for this texture.
-   This applies to volumes, signed channels, formats outside the byte
-   format table and formats that failed exact byte encoding. */
+/* Returns 1 for a volume, a signed channel marked in s->signs, a format
+   outside the byte format table or a format that failed exact byte encoding.
+   A pair stores its signs in s->kind, so they do not count here.
+   The caller decides whether to use rounded bytes. The lighter path
+   makes an exception for raw shadow depths. */
 static int port_vk_rounds(struct port_sampler const *s)
 {
 	return s->volume || (s->signs & 15) || s->format >= 256 || port_vk_bytes_refused[s->format];
@@ -113,34 +113,36 @@ static inline __attribute__((always_inline)) int port_vk_decode_face(struct port
 	return 1;
 }
 
-/* one level's face (a volume's slice) of a texture, as the software path reads
-   it, written as bytes at out: each channel's k with its value k over the
-   channel's divisor. What the reader of bytes does not take, as a volume or
-   signed parts (port_sampler_decode_bytes), is decoded to values
-   (port_sampler_decode), and 0 is the answer where one is not such a k over its
-   divisor, bit for bit (nothing else to be trusted then) */
+/* Write one byte per channel for this face or volume slice. Return 0 if a byte k divided by
+   the channel's divisor cannot reproduce the software value bit for bit, or if allocation fails.
+   Volumes and signed channels need the float decoder when port_sampler_decode_bytes declines. */
 static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DWORD face, size_t texels,
 	float const divisors[4], unsigned char *out)
 {
+	static float const by[] = {255.0f, 63.0f, 31.0f, 15.0f};
+	enum { tables = sizeof(by) / sizeof(by[0]) };
+	static float fractions[tables][256];
+	static int initialized;
 	size_t i, values = texels * 4;
 	int c, table[4];
 	if (port_sampler_decode_bytes(s, level, face, (uint32_t *)(void *)out))
 		return 1;
-	if (!port_vk_over_made)
+	if (!initialized)
 	{
-		static float const by[4] = {255.0f, 63.0f, 31.0f, 15.0f};
 		int t, k;
-		for (t = 0; t < 4; t++)
+		for (t = 0; t < tables; t++)
 			for (k = 0; k < 256; k++)
-				port_vk_over[t][k] = k <= (int)by[t] ? (float)k / by[t] : -1.0f;
-		port_vk_over_made = 1;
+				fractions[t][k] = k <= (int)by[t] ? (float)k / by[t] : -1.0f;
+		initialized = 1;
 	}
 	for (c = 0; c < 4; c++)
 	{
-		table[c] = divisors[c] == 255.0f ? 0 : divisors[c] == 63.0f ? 1 : divisors[c] == 31.0f ? 2 :
-			divisors[c] == 15.0f ? 3 : -1;
-		if (table[c] < 0)
+		int t = 0;
+		while (t < tables && divisors[c] != by[t])
+			t++;
+		if (t == tables)
 			return 0;
+		table[c] = t;
 	}
 	if (!port_vk_decode_face(s, level, face, values))
 		return 0;
@@ -155,7 +157,7 @@ static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DW
 			return 0;
 		k = (int)scaled;
 		memcpy(&got, &value, 4);
-		memcpy(&wanted, &port_vk_over[table[i & 3]][k], 4);
+		memcpy(&wanted, &fractions[table[i & 3]][k], 4);
 		if (got != wanted)
 			return 0;
 		out[i] = (unsigned char)k;

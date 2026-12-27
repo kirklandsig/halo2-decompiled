@@ -1,9 +1,10 @@
-/* port/runtime/clock_threads_test.cpp: tests of the clock and thread calls
-   through the game's declarations. The tick count, the performance counter and
-   the time stamp counter go forward at their rates. A thread runs, and
-   async.cpp's pattern (two mutexes, a semaphore counting queued tasks, a worker
-   thread waiting with INFINITE) finishes every task once. Each thread has a last
-   error of its own.
+/* Test the clock and thread calls through the game's declarations.
+   Check that the tick count, performance counter and time stamp counter
+   advance at their expected rates. Check that a thread runs and that each
+   thread has its own last error.
+   The queue follows async.cpp. It uses two mutexes, a semaphore that counts
+   queued tasks and a worker that waits with INFINITE. Check that the worker
+   reports the expected number of tasks and the sum of their values.
 
    Start at main for the order of the checks. For the queue, read fill_queue
    to see how the main thread posts tasks and worker to see how it takes them. */
@@ -18,7 +19,7 @@ extern "C" void __stdcall OutputDebugStringA(char const *text);
 
 /* ---- async.cpp's queue, in small ---- */
 
-enum { task_count = 100, semaphore_maximum = 150, counter_increments = 100000 };
+enum { worker_stack_bytes = 0x4000, task_count = 100, semaphore_maximum = 150, counter_increments = 100000 };
 
 static HANDLE g_list_mutex;
 static HANDLE g_count_mutex;
@@ -96,9 +97,12 @@ static __int64 time_stamp(void)
 	return (__int64)(((unsigned __int64)high << 32) | low);
 }
 
-/* The runtime puts a call in the instruction's place (port_time_stamp_in_place). That has to leave everything but edx and
-   eax as it was: checked are four registers, the carry, a value on the x87 unit's stack and a vector. The words the block
-   uses are no locals, since the compiler may find those by a register that the block changes */
+/* Return true if the time stamp read preserves the four registers tested,
+   the carry flag, a value on the x87 stack and a vector.
+   The runtime replaces rdtsc with a call to port_time_stamp_in_place.
+   That call must preserve everything except edx and eax.
+   The assembly uses static storage because the compiler may use a register
+   that the block changes to address a local variable. */
 static unsigned long before[4] = { 0x11111111, 0x22222222, 0x33333333, 0x44444444 }, after[4], carry, one;
 static float vector[4] = { 1.5f, -2.25f, 1.0e10f, -0.0f }, kept[4];
 
@@ -243,7 +247,11 @@ static long fill_queue(HANDLE thread)
 	return expected;
 }
 
-/* the game polls a task's done flag with SwitchToThread */
+/* Poll the worker's completed task count and check it and the sum of the task values.
+   Stop polling when all tasks are done or 10 seconds have elapsed.
+   Each poll waits for the count mutex without a time limit.
+   Call SwitchToThread between polls as the game does when it checks
+   a task's done flag. */
 static void wait_for_queue(long expected)
 {
 	DWORD start = GetTickCount();
@@ -275,7 +283,10 @@ static void test_refused_releases(HANDLE small)
 	TEST_CHECK("ReleaseMutex", "reports a release without ownership", GetLastError() != 0);
 }
 
-/* a thread that takes tasks out of a queue, as the game's worker does */
+/* Check that the worker processes the queued tasks and that the mutex
+   protects a counter both threads increment. Also check thread IDs,
+   refused releases and handle closure. The worker function takes tasks
+   from the queue as the game's worker does. */
 static void test_queue()
 {
 	DWORD main_id = GetCurrentThreadId();
@@ -288,7 +299,7 @@ static void test_queue()
 	TEST_CHECK("CreateMutexA", "gives a handle", g_list_mutex != NULL && g_list_mutex != INVALID_HANDLE_VALUE && g_count_mutex != NULL);
 	TEST_CHECK("CreateSemaphoreA", "gives a handle", g_work_semaphore != NULL && g_work_semaphore != INVALID_HANDLE_VALUE);
 
-	HANDLE thread = CreateThread(NULL, 0x4000, worker, (void *)task_count, 0, NULL);
+	HANDLE thread = CreateThread(NULL, worker_stack_bytes, worker, (void *)task_count, 0, NULL);
 	TEST_CHECK("CreateThread", "gives a handle", thread != NULL && thread != INVALID_HANDLE_VALUE);
 	g_worker = thread;
 	wait_for_queue(fill_queue(thread));
@@ -319,7 +330,7 @@ static void test_last_error()
 	TEST_CHECK("SetLastError", "clears it with 0 (files.cpp)", GetLastError() == ERROR_SUCCESS);
 	DWORD seen = 0;
 	SetLastError(5);
-	HANDLE thread = CreateThread(NULL, 0x4000, error_thread, &seen, 0, NULL);
+	HANDLE thread = CreateThread(NULL, worker_stack_bytes, error_thread, &seen, 0, NULL);
 	WaitForSingleObject(thread, INFINITE);
 	CloseHandle(thread);
 	TEST_CHECK("GetLastError", "is kept per thread", seen == 0x1234 && GetLastError() == 5);

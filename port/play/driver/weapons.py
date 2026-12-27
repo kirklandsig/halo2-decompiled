@@ -28,6 +28,10 @@ ARMS_AGAIN = 3000           # ticks after which a weapon the level keeps may be 
 TAKE_FOR, KEPT_FOR = 500, 900               # ticks a trip to a weapon that lies about and to a kept one may take
 # rounds of a weapon that blasts whoever stands near: it is told from the others by how few it holds
 BURSTS_WITH = 8
+# A weapon still firing after release loses rounds for consecutive samples in this interval after the last command.
+MAX_DROP_PER_SAMPLE = 20
+MIN_TRIGGER_AGE, MAX_TRIGGER_AGE = 60, 2000     # ticks, upper bound excluded
+FIRING_SAMPLES = 4
 
 
 class Weapons:
@@ -72,15 +76,15 @@ class Weapons:
         Detects it by a steady drop in rounds over successive samples some time after the last trigger command."""
         s, (now, _), (then, _) = self.s, self.s.get("rounds") or (None, None), before or (None, None)
         less = then - now if None not in (then, now) else 0
-        if s.get("trigger") or not 0 < less <= 20 or not tick - 2000 < s.get("trigger_line_at", tick) <= tick - 60:
+        age = tick - s.get("trigger_line_at", tick)
+        if s.get("trigger") or not 0 < less <= MAX_DROP_PER_SAMPLE or not MIN_TRIGGER_AGE <= age < MAX_TRIGGER_AGE:
             s["fires_on"] = 0
             return
         s["fires_on"] = s.get("fires_on", 0) + 1
-        if s["fires_on"] >= 4:
+        if s["fires_on"] >= FIRING_SAMPLES:
             s["fires_on"] = 0
             self.log("t%d the weapon fires on by itself, %d ticks after the trigger's last line, %d rounds left: one "
-                     "pull to end it" % (
-                tick, tick - s["trigger_line_at"], now))
+                     "pull to end it" % (tick, age, now))
             self.send(["+0 press right-trigger 3t"])
 
     def makes_carried(self, reads):
@@ -137,6 +141,10 @@ class Weapons:
             self.log("t%d nobody near: the weapon in hand is loaded, with %d in it and %d left" % (tick, loaded, left))
             self.send(["+0 " + LOAD])
 
+    def total_rounds(self):
+        """Count the rounds in both weapons, treating unread counts as zero."""
+        return sum(n or 0 for n in self.s.get("rounds") or ())
+
     def dry(self):
         """Whether the weapon in hand reads empty and no rounds are known in the other. One just taken may still fire, so
         that one is not dry for 10 full bursts, counted again from each that does harm."""
@@ -147,8 +155,9 @@ class Weapons:
         return now == 0 and not other
 
     def short(self):
-        """Whether both weapons together have no more rounds than the goal asks a trip to the
-        level's own weapons for."""
+        """Return True when the combined round count is low enough to seek a weapon kept by the level.
+        A goal can raise the default threshold. On levels 6 and 7, a nonzero threshold for the goal
+        replaces the default, even when it is lower."""
         now, other = self.s.get("rounds") or (None, None)
         under = levels.ARMS_UNDER.get(self.goal, 0)
         # (there that number alone, for weapons that hold a charge of 100)
@@ -172,9 +181,10 @@ class Weapons:
         return s.get("on_deck") is not None and s.get("bursting") not in (None, -1, s.get("weapon"))
 
     def look_for_weapons(self, tick, reads):
-        """In s["weapons_lying"] those that lie about with something in them, as (place, tick of this look), while the
-        unit is in want of one, and in s["beside"] those of them that fit its left hand while that is free. On the
-        later levels port/winplay's rule for weapons looks for them."""
+        """Record nearby weapons worth taking as (place, tick of this search).
+        Fill s["weapons_lying"] when the unit needs a replacement. Fill s["beside"] with weapons
+        that fit the left hand on either kind of search. begin_take_left checks that the hand is free
+        before starting a trip. On later levels, port/winplay handles the search."""
         s = self.s
         wants = self.dry() or self.spare(tick)
         if s.get("later") or s.get("take") or not (wants or self.wants_left(tick)) or \
@@ -215,7 +225,7 @@ class Weapons:
         if not routes:
             return None
         length, way, rest = min(routes, key=lambda route: route[0])
-        have = sum(n or 0 for n in s.get("rounds") or ())
+        have = self.total_rounds()
         if self.goal in (17, 41, 40) and length > (3.5 if have > 120 else 9.0 if have > 60 else 99.0):
             return None
         if only_ask:
@@ -250,7 +260,7 @@ class Weapons:
             # (the known way is taken up again after it, at the place then nearest)
             for k in ("known_point", "known_line", "known_over", "known_fails"):
                 s.pop(k, None)
-            has = sum(n or 0 for n in s.get("rounds") or ())
+            has = self.total_rounds()
             if t["held"] is None and "had" in t and has >= t["had"] + 20:
                 # (one of a kind that the unit carries gives its rounds as the unit walks over it:
                 # that is all there is to take)
@@ -324,8 +334,9 @@ class Weapons:
                                                for k in range(1, steps + 1))
 
     def go_and_take(self, t, tick, pos, fw):
-        """The walk to the weapon, and the action button held 30 ticks there, three tries a little apart; one try for
-        the left hand, for the button that takes it changes weapons where it takes none. True while it goes on."""
+        """Walk to the weapon and try to pick it up. Return True while the trip continues.
+        Hold X for 30 ticks at up to three nearby spots. For the left hand, hold Y for 25 ticks
+        and try only once. Y switches weapons if it picks up nothing."""
         s, pend = self.s, self.s.get("pending")
         if pend and tick < pend["t0"] + pend["n"] + 5:
             return True
@@ -371,13 +382,15 @@ class Weapons:
         return True
 
     def in_vain(self, t):
-        """A trip brought nothing: told of a weapon that the level keeps."""
+        """Count a failed trip to a weapon kept by the level, using its destination as the key.
+        Ignore trips to weapons found on the ground."""
         if t.get("via") is not None:
             vain, last = self.s.setdefault("arms_vain", {}), self.s.get("arms_last")
             vain[last] = vain.get(last, 0) + 1
 
     def end_take(self, t, pos, tick):
-        """The trip is over: from a weapon that the level keeps back by the places it was come to by."""
+        """Clear the pickup trip and schedule the walk back if the trip has a return route.
+        Start at the nearest waypoint on the route back from the level's weapon supply."""
         self.s.pop("take", None)
         back = list(t.get("back") or ())
         if back:

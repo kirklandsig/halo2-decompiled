@@ -4,10 +4,15 @@
 The port finds, reads and loses them by its own code for each system: LinuxPads are devices for the Linux program,
 WindowsPads a gamepad library for the Windows one. Each class says what the program needs to find them.
 
-do() takes the lines of the runtime's gamepad script (port/runtime/docs/gamepad_script.md): "+0 pad 2 tap a-button",
-"+1 press start-button 0.5", "+0 stick left 0 1", "down", "up", "release", "unplug", "plug". A tap is held for TAP or
-STEP seconds, below, and a press for its own; both go on until the game has read them where Pads.read can tell. A press
-comes to the game through the port's own threads, with their delays.
+do() schedules a subset of the runtime's gamepad commands (port/runtime/docs/gamepad_script.md).
+Each line begins with a delay in seconds from the previous line, or from now for the first line.
+The leading "+" is optional. Examples include "+0 pad 2 tap a-button", "+1 press start-button 0.5"
+and "+0 stick left 0 1". It also accepts down, up, release, unplug and plug.
+A tap lasts STEP seconds on the direction pad and TAP seconds elsewhere. A press lasts for the
+given duration or half a second by default. If Pads.read can tell that the game has yet to read
+the button, the player waits up to LONGEST more seconds before releasing it. Otherwise it releases
+the button on time.
+A press reaches the game through the port's own threads, with their delays.
 """
 
 import heapq
@@ -88,7 +93,7 @@ class Pads:
             self.wake.notify()
 
     def later(self, when, pad, what):
-        """WHAT at the time WHEN; with the queue's lock."""
+        """Queue action WHAT for gamepad PAD at time WHEN. The caller must hold the queue's lock."""
         self.order += 1
         heapq.heappush(self.queue, (when, self.order, pad, what))
 
@@ -122,6 +127,7 @@ class LinuxPads(Pads):
     AXES = {"dpad-left": (0x10, -1), "dpad-right": (0x10, 1), "dpad-up": (0x11, -1), "dpad-down": (0x11, 1),
             "left-trigger": (2, 255), "right-trigger": (5, 255)}
     STICKS = {"left": (0, 1), "right": (3, 4)}
+    AXIS_CODES = sorted({code for pair in STICKS.values() for code in pair} | {code for code, _ in AXES.values()})
     KEY, AXIS, REPORT = 1, 3, 0
 
     def __init__(self, folder):
@@ -171,8 +177,9 @@ class LinuxPads(Pads):
         self.send(pad, (self.AXIS, across, int(x * FULL_STICK)), (self.AXIS, along, int(-y * FULL_STICK)))
 
     def release(self, pad):
-        self.send(pad, *([(self.KEY, code, 0) for code in self.KEYS.values()] +
-                         [(self.AXIS, code, 0) for code in (0, 1, 2, 3, 4, 5, 0x10, 0x11)]))
+        keys = [(self.KEY, code, 0) for code in self.KEYS.values()]
+        axes = [(self.AXIS, code, 0) for code in self.AXIS_CODES]
+        self.send(pad, *keys, *axes)
 
 
 class WindowsPads(Pads):
@@ -191,14 +198,14 @@ class WindowsPads(Pads):
             self.changes, self.down, self.sticks = 0, set(), {"left": (0, 0), "right": (0, 0)}
 
     def __init__(self, file):
-        self.near = {}                      # {pad: State}
+        self.states = {}                      # {pad: State}
         self.file = open(file, "w+b", buffering=0)
         self.file.write(bytes(4 * self.PLACE.size))
         super().__init__()
 
     def tell(self, pad):
         """Write the gamepad's place in the file in one piece."""
-        state, raw = self.near.get(pad), bytes(self.PLACE.size)
+        state, raw = self.states.get(pad), bytes(self.PLACE.size)
         if state:
             state.changes += 1
             sticks = [int(way * FULL_STICK) for side in ("left", "right") for way in state.sticks[side]]
@@ -207,25 +214,29 @@ class WindowsPads(Pads):
         os.pwrite(self.file.fileno(), raw, (pad - 1) * self.PLACE.size)
 
     def plug(self, pad):
-        self.near.setdefault(pad, self.State())
+        self.states.setdefault(pad, self.State())
         self.tell(pad)
 
     def unplug(self, pad):
-        self.near.pop(pad, None)
+        self.states.pop(pad, None)
         self.tell(pad)
 
     def button(self, pad, name, down):
-        if pad in self.near:
-            (self.near[pad].down.add if down else self.near[pad].down.discard)(name)
+        if pad in self.states:
+            buttons = self.states[pad].down
+            if down:
+                buttons.add(name)
+            else:
+                buttons.discard(name)
             self.tell(pad)
 
     def stick(self, pad, side, x, y):
-        if pad in self.near:
-            self.near[pad].sticks[side] = x, y
+        if pad in self.states:
+            self.states[pad].sticks[side] = x, y
             self.tell(pad)
 
     def release(self, pad):
-        if pad in self.near:
-            self.near[pad].down.clear()
-            self.near[pad].sticks = {"left": (0, 0), "right": (0, 0)}
+        if pad in self.states:
+            self.states[pad].down.clear()
+            self.states[pad].sticks = {"left": (0, 0), "right": (0, 0)}
             self.tell(pad)

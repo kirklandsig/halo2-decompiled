@@ -13,7 +13,7 @@ from .code_lists import NAMES_FOUND_FILE, read_known_rows
 from .common import ROOT
 from .names import demangle_all
 from .objects import (
-    ELF_SECTION_HEADER, R_386_GOTPC, R_386_PC32, R_386_PLT32, SHF_EXECINSTR, SHF_WRITE, SHT_NOBITS, SHT_REL,
+    ELF_REL, ELF_SECTION_HEADER, R_386_GOTPC, R_386_PC32, R_386_PLT32, SHF_EXECINSTR, SHF_WRITE, SHT_NOBITS, SHT_REL,
     SHT_SYMTAB, STB_LOCAL, STRONG_TYPES, STT_FILE, STT_FUNC, STT_OBJECT, STT_SECTION, WEAK_TYPES,
     elf_section_names_index, elf_section_table, elf_sections, elf_symbol_entries
 )
@@ -42,8 +42,8 @@ class ObjectBodies:
         self.relocs, self.placed = collections.defaultdict(list), collections.defaultdict(list)
         for h in self.heads:
             if h.kind == SHT_REL:
-                self.relocs[h.of] += [(at, info & 255, info >> 8) for at, info in struct.iter_unpack(
-                    "<II", data[h.start:h.start + h.length])]
+                self.relocs[h.of] += [(at, info & 255, info >> 8) for at, info in ELF_REL.iter_unpack(
+                    data[h.start:h.start + h.length])]
         for v in self.relocs.values():
             v.sort()
         for name, value, size, bind, kind, shndx in self.symbols:
@@ -60,7 +60,8 @@ class ObjectBodies:
         return b"\0" * size if h.kind == SHT_NOBITS else self.data[h.start + at:h.start + at + size]
 
     def definition(self, name):
-        """(code or data, its size, a digest of what it holds)."""
+        """Return the definition's kind (code or data), size and digest, or None if no definition matches.
+        If the symbol gives no size, use the bytes from its start to the end of its section."""
         for n, value, size, bind, kind, shndx in self.symbols:
             if n == name and 0 < shndx < len(self.heads) and kind not in (STT_SECTION, STT_FILE):
                 size = size or self.heads[shndx].length - value
@@ -123,17 +124,17 @@ class ObjectBodies:
         to = value + addend + (4 if how in (R_386_PC32, R_386_PLT32) else 0)
         if target == shndx and at <= to < at + size:
             return "here", to - at
-        flags, called = self.heads[target].flags, self.names[target]
+        flags, target_section_name = self.heads[target].flags, self.names[target]
         if flags & SHF_WRITE:
-            return "its own variable", self.own, called, to
-        if called.startswith(".rodata.str"):
+            return "its own variable", self.own, target_section_name, to
+        if target_section_name.startswith(".rodata.str"):
             text = self.bytes_at(target, to, MAX_STRING_BYTES)
-            if called.startswith(".rodata.str2"):
+            if target_section_name.startswith(".rodata.str2"):
                 end = next((i for i in range(0, len(text), 2) if text[i:i + 2] == b"\0\0"), len(text))
                 return "text", text[:end]
             return "text", text.split(b"\0", 1)[0]
-        if called.startswith(CONSTANT_SECTION_PREFIX):
-            width = int(re.match(r"\d+", called[len(CONSTANT_SECTION_PREFIX):]).group(0))
+        if target_section_name.startswith(CONSTANT_SECTION_PREFIX):
+            width = int(re.match(r"\d+", target_section_name[len(CONSTANT_SECTION_PREFIX):]).group(0))
             return "constant", to % width, self.bytes_at(target, to - to % width, width)
         for start, length, _ in self.placed[target]:
             if start <= to < start + length:
@@ -142,7 +143,7 @@ class ObjectBodies:
         prefix = ""
         if len(way) <= MAX_REFERENCE_DEPTH:
             prefix = self.holds(target, to, UNNAMED_TABLE_BYTES, way + ((target, to),))
-        return called.split("?")[0], prefix
+        return target_section_name.split("?")[0], prefix
 
 
 def body_rows(objects, tables, port_objects=()):
@@ -220,8 +221,11 @@ def names_known_note(known, new, gone, dem):
         return "no known list (%s) in this tree" % NAMES_KNOWN_FILE
 
     def said(keys):
-        return "%d%s" % (len(keys), " (%s%s)" % ("; ".join(dem.get(n, n) for _, n in keys[:6]),
-                                                "; ..." if len(keys) > 6 else "") if keys else "")
+        names = [dem.get(name, name) for _, name in keys[:6]]
+        if len(keys) > 6:
+            names.append("...")
+        return str(len(keys)) + (" (%s)" % "; ".join(names) if names else "")
+
     return "held to %s (%d): %s new, %s gone" % (NAMES_KNOWN_FILE, len(known), said(new), said(gone))
 
 
@@ -242,10 +246,17 @@ def list_bodies(link):
     known = read_names_known(("body",))
     words, new, gone = names_against_known(dict((("body", r[0]), len(r[2])) for r in rows), known, link.whole_game)
     plain = demangle_all(sorted(set(r[0] for r in rows) | set(n for _, n in gone)))
-    link.list("bodies.tsv", columns, ((plain.get(name, name), name, kind, len(forms), "; ".join(
-        "%d bytes in %d: %s" % (size, len(keys), ", ".join(link.file_of(k) for k in keys[:4]) +
-                                (" (+%d)" % (len(keys) - 4) if len(keys) > 4 else "")) for size, keys in forms),
-        link.file_of(keeps), words.get(("body", name), "")) for name, kind, forms, keeps in rows))
+
+    def format_form(size, keys):
+        """Show the size of one definition and up to four of the files that share it."""
+        files = ", ".join(link.file_of(key) for key in keys[:4])
+        if len(keys) > 4:
+            files += " (+%d)" % (len(keys) - 4)
+        return "%d bytes in %d: %s" % (size, len(keys), files)
+
+    link.list("bodies.tsv", columns, (
+        (plain.get(name, name), name, kind, len(forms), "; ".join(format_form(size, keys) for size, keys in forms),
+         link.file_of(keeps), words.get(("body", name), "")) for name, kind, forms, keeps in rows))
     link.tell("bodies", "one name, two bodies: of %d names two or more objects define for the linker to keep one, %d whose "
               "definitions differ (bodies.tsv); %s" % (shared, len(rows), names_known_note(known, new, gone, plain)))
     return [n for _, n in new]

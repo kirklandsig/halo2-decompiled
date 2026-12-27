@@ -12,7 +12,8 @@ from winplay import geometry, memory
 from winplay.player import choosing, common, level, scripts_read, stands, way_files, way_search
 from winplay.tests.support import HERE, change, check, put_back
 from winplay.tests.test_goals import way_text
-from winplay.tests.worlds import DEFAULT_BOXES, VolumeWorld, level_report_text, stand_in_ways, volume_box
+from winplay.tests.worlds import (
+    DEFAULT_BOXES, VolumeWorld, first_walk, last_rows, level_report_text, stand_in_ways, volume_box)
 from winplay.tests.level_worlds import LevelWorld, StairWorld, StandWorld, WallWorld, level_world_run, stair_level
 
 
@@ -40,7 +41,7 @@ def strip_level():
              r(16.5, 4.4, 19.8, 4.4),                                   # the floor under the box, shut to the near room
              r(19.4, -1.0, 19.4, 2.4),                                  # the lower flight's outer side
              r(18.3, -0.1, 18.3, 1.9)]                                  # and its inner side (entered at its foot)
-    boxes = {7: ((17.12, 2.77, 3.34), 90.0, (2.02, 3.18, 1.42), 0xffff)}
+    boxes = {7: ((17.12, 2.77, 3.34), 90.0, (2.02, 3.18, 1.42), common.VOLUME_NONE)}
     way = [(27.25, -0.5, 0.0), (27.2, -2.4, 0.0), (25.3, -3.3, 0.0), (22.7, -4.3, 0.0), (20.4, -3.9, 0.0),
            (18.8, -2.3, 0.0), (17.9, -1.2, 0.0), (17.5, 0.65, 0.0), (17.45, 1.75, 0.0), (17.9, 2.9, 0.0),
            (18.85, 2.8, 0.0), (18.85, 1.5, 0.4), (18.85, 0.3, 0.85), (18.85, -0.35, 1.0), (17.9, -0.35, 1.1),
@@ -54,14 +55,14 @@ def near_box():
     return {9: DEFAULT_BOXES[9]}
 
 
-def first_walk(answer):
-    """What the way file's first walk came to, for a run's level answer."""
-    return answer.level.summary()["way file"]["walked"][0]
-
-
 def whole_text(answer):
     """The report's lines for a run's level answer."""
     return level_report_text(answer.level.summary(), answer.level.rows)
+
+
+def check_way_rule(parsed, name, expected):
+    """Check one parsed rule and put its value before the full file in case the runner truncates the message."""
+    assert parsed[name] == expected, (name, parsed[name], parsed)
 
 
 @check
@@ -70,12 +71,14 @@ def way_lines():
     text = ("# a comment\nlevel 30\nstart 1.5 -2.0 1.0 90\nway 7  1 2 0  3 4 0.5\nway 7: 5 6 1\n"
             "hold 9  global 3 not 0  global 5 is 0  most 120\navoid 7  4.0 -1.0 1.5\nstand 9: 2.5 1.5 0\nrun 7\n")
     got = way_text(text, "way.txt")
-    assert got["level"] == 30 and got["start"] == (1.5, -2.0, 1.0, 90.0) and \
-        got["ways"] == {7: [[1.0, 2.0, 0.0], [3.0, 4.0, 0.5], [5.0, 6.0, 1.0]]} and \
-        got["holds"] == {9: {"tests": [(3, "not", 0), (5, "is", 0)], "most": 120.0}} and \
-        got["avoid"] == {7: [(4.0, -1.0, 1.5)]} and got["stands"] == {9: [2.5, 1.5, 0.0]} and \
-        got["runs"] == {7} and \
-        got["file"] == "way.txt", got
+    check_way_rule(got, "level", 30)
+    check_way_rule(got, "start", (1.5, -2.0, 1.0, 90.0))
+    check_way_rule(got, "ways", {7: [[1.0, 2.0, 0.0], [3.0, 4.0, 0.5], [5.0, 6.0, 1.0]]})
+    check_way_rule(got, "holds", {9: {"tests": [(3, "not", 0), (5, "is", 0)], "most": 120.0}})
+    check_way_rule(got, "avoid", {7: [(4.0, -1.0, 1.5)]})
+    check_way_rule(got, "stands", {9: [2.5, 1.5, 0.0]})
+    check_way_rule(got, "runs", {7})
+    check_way_rule(got, "file", "way.txt")
     for bad in ("way 7 1 2\n", "hold 9 global 3 above 0\n", "walk 7 1 2 3\n", "level\n", "hold 9 most 5 6 7 8\n"):
         try:
             way_text("level 30\n" + bad, "way.txt")
@@ -93,18 +96,23 @@ def way_frame():
     there = geometry.frame_to_world(frame, [2.0, 1.0, 0.5])
     assert all(abs(a - b) < 1e-9 for a, b in zip(there, [0.5, 0.0, 1.5])), there
     assert all(abs(a - b) < 1e-9 for a, b in zip(geometry.world_to_frame(frame, there), [2.0, 1.0, 0.5]))
-    assert scripts_read.script_global_spec(37) == "g_hs_global_values->0x44->0x2214:i32" and \
-        not memory.watch_specs([scripts_read.script_global_spec(37)])[1]
+    spec = scripts_read.script_global_spec(37)
+    assert spec == "g_hs_global_values->0x44->0x2214:i32" and not memory.watch_specs([spec])[1]
+
+
+def places_from_start(level, places):
+    """Measure x and y from the player's start and keep each height above the lowest floor."""
+    x0, y0 = level["start"][:2]
+    return [[x - x0, y - y0, z] for x, y, z in places]
 
 
 def stair_places(level):
     """Return the route through stair_level() in the player's start frame.
     Go round the platform's east end, past the deck and up both flights. Heights are relative to the
     lowest floor, where the unit's centre starts 1.0 above ground."""
-    x0, y0 = level["start"][:2]
     world = [(1.0, -4.8, 0.0), (3.6, -4.8, 0.0), (3.6, 0.75, 0.0), (0.7, 0.75, 0.0), (-0.7, 0.75, 0.65), (-1.6, 0.75, 1.1),
              (-2.2, 0.8, 1.0), (-2.2, 1.9, 1.0), (-0.9, 1.9, 1.5), (0.4, 1.9, 2.0)]
-    return [[x - x0, y - y0, z] for x, y, z in world]
+    return places_from_start(level, world)
 
 
 def stair_run(ways, level=None, limit=400.0):
@@ -123,8 +131,7 @@ def way_stair():
     w1, a1 = stair_run(stand_in_ways({7: places}), lvl)
     s1 = a1.level.summary()["way file"]
     n1 = s1["walked"][0]
-    assert w1.passed and w1.passed[0][0] == 7 and w1.top >= 1.9, (w1.passed, w1.top, [r["what"] for r in
-                                                                                    a1.level.rows][-12:])
+    assert w1.passed and w1.passed[0][0] == 7 and w1.top >= 1.9, (w1.passed, w1.top, last_rows(a1.level))
     assert s1["frame from"] == "the run's first settled read" and n1["joined"] == 1 and \
         n1["reached"] >= len(places) - 1 and n1["backs"] == 0 and not a1.level.searches, (s1, a1.level.searches)
     assert not w0.passed or w1.passed[0][1] < 0.5 * w0.passed[0][1], (w0.passed, w1.passed)
@@ -137,10 +144,11 @@ def way_stair():
 
 
 def strip_ways():
-    """strip_level() without its way, and that as a way file's."""
+    """Return the strip_level() settings without the route and a way file for that route.
+    Express each point relative to the starting x and y coordinates. Keep its height unchanged."""
     level = strip_level()
-    walked, (x0, y0) = level.pop("way"), level["start"][:2]
-    return level, stand_in_ways({7: [[x - x0, y - y0, z] for x, y, z in walked]})
+    walked = level.pop("way")
+    return level, stand_in_ways({7: places_from_start(level, walked)})
 
 
 @check
@@ -198,7 +206,7 @@ def way_joined_by_height():
 
 
 # a box 8 ahead, and a way to it through a wall at 4
-WALLED_BOX = {9: ((8.0, 0.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+WALLED_BOX = {9: ((8.0, 0.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}
 THROUGH = {9: [[2.0, 0.0, 0.0], [3.5, 0.0, 0.0], [6.0, 0.0, 0.0]]}
 
 
@@ -209,7 +217,7 @@ def way_blocked():
                            ways=stand_in_ways(THROUGH))
     n = first_walk(a)
     assert w.passed and n["backs"] >= 1 and "gained nothing on place 3" in n["ended"] and a.level.searches, (
-        w.passed, n, [r["what"] for r in a.level.rows][-10:])
+        w.passed, n, last_rows(a.level, 10))
     return "%d steps back" % n["backs"]
 
 
@@ -239,11 +247,13 @@ def way_gone_for_again():
                                walls=(((4.0, -30.0), (4.0, 30.0)),), ways=stand_in_ways(THROUGH))
     again = [r["what"] for r in a.level.rows if "gone for again" in r["what"]]
     assert w.passed and w.passed[0][1] > 330.0 and 1 <= len(again) <= choosing.WAY_AGAIN, (
-        w.passed, again, [r["what"] for r in a.level.rows][-8:])
+        w.passed, again, last_rows(a.level, 8))
 
 
 class SillWorld(WallWorld):
     """WallWorld whose walls are low sills: a push with a jump passes them."""
+
+    JUMP_READS = 4
 
     def __init__(self, *args, **kw):
         self.jump_lines, self.up, self.crossed = set(), 0, None
@@ -255,7 +265,7 @@ class SillWorld(WallWorld):
         return WallWorld.play(self, now, steps)
 
     def read(self):
-        self.up = 4 if self.held and self.held_line in self.jump_lines else max(0, self.up - 1)
+        self.up = self.JUMP_READS if self.held and self.held_line in self.jump_lines else max(0, self.up - 1)
         self.walls = [] if self.up else self.sill
         WallWorld.read(self)
         if self.crossed is None and self.unit()[0] > 4.1:
@@ -276,7 +286,7 @@ def way_jump():
     w, a = sill_run(SillWorld)
     n = first_walk(a)
     assert w.passed and w.crossed and n.get("jumps", 0) >= 1 and n["backs"] <= 1 and not a.level.searches, (
-        w.passed, w.crossed, n, [r["what"] for r in a.level.rows][-10:])
+        w.passed, w.crossed, n, last_rows(a.level, 10))
     assert "jump" in whole_text(a)
     pressed = []
 
@@ -312,12 +322,13 @@ def way_linked():
     link = stand_in_ways({9: [[7.0, 0.0, 0.0], [8.0, 0.0, 0.0], [9.0, 0.0, 0.0]],
                           77: [[1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [5.0, 0.0, 0.0], [6.5, 0.0, 0.0]],
                           78: [[20.0, 0.0, 0.0], [21.0, 0.0, 0.0]]})
-    far_box = {9: ((9.0, 0.0, 0.8), 0.0, (0.6, 0.6, 2.0), 0xffff)}
+    far_box = {9: ((9.0, 0.0, 0.8), 0.0, (0.6, 0.6, 2.0), common.VOLUME_NONE)}
     w, a = level_world_run(limit=300.0, boxes=far_box, waits=(9,), ways=link)
     n = first_walk(a)
     assert w.passed and n["joined"] == 1 and n["places"] == 7 and n["with the ways to"] == [77] and \
         n["reached"] >= 5 and not a.level.searches, (w.passed, n)
-    assert "The way to volume 9 (after the file's way to 77) from" in whole_text(a), whole_text(a)
+    text = whole_text(a)
+    assert "The way to volume 9 (after the file's way to 77) from" in text, text
     del link["ways"][77]
     w, a = level_world_run(limit=300.0, boxes=far_box, waits=(9,), ways=link)
     n = first_walk(a)
@@ -343,7 +354,7 @@ def way_hold():
         "read as asked (1, 0)" in h[0]["why"] and a.level.hops[0]["read at"] >= 109.0, (w.passed, h)
     text = whole_text(a)
     assert "A hold on script 40's volume 9 (global 3 not 0 and global 5 is 0; 300 s at most)" in text, text
-    two = {**near_box(), 12: ((0.5, -1.5, 0.8), 0.0, (0.4, 0.4, 2.0), 0xffff)}
+    two = {**near_box(), 12: ((0.5, -1.5, 0.8), 0.0, (0.4, 0.4, 2.0), common.VOLUME_NONE)}
     w, a = level_world_run(limit=400.0, boxes=two, waits=(9,), kind=HeldWorld, ways=held_ways(300.0), also=(42, 12))
     b, hops = a.level.summary()["way file"]["held"], a.level.hops
     assert w.passed and w.passed[0][1] > 110.0 and len(b) == 1 and 109.0 <= b[0]["to"] <= 116.0 and \
@@ -380,7 +391,7 @@ class PlaceWorld(StandWorld):
 def way_stand_place():
     """A stand place: the straight walk ends in the box, and the file's stand line leads just outside it once the
     volume's wait has passed. One out of reach is not walked to."""
-    boxes = {**near_box(), 15: ((7.0, 3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+    boxes = {**near_box(), 15: ((7.0, 3.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}
 
     def go(limit, **more):
         w, a = level_world_run(limit=limit, boxes=boxes, waits=(9, "machine", 15), kind=PlaceWorld, ways=stand_in_ways({}, **more))
@@ -413,41 +424,64 @@ def way_avoid():
         way_a, way_b)
 
 
+def check_kept_rules(kept):
+    """Check which volumes have each rule in the third level's way file."""
+    check_way_rule(kept, "level", 52)
+    assert kept["start"] is not None, ("start", kept)
+    volumes = sorted(kept["ways"])
+    assert volumes == [0, 2, 4, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 20, 21, 24, 26, 29, 31, 32, 34, 35, 39, 40,
+                       41, 42, 43, 45, 46], ("ways", volumes, kept)
+    assert sorted(kept["holds"]) == [13], ("holds", kept["holds"], kept)
+    assert [t[0] for t in kept["holds"][13]["tests"]] == [21, 19], ("hold 13", kept["holds"][13], kept)
+    check_way_rule(kept, "afters", {16: {"tests": [(31, "not", 0)], "most": 600.0}})
+    check_way_rule(kept, "onwards", {
+        15: (45, 40.0), 2: (43, 0.0), 17: (41, 0.0), 43: (42, 0.0), 42: (17, 0.0), 41: (40, 0.0),
+        40: (39, 0.0), 39: (18, 0.0), 18: (24, 0.0), 24: (19, 0.0), 19: (20, 0.0),
+        20: (32, 0.0), 32: (34, 0.0), 34: (35, 0.0), 35: (4, 0.0),
+        4: (29, 0.0), 29: (21, 40.0), 23: (21, 0.0), 31: (26, 0.0)})
+    assert sorted(kept["jumps"]) == [24, 39], ("jumps", kept["jumps"], kept)
+    for volume, places in kept["jumps"].items():
+        for place in places:
+            assert place in kept["ways"][volume], ("jump", volume, place, kept)
+    covers = kept["covers"]
+    assert [c["volume"] for c in covers] == [21, 31, 31, 22, 22], ("covers", covers, kept)
+    for cover in covers:
+        assert len(cover["box"]) in (4, 6), ("cover box", cover, kept)
+        assert all(len(q) == 3 for q in cover["places"]), ("cover places", cover, kept)
+    assert sorted(kept["avoid"]) == [0], ("avoid", kept["avoid"], kept)
+    assert sorted(kept["stands"]) == [28], ("stands", kept["stands"], kept)
+    check_way_rule(kept, "runs", {2, 4, 16, 17, 18, 19, 20, 24, 26, 31, 32, 39, 40, 41, 42, 43})
+
+
+def check_way_links(kept):
+    """Check the complete chains to 0 and 42 and the last stretches to 26 and 31."""
+    # linked_way lists the destination first, then the preceding ways in reverse walking order.
+    _, chain = level.LevelAnswer.linked_way(0, kept)
+    assert chain == [0, 10, 9, 8, 7, 13, 12], chain
+    # Way 31 leads onto the gun's arm and across to the lift past the last structure change.
+    _, chain = level.LevelAnswer.linked_way(26, kept)
+    assert chain[:4] == [26, 31, 21, 29], chain
+    # Past the structure change 45, 16, 46 and 2 in turn, and past the change back 43 and 42
+    _, chain = level.LevelAnswer.linked_way(42, kept)
+    assert chain == [42, 43, 2, 46, 16, 45, 0, 10, 9, 8, 7, 13, 12], chain
+    # And on to 20, one after the other (to 4, and in the structure after it to 29, 21 and 31)
+    _, chain = level.LevelAnswer.linked_way(31, kept)
+    assert chain[:16] == [31, 21, 29, 4, 35, 34, 32, 20, 19, 24, 18, 39, 40, 41, 17, 42], chain
+
+
 @check
 def way_kept_file():
     """Check the third level's recorded ways and rules, the spacing between places and the links between ways.
     The file must contain no map names or map paths."""
-    kept = way_files.read_ways(os.path.join(HERE, "ways", "level-way.txt"))
-    assert kept["level"] == 52 and kept["start"] is not None and \
-        sorted(kept["ways"]) == [0, 2, 4, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 20, 21, 24, 26, 29, 31, 32, 34, 35, 39, 40,
-                                 41, 42, 43, 45, 46] and \
-        sorted(kept["holds"]) == [13] and \
-        kept["afters"] == {16: {"tests": [(31, "not", 0)], "most": 600.0}} and \
-        kept["onwards"] == {15: (45, 40.0), 2: (43, 0.0), 17: (41, 0.0), 43: (42, 0.0), 42: (17, 0.0), 41: (40, 0.0),
-                             40: (39, 0.0), 39: (18, 0.0), 18: (24, 0.0), 24: (19, 0.0), 19: (20, 0.0),
-                             20: (32, 0.0), 32: (34, 0.0), 34: (35, 0.0), 35: (4, 0.0),
-                             4: (29, 0.0), 29: (21, 40.0), 23: (21, 0.0),
-                             31: (26, 0.0)} and \
-        all(q in kept["ways"][v] for v, places in kept["jumps"].items() for q in places) and \
-        sorted(kept["jumps"]) == [24, 39] and [c["volume"] for c in kept["covers"]] == [
-            21, 31, 31, 22, 22] and \
-        all(len(c["box"]) in (4, 6) and all(len(q) == 3 for q in c["places"]) for c in kept["covers"]) and \
-        [t[0] for t in kept["holds"][13]["tests"]] == [21, 19] and sorted(kept["avoid"]) == [0] and \
-        sorted(kept["stands"]) == [28] and kept["runs"] == {
-            2, 4, 16, 17, 18, 19, 20, 24, 26, 31, 32, 39, 40, 41, 42, 43}, kept
+    path = os.path.join(HERE, "ways", "level-way.txt")
+    kept = way_files.read_ways(path)
+    check_kept_rules(kept)
     longest = max(geometry.flat(a, b) for q in kept["ways"].values() for a, b in zip(q, q[1:]))
-    assert longest <= 3.5 and all(len(q) >= 4 for q in kept["ways"].values()), longest
-    # linked_way lists the destination first, then the preceding ways in reverse walking order.
-    assert level.LevelAnswer.linked_way(0, kept)[1] == [0, 10, 9, 8, 7, 13, 12], level.LevelAnswer.linked_way(0, kept)[1]
-    # The lift past the last structure change is come to by the gun's arm, which 31's way leads out on
-    assert level.LevelAnswer.linked_way(26, kept)[1][:4] == [26, 31, 21, 29], level.LevelAnswer.linked_way(26, kept)[1]
-    # Past the structure change 45, 16, 46 and 2 in turn, and past the change back 43 and 42
-    assert level.LevelAnswer.linked_way(42, kept)[1] == [42, 43, 2, 46, 16, 45, 0, 10, 9, 8, 7, 13, 12], \
-        level.LevelAnswer.linked_way(42, kept)[1]
-    # And on to 20, one after the other (to 4, and in the structure after it to 29, 21 and 31)
-    assert level.LevelAnswer.linked_way(31, kept)[1][:16] == [
-        31, 21, 29, 4, 35, 34, 32, 20, 19, 24, 18, 39, 40, 41, 17, 42], level.LevelAnswer.linked_way(31, kept)[1]
-    with open(os.path.join(HERE, "ways", "level-way.txt"), encoding="ascii") as f:
+    assert longest <= 3.5, longest
+    for volume, places in kept["ways"].items():
+        assert len(places) >= 4, ("too few places", volume, places, longest)
+    check_way_links(kept)
+    with open(path, encoding="ascii") as f:
         words = set(re.findall(r"[a-z_]+\.map|maps[\\/]", f.read().lower()))
     assert not words, words
     return "%d places" % sum(len(q) for q in kept["ways"].values())

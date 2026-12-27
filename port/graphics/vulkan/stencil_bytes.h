@@ -8,15 +8,26 @@
    So a depth buffer's image can have another beside it, with a byte for each pixel. The stencils move
    there for such a draw (port_vk_stencils_part) and stay until something needs them in their own place: a
    stencil test, a clear of some of them or a copy to the memory (port_vk_stencils_join). The depth buffer
-   read as colors takes them from where they are (port_vk_depth_words). All of this is recorded for the
-   card, with no wait.
+   read as colors takes them from where they are (port_vk_depth_words). The card copies the bytes
+   without making the caller wait for the copy. Growing the shared buffer can require a wait for
+   earlier commands.
    Part of graphics_vulkan.c. */
 
 /* whether a blend factor can be had where the image has blue alone, as its first channel: not one that takes the
    target's alpha, which is a part of the depth, nor the blend color's own blue */
 static int port_vk_factor_of_blue(DWORD factor)
 {
-	return factor != 0x304 && factor != 0x305 && factor != 0x308 && factor != 0x8001 && factor != 0x8002;
+	switch (port_vk_blend_factor(factor))
+	{
+	case VK_BLEND_FACTOR_DST_ALPHA:
+	case VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA:
+	case VK_BLEND_FACTOR_SRC_ALPHA_SATURATE:
+	case VK_BLEND_FACTOR_CONSTANT_COLOR:
+	case VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR:
+		return 0;
+	default:
+		return 1;
+	}
 }
 
 /* Can a draw with these states go to the stencil bytes? It writes blue alone and neither writes depths nor tests
@@ -50,7 +61,8 @@ static void port_vk_stencils_forget(struct port_vulkan_image *depth)
 	free(bytes);
 }
 
-/* Makes the image of the depth buffer's stencil bytes, not filled yet. 0 where there is no memory for it. */
+/* Creates an empty image for the depth buffer's stencil bytes, its view and its framebuffer.
+   Returns 1 on success. On failure it releases anything it creates and returns 0. */
 static int port_vk_stencils_make(struct port_vulkan_image *depth)
 {
 	struct port_vulkan_image *bytes = calloc(1, sizeof(*bytes));
@@ -82,8 +94,10 @@ static int port_vk_stencils_make(struct port_vulkan_image *depth)
 	return 0;
 }
 
-/* Records a copy of the stencils between the two images, through the buffer of card_words.h: from the depth
-   buffer's image to the bytes' (apart set) or back. */
+/* Records a stencil copy through the shared buffer in card_words.h.
+   With apart set, the separate image receives the current stencil bytes.
+   Otherwise they return to the depth buffer. Returns 1 if the copy is
+   recorded and updates stencils_apart to identify the destination. */
 static int port_vk_stencils_move(struct port_vulkan_image *depth, int apart)
 {
 	struct port_vulkan_image *from = apart ? depth : depth->stencils, *to = apart ? depth->stencils : depth;
@@ -115,8 +129,9 @@ static int port_vk_stencils_part(struct port_vulkan_image *depth)
 	return depth->stencils_apart || ((depth->stencils || port_vk_stencils_make(depth)) && port_vk_stencils_move(depth, 1));
 }
 
-/* the stencils go back to the depth buffer's image, where they are not there. 0 only where the card is lost: this takes
-   no memory, as the buffer they came through is still as large (port_vk_words_room) */
+/* Returns 1 if the stencils are already in the depth buffer's image or the copy back is recorded.
+   The copy needs no larger buffer because port_vk_words_room never shrinks it.
+   Returns 0 if recording fails, including when the card is lost. */
 static int port_vk_stencils_join(struct port_vulkan_image *depth)
 {
 	return !depth->stencils_apart || port_vk_stencils_move(depth, 0);

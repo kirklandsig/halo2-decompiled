@@ -33,10 +33,10 @@ struct s_mouse_look_player_rules
    player who has up and down turned round. */
 struct s_player_input_sample_view
 {
-	byte unknown00[0x10];
+	byte unknown00[offsetof(s_player_input_sample, yaw_delta)];
 	real yaw_delta;
 	real pitch_delta;
-	byte unknown18[0x24 - 0x18];
+	byte unknown18[offsetof(s_player_input_sample, uninverted_pitch) - offsetof(s_player_input_sample, action_buttons)];
 	real uninverted_pitch;
 };
 /* how long the start and back buttons have been down */

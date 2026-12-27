@@ -21,9 +21,10 @@ static int port_vk_video_part(void const *low, void const *high, size_t *from, s
 	return a >= base && b <= end && a < b;
 }
 
-/* looks at, sets or clears the bits of the pages from FIRST to before PAST; returns whether any was set before */
 enum { PORT_VK_PAGES_LOOK, PORT_VK_PAGES_SET, PORT_VK_PAGES_CLEAR };
-/* Tests or updates the bits that tell a busy test which pages may hold compared textures. */
+/* Tests, sets or clears the bits for pages from first up to but excluding past.
+   A set bit tells a busy test that the page may hold a compared texture.
+   Returns 1 if any of these bits was set before the operation. */
 static int port_vk_pages(size_t first, size_t past, int op)
 {
 	uint64_t any = 0;

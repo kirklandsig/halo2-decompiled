@@ -40,18 +40,17 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; ++i)
         words[i + 1] = argv[i];
 
-    signal(SIGTERM, pass_on);
-    signal(SIGINT, pass_on);
-    signal(SIGHUP, pass_on);
+    static const int quit_signals[] = {SIGTERM, SIGINT, SIGHUP};
+    sigset_t quits, before;
+    sigemptyset(&quits);
+    for (size_t i = 0; i < sizeof(quit_signals) / sizeof(quit_signals[0]); ++i) {
+        signal(quit_signals[i], pass_on);
+        sigaddset(&quits, quit_signals[i]);
+    }
     /* a program that starts this one may have left it ignored, and then no child's end can be waited for */
     signal(SIGCHLD, SIG_DFL);
 
     /* during the spawn a quit is held back until there is a child to pass it on to. The child gets the old signal mask. */
-    sigset_t quits, before;
-    sigemptyset(&quits);
-    sigaddset(&quits, SIGTERM);
-    sigaddset(&quits, SIGINT);
-    sigaddset(&quits, SIGHUP);
     sigprocmask(SIG_BLOCK, &quits, &before);
     posix_spawnattr_t attributes;
     posix_spawnattr_init(&attributes);

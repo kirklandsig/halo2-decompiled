@@ -9,8 +9,9 @@
 
 const char *port_pc_check_music(void);
 
-/* (music_windows.c asks for this room only as it decodes, which it never
-   does here) */
+/* Returns NULL instead of reserving space for decoded samples.
+   music_windows.c asks for space only when it decodes music.
+   This check only starts the decoder. */
 int16_t (*sound_music_room(struct sound_music_pairs *sound, unsigned count))[2]
 {
 	(void)sound;

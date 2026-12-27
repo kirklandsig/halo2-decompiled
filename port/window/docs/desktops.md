@@ -122,14 +122,17 @@ What a desktop does to a player of keyboard and mouse, and what the window does 
 | What happens | What the window does | Test |
 | --- | --- | --- |
 | the way back from full screen puts an X window lower by its title bar's height each time | the place from before is kept, and a shift of at most 100 pixels undone | `place` |
-| a Wayland desktop holds the pointer only for a mouse that was there when it was taken | the mouse is taken again at the first motion after the capture, after a new size of the window and after a minute without one, and once in every rest of two seconds. It is not taken at a motion after a short rest, as that loses some hundredths of a second of the hand's way | `late-mouse` |
+| a Wayland desktop holds the pointer only for a mouse that was there when it was taken. Of one that is plugged in later the library tells one motion, hundreds of pixels long, and then none: the view leaps aside and stands still for good | the mouse is taken again at the first motion after the capture, after a new size of the window, after a display came or went and after an input device did, which changes the folder `/dev/input`. That motion does not count. At other motions it is not taken, as that loses some hundredths of a second of the hand's way | `late-mouse` |
 | the same with an SDL 2 made on SDL 3. It gives no motion at all of a mouse that is plugged in later: the view stands still for good | the mouse is taken again when the pointer's place changes and no motion was told, and at no other time | `late-mouse` |
-| at each switch to full screen and back a Wayland desktop tells the captured pointer's new place with the mouse's next motion. The library makes a motion of hundreds of pixels of it, and the view leaps aside | after a new size no motion counts until that place has been told: the first one 0.3 s later or more, and what comes in one go with it | `placed-pointer` |
+| GNOME 46 crashes, with everything open in it, when the mouse is unplugged within some hundredths of a second of being let go and taken again | the mouse is never taken while the hand rests, only at a motion: then it is there | `late-mouse` |
+| at each switch to full screen and back, and when a display comes or goes, a Wayland desktop tells the captured pointer's new place with the mouse's next motion. The library makes a motion of hundreds of pixels of it, and the view leaps aside | after such a change no motion counts until that place has been told: the first one 0.3 s later or more, and what comes in one go with it | `placed-pointer` |
 | keyboard and mouse were gone and come back together, as behind a switch for two PCs: the library makes a motion of the pointer's new place on a Wayland desktop, and the view leaps aside | the first motion after the mouse was taken does not count there | `placed-pointer` |
 | the click that brings the window back would fire a shot | a press within 50 ms of the focus coming back is left out; Windows is told to drop it | `return-click`, `pc` |
 | a Wayland desktop puts the window back at its old place after full screen, also when that display was unplugged meanwhile: nobody can reach it | with fewer displays than when full screen began, the window is hidden and shown once, and the desktop gives it a new place | `unplugged` |
 | a display is unplugged or goes to sleep on Wayland. SDL 2.30.0 can read the freed display record and free it again | from that event until the next check for events, the window delays freeing memory on that thread and ignores a second request to free the same block | `display-gone` |
-| after full screen the X window's pointer is left outside the window on a Wayland desktop | on a Wayland desktop a library from version 2.30 on is asked for its Wayland driver first (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
+| on GNOME, when a window of the X server moves, the pointer it holds moves as far the other way. After F11 the pointer can be outside the window or on another display: the view stands still, and a click goes to another program | the mouse is let go before the change and taken again after it, and meanwhile its pointer is where the small window's middle is | `freed-pointer` |
+| the same, whatever moves the window | a library from version 2.30 on is asked for its Wayland driver first, where the pointer stays (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
+| the Windows program under Wine: GNOME maximizes a window that gets its frame back while it covers the display, so after full screen it stayed that large | the window gets its old size before its frame | `system` |
 | OpenGL is not there in its 32-bit form, which SDL's package does not ask for. On a Wayland desktop SDL 2.30 then ends the program as the window opens, and one made on SDL 3 can leave the window empty | the library is asked for OpenGL before the window opens. Without it the window is the X server's, which needs none, and one line of the log says so. Where no X server's window opens either, there is no window, and the line names both reasons | `wayland` |
 
 Known and left:
@@ -138,6 +141,14 @@ Known and left:
 - When the display's scale is changed under a full-screen window, GNOME's desktop answers nobody
   while it draws itself anew, some seconds where the processor draws. No program's window gets a
   frame through meanwhile.
+- On a Wayland desktop the mouse turns the view only once the pointer has been over the window. After F11 back
+  to a window the pointer can lie beside it: when the game began in full screen, or when another window was in
+  front meanwhile. Moving it over the window is enough.
+- When GNOME's own keys move a window of its X server (Super and an arrow), the mouse can be lost as
+  above, since the window hears of the move too late. A click in the window or F11 twice brings it back.
+- The Windows program under Wine on GNOME can lose the mouse at F11 in the same way. It can also miss an F11
+  right after a maximized window came back from full screen: GNOME takes the focus for a moment, and Wine
+  misses the key's release. The next press works. The Linux program has neither fault.
 - With an SDL 2 made on SDL 3, a window of GNOME's X server stands still when a key and a mouse
   button are held as the desktop's overview opens, until the overview is closed.
 - GNOME 46 can crash, with everything open in it, when keyboard and mouse are unplugged together

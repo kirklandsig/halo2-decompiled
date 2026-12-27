@@ -146,12 +146,15 @@ struct port_plane_sides
 {
 	float dx01, dy01, dx20, dy20;   /* corner 0 less corner 1, corner 2 less corner 0 */
 	float inverse;
+	float x0, y0;
 };
 
 static inline __attribute__((always_inline)) struct port_plane_sides port_plane_sides_of(float const x[3], float const y[3])
 {
 	struct port_plane_sides s;
 	float twice;
+	s.x0 = x[0];
+	s.y0 = y[0];
 	s.dx01 = x[0] - x[1];
 	s.dy01 = y[0] - y[1];
 	s.dx20 = x[2] - x[0];
@@ -274,16 +277,24 @@ void port_triangle_texture_planes(struct port_triangle const *triangle, float dt
 
 /* Store the value at corner 0, its changes per pixel in x and y, then
    corner 0's x and y. The values are either 1/w or window z. */
-static inline __attribute__((always_inline)) void port_depth_plane(float const x[3], float const y[3], float const d[3],
-	float plane[5])
+static inline __attribute__((always_inline)) void port_depth_plane(struct port_plane_sides const *s,
+	float d0, float d1, float d2, float plane[5])
 {
-	struct port_plane_sides const s = port_plane_sides_of(x, y);
-	float d01 = d[0] - d[1], d20 = d[2] - d[0];
-	plane[0] = d[0];
-	plane[1] = port_plane_across(&s, d01, d20);
-	plane[2] = port_plane_down(&s, d01, d20);
-	plane[3] = x[0];
-	plane[4] = y[0];
+	float d01 = d0 - d1, d20 = d2 - d0;
+	plane[0] = d0;
+	plane[1] = port_plane_across(s, d01, d20);
+	plane[2] = port_plane_down(s, d01, d20);
+	plane[3] = s->x0;
+	plane[4] = s->y0;
+}
+
+/* Without perspective division, 1/w is constant even when the triangle's slopes are undefined. */
+static inline __attribute__((always_inline)) void port_constant_plane(struct port_plane_sides const *s, float plane[5])
+{
+	plane[0] = 1.0f;
+	plane[1] = plane[2] = 0.0f;
+	plane[3] = s->x0;
+	plane[4] = s->y0;
 }
 
 /* Builds the depth plane from the reciprocal of w at each corner. */
@@ -294,7 +305,8 @@ void port_triangle_depth_plane(struct port_triangle const *triangle, float plane
 	port_plane_corners(triangle, x, y);
 	for (i = 0; i < 3; i++)
 		d[i] = 1.0f / triangle->w[i];
-	port_depth_plane(x, y, d, plane);
+	struct port_plane_sides const s = port_plane_sides_of(x, y);
+	port_depth_plane(&s, d[0], d[1], d[2], plane);
 }
 
 /* Builds the depth plane from window z at each corner and applies the depth offset if enabled. */
@@ -302,7 +314,8 @@ void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pix
 {
 	float x[3], y[3];
 	port_plane_corners(triangle, x, y);
-	port_depth_plane(x, y, triangle->z, plane);
+	struct port_plane_sides const s = port_plane_sides_of(x, y);
+	port_depth_plane(&s, triangle->z[0], triangle->z[1], triangle->z[2], plane);
 	/* the depth offset, once for the whole triangle */
 	if (pixel->depth_offset)
 		plane[0] += pixel->depth_offset_units + pixel->depth_offset_slope * fmaxf(fabsf(plane[1]), fabsf(plane[2]));
@@ -336,7 +349,7 @@ static inline __attribute__((always_inline)) int port_prepare_planes(struct port
 	planes->needs = needs;
 	if (!stages && !needs)
 		return 0;
-	*through_w = state->depth == 2 || (triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
+	*through_w = state->depth == D3DZB_USEW || (triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
 	return 1;
 }
 
@@ -353,16 +366,11 @@ static __attribute__((noinline)) int port_lod_planes_one(struct port_triangle co
 	port_plane_corners(triangle, x, y);
 	for (i = 0; i < 3; i++)
 		d[i] = through_w ? 1.0f / triangle->w[i] : 1.0f;
-	if (through_w)
-		port_depth_plane(x, y, d, planes->q);
-	else
-	{
-		planes->q[0] = 1.0f;
-		planes->q[1] = planes->q[2] = 0.0f;
-		planes->q[3] = x[0];
-		planes->q[4] = y[0];
-	}
 	s = port_plane_sides_of(x, y);
+	if (through_w)
+		port_depth_plane(&s, d[0], d[1], d[2], planes->q);
+	else
+		port_constant_plane(&s, planes->q);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		for (k = 0; k < 4; k++)
 		{
@@ -402,23 +410,13 @@ static inline __attribute__((always_inline)) int port_lod_planes_four(struct por
 		if (through_w)
 		{
 			port_vec w = { triangle->w[0], triangle->w[1], triangle->w[2], 1.0f };
-			float d01, d20;
 			d = d / w;
-			d01 = d[0] - d[1];
-			d20 = d[2] - d[0];
-			planes->q[0] = d[0];
-			planes->q[1] = port_plane_across(&s, d01, d20);
-			planes->q[2] = port_plane_down(&s, d01, d20);
+			port_depth_plane(&s, d[0], d[1], d[2], planes->q);
 			if (planes->q[1] != planes->q[1] || planes->q[2] != planes->q[2])
 				return -1;
 		}
 		else
-		{
-			planes->q[0] = 1.0f;
-			planes->q[1] = planes->q[2] = 0.0f;
-		}
-		planes->q[3] = x[0];
-		planes->q[4] = y[0];
+			port_constant_plane(&s, planes->q);
 		{
 			port_vec d0 = port_vsplat(d[0]), d1 = port_vsplat(d[1]), d2 = port_vsplat(d[2]);
 			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)

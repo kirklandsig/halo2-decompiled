@@ -8,6 +8,12 @@ import system_link_test as runner
 
 
 class CopyCommandTest(unittest.TestCase):
+    def test_windows_link_arguments(self):
+        words = ["lld-link", "@game.rsp", "@game.rsp.more", "/OUT:game.exe", "/MAP:game.map", "/MAPINFO:exports"]
+        actual = [runner.whole_game.windows_test_argument(w, "@game.rsp", "test.rsp", "game.test.exe") for w in words]
+        self.assertEqual(actual, ["lld-link", "@test.rsp", "@game.rsp.more", "/OUT:game.test.exe",
+                                  "/MAP:game.test.map", "/MAPINFO:exports"])
+
     def test_mixed_copies(self):
         args = SimpleNamespace(windows=False, mixed=True, no_join=False)
         programs = {False: "game", True: "game.exe"}

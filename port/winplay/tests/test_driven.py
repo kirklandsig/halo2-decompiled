@@ -1,6 +1,8 @@
 """Test how driven.py connects to the driver in port/play and records the running program's memory and handle use."""
 
+import inspect
 import os
+import re
 import subprocess
 import sys
 from unittest import mock
@@ -13,8 +15,9 @@ from winplay.tests.support import Skip, check, scratch_folder
 
 @check
 def driven_pieces():
-    """port/play's driver has what the bridge uses of it, its script is cut as port/play's own runs cut it, every rule of
-    driver_rules/ reaches the copy of the driver that plays, and the view holds the newest reading only."""
+    """Check that the bridge can use the driver from port/play and splits its script as port/play does.
+    Check that every rule in driver_rules/ reaches the driver that plays. The view exposes the latest
+    readings while the sampler keeps two samples."""
     if not os.path.isfile(d.DRIVER):
         raise Skip("port/play/drive.py is not there")
     driver = load_script("winplay_driven_driver", d.DRIVER)
@@ -59,6 +62,9 @@ def driven_pieces():
         for rule in d.RULES:
             hides = [n for n in vars(rule) if n[:2] != "__" and hasattr(driver.Driver, n) and n not in rule.USES]
             assert not hides, "%s stands before what it does not name: %s" % (rule.__name__, hides)
+            for changed in re.findall(r"self\.o = dict\((.*)\)", inspect.getsource(rule)):
+                unknown = set(re.findall(r"(\w+)=", changed)) - set(made.o)
+                assert not unknown, "%s sets what is no option of the driver: %s" % (rule.__name__, unknown)
         assert made.parts.watches.WATCHES is type(made).sample.__globals__["watches"].WATCHES, "another copy's modules"
         assert driver.WATCHES.count("g_tag_instances") == 1, "arms.py cannot find a weapon's definition"
         driver.end(view)

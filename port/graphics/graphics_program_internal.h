@@ -1,6 +1,7 @@
-/* port/graphics/graphics_program_internal.h: what the vertex stage's three files share: the loaded programs and their
-   decoded instructions (graphics_program.c), the plan in rows that a block of vertices runs by
-   (graphics_program_rows.c), and that plan as the host's own instructions (graphics_program_code.c). */
+/* port/graphics/graphics_program_internal.h defines what the three files of the vertex stage share.
+   Start with port_program_step, one instruction decoded by graphics_program.c.
+   Follow it to port_row_step and port_row_shape, which describe how graphics_program_rows.c
+   runs a block of vertices. graphics_program_code.c compiles that plan to machine code. */
 #ifndef PORT_GRAPHICS_PROGRAM_INTERNAL_H
 #define PORT_GRAPHICS_PROGRAM_INTERNAL_H
 
@@ -47,7 +48,7 @@ enum port_scalar_operation
 	PORT_SCALAR_OVER,                /* one over C's x, in every part; */
 	PORT_SCALAR_OVER_HELD,           /* the same held within the console's range (port_rcc) */
 	PORT_SCALAR_OVER_ROOT,           /* one over the square root of C's x without its sign, in every part */
-	PORT_SCALAR_POWER,               /* 2 to the power of C's x: of its whole part, its fraction, of all of it, 1 */
+	PORT_SCALAR_POWER,               /* for X = C's x, the parts are 2^floor(X), X - floor(X), 2^X and 1 */
 	PORT_SCALAR_LOGARITHM,           /* C's x without its sign to the base 2: the exponent, the mantissa, the logarithm, 1 */
 	PORT_SCALAR_LIGHT                /* 1, the diffuse and the specular light by C's x, y and w, 1 */
 };
@@ -178,8 +179,10 @@ extern struct port_row_shape port_row_shape;
 void port_program_plan_rows(void);
 /* the next block looks the selected program up again */
 void port_program_rows_forget(void);
-/* groups of four vertices through the selected program: from inputs, or with fill, which fills the inputs' rows itself
-   (what is its own); returns whether the program writes the fog */
+/* Runs the selected program on groups of four vertices and writes their results to outs.
+   Returns 1 if the program writes fog, 0 otherwise.
+   If fill is NULL, the vertices come from inputs. Otherwise fill receives what unchanged,
+   the number of vertices, a mask of the input registers the program reads and the rows to fill. */
 int port_program_run_rows(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
 	struct port_vertex_out *const outs[], int groups);
 
@@ -243,7 +246,8 @@ static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m
 
 /* ---- the plan as machine code (graphics_program_code.c) ---- */
 
-/* HALO2_PORT_VERTEX_CODE: 1 (unset too), the code runs; 0, the loops over the plan; 2 ("check"), both */
+/* Returns the execution mode. HALO2_PORT_VERTEX_CODE selects 0 for "0" (loops),
+   2 for "check" (both), and 1 for any other value or no setting (machine code if available). */
 int port_row_code_mode(void);
 /* finds the selected program's code or writes it, with port_row_shape; 0 where the loops must run the program */
 int port_row_code_find(void);

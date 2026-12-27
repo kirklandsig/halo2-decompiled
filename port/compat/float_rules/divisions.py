@@ -8,9 +8,10 @@ from float_rules.function import Function, dominators
 
 
 def divisions(lines, repeated, divisors):
-    """Replace divisions by constants and eligible repeated divisions by products with a reciprocal.
-    Divisions by constants change lines in place. divisors gets the names of divisors marked for sharing,
-    except those in repeated."""
+    """Return the lines with eligible divisions replaced by multiplication by a reciprocal.
+    Replacements for constant divisors also change the input list in place.
+    repeated contains names of results shared by repeated calculations in equal_results.
+    Add the names of divisors marked for sharing to divisors unless they are already in repeated."""
     widened = {m.group(1): m.group(2) for m in map(WIDENED.match, lines) if m}
     found = by_variables(lines)
     # what a root is taken of is a double here; where its divisor divides floats too, all have the one inverse, a float
@@ -57,18 +58,24 @@ def written_out(function, divisor, first):
     """Returns true if the first quotient looks like a division by an expression written out in each quotient.
     The numerator and divisor are both arithmetic results in the same block as the division. The numerator has
     one use and comes first. A divisor saved in a variable comes before the numerator instead. The console
-    divides separately each time it sees the written-out expression."""
+    divides separately each time it sees the written-out expression.
+    A constant numerator is worked out nowhere. Behind one, a divisor worked out right ahead of the division counts
+    as written out. (1 divided by it is the reciprocal itself.)"""
     f, (line, m) = function, first
     divisor_line = f.defined.get(divisor)
     numerator_line = f.defined.get(m.group(4))
-    return (f.steps.get(divisor_line, ("",))[0] == "binary" and f.steps.get(numerator_line, ("",))[0] == "binary"
-            and numerator_line < divisor_line < line
-            and f.block[numerator_line] == f.block[divisor_line] == f.block[line]
-            and len(f.reads(numerator_line)) == 1)
+    if f.steps.get(divisor_line, ("",))[0] != "binary" or f.block[divisor_line] != f.block[line]:
+        return False
+    if number(m.group(4)) not in (None, 1.0):
+        return divisor_line == line - 1
+    return (f.steps.get(numerator_line, ("",))[0] == "binary" and numerator_line < divisor_line < line
+            and f.block[numerator_line] == f.block[divisor_line] and len(f.reads(numerator_line)) == 1)
 
 
 class Quotients:
-    """Divisions by one number: one of 1, the inverse, and a product for each"""
+    """Collect replacements for divisions that share a reciprocal.
+    Compute 1 divided by the divisor once and multiply each numerator by the result.
+    A later division can reuse the reciprocal only if every path to it passes through that calculation."""
 
     def __init__(self, function):
         self.f, self.over = function, dominators(function.block_count, function.predecessors())
@@ -83,7 +90,9 @@ class Quotients:
         return out
 
     def share(self, divisor, kind, those):
-        """The divisions of one divisor. An inverse serves every one that it dominates: it stands before it on each path there."""
+        """Record replacements for divisions that can share a reciprocal of divisor.
+        Reuse a reciprocal only if it comes first on every path to the division. Start a new one only
+        if a later division can use it. Leave a division alone if it cannot share either way."""
         over, block = self.over, self.f.block
         heads = []               # (line, block, name) of the divisions of 1 that others can use
         for i, m in those:

@@ -17,7 +17,8 @@ static s_random_globals seeds;
 static s_model_tag_view model;
 static s_model_region_mapping part;
 
-/* Returns the chosen look after excluding the first not_random entries from the draw. */
+/* Returns the index of the chosen look. The first not_random entries stay out of the random draw.
+   If that leaves no eligible look, the game takes the first entry. */
 static long chosen(long looks, long not_random, dword seed)
 {
 	char look = 0;

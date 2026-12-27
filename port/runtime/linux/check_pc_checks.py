@@ -160,6 +160,10 @@ PROGRAMS = {
     "one setting": SETTING_LINE + "exit 0",
     "a file beside it": "echo 'port runtime: settings: /made/up/settings.txt: the game reads this file, and not the settings.txt beside its "
                         "program. Put your lines into this one' >&2; exit 0",
+    "from the image": "echo 'port link: the game plays straight from the image of your disc, which has to stay in its place: /made/up/x.iso' >&2; "
+                      "exit 0",
+    "no films in the image": "echo 'port link: the image of your disc has no films, and the game leaves them out.' >&2; exit 0",
+    "no image": "echo 'port link: x.iso is empty. Copy it again, or make it again from your disc.' >&2; exit 6",
     "memory": "exit 2",
     "refused": "exit 2",   # a kernel that refuses the program makes a shell try it as a script
     "library": "echo \"$0: error while loading shared libraries: libm.so.6: cannot open shared object file: No such file\" >&2; "
@@ -170,16 +174,20 @@ PROGRAMS = {
 def make_program(folder, tools, pc):
     """the game's program and the player's copy: the arguments the check is started with"""
     program, data = folder / "the game", folder / "copy"
-    data.mkdir()
-    for name in pc["copy"]:
+    if pc["copy"] == "an image":
+        data.write_bytes(b"")
+    else:
+        data.mkdir()
+    for name in () if pc["copy"] == "an image" else pc["copy"]:
         (data / name).mkdir() if name.lower() == "maps" else (data / name).write_bytes(b"")
-    if pc["films"]:
+    if pc["films"] and data.is_dir():
         (data / "Bink").mkdir()
         (data / "Bink" / "Intro.BIK").write_bytes(b"")
     if pc["beside"] is not None:
         (folder / "libavcodec.so.62").write_bytes(ELF_32 + CODEC_NAMES + b"".join(DECODER_WORDS[what] for what in pc["beside"]))
     if pc["program"] != "nothing":
-        script(program, "# GLIBC_2.4 GLIBC_2.%d GLIBC_2.17\n[ \"$HALO2_PORT_DATA_CHECK\" ] && [ -d \"$HALO2_PORT_DRIVE_D\" ] || exit 9\n%s\n"
+        script(program, "# GLIBC_2.4 GLIBC_2.%d GLIBC_2.17\n[ \"$HALO2_PORT_DATA_CHECK\" ] && [ -e \"$HALO2_PORT_DRIVE_D\" ] && "
+               "[ \"$HALO2_PORT_COPY_IMAGE\" = 0 ] || exit 9\n%s\n"
                % (pc["needs"], PROGRAMS[pc["program"]]))
         if pc["program"] in ("no mark", "no programs"):
             program.chmod(0o644)
@@ -239,7 +247,7 @@ def run_case(shell, number, case):
         saves = (place if pc["home"] == "none" else folder / "home") / ".local/share/halo2-port"
         saves.mkdir(parents=True, exist_ok=True)
         if pc["data"] and not pc["file"]:
-            (saves / "data-folder.txt").write_text(words[1] + "\n")
+            (saves / "data-folder.txt").write_text(words[1] + "\n" + "image 5 1f\n" * os.path.isfile(words[1]))
         shutil.copy(words[0], place / "halo2-port")
         words = []
     if pc["file"]:

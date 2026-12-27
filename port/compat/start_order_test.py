@@ -79,9 +79,9 @@ class Program:
             return self.data[start:self.data.index(b"\0", start)].decode()
 
         array = next(s for s in sections if section_name(s) == ".init_array")
-        self.at = array.offset
-        self.order = list(struct.unpack_from("<%dI" % (array.size // 4), self.data, self.at))
-        self.places = [(s.address, s.size) for s in sections if section_name(s) in (".data", ".bss")]
+        self.init_array_offset = array.offset
+        self.order = list(struct.unpack_from("<%dI" % (array.size // 4), self.data, self.init_array_offset))
+        self.data_ranges = [(s.address, s.size) for s in sections if section_name(s) in (".data", ".bss")]
         functions, self.variables = {}, []
         for line in subprocess.run(["nm", "-S", path], capture_output=True, text=True, check=True).stdout.splitlines():
             row = line.split()
@@ -102,7 +102,7 @@ class Program:
         order, data = list(self.order), bytearray(self.data)
         for slot, other in zip(self.slots, turn):
             order[slot] = self.order[self.slots[other]]
-        struct.pack_into("<%dI" % len(order), data, self.at, *order)
+        struct.pack_into("<%dI" % len(order), data, self.init_array_offset, *order)
         path.write_bytes(data)
         path.chmod(0o755)
         process = start_traced(path)
@@ -117,7 +117,7 @@ class Program:
             else:
                 with open("/proc/%d/mem" % process, "rb+", 0) as memory:
                     if begun and read_at(memory, self.main, 1) == BREAKPOINT:
-                        found = [(start, read_at(memory, start, size)) for start, size in self.places]
+                        found = [(start, read_at(memory, start, size)) for start, size in self.data_ranges]
                         os.kill(process, signal.SIGKILL)
                         os.waitpid(process, 0)
                         return found

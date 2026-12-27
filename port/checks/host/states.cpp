@@ -56,6 +56,11 @@
    the next. With HALO2_PORT_CHECKS_STATES_GAMES=COUNT the program ends in the
    last of so many games.
 
+   Most of what a level's scripts do waits for a player in one of the
+   level's trigger volumes. HALO2_PORT_CHECKS_STATES_TOUR=TICKS puts the
+   first player's unit into the next of them every so many ticks, and says
+   so on the standard error.
+
    HALO2_PORT_CHECKS_STATES_DUMP=KEY writes the whole state once, after the
    tick with that first column, to the file's name with .state behind it.
    It holds what the game made of the player's data: states.py reads it,
@@ -70,7 +75,13 @@
 #include "game_state_cache.h"
 #include "input_gamepads.h"
 #include "level_catalog.h"
+#include "matrix_transform.h"
 #include "object_datum.h"
+#include "object_kinds.h"
+#include "player_datum.h"
+#include "projectile_datum.h"
+#include "trigger_volumes.h"
+#include "unit_object_type.h"
 #include "unit_record.h"
 #include "vertical_blank_counts.h"
 #include "hs_game_evaluators.h"
@@ -109,10 +120,7 @@ enum { STATES_NEW_FILE = 01 | 0100 | 01000 };
 #else
 enum { STATES_NEW_FILE = 0x1 | 0x100 | 0x200 | 0x8000 };
 #endif
-enum { STATES_POOLS = 96, STATES_BEGINNING = 100000, STATES_PASSED = 30 };
-/* the kinds of object that are looked at, and the places of an object's words that are left out or summed alone */
-enum { STATES_BIPED = 0, STATES_VEHICLE = 1, STATES_PROJECTILE = 5 };
-enum { STATES_PLACE = 0x64, STATES_DRAWN = 0xcc, STATES_HALF_SET = 0x148, STATES_GROUND_KEY = 0x364 };
+enum { STATES_POOLS = 96, STATES_BEGINNING = 100000, STATES_PASSED = 30, STATES_SETTLED = 300, STATES_STANDARD_ERROR = 2 };
 
 static int states_file = -2;		/* -2: the setting is not read yet; -1: nothing is written */
 static s_record_pool *states_pools[STATES_POOLS];
@@ -417,27 +425,27 @@ static dword states_sum_to(dword sum, const byte *object, long *at, long offset,
 	return sum;
 }
 
-/* An object's memory but for what is only seen and heard: its row in the table of what was drawn, which it gets when a
-   picture first shows it; the numbers of the lights, sounds and effects on it; its bones and the list of those it blends
-   from (root_node in the header), some of which the game works out only for a picture
+/* An object's memory but for what is only seen and heard: its row in the cache of light (lighting_cache_index), which it
+   gets when a picture first shows it; the numbers of the lights, sounds and effects on it; its bones and the list of those
+   it blends from (root_node in the header), some of which the game works out only for a picture
    (object_nodes_complete_for_rendering); and what a biped or a vehicle says, with the sound that plays. And but for two
-   words that hold what the stack held: half of one of a projectile's, and a biped's ground_bsp_key, which is set and read
-   only where the biped stands on an object. */
+   words that hold what the stack held: the one of a projectile's target.marker_index, whose upper half nobody sets, and a
+   biped's ground_bsp_key, which is set and read only where the biped stands on an object. */
 static dword states_sum_object(dword sum, const s_object_header_datum *header)
 {
 	const byte *object = (const byte *)header->object;
 	const s_object_common_datum *common = header->object;
 	long size = *(const word *)&header->size, at = 0;
-	sum = states_sum_to(sum, object, &at, STATES_DRAWN, 4);
-	if (header->type == STATES_PROJECTILE)
-		sum = states_sum_to(sum, object, &at, STATES_HALF_SET, 4);
-	if (header->type == STATES_BIPED)
-		sum = states_sum_to(sum, object, &at, STATES_GROUND_KEY, 4);
+	sum = states_sum_to(sum, object, &at, offsetof(s_object_common_datum, lighting_cache_index), 4);
+	if (header->type == _object_kind_projectile)
+		sum = states_sum_to(sum, object, &at, offsetof(s_projectile, target.marker_index), 4);
+	if (header->type == _object_kind_biped)
+		sum = states_sum_to(sum, object, &at, offsetof(s_biped_record, ground_bsp_key), 4);
 	sum = states_sum_to(sum, object, &at, common->attachments_offset, common->attachments_size);
 	sum = states_sum_to(sum, object, &at, common->node_matrices_offset, common->node_matrices_size);
 	sum = states_sum_to(sum, object, &at, common->orientations_offset, common->orientations_size);
 	sum = states_sum_to(sum, object, &at, common->previous_orientations_offset, common->previous_orientations_size);
-	if (header->type == STATES_BIPED || header->type == STATES_VEHICLE)
+	if (header->type == _object_kind_biped || header->type == _object_kind_vehicle)
 	{
 		const s_unit_record *unit = (const s_unit_record *)object;
 		sum = states_sum_to(sum, object, &at, unit->dialogue_offset, unit->dialogue_size);
@@ -573,7 +581,7 @@ static void states_put_objects(void)
 		if (!header->identifier || !header->object)
 			continue;
 		count++;
-		places = states_sum(places, (const byte *)header->object + STATES_PLACE, sizeof(point3f));
+		places = states_sum(places, &header->object->position, sizeof(point3f));
 		objects = states_sum_object(objects, header);
 	}
 	/* (a player aims in the first person and from behind; a scene's camera and that of a player who is down are only seen,
@@ -614,6 +622,55 @@ static void states_put_tables(void)
 	}
 }
 
+/* The unit put into the middle of a trigger volume, half a unit above its floor or, where that has no room, at another
+   height. False when it stays where it is. */
+static bool states_put_into_volume(long unit_index, long volume_index)
+{
+	const vector3f *size = &g_scenario->trigger_volume_entries[volume_index].extents;
+	const real heights[] = {size->k < 1.0f ? size->k * 0.5f : 0.5f, size->k * 0.5f, size->k * 0.2f, size->k * 0.8f, size->k * 0.05f};
+	transform4x3f volume;
+	if (!trigger_volume_get_matrix(volume_index, &volume))
+		return false;
+	for (long i = 0; i < NUMBEROF(heights); i++)
+	{
+		point3f inside = {size->i * 0.5f, size->j * 0.5f, heights[i]}, place;
+		matrix_transform_point(&volume, &inside, &place);
+		if (object_move_to_clear_spot(object_get_root(unit_index), NONE, &place, NULL, 0.0f, 1.0f, false))
+			return true;
+	}
+	return false;
+}
+
+/* The tour of a level's trigger volumes, once its opening has put the players where it wants them. A volume may have no room
+   for the unit, or lie in a part of the level that is not loaded yet, so the tour goes round until the level is over. */
+static void states_tour(void)
+{
+	enum { AT_ONCE = 12 };	/* volumes tried in one tick: a search for room takes its time */
+	static long every = -1, next;
+	if (every < 0)
+		every = states_number_of("HALO2_PORT_CHECKS_STATES_TOUR");
+	if (states_ticks == 1)
+		next = 0;
+	if (!every || states_ticks < STATES_SETTLED || states_ticks % every)
+		return;
+	const s_player_datum *player = PLAYER_DATUM_AT(0);
+	long count = *(const long *)g_scenario->trigger_volume_count;
+	if (!player->identifier || player->unit_index == NONE)
+		return;
+	for (long i = 0; i < AT_ONCE && i < count; i++)
+	{
+		long volume = next++ % count;
+		if (states_put_into_volume(player->unit_index, volume))
+		{
+			char text[96];
+			int size = states_format(text, sizeof(text), "states: map %ld, tick %ld: in trigger volume %ld of %ld\n", states_map,
+				states_ticks, volume, count);
+			states_write(STATES_STANDARD_ERROR, text, size);
+			return;
+		}
+	}
+}
+
 /* ends a level that has run its ticks; behind the last one the program */
 static void states_end_level(void)
 {
@@ -639,6 +696,7 @@ void states_tick_end(void)
 	states_line_end();
 	states_dump(states_key);
 	states_play(states_key);
+	states_tour();
 #ifdef PORT_CHECKS_MINIMAL
 	states_heap();
 #endif

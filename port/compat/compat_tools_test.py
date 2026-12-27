@@ -25,7 +25,9 @@ HERE = Path(__file__).resolve().parent
 
 
 def reciprocal_setting(folder):
-    """An inherited setting must reach neither comparison, and only the explicit table request turns it on."""
+    """Check that the test removes the inherited reciprocal table setting.
+    Both comparisons need a clean environment. Check that the runtime uses
+    the table only when the setting explicitly says "table"."""
     test = reciprocal_test
     source = test.ASKS + """
 #include <stdlib.h>
@@ -48,6 +50,44 @@ def printing_headers():
         source += "int (__cdecl *print_wide)(wchar_t *, size_t, const wchar_t *, va_list) = _vsnwprintf;\n"
         subprocess.run(["clang++", "-m32", "-fshort-wchar", "-fms-extensions", "-I", HERE, "-x", "c++",
                         "-fsyntax-only", "-"], input=source, text=True, check=True)
+
+
+def heap_wraparound(folder):
+    """Delete across the table boundary, skipping an entry already in its home slot."""
+    source = r"""
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+static void port_spin_lock(volatile int *lock) { *lock = 1; }
+static void port_stop(const char *message) { abort(); }
+#include "runtime/operators.h"
+
+int main(void)
+{
+    unsigned long long blocks[64];
+    void *slots[8] = {0}, *first = NULL, *second = NULL, *zero = NULL;
+    port_heap_table = slots;
+    port_heap_bits = 3;
+    for (int i = 0; i < 64; i++) {
+        size_t home = port_heap_home(&blocks[i], port_heap_bits);
+        if (home == 0)
+            zero = &blocks[i];
+        if (home == 7) {
+            second = first;
+            first = &blocks[i];
+        }
+    }
+    assert(first && zero && second);
+    assert(port_heap_note(first) && port_heap_note(zero) && port_heap_note(second));
+    assert(slots[7] == first && slots[0] == zero && slots[1] == second);
+    assert(port_heap_forget(first) && !port_heap_forget(first));
+    assert(port_heap_find(second) == 7 && port_heap_find(zero) == 0 && !slots[1]);
+    return 0;
+}
+"""
+    program = folder / "heap"
+    subprocess.run(["clang", "-O2", "-iquote", HERE, "-x", "c", "-", "-o", program], input=source, text=True, check=True)
+    subprocess.run([program], check=True)
 
 
 def object_names(folder):
@@ -76,7 +116,11 @@ def type_checks():
 
 
 def observed_calls(folder):
-    """Count addresses even when two functions share a name or too few pictures allow classification."""
+    """Check that the report counts addresses even when two functions share a name or too few pictures allow classification.
+
+    A pictures row gives the game type, updates per picture and picture count.
+    A call row gives the address, game type, updates per picture, call count
+    and number of pictures with calls."""
     counts = folder / "counts"
     counts.write_text("pictures 1 0 50\npictures 1 1 50\n1 1 1 50 50\n2 1 1 50 50\n")
     output = io.StringIO()
@@ -115,6 +159,7 @@ def main():
         folder = Path(temp)
         reciprocal_setting(folder)
         printing_headers()
+        heap_wraparound(folder)
         object_names(folder)
         type_checks()
         observed_calls(folder)

@@ -45,6 +45,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent), str(pathlib.Path(__file__).resolve().parents[1])]
 import pc_check
 import report_cases
+import test_discs
 import test_settings
 from pc_check import FLAGS, LIBRARIES, MAKE_REPORT, OUT, PROGRAM, REPORT, REPORT_WHOLE, ROOT, SOURCES
 from pc_check_cases import CASES, DECODER, GOOD, HOST_LINES, ONLY_WHEN_ASKED, PAD_LIBRARY
@@ -135,6 +136,13 @@ class MadeFolders:
     def map(self, letter):
         return self.data / "maps" / (FILE_WORD + letter + ".map")
 
+    def image(self):
+        """the player's files as the image of a disc, in place of their folder. A folder is on a disc by the files in it"""
+        image = self.folder / (FILE_WORD + ".iso")
+        files = {path.relative_to(self.data).as_posix(): path.read_bytes() for path in self.data.rglob("*") if path.is_file()}
+        test_discs.make_image(image, dict(files, **{"maps/fonts/font_table.txt": b"\r\n"}), test_discs.WHOLE_DISC)
+        return image
+
     def make(self, images, changes):
         """Makes the folders and files for one run, removing the old run's folder first.
         Returns the path given to the check for the player's files, or None."""
@@ -160,11 +168,12 @@ class MadeFolders:
         if change == "read only":
             self.shut(0o555)
         return {"whole": self.data, "gone": self.folder / (FOLDER_WORD + " gone"), "maps itself": self.data / "maps",
-                "a file": self.map("a"), "default.xbe": self.data / "default.xbe", "one further out": self.folder,
-                None: None}[changes.get("data", "whole")]
+                "a file": self.map("a"), "an image": self.image() if changes.get("data") == "an image" else None,
+                "default.xbe": self.data / "default.xbe", "one further out": self.folder, None: None}[changes.get("data", "whole")]
 
     def shut(self, rights):
-        """what may be done in the folder with the game, and with the saves in it"""
+        """Set permissions on the game folder and its drives folder if present.
+        Use rights as the permission bits for both folders."""
         for folder in (self.own / "drives", self.own):
             if folder.is_dir():
                 folder.chmod(rights)
@@ -174,7 +183,9 @@ class MadeFolders:
             (self.saves / "u").mkdir(parents=True)
             (self.saves / "u" / "kept.bin").write_bytes(BYTES_WORD)
             (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (room the game keeps for a save: save_full_disk.c)
-        # (the game's copies of its maps, long and with nothing written in them)
+        # Make empty files with the sizes of the game's map copies.
+        # The byte counts and drives follow port_map_copies in map_copies.c.
+        # The first two copies go on z and the other four on n.
         for i, size in enumerate((0xb400000, 0x20800000, 0x5000000, 0x5000000, 0x11800000, 0x11800000)[:changes.get("copies", 0)]):
             drive = "z" if i < 2 else "n"
             copy = self.saves / drive / ("cache%03d.map" % i)
@@ -271,8 +282,10 @@ def run_environment(folder, card, first_port):
 
 
 def results(text):
-    """the report's results in order: (label, words), its lines joined; the items of the list for a person that it leaves out,
-    with "spared" """
+    """Return the report's results in order as (label, words) pairs.
+    Join lines that belong to the same result. The last pair has the label
+    "spared" and the list of by-hand.txt item numbers the reader can skip.
+    Its second value is an empty string if the report gives no list."""
     found = []
     for line in text.splitlines():
         m = re.match(r"^  (passed|DID NOT PASS|to know|not checked) +(\S.*)$", line)
@@ -325,7 +338,7 @@ class CaseRun:
             (folder / "settings.txt").write_text(rows + "\n", encoding="utf-8")
             env["PORT_PC_CHECK_REGISTRY"] = windows_path(folder / "settings.txt")
         for key, value in changes.items():
-            if key.isupper() or key.startswith("HALO2"):
+            if key.isupper():
                 env[key] = value.replace("@USER@", user).replace("@COMPUTER@", socket.gethostname()).replace(
                     "@FOLDER@", windows_path(folder))
         if "sits" in changes:
@@ -354,7 +367,9 @@ class CaseRun:
         if by_batch(self.changes):
             self.temporary.mkdir(exist_ok=True)
             # (a batch file of Wine's reads plain letters alone, and hands on what a variable of the host's has)
-            places = [("TEMP", windows_path(self.temporary))] * bool(self.changes.get("temp")) + [("LOCALAPPDATA", "%PORT_PC_CHECK_LOCAL%")]
+            places = [("LOCALAPPDATA", "%PORT_PC_CHECK_LOCAL%")]
+            if self.changes.get("temp"):
+                places.insert(0, ("TEMP", windows_path(self.temporary)))
             start.write_bytes(("%s@\"%s\"%s\r\n@exit /b %%errorlevel%%\r\n" % (
                 "".join("@set \"%s=%s\"\r\n" % place for place in places), program, given)).encode())
             return [wine, "cmd", "/c", windows_path(start)]
@@ -428,8 +443,9 @@ class CaseRun:
         """the case's own lines, those of a run without a fault, the counts and the exit status"""
         found = results(self.text)
         failed = [w for label, w in found if label == "DID NOT PASS"]
-        # item 17 is about more than one display, and how many there are is the host's affair: it is left out where the report
-        # lists a single one
+        # Item 17 asks about using more than one display. The number of displays
+        # depends on the host. If the report lists just one, it adds item 17
+        # to the list of checks the player can skip.
         single = sum(1 for label, w in found if label == "to know" and re.match(r"Display \d+:", w)) == 1
         for want in self.wanted:
             m = re.match(r"^(to know|not checked|passed|spared):(.*)$", want)
@@ -731,8 +747,14 @@ class Suite:
         return self.one(kind, library, case, self.own_ports())
 
     def one_with_the_games_ports(self, library, case):
-        """a case that needs the ports of the game itself. A game that somebody starts on this PC meanwhile takes them too: such a
-        run says nothing, and the case is run again"""
+        """Run a case on the game's own ports and return the result.
+        A game that starts during the test can take the same ports.
+        Allow up to four attempts to resolve a port conflict. Within each
+        attempt, one() can run the case up to four times if a program
+        fails to return.
+        If no run settles the question and we see the ports in use, record
+        the case in self.unchecked and return None. Otherwise keep the
+        last failure as a failure of the check itself."""
         run, taken = None, False
         for _ in range(4):
             taken = taken or not ports_free(FIRST_PORT)

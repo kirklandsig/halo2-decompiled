@@ -118,9 +118,11 @@ class FrameKeeper:
         self.kept.append((number, second, copy, ", ".join(why)))
 
     def copy(self, number):
-        """Copy the picture and its note. Return the picture's path or None on failure.
+        """Copy the picture and its note. Return the picture's path if the pair passes the checks.
         The writer replaces the picture first. Reject the pair if the note changes frame number
-        or the picture is more than half a second newer than the note."""
+        or the picture is more than half a second newer than the note.
+        Return None if either copy fails or the pair fails the checks. Creating the directory,
+        checking file times or removing rejected copies can raise OSError."""
         os.makedirs(self.out_dir, exist_ok=True)
         copy = os.path.join(self.out_dir, "frame-%06d.bmp" % number)
         try:

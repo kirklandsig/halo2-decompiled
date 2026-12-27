@@ -1,6 +1,7 @@
-/* port/macos/guest/strings.c: the plain C string functions the game calls, inside the image. Built with the window's
-   pass as game code is. The rules are those of port/compat/runtime/text.h: only ASCII letters have two cases, and the
-   order of two texts is that of their first different characters. */
+/* port/macos/guest/strings.c supplies the game's C string functions inside the game image.
+   As for the game itself, the compiler pass in pass/guest_bias.cpp adds the base of the Mac's memory window
+   when these functions read or write memory. The rules come from port/compat/runtime/text.h.
+   Only ASCII letters have two cases. The first pair of different characters determines the order of two strings. */
 typedef unsigned int size_t;
 typedef unsigned short wide;
 

@@ -18,12 +18,11 @@ class GamesSeen:
     def __init__(self, address):
         self.address, self.games, self.now, self.last, self.tick, self.own = address, [], None, None, None, []
 
-    def at(self, name):
-        return self.address(name)
-
     def look(self, mem, tick):
-        """One look, at the level's TICK (None while no level runs)."""
-        got = read_game(mem, self.at) if tick is not None else None
+        """Update the current game's record from one reading at the level's TICK.
+        TICK is None while no level runs. Close the record if the game disappears,
+        its state falls below 1 or the level clock goes backward."""
+        got = read_game(mem, self.address) if tick is not None else None
         if got is None or got["state"] < 1:
             self.close()
             return

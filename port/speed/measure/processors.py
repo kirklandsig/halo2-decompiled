@@ -1,4 +1,4 @@
-"""Which of the host's processors a run is held to."""
+"""Measure processor use and host load. Choose processors for a run and reserve them where possible."""
 import fcntl
 import glob
 import os
@@ -59,8 +59,12 @@ def quietest(before, after, count, free, nodes=()):
     Keep them on one memory node if any node has enough eligible processors."""
     def busy(c):
         return after.get(c, (0, 0))[0] - before.get(c, (0, 0))[0]
-    groups = [sorted((c for c in node if c in free), key=lambda c: (busy(c), c)) for node in nodes]
-    groups = [g for g in groups if len(g) >= count] or [sorted(free, key=lambda c: (busy(c), c))]
+
+    def busy_order(c):
+        return busy(c), c
+
+    groups = [sorted((c for c in node if c in free), key=busy_order) for node in nodes]
+    groups = [g for g in groups if len(g) >= count] or [sorted(free, key=busy_order)]
     if len(groups[0]) < count:
         raise ValueError("%d processors asked for, and only %d allowed" % (count, len(groups[0])))
     return sorted(min((g[:count] for g in groups), key=lambda g: sum(busy(c) for c in g)))

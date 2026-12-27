@@ -181,8 +181,7 @@ static void put_out_as_a_betrayer(const char *directory)
 	bool told = false;
 	step("this copy's player is put out of the game");
 	tell(directory, client_file("booted"));
-	while (port_link_test_milliseconds() - start < 60000 &&
-		!(session()->state == _network_session_state_none && g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded()))
+	while (port_link_test_milliseconds() - start < 60000 && !back_at_main_menu())
 	{
 		told = told || window_manager_window_has_dialog(_window_channel_dialog, k_window_channel_shared_window, BOOTED_DIALOG);
 		port_gamepad_set_state(0, 0, told && port_link_test_milliseconds() % 1000 < 200 ? a_button : none, 0, 0, 0, 0);
@@ -204,6 +203,7 @@ static void put_out_as_a_betrayer(const char *directory)
 /* the others: they play on without it until it is back */
 static void play_on_without_one(const char *directory, long members)
 {
+	enum { PLAY_TICK_THRESHOLD = 3 * 30 };	/* more than three seconds of game time */
 	long before = g_game_time_globals ? g_game_time_globals->game_time : 0;
 	unsigned int start = port_link_test_milliseconds();
 	while (session()->member_count != members - 1 && port_link_test_milliseconds() - start < 60000)
@@ -226,18 +226,18 @@ static void play_on_without_one(const char *directory, long members)
 			objective_frame();
 		pace();
 	}
-	check(g_game_time_globals && g_game_time_globals->game_time > before + 90, "the game's time goes on");
+	check(g_game_time_globals && g_game_time_globals->game_time > before + PLAY_TICK_THRESHOLD, "the game's time goes on");
 }
 
 /* the game after somebody left or came back. stayed: this copy was in it all the
    time, and its players keep their points */
 static void play_again(const char *directory, long players, bool stayed)
 {
-	forget_the_walks();
+	reset_play_records();
 	objective_anew(stayed);
 	play_the_house(SECOND_PLAY);
 	house_voice_report();
-	house_walks(directory, players);
+	finish_play_report(directory, players);
 	objective_ends(directory);
 }
 

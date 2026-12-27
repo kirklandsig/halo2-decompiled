@@ -148,8 +148,20 @@ WAYS = {
 }
 # From the low floor east of the landing up volume 42's slope.
 LOWER_APPROACH = [(22.2, -46.8, -6.5), (22.9, -46.1, -6.6), (22.5, -43.5, -7.0), (21.9, -42.2, -6.5)] + WAYS[42]
-# Other ways onto a known way: (places, the index of the way's place they lead to). The walk takes the line with
-# the place nearest the unit.
+# The room at volume 17 has two rows of racks and one weapon at the west end.
+# To leave, retrace the longest approach to each row and go back through the doorway.
+DOOR_17 = ((21.9, -44.52, -4.0), (21.1, -44.52, -4.0), (19.7, -45.0, -4.0))
+RACK_17 = ((18.05, -43.75, -4.0), (18.15, -42.85, -4.0), (18.58, -42.7, -4.0))
+WEST_17 = ((18.05, -43.75, -4.0), (16.7, -41.45, -4.0), (15.6, -41.15, -4.0))
+NORTH_ROW = RACK_17 + ((18.5, -41.5, -4.0), (18.3, -40.6, -4.0))
+SOUTH_ROW = ((18.7, -46.4, -4.0), (19.2, -48.0, -4.0), (19.4, -48.65, -4.0), (19.5, -49.65, -4.0),
+             (19.6, -50.6, -4.0))
+ROWS_17 = (RACK_17, NORTH_ROW[:-1], NORTH_ROW, WEST_17)
+ROWS_17S = (SOUTH_ROW[:2] + ((19.7, -48.6, -4.0),), SOUTH_ROW[:-1], SOUTH_ROW)
+OUT_17 = [*reversed(DOOR_17), *PAST_41]
+# Each alternative gives (approach waypoints, index where they join the main route).
+# The driver first chooses the route with the nearest waypoint. While following it, the driver
+# keeps that route unless the unit falls to the height of another one.
 LEADS = {2: [([(42.3, -28.5), (41.4, -28.9), (39.9, -29.3), (41.95, -32.9), (43.6, -35.8)], 7),
              ([(45.4, -47.2), (43.4, -44.7), (43.3, -42.3)], 4)],
          # (from the south end of volume 17's floor, a dead end, back north)
@@ -162,15 +174,7 @@ LEADS = {2: [([(42.3, -28.5), (41.4, -28.9), (39.9, -29.3), (41.95, -32.9), (43.
          # (off the deck of the machine beside the ramp)
          21: [([(4.2, -73.4, -4.0), (5.8, -73.9, -4.0), (7.6, -73.9, -4.0), (9.6, -73.6, -4.0), (10.6, -76.7, -4.0),
                 (10.7, -78.7, -4.0)], 3)]}
-# (from both rows of racks in volume 17's room, out by its doorway)
-OUT_17 = [(19.7, -45.0, -4.0), (21.1, -44.52, -4.0), (21.9, -44.52, -4.0)] + PAST_41
-LEADS[40] += [([(19.6, -50.6, -4.0), (19.5, -49.65, -4.0), (19.4, -48.65, -4.0), (19.2, -48.0, -4.0),
-                (18.7, -46.4, -4.0)] +
-               OUT_17, 0),
-              ([(18.3, -40.6, -4.0), (18.5, -41.5, -4.0), (18.58, -42.7, -4.0), (18.15, -42.85, -4.0),
-                (18.05, -43.75, -4.0)] +
-               OUT_17, 0),
-              ([(15.6, -41.15, -4.0), (16.7, -41.45, -4.0), (18.05, -43.75, -4.0)] + OUT_17, 0)]
+LEADS[40] += [([*reversed(row), *OUT_17], 0) for row in (SOUTH_ROW, NORTH_ROW, WEST_17)]
 # (from the floor under volume 39's platform back to the jump onto it, for the goals up there)
 UP_39 = WAYS[39][:8]
 LEADS.update({18: [(UP_39, 0)], 24: [(UP_39 + WAYS[18], 0)], 19: [(UP_39 + WAYS[18] + WAYS[24], 0)],
@@ -179,7 +183,6 @@ LEADS.update({18: [(UP_39, 0)], 24: [(UP_39 + WAYS[18], 0)], 19: [(UP_39 + WAYS[
 # and, for a slope, its heights) from which the walk to its first place is straight. Chosen by the level's mesh from
 # where the enemies were seen to stand. (volume 17's floor: the corners behind the doorway and beside the south wall;
 # round a loose thing before the doorway at (21.0, -45.4), which the mesh does not have)
-DOOR_17 = ((21.9, -44.52, -4.0), (21.1, -44.52, -4.0), (19.7, -45.0, -4.0))
 COVER_17 = ((((19.7, -45.2, -4.0), (17.75, -43.2, -4.0)), (17.0, 21.2, -47.2, -44.3)),
             (DOOR_17 + ((17.75, -43.2, -4.0),), (21.2, 25.0, -47.4, -43.9)),
             (((22.3, -47.9, -4.0), (21.75, -48.7, -4.0)), (21.2, 25.0, -48.9, -47.4)),
@@ -209,26 +212,18 @@ COVER_43 = ((((25.3, -41.2, -6.5), (31.2, -39.4, -6.5)), (21.0, 29.5, -42.5, -38
 COVER = {43: COVER_43, 17: COVER_17, 41: COVER_17, 39: COVER_39, 18: COVER_39, 21: COVER_21, 31: COVER_31,
          "last": COVER_LAST}
 # Ways to where the level keeps weapons, each with the box from which its first place is straight, as COVER's
-# (two rows of racks before volume 17's floor and one weapon at that room's west end, for goals 17, 41 and 40)
-RACK_17 = ((18.05, -43.75, -4.0), (18.15, -42.85, -4.0), (18.58, -42.7, -4.0))
-WEST_17 = ((18.05, -43.75, -4.0), (16.7, -41.45, -4.0), (15.6, -41.15, -4.0))
-ROWS_17 = (RACK_17, RACK_17 + ((18.5, -41.5, -4.0),), RACK_17 + ((18.5, -41.5, -4.0), (18.3, -40.6, -4.0)), WEST_17)
-ROWS_17S = (((18.7, -46.4, -4.0), (19.2, -48.0, -4.0), (19.7, -48.6, -4.0)),
-            ((18.7, -46.4, -4.0), (19.2, -48.0, -4.0), (19.4, -48.65, -4.0), (19.5, -49.65, -4.0)),
-            ((18.7, -46.4, -4.0), (19.2, -48.0, -4.0), (19.4, -48.65, -4.0), (19.5, -49.65, -4.0), (19.6, -50.6, -4.0)))
-SOUTH_41 = ((23.25, -50.0, -4.0), (23.25, -47.9, -4.0), (23.5, -46.7, -4.0), (23.5, -45.4, -4.0))
+SOUTH_TO_17 = ((24.2, -52.3, -4.0), *reversed(OUT_17))
 ARMS_17 = tuple((lead + row, box) for lead, box in (
     ((), (16.4, 20.3, -47.4, -40.0)),
     # (from beside the southern row)
-    (((19.2, -48.0, -4.0), (18.7, -46.4, -4.0)), (18.4, 20.4, -51.2, -47.4)),
+    (tuple(reversed(SOUTH_ROW[:2])), (18.4, 20.4, -51.2, -47.4)),
     # (from the head of the stair round the wall's corner)
     (((15.9, -49.2, -4.0), (16.0, -47.7, -4.0), (16.7, -46.95, -4.0), (17.8, -46.3, -4.0)), (15.2, 17.6, -50.0, -47.4)),
     (((19.7, -45.2, -4.0),), (20.3, 21.2, -47.2, -43.9)),
     (DOOR_17, (21.2, 27.4, -47.2, -43.4)),
     (((22.3, -50.4, -4.0), (22.3, -47.9, -4.0)) + DOOR_17, (20.8, 23.0, -53.0, -47.2)),
-    (((24.2, -52.3, -4.0), (23.3, -51.3, -4.0)) + SOUTH_41 + DOOR_17, (23.0, 26.4, -54.8, -47.2)),
-    (((27.0, -57.1, -4.0), (25.7, -54.2, -4.0), (24.2, -52.3, -4.0), (23.3, -51.3, -4.0)) + SOUTH_41 + DOOR_17,
-     (26.4, 30.4, -59.4, -54.0)),
+    (SOUTH_TO_17, (23.0, 26.4, -54.8, -47.2)),
+    (((27.0, -57.1, -4.0), (25.7, -54.2, -4.0)) + SOUTH_TO_17, (26.4, 30.4, -59.4, -54.0)),
 ) for row in ROWS_17 + ROWS_17S)
 # (beside the known ways)
 ARMS_4 = ((((20.22, -79.03, -4.0),), (19.0, 21.6, -81.4, -78.4)), (((18.89, -81.5, -4.0),), (17.3, 20.5, -82.6, -80.6)),
@@ -365,9 +360,13 @@ class Level3:
     """What only the third level asks for."""
 
     def script_is_past(self, goal, since):
-        """Words for why a wait of this level counts as over by what its script evaluates now, or None. In a thread's
-        innermost frames f33 is a wait for a player in a volume, f5 with f34 one for every player in it, f18 and f16
-        compare with <= and < respectively, and f13 tests equality. since gives the ticks since the goal before."""
+        """Return a reason the script has passed this goal's wait, or None if there is no evidence yet.
+        since is the number of ticks since the previous goal, or None before the first goal.
+        A thread lists its innermost calls first. An f marks a function number and an s marks a script number.
+        Match the sequence of calls to identify the wait. For example, f6,f21,f0 in script 349 means
+        it now waits for volume 40. Function 21 is the wait function.
+        Function 33 tests for a player in a volume. Functions 5 and 34 together test for every player.
+        Functions 18 and 16 compare with <= and < respectively. Function 13 tests equality."""
         at = lambda n: self.thread(n) or ""
         if goal == 45 and at(341) == "f33,f21,f0":
             return "script 341 waits for volume 16: its waves are over"
@@ -454,8 +453,7 @@ class Level3:
         s, way = self.s, self.ways["last"]
         since = self.passed_at(tick)
         if s.get("off_lift") != since and tick - since < 900:
-            x, y = self.unframe(way[-1])
-            if self.approach("last", box_at((x, y, s["origin"][2] + way[-1][2]), 1.0), pos, fw, tick, seconds):
+            if self.approach("last", box_at(self.world(way[-1]), 1.0), pos, fw, tick, seconds):
                 s["off_lift"] = since
                 self.reset_walk()
         elif not self.hunt(seconds, tick, pos, fw, 60.0):

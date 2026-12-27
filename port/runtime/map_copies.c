@@ -7,7 +7,12 @@
 
    - as the game starts: which of the copies it may find;
    - their length, 1.5 GB in all, which some disks would write out as zeros;
-   - their way to the disk, a flush at a time beside the game. */
+   - their way to the disk, a flush at a time beside the game.
+
+   Start at port_copies_start for the startup checks. For file lengths,
+   see port_copy_promise when the game opens a copy and
+   port_copy_length_promised when it sets the length. For writes, start
+   at port_behind_add. port_behind_flush handles the game's own flush. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -101,18 +106,20 @@ static int port_copy_has_signature(const void *header)
    begins with "daeh". Otherwise returns 0. */
 static int port_copy_header(const char *path, char *host_path, char *header)
 {
-	int file, good;
-	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0 || (file = open(host_path, O_RDONLY | O_CLOEXEC)) < 0)
+	struct port_disc_file file;
+	int good;
+	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0 || port_disc_open(host_path, &file) != 0)
 		return 0;
-	good = read(file, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && port_copy_has_signature(header);
-	close(file);
+	good = port_disc_read(&file, 0, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && port_copy_has_signature(header);
+	port_disc_close(&file);
 	return good;
 }
 
-/* Invalidates copies whose headers differ from their source maps' headers apart from the path and time of last use.
+/* Invalidates copies whose headers differ from their source maps' headers
+   apart from the path and time of last use. Keeps the copy if either header
+   cannot be read in full or lacks the "daeh" signature.
    The game identifies a cached map by its path alone (cache_file_find).
-   A player can replace a map at the same path with one in another language.
-   Keeps the copy if either header cannot be read. */
+   A player can replace a map at the same path with one in another language. */
 static void port_copies_compare(void)
 {
 	static char copy[PORT_COPY_HEADER], map[PORT_COPY_HEADER];
@@ -178,22 +185,26 @@ void port_copies_start(void)
 /* longer than a cluster of any stick, which is given to a file whole */
 #define PORT_ROOM_TRIAL 0x100000
 
-/* Decides whether to keep a map copy's extra length in memory to save disk space.
-   On Windows it checks the file system and the space for all the copies.
-   On Linux it extends the file, measures the blocks allocated and restores its size. */
+/* Returns 1 if the runtime should keep the copy's extra length in memory
+   to save disk space. On Windows it checks the file system and the space
+   for all the copies. On Linux it tries to extend the file. It returns 1
+   if the disk is full or if the extension uses at least half its length
+   in disk space and the original file size is restored. */
 static int port_length_costs(int descriptor, off_t size)
 {
 #ifdef _WIN32
 	(void)size;
 	return port_host_disk_fills_room(descriptor) || !port_copies_fit();
 #else
+	enum { BYTES_PER_STAT_BLOCK = 512 };
 	struct stat before, after;
 	int fills;
 	if (fstat(descriptor, &before) != 0)
 		return 0;
 	if (ftruncate(descriptor, size + PORT_ROOM_TRIAL) != 0)
 		return errno == ENOSPC; /* a length alone never needs room elsewhere */
-	fills = fstat(descriptor, &after) == 0 && (int64_t)(after.st_blocks - before.st_blocks) * 512 >= PORT_ROOM_TRIAL / 2;
+	fills = fstat(descriptor, &after) == 0 &&
+		(int64_t)(after.st_blocks - before.st_blocks) * BYTES_PER_STAT_BLOCK >= PORT_ROOM_TRIAL / 2;
 	return ftruncate(descriptor, size) == 0 && fills;
 #endif
 }
@@ -317,7 +328,9 @@ static void *port_flusher(void *unused)
 	return NULL;
 }
 
-/* under the lock: whether the thread is there; the first call begins it */
+/* Returns 1 if the background flush thread is running.
+   The first call tries to start it. Later calls do not retry a failed start.
+   The caller holds port_flusher_lock. */
 static int port_flusher_runs(void)
 {
 	pthread_t thread;
@@ -334,8 +347,8 @@ static int port_flusher_runs(void)
 	return port_flusher_state > 0;
 }
 
-/* under the lock: waits until the thread is done with FILE, however long it
-   takes */
+/* Waits without a time limit for the background flush of FILE to finish.
+   The caller holds port_flusher_lock. */
 static void port_flusher_finish(struct port_file *file)
 {
 	while (port_flusher_file == file)

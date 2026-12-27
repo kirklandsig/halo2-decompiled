@@ -187,9 +187,9 @@ static unsigned port_system_far_key(unsigned code)
 	}
 }
 
-/* whether a key is down, by the keys the system has given this window's
-   thread: it says so also of a shift key for whose release it sends no
-   message (0 without the system's call, which only a test takes away) */
+/* Return 1 if Windows reports the key down on this window's thread.
+   Windows can report a Shift key up without sending a release message.
+   Return 0 if the call is unavailable. Only a test removes it. */
 static int port_system_is_down(int key)
 {
 	return port_system.key_now && (port_system.key_now(key) & 0x8000) != 0;
@@ -202,7 +202,7 @@ static int port_system_is_down(int key)
 static int port_system_made_up_control(void)
 {
 	struct port_system_message next;
-	return port_system.peek(&next, NULL, PORT_SYSTEM_KEYS_FIRST, PORT_SYSTEM_KEYS_LAST, 0) &&
+	return port_system.peek(&next, NULL, PORT_SYSTEM_KEYS_FIRST, PORT_SYSTEM_KEYS_LAST, PORT_SYSTEM_LEAVE) &&
 		(next.message == PORT_SYSTEM_KEY_DOWN || next.message == PORT_SYSTEM_KEY_UP ||
 			next.message == PORT_SYSTEM_ALT_KEY_DOWN || next.message == PORT_SYSTEM_ALT_KEY_UP) &&
 		next.wparam == PORT_SYSTEM_ALT && (next.lparam & PORT_SYSTEM_EXTENDED) && next.time == port_system_input.message_time;
@@ -226,17 +226,20 @@ static void port_system_check_shifts(void)
 	port_window_on_key(left ? PORT_SYSTEM_KEY_RIGHT_SHIFT : PORT_SYSTEM_KEY_LEFT_SHIFT, 0);
 }
 
-/* the shift keys that are down as the window gets the keys (the focus
-   gained, the system's loop over): the game has neither until its next
-   press, but the system says nothing of the first of two let go, whichever
-   of them the window saw pressed */
+/* Record which Shift keys Windows reports as down without sending
+   presses to the game. Do this when the window gains focus or a Windows
+   loop ends. The game waits for a new press. We need to track both keys
+   because Windows can omit the first release when both are down, even
+   if the window saw only one press. */
 static void port_system_shifts_now(void)
 {
 	port_system_input.shifts[0] = port_system_is_down(PORT_SYSTEM_LEFT_SHIFT);
 	port_system_input.shifts[1] = port_system_is_down(PORT_SYSTEM_RIGHT_SHIFT);
 }
 
-/* a key's message: LPARAM has the scan code, the extended bit, and whether it was down before */
+/* Translate a Windows key press or release to the key number the gamepad
+   map uses and pass it to window_player.c. Keep track of Shift and Ctrl.
+   LPARAM holds the scan code, the extended bit and the previous key state. */
 static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 {
 	unsigned code = (unsigned)(lparam >> 16) & 0xff, key;
@@ -282,14 +285,19 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 static const struct
 {
 	uint32_t get, set, size;
-} port_system_help_kinds[3] = {{0x3a, 0x3b, 8}, {0x34, 0x35, 8}, {0x32, 0x33, 24}};
-static struct port_system_help port_system_help_before[3];
-static int port_system_help_changed[3];
+} port_system_help_kinds[] = {
+	{0x3a, 0x3b, offsetof(struct port_system_help, times)}, /* sticky keys */
+	{0x34, 0x35, offsetof(struct port_system_help, times)}, /* toggle keys */
+	{0x32, 0x33, sizeof(struct port_system_help)}           /* filter keys */
+};
+enum { PORT_SYSTEM_HELP_COUNT = sizeof(port_system_help_kinds) / sizeof(port_system_help_kinds[0]) };
+static struct port_system_help port_system_help_before[PORT_SYSTEM_HELP_COUNT];
+static int port_system_help_changed[PORT_SYSTEM_HELP_COUNT];
 
 static void port_system_put_helps_back(void)
 {
 	int i;
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < PORT_SYSTEM_HELP_COUNT; i++)
 		if (__atomic_exchange_n(&port_system_help_changed[i], 0, __ATOMIC_ACQ_REL))
 			port_system.parameter(port_system_help_kinds[i].set, port_system_help_kinds[i].size,
 				&port_system_help_before[i], 0);
@@ -299,7 +307,7 @@ static void port_system_put_helps_away(void)
 {
 	static int at_exit;
 	int i;
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < PORT_SYSTEM_HELP_COUNT; i++)
 	{
 		struct port_system_help help;
 		memset(&help, 0, sizeof(help));
@@ -441,8 +449,9 @@ static int port_system_inside(struct port_system_rect *rect)
 	return 1;
 }
 
-/* a window with no inside gives the pointer the whole desktop: held in no
-   room at all it could not reach the window's frame to make it larger */
+/* Confine the pointer to the inside of the window.
+   If there is no room inside, let the pointer move across the desktop
+   so the player can reach the frame and enlarge the window. */
 static void port_system_clip_to_window(void)
 {
 	struct port_system_rect rect;
@@ -479,9 +488,10 @@ int port_system_hold(int on)
 	return 1;
 }
 
-/* The pointer has one room for all programs: another one's call, or the
-   system's own when a window of its own came up, takes the window's hold
-   off without a word. Looked at a few times a second, and put back. */
+/* Check the pointer's bounds a few times a second and restore them if
+   they change while the game holds the pointer. All programs share
+   these bounds. Another program or a window that Windows opens can
+   change them without telling the game. */
 static void port_system_keep_hold(uint32_t now)
 {
 	struct port_system_rect held, wanted;

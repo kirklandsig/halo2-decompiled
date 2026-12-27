@@ -5,10 +5,10 @@ import math
 import re
 import types
 
-from winplay import geometry, player_report
+from winplay import geometry
 from winplay.player import aim, common, fight, look
 from winplay.tests.support import change, check, put_back
-from winplay.tests.worlds import DeviceWorld
+from winplay.tests.worlds import DeviceWorld, level_report_text
 from winplay.tests.level_worlds import answer_of
 from winplay.tests.fight_worlds import ClimbWorld, FightWatcher, RuleWatcher, RuleWorld, fire_world_run
 
@@ -62,8 +62,9 @@ def level_climb():
 
 
 class SpunWorld(ClimbWorld):
-    """ClimbWorld (its weapon lifting nothing) whose look stick, right over, turns the view 2.1 times as fast from its seventh
-    read in a row on."""
+    """Simulate a weapon with no climb and a look stick that speeds up during a long horizontal turn.
+    Each read counts the horizontal stick setting before it applies new commands. After six consecutive
+    readings at full horizontal deflection, either axis at full deflection turns 2.1 times as fast."""
 
     def __init__(self, *args, **world):
         ClimbWorld.__init__(self, *args, climb=0.0, **world)
@@ -83,8 +84,8 @@ def level_spin():
     The turn speeds up and can pass 180 degrees. The rule gives later reads more weight and can recognize
     a long turn even when the shortest angle points the other way.
 
-    In a separate calculation, the rule brings an enemy 138 degrees off target within 40 degrees in at
-    most two turns. Without the rule the view still swings past it after eleven turns."""
+    In a separate calculation, the rule brings an enemy 138 degrees off target to less than 40 degrees
+    off target in at most two turns. Without the rule, the calculation reaches its limit of eleven turns."""
     w, lv = fire_world_run(watcher=FightWatcher, kind=SpunWorld, foe_until=1e9, fight=True, foe=(-1.4, 0.3, 1.0),
                            turn=-10.0, shield=0.03, body=0.01, limit=120.0)
     turns = [q for q in lv.rows if "the fight, a turn" in q["what"]]
@@ -92,7 +93,8 @@ def level_spin():
         6.0 <= lv.turn_fast <= 14.0, (w.foe_gone, len(turns), lv.turn_fast)
 
     def swings(late, turned):
-        """The turns at an enemy that stands 138 degrees off until it is within 40, by one player's turns."""
+        """Return the number of turns needed to bring an enemy from 138 degrees off target to under 40 degrees.
+        Use one player's measured turns and stop after eleven attempts."""
         off_by, rate, n = 138.0, 7.5, 0
         with put_back():
             change(FAST_LATE=late)
@@ -179,7 +181,7 @@ def level_look_rule():
     assert gone < 0.7 * slower and part[0] > part[1] and first[0] <= first[1], (gone, slower, part, first, la.tracks)
     assert "right-trigger" not in a.downs and abs(a.sticks["right"][0]) < 0.01 and not la.tracked and \
         [p[0] for p in a.passed] == [9, 12], (a.downs, a.sticks, a.passed)
-    text = "\n".join(player_report.level_text(dict(la.summary(), rows=la.rows)))
+    text = level_report_text(la.summary(), la.rows)
     assert "the view kept on an enemy" in text and "by the game's look rule" in text, text
     return "the enemy gone in %.1f s (%s by one push after another); %d%% of the fire told, %d%% by the pushes; on it at %d of " \
         "%d reads" % (gone, "never" if slower > 1e6 else "%.1f s" % slower, 100 * part[0], 100 * part[1], la.tracks[1],
@@ -208,8 +210,13 @@ def level_look_pulls():
     lv._row = lambda *args: None
     pad = types.SimpleNamespace(made_lines={})
     assert lv.look_rule(50.0) is not None, "the rule is not read"
-    seen = types.SimpleNamespace(inverted=False, frame_time=0.03,
-                                 _step=lambda pad, now, steps, note: sent.append(steps) or list(range(len(steps))))
+
+    def record_steps(pad, now, steps, note):
+        """Keep the commands for the timing check and return their line numbers."""
+        sent.append(steps)
+        return list(range(len(steps)))
+
+    seen = types.SimpleNamespace(inverted=False, frame_time=0.03, _step=record_steps)
     o = {"index": 2, "at": [5.0, 0.0, 1.0], "distance": 5.0, "body": 1.0, "shield": 0.0}
     shot = types.SimpleNamespace(enemy=o, away=5.0, want=0.0, pulls=True, may_have_rounds=True, unarmed=False, reach=False, keep=False)
     for quick, least, most in ((True, 0.22, 0.32), (False, 0.38, 0.49)):
@@ -231,7 +238,9 @@ def level_look_pulls():
 
 
 def pull_times(sent):
-    """When the trigger went down, by pushes made 0.1 s apart that each drop what still waits of the one before."""
+    """Return the times the trigger goes down, in seconds from the first push.
+    Each push cancels pending commands from the previous push. Ignore commands due at or after
+    the next push, 0.1 seconds later. Another down command while the trigger is held adds no pull."""
     pulled, is_down = [], False
     for k, steps in enumerate(sent):
         assert steps[0] == ("drop", []), steps

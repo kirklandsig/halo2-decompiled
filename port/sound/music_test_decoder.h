@@ -17,10 +17,12 @@
        was told, and one for each closed
    MUSIC_STAND_IN_REFUSE=1      no decoder takes the music
    and on Linux:
-   MUSIC_STAND_IN_ONLY=END      only the copy of the stand-in whose path ends so
-       has a decoder for the music. Some distributions build theirs without
-   MUSIC_STAND_IN_KIND=N        the samples it gives: 1 and 3 are 16-bit and float
-       with the channels together, 6 and 8 (as without it) with them apart
+   MUSIC_STAND_IN_ONLY=END      only a copy whose path ends in END offers
+       the decoder. Some distributions build the library without this decoder.
+   MUSIC_STAND_IN_KIND=N        selects the sample format. With both channels
+       in one array, 1 gives 16-bit integers and 3 gives floats. With a
+       separate array for each channel, 6 gives 16-bit integers and 8 gives
+       floats. The default is 8.
    MUSIC_STAND_IN_OLDER=1       it takes the number of channels, as the library's
        older versions do, and not their layout */
 #ifndef PORT_SOUND_MUSIC_TEST_DECODER_H

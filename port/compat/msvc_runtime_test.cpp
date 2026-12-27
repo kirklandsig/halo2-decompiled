@@ -167,11 +167,13 @@ static int assume_touch(void)
 }
 
 #if defined(__clang__)
-/* what clang's optimiser takes for impossible and the game does (the port's
-   flags take it back, CLANG_COMMON in port/probe.py): an __assume(0) at the
-   end of a function that returns a value, a test of "this" for null, a value
-   read by another type than it was written with, a sum that wraps. Never
-   expanded, so that the compiler cannot answer them from the call. */
+/* Check that the port's compiler flags preserve four behaviors the game
+   relies on. A function that returns a value can reach __assume(0) at
+   its end. The game checks "this" for null, reads a value through a
+   different type and adds signed integers that wrap around.
+   CLANG_COMMON in port/probe.py controls the optimizations that affect
+   these cases. Keep the functions out of line so the compiler cannot
+   work out the answers from their callers. */
 __declspec(noinline) static int assume_at_end(int value)
 {
 	switch (value) {
@@ -207,8 +209,9 @@ __declspec(noinline) static int sum_is_larger(long value)
 	return value + 1 > value;
 }
 
-/* a vector that does not lie on a 16-byte boundary (-fmax-type-align): the
-   read and the sum may not be the instructions that fault there */
+/* Check that the compiler can load and add vectors off a 16-byte
+   boundary. With -fmax-type-align it must avoid instructions that
+   fault on these addresses. */
 __declspec(noinline) static float sum_of_vectors(__m128 const *vectors)
 {
 	__m128 sum = _mm_add_ps(vectors[0], vectors[1]);
@@ -359,9 +362,10 @@ struct global_object
 };
 static global_object the_global_object;
 
-/* In stack-check mode a function writes 16 bytes to a 6-byte structure.
-   On the console the first 8 lie in the structure's own stack slots. Here
-   the bytes after the 6 are the caller's frame. */
+/* Check that a write past a local structure trips the stack check.
+   The structure takes 6 bytes. On the console its stack slots hold 8.
+   The first call writes 4 bytes. The second writes 16 and overwrites
+   the word the function checks before returning. */
 struct stack_check_short
 {
 	char bytes[4];
@@ -553,10 +557,11 @@ static void test_exp2(void)
 }
 #endif
 
-/* a float converted to an integer, at the ends where the console's two
-   ways and this compiler's agree: toward zero, minus zero 0, and the low
-   bits of a value the type cannot hold but 32 bits can (past those they
-   differ: HALO2_PORT_TYPE_CHECKS=float reports the places) */
+/* Check conversions to integers where both console methods and this
+   compiler agree. They round toward zero and convert negative zero to 0.
+   A smaller type keeps the low bits when the result fits in 32 bits.
+   Beyond that range the methods can disagree. HALO2_PORT_TYPE_CHECKS=float
+   reports where they give different results. */
 static void test_float_to_integer(void)
 {
 	volatile float zero = -0.0f, less = -1.75f, least = -2147483648.0f, most = 2147483520.0f;
@@ -647,9 +652,9 @@ static void test_division_unaligned(void)
 }
 #endif
 
+/* Check the overloads in math.h and the precision of the console's instructions. */
 static void test_mathematics(void)
 {
-	CHECK(strlen("four") == 4 && !memcmp("abc", "abd", 2));
 	CHECK(abs(-5) == 5 && abs(-7L) == 7L && abs(-2.5f) == 2.5f);
 	CHECK(sqrt(16.0) == 4.0 && sqrt(2.25f) == 1.5f && floor(-1.5) == -2.0);
 	CHECK(fabs(atan2(1.0, 1.0) - 0.7853981633974483) < 1e-12);
@@ -706,8 +711,10 @@ static void test_rand(void)
 	CHECK(in_range && last == 1629);
 }
 
-/* memcpy of a constant size: the compiler's forward copy, which
-   visible_geometry_reset relies on to clear an array from its first entry */
+/* Check that memcpy with a constant size copies forward in four-byte
+   words and then in bytes. The macro in string.h selects port_memcpy_forward.
+   visible_geometry_reset relies on this order to clear an array from
+   its first entry. */
 static void test_memcpy_forward(void)
 {
 	struct entry { long a, b, c; } entries[8];
@@ -746,6 +753,12 @@ static void test_memcpy_overlap(void)
 	size = length;
 	memcpy(line + 2, line, size);
 	CHECK(!strcmp(line, "0101234569"));
+}
+
+/* Check string length and a comparison that stops before the first differing byte. */
+static void test_strlen_and_memcmp(void)
+{
+	CHECK(strlen("four") == 4 && !memcmp("abc", "abd", 2));
 }
 
 /* strncpy is the host's: Microsoft documents the same rules (zeros
@@ -927,6 +940,7 @@ int main()
 	test_division_unaligned();
 #endif
 	test_sort();
+	test_strlen_and_memcmp();
 	test_mathematics();
 	test_time();
 	test_rand();

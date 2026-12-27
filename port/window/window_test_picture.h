@@ -169,8 +169,8 @@ static long compare_fitted_area(const drawing &area, unsigned int width, unsigne
 	return wrong;
 }
 
-/* the window's surface against the frame fitted into it (above), or -1
-   when the surface cannot be read */
+/* Return the number of pixels that differ from the frame fitted to the
+   window's surface. Return -1 if the surface cannot be read. */
 static long compare_fitted(unsigned int width, unsigned int height, unsigned int pitch)
 {
 	struct port_window_status status;
@@ -263,9 +263,10 @@ static bool window_is(unsigned int width, unsigned int height)
 	return status.width == width && status.height == height;
 }
 
-/* the last frame the renderer drew, read back before its hand-over,
-   against the frame fitted into it (compare_fitted_area, near pixels
-   counted apart); -1 when none was read */
+/* Return the number of pixels that differ from the fitted frame in the
+   renderer's last drawing. The test reads the drawing before display.
+   If near is supplied, count the rounding differences allowed by
+   compare_fitted_area separately in *near. Return -1 if no drawing was read. */
 static long compare_drawn(unsigned int width, unsigned int height, unsigned int pitch, long *near)
 {
 	const drawing area = read_renderer();
@@ -334,7 +335,8 @@ static void renderer_at_the_end(const char *group, const char *name)
 		renderer_draws_to_the_end(group, name != 0);
 }
 
-/* the first frames, and frames of another format and size */
+/* Check the first frames and changes of format and size. Return the
+   renderer's name from the first frame, or null if the surface draws it. */
 static const char *renderer_frames()
 {
 	struct port_window_status status;
@@ -398,7 +400,8 @@ static void renderer_player_sizes()
 	TEST_CHECK("renderer", "an odd size (1001 x 777)", window_is(1001, 777) && shown_right(320, 240, 320 * 4, false));
 }
 
-/* a change of size in a frame's events: the frame again at once */
+/* Check that the window redraws the current frame immediately after a
+   size change, a renderer device reset or a reset of its drawing targets. */
 static void renderer_drawn_again()
 {
 	struct port_window_status status;
@@ -521,11 +524,13 @@ static int filter_asked()
 	return how && test_same(how, "sharp") ? PORT_WINDOW_SHARP : PORT_WINDOW_NEAREST;
 }
 
-/* an area against the frame filtered into it: the status's picture must be
-   the fit's, each picture pixel's bytes within tolerance of the rule's
-   (with rounded, the place rounded to a 256th), each bar pixel black. The
-   pixels out of tolerance (a wrong place counts as all of them); the
-   largest difference in *most */
+/* Return the number of pixels that fail the filter or black bar check.
+   Count every pixel as wrong if the reported window size or picture
+   placement differs from the expected fit. Each bar pixel must be black.
+   Each picture color byte must be within tolerance of the expected blend.
+   With rounded set, round the sample coordinates to 1/256 of a magnified
+   pixel. Store the largest picture color byte difference in *most, or
+   zero if the reported fit is wrong. */
 static long compare_filtered_area(const drawing &area, unsigned int width, unsigned int height, unsigned int pitch,
 	int filter, double tolerance, bool rounded, double *most)
 {

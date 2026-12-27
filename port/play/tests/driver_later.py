@@ -6,14 +6,16 @@ The remaining checks cover planning around other players, entering volumes and c
 import math
 import struct
 
-from driver import conditions, later_play, saves, watches
+from driver import later_play, saves, watches
 from driver.enemies import Actor, SWARM
 from driver.later_steps import NO_ANSWER
-from driver.levels import later, level3, level4, level5, level6, level7
+from driver.levels import BY_NUMBER, later, thousand
+from driver.objects import POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive
 from tests.worlds import MADE_UP, NoPlanner, made_up_level, one_wait
 
-# A 1 means the step takes a place before any other arguments or conditions.
+# A 1 means the step takes a first argument before any other arguments or conditions.
+# It can be a point, a route, object or squad numbers, or an object number and a distance.
 STEPS = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "leap": 1, "board": 1, "aboard": 1, "take": 1,
          "fly": 1, "land": 1, "spring": 1}
 # the kinds of conditions, with the numbers each has
@@ -38,7 +40,7 @@ def later_conditions_in_order():
     step = ("wait", ("device", 11, 0.5), ("clear", 8), ("ended", 3))
     with made_up_level(one_wait(door=(step,))):
         d, _, logs = begun(MADE_UP, "door")
-        extra = conditions.global_place(8)
+        extra = watches.global_spec(8)
         assert d.s["watch_more"] == (*watches.device_specs(11), extra)
         d.s["later_threads"] = {3: 1}
         d.one_step(2.0, 200, {}, ORIGIN, AHEAD, "door")
@@ -53,15 +55,16 @@ def seated_actor_position():
     """Follow the unit handle to its world center. Fall back to the actor position on either failed read."""
     d = load_drive().Driver(lambda lines: None, lambda: "", lambda text: None)
     actor = Actor(2, 3, 4, ORIGIN)
-    reads = {watches.actor_specs(2).unit: 0xabcd0003, watches.POOL: 1000}
+    pool, unit, slot = 1000, 2000, 3
+    reads = {watches.actor_specs(2).unit: 0xabcd0000 | slot, watches.POOL: pool}
     parts = {}
     d.memory = lambda at, size: parts.get((at, size))
     assert d.middle_of_actor(reads, actor) == ORIGIN
-    parts[1036, 12] = struct.pack("<HBBII", 0xabcd, 1, 0, 0, 2000)
+    parts[pool + slot * POOL_HEADER.size, POOL_HEADER.size] = POOL_HEADER.pack(0xabcd, 1, 0, 0, unit)
     assert d.middle_of_actor(reads, actor) == ORIGIN
-    parts[2048, 12] = struct.pack("<3f", 3, 4, 5)
+    parts[unit + WORLD_MIDDLE, POSITION_SIZE] = struct.pack("<3f", 3, 4, 5)
     assert d.middle_of_actor(reads, actor) == (3, 4, 5)
-    parts[2048, 12] = struct.pack("<3f", 3, math.nan, 5)
+    parts[unit + WORLD_MIDDLE, POSITION_SIZE] = struct.pack("<3f", 3, math.nan, 5)
     assert d.middle_of_actor(reads, actor) == ORIGIN
 
 
@@ -69,10 +72,13 @@ def seated_actor_position():
 def later_goals():
     """Every goal but the last is a volume the level has or a wait that is told, and none is in two levels; the last
     one is the level's end."""
+    assert list(BY_NUMBER) == list(range(3, 8))
+    for number, level in BY_NUMBER.items():
+        assert level.THOUSAND == thousand(number)
+        assert set(later.ALL_GOALS).isdisjoint(level.GOALS)
     levels = later.LEVELS
     assert sorted(lv["thousand"] for lv in levels.values()) == list(range(5000, 13000, 1000))
     assert len(set(later.ALL_GOALS)) == len(later.ALL_GOALS)
-    assert not set(later.ALL_GOALS) & set(level3.GOALS + level4.GOALS + level5.GOALS + level6.GOALS + level7.GOALS)
     for count, lv in levels.items():
         for g in lv["goals"]:
             assert later.level_of(g) == count, g
@@ -111,6 +117,11 @@ def check_step(name, what, rest):
 @check
 def later_waits():
     """Each step of a wait is of a kind the driver knows, with what that kind needs."""
+    for name, distance, height in (("tube12", 46.0, -15.6), ("tube12b", 44.0, -15.65)):
+        start, align, cross = later.LEVELS[later.level_of(name)]["waits"][name]
+        assert start[0] == "stand" and start[2] == ("near", start[1], 1.0)
+        assert align == ("fall", (*start[1], 3.0), ("near", start[1], 0.2), ("ticks", 300))
+        assert cross[0] == "fall" and cross[1][2:] == (height, distance) and cross[2] == ("near", cross[1][:3], 2.5)
     for lv in later.LEVELS.values():
         for name, steps in lv["waits"].items():
             for what, *rest in steps:
@@ -140,8 +151,9 @@ def later_lists_by_level():
 
 @check
 def people_in_the_plan():
-    """Whoever stands near is a rock to the planner, but not in every third plan for a goal that has held the unit; nor
-    does that one keep to how deep a way may drop. The creatures of a swarm run about and are none."""
+    """Check how the planner treats nearby actors when the unit gets stuck at a goal.
+    It treats them as obstacles except for swarm creatures, which move around.
+    On every third attempt it ignores both the actors and the limit on how far the route can drop."""
     planner = NoPlanner(112)
     for held in range(6):
         d, _, _ = begun(112, 6031)
@@ -324,7 +336,8 @@ SHAFTS = {"name": "made up", "thousand": 90000, "friends": (), "switches": (),
 
 
 def down_the_shaft(looks):
-    """A unit that has gone down the shaft at tick 200, and is so high at these ticks after it: [(tick, height)]."""
+    """Simulate a descent into the shaft at tick 200 and return the driver and its log.
+    Each pair in looks gives a later game tick and the unit's height at that tick."""
     d, _, logs = begun(4, "shaft", HOLE)
     reads = dict(box_reads({0: ((300.0, 0.0, 0.0), (1.0, 1.0, 1.0))}),
                  **{watches.device_specs(n).position: 1.0 for n in (2, 6)})
@@ -339,8 +352,8 @@ def down_the_shaft(looks):
 
 @check
 def shaft_gone_down_again():
-    """A unit that the piston has carried up again, after it had stood on that one's top, goes down the same shaft once
-    more. One still on its way up, one that has been on the shaft's floor and one that is long past do not."""
+    """Check that the driver retries the shaft when the unit stands on the piston and rides it back to the top.
+    It keeps the next goal if the unit is still rising, has reached the shaft floor or returns too late."""
     with made_up_level(SHAFTS):
         d, logs = down_the_shaft([(204, 2.62), (230, 3.4), (260, 5.01), (264, 5.01)])
         assert d.goal == "shaft" and [g for g, _ in d.s["passed"]] == ["first"], logs

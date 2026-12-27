@@ -16,17 +16,17 @@ def judge_close(place, seconds, status, lines, usual=-signal.SIGINT):
     """Check the exit status, log and elapsed SECONDS after closing the window at PLACE.
     STATUS is None if the program failed to exit. USUAL is the platform's expected Ctrl+C status."""
     faults = []
-    waits = place in LEVEL
+    must_leave_level = place in LEVEL
     if status is None:
         faults.append("the program did not end")
     elif status != usual:
         faults.append("the program ended with %s, not as at Ctrl+C" % status)
-    if status is not None and seconds > (45 if waits else 10):
+    if status is not None and seconds > (45 if must_leave_level else 10):
         faults.append("the program took %.0f s to end" % seconds)
     if not any("port window: the window was closed; " in line for line in lines):
         faults.append("the window did not say that it was closed")
-    if waits != any("the window was closed in a campaign level" in line for line in lines):
-        faults.append("the level was not left first" if waits else "a level was left where none is played")
+    if must_leave_level != any("the window was closed in a campaign level" in line for line in lines):
+        faults.append("the level was not left first" if must_leave_level else "a level was left where none is played")
     if any("the level did not end" in line for line in lines):
         faults.append("the level did not end")
     return faults + crashes(lines)
@@ -117,5 +117,5 @@ def judge_killed(status, killed, before, after, unfinished):
     gone = sorted(set(before) - set(after))
     if gone:
         faults.append("of the saves' files these are gone: %s" % ", ".join(gone))
-    changed = [name for name in before if after.get(name, before[name]) != before[name]]
-    return faults, new or bool(changed)
+    changed = any(name in after and after[name] != digest for name, digest in before.items())
+    return faults, new or changed

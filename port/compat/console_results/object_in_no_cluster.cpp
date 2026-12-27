@@ -1,6 +1,7 @@
 // Check that updating an actor group's list of nearby objects looks up an object with no cluster
-// exactly once. The group has no actors. The console looks up the object whatever the stack holds.
-// The update is in src/ai_clumps.cpp.
+// exactly once. The group has no actors. For cluster index -1, the console reads the high bit of
+// the object iterator's signature just before the cluster mask. That bit is set, so the object
+// gets a lookup regardless of what was on the stack. The update is in src/ai_clumps.cpp.
 
 #include "../../../src/ai_clumps.cpp"
 #include "check.h"
@@ -38,14 +39,6 @@ s_object *object_try_get(long, dword)
 	return NULL;
 }
 
-/* leaves the stack below it zero, or every bit set */
-static __declspec(noinline) void port_fill_stack(int value)
-{
-	byte volatile room[0xc00];
-	for (int i = 0; i < (int)sizeof(room); i++)
-		room[i] = (byte)value;
-}
-
 static void port_test(void)
 {
 	port_clumps.data = (byte *)&port_clump;
@@ -55,11 +48,11 @@ static void port_test(void)
 	port_object.location.cluster_index = NONE;
 	port_map.cluster_count = 64;
 	port_clump.first_prop = port_clump.first_actor_index = NONE;
-	port_clump.minimum_prop_priority = 1;
+	port_clump.minimum_prop_priority = k_prop_default_priority;
 	for (int value = 0; value < 2; value++)
 	{
 		port_given = port_asked = 0;
-		port_fill_stack(value ? 0xff : 0);
+		port_fill_stack<byte, 0xc00>(value ? 0xff : 0);
 		clump_update_prop_list(0);
 		printf("an object in no cluster is looked at %d times (the console once)\n", port_asked);
 		port_check(port_asked == 1, "an object in no cluster is looked at");

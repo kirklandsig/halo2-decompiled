@@ -21,11 +21,16 @@
    waits in the read, so a change is in the pad's port the moment the pad has
    told of it.
 
-   A pad takes a port at its first report that can be read, not when it is
-   found: a program may have put it into a mode in which it reports in a
-   form that cannot be read, a wireless adapter is there without its pad, and
-   a pad that says nothing must not be a player. Pads that come together have
-   their ports in the order of the system's list, whichever is ready first. */
+   A pad can claim a port once a report supplies its state. Another program
+   may have selected a report format we cannot read. A wireless adapter may
+   have no pad, and a silent pad must not count as a player. A half needs
+   a partner, and a possible duplicate may have to wait for a press of its
+   own.
+
+   To keep player numbers in the order of the system's list at startup,
+   a pad without a previous port waits for earlier entries that are still
+   starting or waiting in line. Each earlier entry gets up to
+   PORT_REPORT_BEGINS_MS from the time it opens. */
 
 #ifdef _WIN32
 
@@ -91,7 +96,7 @@ static int port_report_load(void *library)
 
 struct port_report_pad port_report_pads[PORT_REPORT_PADS];
 int port_report_beside;
-static long long port_report_newest; /* when the last gamepad of the library came */
+static long long port_report_last_arrival_ms; /* when the last gamepad of the library came */
 pthread_mutex_t port_report_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t port_report_send_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t port_report_turn_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -164,11 +169,12 @@ int port_report_begins(const struct port_report_pad *pad)
 	return !pad->spoke && port_report_is_new(pad);
 }
 
-/* Whether a pad that comes before this one in the system's list has its port
-   still to come. Pads that are there together, as at the program's start, are
-   ready in any order, and each player is to have the same number at every
-   start. (One that waits in line may be silent until its next press, so nobody
-   waits for it longer than for a new one) */
+/* Return 1 if an earlier table entry is still starting or waiting for
+   a port within its startup time limit. An empty table fills in discovery
+   order. A returning pad can reclaim its old slot.
+   Readers become ready in any order, so waiting helps keep player numbers
+   stable across starts. A pad in line may stay silent until its next
+   press, so it gets the same time limit as a new pad. */
 static int port_report_is_early(const struct port_report_pad *pad)
 {
 	const struct port_report_pad *other;
@@ -199,35 +205,37 @@ static int port_report_claim(struct port_report_pad *pad)
    check allows it. Send nothing if it still has no port. */
 static void port_report_publish(struct port_report_pad *pad, const struct port_report_state *state)
 {
-	int came = 0, out = 0, may_play;
+	int claimed_port = 0, warn_possible_duplicate = 0, may_play;
 	pthread_mutex_lock(&port_report_lock);
 	may_play = !port_report_beside || __atomic_load_n(&pad->apart, __ATOMIC_RELAXED) ||
-		(pad->last_port >= 0 && port_report_newest <= pad->gone);
+		(pad->last_port >= 0 && port_report_last_arrival_ms <= pad->gone);
 	if (pad->port < 0 && !may_play && !pad->told_out)
-		out = pad->told_out = 1;
+		warn_possible_duplicate = pad->told_out = 1;
 	pad->in_line = 0;
 	if (pad->port < 0 && may_play)
-		came = port_report_claim(pad);
-	if (pad->port >= 0 && (came || memcmp(state, &pad->last, sizeof(*state)) != 0))
+		claimed_port = port_report_claim(pad);
+	if (pad->port >= 0 && (claimed_port || memcmp(state, &pad->last, sizeof(*state)) != 0))
 	{
 		pad->last = *state;
 		port_gamepad_set_state(pad->port, state->buttons, state->analog, state->stick[0], state->stick[1], state->stick[2],
 			state->stick[3]);
 	}
-	if (came && pad->other_half)
+	if (claimed_port && pad->other_half)
 		fprintf(stderr, "port runtime: gamepads: the two halves of a gamepad (%04lx:%04lx and %04lx:%04lx) play in port %d\n",
 			pad->model >> 16, pad->model & 0xffff, pad->other_half->model >> 16, pad->other_half->model & 0xffff, pad->port + 1);
-	else if (came)
+	else if (claimed_port)
 		fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) plays in port %d\n", pad->kind->name, pad->model >> 16,
 			pad->model & 0xffff, pad->port + 1);
 	pthread_mutex_unlock(&port_report_lock);
-	if (out)
+	if (warn_possible_duplicate)
 		fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) is there beside an Xbox pad. It may be the same "
 			"one, shown to Windows twice. If it is another, press a button on it, and it plays.\n", pad->kind->name,
 			pad->model >> 16, pad->model & 0xffff);
 }
 
-/* a pad out of its port, if it has one; the lock held */
+/* Disconnect the pad if it has a port and record when it left.
+   Keep last_port so the pad can try to reclaim it.
+   The caller holds port_report_lock. */
 static void port_report_leaves(struct port_report_pad *pad)
 {
 	if (pad->port < 0)
@@ -436,7 +444,11 @@ static struct port_report_pad *port_report_place(const char *name)
 	return NULL;
 }
 
-/* a record for a pad that is not read yet, or NULL */
+/* Prepare a table entry for a pad before opening it. Return NULL if
+   the path already has a reader or no slot is available.
+   A returning path keeps its previous port, remembered partner and
+   evidence that it is distinct from the library's pads. Clear that
+   history when a different path takes the slot. */
 static struct port_report_pad *port_report_new(const struct port_host_pad *found, const struct port_report_kind *kind, int swap_xy)
 {
 	struct port_report_pad *pad;
@@ -513,7 +525,7 @@ void port_report_pads_beside(int others_play, long long newest)
 {
 	pthread_mutex_lock(&port_report_lock);
 	__atomic_store_n(&port_report_beside, others_play, __ATOMIC_RELAXED);
-	port_report_newest = newest;
+	port_report_last_arrival_ms = newest;
 	pthread_mutex_unlock(&port_report_lock);
 }
 

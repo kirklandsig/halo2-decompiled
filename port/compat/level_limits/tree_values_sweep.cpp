@@ -18,7 +18,8 @@ public:
 	}
 };
 
-/* From one corner of the tree to the other. */
+/* Sweeps a box between opposite corners of the tree and records the surface keys it visits.
+   The box has zero width along each axis, so it follows the line between the corners. */
 static void walk_along_sweep(void)
 {
 	static c_havok_grid_sweep_traversal sweep;

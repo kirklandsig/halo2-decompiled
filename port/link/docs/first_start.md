@@ -1,16 +1,18 @@
 # The first start: the player's copy of the game
 
 How the program finds the player's copy, and what it says of one that is not whole. For work on `first_start.c`,
-`disc_image.c` and `data_folder.c` in `port/link/`; a player finds the steps in [Playing](../../docs/playing.md).
+`ask_player.c`, `disc_copy.c`, `map_file.c` and `data_folder.c` in `port/link/`, and on `disc_image.c` in
+`port/runtime/`; a player finds the steps in [Playing](../../docs/playing.md).
 
 The start files (`play.sh`, `play.cmd`, `halo2-port.exe`) set `HALO2_PORT_DRIVE_D` to a word in the place of a folder,
 and `first_start.c` finds the copy, before anything else of the program wants it:
 
 | The setting | What happens |
 | --- | --- |
-| `ask` | the folder of last time, which `data-folder.txt` with the saves names. Without one, or when it is gone, the player is asked |
+| `ask` | the folder or the image of last time, which `data-folder.txt` with the saves names. Without one, or when it is gone, the player is asked |
 | `ask:NAME` | NAME first, a folder or a disc image; when it is of no use the player is told why, and asked |
-| the name of a disc image | its files are taken; when that fails the program says why and ends |
+| the name of a disc image | the game plays from it; when it is of no use the program says why and ends |
+| `descriptor:N` | an image that an app has opened already, for programs that hold the game (`port/compat/not_x86/app.h`) |
 | a folder, or nothing | nothing of this: only the look at the data below |
 
 - **What the player is asked for** is one file: the image of the disc, or `default.xbe` in the folder that has the
@@ -18,16 +20,27 @@ and `first_start.c` finds the copy, before anything else of the program wants it
   comes in Windows's own windows, on Linux in the desktop's (`zenity` or `kdialog`), without a desktop in the terminal,
   also where `play.sh` reads the program's lines there for the log.
   With nobody to ask, the program says how to give the name.
-- **Of an image** the `maps` folder, `default.xbe` and the films in `bink` are copied, about 4.5 GB, to the folder `d`
-  with the saves. An image without films is taken as it is. Lines in the text window, or a window on a Linux desktop,
-  say how far it is. Then the image is not needed any more.
-- **A folder** is used where it is and never written to.
-- **A copy that was broken off** goes on at the next try: files that are there and whole are kept. So a copy that lacks
-  its films gets them when the same image is chosen again.
+- **An image is played from where it lies.** The program looks at everything the game will need, says in one line that
+  the game plays straight from the image and that it has to stay in its place, and starts. Nothing is copied: the game
+  reads the image as its disc drive ([Files](../../runtime/docs/files.md#the-disc-drive-as-a-folder-or-an-image)).
+  An image without films is taken as it is, with a line that says so.
+- **Or its files are copied**, for an image on a slow drive or one that is taken out. A player who has just chosen an
+  image in a window or the terminal is asked once which it shall be; Enter means playing from the image. The setting
+  `HALO2_PORT_COPY_IMAGE` answers for good: 1 copies, 0 plays from the image. Copied are the `maps` folder,
+  `default.xbe` and the films in `bink`, about 4.5 GB, to the folder `d` with the saves. Lines in the text window, or a
+  window on a Linux desktop, say how far it is. Then the image is not needed any more.
+- **The image of last time** is known by its name, its length and a sum of its lists of files. When it is gone, on a
+  drive that is not connected, or another one than before, the player is told so before the game starts, and asked for
+  a new one.
+- **A folder** is used where it is and never written to. So is a copy that an earlier version made: nothing changes
+  for a player who has one.
+- **A copy that was broken off** goes on when the same image is chosen again and copied: files that are there and whole
+  are kept. So a copy that lacks its films gets them that way.
 - **A player who gives none** ends the program, with status 6.
 
-An image is one file with the disc's own list of files in it, of the game's part alone or of the whole disc. The program
-reads the list, looks at everything it will take, and only then copies. What is wrong is said with what to do:
+An image is one file with the disc's own list of files in it, of the game's An image is one file with the disc's own list of files in it, of the game's part alone or of the whole disc. The
+program reads the list and looks at everything the game needs, and only then starts or copies. What is wrong is said
+with what to do: is said with what to do:
 
 | The image | What the sentence says |
 | --- | --- |
@@ -38,20 +51,21 @@ reads the list, looks at everything it will take, and only then copies. What is 
 | the film part of a disc alone | that a PC's own drive reads only that part, and to make the image in a way that takes the whole disc |
 | a list of files that is damaged, or leads outside | that the image is damaged |
 | another game's disc, or another build's | which build it has, and that this program cannot load its maps |
-| a map file that is not what it was when the disc was made | its name. Every map has a sum of its contents in its head, and each is worked out again as it is copied |
-| too little room on the disk | how much is free, how much is needed, and where |
+| that can only be read from its beginning on (a pipe, a file that is still in a cloud) | to keep the file on the PC itself |
+| a map file that is not what it was when the disc was made | its name. Every map has a sum of its contents in its head, and each is worked out again as it is copied. Played from the image, the game looks at it itself (below, "A map that is damaged inside") |
+| too little room on the disk, for a copy | how much is free, how much is needed, and where |
 
-`port/link/disc_image.c` reads the image and trusts nothing in it: names that no PC takes, places outside the file and
+`port/runtime/disc_image.c` reads the image and trusts nothing in it: names that no PC takes, places outside the file and
 lists that lead in a circle are refused, and nothing is written outside the folder `d`.
 
 ## What the program says of the game's data
 
 On the console the disc is always there and whole, so the game has no words for a file that is not: with a wrong
-folder it shows a black picture. `port/link/data_folder.c` looks at the folder once, before the game's main, and
-writes a line on the standard error for each thing that is wrong, with what to do. Each begins "port link: game
-data:". Where the folder itself is the wrong one, the line gives two ways out: start `play.sh`, or on Windows
-`halo2-port.exe`, once with the right folder, which it then remembers; or set `HALO2_PORT_DRIVE_D`. The same line says
-what belongs into the folder: `maps`, and beside it `default.xbe` and `bink`.
+folder it shows a black picture. `port/link/data_folder.c` looks at the folder, or at the image that the game plays
+from, once, before the game's main, and writes a line on the standard error for each thing that is wrong, with what to
+do. Each begins "port link: game data:". Where the folder itself is the wrong one, the line gives two ways out: start
+`play.sh`, or on Windows `halo2-port.exe`, once with the right folder, which it then remembers; or set
+`HALO2_PORT_DRIVE_D`. The same line says what belongs into the folder: `maps`, and beside it `default.xbe` and `bink`.
 
 | The folder | What the line says |
 | --- | --- |
@@ -91,7 +105,7 @@ before the level ends.
 
 | The map the game gave up | What the line says |
 | --- | --- |
-| does not agree with its checksum | that it is damaged, and to copy it again |
+| does not agree with its checksum | that it is damaged, and to copy it again, or to make the image again |
 | is not there, is cut short or cannot be read to its end | that, and to copy it |
 | is of another build, or was made for other shared files than those beside it | which build; or which two files are of two discs, and to copy the whole folder from one |
 | is read too slowly to be looked at in 8 seconds | to copy it to a disk of this PC |

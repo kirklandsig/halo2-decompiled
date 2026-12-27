@@ -18,6 +18,9 @@ from menu_screens import (DIALOG_SCREEN, LOBBY_SCREEN, RESULTS_SCREEN, SESSION_I
                           SESSION_MARK, SESSION_POST_GAME, SESSION_PRE_GAME)
 
 
+GUEST_STEER_READS = 45
+
+
 class Guests(threading.Thread):
     """The guests' play in a map: while their copy is in the game and
     nobody there is ending it, each guest's gamepad gets a steer line
@@ -45,8 +48,9 @@ class Guests(threading.Thread):
             text = ""
             for k in range(self.copy.guests):
                 act = self.ACTS[(turn + 3 * k) % len(self.ACTS)]
-                text += "pad %d steer 45%s left %.2f %.2f right %.2f 0\n" % (
-                    k + 2, "".join(" " + b for b in act), chance.uniform(-0.4, 0.4), chance.choice((1.0, 1.0, 1.0, -0.6)),
+                text += "pad %d steer %d%s left %.2f %.2f right %.2f 0\n" % (
+                    k + 2, GUEST_STEER_READS, "".join(" " + b for b in act),
+                    chance.uniform(-0.4, 0.4), chance.choice((1.0, 1.0, 1.0, -0.6)),
                     chance.uniform(-0.5, 0.5))
             with open(self.copy.planner.pad_file, "a") as f:
                 f.write(text)
@@ -250,6 +254,10 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
                       ", the session's owner state %d since %.1f s" % (state, seen[SESSION_MARK % state])))
             self.index += 1
 
+    def previous_menu_step(self):
+        """Return the index of the last main menu choice before this step."""
+        return max(i for i in range(self.index) if self.steps[i][0] == "menu")
+
     def expect_step(self, t, screens, settled, screen, item):
         if not settled:
             return
@@ -263,7 +271,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
             if self.menu_choice_failures > MENU_CHOICE_RETRIES:
                 self.give_up(t, "%s not shown after three choices" % screen)
             else:
-                self.index = max(i for i in range(self.index) if self.steps[i][0] == "menu")
+                self.index = self.previous_menu_step()
         else:
             self.press(t, "b-button", 2, "%s not shown, back" % screen)
             self.wait_until = t + CHANGE_WAIT / 2
@@ -350,13 +358,13 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
             fighter.begin(t)
 
     def start_if_leader_step(self, t, screens, history, seconds, settled):
-        """("start-if-leader", SECONDS): in the lobby a game came
-        back to, on a copy that may or may not lead the session (one that
-        stayed when the host quit). The copy whose memory says it leads
-        (Session: network_session_manager_is_leader's test) taps A on the lobby's first item
-        SECONDS after the lobby came back, which starts the next game, as
-        the first host's plan does; any other copy waits. The step ends on
-        every copy with the session in the game."""
+        """Start the next game on the session leader and wait on the other copies.
+        After the host quits, each remaining copy checks whether it leads
+        the session. Session reads the game's network_session_manager_is_leader
+        test from memory. Once the lobby is back and the session is in the
+        pre-game state, the leader waits SECONDS and taps A on the first
+        lobby item, as the original host does. The step ends on each copy
+        when its session enters the game."""
         n = self.index + 1
         seen = history.get(self.copy.name, {})
         if (SESSION_MARK % SESSION_IN_GAME) in seen:
@@ -472,7 +480,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
                 # plan's steps from there to the browser, and this join again
                 self.join = None
                 self.focus = SYSTEM_LINK
-                self.index = max(i for i in range(self.index) if self.steps[i][0] == "menu")
+                self.index = self.previous_menu_step()
                 self.note(t, "the main menu again: system link, then join %d" % (self.join_tries + 1))
 
     def join_asked(self, t, screens):
@@ -485,8 +493,12 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.join = ["sent", screens, t]
 
     def join_answered(self, t, screens, history, at):
-        """What came of the A pressed AT: a lobby, the found game's or one of this
-        copy's own, or a message on the main menu."""
+        """Decide whether the A press at time at joined the other game.
+        In a lobby, look for XNetCreateKey in the log starting one second
+        before the press. Without that call, count the join as successful.
+        With it, this copy created its own game. Back out and retry unless
+        the attempt limit is reached. A message on the main menu counts
+        against the separate failure limit."""
         if LOBBY_SCREEN not in screens:
             if "c_dialog_ok_screen" in screens and "c_main_menu_screen" in screens:
                 self.join_failures += 1

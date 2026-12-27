@@ -28,8 +28,9 @@ main runs the examples first and decides whether the build passes.
     python3 port/link/two_programs_test.py --tag TAG        # of another link made with --windows
     python3 port/link/two_programs_test.py --plant-only     # no link needed
 
-It runs nothing of the game and needs no game data and no Wine. Exit status 0 when every check passed, 1 when one
-failed, 2 when the objects or the compiler are missing.
+It runs nothing of the game and needs no game data and no Wine. Exit status is 0 if every check passes.
+It is 2 if the compiler is missing or the build has no matching pair of objects.
+It is 1 if a check fails, including when some objects have partners and others do not.
 """
 import argparse
 import collections
@@ -212,7 +213,9 @@ def read_pair(job):
 
 
 def other_calls(name, linux, windows, own):
-    """what only one program's code of a function asks of the host: (names on Linux, names on Windows)"""
+    """Return two sorted lists of external calls unique to this function on Linux and on Windows.
+    Skip calls in WRITTEN_OUT. Also skip a call if the other program makes it inside a function
+    that only the other program calls here. The compiler may have inlined that function."""
     calls = [{own.get(n, n) for n in side[name][1]} for side in (linux, windows)]
     result = []
     for mine, side, other, theirs in ((0, linux, 1, windows), (1, windows, 0, linux)):
@@ -298,7 +301,8 @@ def planted(text, level="-O2", in_order=False):
 
 
 def plant():
-    """whether what differs is reported, and what does not is not"""
+    """Return True if the comparison catches the different math calls and the change in argument order.
+    It must accept the power of two and the copy whose arguments are evaluated in separate statements."""
     ok = True
     for what, text, wanted in (("another function for each system", PLANT_OTHERS, True), ("a power of two", PLANT_POWER, False)):
         both, _, rows, _ = planted(text)

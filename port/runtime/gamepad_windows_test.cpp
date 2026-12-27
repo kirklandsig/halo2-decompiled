@@ -206,7 +206,8 @@ static bool motors_reach(int number, WORD left, WORD right)
 	return g_fake[number].motor_left == left && g_fake[number].motor_right == right;
 }
 
-/* a way's last line and its status */
+/* Prints the final result of this test mode. Returns 0 if all checks
+   pass and 1 if any check fails. */
 static int test_done()
 {
 	printf("done %s\n", test_failures ? "with failures" : "ok");
@@ -333,7 +334,7 @@ static int run_with_system_library(const char *, void *)
 	}
 	printf("NOTE gamepads the system's library reports on this host: %d\n", found);
 	TEST_CHECK("XGetDeviceChanges", "reports the host's gamepads on the four ports only (none on a host without one)",
-		(seen_in & ~0xfu) == 0 && (seen_out & ~0xfu) == 0);
+		(seen_in & ~ALL_FOUR_PORTS) == 0 && (seen_out & ~ALL_FOUR_PORTS) == 0);
 	TEST_CHECK("XInputGetState", "reads each gamepad the system's library reports", all_read);
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "returns with the system's library", true);
@@ -387,7 +388,10 @@ static volatile long g_held_call = CALL_NONE, g_held;
    since the test set it */
 static volatile DWORD g_read_last, g_read_shortest;
 
-/* what the stand-in library does before each of its answers */
+/* Counts calls from the game's thread and measures the shortest interval
+   between reads of a connected pad. The test can delay calls about empty
+   slots or motor speeds. It can also hold calls of one type until it
+   clears g_held_call. g_held counts the calls still waiting. */
 static void __cdecl slow_library(int call)
 {
 	if (thread_id() == g_main_thread)
@@ -427,11 +431,14 @@ static bool buttons_until_read(unsigned short buttons, DWORD milliseconds)
 	return g_fake[TAP_NUMBER].state_calls >= from + 2;
 }
 
-/* Counts short presses of Start and A together between reads that appear
-   on the next read and are gone on the following one, up to the first that is
-   lost. HELD: the library's call that does not come back during a press, else
-   CALL_NONE. A frame of more than a second drops a press (input_presses.h), and a
-   busy PC can make one: such a press is made again. */
+/* Counts consecutive taps of Start and A together that appear on the next
+   game read and disappear on the following read. Stops at the first failure
+   or after TAPS successes. HELD names the library call that stays blocked
+   during a tap, or CALL_NONE.
+   A busy PC can stretch a frame past the one-second limit at which
+   input_presses.h drops queued presses. If the backend sees the tap and
+   the frame exceeds 900 ms, retry it regardless of the result. Allow up
+   to 20 * TAPS retries in all. */
 static int taps_kept(HANDLE pad, int held)
 {
 	static XINPUT_FEEDBACK feedback;
@@ -470,7 +477,7 @@ static void check_game_calls_no_driver(HANDLE pad)
 	TEST_CHECK("XInputGetState", "the game reads the last sample without calling the driver",
 		read_state(pad) && !g_game_calls);
 	g_game_calls = 0;
-	port_gamepad_away(15);
+	port_gamepad_away(ALL_FOUR_PORTS);
 	const bool stopped = motors_reach(TAP_NUMBER, 0, 0);
 	port_gamepad_away(0);
 	TEST_CHECK("port_gamepad_away", "the worker stops and restarts the motors on a change of focus",
@@ -638,7 +645,10 @@ static void check_buttons()
 	TEST_CHECK("XInputGetState", "all buttons up again", sample_and_read(g_first) && buttons_are(0, -1, 0));
 }
 
-/* triggers (past 30, input.c) and sticks go as they are (up and right positive) */
+/* Checks the full range of both triggers and both sticks. Trigger values
+   through 30 read as zero in input.c. Higher values pass through unchanged.
+   Stick values are positive up and right. Near the edge, input.c extends
+   the stick's reach. */
 static void check_sticks_and_triggers()
 {
 	/* Keep one fixed expectation independent of the reach calculation used in the sweep below. */
@@ -786,23 +796,23 @@ static void check_unplugged()
    (the library's number 1 is in the first port) */
 static void check_ports_kept()
 {
-	DWORD third_port = 4;
+	DWORD pad3_port = 4;
 	g_fake[3].right_x = 21000;
 	for (DWORD port = 0; port < 4; port++)
 	{
 		HANDLE pad = open_port(port);
 		if (pad && sample_and_read(pad) && g_state.Gamepad.sThumbRX == 21000)
-			third_port = port;
+			pad3_port = port;
 		if (pad)
 			XInputClose(pad);
 	}
-	DWORD third_bit = third_port < 4 ? 1u << third_port : 0;
+	const DWORD pad3_mask = pad3_port < 4 ? 1u << pad3_port : 0;
 	g_fake[1].plugged_in = 0;
 	g_fake[3].plugged_in = 0;
-	const bool both_out = third_port != 0 && third_port < 4 && changes_are(0, 1 | third_bit);
+	const bool both_out = pad3_port != 0 && pad3_port < 4 && changes_are(0, 1 | pad3_mask);
 	g_fake[3].plugged_in = 1;
 	TEST_CHECK("XGetDeviceChanges", "a gamepad that comes back while another is away gets its own port, not the other's",
-		both_out && changes_are(third_bit, 0));
+		both_out && changes_are(pad3_mask, 0));
 	g_fake[1].plugged_in = 1;
 	TEST_CHECK("XGetDeviceChanges", "and the other its own", changes_are(1, 0));
 }

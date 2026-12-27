@@ -35,11 +35,47 @@ def test_sample_order_and_boundaries(tmp_path):
     assert lines[-2].endswith(" - |")
     _, tied = table.make(5, (0, 6), 0)
     assert [stage for _, stage, _ in tied["stages"]] == [stages.VERTEX_CODE, stages.PIXEL_CODE]
+    _, tied = table.make(5, (2, 6), 0)
+    assert [stage for _, _, stage, _ in tied["functions"]] == [stages.VERTEX_CODE, stages.PIXEL_CODE]
+    _, empty = table.make(5, (7, 8), 0)
+    assert (empty["groups"], empty["stages"], empty["functions"]) == ({}, [], [])
     # The main table scales bounds to milliseconds. 2.007 * 1000 is slightly above 2007.
     span = (2.007, 6)
     _, kept = table.make(5, span, 0)
     assert kept["groups"] == {"main thread": 1}
     assert source_lines.samples_of(run, span, None) == [samples[0], samples[2]]
+
+
+def test_scene_owner_rows():
+    """Keep first appearance order across scenes and fill absent owners with zero."""
+    from measure.side_by_side import compare_scenes
+
+    scene = {"frames": 1, "fps": 1, "triangles a frame": 0, "main ms a frame": 3,
+             "others processor-seconds a frame": 0, "functions": []}
+    lines = compare_scenes([("a", dict(scene, owners=[("port", 2), ("game", 1)])),
+                            ("b", dict(scene, owners=[("game", 2), ("host", 1)]))])
+    start = lines.index("| Main thread by owner, ms a frame | a | b |") + 2
+    assert lines[start:start + 3] == ["| port | 2.00 | 0.00 |", "| game | 1.00 | 2.00 |", "| host | 0.00 | 1.00 |"]
+
+
+def test_other_processor_time():
+    """The frame filter uses the measured difference. Only the displayed processor count has a floor."""
+    from measure.frame_times import processors_in, quiet_frames
+
+    first = dict(seconds=0, busy=0, ran=0, frames=0, main=0, load=0)
+    last = dict(first, seconds=2, busy=1, ran=2)
+    rows = [{"at": 1}]
+    assert quiet_frames(rows, [first, first, last], -0.5) == rows
+    assert processors_in([first, last], 0, 2)["others"] == 0
+
+
+def test_quiet_processor_ties():
+    """Processor number breaks ties within a node and across the full set."""
+    from measure.processors import quietest
+
+    free = [3, 2, 1]
+    assert quietest({}, {}, 2, free, [free]) == [1, 2]
+    assert quietest({}, {}, 2, free) == [1, 2]
 
 
 def test_host_test_uses_last_matching_line(monkeypatch):

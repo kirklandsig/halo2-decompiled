@@ -65,9 +65,12 @@ static void port_fault_end_line(struct port_fault_line *line)
 	line->length = 0;
 }
 
-/* Writes the report and gives the signal back to the handler from before. After a
-   return the instruction runs again and faults again, now for that one; an abort
-   goes on by itself */
+/* Restore the previous signal handler and report the crash. A faulting
+   instruction runs again on return, so the previous handler gets the fault.
+   An abort continues on its own. Raise the division signal again after the
+   report because the division would otherwise continue.
+   For other signals sent by a thread or process, skip the report and raise
+   the signal again. There is no faulting instruction to retry. */
 static void port_fault_handler(int signal, siginfo_t *info, void *context)
 {
 	const mcontext_t *at = &((const ucontext_t *)context)->uc_mcontext;

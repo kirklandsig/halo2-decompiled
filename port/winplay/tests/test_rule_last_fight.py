@@ -83,8 +83,13 @@ def driven_crawl():
     the driver walks as it does."""
     d = floor((-4.4, 173.0, 22.5))
     pushes, tick = [], 0
-    d.push = lambda pos, fw, to, ticks, tick, why, jump=False, pace=1.0: pushes.append((jump, to)) or \
+
+    def push(pos, fw, to, ticks, tick, why, jump=False, pace=1.0):
+        """Record the push and move the unit at its crawling speed."""
+        pushes.append((jump, to))
         d.step(to, 0.046 * ticks, 0.05)
+
+    d.push = push
     while tick < 400 and not (pushes and pushes[-1][0]):
         d.later_walk(0.0, tick, {}, tuple(d.at), (0.0, 1.0, 0.0), last_fight.GUARDS)
         tick += 12

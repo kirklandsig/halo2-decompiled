@@ -28,7 +28,7 @@
    It adds their names to HALO2_PORT_FILE_FIRST so a restart
    can still tell where they came from. port_settings_say reports errors
    once logging is ready. It prints up to 20 errors and counts the rest, and
-   it says so when a settings.txt lies beside the program, which is not read.
+   it warns if a different settings.txt lies beside the program.
    settings.py and linux/play.sh also read the player's file.
 
    Once the game has its folders to itself, port_settings_start creates
@@ -432,7 +432,8 @@ static void port_letter_add(struct port_text *text, unsigned long letter)
 	port_text_add(text, bytes, (size_t)count);
 }
 
-/* the file's text as UTF-8 without a mark, and how the file has it */
+/* Appends the file's text as UTF-8 without a byte order mark.
+   Returns the original encoding and whether the file has a mark. */
 static enum port_letters port_letters_read(const char *bytes, size_t length, struct port_text *text)
 {
 	const unsigned char *b = (const unsigned char *)bytes;
@@ -537,7 +538,9 @@ struct port_setting_value
 };
 
 /* Keeps the file's recognized assignments in reverse order after loading.
-   The first entry for a name wins, even when its value is NULL. */
+   port_settings_give uses the first entry for each name. A NULL value
+   clears earlier assignments. When reporting the source of a value,
+   port_settings_from skips NULL entries and can find an earlier assignment. */
 static struct port_setting_value *port_file_values;
 
 static struct port_setting_value *port_value_new(const char *name, size_t length, const char *value)
@@ -618,7 +621,11 @@ void port_settings_say(void)
 		port_settings_tell();
 }
 
-/* where a setting's value comes from */
+/* Returns the source to show in a settings report.
+   An environment value takes precedence unless PORT_FILE_FIRST lists
+   the name. Otherwise any assignment with a value counts as coming
+   from the file, even if a later line clears it. port_settings_give
+   uses only the last assignment when loading the setting. */
 enum port_setting_from port_settings_from(const char *name)
 {
 	const struct port_setting_value *entry;
@@ -646,11 +653,11 @@ static int port_takes_address(const struct port_setting_row *row)
 	return strstr(row->takes, "address") != NULL; /* one, or several */
 }
 
-/* Returns the value a report may show. An exact match for a whole
-   alternative in the table is shown as written. Otherwise, hide addresses
-   and the player's file and folder names. Show free text only if it contains
-   just digits, colons, commas, x or s. Other settings may also show plain
-   words. */
+/* Returns the value a report may show. Show the value as written if its
+   first occurrence in the table's list of alternatives fills a whole
+   alternative. Otherwise, hide addresses and the player's file and folder
+   names. Show free text only if it contains just digits, colons, commas,
+   x or s. Other settings may also show plain words. */
 static const char *port_value_shown(const struct port_setting_row *row, const char *value)
 {
 	const int file = port_names_have(row->takes, "file"), folder = port_names_have(row->takes, "folder");
@@ -674,9 +681,10 @@ int port_setting_shown(const char *name, const char *value)
 	/* a name that the table lacks: a test's own setting, or one with a slip in it, whose value may be any text */
 	static const struct port_setting_row test = {PORT_ROW_SETTING, NULL, "", ""}, unknown = {PORT_ROW_SETTING, NULL, "*", ""};
 	int in_file;
+	static const char test_prefix[] = "HALO2_PORT_TEST_";
 	const struct port_setting_row *row = port_setting_row(name, &in_file);
 	if (!row)
-		row = strncmp(name, "HALO2_PORT_TEST_", 16) == 0 ? &test : &unknown;
+		row = strncmp(name, test_prefix, sizeof(test_prefix) - 1) == 0 ? &test : &unknown;
 	return port_value_shown(row, value) == value;
 }
 
@@ -719,10 +727,19 @@ static int port_whole_path(const char *path)
 #endif
 }
 
+/* Return the last slash or backslash, or NULL for a bare file name. */
+static char *port_last_separator(char *path)
+{
+	char *last = NULL;
+	for (; *path; path++)
+		if (*path == '/' || *path == '\\')
+			last = path;
+	return last;
+}
+
 /* a file's or folder's name from the file, relative to that file where needed */
 static void port_path_put(struct port_text *text, const char *value)
 {
-	const char *end = port_settings_path + strlen(port_settings_path);
 #ifndef _WIN32
 	if (value[0] == '~' && (value[1] == '/' || !value[1]))
 	{
@@ -737,9 +754,8 @@ static void port_path_put(struct port_text *text, const char *value)
 #endif
 	if (!port_whole_path(value))
 	{
-		while (end > port_settings_path && end[-1] != '/' && end[-1] != '\\')
-			end--;
-		port_text_add(text, port_settings_path, (size_t)(end - port_settings_path));
+		const char *slash = port_last_separator(port_settings_path);
+		port_text_add(text, port_settings_path, slash ? (size_t)(slash + 1 - port_settings_path) : 0);
 	}
 	port_text_put(text, value);
 }
@@ -1101,7 +1117,8 @@ static int port_settings_write(int file, const struct port_text *text, off_t bef
 static void port_settings_new(void)
 {
 	struct port_text text = {NULL, 0, 0, 0};
-	char folder[sizeof(port_settings_path)], part[sizeof(port_settings_path) + 8], *slash = NULL, *at;
+	char folder[sizeof(port_settings_path)], part[sizeof(port_settings_path) + 8];
+	char *slash;
 	size_t i;
 	int file, e = 0;
 	for (i = 0; i < sizeof(port_settings_head) / sizeof(port_settings_head[0]); i++)
@@ -1115,9 +1132,7 @@ static void port_settings_new(void)
 	if (text.failed)
 		return;
 	strcpy(folder, port_settings_path);
-	for (at = folder; *at; at++)
-		if (*at == '/' || *at == '\\')
-			slash = at;
+	slash = port_last_separator(folder);
 	if (slash && slash > folder)
 	{
 		*slash = 0;

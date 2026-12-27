@@ -4,12 +4,15 @@ Start with deck_fight for a full run. Start with level_on_board for tests of ind
 A slope connects the upper deck to the lower deck, where the trigger volume is.
 The only crew member starts below, out of sight from the upper deck."""
 
-import os
 import struct
 
-from winplay import carriers, geometry, image, memory, player_report
-from winplay.player import deck, level, way_files
-from winplay.tests.support import check, put_back, scratch_folder
+from winplay import carriers, geometry, image, level_report, memory
+from winplay.player import deck, level, volume
+from winplay.player.common import VOLUME_NONE
+from winplay.tests.support import check
+from winplay.tests.test_goals import way_text
+from winplay.tests.worlds import level_report_text
+from winplay.tests.level_worlds import with_planner
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, fire_world_run
 
 # where the tables, the object and its definition lie in the stand-in's memory
@@ -44,6 +47,15 @@ class DeckWatcher(FightWatcher):
                  MODEL + carriers.NODES: ("<I", NODES), NODES: ("<i", 0x1234)}
         raw = struct.pack(*known[address]) if address in known else None
         return raw if raw is not None and len(raw) == size else None
+
+
+@check
+def carried_volume_table():
+    """The carrier and the volume watches must use the same scenario table and record stride."""
+    for index in (0, 1, 9):
+        spec = volume.volume_specs(index)["volume object"]
+        parsed, bad = memory.watch_specs([spec])
+        assert not bad and parsed[0][2] == [("->", carriers.VOLUMES), ("->", index * carriers.VOLUME_SIZE + 4)]
 
 
 @check
@@ -101,7 +113,9 @@ class DeckWorld(FightWorld):
 
 
 class Eyes:
-    """A planner who knows no way, and by whom one on a floor sees who is on the same."""
+    """Report a clear line of sight only between points on the same deck.
+    Points above height 3 in the ship's frame are on the upper deck. All others are on the lower deck.
+    Every route request returns no route."""
     problem = None
 
     def __init__(self):
@@ -127,35 +141,28 @@ LINES = "level 30\ngoals 9 12\ndeck 9  -6 -2.9 0.95  7 2.9 5.65\ndeck 9 post  0.
     "deck 9 post 3.7 0.6 3.31  4 0 3.31\ndeck 9 down  4 0 3.31  2 0 3.31  -0.6 0 3.31  -2.6 0 2.39  -3.3 0 1.9  -4 0 1.55\n" \
     "deck 9 call  4 0 3.31  2 0 3.31  -0.5 0 3.31\ndeck 9 foot  -4.3 0 1.3\ndeck 9 face  -1.2 0 3.55\n"
 ROOF = "deck 9 roof  3.4 1.5 3.31  0.8 1.6 3.31  -0.5 1.6 3.31\n"
-BOXES = {9: ((0.0, 0.0, 0.0), 0.0, (1.98, 3.41, 1.84), 102), 12: ((-6.0, -6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+BOXES = {9: ((0.0, 0.0, 0.0), 0.0, (1.98, 3.41, 1.84), 102), 12: ((-6.0, -6.0, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
 
 
 def read_lines(text):
-    with scratch_folder() as folder:
-        path = os.path.join(folder, "way.txt")
-        with open(path, "w") as f:
-            f.write(text)
-        return dict(way_files.read_ways(path), path=None)
+    """Parse the deck lines and disable rereading once the temporary file is gone."""
+    return dict(way_text(text, "way.txt"), path=None)
 
 
 def go(ways, limit, hurt=None, below=None):
     """A run on board: (the world, the level answer, the planner). HURT: when the unit is hurt at its post; BELOW: "slope" for
     one that is hurt on the slope."""
-    begin, eyes = level.LevelAnswer.__init__, Eyes()
-
-    def noted(self, *a, **k):
-        begin(self, *a, **k)
-        self.planner = eyes
+    eyes = Eyes()
 
     class World(DeckWorld):
         def __init__(self, *a, **k):
             DeckWorld.__init__(self, *a, **k)
             self.hurt, self.below = hurt, below
             self.boxes[9] = ([-4.91, -1.74, 1.18], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.98, 3.41, 1.84], 102)
-    with put_back():
-        level.LevelAnswer.__init__ = noted
-        return fire_world_run(watcher=DeckWatcher, kind=World, foe_until=1e9, fight=True, foe=(0.0, 3.0, 1.0),
-                              boxes=BOXES, ways=ways, shield=0.02, foe_shield=0.2, limit=limit) + (eyes,)
+    w, lv = with_planner(eyes, lambda: fire_world_run(
+        watcher=DeckWatcher, kind=World, foe_until=1e9, fight=True, foe=(0.0, 3.0, 1.0),
+        boxes=BOXES, ways=ways, shield=0.02, foe_shield=0.2, limit=limit))
+    return w, lv, eyes
 
 
 @check
@@ -172,9 +179,10 @@ def deck_lines():
 
 @check
 def deck_fight():
-    """The unit that comes on board goes to the post and not down into the volume below; one of the crew that no line reaches
-    is not fired at; after a while a shot down the slope brings it up to where the unit sees it, and it is gone; then the unit
-    goes down until the volume's wait has passed, comes up again, and with nobody left the walk goes on."""
+    """Check the player's route and fight from boarding the ship to leaving it.
+    The player goes to the post first and holds fire while the crew member is out of sight below.
+    A shot down the slope draws the crew member up into view. The player kills the crew member,
+    goes down until the wait for the volume passes, then comes back up and continues the walk."""
     w, lv, eyes = go(read_lines(LINES), 480.0)
     rows, d = [r["what"] for r in lv.rows], lv.summary()["on board"]
     assert [p[0] for p in w.passed] == [9, 12] and w.foe_gone is not None and w.called is not None and eyes.named > 20, (
@@ -185,8 +193,12 @@ def deck_fight():
         d[0]["downs"] == 1 and w.deaths == 0 and -3.9 < w.min_deck_x < -2.93, (order, d, w.min_deck_x, rows)
     first = [r["run second"] for r in lv.rows if "a burst" in r["what"] or "the view kept on" in r["what"]]
     assert first and min(first) > w.called and not lv.retreats, (first[:3], w.called)
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "On board of an object" in text, text
+    record = dict(d[0], posts=1, calls=2, throws=3, downs=4, ups=5, roofs=6, hides=7, to=None, **{"passed over": 8})
+    line = level_report.errands_text(dict(lv.summary(), **{"on board": [record]}))[0]
+    assert line.endswith("1 times at the post, 2 calls down the slope (3 grenades or shots), 4 times down, "
+                         "5 up again hurt, 6 to the roof, 7 behind the wall, 8 places passed over; still there at the end.")
     return "at the post, called up after %.0f s, gone at %.0f; down and up again; on to 12 at %.0f s" % (
         w.called - d[0]["run second"], w.foe_gone, w.passed[1][1])
 
@@ -217,21 +229,23 @@ def deck_hurt_on_slope():
 
 def level_on_board():
     """The level answer of a run that has come on board, for the rules one by one."""
-    _, lv, eyes = go(read_lines(LINES), 60.0)
-    lv.planner = eyes
+    _, lv, _ = go(read_lines(LINES), 60.0)
     return lv
 
 
 @check
 def deck_sight_and_throws():
-    """On board only one that is seen counts as in sight, but for one at arm's length; a weapon that bursts is told by how few
-    rounds it holds; and no grenade is thrown at one close by."""
+    """Check how fighting on board changes sight, weapon choice and grenade use.
+    The unit needs confirmation that it can see an enemy unless the enemy is within arm's reach.
+    It identifies weapons whose shots burst by how few rounds they hold.
+    It avoids throwing a grenade at a nearby enemy."""
     lv = level_on_board()
     lv.deck, lv.sight, lv.last_second = {"released": False}, {}, 10.0
     assert not lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0}) and lv.in_sight({"index": 5, "distance": 1.0, "height": 0.0})
     lv.deck = None
     assert lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0})
-    # On board the unit switches away from a weapon whose shots burst if the other has ammunition and its shots do not burst.
+    # Check which weapons the player identifies as firing shots that burst.
+    # On board the player switches away from such a weapon if the other has ammunition and its shots do not burst.
     lv.with_rounds, lv.most_loaded = {1, 2}, {1: 8, 2: 36}
     assert lv.bursting({"index": 1}) and not lv.bursting({"index": 2}) and not lv.bursting({"index": 3})
     lv.grenades, lv.threw_at, foe = 2, None, {"index": 5, "distance": 3.5, "shield": 1.0, "at": [0.0, 0.0, 0.0]}
@@ -264,7 +278,14 @@ def stubbed():
     lv.carrier = {"matrix": UPRIGHT, "volume": 9, "by": 7, "lines": {
         "box": [-9.0] * 3 + [9.0] * 3, "post": [[2.0, 0.0, 3.31], [4.0, 0.0, 3.31]]}}
     lv.crew, lv.in_hand, lv.fight_step, lv.load_step = lambda: [], lambda: None, lambda *a: False, lambda *a: False
-    lv.arm_step, lv.deck_walk = lambda *a: said.append("weapon") or True, lambda *a: said.append(a[5]) or True
+
+    def record_errand(name):
+        """Record the selected errand and tell the player it has started."""
+        said.append(name)
+        return True
+
+    lv.arm_step = lambda *args: record_errand("weapon")
+    lv.deck_walk = lambda view, pad, now, second, r, name, at: record_errand(name)
     return lv, said
 
 

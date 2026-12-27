@@ -92,12 +92,24 @@ def names_of_a_program():
 def memory_of_a_run():
     """Check that the test runner can read a variable across a program restart and write it afterward.
     The program restarts itself as the port does to set up its memory layout.
-    It waits for a byte from the test and signals when it has restarted.
+    It waits for a byte from the test before calling execv. It signals after
+    setting port_own to 5. The same signal can occur if execv fails.
     After the program exits, a read must raise GameEnded and ending it again must be harmless."""
-    program = compiled("again", (
-        "#include <unistd.h>\nint port_own = 3;\nint main(int c, char **v) { char *w[] = { v[0], \"again\", 0 }, "
-        "word; if (c == 1 && read(0, &word, 1) == 1) execv(\"/proc/self/exe\", w); port_own = 5; "
-        "return write(1, \"5\", 1) + read(0, &word, 1); }\n"), "-O0", "-no-pie")
+    program = compiled("again", r"""
+#include <unistd.h>
+int port_own = 3;
+int main(int argc, char **argv)
+{
+	char *again[] = { argv[0], "again", 0 };
+	char word;
+	if (argc == 1 && read(0, &word, 1) == 1)
+		execv("/proc/self/exe", again);
+	port_own = 5;
+	int sent = write(1, "5", 1);
+	int received = read(0, &word, 1);
+	return sent + received;
+}
+""", "-O0", "-no-pie")
     if not program:
         return
     process = subprocess.Popen([program], start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)

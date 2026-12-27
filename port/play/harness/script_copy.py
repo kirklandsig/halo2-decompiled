@@ -34,8 +34,10 @@ SECONDS_RE = re.compile(r"^\d+(\.\d+)?$")
 
 
 def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
-    """Select the named difficulty in the script. For screen waits, change the row number (from 1).
-    For timed presses, insert d-pad taps a second apart, starting from opens_on (from 0)."""
+    """Select the named difficulty in the script. If any marked choice waits for a screen,
+    change the row number for every such choice and leave timed presses alone. Rows start at 1.
+    Otherwise insert d-pad taps a second apart before the first marked press timed in seconds.
+    The starting entry is opens_on, counting from 0."""
     if name not in DIFFICULTIES:
         raise ValueError("a difficulty is one of: %s" % ", ".join(DIFFICULTIES))
     entry, lines = DIFFICULTIES.index(name), text.split("\n")

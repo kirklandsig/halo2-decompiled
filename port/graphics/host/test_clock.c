@@ -1,6 +1,7 @@
-/* port/graphics/host/test_clock.c: what a test program cannot do by itself (room_test.cpp): a steady clock that it can
-   move on, which the backend asks where it is built with PORT_VK_CLOCK=port_test_clock; how long a busy PC let the program
-   wait for a processor; and the program's end on a thread of its own, as a closed window's is. */
+/* Give room_test.cpp a clock it can advance, measure how long its threads
+   wait for a processor, and run Vulkan shutdown on a separate thread as
+   when the window closes. Build the backend with PORT_VK_CLOCK=port_test_clock
+   to make it use the adjustable clock. */
 #define _POSIX_C_SOURCE 200809L
 #include <dirent.h>
 #include <pthread.h>

@@ -18,8 +18,8 @@ which the game calls it. The files are C99.
 ## Physics start-up
 
 The physics library's start-up values are in no source file. As the program starts, `startup.c` reads them from the
-player's own executable: the file that `HALO2_PORT_XBE` names, else `default.xbe` in the folder `HALO2_PORT_DRIVE_D`, in
-capitals or small letters. It finds them by the file's section table ([the public
+player's own executable: the file that `HALO2_PORT_XBE` names, else `default.xbe` in the folder or on the disc image that
+`HALO2_PORT_DRIVE_D` names, in capitals or small letters. It finds them by the file's section table ([the public
 format](https://xboxdevwiki.net/Xbe#Sections)) and sets them only when all of them were read.
 
 Without the values the menus work, and the game stops as the first level or match begins. So

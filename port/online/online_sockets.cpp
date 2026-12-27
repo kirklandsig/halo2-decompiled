@@ -19,7 +19,9 @@ const int port_console_ipv6 = 0x17;
 const int port_console_ipv4_size = 0x10;
 const int port_console_ipv6_size = 0x1c;
 
-/* the host's form of an address the game gave; false for one that is neither */
+/* Converts a console socket address to the host's form. Returns true
+   for an IPv4 or IPv6 address of at least the required size. Otherwise
+   it clears the output and returns false. */
 static bool port_address_from_console(const struct sockaddr *address, int length, port_net_address *plain)
 {
 	const BYTE *bytes = (const BYTE *)address;
@@ -157,11 +159,14 @@ bool port_came_before(long s, const port_net_frame *frame)
 	return false;
 }
 
-/* Sends one datagram each of the ways: the byte count when one is sent, or
-   the last failure; with no way at all, no route. The number of one that goes
-   several ways is random: whoever could tell the next one would send a
-   datagram with it first, and this machine's own would be dropped as one that
-   came before */
+/* Sends the same datagram over every available route. Returns the byte
+   count if any send succeeds. Otherwise it reports the last failure,
+   or no route if there are none.
+   Copies sent over several routes share a number. The port picks it
+   at random when it can. Someone who predicts the next number could
+   send it first and make the receiver discard this machine's datagram
+   as a duplicate. If the host has no random source, the port adds the
+   clock reading with its low bit set to the previous number. */
 int port_send_ways(int s, port_net_frame *frame, const char *buffer, int length, const port_net_address *ways, int count)
 {
 	int sent = -1, reason = PORT_NET_ERROR_UNREACHABLE, detail = 0;
@@ -379,19 +384,25 @@ long __stdcall socket(int family, int type, int protocol)
 }
 
 /* ---- a port that is taken ----
-   A port of the game's that the host will not give (another copy with the
-   same base has it, or another program): network_link_open 0x92bf0 closes
-   the ports it had and leaves the link closed until the transport starts
-   anew (network_link_on_transport_startup 0x8e090), and the game shows nothing
-   but an empty list. So the link reads as down while the port is taken, as with
-   no cable: the game says so in its menus, and starts its transport, and with
-   it the link, once the port is free. The port is tried again every
-   port_taken_again milliseconds. The first look after the failure still says
-   up: the game may have started its transport before its first look
-   (transport_layer_create 0x8d690), and it stops only what it has seen up. When
-   the port chooses its base and none is free, the link is down from the first
-   look on and never up for a moment: a player who chose System Link in such a
-   moment got into its screens and had a lobby that nobody finds. */
+   port_is_taken returns true when a port conflict should keep the link
+   down. Another copy with the same base or another program may hold
+   a port the game needs.
+
+   On a bind failure, network_link_open 0x92bf0 closes the ports it has.
+   The link stays closed until the transport starts again
+   (network_link_on_transport_startup 0x8e090). The game shows an empty
+   list. Reporting the link as down makes the menus show the same warning
+   as an unplugged cable. The game restarts the transport and the link
+   when the port is free. The port retries every port_taken_again
+   milliseconds.
+
+   The first poll after a bind failure still reports the link as up.
+   transport_layer_create 0x8d690 may start the transport before the
+   first poll. The game stops it only after it sees the link up.
+
+   If the port chooses its own base and finds none free, the link stays
+   down from the first poll. Even a momentary report that the link is up
+   lets a player enter System Link and create a lobby nobody can find. */
 const unsigned port_taken_again = 1000;
 static port_net_address port_taken;               /* family 0: none is */
 static bool port_taken_shown;
@@ -504,15 +515,19 @@ int __stdcall recv(long s, char *buffer, int length, int flags)
 	return port_net_receive((int)s, buffer, length);
 }
 
-/* One datagram to a peer's secure address: each of the ways to the peer
-   (port_ways), at the peer's own ports, under the association's key. An
-   address that is no peer's has no route (WSAEHOSTUNREACH:
-   transport_endpoint_send_to 0xb5110 gives -1). A peer's counts as sent
-   even on "no route" while the port has an address of its own: the game ends the
-   connection at the first "no route" (network_link_update_connections
-   0x93090), but then the way there is only gone for a moment (a cable, a
-   wireless network that changes its station). The datagram is lost, as any
-   may be, and the connection's own time limit decides. */
+/* Sends a datagram to a peer's secure address over every route that
+   port_ways finds, using the peer's ports and the association's key.
+   After the game releases the key, port_find_parting can still supply
+   the address and key briefly. The game sends its closing message
+   after it releases the key.
+   If neither lookup finds the peer, the call reports WSAEHOSTUNREACH
+   (transport_endpoint_send_to 0xb5110 returns -1).
+   For a known peer, "no route" counts as a successful send while this
+   machine still has a host address. The game ends the connection at
+   the first "no route" (network_link_update_connections 0x93090).
+   A cable interruption or a change of wireless station can break
+   the route briefly. The port lets the datagram go missing and leaves
+   the decision to the connection's own time limit. */
 static int port_send_to_peer(int s, const char *buffer, int length, const port_net_address *to)
 {
 	port_net_frame frame;
@@ -610,11 +625,14 @@ static int port_judge_datagram(long s, const port_net_frame *frame, int size, co
 	return PORT_NET_TRACE_RECEIVE;
 }
 
-/* The next datagram that is for the game (port_judge_datagram); on the game's
-   non-blocking sockets WSAEWOULDBLOCK when there is none, or when enough was
-   read at once (port_read_budget_of). transport_endpoint_receive_from 0xb5060
-   passes a 0x1c-byte buffer for the sender and its size, and reads the size
-   back to tell IPv4 (0x10) from IPv6 (0x1c). */
+/* Reads the next datagram that port_judge_datagram accepts for the game.
+   Returns the byte count on success or -1 on failure. On the game's
+   nonblocking sockets, WSAGetLastError reports WSAEWOULDBLOCK when
+   no datagram is waiting or the socket reaches its read limit
+   (port_read_budget_of).
+   transport_endpoint_receive_from 0xb5060 supplies a 0x1c-byte buffer
+   for the sender and passes its size. It reads the size back to tell
+   IPv4 (0x10) from IPv6 (0x1c). */
 int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct sockaddr *from, int *from_length)
 {
 	if (flags || (from && !from_length))
@@ -700,6 +718,15 @@ static DWORD port_fd_members(const fd_set *set)
 	return set->port_count < port_fd_capacity ? set->port_count : port_fd_capacity;
 }
 
+/* Returns the socket's index in the combined wait list, or count if absent. */
+static int port_socket_index(const int *sockets, int count, int socket_number)
+{
+	int i = 0;
+	while (i < count && sockets[i] != socket_number)
+		i++;
+	return i;
+}
+
 /* each set keeps only its ready sockets; the result is how many are left
    in all three, or -1 */
 int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
@@ -719,9 +746,7 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 		for (DWORD i = 0; i < members; i++)
 		{
 			int s = (int)sets[k]->port_sockets[i];
-			int j = 0;
-			while (j < count && sockets[j] != s)
-				j++;
+			int j = port_socket_index(sockets, count, s);
 			if (j == count)
 			{
 				sockets[count] = s;
@@ -745,10 +770,8 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 		for (DWORD i = 0; i < members; i++)
 		{
 			int s = (int)sets[k]->port_sockets[i];
-			int j = 0;
-			while (sockets[j] != s)
-				j++;
-			if (ready[j] & bits[k])
+			int j = port_socket_index(sockets, count, s);
+			if (j < count && (ready[j] & bits[k]))
 				sets[k]->port_sockets[kept++] = s;
 		}
 		sets[k]->port_count = kept;

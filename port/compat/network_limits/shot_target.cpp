@@ -1,5 +1,6 @@
-// The part of a target that a guided shot flies to: one of the target model's own list, by a number that comes with
-// the shot. The bits of a message can say 31, and most models have a handful.
+// Tests which part of an object a guided shot aims at. The shot carries an index into the model's
+// list of targets. The message can name index 31, but most models have only a few targets.
+// A missing index or one past the list must select the body.
 
 #include "../../../src/projectiles.cpp"
 #include "limits.h"
@@ -11,8 +12,9 @@ s_tag_instance *g_tag_instances;
 
 /* The game looks for the part by its name. */
 static long asked;
-short object_find_markers(long, long name, s_object_marker *, short, bool)
+short object_find_markers(long, long name, s_object_marker *marker, short, bool)
 {
+	marker->matrix.position = {};
 	asked = name;
 	return 1;
 }
@@ -34,19 +36,19 @@ static void port_test(void)
 	static s_record_pool objects;
 	static s_object_header_datum header;
 	static s_tag_instance tags[2];
-	static byte model[4096];
+	static s_model_tag_view model;
 	s_model_target *targets = (s_model_target *)memory_before_a_wall(MODEL_TARGET_COUNT * sizeof(s_model_target));
 
 	/* One object, its definition (tag 0) and the definition's model (tag 1). */
-	header.object = (s_object_common_datum *)memory_before_a_wall(4096);
+	header.object = (s_object_common_datum *)memory_before_a_wall(sizeof(s_object_common_datum));
 	objects.data = (byte *)&header;
 	g_object_headers = &objects;
-	tags[0].bytes = memory_before_a_wall(4096);
+	tags[0].bytes = memory_before_a_wall(sizeof(s_object_definition));
 	((s_object_definition *)tags[0].bytes)->model_tag_index = 1;
-	tags[1].bytes = model;
+	tags[1].bytes = (byte *)&model;
 	g_tag_instances = tags;
-	((s_model_tag_view *)model)->target_count = MODEL_TARGET_COUNT;
-	*(void **)&((s_model_tag_view *)model)->targets = targets;
+	model.target_count = MODEL_TARGET_COUNT;
+	model.targets = targets;
 	for (long i = 0; i < MODEL_TARGET_COUNT; i++)
 		targets[i].marker_name = FIRST_NAME + i;
 

@@ -7,14 +7,16 @@
    test_device with the list written out. It then checks the counts and
    compares the triangles in order.
 
-   Random draws of every primitive the cull takes: 3 to 90 corners that name up
-   to 40 vertices again and again, or each vertex once. A cut touches some
-   vertices, some lie at the place of another, some have a texture coordinate
-   that is NaN. Every cull mode, each depth test, the depth clip on and
-   off, and rectangles that leave many triangles outside. In one draw of six
-   most corners lie before the near plane, as those of a large mesh do that
-   reaches behind the player. One draw of forty is of points or lines, or has too
-   few corners for a triangle: the call must give those back.
+   The test generates random draws of every primitive the cull accepts.
+   Indexed draws have 3 to 90 corners that refer to up to 40 vertices.
+   Other draws use each of 1 to 40 vertices once. Some vertices need
+   clipping, some share a position and some have a NaN texture coordinate.
+   The test varies the cull mode, depth test and depth clipping. Some
+   rectangles leave many triangles outside. In one draw in six most
+   corners lie before the near plane, as in a large mesh that reaches
+   behind the player. In one draw in forty the test deliberately selects
+   points or lines or supplies fewer than three corners. The call must
+   refuse these draws.
 
    The device's way: the list written out, port_assemble, the cut its depth test
    takes, the cull, the guard lines, every corner at its 1/256 step. Where the
@@ -40,6 +42,10 @@
 #define TEST_PART 24
 #include "test_random.h"
 #include "test_target.h"
+
+enum { TEST_DEPTH_OFF = 0, TEST_DEPTH_Z = 1, TEST_DEPTH_MODES = D3DZB_USEW + 1 };
+/* port_depth_culled clips window Z for both 0 and 1. Only 0x10 requests clamping here. */
+enum { TEST_CLIP_DEFAULT = 0, TEST_CLIP_ENABLED = 1, TEST_CLAMP_DEPTH = 0x10 };
 
 /* the pixel stage's counts: this test links without it */
 struct port_pixel_counts port_pixel_counts;
@@ -129,7 +135,10 @@ static void test_counts(unsigned long to[6])
 	to[5] = port_pixel_counts.guard_cut;
 }
 
-/* the device's way with a draw's list, to the cull: the triangles left, in *AT */
+/* Assembles the expanded vertex list, clips it for the depth mode and
+   culls the triangles. Returns the number left and sets *AT to the
+   buffer that holds them, A or B. The caller clips them to the guard
+   lines. */
 static unsigned test_device(D3DPRIMITIVETYPE kind, struct port_vertex_out const *list, unsigned count,
 	struct port_pixel_state const *pixel, float near, struct port_triangle a[512], struct port_triangle b[4096],
 	struct port_triangle **at)
@@ -137,17 +146,17 @@ static unsigned test_device(D3DPRIMITIVETYPE kind, struct port_vertex_out const 
 	static struct port_triangle between[2048];
 	unsigned made = port_assemble(kind, list, count, a, 512, 1.0f, 0);
 	*at = a;
-	if (pixel->depth == 2)
+	if (pixel->depth == D3DZB_USEW)
 	{
 		made = port_clip_near(a, made, b, near);
 		*at = b;
 	}
-	else if (pixel->depth == 1 && port_depth_culled())
+	else if (pixel->depth == TEST_DEPTH_Z && port_depth_culled())
 	{
 		made = port_clip_depth_range(a, made, b, between, (float)PORT_DEPTH_MAX);
 		*at = b;
 	}
-	else if (pixel->depth == 0 && port_eye_cut_needed(a, made))
+	else if (pixel->depth == TEST_DEPTH_OFF && port_eye_cut_needed(a, made))
 	{
 		made = port_clip_eye(a, made, b);
 		*at = b;
@@ -217,7 +226,7 @@ static void test_random_draw(struct test_draw *d)
 		d->kind = (D3DPRIMITIVETYPE)(1 + test_next(3));   /* points, lines, primitive 3 */
 	else if (d->no_triangle)
 		d->count = test_next(3);
-	d->depth = (int)test_next(3);
+	d->depth = (int)test_next(TEST_DEPTH_MODES);
 	spread = test_next(2) ? 600.0f : 2600.0f;
 	d->near = test_new_near();
 	test_random_corners(d, odd, behind, spread);
@@ -228,9 +237,10 @@ static void test_random_draw(struct test_draw *d)
 	}
 	D3D__RenderState[D3DRS_CULLMODE] = test_next(3) == 0 ? 0 : test_next(2) ? D3DCULL_CW : D3DCULL_CCW;
 	D3D__RenderState[D3DRS_ZENABLE] = (DWORD)d->depth;
-	D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] = test_next(2) ? 0x10 : test_next(2);
+	D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] = test_next(2) ? TEST_CLAMP_DEPTH :
+		test_next(2) ? TEST_CLIP_ENABLED : TEST_CLIP_DEFAULT;
 	memset(&d->pixel, 0, sizeof(d->pixel));
-	d->pixel.depth = d->depth && test_next(16) == 0 ? 0 : d->depth;
+	d->pixel.depth = d->depth != TEST_DEPTH_OFF && test_next(16) == 0 ? TEST_DEPTH_OFF : d->depth;
 	d->pixel.depth_near = test_near;
 	for (i = 0; i < 4; i++)
 		d->pixel.samplers[i].on = test_next(2);
@@ -253,8 +263,12 @@ static int test_nowhere(struct test_draw const *d)
 	return 0;
 }
 
-/* the triangles port_assemble_named made against the device's, NOW, whose places
-   are stepped as the device steps them; *PAST: how many lie past a side */
+/* Returns true if the named triangles match the device's triangles in
+   NOW byte for byte and in order. Rounds the x and y coordinates in NOW
+   to the device's 1/256-pixel grid unless FAULT is 1. FAULT 2 swaps two
+   corners of the eighth named triangle for the comparison.
+   Adds to *PAST the number of device triangles that lie wholly more
+   than a pixel beyond one side of the rectangle. */
 static int test_same_triangles(struct test_draw const *d, struct port_triangle *now, struct port_named_triangles const *named,
 	int fault, unsigned *past)
 {

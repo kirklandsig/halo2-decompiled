@@ -77,9 +77,6 @@ several bools of the made-up data are neither 0 nor 1, which clang takes them fo
 	squad_begin_area_search
 	voice_mail_is_active
 
-a made-up length of time is almost nothing, and what is divided by it is past what a whole number can hold
-	camera_effects_apply_motion
-
 a made-up message, such as no game sends, is read to another end; where the two part has not been looked for
 	game_results_update_decode
 
@@ -129,10 +126,8 @@ last digits: the console keeps a number unrounded on the float unit, or rounds i
 	object_lighting_apply_parameters
 	obstacle_tangent_directions
 	path_corner_get_tangent_point
-	projectile_aim_straight
 	projectile_solve_ballistic_arc
 	projectile_solve_launch_trajectory
-	quaternion_blend_spherical
 	screen_quad_get_vertex_attribute
 	sound_class_apply_ducking
 	sound_decibels_to_gain
@@ -148,7 +143,6 @@ last digits: the console keeps a number unrounded on the float unit, or rounds i
 	spherical_harmonics_evaluate_direction
 	swarm_creature_solve_launch_velocity
 	tangent_directions
-	vehicle_steer_toward_heading
 	view_project_sphere
 	weapon_barrel_aim
 
@@ -162,6 +156,7 @@ last digits: the cause has not been looked for
 	bitstream_read_direction_and_length
 	c_havok_box_box_query::havok_box_find_contact
 	c_havok_box_contact_generator::havok_box_select_contact_feature
+	camera_effects_apply_motion
 	character_physics_orient_flyer
 	character_physics_steer_flight
 	frustum_project_onto_view

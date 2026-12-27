@@ -2,9 +2,10 @@
 """port/window/demo.py: one command that builds the whole game with port/link.py and runs it in the port's window, for a
 person at a real display. Run it from the top of the tree, with Python 3, clang and your own copy of the game's files:
 
-    python3 port/window/demo.py --data /path/to/copy
+    python3 port/window/demo.py --data "/path/to/Halo 2.iso"
 
---data names the folder that holds the game's own maps folder (HALO2_PORT_DRIVE_D works too). Closing the window, or
+--data names the image of your disc, or the folder that holds the game's own maps folder (HALO2_PORT_DRIVE_D works
+too). Closing the window, or
 Ctrl+C in the terminal, ends the run. docs/demo.md, "One command: the game in a window", has every option, and --dry-run
 prints what would run with which settings.
 
@@ -26,13 +27,12 @@ import argparse
 import os
 import pathlib
 import re
-import shlex
 import subprocess
 import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "port" / "window"))
+sys.path[:0] = [str(ROOT / "port" / "window"), str(ROOT / "tools")]
 from demo_cards import CARD_SETTING, device_taken, graphics_devices, graphics_said, print_cards  # noqa: E402
 from demo_drives import (
     KEPT_DRIVES, drives_said, drives_shown, drives_summary, drives_text, games_on, hold_drives, processes_text)  # noqa: E402
@@ -44,6 +44,8 @@ from demo_run import (
 from demo_sound import (
     QUEUE_DEFAULT_CLOCK, QUEUE_DEFAULT_MOST, SOUND_OFF, SOUND_OUTPUTS, output_default_queue, queue_limits,
     sound_asked, sound_clock, sound_said, sound_settings)  # noqa: E402
+
+from xiso_extract import MAGIC, PARTITION_OFFSETS, SECTOR  # noqa: E402
 
 TAG = "window-demo"
 # both the game's files and the port's own (port/link/docs/program.md). An option after
@@ -188,12 +190,24 @@ def build_said(args):
         ("; %s given after -- counts" % ", ".join(given) if given else "")
 
 
+def is_disc_image(path):
+    """whether the file is the image of a console's disc, whole or the game's
+    part alone; the program itself looks at what is on it
+    (port/link/first_start.c)"""
+    with open(path, "rb") as image:
+        for start in PARTITION_OFFSETS:
+            image.seek(start + 32 * SECTOR)
+            if image.read(len(MAGIC)) == MAGIC:
+                return True
+    return False
+
+
 def data_refused(data):
-    """why no run starts with this folder of the game's data (a line for the
-    player), or None when it has a maps folder; letters' case does not
-    matter in the name, as in the program (port/link/data_folder.c, which
-    looks at what is in it)"""
-    must = "--data (or HALO2_PORT_DRIVE_D) must name the folder that holds the game's maps folder"
+    """why no run starts with this folder or disc image of the game's data (a
+    line for the player), or None when it is an image or has a maps folder;
+    letters' case does not matter in the name, as in the program
+    (port/link/data_folder.c, which looks at what is in it)"""
+    must = "--data (or HALO2_PORT_DRIVE_D) must name your disc image, or the folder that holds the game's maps folder"
     if not data:
         return must
     try:
@@ -201,9 +215,10 @@ def data_refused(data):
     except PermissionError:
         return "%s may not be opened: your account has no right to read it; %s" % (data, must)
     except NotADirectoryError:
-        image = shlex.quote(os.path.abspath(data))
-        return (f"{must}. To unpack a disc image, run python3 tools/xiso_extract.py {image} copy "
-                "and try again with --data copy.")
+        try:
+            return None if is_disc_image(data) else "%s is not an image of a console's disc; %s" % (data, must)
+        except OSError as fault:
+            return "%s cannot be read (%s); %s" % (data, fault.strerror, must)
     except OSError:
         bare = data.strip(" \t\r\n\"'")
         if bare != data and os.path.isdir(bare):
@@ -318,6 +333,8 @@ def start_up_values(xbe, environment, data, loader):
         return {XBE_SETTING: os.path.abspath(xbe)}, "from the executable --xbe names"
     if environment.get(XBE_SETTING):
         return {}, "from the executable %s names (from the environment)" % XBE_SETTING
+    if os.path.isfile(data):
+        return {}, "from %s on the disc image (the loader finds it there)" % XBE_NAME
     if os.path.isfile(os.path.join(data, XBE_NAME)):
         return {}, "from %s at the root of the data folder (the loader finds it there)" % XBE_NAME
     return {}, "none found: the first level stops at its first physics step; --xbe FILE names your " \
@@ -332,8 +349,8 @@ def command_line():
     ap = argparse.ArgumentParser(description="builds the whole game with the port's link and runs it in the port's "
                                              "window (the largest scale that fits the display, sound on, "
                                              "keyboard and mouse as a gamepad)")
-    ap.add_argument("--data", metavar="DIR", help="the folder that holds the game's own maps folder (your copy of the "
-                                                  "game's files); default: HALO2_PORT_DRIVE_D")
+    ap.add_argument("--data", metavar="GAME", help="the image of your disc, or the folder that holds the game's own maps "
+                                                   "folder (your copy of the game's files); default: HALO2_PORT_DRIVE_D")
     ap.add_argument("--scale", default="auto", metavar="N",
                     help="the window is the frame's size times N, a whole number from 1 to 16 (default auto: the "
                          "largest that fits the display's free room)")

@@ -7,9 +7,11 @@ LEVEL_START_AFTER = 12.0
 
 
 def game_groups(paths):
-    """The scripts among PATHS that play together, a list for each group: those whose --online-loopback names the same
-    bases, the n-th script of each base in one group (two pairs on one pair of tags run one after the other). A script
-    with no base is a group of its own."""
+    """Group the scripts in PATHS that play together. Return one list per group.
+    Each script lists its own network port base first in --online-loopback, then the other copies' bases.
+    Count scripts separately for each first base. Group scripts with the same count and the same set of bases.
+    This lets two pairs of scripts reuse the same pair of tags in successive games.
+    A script with no base forms its own group."""
     groups, seen = {}, {}
     for path in paths:
         bases = script_settings(path)[0].get("--online-loopback", [""])[-1].split(",")

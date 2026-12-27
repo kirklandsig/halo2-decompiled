@@ -265,7 +265,10 @@ int sound_coreaudio_open(void)
     return 1;
 }
 
-/* The calls that host_output.h describes. */
+/* Submits one buffer and returns 1 when the queue accepts it and any required start succeeds.
+   Wait for a full reserve before starting playback or restarting after an underrun.
+   On failure, release the queue and return 0 so the writer can try to reopen the device.
+   host_output.h gives the contracts for play, holding and finish. */
 static int play(const int16_t *samples, unsigned frames)
 {
     if (!queue || !take_back(next))
@@ -273,7 +276,7 @@ static int play(const int16_t *samples, unsigned frames)
     unsigned many;
     in_flight(&many);
     /* Every block handed over has played: the device ran dry. It is paused
-       until it has all its blocks again or the output closes. */
+       until it has its first few blocks again or the output closes. */
     if (running && !many) {
         sound_host_underrun();
         if (calls.pause(queue))
@@ -290,7 +293,7 @@ static int play(const int16_t *samples, unsigned frames)
         return lost();
     next = (next + 1) % block_count;
     in_flight(&many);
-    if (!running && many == block_count) {
+    if (!running && many >= sound_host_first_writes()) {
         if (calls.start(queue, NULL))
             return lost();
         running = 1;

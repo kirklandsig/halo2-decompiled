@@ -18,6 +18,9 @@ GOAL, STEP = "board9", "board"  # the driver's name for its last fight, and the 
 # after the volume before it, leads round them
 BEFORE, FOOT = 6080, "foot9"
 FOOT_AT = (-9.0, 128.4, 18.4)
+FOOT_APPROACH_RADIUS = 1.5      # target radius passed to the route planner
+FOOT_GOAL_RADIUS = 0.5
+FOOT_TIMEOUT_TICKS = 600
 
 # the car is in reach
 REACH_FAR = 9.0                 # when it is no farther off than this,
@@ -75,14 +78,16 @@ class Boarding(Rule):
 
     @classmethod
     def begin(cls, parts):
-        """The goal at the ramp's foot put into the driver's list of the ninth level."""
+        """Add a goal at the foot of the ninth level's ramp if the preceding goal exists and the new one is missing.
+        Return True to include the boarding rule even when the list needs no change or the level is absent."""
         later = parts.levels.later
         level = later.LEVELS.get(LEVEL)
         if level is not None and FOOT not in level["goals"] and BEFORE in level["goals"]:
             i = level["goals"].index(BEFORE) + 1
             level["goals"] = level["goals"][:i] + (FOOT,) + level["goals"][i:]
             later.ALL_GOALS = tuple(goal for one in later.LEVELS.values() for goal in one["goals"])
-            level["waits"][FOOT] = (("fall", FOOT_AT + (1.5,), ("near", FOOT_AT, 0.5), ("ticks", 600)),)
+            approach = FOOT_AT + (FOOT_APPROACH_RADIUS,)
+            level["waits"][FOOT] = (("fall", approach, ("near", FOOT_AT, FOOT_GOAL_RADIUS), ("ticks", FOOT_TIMEOUT_TICKS)),)
         return True
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
@@ -130,13 +135,15 @@ class Boarding(Rule):
         return super().fight(seconds, tick, pos, fw, *more, **named)
 
     def shield(self, seconds, tick, pos, fw):
-        # (the way back leads through the same guards, and the car is gone when the unit comes again)
+        # Cancel the shield retreat and return False so the driver can keep boarding or striking from the car.
+        # A retreat leads through the same guards, and the car is gone by the time the unit returns.
         if car_first(self, tick, pos) or step_now(self) and self.s.get("seat"):
             return no_way_back(self)
         return super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
-        # (after a set back before the hall it stands until its shield is full, as anywhere)
+        # Cancel the wait after a checkpoint restore and return False while boarding takes priority.
+        # Before the hall the driver waits for a full shield as usual.
         if car_first(self, tick, pos):
             self.s.pop("restored", None)
             return False

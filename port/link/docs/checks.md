@@ -40,9 +40,8 @@ A linker joins two files by a name alone. Two disagreements pass it without a wo
   caller may then leave too little room for a result, or look for it in another place. `signatures.tsv` lists them,
   with `--reach`.
 
-`names_known.tsv` holds the 8 that are known (7 functions with two bodies, one that is called with more room than
-it needs), with why none is a fault. A new one is named by the summary: read both files, then correct the source or
-add the row.
+`names_known.tsv` holds the ones that are known, each with why it is no fault. The summary names a new one: read both
+files, then correct the source or add the row. It also names a row that no longer finds anything: delete it.
 
 The link stops and names both port files if they give the same symbol strong definitions or would
 produce the same object file, as `x.c` and `x.cpp` in one folder would.

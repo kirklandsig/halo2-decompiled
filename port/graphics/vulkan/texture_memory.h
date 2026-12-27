@@ -12,8 +12,10 @@
    every draw that read the texture. Later submissions may still be running.
    A draw can span submissions, so the draw count at submission must be
    greater than the number of the last draw that read the texture.
-   HALO2_PORT_VULKAN_TEXTURE_UNREAD=0 always returns 0. The caller then
-   waits for pending work too, which can take most of a frame on a card
+   With HALO2_PORT_VULKAN_TEXTURE_UNREAD=0 this function always returns 0.
+   The caller then looks for the earliest pending submission whose draw
+   count exceeds the texture's last draw. If it finds none, it can still
+   skip the wait. Otherwise the wait can take most of a frame on a card
    with a full frame to draw. */
 static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
 {
@@ -313,14 +315,17 @@ static int port_vk_textures_release(int all)
 	return any;
 }
 
-/* Whether so many bytes of images are too many. oldest: the texture that would
-   go. Above the hard limit, age does not matter. Above the lower limit alone,
-   only a texture unread for ten seconds with presents can go */
+/* Returns 1 if the proposed total of image bytes calls for eviction.
+   Above the hard limit, age does not matter. Above the lower limit alone,
+   the oldest candidate must pass two tests. Its last read must be at or
+   before the next-to-last present with draws. It must also be at or before
+   the first present of the tenth previous second with a present. */
 static int port_vk_texture_over(size_t bytes, struct port_vulkan_texture const *oldest)
 {
-	size_t const unread = port_vk_texture_megabytes ? port_vk_texture_megabytes << 20 :
+	size_t const soft_limit_bytes = port_vk_texture_megabytes ? port_vk_texture_megabytes << 20 :
 		port_vk_processor ? PORT_VULKAN_TEXTURE_BYTES_PROCESSOR : PORT_VULKAN_TEXTURE_BYTES;
-	return bytes > PORT_VULKAN_TEXTURE_BYTES || (bytes > unread && oldest && oldest->used_at <= port_vk_draws_shown[0] &&
+	return bytes > PORT_VULKAN_TEXTURE_BYTES || (bytes > soft_limit_bytes && oldest &&
+		oldest->used_at <= port_vk_draws_shown[0] &&
 		oldest->used_at <= port_vk_draws_second[PORT_VK_TEXTURE_SECONDS]);
 }
 

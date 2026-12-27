@@ -4,10 +4,11 @@
    report of a fault. Plain C, built with this folder's RUNTIME_CC
    (build_test.py) on Linux and probe.py's WINDOWS_PORT_CC on Windows.
 
-   A Windows program takes the C library's names from the runtime's host layer
-   (port/runtime/windows), so only the end and the report have a part for
-   Windows here. Like every host file it imports no call of the system's that
-   the game's objects define too (docs/how_it_works.md, "On Windows: the host side"). */
+   A Windows program gets the C library's names from the runtime's host layer
+   (port/runtime/windows). Windows has its own code here for retrying file
+   replacement, ending the program and reporting faults. Like every host file,
+   it imports no system call that the game's objects also define
+   (docs/how_it_works.md, "On Windows: the host side"). */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -154,6 +155,21 @@ static void sse_fixup_summary(void)
 		fprintf(stderr, "sse fix-up: %lu aligned moves made unaligned, at %lu places\n", instructions, places);
 }
 
+/* Prints possible return addresses up to the readable end or the scan limit, whichever comes first. */
+static void report_stack_addresses(const unsigned long *word, unsigned long upper, unsigned long low, unsigned long high)
+{
+	enum { STACK_WORD_LIMIT = 65536 };
+	unsigned int i;
+	if (!word || (unsigned long)word >= upper)
+		return;
+	unsigned long count = (upper - (unsigned long)word) / sizeof(*word);
+	for (i = 0; i < count && i < STACK_WORD_LIMIT; i++)
+	{
+		if (word[i] >= low && word[i] < high)
+			fprintf(stderr, "fault: stack +0x%05x 0x%08lx\n", i * (unsigned int)sizeof(*word), word[i]);
+	}
+}
+
 #ifdef _WIN32
 
 /* ---- on Windows: the end and the fault report ----
@@ -191,11 +207,13 @@ static void __cdecl end_before_destructors(int status, void *data)
 /* the filter in place before this one: the start-up's crash report */
 static long (__stdcall *next_filter)(void *information);
 
-/* The report of an exception that nobody handled: its code, the registers, and
-   a line for each address in the program's code among up to 65536 words on
-   the faulting thread's stack. Then the start-up's crash report says it in
-   words, stops the gamepads' motors and ends the program with status 3.
-   The runtime's fix-up gets the first chance at an unaligned SSE operand. */
+/* Reports an unhandled exception. Prints its code, the registers and
+   each address in the program's code found among the first 65536 words
+   on the faulting thread's stack.
+   The runtime gets the first chance to fix an unaligned SSE operand.
+   If the startup crash handler is present, it explains the fault, stops
+   the gamepad motors and ends the program with status 3. Without that
+   handler, this function ends the program with status 99. */
 static long __stdcall fault_report(void *information)
 {
 	/* two pointers. The record's words: 0 the code, 3 where it happened, 4 how
@@ -212,7 +230,6 @@ static long __stdcall fault_report(void *information)
 	unsigned long low = base + *(const unsigned long *)(optional + 20);
 	unsigned long high = low + *(const unsigned long *)(optional + 4);
 	unsigned long *word = (unsigned long *)r[10], upper, limit;
-	int i;
 	/* the top and the bottom of this thread's stack, from its own block of
 	   information: the search stays between them */
 	__asm__ volatile("movl %%fs:4, %0" : "=r"(upper));
@@ -224,13 +241,8 @@ static long __stdcall fault_report(void *information)
 	/* where the image was loaded, so a script can name the addresses from
 	   the link's map */
 	fprintf(stderr, "fault: image base 0x%08lx\n", base);
-	if ((unsigned long)word < limit || (unsigned long)word >= upper)
-		word = 0;
-	for (i = 0; word && i < 65536 && (unsigned long)&word[i] + 4 <= upper; i++)
-	{
-		if (word[i] >= low && word[i] < high)
-			fprintf(stderr, "fault: stack +0x%05x 0x%08lx\n", i * 4, word[i]);
-	}
+	if ((unsigned long)word >= limit)
+		report_stack_addresses(word, upper, low, high);
 	sse_fixup_summary();
 	_flushall();
 	if (next_filter)
@@ -296,21 +308,16 @@ static void fault_report(int signal_number, siginfo_t *info, void *context)
 {
 	ucontext_t *state = (ucontext_t *)context;
 	greg_t *r = state->uc_mcontext.gregs;
-	unsigned int *word = (unsigned int *)r[REG_ESP];
+	unsigned long *word = (unsigned long *)r[REG_ESP];
 	unsigned int low = (unsigned int)__executable_start, high = (unsigned int)etext;
 	unsigned long top = readable_end((unsigned long)word);
-	int i;
 	fprintf(stderr, "fault: signal %d at 0x%08x, address %p\n", signal_number, (unsigned int)r[REG_EIP],
 		info->si_addr);
 	fprintf(stderr, "fault: eax %08x ebx %08x ecx %08x edx %08x esi %08x edi %08x ebp %08x esp %08x\n",
 		(unsigned int)r[REG_EAX], (unsigned int)r[REG_EBX], (unsigned int)r[REG_ECX],
 		(unsigned int)r[REG_EDX], (unsigned int)r[REG_ESI], (unsigned int)r[REG_EDI],
 		(unsigned int)r[REG_EBP], (unsigned int)r[REG_ESP]);
-	for (i = 0; i < 65536 && (unsigned long)&word[i] + 4 <= top; i++)
-	{
-		if (word[i] >= low && word[i] < high)
-			fprintf(stderr, "fault: stack +0x%05x 0x%08x\n", i * 4, word[i]);
-	}
+	report_stack_addresses(word, top, low, high);
 	sse_fixup_summary();
 	fflush(NULL);
 	_exit(99);

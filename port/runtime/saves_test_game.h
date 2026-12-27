@@ -1,8 +1,15 @@
-/* port/runtime/saves_test_game.h: part of the test of the saves
-   (saves_test.cpp): the game's saves, made, read back, listed and given a new
-   name by the game's own steps. */
+/* port/runtime/saves_test_game.h makes, reads, lists and renames saves
+   for saves_test.cpp using the game's own steps.
+   Start with open_save(), then save_campaign() or save_profile().
+   read_back() checks the file and its signature. The folder helpers
+   list and remove test files. tell() records which saves the test starts
+   and finishes. look() compares those numbers with the save on disk.
+   rename_save() follows the game's steps for a change of name. */
 
-enum { HEADER = 0x1288, BODY = 0x3fcd78, MARK = 20, CAMPAIGN = HEADER + BODY, PROFILE = 0x1e0, SMALL_BODY = 0x10000 };
+#include "player_profile_storage.h"
+
+enum { HEADER = 0x1288, BODY = 0x3fcd78, MARK = 20, CAMPAIGN = HEADER + BODY,
+	PROFILE = k_saved_profile_size, SMALL_BODY = 0x10000, COPY_WRITE_BYTES = 0x100000 };
 
 static BYTE g_data[CAMPAIGN], g_back[CAMPAIGN + MARK + 1];
 static DWORD g_body = BODY; /* (a small one where hundreds of disks are made of it) */
@@ -41,7 +48,7 @@ static bool save_campaign(DWORD number)
 	HANDLE file;
 	const DWORD size = HEADER + g_body;
 	fill(number, size);
-	file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	file = test_open(g_campaign, GENERIC_WRITE, OPEN_ALWAYS, 0);
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
 	bool good = put(file, 0, empty, HEADER);
@@ -53,22 +60,24 @@ static bool save_campaign(DWORD number)
 	return good;
 }
 
-/* Puts a save's name where its own file has it, in 32 letters. */
+/* Copy the name into the profile or game type, leaving room for the terminating zero. */
 static void name_inside(BYTE *at, const wchar_t *name)
 {
-	memset(at, 0, 32 * sizeof(wchar_t));
-	for (int i = 0; name[i] && i < 31; i++)
+	memset(at, 0, k_saved_profile_name_capacity * sizeof(wchar_t));
+	for (int i = 0; i < k_saved_profile_name_capacity - 1 && name[i]; i++)
 		((wchar_t *)at)[i] = name[i];
 }
 
-/* Writes a numbered profile in the game's order, under the name of the save (s_player_profile::name). */
+/* Write a numbered profile in the game's order. Put the open save's name
+   in s_player_profile::name. Return true if the file opens and both writes
+   succeed. The game ignores the result of close. */
 static bool save_profile(DWORD number)
 {
 	BYTE mark[MARK];
 	HANDLE file;
 	fill(number, PROFILE);
-	name_inside(g_data + 8, g_open_name);
-	file = CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	name_inside(g_data + offsetof(s_player_profile, name), g_open_name);
+	file = test_open(g_profile, GENERIC_WRITE, OPEN_EXISTING);
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
 	bool good = put(file, 0, g_data, PROFILE);
@@ -84,7 +93,7 @@ static DWORD read_back(const char *path, DWORD size)
 {
 	BYTE mark[MARK];
 	DWORD got = 0;
-	HANDLE file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+	HANDLE file = test_open(path, GENERIC_READ, OPEN_EXISTING, 0);
 	if (file == INVALID_HANDLE_VALUE)
 		return 0;
 	ReadFile(file, g_back, size + MARK + 1, &got, NULL);
@@ -189,7 +198,9 @@ static bool copied_by_windows()
 enum { MOST_NAMES = 24, NAME_SIZE = 80 };
 typedef char t_names[MOST_NAMES][NAME_SIZE];
 
-/* The names that match a pattern in alphabetical order: how many. */
+/* Store matching names in alphabetical order and return the number stored.
+   Skip names that start with a dot. Keep the first MOST_NAMES matches
+   that pass this test. */
 static int names_of(const char *pattern, t_names names)
 {
 	WIN32_FIND_DATA data;
@@ -244,7 +255,9 @@ static void empty_u()
 
 /* ---- the last save begun and the last one done ---- */
 
-static DWORD g_told[4]; /* 0 campaign begun, 1 campaign done, 2 profile begun, 3 profile done */
+/* Each pair in told.bin records the last save begun and the last one completed. */
+enum { CAMPAIGN_PAIR = 0, PROFILE_PAIR = 2 };
+static DWORD g_told[4];
 static HANDLE g_told_file;
 
 static void tell(int which, DWORD number)
@@ -253,13 +266,16 @@ static void tell(int which, DWORD number)
 	if (g_record < 0)
 		put(g_told_file, 0, g_told, sizeof(g_told));
 	else
-		recorded(which < 2 ? "campaign" : "profile", -1, g_told[which & 2], g_told[(which & 2) + 1]);
+	{
+		const int base = which < PROFILE_PAIR ? CAMPAIGN_PAIR : PROFILE_PAIR;
+		recorded(base == CAMPAIGN_PAIR ? "campaign" : "profile", -1, g_told[base], g_told[base + 1]);
+	}
 }
 
 static void told_open()
 {
 	DWORD got = 0;
-	g_told_file = CreateFileA("z:\\told.bin", GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	g_told_file = test_open("z:\\told.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, 0);
 	ReadFile(g_told_file, g_told, sizeof(g_told), &got, NULL);
 }
 
@@ -299,21 +315,21 @@ static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bo
 	test_copy(old_campaign, g_campaign);
 	if (!open_save(CREATE_NEW, to))
 		return false;
-	CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
-	file = CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	CloseHandle(test_open(g_profile, GENERIC_WRITE, CREATE_ALWAYS, 0));
+	file = test_open(g_profile, GENERIC_WRITE, OPEN_EXISTING, 0);
 	good = file != INVALID_HANDLE_VALUE && SetFilePointer(file, PROFILE + MARK, NULL, FILE_BEGIN) == PROFILE + MARK && SetEndOfFile(file);
 	if (file != INVALID_HANDLE_VALUE)
 		CloseHandle(file);
-	old = good ? CreateFileA(old_campaign, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) : INVALID_HANDLE_VALUE;
+	old = good ? test_open(old_campaign, GENERIC_READ, OPEN_EXISTING, 0) : INVALID_HANDLE_VALUE;
 	if (old != INVALID_HANDLE_VALUE)
 	{
 		ReadFile(old, copy, sizeof(copy), &size, NULL);
 		CloseHandle(old);
-		file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		file = test_open(g_campaign, GENERIC_WRITE, CREATE_ALWAYS, 0);
 		good = file != INVALID_HANDLE_VALUE && SetFilePointer(file, size, NULL, FILE_BEGIN) == size && SetEndOfFile(file);
 		for (DWORD at = 0; good && at < size; at += got)
 			good = SetFilePointer(file, at, NULL, FILE_BEGIN) == at &&
-				WriteFile(file, copy + at, size - at < 0x100000 ? size - at : 0x100000, &got, NULL) && got;
+				WriteFile(file, copy + at, size - at < COPY_WRITE_BYTES ? size - at : COPY_WRITE_BYTES, &got, NULL) && got;
 		if (file != INVALID_HANDLE_VALUE)
 			CloseHandle(file);
 	}

@@ -46,7 +46,8 @@ void program_envelope(LPDIRECTSOUNDSTREAM stream, real attack, real release)
 
 void sound_driver_voice_environment_set(long index, s_decibels attenuation);
 
-/* A voice that is half and three quarters hidden, in a room, at -6 dB. */
+/* Sets the voice's room effects with 50% occlusion, 75% obstruction
+   and an attenuation of -6 dB. */
 void program_voice_room(LPDIRECTSOUNDBUFFER buffer)
 {
     g_sound_driver_globals = (s_bink_sound_settings *)&driver;

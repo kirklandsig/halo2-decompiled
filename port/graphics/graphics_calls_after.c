@@ -1,7 +1,10 @@
-/* port/graphics/graphics_calls_after.c: the game's calls that find the device's work done: the memory it
-   is about to write or read, resources made, taken and released, the picture's end, the device itself.
-   With a second thread for the drawing all but SetVerticalBlankCallback and GetDesc wait until every
-   queued call has run (graphics_calls.c). */
+/* port/graphics/graphics_calls_after.c handles the game's calls that need
+   the device's work to finish. They cover memory access, resource creation,
+   acquisition and release, the end of a picture and the device itself.
+   With a second drawing thread, the game's main thread waits for every
+   queued call except when it calls SetVerticalBlankCallback or GetDesc.
+   Only the main thread can wait. If another game thread tries to wait,
+   port_calls_finish reports it and returns without waiting (graphics_calls.c). */
 
 #define _GNU_SOURCE
 #include "graphics_calls_internal.h"

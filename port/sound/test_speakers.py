@@ -8,7 +8,15 @@ SOUND_FRAMES = 24000
 SURROUND_FLAG, SURROUND_LOW_WORD = 0x10000, 2
 ANSWER = {2: "SPEAKERS 0 0", 6: f"SPEAKERS 0 {SURROUND_FLAG | SURROUND_LOW_WORD}"}
 SIX = tuple(range(6))
-# the output's channel at each place of the kernel library's order: front pair, rear pair, centre, low frequency
+# The output channel at each position in ALSA's order is front left, front right, rear left,
+# rear right, center and low frequency.
+# The opening calls below use each stand-in's field order.
+# ALSA gives format (2 for signed 16-bit little-endian samples), access (3 for interleaved writes),
+# channels, frames per second, permission to resample and latency in microseconds.
+# PulseAudio gives the application, device and stream names, format (3 for signed 16-bit
+# little-endian samples), frames per second, channels, channel map and target buffer size in bytes.
+# Windows gives the format tag (1 for PCM or 65534 for the extended format), channels,
+# frames per second, bytes per second, bytes per frame, bits per sample and extra format bytes.
 KERNEL_ORDER = (0, 1, 4, 5, 2, 3)
 
 ALSA_PAIR_OPENED = "shape 2 3 2 48000 1 100000"
@@ -105,8 +113,13 @@ def alsa_asked(fewest, most, maps, looked):
     return steps + ["shape free", "close"]
 
 
-# (label, settings, channels taken, the bin at each place in a six-channel frame, the question's steps (None: not asked),
-# what is said, the line of the open)
+# Each case gives the label, settings, channel count, bin at each position in a six-channel frame,
+# query steps (None means no query), expected messages and expected opening call.
+# SOUND_STAND_IN_SPEAKERS uses the host's own numbers. Each pair lists left before right.
+# PulseAudio uses 1,2 for front, 3 for center, 7 for low frequency, 5,6 for rear and 10,11 for sides.
+# ALSA gives the channel range followed by maps separated by slashes. It uses 3,4 for front,
+# 5,6 for rear, 7 for center, 8 for low frequency and 9,10 for sides.
+# Windows gives the channel count and a hexadecimal speaker mask separated by a colon.
 HOST_SPEAKER_CASES = (
     ("pulse: a sink of the six speakers", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
      6, SIX, PULSE_ASKED, [HOST_SPEAKERS_SAID.format("pulse")],

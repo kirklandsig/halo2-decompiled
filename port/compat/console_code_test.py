@@ -40,6 +40,7 @@ import same_code
 sys.path.insert(1, str(Path(__file__).resolve().parent / "console_code"))
 import console_program                                    # noqa: E402
 
+MIN_OUTPUT_CHANGES = 20
 WHY_NOT = {-1: "no way to call it found", -2: "more than one way to call it fits", -3: "made-up input leads it nowhere",
            -4: "it wrote over the test, ended the program or took too long"}
 KINDS = {"M": "f", "X": "v", "C": "b", "D": "b", "E": "b", "F": "s", "G": "s", "H": "i", "I": "i", "J": "i", "K": "i"}
@@ -50,9 +51,12 @@ Function = collections.namedtuple("Function", "name start port kinds variables s
 
 
 class Signature:
-    """What a decorated name says: the calling convention, the result and the arguments, a letter each: P a pointer, f a
-    float, b a bool or a byte, s a short, i another whole number, v nothing. ValueError for a name with anything else in it,
-    such as a record handed over whole."""
+    """Read the calling convention, result and argument types from a decorated name.
+
+    The convention is A for cdecl, G for stdcall, E for thiscall or I for fastcall.
+    The types are P for a pointer, f for a float, b for a bool or byte, s for a short,
+    i for another integer and v for no value. Raise ValueError for an unsupported
+    type, such as a record passed by value."""
 
     def __init__(self, name):
         method = METHOD.match(name)
@@ -60,20 +64,26 @@ class Signature:
             raise ValueError(name)
         self.text = name[method.end() if method else name.index("@@Y") + 3:]
         self.at, self.seen = 1, []
-        self.convention, record = self.text[0], bool(method) and not method.group(1)
-        # a method gives a record back by a pointer that it is handed
-        handed = record and re.match(r".\?[AB][UTV]\*@@", self.text)
-        if handed:
-            self.at = handed.end()
-        self.result = "P" if handed else self.one("@")
+        self.convention = self.text[0]
+        has_this = bool(method) and not method.group(1)
+        arguments = "P" if has_this else ""
+        # A method returning a record takes its destination pointer after this.
+        returns_record_by_pointer = has_this and re.match(r".\?[AB][UTV]\*@@", self.text)
+        if returns_record_by_pointer:
+            self.at = returns_record_by_pointer.end()
+            self.result = "P"
+            arguments += "P"
+        else:
+            self.result = self.one("@")
         self.seen.clear()                                # (the digits count from the first argument)
-        arguments = "P" * record + "P" * bool(handed)
         while self.at < len(self.text) and self.text[self.at] not in "@Z":
             arguments += self.one()
         self.arguments = arguments.replace("v", "")
 
     def one(self, nothing=""):
-        """the next type; the letter that stands for no result at all comes from a constructor's name"""
+        """Read the next type from the decorated name and return its type code.
+        A digit refers to a type already read. The caller supplies the marker
+        for a constructor's missing return type in nothing."""
         start, letter = self.at, self.text[self.at]
         self.at += 1
         if letter == nothing:
@@ -155,10 +165,10 @@ def choose(console, port, every, only):
         variables = variables_of(console, port, start) if kinds else None
         if variables is None:
             continue
-        _, _, steps, stack_words_popped = console.facts[start]
+        _, _, float_operations, stack_words_popped = console.facts[start]
         short = re.match(r"\?(\?[01]|\w+)@(?:(\w+)@@(?!Y))?", name)
         short = "::".join(filter(None, (short.group(2), short.group(1))))
-        if stack_words_popped is not None and (short in only if only else steps > 1 or every):
+        if stack_words_popped is not None and (short in only if only else float_operations > 1 or every):
             chosen.append(Function(short, start, port[name][0], kinds, variables, stack_words_popped,
                                    console.registers.taken_by(start)))
     return chosen
@@ -180,8 +190,12 @@ def table(console, chosen):
 
 
 def answers(built, program, console, chosen, inputs, show):
-    """{function: (how often its answer changed from one input to the next, how many answers are not the console's or a
-    number of WHY_NOT, how many inputs there was time for)}, and what the test had to tell"""
+    """Build and run the comparison. Return a dictionary of results and a list of diagnostic lines.
+
+    Each function name maps to three numbers. The first counts changes in the hash
+    of the port's result and the words it changed during the calling convention trials.
+    The second counts differences on fresh inputs or gives a negative code from WHY_NOT.
+    The third counts the fresh inputs the test had time to try."""
     with tempfile.TemporaryDirectory(prefix="console-code-") as folder:
         (Path(folder) / "functions.h").write_text(table(console, chosen))
         library = folder + "/test.so"
@@ -210,11 +224,13 @@ def known_differences():
 
 
 def report(chosen, found, args):
-    """Prints differences and a summary, or each function with --list; the exit status"""
+    """Print the differences and a summary. With --list, report every function.
+    Return 1 if any unexpected difference appears or no functions are compared.
+    Otherwise return 0."""
     compared, bad, without, reasons = 0, 0, collections.Counter(), known_differences()
     for name in sorted({f.name for f in chosen}):
         variety, differ, tried = found.get(name, (0, -4, 0))       # (one that crashed or went on forever said nothing)
-        if differ < 0 or variety < 20:
+        if differ < 0 or variety < MIN_OUTPUT_CHANGES:
             why = WHY_NOT.get(differ, "it gives nearly the same answer to every input")
             without[why] += 1
             if args.list:

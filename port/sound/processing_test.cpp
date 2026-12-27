@@ -153,9 +153,9 @@ static short tone(unsigned index)
     return (phase < 32 ? phase - 16 : 48 - phase) * 512;
 }
 
-/* The oscillators, by the pitch and by the corner and the level together, over a
-   pause too, and the envelope: a rise, a fall, and a fall in the middle of the
-   rise. */
+/* Test the oscillator that changes pitch and the one that changes filter
+   cutoff and volume together. Check pitch across a pause. Test the volume
+   envelope through attack and release, including release during attack. */
 static void modulation()
 {
     WAVEFORMATEX wave = pcm(1);
@@ -300,7 +300,9 @@ static void early_returns(room_scene *scene)
     b->StopEx(0, 0);
 }
 
-/* The late field by itself, then with more diffusion and density. */
+/* Plays the lingering echo of a room with its early reflections turned off.
+   The second run increases diffusion, density and decay time and changes
+   how quickly high frequencies fade. */
 static void late_field(room_scene *scene)
 {
     LPDIRECTSOUNDBUFFER b = scene->b;
@@ -481,8 +483,16 @@ static void velocities()
     }
 }
 
-/* The room settings of a voice as the game's own driver works them out. */
-static void game_environment()
+/* Sends a buffer to the left speaker and to the room. */
+static void route_to_left_and_room(LPDIRECTSOUNDBUFFER b)
+{
+    DSMIXBINVOLUMEPAIR pair[] = {{_mixbin_direct_front_left, 0}, {_mixbin_reverb, 0}};
+    DSMIXBINS bins = {2, pair};
+    b->SetMixBins(&bins);
+}
+
+/* Makes a room, and a voice in it with the settings that the game's own driver works out. */
+static LPDIRECTSOUNDBUFFER voice_in_a_room()
 {
     load_image();
     s_sound_driver_reverb room = {};
@@ -493,11 +503,16 @@ static void game_environment()
     desc.dwFlags = DSBCAPS_CTRL3D | DSBCAPS_MIXIN;
     LPDIRECTSOUNDBUFFER b = NULL;
     device->CreateSoundBuffer(&desc, &b, NULL);
-    DSMIXBINVOLUMEPAIR pair[] = {{_mixbin_direct_front_left, 0}, {_mixbin_reverb, 0}};
-    DSMIXBINS bins = {2, pair};
-    b->SetMixBins(&bins);
     program_voice_room(b);
     device->CommitDeferredSettings();
+    return b;
+}
+
+/* The room settings of a voice as the game's own driver works them out. */
+static void game_environment()
+{
+    LPDIRECTSOUNDBUFFER b = voice_in_a_room();
+    route_to_left_and_room(b);
     const DSI3DL2BUFFER &e = test_source(b)->environment;
     CHECK(test.game_environment, e.lDirect == -602 && e.lDirectHF == -249 && e.lRoom == -1804 &&
           e.lRoomHF == e.lRoom && e.Obstruction.lHFLevel == -1204 && e.Occlusion.lHFLevel == -602);
@@ -509,6 +524,34 @@ static void game_environment()
     render("game_environment", 192);
     s->Release();
     IDirectSoundBuffer_Release(b);
+}
+
+/* Plays through an input with a filter of its own, as the game's left and right sends have it. The voice
+   brings one sound for the speakers and another for the room. Once it is gone, a stream brings one sound
+   for both, while the filter still rings differently for each. */
+static void filtered_send()
+{
+    const DWORD input = _mixbin_reverb_send;
+    LPDIRECTSOUNDBUFFER b = voice_in_a_room(), send = effect_return(input, 0);
+    route_to_left_and_room(send);
+    route_to(b, input);
+    DSFILTERDESC d = description(DSFILTER_MODE_DLS2);
+    IDirectSoundBuffer_SetFilter(send, &d);
+    WAVEFORMATEX wave = pcm(1);
+    LPDIRECTSOUNDSTREAM apart = open_stream(device, &wave, 1), same = open_stream(device, &wave, 1);
+    apart->SetOutputBuffer(b);
+    DSMIXBINVOLUMEPAIR pair = {input, 0};
+    DSMIXBINS bins = {1, &pair};
+    same->SetMixBins(&bins);
+    short first = 12000, second = -8000;
+    submit(apart, &first, 2);
+    render("filtered_send", 96);
+    apart->Release();
+    IDirectSoundBuffer_Release(b);
+    submit(same, &second, 2);
+    render("filtered_send_after", 96);
+    same->Release();
+    IDirectSoundBuffer_Release(send);
 }
 
 int main(int argc, char **)
@@ -525,6 +568,7 @@ int main(int argc, char **)
     game_rates();
     velocities();
     game_environment();
+    filtered_send();
     IDirectSound_Release(device);
     return finish();
 }

@@ -134,7 +134,8 @@ class ArmTools:
         return copy
 
     def common_objects(self, log):
-        """what every 64-bit program is linked with"""
+        """Compile the objects shared by all 64-bit ARM tests. Do nothing for 32-bit ARM.
+        Exit with the compiler's error message if a compilation fails."""
         for source in ("compat/msvc_runtime", "compat/not_x86/low_memory",
                        "compat/not_x86/host_test") if self.arm64 else ():
             done = self.run(["clang", "-O2", "-c", "port/" + source + ".c",
@@ -185,6 +186,7 @@ def main():
     import test_settings
     test_settings.own(ROOT / "build" / "port" / "runtime-root", rootless=())
     tests, log = load("runtime_test", "port/runtime/test.py"), []
+    del tests.LINUX_TEST_RUNS["memory_test.cpp"]        # its other run writes x86 code and crashes in it
     tools.OUT = ROOT / "build" / "port" / ("runtime-arm64" if args.arm64 else "runtime-arm")
     tools.OUT.mkdir(parents=True, exist_ok=True)
     if args.no_small_disk:

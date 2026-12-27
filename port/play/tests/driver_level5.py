@@ -120,7 +120,7 @@ class Aboard:
         return all(math.dist(a, self.d.frame(self.d.on_platform(b))) < 1e-6 for a, b in zip(self.asked[-1][2], way))
 
     def foe(self, q, sight=3):
-        """One of the crew at a place of that frame."""
+        """Return a crew member at platform coordinates q, with its position in world coordinates."""
         return Actor(3, CREW_SQUAD, 3, self.d.on_platform(q), sight, 1.0)
 
     def pressed(self, button):
@@ -205,7 +205,7 @@ def waits_of_the_fifth_level():
         d.s["globals"][33] = value
         assert d.hold(2061, tick) is None and d.s.pop("hold_open") == 2061, (value, tick)
     assert "global 26 not set" in d.hold(2032, 7100)
-    for value, tick in ((0, 16100), (1, 7100)):
+    for value, tick in ((0, 16100), (1, 7100), (None, 7100)):
         d.s["globals"][26] = value
         assert d.hold(2032, tick) is None and d.s.pop("hold_open") == 2032, (value, tick)
 
@@ -262,7 +262,9 @@ def run_through_the_hall():
 
 @check
 def weapon_of_the_yard():
-    """Not from the ledge over it; by the ledge's end, or straight from its own floor."""
+    """Check how the driver approaches the weapon in the yard.
+    It chooses no route from the ledge above the weapon. Near the end of the ledge it goes around the end.
+    On the weapon's floor it walks straight toward the weapon."""
     d = on_level5(2024, rounds=(15, 0), arms={})
     for at, first in (((821.3, 789.24, -19.46), None), ((807.5, 786.9, -18.8), (807.85, 786.25)),
                       ((812.0, 784.6, -20.0), (811.0, 785.3))):
@@ -323,7 +325,9 @@ def off_the_ledges_curb():
 
 @check
 def platform_is_found():
-    """In the pool, with where its body is and how long it has stood; and off it again once it is gone."""
+    """Check how the driver finds the platform in the object pool and tracks its body and time at rest.
+    It keeps the last reading through a brief gap and clears the platform after a long gap.
+    The platform can be found without its body. Inactive entries and other object types do not count."""
     p = Aboard()
     d = p.d
     p.stands_at((1070.0, 620.0, -11.0))
@@ -338,11 +342,12 @@ def platform_is_found():
     d.platform(10700, {}, level4.START)
     assert d.s["platform"]["place"] is None and d.on_platform(ORIGIN) is None
     assert not d.aboard(107.0, 10700, LEDGE, AHEAD)
-    del p.held[p.OBJECT + 0x400]
+    del p.held[p.OBJECT + p.BODY_OFFSET]
     assert d.find_platform(p.reads) == (got["place"], None)
     pool = bytearray(p.held[p.POOL])
-    for active, sort in ((0, 7), (1, 6)):
-        struct.pack_into("<HBBII", pool, 12 * 7, 0xe001, active, sort, 0, p.OBJECT)
+    slot = p.POOL_ENTRY.size * p.SLOT
+    for active, sort in ((0, p.MACHINE), (p.ACTIVE, 6)):
+        p.POOL_ENTRY.pack_into(pool, slot, 0xe001, active, sort, 0, p.OBJECT)
         p.held[p.POOL] = bytes(pool)
         assert d.find_platform(p.reads) is None
 
@@ -474,11 +479,17 @@ def refuge_on_the_roof():
     Allow 500 ticks to reach the roof. Once there, wait for the shield to recover and leave by the front edge."""
     p = Aboard()
     d = p.on_board(on_deck=20000, front_at=20000, fronts=1, fronts_due=1)
-    d.s["actors"] = [p.foe((1.0, 1.5, 3.0))]
     front, roof = d.on_platform(FRONT), d.on_platform(ROOF[-1])
 
     def hurt(shield, tick):
         d.s.update(vitality=Vitality(1, 1, 1.0, shield), hit_at=tick)
+    # With equal numbers on both sides, stay on the current side. The centre counts as left.
+    hurt(0.3, 23990)
+    for y, side in ((-1.0, -1), (0.0, 1), (1.0, 1)):
+        d.s.update(roof5=None, roofed=None, actors=[])
+        assert d.refuge(109.0, 24000, d.on_platform((1.0, y, 3.0)))
+        assert d.s["roof5"]["side"] == side, y
+    d.s["actors"] = [p.foe((1.0, 1.5, 3.0))]
     for shield, hit, at, goes in ((0.6, 23990, FRONT, False), (0.3, 23000, FRONT, False),
                                   (0.3, 23990, (-2.6, 0.0, 2.0), False), (0.3, 23990, FRONT, True)):
         hurt(shield, hit)

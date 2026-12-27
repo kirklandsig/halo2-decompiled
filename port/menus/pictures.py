@@ -9,8 +9,12 @@ row should have the focus, and the text, list rows and buttons should line up.
     python3 port/menus/pictures.py LINUX WINDOWS              # a table, one line per pair
     python3 port/menus/pictures.py LINUX WINDOWS --sheets DIR # and the pairs side by side, to look at
 
-The backdrop moves, so compare the writing alone. Look for bright strokes
-at least three rows high against darker pixels on either side.
+Start at main. pairs_by_screen picks up to three matching pairs per screen
+by default. It takes one from each script path before taking a second
+from any path. The table and the sheets use the same pairs.
+
+compare scores the writing alone because the backdrop moves. It looks for
+bright strokes at least three rows high against darker pixels on either side.
 
 'missing' is the fraction of writing pixels in the first picture with no
 writing within REACH pixels in the second. 'extra' measures the reverse.
@@ -165,7 +169,9 @@ def pairs_by_screen(first, second, most=PAIRS_A_SCREEN):
                     paths.add(key[0])
                     picked.append(key)
         chosen[screen] = [("%s line %d" % key[:2], a[key], b[key]) for key in sorted(picked)]
-    alone = [sorted(set(k[2] for k in x) - set(k[2] for k in y)) for x, y in ((a, b), (b, a))]
+    first_screens = {screen for _, _, screen in a}
+    second_screens = {screen for _, _, screen in b}
+    alone = [sorted(first_screens - second_screens), sorted(second_screens - first_screens)]
     return chosen, alone
 
 

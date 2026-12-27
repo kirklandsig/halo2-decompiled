@@ -121,7 +121,9 @@ static void put(const char *variable, const char *name)
 	setenv(variable, path, 1);
 }
 
-/* the start tries whether it can write in a folder: nothing of that stays */
+/* Returns true if the search finds no file from the startup write test
+   or if the search cannot start. Startup tries to write in each folder
+   and must remove the file afterward. */
 static bool is_empty_of_trials(const char *names)
 {
 	WIN32_FIND_DATA found;
@@ -169,9 +171,9 @@ enum { HEADER_TERMINATORS = 2 }; /* put_header ends both the signature and the m
 static const struct
 {
 	const char *copy, *map;
-	bool map_exists, different_date, stays;
+	bool map_exists, different_date, keep_header;
 	const char *check;
-} g_kept[] = {
+} g_map_copy_cases[] = {
 	{"n:\\cache003.map", "d:\\maps\\Same.map", true, false, true, "a copy of the player's own map stays"},
 	{"n:\\cache004.map", "d:\\maps\\other.map", true, true, false, "a copy of another map than the player has now loses its header"},
 	{"z:\\cache001.map", "d:\\maps\\none.map", false, false, true, "a copy whose map is not there stays"}};
@@ -215,11 +217,11 @@ static void an_earlier_start()
 	for (unsigned i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++)
 		good = leave(g_others[i]) && good;
 	CreateDirectoryA("d:\\maps", NULL);
-	for (unsigned i = 0; i < sizeof(g_kept) / sizeof(g_kept[0]); i++)
+	for (const auto &sample : g_map_copy_cases)
 	{
-		good = put_header(g_kept[i].copy, g_kept[i].map, 'u', 'd') && good;
-		if (g_kept[i].map_exists)
-			good = put_header(g_kept[i].map, "", 0, g_kept[i].different_date ? 'e' : 'd') && good;
+		good = put_header(sample.copy, sample.map, 'u', 'd') && good;
+		if (sample.map_exists)
+			good = put_header(sample.map, "", 0, sample.different_date ? 'e' : 'd') && good;
 	}
 	TEST_CHECK("XMountSecondaryUtilityDrive", "(an earlier start's files are there)", good);
 }
@@ -246,16 +248,16 @@ static void check_map_copies_and_other_files(bool keep)
 		/* (with another length the game would delete the copies of the levels) */
 		TEST_CHECK("XMountSecondaryUtilityDrive", "takes the header off the copy of the menu's map, and leaves its length",
 			count == MENU_COPY_SIZE && zeros == MENU_COPY_HEADER && kept == MENU_COPY_SIZE - MENU_COPY_HEADER);
-	for (unsigned i = 0; i < sizeof(g_kept) / sizeof(g_kept[0]); i++)
+	for (const auto &sample : g_map_copy_cases)
 	{
-		file = test_open(g_kept[i].copy, GENERIC_READ, OPEN_EXISTING);
+		file = test_open(sample.copy, GENERIC_READ, OPEN_EXISTING);
 		ReadFile(file, copy, sizeof(copy), &count, NULL);
 		CloseHandle(file);
 		zeros = 0;
 		for (unsigned at = 0; at < MENU_COPY_HEADER; at++)
 			zeros += copy[at] == 0;
-		TEST_CHECK("XMountSecondaryUtilityDrive", g_kept[i].check, count == MENU_COPY_SIZE && copy[MENU_COPY_HEADER] == 'b' &&
-			(g_kept[i].stays ? copy[0] == 'd' && copy[HEADER_USED] == 'u' && zeros == HEADER_TERMINATORS : zeros == MENU_COPY_HEADER));
+		TEST_CHECK("XMountSecondaryUtilityDrive", sample.check, count == MENU_COPY_SIZE && copy[MENU_COPY_HEADER] == 'b' &&
+			(sample.keep_header ? copy[0] == 'd' && copy[HEADER_USED] == 'u' && zeros == HEADER_TERMINATORS : zeros == MENU_COPY_HEADER));
 	}
 	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves the first drive's files, and the second one's others",
 		stay == sizeof(g_others) / sizeof(g_others[0]));
@@ -284,7 +286,8 @@ static void the_saves()
 		is_there("u:\\Halo\\savename.port") && is_there("u:\\00000005"));
 }
 
-/* nothing of these is a disk's fault: no line */
+/* Checks that a missing map and a folder that already exists give the
+   usual errors. Neither failure should produce a drive warning. */
 static void no_fault_of_a_disk()
 {
 	TEST_CHECK("CreateFileA", "a missing map fails as a missing file", test_open("d:\\none.map", GENERIC_READ, OPEN_EXISTING) ==
@@ -430,8 +433,11 @@ static void __cdecl room_ended()
 	printf("PASS XLaunchNewImage the page for making room ends the program\n");
 }
 
-/* the page as the game asks for it (xbox_open_system_menu, src/xbox_image_launch.cpp):
-   the drive, and how many blocks of 16 KB it wants there */
+/* Requests the dashboard page for making room for saves, as
+   xbox_open_system_menu does in src/xbox_image_launch.cpp.
+   The request gives the drive and the number of 16 KB blocks needed.
+   When the game has as many saves as it can list, it leaves both
+   parameters at zero. */
 static void ask_for_room(const char *mode)
 {
 	static LAUNCH_DATA data;
@@ -504,7 +510,10 @@ static void only_a_look()
 	TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main leaves the folder free", other_copy_takes("z:\\", &lock));
 }
 
-/* the game's own start */
+/* Checks that startup locks the drive folders, removes its test files
+   and lets the game use its own saves. The default and keep modes also
+   check files from an earlier run. Only the default mode goes on to
+   test drive warnings. */
 static void a_start(const char *mode)
 {
 	const bool keep = test_same(mode, "keep"), after_another = keep || test_same(mode, "");

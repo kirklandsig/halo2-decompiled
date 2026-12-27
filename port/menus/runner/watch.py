@@ -269,7 +269,8 @@ class Watch:
         return struct.unpack(kind, raw)[0] if raw else None
 
     def keep_picture(self, line, screen):
-        """Keeps the newest picture: the one of SCREEN for which the driver has held the press of LINE."""
+        """Save the newest available picture when the driver sends the press on LINE.
+        SCREEN is the screen on top at that time. The driver may have timed out waiting for the expected screen."""
         os.makedirs(os.path.dirname(self.kept), exist_ok=True)
         with open("%s-%03d-0x%x.bmp" % (self.kept, line, screen), "wb") as f:
             f.write(self.pictures.newest)

@@ -63,7 +63,7 @@ REOPEN_LIMIT_MS = 3000
 def card(folder):
     """Check that the stand-in card disappears and returns on request.
     In a second run it must kill the process only when a new temporary save appears."""
-    ask, place = folder / "card.txt", folder / "00000001"
+    ask = folder / "card.txt"
     command = [str(built(folder, "plays_to_the_card"))]
     env = dict(os.environ, HALO2_PORT_SOUND_PULSE_LIBRARY=str(folder / "card.so"), STAND_IN_CARD_ASK=str(ask),
                SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2")
@@ -75,14 +75,16 @@ def card(folder):
         recovered = int(lost_block) <= MAX_LOST_BLOCK and MIN_REOPEN_MS <= int(reopen_ms) < REOPEN_LIMIT_MS
     bad = check(recovered and not ask.exists(),
                 "a card that is taken away when asked, and comes back", "%s %s %s" % (p.returncode, p.stdout, p.stderr))
-    place.mkdir()
-    (place / "save.port-new-00000001").write_text("left")
-    ask.write_text("end 5 %s\n" % place)
+    save_folder = folder / "00000001"
+    kill_delay_ms = 5
+    save_folder.mkdir()
+    (save_folder / "save.port-new-00000001").write_text("left")
+    ask.write_text("end %d %s\n" % (kill_delay_ms, save_folder))
     p = subprocess.Popen(command + ["waits"], stdout=subprocess.PIPE, text=True, env=env)
     p.stdout.readline()
     time.sleep(0.3)
     early = p.poll()
-    (place / "save.port-new-00000002").write_text("being written")
+    (save_folder / "save.port-new-00000002").write_text("being written")
     try:
         ended = p.wait(20)
     except subprocess.TimeoutExpired:
@@ -105,8 +107,9 @@ def a_start(folder, case):
 
 def writes(path):
     try:
-        path.write_bytes(b"x" * 200000)
-        return path.stat().st_size == 200000
+        data = b"x" * 200000
+        path.write_bytes(data)
+        return path.stat().st_size == len(data)
     except OSError:
         return False
 
@@ -135,9 +138,12 @@ def folders(folder):
 
 
 def closed_folder(folder):
-    """The saves' folder read-only for one program alone, whatever that program does to the marks on it, and open again."""
+    """Check that only the child process loses write access to the saves folder.
+    Changing directory permissions must not restore access. Lifting the restriction must restore it."""
     run = a_start(folder, "folder-closed")
-    tries = 'while read x; do for f in u/new u/a/save z/new; do chmod 777 "$1/${f%/*}"; (echo x > "$1/$f") && echo 1 || echo 0; done; done'
+    # Wait for the shell before writing to its pipe. If unshare fails it closes the pipe immediately.
+    tries = ('echo ready; while read x; do for f in u/new u/a/save z/new; do '
+             'chmod 777 "$1/${f%/*}"; (echo x > "$1/$f") && echo 1 || echo 0; done; done')
     p = run.process = subprocess.Popen(["unshare", "-rm", "sh", "-c", tries, "sh", str(run.drives)], stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 
@@ -145,7 +151,7 @@ def closed_folder(folder):
         p.stdin.write("\n")
         p.stdin.flush()
         return [p.stdout.readline().strip() for _ in range(3)]
-    if written() != ["1"] * 3:
+    if p.stdout.readline() != "ready\n" or written() != ["1"] * 3:
         print("not tried: a folder closed to writing (this machine lets no user mount one)")
         p.communicate()
         return 0

@@ -55,8 +55,10 @@ WAY_ELSE = 20.0                 # a wait whose box is no farther is gone for bef
 WAY_JUMP = 2                    # reads the jump button is held
 WAY_LEAP_RUN = 1.2              # a leap's run before its jump
 WAY_HOPS = ("crouched", "leap")     # the legs that are a jump: tried again from the place before
-# a push toward a place farther than FAR has not moved the unit when it went less than STILL, or than PART of a free walk;
-# after STUCK such pushes in a row every other one jumps
+# Count a push as stuck if the unit moves less than WAY_STILL or WAY_STILL_PART of a free walk.
+# Only count pushes whose expected travel exceeds WAY_STILL. Beyond WAY_FAR, try a jump
+# at WAY_STUCK consecutive blocked pushes and every other one after that. Near a marked
+# edge, blind_jump() allows this only when the goal is high enough above the unit.
 WAY_STUCK, WAY_STILL, WAY_STILL_PART, WAY_FAR = 2, 0.12, 0.15, 0.5
 STUCK_DROP = 2.0                # a unit this far below its way has fallen off it
 FOOTING, FOOTING_BACK = 0.7, 1.0    # beside an edge floor is known this near the unit's track; so far back it is looked for
@@ -73,10 +75,13 @@ LEVEL_VITALS_EVERY = 1.0        # seconds between two reads of the units
 LEVEL_SHIELD_LOW, LEVEL_SHIELD_FULL = 0.45, 0.95
 LEVEL_RETREAT_MOST = 40.0       # seconds a unit stands for its shield at most
 LEVEL_TRACK_GAP = 6.0           # two places of the unit's track this far apart were not walked between
-MOVER_EVERY, MOVER_FAR, MOVER_FAST, MOVER_HIGH = 0.25, 30.0, 3.0, 2.0   # a vehicle this fast so near is read so often
+# Read units every MOVER_EVERY seconds when a vehicle within MOVER_FAR moves at least MOVER_FAST.
+# Ignore vehicles more than MOVER_HIGH above or below the unit when deciding whether to dodge.
+MOVER_EVERY, MOVER_FAR, MOVER_FAST, MOVER_HIGH = 0.25, 30.0, 3.0, 2.0
 MOVER_WARY, WARY_READS = 16.0, 8    # with one so near the unit walks by shorter pushes: it steps aside only between two
-STAND_FAR, STAND_NOBODY, STAND_FARTHER = 60.0, 150.0, 3.0   # nobody found for so long: enemies so many times farther off are
-                                                            # gone for; and for so long: back to the checkpoint
+STAND_FAR, STAND_NOBODY, STAND_FARTHER = 60.0, 150.0, 3.0   # After STAND_FAR seconds without finding an enemy,
+                                                            # multiply the search distance and route length limits by
+                                                            # STAND_FARTHER. After STAND_NOBODY seconds, return to the checkpoint.
 
 # ---- the fight
 

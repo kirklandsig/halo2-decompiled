@@ -1,11 +1,12 @@
-// A liquid such as the beam of a weapon: arcs that waver, each a line of segments. The level says how often the first four
-// segments are halved, and there is room for 256 of them.
+// Tests how many segments the game draws in a liquid arc and how many levels of noise it advances.
+// A liquid such as a weapon beam has arcs that waver. The level says how often to halve the four starting segments.
+// There is room for 256 segments. At that limit the game advances eight levels of noise.
 
 #include "../../../src/liquid_draw.cpp"
 #include "../../../src/random_real_between.cpp"
 #include "../network_limits/limits.h"
 
-enum { POINTS = k_liquid_maximum_arc_points, LEVELS = k_liquid_noise_level_count };
+enum { POINTS = k_liquid_maximum_arc_points, LEVELS = k_liquid_noise_level_count, ALL_NOISE_LEVELS = 0xffff };
 
 static long told;
 extern "C" void __cdecl port_game_note(char const *) { told++; }
@@ -18,22 +19,24 @@ static s_liquid_arc_noise noise;
    Each subdivision halves the segments. Reduced detail skips up to two subdivisions. */
 static long points_of(short exponent, bool reduced)
 {
-	static transform4x3f ends[2];
+	static transform4x3f ends[k_liquid_arc_endpoint_count];
 	s_sprite_strip_point *points = (s_sprite_strip_point *)memory_before_a_wall(POINTS * sizeof(s_sprite_strip_point));
 
-	ends[1].position.x = 8.0f;
+	ends[_liquid_arc_end].position.x = 8.0f;
 	arc.subdivision_exponent = exponent;
-	arc.active_levels = 0xffff;
+	arc.active_levels = ALL_NOISE_LEVELS;
 	arc.vertical_bias = 1.0f;
 	long count = liquid_build_noise_arc(reduced, 0, &arc, &noise, ends, 0.0f, points);
 	return points[0].position.x == 0.0f && fabs(points[count - 1].position.x - 8.0f) < 0.001f ? count : NONE;
 }
 
-/* The number of noises that go on with time for such an arc, NONE when what stands behind them is changed. */
+/* Returns the number of noise levels whose phase advances by half a cycle in one second.
+   Returns NONE if the update changes any of the test values after the noise record. */
 static long noises_of(short exponent)
 {
-	struct { s_liquid_arc_noise noise; real behind[32]; } record;
-	struct { s_liquid_arc arc; real behind[32]; } definition;
+	enum { EXTRA_VALUES = 32, EXTRA_RATES = 16 };
+	struct { s_liquid_arc_noise noise; real behind[EXTRA_VALUES]; } record;
+	struct { s_liquid_arc arc; real behind[EXTRA_VALUES]; } definition;
 	long count = 0;
 
 	memset(&record, 0, sizeof(record));
@@ -41,10 +44,10 @@ static long noises_of(short exponent)
 	definition.arc.subdivision_exponent = exponent;
 	/* The console reads rates past the nine of the arc when the level asks for more. */
 	real *rates = (real *)((byte *)&definition + offsetof(s_liquid_arc, rates));
-	for (long i = 0; i < LEVELS + 16; i++)
+	for (long i = 0; i < LEVELS + EXTRA_RATES; i++)
 		rates[i] = 0.5f;
 	liquid_noise_advance(&record.noise, &definition.arc, 1.0f);
-	for (long i = 0; i < 32; i++)
+	for (long i = 0; i < (long)NUMBEROF(record.behind); i++)
 	{
 		if (record.behind[i] != 0.0f)
 			return NONE;

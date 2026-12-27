@@ -91,9 +91,9 @@ def replaced_in_image(image, rows, tables, port_built, unlink):
             for b in bare:
                 for place in code[1]:
                     b[place:place + 4] = bytes(4)
-            if bare[0] == bare[1]:
-                kept += 1
-            r += ["code at 0x%08x" % at, "the port's (%s)" % r[1] if bare[0] == bare[1] else "NOT the port's"]
+            matches = bare[0] == bare[1]
+            kept += matches
+            r += ["code at 0x%08x" % at, "the port's (%s)" % r[1] if matches else "NOT the port's"]
             continue
         a = addr_of.get(r[0])
         v = word(a) if a is not None else None

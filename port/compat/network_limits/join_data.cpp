@@ -1,5 +1,6 @@
-// The state of a running game, which the host sends to a machine that joins. The packed data begins with the size
-// that it unpacks to, and only the size of the game's own state fits.
+// Tests that a machine joining a running game accepts only the right size of game state from the host.
+// The packed data starts with the size it expands to. The test also checks that the decoder rejects
+// a block that ends early.
 // @with port/library/blocks.c port/library/checksum.c
 
 #include "../../../src/simulation_world_and_updates.cpp"
@@ -33,17 +34,18 @@ void loop_allocator_initialize(s_loop_allocator *, long, const char *, c_memory_
 void *__stdcall loop_allocator_zalloc(void *, long count, long size) { return memory_before_a_wall(count * size); }
 void __stdcall loop_allocator_zfree(void *, void *) {}
 
-/* Builds a packed block that expands to size zero bytes. The size comes first. The block gives 1 to 258
-   zeros directly, then repeats the last zero 258 times at a time until it reaches the requested size. */
 static unsigned char *packed;
 static long packed_bits;
 
+/* Write ordinary fields low bit first. */
 static void pack_bits(unsigned long value, long count)
 {
 	for (long i = 0; i < count; i++, packed_bits++)
 		packed[packed_bits / 8] |= (value >> i & 1) << packed_bits % 8;
 }
 
+/* Writes a code from the compression format's fixed table. These codes go into the block
+   high bit first. Ordinary fields go in low bit first. */
 static void pack_code(unsigned long code, long count)
 {
 	while (count--)
@@ -57,17 +59,22 @@ static void pack_big_endian_32(unsigned long value)
 		pack_bits(value >> (8 * i), 8);
 }
 
+/* Builds a block of packed zeros and returns its packed size in bytes.
+   The block starts with the requested number of unpacked bytes. It gives 1 to 258 zeros
+   directly, then repeats the last zero in groups of 258. */
 static long pack_zeros(long size)
 {
+	enum { REPEAT_LENGTH = 258 };
+
 	memset(packed, 0, k_join_buffer_size);
 	packed_bits = 0;
 	pack_big_endian_32(size);
 	pack_bits(0x0178, 16);              /* the header of the format */
 	pack_bits(1 | 1 << 1, 3);           /* the last block, with the codes that are fixed */
 	long left = size;
-	for (long literals = 1 + (size - 1) % 258; literals; literals--, left--)
-		pack_code(0x30, 8);
-	for (; left; left -= 258)
+	for (long literals = 1 + (size - 1) % REPEAT_LENGTH; literals; literals--, left--)
+		pack_code(0x30, 8);             /* the fixed code for one zero byte */
+	for (; left; left -= REPEAT_LENGTH)
 	{
 		pack_code(0xc5, 8);             /* a length of 258 */
 		pack_code(0, 5);                /* a distance of 1 */
@@ -80,7 +87,8 @@ static long pack_zeros(long size)
 	return packed_bits / 8;
 }
 
-/* Unpacks data of which the last bytes are missing. It lies at the end of the memory that may be read. */
+/* Returns true if the decoder accepts a packed block with its last 100 bytes missing.
+   The remaining data ends at the last byte the decoder may read. */
 static bool unpacks_without_its_end(void)
 {
 	long size = pack_zeros(k_game_state_size) - 100, unpacked;

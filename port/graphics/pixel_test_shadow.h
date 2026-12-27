@@ -30,7 +30,7 @@ struct shadow_target
 static void make_shadow_target(shadow_target *target)
 {
 	memset(target, 0, sizeof(*target));
-	target->memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
+	target->memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	make_depth_and_colour_targets(&target->depth, &target->colour, target->memory ? target->memory->Data : 0, 64, 32);
 }
 
@@ -65,6 +65,14 @@ static void test_shadow_surface_in_game_memory(void)
 	TEST_CHECK("pixel", "a shadow map's depth surface in the game's own physical memory (entry 9's "
 		"place in the game, below the device's window) is taken as a depth target, as a colour target "
 		"there is", port_surface_taken(&game_depth) == 1 && port_surface_taken(&game_colour) == 2);
+}
+
+/* Draw one shadow sample and mark its six by eight pixels in the expected frame. */
+static inline __attribute__((always_inline)) void draw_shadow_sample(int left, float const coordinates[4], DWORD color)
+{
+	float const place[4][4] = { { coordinates[0], coordinates[1], coordinates[2], coordinates[3] } };
+	coordinate_quad((float)left, 110, (float)left + 6, 118, place);
+	expect_rectangle(left, 110, left + 6, 118, 0xffffffffu, color);
 }
 
 /* The map read as render mode 11 reads it, on stage 0 with the compare "greater" (shadow_compare_states_begin) and
@@ -103,9 +111,7 @@ static void test_shadow_reads(D3DTexture *map)
 			sampler_states(0, D3DTEXF_POINT);
 			D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, SHADOW_NEVER);
 		}
-		float const place[4][4] = { { reads[i][0], reads[i][1], reads[i][2], reads[i][3] } };
-		coordinate_quad(262.0f + 8.0f * (float)i, 110, 268.0f + 8.0f * (float)i, 118, place);
-		expect_rectangle(262 + 8 * i, 110, 268 + 8 * i, 118, 0xffffffffu, colours[i]);
+		draw_shadow_sample(262 + 8 * i, reads[i], colours[i]);
 	}
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, SHADOW_NEVER);
 	bool same = drawn_as_expected("shadow map");
@@ -140,11 +146,7 @@ static void test_shadow_map_drawn_again(shadow_target *target, D3DTexture *map)
 		{ 10.5f, 10.5f, 7000.0f, 1.0f } };   /* behind it: 0 */
 	static DWORD const again_colours[2] = { 0xffffffffu, 0 };
 	for (int i = 0; i < 2; i++)
-	{
-		float const place[4][4] = { { again[i][0], again[i][1], again[i][2], again[i][3] } };
-		coordinate_quad(326.0f + 8.0f * (float)i, 110, 332.0f + 8.0f * (float)i, 118, place);
-		expect_rectangle(326 + 8 * i, 110, 332 + 8 * i, 118, 0xffffffffu, again_colours[i]);
-	}
+		draw_shadow_sample(326 + 8 * i, again[i], again_colours[i]);
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, SHADOW_NEVER);
 	port_vulkan_shadow_raw_counts(raw_after);
 	port_backend_counts(targets_after);
@@ -309,14 +311,7 @@ static void test_caster_depth_offset(shadow_target *target)
 {
 	D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
-	{
-		float const offset = 550.0f, slope = 2.0f;
-		DWORD offset_word, slope_word;
-		memcpy(&offset_word, &offset, sizeof(offset_word));
-		memcpy(&slope_word, &slope, sizeof(slope_word));
-		D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, offset_word);
-		D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, slope_word);
-	}
+	set_depth_offset(550.0f, 2.0f);
 	caster_quad(0, 0, 64, 8, 1000000.0f, 1000000.0f);
 	caster_quad(0, 8, 64, 16, 2000000.0f, 2064000.0f);
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
@@ -378,7 +373,8 @@ static void test_eye_plane_without_depth(shadow_target *target)
 	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0, 1.0f, 0);
 	volatile float zero = 0.0f;
 	float const no_number = zero / zero;
-	unsigned long eye_before[2], eye_after[2];
+	enum { EYE_CUT, EYE_PLACELESS, EYE_COUNTS };
+	unsigned long eye_before[EYE_COUNTS], eye_after[EYE_COUNTS];
 	port_eye_counts(eye_before);
 	D3DDevice_Begin(D3DPT_TRIANGLELIST);
 	caster_corner(36.0f, 18.0f, 8000000.0f, 2.0f);
@@ -401,7 +397,7 @@ static void test_eye_plane_without_depth(shadow_target *target)
 		locked_pixel_word(target->memory, 48, 30) == 0xffffffffu &&
 		locked_pixel_word(target->memory, 30, 31) == 0xffffffffu &&
 		locked_pixel_word(target->memory, 8, 26) == 0 && locked_pixel_word(target->memory, 20, 30) == 0 &&
-		eye_after[0] == eye_before[0] + 2 && eye_after[1] == eye_before[1] + 1;
+		eye_after[EYE_CUT] == eye_before[EYE_CUT] + 2 && eye_after[EYE_PLACELESS] == eye_before[EYE_PLACELESS] + 1;
 	TEST_CHECK("pixel", "with no depth test, a triangle across the eye's plane is cut where w nears 0 "
 		"(drawn from its corners in front, not through infinity), and those wholly behind the eye or "
 		"with a corner of no number are left out (two cut, one of no place)", target->memory != NULL && eye);

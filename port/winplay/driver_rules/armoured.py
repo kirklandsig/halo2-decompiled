@@ -39,8 +39,9 @@ RUN_PAUSE = 300                 # ticks from the end of one run to the next
 
 
 def held_up(s, handle, far, tick):
-    """Whether the straight walk to a grenade comes no nearer (no_nearer). It starts again for another grenade, and after a
-    fight on the way."""
+    """Return True if the unit stops making progress on its straight walk to a grenade.
+    Restart the progress check for a different grenade, when the tick goes backward or when more than
+    LOOK_EVERY ticks pass between checks, as can happen during a fight."""
     walk = s.get("bomb_walk")
     if not walk or walk["to"] != handle or not 0 <= tick - walk["last"] <= LOOK_EVERY:
         walk = s["bomb_walk"] = {"to": handle}
@@ -99,7 +100,9 @@ class Armoured(Rule):
             self.later_go(seconds, tick, reads, pos, fw, ("foe", g.handle), {"point": tuple(g.place), "near": 0.3})
 
     def throw(self, f, tick, pos, d, a):
-        # (the driver itself keeps them for two enemies together or one with more strength than these have)
+        # Return a grenade press for an armored target in range if a grenade is ready and no friend is too close.
+        # Otherwise return None for an armored target. Leave other targets to the driver.
+        # The driver normally saves grenades for groups or for enemies stronger than these.
         s = self.s
         if a.squad not in s.get("armoured", ()):
             return super().throw(f, tick, pos, d, a)

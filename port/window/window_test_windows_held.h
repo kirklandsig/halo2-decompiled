@@ -23,6 +23,8 @@ enum held_action
 	HELD_INPUT = 1, HELD_FRAME_CHANGE, HELD_REPAINT, HELD_CLOSE, HELD_DISPLAY_CHANGE
 };
 
+enum held_loop { HELD_NO_LOOP, HELD_MOVE_LOOP, HELD_MENU_LOOP };
+
 static struct
 {
 	int menu;                /* the system menu, else the title bar */
@@ -31,8 +33,9 @@ static struct
 	volatile int begun, half, done;
 	/* At the midpoint, in_loop is the system's report and looping is the
 	   window's. clipped says whether the window confines the pointer. */
-	int in_loop, looping, clipped;
-	long redrawn;            /* zero passes the repaint checks (HELD_REPAINT) or the size check (HELD_DISPLAY_CHANGE) */
+	enum held_loop in_loop;
+	int looping, clipped;
+	long check_errors;       /* zero passes the repaint checks or the size check during a display change */
 	uint32_t posted, from, to; /* the message that begins the hold, the loop's beginning, the hold's end */
 	int loops_before;        /* held_pc_loops at the first of them */
 } held;
@@ -43,10 +46,11 @@ static int held_new_frame; /* the game's frames are 160 x 120, else 320 x 240 */
 static volatile int held_resized; /* the game's frames have the new size: 1, and 2 when the window took it in the hold */
 static int held_pc_loops;  /* the stand-in's loops (held_pc_default) */
 
-/* whether the window's thread is in the system's loop: 1 a move or a
-   sizing, 2 a menu, by the system's own account of that thread */
-static int held_loop_of(void *window)
+/* Return the loop Windows reports for the window's thread.
+   HELD_NO_LOOP also covers a failed query. */
+static enum held_loop held_loop_of(void *window)
 {
+	enum { TEST_THREAD_MOVE_SIZE = 2, TEST_THREAD_MENU = 4 };
 	struct
 	{
 		uint32_t size, flags;
@@ -64,8 +68,10 @@ static int held_loop_of(void *window)
 	memset(&thread, 0, sizeof(thread));
 	thread.size = sizeof(thread);
 	if (!thread_state || !thread_state(thread_of(window, NULL), &thread))
-		return 0;
-	return thread.flags & 2 ? 1 : thread.flags & 4 ? 2 : 0;
+		return HELD_NO_LOOP;
+	if (thread.flags & TEST_THREAD_MOVE_SIZE)
+		return HELD_MOVE_LOOP;
+	return thread.flags & TEST_THREAD_MENU ? HELD_MENU_LOOP : HELD_NO_LOOP;
 }
 
 /* Checks whether the pointer is confined to the inside of the window.
@@ -77,7 +83,7 @@ static int held_pointer(void)
 	struct test_rect clip, inside;
 	if (!to_screen)
 		*(void **)&to_screen = dlsym(dlopen("user32.dll", RTLD_NOW), "ClientToScreen");
-	if (!system_clip_now || !system_clip_now(&clip) || !system_client(test_window, &inside) ||
+	if (!read_room(&clip) || !system_client(test_window, &inside) ||
 		!to_screen(test_window, &inside.left) || !to_screen(test_window, &inside.right))
 		return 0;
 	inside.left = inside.left < 0 ? 0 : inside.left;
@@ -88,14 +94,17 @@ static int held_pointer(void)
 /* the window's inside made black, as where another window lay over it */
 static void held_wipe(void)
 {
+	enum { TEST_BLACKNESS = 0x42 };
 	static int (TEST_SYSTEM_CALL *fill)(void *dc, int x, int y, int width, int height, uint32_t how);
 	void *dc = system_get_dc(test_window);
 	*(void **)&fill = dlsym(dlopen("gdi32.dll", RTLD_NOW), "PatBlt");
-	fill(dc, 0, 0, 160, 120, 0x42);
+	fill(dc, 0, 0, 160, 120, TEST_BLACKNESS);
 	system_release_dc(test_window, dc);
 }
 
-/* whether the system's loop, or the stand-in's, has the thread of the window now */
+/* Return true if the window or Windows reports a loop in progress,
+   or if the stand-in has started a loop since the hold began.
+   The stand-in's count still shows the loop after it ends. */
 static int held_loop_runs(void)
 {
 	struct port_window_status status;
@@ -103,8 +112,11 @@ static int held_loop_runs(void)
 	return status.looping || held_loop_of(test_window) || held_pc_loops != held.loops_before;
 }
 
-/* compares the window's inside until it is the frame drawn at that scale, for a minute at most: compare_window's answer.
-   (Without a thread of its own the window draws nothing in the hold: one look, which nobody asks about) */
+/* Return the number of pixels that differ from the scaled frame,
+   or -1 if the window cannot be read. If the window has its own
+   thread, retry up to 600 times with 100 ms between comparisons
+   to give it time to draw. Otherwise it draws nothing during the
+   hold, so check once. The test ignores that result. */
 static int held_drawn(int width, int height, int scale)
 {
 	struct port_window_status status;
@@ -118,9 +130,8 @@ static int held_drawn(int width, int height, int scale)
 /* These mouse commands include the click location in their low four bits. */
 enum
 {
-	TEST_COMMAND_MASK = 0xfff0, TEST_COMMAND_MOVE = 0xf010,
+	TEST_COMMAND_MOVE = 0xf010,
 	TEST_MOVE_BY_TITLE = 0xf012, TEST_OPEN_SYSTEM_MENU = 0xf093,
-	TEST_VIRTUAL_ESCAPE = 0x1b,
 	TEST_CLICK_POSITION = 0x00200020 /* x = 32, y = 32 */
 };
 
@@ -151,7 +162,7 @@ static void *held_player(void *unused)
 		   reaches the window during the hold. */
 		post_key(SCAN_W, 0, 0);
 		post_key(SCAN_D, 1, 0);
-		system_send(test_window, MESSAGE_KEY_DOWN, 0, 1 | SCAN_F << 16);
+		system_send(test_window, MESSAGE_KEY_DOWN, 0, key_message_bits(SCAN_F, 1, 0, 0));
 		system_send(test_window, MESSAGE_RAW_INPUT, 0, 1);
 	}
 	else if (held.work == HELD_DISPLAY_CHANGE)
@@ -166,20 +177,20 @@ static void *held_player(void *unused)
 		system_send(test_window, MESSAGE_DISPLAY_CHANGE, TEST_BITS_PER_PIXEL, 768 << 16 | 1024);
 		for (i = 0; i < 6000 && !client_is(640, 480); i++)
 			test_sleep(10);
-		held.redrawn = client_is(640, 480) ? 0 : 1;
+		held.check_errors = !client_is(640, 480);
 	}
 	else if (held.work == HELD_REPAINT)
 	{
 		/* smaller (nothing of the window is uncovered), its inside
 		   wiped, then larger: the last frame drawn again each time */
 		drag_inside(160, 120);
-		held.redrawn = held_drawn(160, 120, 1);
+		held.check_errors = held_drawn(160, 120, 1);
 		held_wipe();
-		held.redrawn += compare_window(160, 120, 160 * 4, 1) > 0 ? 0 : 1;
+		held.check_errors += compare_window(160, 120, 160 * 4, 1) <= 0;
 		system_invalidate(test_window, NULL, 1);
-		held.redrawn += held_drawn(160, 120, 1);
+		held.check_errors += held_drawn(160, 120, 1);
 		drag_inside(480, 360);
-		held.redrawn += held_drawn(160, 120, 3);
+		held.check_errors += held_drawn(160, 120, 3);
 	}
 	else if (held.work == HELD_CLOSE)
 		system_post(test_window, MESSAGE_CLOSE, 0, 0);
@@ -247,7 +258,7 @@ static int held_looping(void)
 	} while (0)
 
 /* Runs the game's frames and reads while held_player holds the title bar or system menu.
-   The work argument selects the action listed in held above. A nonzero pause simulates
+   The work argument selects an action from enum held_action. A nonzero pause simulates
    loading by stopping frames and reads for that many milliseconds during the hold. */
 static void held_run(int menu, unsigned milliseconds, enum held_action work, unsigned pause)
 {
@@ -267,7 +278,7 @@ static void held_run(int menu, unsigned milliseconds, enum held_action work, uns
 		if (pause && held.begun && system_ticks() - held.from > 500)
 		{
 			test_sleep(pause);
-			for (i = 0; i < 6000 && !held.half; i++) /* the window's own thread has done its part by then */
+			for (i = 0; i < 6000 && !held.half; i++) /* Wait for held_player to finish the repaint checks. */
 				test_sleep(10);
 			held_last_shown = 0; /* the game's own pause, not the window's */
 			pause = 0;
@@ -324,9 +335,10 @@ static intptr_t TEST_SYSTEM_CALL held_pc_default(void *window, uint32_t message,
 	return 0;
 }
 
-/* Wine's move loop checks the thread's keyboard state for the left mouse
-   button. Mark it down for the duration of the call because this desktop
-   refuses the input calls that would press it. */
+/* Run Wine's default window procedure with the left mouse button marked
+   down during a move. Pass other messages through unchanged.
+   Wine's move loop checks the thread's keyboard state for the button.
+   This desktop refuses the input calls that would press it. */
 static intptr_t TEST_SYSTEM_CALL held_wine_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
 	static int (TEST_SYSTEM_CALL *set_keys)(const unsigned char *keys);
@@ -336,22 +348,28 @@ static intptr_t TEST_SYSTEM_CALL held_wine_default(void *window, uint32_t messag
 		return held_own_default(window, message, wparam, lparam);
 	*(void **)&set_keys = dlsym(dlopen("user32.dll", RTLD_NOW), "SetKeyboardState");
 	memset(keys, 0, sizeof(keys));
-	keys[1] = 0x80;
+	keys[TEST_VIRTUAL_MOUSE_LEFT] = 0x80;
 	set_keys(keys);
 	answer = held_own_default(window, message, wparam, lparam);
-	keys[1] = 0;
+	keys[TEST_VIRTUAL_MOUSE_LEFT] = 0;
 	set_keys(keys);
 	return answer;
 }
 
-/* the pointer held again: the window looks after it a few times a second */
+/* Keep presenting frames and reading the gamepad until the system
+   confines the pointer to the window again or a minute passes.
+   Return true if the pointer is confined at the final check.
+   The window checks the pointer a few times a second. */
 static int held_waits_for_pointer(void)
 {
 	HELD_TURNS_UNTIL(held_pointer());
 	return held_pointer();
 }
 
-/* the window has the mouse again, which its own thread takes when it comes to it */
+/* Keep presenting frames and reading the gamepad until the window
+   reports mouse capture again or a minute passes. Return true if
+   the last report shows capture. The window's own thread can take
+   the mouse after the game resumes. */
 static int held_captures(void)
 {
 	struct port_window_status status;
@@ -367,7 +385,7 @@ static void held_note(const char *what)
 	snprintf(text, sizeof(text), "%s, held %.1f s: %lu frames, the longest time between two %.3f s; the system's loop "
 		"%s; the window's count %lu loops, %.3f s, %lu frames shown meanwhile; %lu messages on the window's own thread, "
 		"%.3f ms", what, (held.to - held.from) / 1000.0, held_frames, held_longest / 1000.0,
-		held.in_loop == 1 ? "a move" : held.in_loop == 2 ? "a menu" : "not seen", status.loops,
+		held.in_loop == HELD_MOVE_LOOP ? "a move" : held.in_loop == HELD_MENU_LOOP ? "a menu" : "not seen", status.loops,
 		status.loop_microseconds / 1e6, status.loop_frames,
 		status.thread_messages[PORT_WINDOW_MESSAGE_INPUT] + status.thread_messages[PORT_WINDOW_MESSAGE_WINDOW] +
 			status.thread_messages[PORT_WINDOW_MESSAGE_OTHER],
@@ -403,8 +421,7 @@ static int held_open(int pc, int own)
 	*(void **)&system_clip_now = dlsym(user, "GetClipCursor");
 	*(void **)&system_send = dlsym(user, "SendMessageA");
 	*(void **)&held_own_default = dlsym(user, "DefWindowProcA");
-	if (system_clip_now)
-		system_clip_now(&test_clip_free);
+	read_room(&test_clip_free);
 	port_window_system_stand_in("DefWindowProcA", pc ? (void *)held_pc_default : (void *)held_wine_default);
 	port_window_system_stand_in("GetRawInputData", (void *)held_raw);
 	make_frame(320, 240, 320 * 4, 5);
@@ -420,8 +437,7 @@ static int held_open(int pc, int own)
 		system_set_focus(test_window);
 	held_turn();
 	test_sleep(200);
-	test_clip_took = system_clip_now && system_clip_now(&test_clip_held) &&
-		!same_rect(&test_clip_held, &test_clip_free);
+	test_clip_took = read_room(&test_clip_held) && !same_rect(&test_clip_held, &test_clip_free);
 	return 1;
 }
 
@@ -439,7 +455,7 @@ static void held_by_title(int pc, int own)
 	held_note("the title bar");
 	port_window_read_status(&status);
 	test_check("held", "the title bar held: the system's loop ran (its own account of the thread, or the stand-in's), "
-		"and the window counts one", (pc ? held_pc_loops == 1 : held.in_loop == 1) && status.loops == 1 &&
+		"and the window counts one", (pc ? held_pc_loops == 1 : held.in_loop == HELD_MOVE_LOOP) && status.loops == 1 &&
 		!status.looping && status.loop_microseconds > 2000000 &&
 		status.loop_microseconds < 1000.0 * (system_ticks() - held.posted + 50));
 	if (own)
@@ -485,8 +501,8 @@ static void held_by_menu(int own)
 	held_run(1, 2000, HELD_INPUT, 0);
 	held_note("the system menu");
 	port_window_read_status(&status);
-	test_check("held", "the system menu open: the system's loop ran, and the window counts it", held.in_loop == 2 &&
-		status.loops == 2 && !status.looping);
+	test_check("held", "the system menu open: the system's loop ran, and the window counts it",
+		held.in_loop == HELD_MENU_LOOP && status.loops == 2 && !status.looping);
 	test_check("held", own ? "the menu open 2 s: the frames go on (no two of them so far apart as it is open)" :
 		"the menu open 2 s: the game stands still that long, as before", own ? held_longest < 1400 :
 		held_longest > 1800);
@@ -523,7 +539,7 @@ static void held_loading(int own)
 	if (own)
 	{
 		test_check("held", "the game loading, and the window made smaller, uncovered and made larger while it is held: "
-			"the last frame drawn again each time, by the window's own thread", held.redrawn == 0);
+			"the last frame drawn again each time, by the window's own thread", held.check_errors == 0);
 		test_check("held", "and in the whole run no stretch in which the window did not answer (none of two seconds, "
 			"and the game loads for more)", status.unanswered_longest_microseconds < 2000000);
 	}
@@ -538,7 +554,7 @@ static void held_other_display(int own)
 	held_note("the title bar, dragged to a display of another scale");
 	test_check("held", own ? "dragged to a display of another scale, whose settings change: the size the system "
 		"suggests taken within the drag, and the frames go on" : "dragged to a display of another scale, whose "
-		"settings change: the size the system suggests taken within the drag", held.redrawn == 0 &&
+		"settings change: the size the system suggests taken within the drag", held.check_errors == 0 &&
 		(!own || held_longest < 1400) && compare_window(160, 120, 160 * 4, 4) == 0 && nothing_held());
 }
 

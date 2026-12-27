@@ -243,10 +243,14 @@ def revert_world_run(limit=200.0, **world):
 
 @check
 def revert_answer():
-    """--answer-revert: a revert in the level of the look tests (the game time back, the volume count the same, after a test
-    passed) lets the sticks go and answers the four tests again, then walks again; judged only once the game time runs on (a
-    load's hold); a step back before any test (a level's start) or with another count (another level) is none; the device and
-    volume answers begin again, rows kept; the watches added, and the refusals."""
+    """Check how --answer-revert detects a return to a checkpoint and restarts the look tests.
+    After a test passes, a drop of at least REVERT_BACK ticks may signal a return.
+    The player waits for the clock to advance again after loading. If it reaches its previous high,
+    the player ignores the drop. Otherwise the same volume count signals a return and a different
+    count marks another level. A drop before any test passes marks the level start in this test.
+    On a return, the player releases the sticks, answers all four tests again and resumes walking.
+    The device and volume answers restart and keep their rows. Also check the added watches and
+    the command-line combinations the program rejects."""
     w, a = revert_world_run(revert_at=120.0, level_start=4.0)
     s = a.summary()
     assert [p[1] for p in w.passes] == ["normal"] * 8, w.passes

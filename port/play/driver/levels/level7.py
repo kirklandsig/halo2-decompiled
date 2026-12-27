@@ -7,7 +7,7 @@ level7_top.py handles the work at the top of the core's lift. flying.py handles 
 
 A numeric goal is THOUSAND plus the volume number. WORLD_WAYS uses world heights, as in level 6."""
 from driver.geometry import flat
-from driver.levels.level6 import START, lowered, weapon_way
+from driver.levels.level6 import LOWER_HALL, LOWER_STAIR, UPPER_STAIR, START, lowered, weapon_way
 from driver.look import LET_GO
 
 NAME = "seventh"
@@ -43,7 +43,8 @@ CORE_LIFT_SIDE, CORE_LIFT, CORE_LIFT_CONTROL = (-1.9, -4.3, 32.1), (0.0, 0.5, 32
 # (behind the corner at the foot of the last building's ramp before volume 67, and the squads that
 # go up it as the unit comes)
 RAMP_LEE, RAMP_SQUADS = (157.3, -7.9, 28.0), (109, 110)
-# where an enemy is gone to while the goal waits
+# Areas where the unit hunts enemies while waiting at each goal.
+# Each area gives minimum x, maximum x, minimum y and maximum y.
 ROOMS = {"hall7": (-9.0, 9.0, 97.0, 112.4), "yard7": (-8.0, 8.0, 43.4, 68.9), "core7": (-10.6, 10.6, -16.6, 10.6),
           "boss7": (119.0, 152.0, -10.4, 10.4)}
 # from the landing under the core to the last building's hall: low along the south, clear of the beams over the middle
@@ -130,13 +131,9 @@ WORLD_WAYS = {
            (143.1, -6.9, 26.5)],
     4063: [(142.3, -7.3, 26.5), (143.1, -6.9, 26.5), (144.7, -5.3, 26.4), (146.3, -3.7, 26.5), (146.7, -1.5, 26.5),
            (148.5, -0.1, 26.5), (150.7, 0.7, 26.5)],
-    4068: [(150.3, 0.7, 26.5), (152.9, 0.5, 26.5), (153.5, 2.5, 26.5), (155.5, 2.7, 26.5), (156.3, 1.5, 26.5),
-           (156.5, 0.7, 26.5), (158.5, 0.1, 26.5), (159.1, -3.5, 27.03), (158.5, -7.5, 28.0), (154.1, -7.9, 29.0),
-           (152.1, -7.5, 29.5)],
-    4067: [(154.1, -7.9, 29.0), (152.1, -7.5, 29.5), (151.1, -5.9, 29.5), (151.1, -2.9, 30.78), (151.4, -0.1, 31.0),
-           (151.1, 1.5, 31.0), (151.1, 5.9, 32.5)],
-    4076: [(151.1, 5.9, 32.5), (152.1, 8.1, 32.5), (155.5, 8.1, 33.7), (158.9, 7.3, 34.0), (157.9, 5.9, 34.0),
-           (157.7, 0.9, 34.0), (155.1, 0.1, 34.5)],
+    4068: [*reversed(LOWER_HALL), LOWER_STAIR[-2]],
+    4067: list(reversed(LOWER_STAIR)),
+    4076: [*reversed(UPPER_STAIR), (157.7, 0.9, 34.0), (155.1, 0.1, 34.5)],
     4077: [(155.1, 0.1, 34.5), (152.9, 0.1, 35.5), (149.1, 0.1, 35.5), (147.1, 0.1, 35.5), (144.1, 0.1, 35.5)],
     4073: [(147.1, 0.1, 35.5), (144.1, 0.1, 35.5), (141.7, -0.1, 35.5), (139.7, -1.1, 35.5), (137.9, -2.5, 35.45)],
     4074: [(139.7, -1.1, 35.5), (137.9, -2.5, 35.45), (135.7, -3.5, 35.4), (133.5, -3.5, 35.5), (131.1, -3.5, 35.5)],
@@ -298,8 +295,11 @@ class Level7:
             self.stand_in_tower("hall7", HALL_WAIT, seconds, tick, pos, fw, 1.5)
 
     def before_shaft_lift(self, seconds, tick, pos, fw):
-        """In the passage's end: the lift starts once the unit has been on it, so whoever stands there is
-        fought from here first."""
+        """Hold the unit at the end of the passage to fight enemies on the lift before boarding.
+        The lift starts once the unit steps onto it.
+        Move on after 240 ticks near the passage mouth without a nearby enemy, or after more than
+        3600 ticks since the previous goal. Also move on if the unit is already past the mouth
+        or below height 51."""
         s, here = self.s, self.frame(pos)
         if self.foes(pos, 13.0, 3.0) or flat(pos, LIFT_MOUTH) > 1.2 or not 0 <= tick - s.get("mouth7", tick + 1):
             s["mouth7"] = tick
@@ -321,9 +321,12 @@ class Level7:
             self.rest(fw, tick)
 
     def off_the_lip(self, tick, pos, fw, goal):
-        """The shaft's lift has a curb round its plate, and where that is open a sill, 0.3 lower and with nothing beside it.
-        A unit that fights or heals there drops off sooner or later, and a walk slides along the step. So before all
-        that a jump toward the plate's middle, from as near an edge as no step may end. True where it makes one."""
+        """Jump toward the middle of the shaft's lift when the unit is too close to an edge for a safe step.
+        Return True when the unit makes the jump.
+
+        Gaps in the curb around the plate have a sill 0.3 lower, with nothing beside it.
+        A unit that fights or heals there eventually falls off. Walking slides the unit along the step,
+        so the jump takes priority."""
         if goal != "lift7":
             return False
         if not self.in_shaft(pos) or not 23.0 < self.frame(pos)[2] + START[2] < 51.0 or self.tower_footing(pos):
@@ -391,8 +394,9 @@ class Level7:
                                     self.where(pos), 0 <= since < 240)
 
     def press_core_control(self, tick, words, again):
-        """The action button at the core lift's control, which is ahead and answers from 0.95 at most: a step up to
-        it first when it was pressed for nothing just now."""
+        """Press the action button to operate the core lift's control ahead of the unit.
+        The control responds from at most 0.95 away. Set again after a recent unsuccessful press
+        to start a step toward the control before pressing again."""
         self.s["pressed7"] = tick
         self.log("t%d %s" % (tick, words % (", a step nearer" if again else "")))
         self.send((["+0 stick left 0 0.6", "+10t stick left 0 0"] if again else ["+0 stick left 0 0"]) +
@@ -428,7 +432,9 @@ class Level7:
             self.press_through(seconds, tick, None)
 
     def in_scene(self, seconds, tick, pos, fw):
-        """The scene that puts the unit into the flying vehicle; the flight takes it from there (flying.py)."""
+        """Try to skip the scene before or after the flight when skipping is enabled.
+        Wait at least 60 ticks after the previous goal. The first scene puts the unit in the
+        flying vehicle. flying.py handles the flight."""
         if tick - self.passed_at(tick) >= 60:
             self.press_scene(seconds, tick)
 
@@ -441,10 +447,11 @@ class Level7:
             self.in_scene(seconds, tick, pos, fw)
 
     def behind_ramp(self, seconds, tick, pos, fw):
-        """Returns True while the unit waits behind the ramp's corner, where the game makes a checkpoint, or walks back
-        there from where a fight has taken it: the way up begins at that corner. Two squads go up the ramp to fight
-        others above. After a short wait the unit can leave early if both squads are gone and its shield has
-        recovered."""
+        """Return True while guiding the unit back to the ramp's corner or waiting there.
+        The climb starts at that corner, where the game makes a checkpoint. A fight can take the unit away.
+        The wait includes the walk back. Once within 3.0 of the corner, the unit can leave after 1200 ticks.
+        Two squads go up the ramp to fight others above. If both are gone and the shield has recovered,
+        the unit can leave after 120 ticks. Return False immediately at height 28.8 or higher."""
         s = self.s
         if self.frame(pos)[2] + START[2] >= 28.8:
             return False
@@ -472,7 +479,8 @@ class Level7:
     # ---- where the floor ends
 
     def drop_trail(self):
-        """What the unit walked before is no way back any more."""
+        """Cancel the retreat and clear both the full trail and the trail of places visited while healed.
+        The old route no longer leads back."""
         self.s.pop("retreat", None)
         self.s["trail"], self.s["trail_healed"] = [], []
 

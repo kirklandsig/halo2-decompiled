@@ -42,7 +42,9 @@ put your value behind the `=` and start the game again:
 | Setting | Values, and what they do | By itself |
 | --- | --- | --- |
 | **Your files (`runtime/`, `library/`, `link/`)** | | |
-| `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder, and beside that `bink`, the films' folder; it is only read. Or the image of your disc, whose files are copied once. The start files find it themselves: they ask you and remember it |  |
+| `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder, and beside that `bink`, the films' folder; it is only read. Or the image of your disc, which has to stay where it is. The start files find it themselves: they ask you and remember it |  |
+| `HALO2_PORT_COPY_IMAGE` | where your copy is the image of your disc, `1`: its files are copied once, 4 to 5 GB, into the folder `d` with the saves, and the game plays from those; `0`: it plays straight from the image; unset: the same, and the question after you chose an image has the choice. A copy is better for an image on a slow drive or on one that you unplug |  |
+| `HALO2_PORT_CONTENT` | the folder with your map packs, where the game plays straight from an image; unset: `d/content` with the saves |  |
 | `HALO2_PORT_XBE` | your copy's executable, where it is not `default.xbe` in that folder |  |
 | `HALO2_PORT_ROOT` | the folder for saves and the copies of the maps. In the settings file it moves those and not the file itself |  |
 | `HALO2_PORT_DRIVE_U`, `HALO2_PORT_DRIVE_Z` | one of the console's drives in a folder of its own: `U` has the profiles and saved games, `Z` the copies of the maps; any other letter goes too |  |
@@ -229,6 +231,7 @@ These have no line in `settings_table.h`, so the log does not name them.
 | `HALO2_PORT_CHECKS_STATES_PLAY` | read by the same game, set by `states.py --play PADS`: how many gamepads play in a level by the tick, 1 to 4 (unset: none) |
 | `HALO2_PORT_CHECKS_STATES_LEVEL` | read by the same game, set by `states.py --levels TICKS`: after so many ticks of a campaign level it is won and the next begins, and after the last one the program ends; a game of several players is over after as many (unset: never) |
 | `HALO2_PORT_CHECKS_STATES_MAP` | read by the same game, set by `states.py --map NUMBER`: only the level of that map has those ticks, the levels before it are won after 30 (unset: every level) |
+| `HALO2_PORT_CHECKS_STATES_TOUR` | read by the same game, set by `states.py --tour TICKS`: every so many ticks the first player's unit is put into the campaign level's next trigger volume (unset: never) |
 | `HALO2_PORT_CHECKS_STATES_GAMES` | read by the same game, set by `states.py --split-screen`: the program ends in the last of so many games of several players (unset: it goes on) |
 
 ## More on some of them

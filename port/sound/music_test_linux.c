@@ -25,7 +25,8 @@ enum { music_kind = 0x161 }; /* the format's number in the music's header */
    none). */
 struct context { int channels, rate, bits, block, opened; uint8_t settings[settings_bytes]; long held, ready; };
 
-static const struct codec codec = {"wmav2", "stand-in", 1, 86024};
+enum { media_audio = 1, codec_wma_v2 = 86024 };
+static const struct codec codec = {"wmav2", "stand-in", media_audio, codec_wma_v2};
 
 EXPORT const struct codec *avcodec_find_decoder_by_name(const char *name)
 {
@@ -41,9 +42,12 @@ EXPORT const struct codec *avcodec_find_decoder_by_name(const char *name)
 
 EXPORT void *avcodec_alloc_context3(const struct codec *of)
 {
+    if (of != &codec)
+        return NULL;
     struct context *c = calloc(1, sizeof(*c));
-    c->held = c->ready = -1;
-    return of == &codec ? c : NULL;
+    if (c)
+        c->held = c->ready = -1;
+    return c;
 }
 
 EXPORT void avcodec_free_context(struct context **c)
@@ -73,11 +77,18 @@ EXPORT int avcodec_parameters_to_context(struct context *c, const struct form *f
 
 EXPORT int av_opt_set_int(struct context *c, const char *name, int64_t number, int flags)
 {
-    int *to = !strcmp(name, "ar") ? &c->rate : !strcmp(name, "b") ? &c->bits : !strcmp(name, "block_align") ? &c->block :
-              !strcmp(name, "ac") ? &c->channels : NULL;
-    if (!to || flags)
+    if (flags)
         return -1;
-    *to = (int)number;
+    if (!strcmp(name, "ar"))
+        c->rate = (int)number;
+    else if (!strcmp(name, "b"))
+        c->bits = (int)number;
+    else if (!strcmp(name, "block_align"))
+        c->block = (int)number;
+    else if (!strcmp(name, "ac"))
+        c->channels = (int)number;
+    else
+        return -1;
     return 0;
 }
 
@@ -122,7 +133,10 @@ EXPORT int av_new_packet(struct block *b, int size)
     return b->data ? 0 : no_memory;
 }
 
-/* A block, or NULL at the end: the one that waited can now be taken. */
+/* Accepts a block and makes the previous block ready for output.
+   Pass NULL at the end to make the last block ready. Returns 0 on
+   success. A wrong size or a fifth byte of 255 returns -1 and leaves
+   both blocks unchanged. */
 EXPORT int avcodec_send_packet(struct context *c, const struct block *b)
 {
     if (b && (b->size != c->block || b->data[4] == 255))

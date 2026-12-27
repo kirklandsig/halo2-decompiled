@@ -57,9 +57,14 @@ def windows_counter(map_file, folder):
     return frame_counter(fields)
 
 
+# Linux reserves the low bits of a PID clock ID for the clock type and the per-thread flag.
+CLOCK_TYPE_BITS = 3
+PROCESS_CPU_CLOCK = 2  # scheduled CPU time across all threads
+
+
 def process_clock(pid):
     """The kernel's clock of the processor time of all of PID's threads (clock_getcpuclockid's own number for it)."""
-    return (~pid << 3) | 2
+    return (~pid << CLOCK_TYPE_BITS) | PROCESS_CPU_CLOCK
 
 
 def sample_key(sample):
@@ -161,7 +166,9 @@ def parse_sample(row):
 
 
 def read_samples(path):
-    """The samples write_samples kept, or none."""
+    """Return the samples saved by write_samples in file order.
+    Keep the available fields of a short row and give extra fields names starting with extra0.
+    Return an empty list if the file cannot be read or any number cannot be parsed."""
     try:
         with open(path) as f:
             rows = [line.rstrip("\n").split("\t") for line in f][1:]
@@ -194,9 +201,11 @@ NON_PART_COLUMNS = ("us", "waits", "draws", "triangles", "passes", "switches", "
 
 
 def frame_rows(samples, first, last, parts):
-    """Summarise intervals between frame counter changes from sample index FIRST to LAST.
-    A row covers several frames if the counter jumps. It gives elapsed and CPU time,
-    the game thread's run and queue times, bytes read, screen movement and graphics timings."""
+    """Summarize the samples from index FIRST through LAST in rows of one or more frames.
+    Each interval ends at the next change in the frame counter or at LAST, whichever comes first.
+    Count at least one frame even if the counter stays the same. A jump can put several frames in one row.
+    Each row gives elapsed and CPU time, the game thread's run and queue times, bytes read,
+    screen movement and graphics timings."""
     got = []
     i = first
     while i < last:
@@ -281,7 +290,7 @@ def timed_presses(rows, turns, samples, parts):
             r["frames"] = press_frames(samples, parts, r["run second"], reads[i], turn, target, until)
 
 
-def median(values):
+def upper_median_or_zero(values):
     values = sorted(values)
     return values[len(values) // 2] if values else 0.0
 
@@ -304,11 +313,12 @@ def frame_lines(rows, most=10):
     whole = sum(drawing.values()) + sum(g["game"] + g["pace"] for g in got)
     out = ["press to finished screen: %d presses, median %d frames and %.2f s, most %d frames and %.2f s; %d of them "
            "changed the screen, with a median of %d frames in which one moves" % (
-               len(got), median([g["frames"] for g in got]), median([g["seconds"] for g in got]),
-               max(g["frames"] for g in got), got[0]["seconds"], len(moved), median([g["moves"] for g in moved])),
+               len(got), upper_median_or_zero(g["frames"] for g in got),
+               upper_median_or_zero(g["seconds"] for g in got), max(g["frames"] for g in got), got[0]["seconds"],
+               len(moved), upper_median_or_zero(g["moves"] for g in moved)),
            "  a frame: %.0f ms of the program's processor time at the median, %.0f ms of it on the game's thread" % (
-               1000 * median([g["cpu"] / max(1, g["frames"]) for g in got]),
-               1000 * median([g["run"] / max(1, g["frames"]) for g in got])),
+               1000 * upper_median_or_zero(g["cpu"] / max(1, g["frames"]) for g in got),
+               1000 * upper_median_or_zero(g["run"] / max(1, g["frames"]) for g in got)),
            "  the frames' time: %s in the game's code (its waits for files too), %s waiting for the next picture, "
            "the drawing's parts: %s" % (
                share(sum(g["game"] for g in got), whole), share(sum(g["pace"] for g in got), whole),

@@ -120,14 +120,17 @@ static uint32_t port_shader_depth_word(struct port_fragment *f, uint32_t loaded[
 	uint32_t place = port_load(s, s->t_vec4, frag_coord);
 	uint32_t column = port_sub(s, port_extract(s, place, 0), port_const_f(s, 0.5f));
 	uint32_t row = port_sub(s, port_extract(s, place, 1), port_const_f(s, 0.5f));
-	if (f->key->depth == 2)
+	if (f->key->depth == D3DZB_USEW)
 	{
 		uint32_t across = port_mul(s, loaded[7][1], port_sub(s, column, loaded[7][3]));
 		uint32_t down = port_mul(s, loaded[7][2], port_sub(s, row, loaded[8][0]));
 		uint32_t over = port_add(s, port_add(s, loaded[7][0], across), down);
-		/* (kept for the levels of detail) */
-		uint32_t w = port_select(s, port_relation(s, OP_FGREATER, over, zero), f->w = port_inverse(s, over), zero);
-		uint32_t inside = port_binary(s, OP_AND, s->t_bool,
+		uint32_t positive = port_relation(s, OP_FGREATER, over, zero);
+		uint32_t w, inside;
+		/* Level calculations need the reciprocal even where the depth test uses zero. */
+		f->w = port_inverse(s, over);
+		w = port_select(s, positive, f->w, zero);
+		inside = port_binary_bool(s, OP_AND,
 			port_relation(s, OP_FGREATEREQUAL, w, port_uniform(f, PORT_U_TESTS, 1)),
 			port_relation(s, OP_FLESSEQUAL, w, port_uniform(f, PORT_U_TESTS, 2)));
 		port_discard_if(s, port_not(s, inside));
@@ -163,7 +166,7 @@ uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord)
 		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, row, port_const_index(s, 2)),
 		port_binary_int(s, OP_BITWISE_AND, row, port_const_index(s, 3)));
 	word = port_load(s, s->t_int, pointer);
-	return port_discard_if(s, port_binary(s, OP_IEQUAL, s->t_bool, port_binary_int(s, OP_BITWISE_AND,
+	return port_discard_if(s, port_relation(s, OP_IEQUAL, port_binary_int(s, OP_BITWISE_AND,
 		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, word, column), port_const_index(s, 1)), port_const_index(s, 0)));
 }
 
@@ -291,26 +294,34 @@ void port_fragment_uniforms(struct port_fragment *f)
 	PORT_OP(s, &s->notes, OP_DECORATE, f->uniform, DECORATION_BINDING, 4);
 }
 
-/* the stages' textures, and what their texel reads need. For reads by hand a cube map's six faces or a volume's
-   slices are layers of a flat image */
+/* Declare flat and layered 2D images, their sampled types and the pointers used by samplers. */
+static void port_shader_image_types(struct port_spirv *s, uint32_t component, uint32_t image[2],
+	uint32_t sampled[2], uint32_t pointer[2])
+{
+	uint32_t layered;
+	for (layered = 0; layered < 2; layered++)
+	{
+		image[layered] = port_new_id(s);
+		/* 2D, no depth compare, arrayed or not, one sample, read through a sampler, no format */
+		PORT_OP(s, &s->globals, OP_IMAGE, image[layered], component, 1, 0, layered, 0, 1, 0);
+		sampled[layered] = port_new_id(s);
+		PORT_OP(s, &s->globals, OP_SAMPLED_IMAGE, sampled[layered], image[layered]);
+		pointer[layered] = port_new_id(s);
+		PORT_OP(s, &s->globals, OP_POINTER, pointer[layered], STORAGE_RESOURCE, sampled[layered]);
+	}
+}
+
+/* Declare the texture samplers and the types and constants used to read texels.
+   For manual filtering, the six faces of a cube map or the slices of a volume
+   form layers of a 2D image. With PORT_FIXED_FOURS, each texel holds its own
+   bytes and those of three neighbors. */
 void port_fragment_textures(struct port_fragment *f)
 {
 	struct port_shader_key const *key = f->key;
 	struct port_spirv *s = &f->s;
-	uint32_t t_image[2], p_sampled[2], p_four_sampled[2] = { 0, 0 };
+	uint32_t p_sampled[2], p_four_sampled[2] = { 0, 0 };
 	DWORD stage;
-	int i;
-	/* (an image's numbers: 2D, no depth compare, arrayed or not, one sample, read through a sampler, no format) */
-	for (i = 0; i < 2; i++)
-	{
-		t_image[i] = port_new_id(s);
-		PORT_OP(s, &s->globals, OP_IMAGE, t_image[i], s->t_float, 1u, 0, i ? 1u : 0u, 0, 1, 0);
-		f->image_types[i] = t_image[i];
-		f->sampled_types[i] = port_new_id(s);
-		PORT_OP(s, &s->globals, OP_SAMPLED_IMAGE, f->sampled_types[i], t_image[i]);
-		p_sampled[i] = port_new_id(s);
-		PORT_OP(s, &s->globals, OP_POINTER, p_sampled[i], STORAGE_RESOURCE, f->sampled_types[i]);
-	}
+	port_shader_image_types(s, s->t_float, f->image_types, f->sampled_types, p_sampled);
 	/* the same of images of fours, read as whole numbers */
 	if ((key->fixed[0] | key->fixed[1] | key->fixed[2] | key->fixed[3]) & PORT_FIXED_FOURS)
 	{
@@ -319,15 +330,7 @@ void port_fragment_textures(struct port_fragment *f)
 			f->t_ivec4 = port_new_id(s);
 			PORT_OP(s, &s->globals, OP_VECTOR, f->t_ivec4, s->t_int, 4);
 		}
-		for (i = 0; i < 2; i++)
-		{
-			f->four_image_types[i] = port_new_id(s);
-			PORT_OP(s, &s->globals, OP_IMAGE, f->four_image_types[i], s->t_int, 1u, 0, i ? 1u : 0u, 0, 1, 0);
-			f->four_sampled_types[i] = port_new_id(s);
-			PORT_OP(s, &s->globals, OP_SAMPLED_IMAGE, f->four_sampled_types[i], f->four_image_types[i]);
-			p_four_sampled[i] = port_new_id(s);
-			PORT_OP(s, &s->globals, OP_POINTER, p_four_sampled[i], STORAGE_RESOURCE, f->four_sampled_types[i]);
-		}
+		port_shader_image_types(s, s->t_int, f->four_image_types, f->four_sampled_types, p_four_sampled);
 	}
 	/* the texel reads' coordinates (two and three whole numbers), a condition for each of four parts, and four halves,
 	   ones and zeros */
@@ -354,12 +357,10 @@ void port_fragment_textures(struct port_fragment *f)
 		DWORD mode = key->modes[stage];
 		/* Volume slices and cube faces are layers. A depth texture under mode 2 is flat. */
 		int layered = (mode == 2 && !key->shadow_functions[stage]) || mode == 3 || mode == 11 || mode == 12;
-		/* Only modes that read an image need a sampler (port_pixel_mode_reads). */
-		if ((mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 9 || mode == 11 || mode == 12) &&
-			(key->reads & (1u << stage)))
+		if (port_pixel_mode_reads(mode) && (key->reads & (1u << stage)))
 		{
 			f->samplers[stage] = port_light_filters(f, stage) ? port_light_sampler(f, stage) : port_declare(s,
-				(key->fixed[stage] & PORT_FIXED_FOURS ? p_four_sampled : p_sampled)[layered], 0);
+				(key->fixed[stage] & PORT_FIXED_FOURS ? p_four_sampled : p_sampled)[layered], STORAGE_RESOURCE);
 			PORT_OP(s, &s->notes, OP_DECORATE, f->samplers[stage], DECORATION_SET, 0);
 			PORT_OP(s, &s->notes, OP_DECORATE, f->samplers[stage], DECORATION_BINDING, stage);
 		}
@@ -416,7 +417,7 @@ static void port_fragment_loads(struct port_fragment *f)
 			int at = port_corner_row(i + 1);
 			uint32_t pointer = port_new_id(s);
 			PORT_OP(s, &s->code, OP_ACCESS, f->p_corner_vector, pointer, f->corners, port_const_index(s, 0),
-				port_binary(s, OP_IADD, s->t_int, f->number, port_const_index(s, at / 4)));
+				port_binary_int(s, OP_IADD, f->number, port_const_index(s, at / 4)));
 			vector = port_load(s, s->t_vec4, pointer);
 		}
 		/* with key->first_lane, the triangle's place in the corners' buffer as the subgroup's first lane has it: every
@@ -468,7 +469,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	if (key->depth)
 		PORT_OP(s, &s->head, OP_MODE, function, 12);                       /* DepthReplacing */
 	/* The card may then leave out a pixel that is hidden even at its corners' depth, before its shader runs. */
-	if (key->depth == 2 && port_shader_nearest)
+	if (key->depth == D3DZB_USEW && port_shader_nearest)
 		PORT_OP(s, &s->head, OP_MODE, function, 14);                       /* DepthGreater */
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
 	PORT_OP(s, &s->code, OP_LABEL, port_new_id(s));
@@ -518,7 +519,7 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 	memset(key, 0, sizeof(*key));
 	key->program = state->program;
 	key->fog = state->program && state->fog;
-	key->depth = state->depth == 2 ? 2 : state->depth == 1 ? 1 : 0;
+	key->depth = state->depth == D3DZB_USEW ? D3DZB_USEW : state->depth == 1 ? 1 : 0;
 	/* Disabled, unset and always-pass tests all use the zero already in the key. */
 	if (state->alpha_test && state->alpha_function != D3DCMP_ALWAYS)
 		key->alpha_function = state->alpha_function;
@@ -542,7 +543,7 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 		}
 	}
 	key->combiners = state->definition.PSCombinerCount;
-	for (i = 0; i < 8 && i < (key->combiners & 0xff); i++)
+	for (i = 0; i < port_shader_stage_count(key); i++)
 	{
 		key->stage_rgb_in[i] = state->definition.PSRGBInputs[i];
 		key->stage_rgb_out[i] = state->definition.PSRGBOutputs[i];

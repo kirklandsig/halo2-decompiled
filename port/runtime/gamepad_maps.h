@@ -14,9 +14,10 @@ static inline int port_hex(int c)
 	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
 }
 
-/* a field of a line, from text up to the next comma; the key and the
-   value around its first colon (key_length 0 when there is no colon). The
-   field's end. */
+/* Split the next mapping field at its first colon. Return a pointer to
+   the next comma or to END, the first byte outside the input.
+   KEY and VALUE point into the input. If the field has no colon,
+   both lengths are zero and VALUE points to the end of the field. */
 static inline const char *port_map_field(const char *text, const char *end, const char **key, size_t *key_length,
 	const char **value, size_t *value_length)
 {
@@ -37,9 +38,12 @@ static inline int port_same_word(const char *text, size_t length, const char *wo
 	return strlen(word) == length && memcmp(text, word, length) == 0;
 }
 
-/* a hint:[!]NAME:=DEFAULT condition: the environment's NAME as the
-   library reads a yes or no (unset or empty: DEFAULT; "0..." or "false":
-   no; anything else: yes), reversed by ! */
+/* Return 1 if a mapping's hint condition holds. The field has the form
+   hint:[!]NAME:=DEFAULT. Read NAME from the environment as the library
+   does. An unset or empty variable uses the numeric default, which is
+   zero if omitted. A value starting with '0' or equal to "false" in any
+   letter case means no. Any other nonempty value means yes.
+   A leading ! reverses the result. */
 static inline int port_map_condition(const char *value, size_t length)
 {
 	char name[128], setting[8];
@@ -122,8 +126,11 @@ enum port_map_kind
 	PORT_MAP_KINDS
 };
 
-/* a line from *LINE to END, for SYSTEM as the lines name it: its GUID, and
-   *LINE behind the spaces in front */
+/* Classifies the mapping line from *line up to END for the platform named
+   by SYSTEM. Returns PORT_MAP_GOOD if the line passes the checks, or the
+   reason it does not. Advances *line past leading spaces and tabs.
+   The 16 bytes of guid are complete unless the result is PORT_MAP_NOTHING
+   or PORT_MAP_UNREADABLE. */
 static enum port_map_kind port_map_line(const char **line, const char *end, const char *system, unsigned char guid[16])
 {
 	const char *at = *line, *field;
@@ -152,13 +159,16 @@ static enum port_map_kind port_map_line(const char **line, const char *end, cons
 		if (port_same_word(key, key_length, "hint") && !port_map_condition(value, value_length))
 			return PORT_MAP_NOT_NOW;
 	}
-	/* (on Linux the mark stands in the GUID the pad is compared with) */
+	/* A nonzero byte 14 marks a different way of numbering the controls.
+	   Windows rejects it here. Linux compares this byte with the device's
+	   GUID in port_evdev_find_map. */
 	return guid[14] && strcmp(system, "Windows") == 0 ? PORT_MAP_OTHER_WAY : PORT_MAP_GOOD;
 }
 
-/* what the player is told of the text of one of the port's own settings,
-   NAME, that has no line for this system: without it the setting would do
-   nothing and nobody would know why */
+/* Warn the player when the port's mapping setting NAME has no usable
+   line for this system. Otherwise the setting could have no effect
+   without any explanation. Stay silent if a line passes the checks
+   or a hint condition prevents its use. */
 static inline void port_map_tell(const char *name, const char *text, size_t length, const char *system)
 {
 	const char *end = text + length, *line_end;

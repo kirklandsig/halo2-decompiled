@@ -7,8 +7,11 @@ arm64.py builds arm64_test_game.cpp and src/array_sort.cpp with four-byte pointe
 and receive calls from it. The C side comprises arm64_test.c, port/compat/msvc_runtime.c and low_memory.c.
 The last supplies the heap and stacks below 4 GB.
 
-The tests cover arguments in registers and on the stack, narrow values with extra bits set, records, function
-pointers, variadic calls, constructors, threads and x86 results for shifts and float-to-integer conversions.
+Before building the programs, check how the compiler rewrites calls and float returns.
+Also check that the cache completion flags are volatile.
+
+The programs test arguments in registers and on the stack, narrow values with extra bits set, records,
+function pointers, variadic calls, constructors, threads and x86 results for shifts and float-to-integer conversions.
 
 Build the game code at -O0 and -O2. Run each program directly on AArch64 or under qemu-aarch64 elsewhere.
 No game data is needed. Exit with zero when all checks pass."""
@@ -49,7 +52,10 @@ def cache_flags(probe, settings):
 
 
 def check_call_rewrite():
-    """Check variadic calls with and without fixed parameters and the assembly saved before object generation."""
+    """Check how the compiler rewrites variadic calls with and without fixed parameters.
+    In the saved assembly, check that malloc gets a zero-extended 32-bit size
+    and that the load of the optional symbol's address reads all eight bytes.
+    """
     # Removing the call modifier must preserve the first result's name for the second call.
     code = '''target datalayout = "e-p:32:32"
 target triple = "thumbv7-pc-windows-msvc"

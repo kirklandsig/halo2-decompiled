@@ -1,4 +1,7 @@
-"""List waits and endless loops (--loops) and accesses outside a variable's bounds (--reach)."""
+"""List waits and endless loops (--loops) and accesses outside a variable's bounds (--reach).
+Start with list_loops for loops.tsv and list_reach for reach.tsv.
+compare_loops compares loops with an earlier build. reach_against_known compares accesses
+with the list in port/link/reach_known.tsv."""
 
 import collections
 import csv
@@ -16,6 +19,11 @@ from .objects import data_symbols
 LOOPS_KEPT_FILE = "loops-kept.json"          # port/link/loops.py --kept: each object's rows by its bytes
 
 
+def tool_failure(result):
+    """Give the last 300 characters of the diagnostic, or the exit status for a silent tool."""
+    return result.stderr.strip()[-300:] or "exit %d" % result.returncode
+
+
 def loop_rows(objects, out, jobs, reuse=False):
     """Finds waits and endless loops in the objects with port/link/loops.py. Returns (rows, None) or (None, reason).
     Each row holds (kind, source, function, address, instruction count, listing).
@@ -28,7 +36,7 @@ def loop_rows(objects, out, jobs, reuse=False):
              from_root(out / LOOPS_KEPT_FILE), "--list", from_root(out / "loops.rsp")])
     (out / "loops.rsp").unlink()
     if p.returncode:
-        return None, p.stderr.strip()[-300:] or "exit %d" % p.returncode
+        return None, tool_failure(p)
     rows = []
     for line in p.stdout.splitlines()[1:]:
         kind, obj, function, at, n, text = line.split("\t", 5)
@@ -55,6 +63,9 @@ def reach_commands(built, compile_cmd, port_built):
 NAMES_FOUND_FILE = "names-found.txt"         # reach.py --names writes it, agreement.list_signatures reads it
 
 
+ReachRow = collections.namedtuple("ReachRow", "kind access file function variable size reached at calls")
+
+
 def reach_rows(commands, out, jobs):
     """Finds reads and writes outside a variable's bounds with port/link/reach.py.
     Returns (rows, diagnostics) or (None, reason). Rows can be incomplete when some files fail.
@@ -67,8 +78,11 @@ def reach_rows(commands, out, jobs):
     listed.unlink()
     lines = p.stdout.splitlines()
     if not lines or not lines[0].startswith("kind\t"):
-        return None, p.stderr.strip()[-300:] or "exit %d" % p.returncode
-    rows = [tuple(r[:5]) + (int(r[5]), int(r[6])) + tuple(r[7:9]) for r in (l.split("\t") for l in lines[1:])]
+        return None, tool_failure(p)
+    rows = []
+    for line in lines[1:]:
+        kind, access, file, function, variable, size, reached, at, calls, *_ = line.split("\t")
+        rows.append(ReachRow(kind, access, file, function, variable, int(size), int(reached), at, calls))
     return rows, "; ".join(p.stderr.strip().splitlines())
 
 
@@ -108,9 +122,9 @@ def after_global(dsyms, name, size, reached):
 def reach_demangled(rows):
     """reach_rows' rows with the functions', the globals' and the calls' names demangled."""
     mangled = re.compile(r"\?[^\s()]+")
-    dem = demangle_all(set(n for r in rows for n in [r[3], r[4]] + mangled.findall(r[8])))
-    return [tuple(r[:3]) + (dem.get(r[3], r[3]), dem.get(r[4], r[4])) + tuple(r[5:8]) +
-            (mangled.sub(lambda m: dem.get(m.group(0), m.group(0)), r[8]),) for r in rows]
+    dem = demangle_all({name for row in rows for name in (row.function, row.variable, *mangled.findall(row.calls))})
+    return [row._replace(function=dem.get(row.function, row.function), variable=dem.get(row.variable, row.variable),
+                         calls=mangled.sub(lambda m: dem.get(m.group(), m.group()), row.calls)) for row in rows]
 
 
 # What --reach has found before, each with why it is or is not a fault (port/link/docs/checks.md, "Variables shorter
@@ -154,16 +168,16 @@ def reach_against_known(drows, known, files=None):
     rank = {"farther": 2, "resized": 1}
     seen = set()
     for r in drows:
-        key = reach_key(r[0], r[2], r[3], r[4])
+        key = reach_key(r.kind, r.file, r.function, r.variable)
         seen.add(key)
         if key not in known:
             words.append("new: not in " + REACH_KNOWN_FILE)
             state[key] = "new"
             continue
         size, reached, why = known[key]
-        if (r[6] >= 0 and r[6] > max(reached, size)) or (r[6] < 0 and r[6] < min(reached, 0)):
+        if (r.reached >= 0 and r.reached > max(reached, size)) or (r.reached < 0 and r.reached < min(reached, 0)):
             word, what = "farther than listed (%d of %d there)" % (reached, size), "farther"
-        elif r[5] != size:
+        elif r.size != size:
             word, what = "listed with size %d (%s)" % (size, why), "resized"
         else:
             word, what = "listed (%s)" % why, None
@@ -202,12 +216,11 @@ def list_reach(link):
     symbols = [(at, size, link.unlink.get(name, name)) for at, size, name in data_symbols(image)] if image.exists() else []
     unconfirmed, seen, listed = 0, collections.Counter(), []
     for raw, row, word in zip(rows, plain, words):
-        same, after = after_global(symbols, raw[4], raw[5], raw[6]) if raw[0] == "global" else (True, "")
+        same, after = after_global(symbols, raw.variable, raw.size, raw.reached) if raw.kind == "global" else (True, "")
         unconfirmed += not same
-        seen[(raw[0] == "global", raw[1])] += 1
+        seen[(raw.kind == "global", raw.access)] += 1
         listed.append(row + (("as in the game: " if same and after else "") + after, word))
-    link.list("reach.tsv", ("kind", "access", "file", "function", "variable", "size", "reached", "at", "calls",
-                            "after it in the image", "in the known list"), listed)
+    link.list("reach.tsv", ReachRow._fields + ("after it in the image", "in the known list"), listed)
     link.tell("loops", "variables reached past their end through their address: locals and by-value parameters %d written, %d "
               "read; globals %d written, %d read, %d of these %d not shown to have the game's variables after them (reach.tsv; "
               "%s); %s" % (

@@ -6,7 +6,7 @@ the pool of objects, and each is kept like an actor (enemies.py), with SWARM for
 import struct
 
 from driver.enemies import Actor, SWARM
-from driver.objects import NONE, PARENT, PLACE
+from driver.objects import NONE, PARENT, PLACE, valid_place
 
 CREATURE = 12               # its sort in the pool (include/object_kinds.h)
 # its team, who leads it (0 a swarm, 1 a flock that harms nobody), where its record of the swarm begins, the ticks until
@@ -29,7 +29,7 @@ class Swarms:
                     struct.unpack_from("<h", raw, GOING)[0] or struct.unpack_from("<I", raw, PARENT)[0] & NONE != NONE:
                 continue
             place, left = struct.unpack_from("<3f", raw, PLACE), struct.unpack_from("<f", raw, LEFT)[0]
-            if left <= 0.0 or any(x != x or abs(x) > 1e5 for x in place):
+            if left <= 0.0 or not valid_place(place):
                 continue
             actor = self.memory(at + struct.unpack_from("<h", raw, RECORD)[0] + RECORD_ACTOR, 4)
             sight = sights.get(struct.unpack("<I", actor)[0] & NONE) if actor else None

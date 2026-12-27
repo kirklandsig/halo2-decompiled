@@ -1,11 +1,14 @@
-/* port/graphics/graphics_push.c: the push buffer: the device pointer the game writes through, the
-   buffer's size and segment size, the space requests, fences, callbacks and kicks.
+/* port/graphics/graphics_push.c manages the push buffer and reads the commands the game writes into it.
+   It also handles the device pointer, buffer and segment sizes, fences, callbacks and kicks.
 
-   Before each space request the words the game wrote are run or queued (port_push_run: those that draw, and the
-   visibility tests' pixel count), and the reading goes on from the room handed out. What is not run is
-   dropped when the buffer wraps, as if the graphics unit had read it at once. With the push recorder on
-   (graphics_record.c, HALO2_PORT_PUSH_RECORD) the three space requests go through it instead, with the
-   address the game called from. Each call says above it what its callers rely on. */
+   Start at port_push_request for the three ways the game asks for space. Before each request,
+   port_push_run runs or queues the words already written. Reading resumes at the space handed out.
+   When the buffer wraps, it drops any remaining contents as if the graphics unit had read them at once.
+   With HALO2_PORT_PUSH_RECORD on, all three requests go through the recorder in graphics_record.c
+   with the address the game calls from. The comments above the calls describe what their callers rely on.
+
+   Start at port_push_words to see how the reader decodes drawing commands and the commands
+   that control the pixel count for visibility tests. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -41,8 +44,9 @@ int port_push_create(void)
 	DWORD words = size / 4;
 	struct port_device_words *device = port_device_words();
 	/* at least two segments and the slack past the limit */
-	if (words < 2 * (port_push_segment_size / 4) + 4 * PORT_PUSH_SLACK_WORDS)
-		words = 2 * (port_push_segment_size / 4) + 4 * PORT_PUSH_SLACK_WORDS;
+	DWORD const minimum_words = 2 * (port_push_segment_size / 4) + 4 * PORT_PUSH_SLACK_WORDS;
+	if (words < minimum_words)
+		words = minimum_words;
 	port_graphics.push_start = calloc(words, sizeof(DWORD));
 	if (!port_graphics.push_start)
 		return 0;
@@ -100,10 +104,11 @@ DWORD *port_push_reserve(DWORD words)
 	return PORT_LOAD(DWORD *, device->push);
 }
 
-/* Direct3D_SetPushBufferSize(size, segment size): render_device_initialize, once,
-   with 0x100000 and 0x8000 before it creates the device. The game reads
-   the segment size back (D3D::CDevice::m_PushSegmentSize) and needs
-   nothing else; the buffer of the next device created gets the size. */
+/* Direct3D_SetPushBufferSize sets the buffer size for the next device and
+   updates the segment size immediately if it is nonzero. The game reads
+   the segment size back through D3D::CDevice::m_PushSegmentSize.
+   That is all it needs from this call. render_device_initialize calls it
+   once with 0x100000 and 0x8000 before it creates the device. */
 PORT_GFX_EXPORT(Direct3D_SetPushBufferSize, "_Direct3D_SetPushBufferSize@8");
 void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 {
@@ -123,10 +128,11 @@ static inline __attribute__((always_inline)) DWORD *port_push_request(DWORD word
 	return room;
 }
 
-/* D3DDevice_MakeSpace(): immediate_primitive_end and immediate_draw_line_strip call it
-   when the push pointer has reached the limit, write two words at the pointer it returns
-   and store the pointer past them back into the device. So it returns room for at least a
-   segment's words. */
+/* D3DDevice_MakeSpace returns room for at least one segment of words.
+   It returns NULL if the device or buffer is absent or allocation fails.
+   immediate_primitive_end and immediate_draw_line_strip call it when the
+   push pointer reaches the limit. They write two words at the returned
+   pointer and store the pointer past them back into the device. */
 PORT_GFX_EXPORT(D3DDevice_MakeSpace, "_D3DDevice_MakeSpace@0");
 DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 {
@@ -154,9 +160,9 @@ DWORD *WINAPI port_D3DDevice_BeginPush(DWORD count)
 	return port_push_request(count, __builtin_return_address(0));
 }
 
-/* D3DDevice_EndPush(pointer): the pointer past the words written since
-   D3DDevice_BeginPush (push_buffer_draw_vertices; effect_sprite_draw_quad after its own
-   space check). */
+/* D3DDevice_EndPush sets the device's push pointer and runs or queues the completed block.
+   The caller passes the pointer just past the words it writes. push_buffer_draw_vertices
+   gets the space from D3DDevice_BeginPush. effect_sprite_draw_quad checks for space itself. */
 PORT_GFX_EXPORT(D3DDevice_EndPush, "_D3DDevice_EndPush@4");
 void WINAPI port_D3DDevice_EndPush(DWORD *push)
 {
@@ -167,9 +173,9 @@ void WINAPI port_D3DDevice_EndPush(DWORD *push)
 	port_push_run();
 }
 
-/* D3D::SetFence(flags): immediate_primitive_end asks for one (flags 1) when the
-   device's flag word had 0x1000 set; no caller reads the result. A fence
-   is a number that grows by one each time. */
+/* D3D::SetFence increments the fence counter and returns its new value.
+   It ignores flags. immediate_primitive_end passes 1 when the device's
+   flag word has 0x1000 set. No caller reads the result. */
 DWORD __stdcall port_SetFence(DWORD flags)
 {
 	(void)flags;
@@ -209,12 +215,13 @@ void WINAPI port_D3DDevice_FlushVertexCache(void)
 {
 }
 
-/* D3DDevice_InsertCallback(type, callback, context): exposure_update
-   queues exposure_histogram_read_back (a C call that reads the histogram texture back,
-   with the floating-point state saved as in an interrupt's deferred call)
-   to run when the graphics unit reaches that point of the push buffer.
-   This device waits for the queued draws, then runs the callback on the
-   caller's thread, with the context it was given. */
+/* D3DDevice_InsertCallback waits for queued draws before calling a supplied callback
+   on the caller's thread with the supplied context. In an app, port_app_callback can
+   skip the call during shutdown or if it cannot allocate a callback stack.
+
+   exposure_update requests exposure_histogram_read_back when the graphics unit reaches
+   this point in the push buffer. This C callback reads back the histogram texture
+   with the floating-point state saved as in an interrupt's deferred call. */
 PORT_GFX_CALL(D3DDevice_InsertCallback);
 #ifdef PORT_APP
 struct port_insert
@@ -397,12 +404,9 @@ static void port_push_method(DWORD method, DWORD value)
 	}
 	else if (method >= 0x1940 && method < 0x1980)
 	{
-		/* (the sixteen words from 0x1940 on, so the low bits are the slot:
-		   less 0x1940 the compiler would name a place 21,316 bytes before
-		   the device's state) */
-		DWORD slot = method / 4 & 15, k;
-		for (k = 0; k < 4; k++)
-			port_graphics.vertex_registers[slot][k] = (float)((value >> (8 * k)) & 0xff) / 255.0f;
+		/* The sixteen consecutive words hold four bytes each, low byte first. */
+		DWORD slot = method / 4 & 15;
+		port_attribute_read(PORT_ATTRIBUTE_BYTES, 4, (BYTE const *)&value, port_graphics.vertex_registers[slot]);
 		if (slot == 0)
 			port_push_end_vertex();
 	}
@@ -419,7 +423,10 @@ static void port_push_method(DWORD method, DWORD value)
 	}
 }
 
-/* TOTAL words, run one after another */
+/* Reads and runs commands in order from a block of total words.
+   If a command asks for more values than remain, it uses the remaining values.
+   An unsupported header ends the block. The reader counts that header
+   and all remaining words as skipped. */
 void port_push_words(DWORD const *word, DWORD total)
 {
 	DWORD const *const end = word + total;

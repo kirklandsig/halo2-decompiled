@@ -91,8 +91,10 @@ int stands_in(const char *word);
 long milliseconds_since(const struct timespec *start);
 void pause_ms(long milliseconds);
 
-/* runs a part in a process of its own (pc_check.c): 0 with its status, 1
-   when it had not ended in time, -1 when it could not be started */
+/* Runs a part in its own process and collects its output in text (pc_check.c).
+   Returns 0 with the process's exit status, including STATUS_TOO_LONG if
+   the part's own timer ends it. Returns 1 if the parent still has no exit
+   status after seconds plus 10 more seconds, or -1 if it cannot start the part. */
 int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds);
 
 /* ---- names from outside (pc_check_base.c) ---- */
@@ -119,10 +121,12 @@ int is_file(const char *path);
 unsigned long attributes(const char *path);
 int on_the_net(unsigned long marks);
 
-/* where the game keeps its saves, its settings and its copies of the maps,
-   by its start file's rule and then the runtime's (port/runtime/paths.c):
-   the folder HALO2_PORT_ROOT names; the folder drives beside the start file;
-   the user's own, among the programs' data */
+/* saves_folder writes the path for saves, settings and map copies.
+   It follows the launcher's rule and then the runtime's (port/runtime/paths.c).
+   It returns SAVES_NAMED for HALO2_PORT_ROOT, SAVES_BESIDE for the drives
+   folder beside the program or SAVES_USERS for the user's application data
+   folder, in that order of preference. It returns -1 if it cannot get the
+   path, fit it in the buffer or represent its characters. */
 enum { SAVES_NAMED, SAVES_BESIDE, SAVES_USERS };
 int saves_folder(char *folder, size_t size);
 const char *saves_words(int kind);

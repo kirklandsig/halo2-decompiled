@@ -44,9 +44,9 @@ static const Elf64_Phdr *parts;
 static uintptr_t base, limit, slide;
 static unsigned imports, relocated_abs32, relocated_abs64;
 
-#define PAGE 0x4000ul
-#define FLOOR(a) ((a) & -PAGE)
-#define CEILING(a) FLOOR((a) + PAGE - 1)
+#define IMAGE_PAGE_SIZE 0x4000ul
+#define IMAGE_PAGE_FLOOR(a) ((a) & -IMAGE_PAGE_SIZE)
+#define IMAGE_PAGE_CEILING(a) IMAGE_PAGE_FLOOR((a) + IMAGE_PAGE_SIZE - 1)
 #define FIRST_ALLOC 0x10000000ul /* Standalone PORT_VIRTUAL_START in runtime/memory_linux.h */
 
 static _Noreturn void fail(const char *why)
@@ -81,20 +81,6 @@ static void *low(uintptr_t address, size_t size)
 	if (address < base || address >= limit || size > limit - address)
 		fail("address outside the low image");
 	return (void *)(address + slide);
-}
-
-/* Return 1 if mmap reserves size inaccessible bytes at exactly at.
-   Release any mapping elsewhere and return 0 on failure.
-   An address hint works even on kernels that lack MAP_FIXED_NOREPLACE.
-   Never replace a neighboring mapping, even in the test. */
-static int reserve(uintptr_t at, size_t size)
-{
-	void *room = mmap((void *)at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	if (room == (void *)at)
-		return 1;
-	if (room != MAP_FAILED)
-		munmap(room, size);
-	return 0;
 }
 
 #ifdef __ANDROID__
@@ -230,7 +216,8 @@ static void relocate(const Elf64_Shdr *section)
 
 static void protect(const Elf64_Phdr *part, int mode)
 {
-	uintptr_t first = FLOOR(part->p_vaddr), end = CEILING(part->p_vaddr + part->p_memsz);
+	uintptr_t first = IMAGE_PAGE_FLOOR(part->p_vaddr);
+	uintptr_t end = IMAGE_PAGE_CEILING(part->p_vaddr + part->p_memsz);
 	void *where = low(first, end - first);
 	if (mprotect(where, end - first, mode))
 	{
@@ -251,7 +238,10 @@ static void check_header(void)
 	sections = inside(header->e_shoff, header->e_shnum * sizeof(*sections));
 }
 
-/* base and limit: the pages from the first segment to the last */
+/* Check the load segments and find the range they occupy at their linked addresses.
+   Set base to the first page address and limit to the address just past the last page.
+   Reject thread-local storage segments, overlapping page ranges and segments that
+   are both writable and executable. */
 static void measure_segments(void)
 {
 	unsigned i;
@@ -262,23 +252,27 @@ static void measure_segments(void)
 			fail("compile the host files with -femulated-tls");
 		if (part->p_type != PT_LOAD)
 			continue;
-		if (part->p_align != PAGE || FLOOR(part->p_vaddr) < limit || part->p_filesz > part->p_memsz ||
+		if (part->p_align != IMAGE_PAGE_SIZE || IMAGE_PAGE_FLOOR(part->p_vaddr) < limit ||
+			part->p_filesz > part->p_memsz ||
 			part->p_vaddr >= FIRST_ALLOC || part->p_memsz > FIRST_ALLOC - part->p_vaddr ||
 			(part->p_flags & (PF_W | PF_X)) == (PF_W | PF_X))
 			fail("unexpected load segment");
 		if (!base)
-			base = FLOOR(part->p_vaddr);
-		limit = CEILING(part->p_vaddr + part->p_memsz);
+			base = IMAGE_PAGE_FLOOR(part->p_vaddr);
+		limit = IMAGE_PAGE_CEILING(part->p_vaddr + part->p_memsz);
 	}
 	if (!base || limit <= base)
 		fail("no low image");
 }
 
-/* slide: how far from its linked place the image finds free addresses */
+/* Reserve the entire image range and set slide to the difference between
+   its loaded and linked addresses. The app uses port_find_space.
+   The standalone program starts at the linked address and tries again
+   at 1 MB intervals below FIRST_ALLOC. */
 static void find_place(void)
 {
 #ifdef PORT_APP
-	uintptr_t at = port_find_space(limit - base, reserve);
+	uintptr_t at = port_find_space(limit - base, port_reserve_exact);
 	if (!at)
 	{
 		char line[3700] = "no low address range for the image";
@@ -288,9 +282,9 @@ static void find_place(void)
 	slide = at - base;
 	mapped = 1;
 #else
-	if (getenv("HALO2_PORT_TEST_OCCUPY") && !reserve(base, PAGE))
+	if (getenv("HALO2_PORT_TEST_OCCUPY") && !port_reserve_exact(base, IMAGE_PAGE_SIZE))
 		fail("cannot occupy the first page for the test");
-	while (!reserve(base + slide, limit - base))
+	while (!port_reserve_exact(base + slide, limit - base))
 	{
 		slide += 0x100000;
 		if (limit + slide > FIRST_ALLOC)
@@ -303,7 +297,7 @@ static void map_image(void)
 {
 	long page = sysconf(_SC_PAGESIZE);
 	unsigned i;
-	if (page != 4096 && page != PAGE)
+	if (page != 4096 && page != IMAGE_PAGE_SIZE)
 		fail("unsupported page size");
 	check_header();
 	measure_segments();

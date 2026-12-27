@@ -172,9 +172,6 @@ struct sound_filter {
 };
 void sound_filter_apply(struct sound_filter *filter, const DSFILTERDESC *desc, unsigned channels,
                         double shift, struct sound_pair *samples, unsigned frames);
-void sound_filter_apply_two(struct sound_filter *first, struct sound_filter *second, const DSFILTERDESC *desc,
-                            unsigned channels, double shift, struct sound_pair *a, struct sound_pair *b,
-                            unsigned frames);
 int sound_filter_tail(const struct sound_filter *filter);
 
 /* What an input buffer takes in during a block (bus.c), for its direct path

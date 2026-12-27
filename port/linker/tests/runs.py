@@ -1,6 +1,8 @@
 """What a run of the Linux program is given and what it leaves."""
 
 import argparse
+import io
+import itertools
 import json
 import os
 import re
@@ -15,7 +17,7 @@ from unittest.mock import mock_open, patch
 
 import test_settings
 
-from .case import ROOT, built_files, failed, fresh, passed, rel, verdict
+from .case import ROOT, built_files, failed, fresh, passed, rel, small_link, verdict
 
 
 SETTINGS_CHILD = """
@@ -720,10 +722,13 @@ def check_host_types(link):
 
     def nm(command, **kwargs):
         prefix = "shared" if "-D" in command else "static"
-        return SimpleNamespace(stdout="".join("0 %s %s_%s\n" % (letter, prefix, letter) for letter in letters))
+        version = "@@version" if "-D" in command else ""
+        return SimpleNamespace(stdout="".join("0 %s %s_%s%s\n" % (letter, prefix, letter, version) for letter in letters))
 
     with link.replaced(host_file=lambda name: name, subprocess=SimpleNamespace(run=nm)):
         host = link.Host()
+    if host.runtime.get("shared_T") != host.SHARED[0] or host.helper.get("static_T") != host.STATIC[0]:
+        return failed("host types: did not keep the first definition under its plain name")
     if set(host.helper) != {"static_" + letter for letter in "TDBRWVGSCiu"} or \
             host.code != {prefix + letter for prefix in ("static_", "shared_") for letter in "TWi"}:
         return failed("host types: wrong code or definition letters")
@@ -733,9 +738,9 @@ def check_host_types(link):
 def check_tracer_child(link):
     """Only the first PID is needed to read a traced program's counters."""
     reader = link.ProgressReader(SimpleNamespace(pid=21), [], True, [], None, 0)
-    for children, expected in (("", None), ("22 23", 22), ("22 bad", 22), ("bad 23", None)):
+    for children, expected, all_ids in (("", None, []), ("22 23", 22, [22, 23]), ("22 bad", 22, []), ("bad 23", None, [])):
         with patch("builtins.open", mock_open(read_data=children)):
-            if reader.image_pid() != expected:
+            if reader.image_pid() != expected or link.run_children(21) != all_ids:
                 return failed("tracer child: %r" % children)
     return passed("tracer child: no child, multiple children and malformed PID lists")
 
@@ -781,7 +786,7 @@ def check_thread_readings(link):
     if link.thread_wrap_on(table) or not link.thread_library_on(table):
         return failed("thread readings: wrong strong definitions")
     flags = link.THREAD_OPENED | link.THREAD_BLOCKED | (link.THREAD_BLOCKED << 2)
-    thread = dict(name="worker", what=flags, blocked=[])
+    thread = dict(name="worker", flags=flags, blocked=[])
     census = dict(pid=1, taken=1, threads={2: thread})
     for words in (link.census_thread_words(census, 2), link.census_summary(census)):
         if "blocking a bad address, an illegal instruction" not in words:
@@ -820,7 +825,150 @@ def check_call_plans(link):
     if rows != [["copy", "runtime", ["one", "two"], ["port"], "port.c", ""]] or \
             renamed != {obj: {"copy": "port_game_copy"} for obj in ("one", "two")}:
         return failed("call plans: %s, %s" % (rows, renamed))
-    _, counted, name = link.work_call_plan(tables, game, {}, "work")
-    if name != "work" or counted != {"one": {"work": link.WORK_ENTRY}}:
+    assembly, counted, name = link.work_call_plan(tables, game, {}, "work")
+    if name != "work" or counted != {"one": {"work": link.WORK_ENTRY}} or not assembly.endswith(link.STACK_NOTE):
         return failed("call plans: %s, %s" % (name, counted))
     return passed("call plans: runtime and sound calls, with weak references and local definitions")
+
+
+def check_trace_totals(link, out):
+    """Count mixed results per path, resolving both absolute and relative trace paths."""
+    folder = fresh(out / "trace-totals")
+    drive = folder / "a"
+    drive.mkdir()
+    (drive / "one").write_bytes(b"x" * 1234)
+    trace = folder / "trace"
+    trace.write_text('1 openat(AT_FDCWD, "%s/one", O_RDONLY) = -1 ENOENT\n'
+                     '1 openat(AT_FDCWD, "%s/./one", O_RDWR) = 4\n'
+                     '1 openat(AT_FDCWD, "%s", O_RDONLY) = 5\n'
+                     '1 openat(AT_FDCWD, "%s/missing", O_WRONLY) = -1 EACCES\n' % (drive, rel(drive), drive, drive))
+    with patch.dict(os.environ, {}, clear=True):
+        rows, other = link.traced_files(trace, folder)
+        words = link.files_summary(rows)
+        if other or words != "a: 1 file opened (1.2 KB), 1 folder listed, 2 not found or refused, 2 for writing":
+            return failed("trace totals: " + words)
+        os.environ["HALO2_PORT_DRIVE_A"] = str(drive)
+        if link.files_summary(rows[2:]) != "a: 0 files opened, 1 not found or refused, 1 for writing":
+            return failed("trace totals: externally mapped drive")
+    return passed("trace totals: absolute and relative names, folders and failed writes")
+
+
+def check_runtime_bounds(link):
+    """Keep each report's address width and the direction of the fault from the stack bottom."""
+    row = dict(thread=1, main=True, ip=1, esp=0x2000, address=0x1001, low=0x1000, high=0x2000, kb=4)
+    for below, side in ((-1, "above"), (0, "below"), (1, "below")):
+        row["below"] = below
+        tail = " (4 KB), the address %d bytes %s its bottom" % (abs(below), side)
+        if not link.runtime_overflow_words(row).endswith("0x00001000 to 0x00002000" + tail) or \
+                not link.overflow_words("read", 1, None, row).endswith("0x1000 to 0x2000" + tail):
+            return failed("runtime bounds: %s" % row)
+    return passed("runtime bounds: short and padded addresses, above and below")
+
+
+def check_progress_pairs(link, out):
+    """Each pair of thread counters is usable only if both names occur, independently of the other pair."""
+    counters = link.THREAD_COUNTERS + link.THREAD_LIBRARY_COUNTERS
+    labels = link.THREAD_LABELS + link.THREAD_LIBRARY_LABELS
+    for present in itertools.product((False, True), repeat=len(counters)):
+        lines = ["%x D %s" % (i, name) for i, name in enumerate(counters) if present[i]]
+        nm = SimpleNamespace(stdout="\n".join(lines))
+        with link.replaced(PROGRESS_FIELDS=(), find_tool=lambda name: name, subprocess=SimpleNamespace(run=lambda *a, **kw: nm)):
+            got = link.progress_fields("test", out)
+        expected = []
+        port_started, port_given, library_started, library_given = present
+        if port_started and port_given:
+            expected.extend([(labels[0], 0, "<I"), (labels[1], 1, "<I")])
+        if library_started and library_given:
+            expected.extend([(labels[2], 2, "<I"), (labels[3], 3, "<I")])
+        if got != (expected, ""):
+            return failed("progress pairs: %s gave %s" % (lines, got))
+    return passed("progress pairs: all subsets of the port and library thread counters")
+
+
+def check_script_settings(link):
+    """A script defaults to no gamepads but keeps an explicit setting, including an empty value."""
+    for value in (None, "", "1"):
+        with patch.dict(os.environ, {} if value is None else {"HALO2_PORT_GAMEPADS": value}, clear=True):
+            default = link.run_settings(None, "root", None, None)
+            scripted = link.run_settings(None, "root", "script", None)
+        if "HALO2_PORT_GAMEPADS" in default or scripted.get("HALO2_PORT_GAMEPADS") != ("0" if value is None else value):
+            return failed("script settings: %r" % scripted)
+    return passed("script settings: defaults, empty value and explicit gamepads")
+
+
+def check_port_paths(link, out):
+    """C sources precede C++ sources, with tests excluded and directory names kept in object names."""
+    root = fresh(out / "port-paths")
+    if link.port_link_files(root):
+        return failed("port paths: sources in an empty tree")
+    paths = ["port/b/a.b.c", "port/c/a.c", "port/a/b.cpp"]
+    for name in paths + ["port/b/c_test.c", "port/a/a_test_helper.cpp"]:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    stems = [link.port_object_stem(file) for file in link.port_link_files(root)]
+    if link.port_link_files(root) != paths or stems != ["port__b__a.b", "port__c__a", "port__a__b"]:
+        return failed("port paths: %s" % stems)
+    return passed("port paths: source order, test exclusion and object names")
+
+
+def check_report_rows(link, out):
+    """Both reports pad short rows. Only Linux writes headings before the first counter reading."""
+    step = small_link(fresh(out / "report-rows"))
+    step.args.run = 1
+    step.args.windows_run = 1
+    run = SimpleNamespace(ended={}, fields=[("draws", 0, "<I")], progress=[], err="")
+    report = link.Report(step, run, step.out, (step.out, set(), "root"))
+    windows = link.WindowsRun(SimpleNamespace(args=step.args, out=fresh(step.out / "windows")))
+    windows.fields, windows.unread = run.fields, ""
+    windows.reader = SimpleNamespace(rows=run.progress, problem="no readings")
+    for writer in (report, windows):
+        writer.row("test", "one")
+        if writer.rows[0] != ("test", "one", "", "", ""):
+            return failed("report rows: short row")
+    report.say_progress("")
+    windows.say_progress()
+    path = step.out / "progress.tsv"
+    windows_path = windows.out / "progress.tsv"
+    if path.read_text() != "seconds\tdraws\n" or windows_path.exists() or windows.rows[-1][-1] != "not read: no readings":
+        return failed("report rows: wrong report without readings")
+    run.progress.append((1.234, [4]))
+    report.say_progress("")
+    windows.say_progress()
+    if path.read_text() != "seconds\tdraws\n1.23\t4\n" or windows_path.read_bytes() != path.read_bytes():
+        return failed("report rows: " + path.read_text())
+    for count, want in ((1, "1 line after"), (2, "2 lines after")):
+        errors = "port link: time limit: the run ends through exit, status 5\n" + "cleanup\n" * count
+        if want not in link.time_end_note(dict(status=5, seconds=1), errors):
+            return failed("report rows: wrong count of exit messages")
+    return passed("report rows: padding, progress with and without readings and exit messages")
+
+
+def check_census_limits(link):
+    """A full table stops storing rows. A failed mask read or an unblocked mask can shorten the sample."""
+    table = dict(taken=0, address=4, rows=1)
+    memory = struct.pack("<I", 3) + link.THREAD_ROW.pack(10, link.THREAD_MAIN)
+    signal_bit = 1 << (link.CENSUS_FAULT_SIGNALS[0][0] - 1)
+    masks = iter(["SigBlk: %x" % signal_bit, None, "SigBlk: 0"])
+
+    def read(path, mode="r"):
+        if mode == "rb":
+            return io.BytesIO(memory)
+        if path.endswith("/comm"):
+            return io.StringIO("main")
+        mask = next(masks)
+        if mask is None:
+            raise OSError("mask unavailable")
+        return io.StringIO(mask)
+
+    with patch("builtins.open", read), link.replaced(thread_ids=lambda pid: [10]):
+        census = link.thread_census(10, table)
+    summary = link.census_summary(census)
+    if census["read"] != 1 or "3 rows attempted" not in summary or "some successful reads" not in summary:
+        return failed("census limits: " + summary)
+    if "1 row attempted" not in link.census_summary(dict(census, taken=1)):
+        return failed("census limits: a single attempt")
+    census["threads"][11] = dict(name="worker", flags=None, blocked=[])
+    if "1 with no row" not in link.census_summary(census) or "started past" in link.census_thread_words(census, 11):
+        return failed("census limits: inferred the origin of a thread after the table filled")
+    return passed("census limits: one stored row in three attempts and two successful mask reads")

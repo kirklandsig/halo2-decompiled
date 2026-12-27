@@ -42,8 +42,8 @@ static int (*close_stream)(struct alsa_stream *);
 static int (*set_messages)(alsa_message);
 static int (*delay)(struct alsa_stream *, long *);
 
-/* The library prints its own reasons for a failure; the output gives one
-   line of its own instead. */
+/* Suppresses ALSA's error messages so the output can report a failure
+   in one line of its own. */
 static void quiet(const char *file, int line, const char *function, int error, const char *format, ...)
 {
     (void)file;
@@ -180,17 +180,17 @@ static void device_order(void)
     free(map);
 }
 
-/* ---- The question to the device: does it have six speakers? The device
-   (the same one playback opens) is opened without waiting and without the
-   library's own channel conversion (flag 0x20000), so it answers with the
-   channels it takes itself, and is closed again; nothing is written. A
-   device that takes six channels and no fewer has them (a surround device);
-   otherwise a device that takes up to six channels or more has them when
-   it offers a channel map of the six speakers. The rest have the pair.
-   A device that takes a single channel too is no card but the way to a sound
-   server (PipeWire's): it takes any number, with a map for each, and cannot
-   say how many speakers there are.
-   A device that gives no answer leaves the question open. */
+/* ---- Ask the playback device which speaker layout to use. Return 6
+   for surround, 2 for stereo or 0 if the query fails.
+   Open the device without waiting and disable ALSA's channel conversion
+   (flag 0x20000) to find out which channels the device itself accepts.
+   Close it again without writing anything.
+   Choose surround if the minimum is six channels. Otherwise require a
+   minimum above one, a maximum of at least six and a map of the six
+   speakers. Choose stereo in all other cases where the query succeeds.
+   The minimum excludes devices that also accept mono. A connection to
+   PipeWire can accept any channel count and offer a map for each without
+   telling us how many speakers there are. */
 enum { alsa_own_channels = 0x20000 };
 struct alsa_shape;
 

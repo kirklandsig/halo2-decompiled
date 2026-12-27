@@ -30,8 +30,9 @@ def network_cards():
 
 
 class Witness(threading.Thread):
-    """Sleeps for 5 ms again and again while a test runs, and knows how late it woke: how long the PC held a program up.
-    With a question it also asks that after every fiftieth sleep, and the time to the answer counts too"""
+    """Measure the longest delay beyond a requested 5 ms sleep while a test runs.
+    If supplied, the function question runs after every fiftieth sleep.
+    Its running time counts toward that sleep's delay."""
     NAP, HELD_UP, NAPS_A_QUESTION = 0.005, 0.03, 50
 
     def __init__(self, question=None):

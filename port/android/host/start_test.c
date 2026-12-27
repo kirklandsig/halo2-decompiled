@@ -1,4 +1,5 @@
-/* Start the Android library twice under QEMU with static Bionic.
+/* Test startup, pause, resume, shutdown and restart under QEMU with static Bionic.
+   Also check that Bionic lets only one writer at a time enter the shared log callback.
    Stand-ins supply the log and window calls without Android services. */
 #define _GNU_SOURCE
 #include "app.h"

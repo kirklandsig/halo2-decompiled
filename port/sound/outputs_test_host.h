@@ -3,8 +3,10 @@
    outputs_test_pulse.c and, for Windows, outputs_test_wave.c.
 
    Start with setup, which reads the settings and resets the playback clock.
-   Each write calls take to set the time when the last frame finishes.
-   ahead uses that time and the PC's clock to count the frames still to play.
+   Each write that schedules playback calls take to set the time when the
+   last frame finishes. A stuck Windows device accepts blocks without
+   scheduling them. ahead uses the finish time and the PC's clock to count
+   the frames still to play.
 
    The settings come from the environment.
 
@@ -265,8 +267,10 @@ static void finish(const char *what)
     frames_file = calls_file = NULL;
 }
 
-/* SOUND_STAND_IN_LOSE (above): what is lost and how, whether it has been,
-   until when the device is lost. */
+/* These settings simulate one device loss per run (SOUND_STAND_IN_LOSE above).
+   gone says the device is lost. gone_until gives its return time in
+   microseconds. It stays set after recovery so lost_now cannot trigger
+   another loss. */
 enum { lose_none, lose_write, lose_stuck, lose_absent };
 enum { deadline_digits = 20 };
 static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuck;
@@ -350,7 +354,9 @@ static int still_gone(void)
     return gone;
 }
 
-/* The frames the device holds that have not played yet. */
+/* Estimates how many frames remain if playback continues at the device's
+   pace. Counts at most one minute of playback. Uses the current time
+   even when the device is paused. */
 static unsigned long ahead(void)
 {
     uint64_t now = port_monotonic_us();
@@ -381,8 +387,18 @@ static unsigned long play_us(unsigned long frames)
     return whole;
 }
 
-/* A device that was given frames and has played them all has run dry:
-   listed as what, how long ago (us) and after how many frames. */
+/* Caps logged durations at the same value on 32-bit and 64-bit hosts. */
+static unsigned long logged_us(uint64_t duration)
+{
+    const unsigned long max_logged_us = 4000000000ul;
+    return duration > max_logged_us ? max_logged_us : (unsigned long)duration;
+}
+
+/* Returns 1 and logs WHAT if playback has started, the device is running
+   and the last frame's finish time has passed. Returns 0 otherwise.
+   The log gives the time without sound, the number of frames taken,
+   the time since the last write and the most playback time left after
+   any of the last ten writes. Times are in microseconds. */
 static int ran_dry(const char *what)
 {
     uint64_t now = port_monotonic_us();
@@ -393,15 +409,16 @@ static int ran_dry(const char *what)
     unsigned long most = 0;
     for (unsigned i = 0; i < in_hand_writes; ++i)
         most = in_hand[i] > most ? in_hand[i] : most;
-    snprintf(line, sizeof(line), "%s %lu %lu %lu %lu", what, dry > 4000000000u ? 4000000000ul : (unsigned long)dry,
-             taken, gap > 4000000000u ? 4000000000ul : (unsigned long)gap, most);
+    snprintf(line, sizeof(line), "%s %lu %lu %lu %lu", what, logged_us(dry), taken, logged_us(gap), most);
     note(line);
     return 1;
 }
 
-/* Frames play after the ones already taken; a device that waits for room
-   takes them when they fit in its buffer (or it is empty), sleeping until
-   then. In a minute of steady playback this costs the output thread about
+/* Schedules the frames after those already taken and records them if
+   DATA is nonnull and the recording file is open.
+   With ROOM zero it takes the frames at once. Otherwise it sleeps until
+   the frames fit in the buffer or the buffer is empty.
+   In a minute of steady playback this costs the output thread about
    100 wakeups per second, compared with 750 when it polls every millisecond. */
 static void take(const void *data, unsigned frames, unsigned long room)
 {
@@ -420,7 +437,7 @@ static void take(const void *data, unsigned frames, unsigned long room)
     taken += frames;
     /* a paused device holds all it took; a playing one what is still to play */
     uint64_t held_us = play_end - now;
-    in_hand[in_hand_next] = held_us > 4000000000u ? 4000000000ul : (unsigned long)held_us;
+    in_hand[in_hand_next] = logged_us(held_us);
     in_hand_next = (in_hand_next + 1) % in_hand_writes;
     last_write = paused ? port_monotonic_us() : now;
     if (frames_file && data)

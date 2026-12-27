@@ -27,7 +27,7 @@ struct registers
 	unsigned int flags;      /* 32 */
 	unsigned int control;    /* 36: the control word of the vector unit */
 	unsigned int pushed;     /* 40: the argument of a FROM routine */
-	unsigned int mark;       /* 44: out, a word of the unused stack 400 bytes below the caller */
+	unsigned int mark;       /* 44: the word at STACK_MARK_OFFSET below the caller */
 	unsigned int xmm[8][4];  /* 48 */
 	unsigned char unit[112]; /* 176: the float unit as fnsave writes it, 108 bytes */
 };
@@ -39,6 +39,12 @@ struct registers
 void harness(const struct registers *in, struct registers *out, void (*routine)(void), int push) NAMED(harness);
 unsigned int harness_out NAMED(harness_out), harness_routine NAMED(harness_routine), harness_stack NAMED(harness_stack);
 unsigned int harness_eax NAMED(harness_eax), harness_control NAMED(harness_control);
+
+/* Only the table path saves registers deep enough to overwrite this word. */
+#define UNUSED_STACK 0x5a5a5a5a
+#define STACK_MARK_OFFSET -400
+#define TEXT_OF(x) #x
+#define TEXT(x) TEXT_OF(x)
 
 __asm__(
 	".text\n"
@@ -72,7 +78,7 @@ __asm__(
 	"\tmovups 128(%eax), %xmm5\n"
 	"\tmovups 144(%eax), %xmm6\n"
 	"\tmovups 160(%eax), %xmm7\n"
-	"\tmovl $0x5a5a5a5a, -400(%esp)\n"
+	"\tmovl $" TEXT(UNUSED_STACK) ", " TEXT(STACK_MARK_OFFSET) "(%esp)\n"
 	"\tcmpl $0, 32(%esp)\n"
 	"\tje 1f\n"
 	"\tpushl 40(%eax)\n"
@@ -98,7 +104,7 @@ __asm__(
 	"\tmovl harness_eax, %ecx\n"
 	"\tmovl %ecx, 0(%eax)\n"
 	"\tmovl harness_stack, %ecx\n"
-	"\tmovl -400(%ecx), %ecx\n"
+	"\tmovl " TEXT(STACK_MARK_OFFSET) "(%ecx), %ecx\n"
 	"\tmovl %ecx, 44(%eax)\n"
 	"\tpushfl\n"
 	"\tpopl %ecx\n"
@@ -160,15 +166,21 @@ static int same_unit(const unsigned char *a, const unsigned char *b)
 }
 
 #define CALLS 20000 /* of each routine, with the table and without */
-#define UNUSED_STACK 0x5a5a5a5a /* what the harness writes below the caller's stack */
 
-static const struct routine { const char *name; void (*code)(void); int from, reciprocal; } routines[] =
+static const struct routine
 {
-	{ "the reciprocal root of four reals in a register", port_rsqrtps_xmm0, 0, 0 },
-	{ "the reciprocal root of a register's first real", port_rsqrtss_xmm0, 0, 0 },
-	{ "the reciprocal root of a real in memory", port_rsqrtss_xmm0_from, 1, 0 },
-	{ "the reciprocal of a register's first real, into another register", port_rcpss_xmm1_xmm0, 0, 1 },
-	{ "the reciprocal of a real in memory", port_rcpss_xmm0_from, 1, 1 }
+	const char *name;
+	void (*code)(void);
+	int destination, lanes; /* XMM register number and number of low lanes written */
+	int from_memory;        /* harness pushes the operand on the stack */
+	int reciprocal;         /* otherwise take the reciprocal square root */
+} routines[] =
+{
+	{ "the reciprocal root of four reals in a register", port_rsqrtps_xmm0, 0, 4 },
+	{ "the reciprocal root of a register's first real", port_rsqrtss_xmm0, 0, 1 },
+	{ "the reciprocal root of a real in memory", port_rsqrtss_xmm0_from, 0, 1, .from_memory = 1 },
+	{ "the reciprocal of a register's first real, into another register", port_rcpss_xmm1_xmm0, 1, 1, .reciprocal = 1 },
+	{ "the reciprocal of a real in memory", port_rcpss_xmm0_from, 0, 1, .from_memory = 1, .reciprocal = 1 }
 };
 #define ROUTINES ((int)(sizeof(routines) / sizeof(routines[0])))
 
@@ -197,6 +209,9 @@ enum
 enum { fixed_flags = 0x202, arithmetic_flags = 0x8d5, direction_flag = 0x400 };
 
 /* Randomize the registers and put the four inputs in xmm0.
+   The first 64 calls cycle through the 16 special inputs four times.
+   Each lane starts five entries after the preceding lane.
+   Later calls alternate arbitrary bits with positive floats from 1/128 up to but excluding 512.
    For a memory operand, set aside the first input for harness to push and randomize lane 0 instead. */
 static void fill(struct registers *in, unsigned int arguments[4], const struct routine *routine, int call)
 {
@@ -217,7 +232,7 @@ static void fill(struct registers *in, unsigned int arguments[4], const struct r
 			call & 1 ? 0x3c000000 + next() % 0x08000000 : next();
 		in->xmm[0][lane] = arguments[lane];
 	}
-	if (routine->from)
+	if (routine->from_memory)
 	{
 		in->pushed = arguments[0];
 		in->xmm[0][0] = next();
@@ -233,7 +248,9 @@ static int leaves_the_rest(const struct registers *in, const struct registers *n
 		none->flags == real->flags && none->control == real->control && same_unit(none->unit, real->unit);
 }
 
-/* whether all calls of one routine give the right words and nothing else */
+/* Return true if every call gives the expected result, preserves the
+   rest of the processor state except the x87 pointers and takes the
+   selected path. Only the table path must overwrite the stack mark. */
 static int test_routine(const struct routine *routine, int table)
 {
 	static struct registers in, none, real;
@@ -244,19 +261,18 @@ static int test_routine(const struct routine *routine, int table)
 
 		fill(&in, arguments, routine, call);
 		port_reciprocal_by_table = 0;
-		harness(&in, &none, routine->from ? nothing_from : nothing, routine->from);
+		harness(&in, &none, routine->from_memory ? nothing_from : nothing, routine->from_memory);
 		port_reciprocal_by_table = table;
-		harness(&in, &real, routine->code, routine->from);
+		harness(&in, &real, routine->code, routine->from_memory);
 		port_reciprocal_by_table = 0;
 
 		memcpy(expected, none.xmm, sizeof(expected));
-		for (int lane = 0; lane < (routine->code == port_rsqrtps_xmm0 ? 4 : 1); lane++)
-			expected[routine->code == port_rcpss_xmm1_xmm0][lane] = word_for(routine, table, arguments[lane]);
+		for (int lane = 0; lane < routine->lanes; lane++)
+			expected[routine->destination][lane] = word_for(routine, table, arguments[lane]);
 		changed += memcmp(expected, none.xmm, sizeof(expected)) != 0;
 		table_words += table && word_for(routine, 1, arguments[0]) != word_for(routine, 0, arguments[0]);
 		wrong_result += memcmp(expected, real.xmm, sizeof(expected)) != 0;
 		wrong += !leaves_the_rest(&in, &none, &real);
-		/* Only the table path saves registers deep enough to overwrite the mark. */
 		below += real.mark != UNUSED_STACK;
 	}
 	good = !wrong && !wrong_result && below == table * CALLS;

@@ -1,5 +1,5 @@
-// The weapons that a character of a level has of its own. A cutscene gives one of them to it when no player is there to
-// take one from, and it has room for four to choose from.
+// Tests how a cutscene chooses a weapon from a character's own list. It uses that list when neither a player nor
+// the first starting profile supplies a weapon. There is room for four choices.
 
 #include "../../../src/cutscene_player_weapon.cpp"
 #include "../network_limits/limits.h"
@@ -21,7 +21,8 @@ void __fastcall object_placement_set_defaults(void *, long definition, long, s_e
 }
 long __stdcall object_new_from_placement(void *) { return NONE; }
 
-/* Returns the number of the weapon that a character with so many gets. All are of a common kind but the best one. */
+/* Returns the position of the chosen weapon in a list of count weapons, or NONE if the game chooses none.
+   Positions start at zero. The weapon at best outranks the others. If best is NONE, all weapons tie. */
 static long weapon_of(long count, long best)
 {
 	s_tag_reference *weapons = (s_tag_reference *)memory_before_a_wall(count * sizeof(s_tag_reference));

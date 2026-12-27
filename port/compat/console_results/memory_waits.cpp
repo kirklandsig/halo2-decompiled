@@ -29,6 +29,8 @@ static double port_seconds(void)
 
 static void port_test(void)
 {
+	double const retry_tolerance_seconds = 0.001;
+	double const counter_tolerance_seconds = 1.0e-6;
 	/* After this many cache updates, retries check the time elapsed since the first request. */
 	static struct { long maximum_updates; real seconds; } const waits[] = {
 		{ k_texture_loan_short_updates, k_texture_loan_short_seconds },
@@ -47,7 +49,7 @@ static void port_test(void)
 			waits[i].seconds, length, port_asked > waits[i].maximum_updates ? "more" : "no more", waits[i].maximum_updates);
 		port_check(!memory && port_updates == waits[i].maximum_updates,
 			"the cache is asked to let go of old pictures first");
-		port_check(length >= waits[i].seconds - 0.001, "the wait is not given up too soon");
+		port_check(length >= waits[i].seconds - retry_tolerance_seconds, "the wait is not given up too soon");
 	}
 
 	/* Read the runtime clock just inside and outside the game's timed interval to bound its duration. */
@@ -60,5 +62,6 @@ static void port_test(void)
 	double const least = port_seconds() - inside, counted = timing_ticks_to_seconds(timing_counter_stop(&counter));
 	double const most = port_seconds() - start;
 	printf("%.4f to %.4f seconds are %.4f to the game\n", least, most, counted);
-	port_check(counted >= least - 1.0e-6 && counted <= most + 1.0e-6, "a counter's seconds are seconds");
+	port_check(counted >= least - counter_tolerance_seconds && counted <= most + counter_tolerance_seconds,
+		"a counter's seconds are seconds");
 }

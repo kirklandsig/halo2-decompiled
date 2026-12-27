@@ -137,6 +137,7 @@ static void two_script_calls_reach_all_four_players()
 	for (long player = 0; player < 2; ++player)
 	{
 		arguments[0].long_integer = HANDLE(player);
+		arguments[1].short_integer = 0; /* face flag 0 */
 		script_calls(g_hs_object_orientation_signature);
 	}
 	check(turned == k_all_players && !attempts, "and turns to a flag");

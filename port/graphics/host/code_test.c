@@ -13,6 +13,8 @@
    there and the player has set nothing about the driver's store; and threads
    that read the environment meanwhile miss nothing.
 
+   Start at main. It sets up the paths and runs file_checks followed by
+   folder_checks. Each file check uses what the previous one leaves behind.
    CODE_TEST_FOLDER names the folder the test works in. */
 
 #define _GNU_SOURCE
@@ -48,7 +50,7 @@ static void bytes_of(unsigned char *out, size_t size, struct port_code_card cons
 		out[i] = (unsigned char)((i * 31 + seed) >> (i & 3));
 }
 
-/* a file's bytes; -1 with none of that name */
+/* Return the file size in bytes, or -1 if stat fails. */
 static long size_of(char const *name)
 {
 	struct stat what;

@@ -77,9 +77,10 @@ def compare_scenes(named, top=30):
         ("Frames", "frames", "%d"), ("Frames a second", "fps", "%.2f"),
         ("Triangles a frame", "triangles a frame", "%.0f"), ("Main thread, ms a frame", "main ms a frame", "%.2f"),
         ("Other threads, processor-seconds a frame", "others processor-seconds a frame", "%.3f"))])
-    owners = list(dict.fromkeys(owner for scene in found for owner, _ in scene["owners"]))
+    by_owner = [dict(scene["owners"]) for scene in found]
+    owners = dict.fromkeys(owner for times in by_owner for owner in times)
     lines += [""] + table(["Main thread by owner, ms a frame"] + names, [
-        [owner] + ["%.2f" % dict(scene["owners"]).get(owner, 0.0) for scene in found] for owner in owners])
+        [owner] + ["%.2f" % times.get(owner, 0.0) for times in by_owner] for owner in owners])
 
     each, peak_ms = [collections.Counter() for _ in found], collections.Counter()
     for functions, scene in zip(each, found):

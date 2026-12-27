@@ -8,7 +8,8 @@ from winplay.driver_rules import arms, with_rules
 from winplay.driver_rules.arms import Arms
 from winplay.tests.support import check
 from winplay.tests.arms_worlds import (
-    BLADE, CHARGE, HERE, MAGAZINE, Actor, Driver, Field, Fight)
+    BLADE, CHARGE, HERE, MAGAZINE, Actor, Driver, Field, Fight, Vitality)
+from winplay.tests.own_driver import driver_with
 
 
 @check
@@ -33,9 +34,11 @@ def arms_dry():
 
 @check
 def arms_loose():
-    """With its weapons all but dry the driver is given the nearest weapon worth the way that nobody carries, by the game's
-    own list, in place of the falls it remembers; a fight fought with nothing waits for one close by; one gone to is not
-    gone to again at once; and with plenty of rounds left, or on an earlier level, nothing changes."""
+    """Check how the driver finds a weapon when ammunition runs low.
+    It searches the game's list of uncarried weapons instead of relying on where it remembers
+    weapons falling. It chooses the nearest worthwhile weapon and skips recent attempts.
+    An empty-handed unit postpones a fight for a nearby weapon. With plenty of ammunition
+    or on an earlier level, the driver keeps its usual behavior."""
     field = Field()
     field.lay_ten()
     d, reads = field.unit(), field.reads
@@ -81,9 +84,10 @@ def arms_loose():
 
 @check
 def arms_given_up():
-    """A straight walk to one behind a rim is given up once it comes no nearer; one that comes nearer, or is there, goes on.
-    After so many that gave it nothing the unit goes on without one, until it has something in hand again or time has
-    passed."""
+    """Check when the unit gives up walking straight to a weapon and when it stops looking for one.
+    A rim can block the walk. The unit keeps trying while it gets closer or is within reach.
+    After VAIN_MOST unsuccessful pickups, it stops searching until it has ammunition again
+    or enough time passes."""
     field = Field()
     field.lay_ten()
     field.lay_behind_hole()
@@ -125,9 +129,10 @@ def arms_choice():
 
 @check
 def arms_few_rounds():
-    """With a few rounds left the unit fetches a weapon too, the poorer one into its hand first: where nobody is at it, or
-    before the fight goes on where one lies close by, for so long at most; not while it is hit, one a way off. What is
-    left is fired from close by only, and it does not stand at a checkpoint for more than its shield."""
+    """Check when a unit with a few rounds left fetches another weapon.
+    It switches to the weapon with fewer rounds before the pickup if necessary.
+    Under fire it goes only for a nearby weapon. Once the pickup begins, it can postpone
+    fighting for up to FIRST_TICKS ticks. It saves its remaining shots for close range."""
     field = Field()
     # None means no pickup begins. Otherwise switch to the poorer weapon first only if needed.
     for rounds, hit, x, expected_switch in (
@@ -146,13 +151,26 @@ def arms_few_rounds():
         few = sum(rounds) <= arms.ROUNDS_FETCH
         assert (c.fought["fight_range"], c.fought.get("charge")) == ((arms.FEW_RANGE, 1) if few else (9.0, None)), (rounds, c.fought)
         assert c.o is Driver.o, "the rule outlived the fight's step"
-        assert c.restored(0.0, 100, HERE) == (0 if few else 300) and c.o is Driver.o, rounds
+
+
+@check
+def arms_stand_after_set_back():
+    """Set back to one checkpoint for the second time the driver stands a while, by its own code. With a few rounds left the
+    unit does not, once its shield is full."""
+    for rounds, stands in (((40, 4), True), ((7, 4), False)):
+        d = driver_with((Arms,), 3062, (50.0, 0.0, 0.0), rounds=rounds, later=112, facing=(1.0, 0.0, 0.0),
+                        vitality=Vitality(30.0, 70.0, 1.0, 1.0), restored={"tick": 1000, "n": 2})
+        table, before = d.parts.set_backs, d.parts.set_backs.STAND_MORE
+        stood = [bool(d.restored(tick / 30.0, tick, HERE)) for tick in (1000, 1000 + before - 1)]
+        assert stood == [stands] * 2 and not d.restored(0.0, 1000 + before, HERE), (rounds, stood)
+        assert table.STAND_MORE == before > 0, "the rule outlived the step"
 
 
 @check
 def arms_kinds():
-    """What counts of a weapon, by its definition: a blade's charge for nothing, and one that fires from a charge by that
-    alone, for its other count holds what it likes. Nothing in hand pulls no trigger."""
+    """Check how the weapon definition determines the round count and the fraction of charge spent.
+    A blade counts as having zero rounds and all its charge spent. A charged weapon uses only
+    its charge reading because its round count is unreliable. An empty hand releases the trigger."""
     field = Field()
     b, reads = field.unit(), field.reads
     assert b.trigger({}, 100, 0) == [(0, "up right-trigger")] and b.s["trigger"] is False, "pulled with nothing in it"

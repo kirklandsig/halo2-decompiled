@@ -92,6 +92,9 @@ NO_PACKAGE = ("to know", "This check does not know the decoder's package on this
 GAME_LOG = "port build: 5\nport runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan\n"
 # the line that every game ends with, but for one that crashed or was ended from outside
 END_LINE = "port link: sse fix-up: 0 moves made unaligned in the run, at 0 places\n"
+# its pictures stop, and come again
+STOPPED = "port link: no new picture for 10 s. Where the game's threads are:\n"
+GOES_ON = "port link: a new picture again, after 12 s\n"
 SHORT_LOG = GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n"
 GOOD_LOG = GAME_LOG + "graphics: Vulkan backend on (A Card), depth buffer: 24-bit depth\n" + "".join(
     "port window: %d00 frames shown (%s a second over the last 100), 2 events\n" % row for row in enumerate(
@@ -268,7 +271,7 @@ CASES = [
     ("little room beside two of them", {"room": 300, "copies": 2}, [("DID NOT PASS", "The folder's disk has 300 MB free.")], None),
     ("half a disk before the first start", {"room": 3000, "started": "a double click", "data": False}, [
         ("passed", "The folder's disk has room for the game's copies of its maps (3000 MB free)."),
-        ("to know", "If you play from the image of your disc, its files are copied there too, once")], None),
+        ("to know", "If you want the files of your disc's image copied, they go there too")], None),
     ("half a disk later", {"room": 3000, "started": "a double click"}, [
         ("passed", "The folder's disk has room for the game's copies of its maps (3000 MB free).")], None),
     ("a crash before", {"log": "port runtime: the game crashed: a bad address (signal 11), a read of 0x00000000, at "
@@ -306,6 +309,11 @@ CASES = [
     ("a game that was ended from outside", {"log": SHORT_LOG}, [
         ("passed", "The last game opened its window."),
         ("to know", "The last game was gone all at once, without a word of its own.")], None),
+    ("a game whose pictures had stopped", {"log": SHORT_LOG + STOPPED + GOES_ON + STOPPED}, [
+        ("passed", "The last game opened its window."),
+        ("DID NOT PASS", "The last game showed no new picture for 10 seconds or more, and none came until it ended.")], None),
+    ("a game whose pictures stopped for a while", {"log": SHORT_LOG + STOPPED + GOES_ON + END_LINE}, [
+        ("passed", "The last game opened its window.")], None),
     ("a game that still runs", {"log": SHORT_LOG, "runs": True}, [("passed", "The last game opened its window.")], None),
     ("a game that crashed in play", {"log": SHORT_LOG + "port runtime: the game crashed: a bad address (signal 11), a read of 0x0, at 0x8050000\n"}, [
         ("to know", "The last game started with no terminal ended in a crash: a bad address (signal 11)."),
@@ -327,6 +335,15 @@ CASES = [
     ("an executable beside the maps that may not be opened", {"program": "shut executable"}, [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) may not be opened by your account")], None),
     ("no films in the copy", {"films": False}, [("to know", "Your copy has no films")], None),
+    ("the image of the disc", {"copy": "an image", "program": "from the image"}, [
+        ("passed", "The image of your disc is in order, and the game can play from it.")], None),
+    ("the image of last time", {"started": "a double click", "copy": "an image", "program": "from the image"}, [
+        ("passed", "The image of your disc is in order, and the game can play from it.")], None),
+    ("an image without films", {"copy": "an image", "program": "no films in the image"}, [
+        ("passed", "The image of your disc is in order, and the game can play from it."),
+        ("to know", "Your copy has no films")], None),
+    ("a file that is no image", {"copy": "an image", "program": "no image"}, [
+        ("DID NOT PASS", "The game cannot play from the file that was given as your copy of the game")], None),
     ("a double click", {"started": "a double click"}, [], None),
     ("a double click, a user with no home", {"started": "a double click", "home": "none"}, [], None),
     ("a double click, no executable beside the maps", {"started": "a double click", "program": "no executable", "copy": ("maps",)}, [
@@ -377,7 +394,10 @@ INSTEAD = [
     ("Halves of a gamepad", ["Gamepads that can"]),
     ("The folder cannot", ["The folder can be"]), ("The folder's disk has 300", ["The folder's disk has room"]),
     ("The folder's disk has room for the game's copies of its maps (3000", ["The folder's disk has room"]),
-    ("If you play from the image", ["The folder of your copy", "Your copy of the game's exec", "Your copy has the game's films"]),
+    ("If you want the files of your disc's image", ["The folder of your copy", "Your copy of the game's exec",
+                                                    "Your copy has the game's films"]),
+    ("The image of your disc", ["The folder of your copy"]),
+    ("The game cannot play from the file", ["The folder of your copy", "Your copy of the game's exec", "Your copy has the game's films"]),
     ("The game's program is not marked", ["The game's program starts here", "The folder of your copy"]),
     ("The game's program could", ["The game's program starts here", "The folder of your copy"]),
     ("Something is wrong", ["The folder of your copy", "Your copy of the game's exec", "Your copy has the game's films"]),

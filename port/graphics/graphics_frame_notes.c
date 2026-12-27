@@ -44,7 +44,8 @@ static void port_frame_notes_numbers(struct port_notes *file, char const *what, 
 	PORT_NOTE(file, "%s\n", any ? "" : "none");
 }
 
-/* what went to the backend's images and came back */
+/* Identify the frame and report clears, transfers between memory and
+   backend images, and submissions to the graphics device. */
 static void port_frame_notes_copies(struct port_notes *file, struct port_target const *target)
 {
 	PORT_NOTE(file, "backend\t%s\n", port_backend_name());
@@ -158,7 +159,10 @@ static void port_frame_notes_busy(struct port_notes *file)
 		"moved the whole memory's epoch\t%llu, %llu, %llu, %llu\n", busy[0], busy[1], busy[2], busy[3]);
 }
 
-/* the textures' images, and the room for them */
+/* Report how Vulkan stores textures and how much room they take.
+   An image can store color channels as bytes or as four floats.
+   In the counts for "fours", one image texel holds the bytes of four
+   neighboring texture texels for a filtered read. */
 static void port_frame_notes_textures(struct port_notes *file)
 {
 	{
@@ -254,6 +258,7 @@ static void port_frame_notes_waits(struct port_notes *file, unsigned long const 
 				used += (size_t)snprintf(steps + used, sizeof(steps) - used, "%s%s %lu (%lu long, %llu ms)",
 					used ? ", " : "", names[i], asked.waits[i], asked.longer[i],
 					asked.ns[i] / 1000000ull);
+		/* The 20 us threshold applies only to the count. The time includes every measured wait. */
 		PORT_NOTE(file, "time: waits for every queued draw by the step that asked (those of 20 us or more, their time)\t%s\n",
 			used ? steps : "none");
 		{
@@ -297,8 +302,10 @@ static void port_frame_notes_waits(struct port_notes *file, unsigned long const 
 	}
 }
 
-/* The "frame files written" count includes captures still waiting for pixels or the writer,
-   and captures that requested notes alone. */
+/* Report frame captures, depth clears and comparisons of frames and
+   depth buffers with memory. The "frame files written" count includes
+   captures still waiting for pixels or the writer. It also includes
+   captures that request notes alone. */
 static void port_frame_notes_checks(struct port_notes *file)
 {
 	PORT_NOTE(file, "frame files written\t%lu\n", port_target_counts.frames_written);
@@ -592,7 +599,9 @@ static void port_frame_notes_checked_pixels(struct port_notes *file, unsigned lo
 /* the visibility tests (graphics_visibility.c) */
 static void port_frame_notes_visibility(struct port_notes *file, unsigned long const v[PORT_VISIBILITY_COUNTS])
 {
-	/* in port_visibility_counts' order (graphics_test_calls.h); the last two are with the frames left out */
+	/* Group the counts by tests, comparisons and backend queries.
+	   graphics_test_calls.h gives the array order. port_frame_notes_waits
+	   reports the last two counts alongside the skipped frames. */
 	PORT_NOTE(file, "visibility tests ended, results read, ended with no clear before\t%lu, %lu, %lu\n", v[0], v[1],
 		v[7]);
 	PORT_NOTE(file, "visibility results whose backend and software counts differed (the check), the largest "

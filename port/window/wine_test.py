@@ -33,9 +33,9 @@ import test_wine_folder  # noqa: E402  (port/test_wine_folder.py)
 # program the system's Ctrl+C ended (the window's close gives the same)
 WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
-# how often a mode is run in all when a check failed while the
-# display Wine's programs share read no size, and the test program's line
-# for each time it did (wine_checks)
+# Limit the total runs of a mode when a check fails and the program logs
+# a display problem. MOMENT_RE matches the lines that qualify a run for
+# another try. WineModes.every explains when the program writes them.
 WINE_TRIES = 3
 MOMENT_RE = re.compile(r"^MOMENT display ", re.M)
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm", "user32", "gdi32", "imm32")
@@ -103,8 +103,10 @@ def wine_objects(probe, win_objs, out, log):
 
 
 def wine_libraries(tools, dll_dir, objects, out, log):
-    """import libraries from the DLLs' export lists; a name the objects call
-    with its argument bytes (_Name@N) carries them in the library too: (libraries, or None; what went wrong)"""
+    """Builds import libraries from the exports of Wine's DLLs.
+    When an object calls _Name@N, the library keeps the suffix @N.
+    N is the number of bytes in the arguments.
+    Returns (library paths, None) on success or (None, error message) on failure."""
     defined = {s for obj in objects for s in symbols(obj, False)}
     wanted = {s for obj in objects for s in symbols(obj, True)} - defined
     libraries = []
@@ -149,9 +151,20 @@ def wine_environment():
     return env
 
 
+def standalone_results(text, test, label):
+    """Keep the map or room checks in order and report whether the program finished successfully."""
+    results = re.findall(r"^(PASS|FAIL) %s (.*?)\r?$" % test, text, re.M)
+    checks = [(state, "windows", "%s: %s" % (label, what)) for state, what in results]
+    done = re.search(r"^done 0\r?$", text, re.M)
+    checks.append(("PASS" if done else "FAIL", "windows", "%s: the program ends by itself, every check passed" % label))
+    return checks
+
+
 def wine_alone(probe, tools, own, shared, libraries, wine, out, env, log):
-    """the programs without a window: the watch on the program's addresses
-    with the system's own calls for them, and the map of keys. own, shared: the objects (wine_objects)"""
+    """Builds two tests that need no window and runs the ones requested.
+    One checks the program's available address space using Windows calls.
+    The other checks the key map. Returns the build and test checks.
+    own and shared are the object lists from wine_objects."""
     checks, alone = [], {}
     for test, tested in ((TEST_ROOM, "window_room"), (TEST_MAP, "window_map")):
         obj = out / (pathlib.Path(test).stem + ".obj")
@@ -166,9 +179,7 @@ def wine_alone(probe, tools, own, shared, libraries, wine, out, env, log):
         checks += wine_room(wine, alone[TEST_ROOM], out, env, log)
     if alone[TEST_MAP].exists() and asked_for("windows-map"):
         p = run([wine, windows_path(alone[TEST_MAP]), windows_path(out / "map.txt")], log, env=env)
-        checks += [(state, "windows", "map: " + what) for state, what in re.findall(r"^(PASS|FAIL) map (.*?)\r?$", p.stdout, re.M)]
-        checks.append(("PASS" if re.search(r"^done 0\r?$", p.stdout, re.M) else "FAIL", "windows",
-                       "map: the program ends by itself, every check passed"))
+        checks += standalone_results(p.stdout, "map", "map")
     return checks
 
 
@@ -185,10 +196,7 @@ def wine_room(wine, room_exe, out, env, log):
         said = out / ("room-%s.out" % case)
         text = said.read_text(errors="replace") if said.exists() else ""
         log.append("windows room %s:\n%s" % (case, text))
-        for state, what in re.findall(r"^(PASS|FAIL) room (.*?)\r?$", text, re.M):
-            checks.append((state, "windows", "room %s: %s" % (case, what)))
-        checks.append(("PASS" if re.search(r"^done 0\r?$", text, re.M) else "FAIL", "windows",
-                       "room %s: the program ends by itself, every check passed" % case))
+        checks += standalone_results(text, "room", "room " + case)
     return checks
 
 
@@ -522,8 +530,10 @@ class WineModes:
             more[STATE_SETTING] = windows_path(self.out / (mode + ".state"))
         if own:
             more["PORT_WINDOW_TEST_SETTLE"] = "1"
-        thread = HELD_MODES[mode] if mode in HELD_MODES else None if own else "0"
-        return dict(self.env, **more, **({"HALO2_PORT_WINDOW_THREAD": thread} if thread else {}))
+        thread = HELD_MODES.get(mode, None if own else "0")
+        if thread:
+            more["HALO2_PORT_WINDOW_THREAD"] = thread
+        return dict(self.env, **more)
 
     def start(self, given, where):
         """starts one mode of the Windows test under Wine and returns without waiting.
@@ -574,7 +584,9 @@ class WineModes:
     def results(r):
         """the test program's own checks and notes"""
         checks = []
-        # (the check that stands behind an end that must come before it)
+        # Skip the failure message that the program can reach only if it
+        # continues past the expected exit. wine_close and wine_session_end
+        # check that the message is absent along with the exit status.
         never = "the program ended at the close" if r.mode in WINE_CLOSES else \
             "the program ended before the answer" if r.mode == "session-end" else None
         for state, part, what in re.findall(r"^(PASS|FAIL|NOTE) (\S+) (.*)$", r.text, re.M):
@@ -593,10 +605,11 @@ class WineModes:
         return self.beside_another(mode, started) if mode.startswith("fullscreen-display") else self.finish(started)
 
     def beside_another(self, mode, started):
-        """during its hold, another program of Wine's on another desktop
-        of another size: the moment a program starts in the same
-        prefix is when the display can read as another's (docs/desktops.md,
-        "Full screen and the display's size")"""
+        """Starts a second Wine program while the first holds its window full screen.
+        The second desktop has a different size. When a program starts in the same
+        Wine prefix, the first program can briefly read the other desktop's size.
+        Collects checks from both runs and returns the first program's result text.
+        See docs/desktops.md, "Full screen and the display's size"."""
         result, status_file = self.out / (mode + ".out"), self.out / (mode + ".status")
         holds = lambda: result.exists() and "hold begins" in result.read_text(errors="replace")
         waited = 0.0
@@ -621,7 +634,8 @@ class WineModes:
         30 to 150 ms. Wine can shrink a window it places then to nothing (docs/desktops.md, "Full screen
         and the display's size"). The test program logs a MOMENT when it starts without a size
         or loses a size. If it starts without one, it also logs the first size it gets.
-        It writes at most 50 such lines.
+        The display polling thread writes at most 50 such lines.
+        The close test can also log a MOMENT if the pointer's clipping rectangle is empty at exit.
 
         Each retry notes the first failed check. WINE_TRIES limits the total runs per mode. The folder is the
         test's own (wine_checks), so only its own programs make such moments."""

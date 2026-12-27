@@ -1,5 +1,5 @@
-"""port/winplay/tests/test_rule_armoured.py: driver_rules/armoured.py: an enemy that blows and shots from the front do next to
-nothing to."""
+"""Test how driver_rules/armoured.py recognizes enemies that take little damage from frontal attacks.
+Check when the driver fights them, runs past them, throws grenades or goes looking for more."""
 
 from winplay.driver_rules import armoured
 from winplay.tests.support import check
@@ -55,7 +55,9 @@ def armoured_grenade_given_up():
 
 @check
 def armoured_missing():
-    """A missing reading usually leaves the mark alone. Check both extremes outside the fallback range too."""
+    """Check whether a squad stays marked as armored when a strength reading is missing.
+    The driver substitutes 0 for missing previous strength and 9 for missing current strength.
+    A reading outside that range can still show enough damage to clear the mark."""
     for before, now, marked in ((1.0, None, True), (None, 1.0, True), (10.0, None, False), (None, -1.0, False)):
         f = Fight()
         previous = {} if before is None else {f.foe.record: before}
@@ -101,8 +103,9 @@ def armoured_fight():
 
 @check
 def armoured_is_no_creature():
-    """Blows go over a small creature and take nothing from it. It is not armoured for that, nor is an enemy whose squad
-    was not read, and the known pair's goal is come to with nothing amiss."""
+    """Check that ineffective blows do not mark a small creature or an enemy with an unknown squad as armored.
+    Blows can pass over a small creature without hurting it.
+    At a goal with a known armored pair, the driver marks the listed squads as armored."""
     for squad in (SWARM, None):
         f = Fight()
         d, goal = f.unit, min(armoured.KNOWN)
@@ -116,8 +119,9 @@ def armoured_is_no_creature():
 
 @check
 def armoured_passed():
-    """With something in hand it is run past too, on the way to a volume, once nobody else is near to fight. The pair of the
-    twelfth level's last hall is known as armoured at its goals, and stays so whatever harm it comes to."""
+    """Check that a unit with ammunition runs past an armored enemy on its way to a volume
+    once no other enemy is nearby. At the goals in the last hall of level 12, the driver
+    recognizes the armored pair and keeps that designation even after they take damage."""
     f = Fight()
     d, goal = f.unit, min(armoured.KNOWN)
     pair = Actor(5, armoured.KNOWN[goal][0], 3, (1.0, 0.0, 0.0), 3, 0.8)

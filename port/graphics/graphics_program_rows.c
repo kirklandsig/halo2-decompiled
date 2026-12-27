@@ -4,13 +4,17 @@
    initializes the rows, fills the inputs, runs port_rows_steps and collects each group's
    vertices with port_rows_results.
 
-   Each part of each register is a row (graphics_program_internal.h): a host register for each group of four vertices,
-   one vertex a lane, so that each step's operand fetch, test and switch are paid once for a block. Each step of the
-   program is planned once (port_program_plan_rows): the row each part of each operand reads, its sign, the parts of each
-   result that something takes, the rows each result goes to, and which rows need a value to start with. The plan is kept
-   until a program is loaded or another one selected. A block then runs by the program's own machine code, made from the
-   plan (graphics_program_code.c), or step by step by the loops here where the host takes no code, or where the code gives
-   a block back.
+   Each part of a register occupies one row (graphics_program_internal.h). Each group of four vertices uses
+   one host register in that row, with one vertex per lane. The loops fetch the operands, test the step
+   and choose the operation once per block.
+
+   port_program_plan_rows records which rows each operand reads, its sign, which parts of each result
+   are used and where they go. It also records which rows need initial values. The loops reuse this plan
+   until the game loads a program or selects another one.
+
+   graphics_program_code.c compiles the plan and caches the machine code and row layout. A cache hit
+   restores the layout without rebuilding the steps. The loops build the steps if they need them.
+   They run the block when machine code is unavailable or rejects the block.
 
    Each vertex comes out the same, bit for bit, as alone and from the words' interpreter (graphics_program.c): the
    operations are port_program_run_steps's, in the same order on each lane. The loops write the vector result, the
@@ -202,14 +206,14 @@ void port_program_plan_rows(void)
 
 /* ---- the loops over the plan ---- */
 
-/* a product and a sum that keep the first operand where both are NaNs. On x86 the
-   multiply and add keep the NaN of the operand their result register held. The compiler
-   takes these operations as commutative and chooses that register itself, so the same C can keep
-   either NaN depending on the code around it. Written as the one instruction with the first operand
-   in the result register, the NaN kept is the one the source names first, which is the one the
-   words' interpreter keeps; the value is the same instruction's either way. A lane with a 0 among
-   its two operands is 0 whatever the other is, as in port_word_mul; only a product that is NaN
-   is looked at again */
+/* port_row_mul and port_row_add keep the first operand's NaN when both operands are NaNs.
+   On x86, multiply and add keep the NaN already in the result register. The compiler
+   treats both operations as commutative and can put either operand in that register.
+   The assembly puts the first operand there to match the interpreter in graphics_program.c.
+   The arithmetic instruction itself stays the same.
+
+   For multiplication alone, a zero operand gives zero even when the other operand is
+   infinite or NaN, as in port_word_mul. Only products that are NaNs need a second look. */
 static inline __m128 port_row_mul(__m128 a, __m128 b)
 {
 	__m128 product = a;
@@ -249,8 +253,8 @@ static inline __m128 port_row_add(__m128 a, __m128 b)
 #define PORT_ROWS_INLINE inline __attribute__((always_inline))
 
 /* four floats of each of four lanes into the four parts' registers of a group */
-static inline void port_rows_from_lanes(port_row *rows, int g, float const *lane0, float const *lane1, float const *lane2,
-	float const *lane3)
+static PORT_ROWS_INLINE void port_rows_from_lanes(port_row *rows, int g, float const *lane0, float const *lane1,
+	float const *lane2, float const *lane3)
 {
 	__m128 x = _mm_loadu_ps(lane0), y = _mm_loadu_ps(lane1), z = _mm_loadu_ps(lane2), w = _mm_loadu_ps(lane3);
 	_MM_TRANSPOSE4_PS(x, y, z, w);
@@ -282,9 +286,12 @@ static PORT_ROWS_INLINE void port_rows_constant(struct port_row_step const *s, p
 		}
 }
 
-/* the dot products. The NaN each sum keeps is the words' interpreter's: each product A's first, the first sum the
-   first product's, then the next product's (and for the fourth part the fourth product's) over the sum so far, the sum
-   so far over B's fourth part */
+/* Computes the dot product for each vertex and copies it to all four result parts.
+   When both operands are NaNs, the order matches the interpreter in graphics_program.c.
+   Each product keeps A's NaN. The first sum keeps the first product's NaN.
+   The third product takes precedence over that sum.
+   DOT4 gives the fourth product precedence over the sum so far.
+   DOT_POINT gives the sum so far precedence over B's fourth part. */
 static PORT_ROWS_INLINE void port_rows_dot(struct port_row_step const *s, port_row *rows, int groups, port_row vector[4])
 {
 	__m128 const sa = s->sign[0], sb = s->sign[1];
@@ -403,8 +410,7 @@ static PORT_ROWS_INLINE void port_rows_scalar(struct port_row_step const *s, por
 					lane[i] = parts[i][l];
 				port_program_scalar(s->scalar_op, lane, result[l]);
 			}
-			for (i = 0; i < 4; i++)
-				scalar[i][g] = _mm_setr_ps(result[0][i], result[1][i], result[2][i], result[3][i]);
+			port_rows_from_lanes(scalar, g, result[0], result[1], result[2], result[3]);
 			continue;
 		}
 		value = s->scalar_op == PORT_SCALAR_OVER ? _mm_div_ps(one, c) : s->scalar_op == PORT_SCALAR_OVER_HELD ? port_row_rcc(c) :
@@ -469,9 +475,9 @@ static void port_rows_ready(void)
 	port_rows_start = port_program_start;
 }
 
-/* the rows as a block starts: the address register, the parts that something reads before the program writes them, and
-   the zeros. Every group of a row, whatever the block's count: a fill of a count the compiler knows is four stores in
-   line, one of the block's count a call of the C library's */
+/* Initializes the address register, the parts read before their first write and the rows of zeros.
+   It fills whole rows even for a short block. With a fixed row size the compiler emits four
+   stores inline. With the block's actual group count it calls the C library. */
 static void port_rows_begin(port_row *rows)
 {
 	int i;
@@ -570,8 +576,9 @@ static inline void port_rows_place(struct port_vertex_out *const lanes[4], size_
 	_mm_storeu_ps((float *)((char *)lanes[3] + place), w);
 }
 
-/* the results of a group's four vertices from the outputs' rows. Unwritten outputs are (0, 0, 0, 1),
-   fog and point size 1 */
+/* Copies the output rows into the results of four vertices.
+   Unwritten outputs default to (0, 0, 0, 1). Fog and point size default to 1.
+   When two-sided lighting is off, the two back colors stay untouched. */
 static void port_rows_results(port_row *rows, int g, struct port_vertex_out *const lanes[4])
 {
 	__m128 const none = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f), one = _mm_set1_ps(1.0f);

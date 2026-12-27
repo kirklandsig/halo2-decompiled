@@ -1,6 +1,7 @@
-/* port/runtime/windows/start_watch.h lets start.c monitor a run through three settings.
-   Start with port_start_watchers for a list of threads on request or a time limit that lists the threads
-   and ends the program. Start with port_seen_threads_start for the log of thread starts and ends. */
+/* port/runtime/windows/start_watch.h lets start.c report thread activity and limit how long the program runs.
+   Start with port_start_watchers for the time limit, the request file and the number of stack words
+   to report per thread. The time limit lists the threads and ends the program.
+   Start with port_seen_threads_start for the fourth setting, which logs thread starts and ends. */
 #ifndef PORT_WINDOWS_START_WATCH_H
 #define PORT_WINDOWS_START_WATCH_H
 
@@ -14,11 +15,12 @@
 /* set by the time limit's thread once it runs, and by its fallback's */
 static volatile int port_watchdog_running, port_fallback_running;
 
-/* the fallback, started before the places are read: should the places
-   not be done in PORT_PLACES_SECONDS (a thread held still that never
-   gives its registers), or the exit-time functions after them not in
-   PORT_TIME_FALLBACK_SECONDS, the process ends at once with the time
-   limit's status, saying which */
+/* Ends a timed run if the thread report or the exit handlers take too long.
+   This thread starts before the report and allows PORT_PLACES_SECONDS
+   for it to finish. A suspended thread may never supply its registers.
+   Once the report finishes, the exit handlers have PORT_TIME_FALLBACK_SECONDS.
+   If either limit expires, this thread reports which one and ends the
+   process immediately with the time limit's status. */
 static void __cdecl port_time_fallback(void *unused)
 {
 	char text[160], *at = text;
@@ -135,6 +137,54 @@ static void __cdecl port_requests(void *path)
 	}
 	for (;;)
 		SleepEx(0xfffffffful, 0);
+}
+
+/* ---- the threads of a game that shows no new picture (port/link/standstill.c) ---- */
+
+/* Write a thread's place and its callers. There is no line for one that is in no function of the program, unless it is
+   the main thread. */
+static void port_standstill_thread(unsigned long id)
+{
+	static struct port_registers registers __attribute__((aligned(16)));
+	struct port_thread_context place = {0};
+	uint32_t callers[PORT_REPORT_FRAMES];
+	char text[300 + PORT_REPORT_FRAMES * 11], *at = text;
+	const char *why;
+	void *thread = port_thread_hold(id, &registers, &place, &why);
+	int found;
+	if (!thread)
+		return; /* it has ended */
+	found = port_thread_callers(&registers, place.esp, place.stack_top, callers);
+	port_thread_go_on(thread);
+	if (!found && id != port_main_thread_id)
+		return;
+	at = port_text(at, "port windows: at the standstill thread ");
+	at = port_hex(at, id);
+	at = port_text(at, id == port_main_thread_id ? " (the main thread) was at " : " was at ");
+	at = port_hex(at, place.eip);
+	at = port_text(at, " ");
+	at = port_text_whose(at, place.eip);
+	at = port_text(at, " (image base ");
+	at = port_hex(at, (unsigned long)__ImageBase);
+	at = port_text(at, "); callers");
+	at = found ? port_text_addresses(at, callers, found) : port_text(at, " (none found)");
+	at = port_text(at, "\n");
+	*at = 0;
+	port_say(text);
+}
+
+/* Write the place of each thread that is in a function of the program (host_faults.h). */
+void __cdecl port_windows_threads_places(void)
+{
+	long count, i;
+	if (!port_places_take(2000))
+		return;
+	/* (after a crash or the time limit the list of the threads is theirs) */
+	count = __atomic_load_n(&port_places_owner, __ATOMIC_SEQ_CST) || __atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST) ?
+		0 : port_threads_list(0);
+	for (i = 0; i < count; i++)
+		port_standstill_thread(port_place_ids[i]);
+	__atomic_store_n(&port_places_busy, 0, __ATOMIC_SEQ_CST);
 }
 
 /* ---- the threads as they start ---- */

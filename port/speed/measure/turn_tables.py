@@ -1,4 +1,6 @@
-"""Sets the turn order and builds tables comparing the cost per frame of different drawing configurations."""
+"""Compare the cost per frame of different drawing configurations.
+Each configuration is a form. Each turn measures one form between two frame readings.
+This file sets the turn order and builds the comparison tables."""
 import math
 
 from measure.scenes import in_scene

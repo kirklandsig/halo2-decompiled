@@ -93,6 +93,12 @@ void *port_handle_object(HANDLE handle, enum port_handle_kind kind)
 	return object;
 }
 
+/* An open entry accepts new calls even if other calls already hold it. */
+static int port_handle_is_open(enum port_handle_kind kind)
+{
+	return kind != PORT_HANDLE_FREE && kind != PORT_HANDLE_CLOSED;
+}
+
 void *port_handle_hold_any(HANDLE handle, enum port_handle_kind *kind)
 {
 	void *object = NULL;
@@ -101,7 +107,7 @@ void *port_handle_hold_any(HANDLE handle, enum port_handle_kind *kind)
 	if (i >= 0)
 	{
 		pthread_mutex_lock(&port_handle_lock);
-		if (port_handles[i].kind != PORT_HANDLE_FREE && port_handles[i].kind != PORT_HANDLE_CLOSED)
+		if (port_handle_is_open(port_handles[i].kind))
 		{
 			*kind = port_handles[i].kind;
 			object = port_handles[i].object;
@@ -161,8 +167,7 @@ static BOOL port_handle_free(HANDLE handle, enum port_handle_kind kind)
 	if (i >= 0)
 	{
 		pthread_mutex_lock(&port_handle_lock);
-		if (port_handles[i].kind != PORT_HANDLE_FREE && port_handles[i].kind != PORT_HANDLE_CLOSED &&
-			(kind == PORT_HANDLE_FREE || port_handles[i].kind == kind))
+		if (port_handle_is_open(port_handles[i].kind) && (kind == PORT_HANDLE_FREE || port_handles[i].kind == kind))
 		{
 			if (port_handles[i].calls)
 				port_handles[i].kind = PORT_HANDLE_CLOSED;

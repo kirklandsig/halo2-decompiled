@@ -57,13 +57,13 @@ class Closer:
             self.tap("a-button")
         yield from self.wait(2)
 
-    def settings_changed(self, written, kept):
-        """Change the look speed. If written is true, also press B to start saving the profile.
+    def settings_changed(self, start_saving, kept):
+        """Change the look speed. If start_saving is true, also press B to start saving the profile.
         The next run may find either the old settings or the new ones."""
         yield from self.to_controller()
         old = self.words_of(self.game.slots[0])
         kept.settings = old, (yield from self.new_look_speed())         # (either is whole)
-        if written:
+        if start_saving:
             yield from self.press("b-button", screens.EDIT)
             self.tap("b-button")                                        # (this one writes the profile)
 

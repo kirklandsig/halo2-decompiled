@@ -14,6 +14,7 @@ import shutil
 from graphics_tools import (
     OUT, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, checksum, drawn_lines,
     frame_file_known, picture_rows, run_built)
+from watch_tests import check_picture_matches_requested_frame, parse_frame_lines
 
 # All three tests know the expected pixels of frame 4. Use it for the file comparisons unless a run asks
 # for another frame.
@@ -23,8 +24,8 @@ FRAME_RUNS_AT_ONCE = 3  # runs of a frame test side by side
 WINDOW_MODES = ("headless-window", "vulkan-window")
 # Test the background frame writer in graphics_frame_file.c. Run frame_test.cpp without a frame
 # number or a delay between writes. The presenting thread writes the first frame. The writer
-# thread writes every later frame it can take. The final file must match the frame its notes
-# name byte for byte, and that frame must be later than the first.
+# thread writes every later frame it can take. The final picture must match the size and checksum
+# of the frame named in its notes. That frame must be later than the first.
 # The headless runs use copies made in the software queue. EVERY_CHECK_MODE also waits for
 # the queued work and compares each copy with the target's memory.
 EVERY_CHECK_MODE = "headless-every-check"
@@ -244,7 +245,8 @@ class Run:
     def open_window(self, env, name):
         """Configure the run to capture the numbered frame handed to the window.
         The usual frame file would make the run wait for the card to read back that frame.
-        The window's copy must match the test's expected frame and the headless file byte for byte.
+        The window's copy must match the size and checksum of the test's expected frame.
+        Its file must match the headless file byte for byte.
 
         Delete and recreate the run's runtime folder. Use a video driver that shows nothing,
         remove access to the display and keep the gamepad code from reading devices."""
@@ -272,29 +274,32 @@ class Run:
         except OSError:
             self.notes = []
         # the frames by the test's own lines: {number: (width, height, checksum)}
-        self.frames = {}
-        for line in self.lines:
-            m = re.match(r"^frame (\d+) (\d+) (\d+) ([0-9a-f]{8})$", line)
-            if m:
-                self.frames[int(m.group(1))] = (int(m.group(2)), int(m.group(3)), int(m.group(4), 16))
+        self.frames = parse_frame_lines(self.lines)
         # and by what the device held right before each was presented
         self.drawn = drawn_lines(result["output"])
         return self
 
     def said(self, start):
-        """the lines that begin so, without that"""
+        """Return the lines that begin with start, with that prefix removed."""
         return [line[len(start):] for line in self.lines if line.startswith(start)]
 
     def numbers(self, start, count):
-        """the numbers on the first line that begins so and has so many, and nothing else; None without one"""
+        """Return the first row after the prefix with exactly count signed integers, or None."""
         rows = [rest.split() for rest in self.said(start + " ")]
         return next(([int(word) for word in row] for row in rows
                      if len(row) == count and all(re.fullmatch(r"-?\d+", word) for word in row)), None)
 
-    def note(self, start):
-        """the numbers of the first of the frame's notes that begins so, or None"""
+    def note(self, start, count=None):
+        """Read integers from the first matching note, or None if it is absent.
+        With count, require that many unsigned fields in the last column.
+        Other notes have their numbers in the second column and can include signs."""
         line = next((line for line in self.notes if line.startswith(start)), None)
-        return line and [int(word) for word in line.split("\t")[1].split(", ")]
+        if line is None:
+            return None
+        fields = line.split("\t")[-1 if count is not None else 1].split(", ")
+        if count is not None and (len(fields) != count or not all(word.isdigit() for word in fields)):
+            return None
+        return [int(word) for word in fields]
 
     def noted_frame(self):
         return (self.note("frame\t") or [0])[0]
@@ -309,9 +314,7 @@ class Run:
 
     def holds(self, number):
         """Whether the picture's size and checksum match the test's "frame" line for this number."""
-        wanted = self.frames.get(number)
-        return self.picture is not None and wanted is not None and self.picture[:2] == wanted[:2] and \
-            checksum(self.picture[2]) == wanted[2]
+        return check_picture_matches_requested_frame(number, self.picture, self.frames)
 
 
 def passed(checks):
@@ -416,7 +419,7 @@ class FrameTest:
                   "fail; frame file: frame %d %s" % (
                       self.test, run.backend + (", " + also if also else ""), good, passed(run.checks("depth")),
                       passed(run.checks("draw")), passed(run.checks("pixel")), len(checks) - good, FRAME_FILE_NUMBER,
-                      "(%d x %d) holds the test's own frame byte for byte%s" % (
+                      "(%d x %d) matches the test's frame size and checksum%s" % (
                           *run.picture[:2], " (the frame the window got)" if run.mode in WINDOW_MODES else "")
                       if held else "FAILS"))
         self.report.extend("  FAIL frame (%s): %s" % (run.mode, what) for state, what in checks if state != "PASS")
@@ -432,7 +435,10 @@ class FrameTest:
     # ---- what a run must show by itself ----
 
     def window(self, run):
-        """the window (port/window), which the device hands each frame"""
+        """Check whether the window receives frames when enabled and stays idle when disabled.
+        With the window off, the device must leave the library unloaded and skip the window calls.
+        With it on, check the driver, the calls and how far the display trails the presented frames.
+        Report the window check as skipped if the window fails to open."""
         # "window <state> <frames shown> <width> <height> <scale> <library loaded>" (test.h): 0 off, 1 open, 2 failed
         state = run.numbers("window", 6)
         # the calls of the window's answer from the draws, made and left out
@@ -460,11 +466,13 @@ class FrameTest:
         fine = state is not None and state[0] == 1 and presented > 0 and \
             presented - (1 if headless else 2) <= state[1] <= presented and state[5] == 1 and len(opened) == 1 and \
             answers is not None and answers[0] > 0 and answers[1] == 0
+        lag = presented - state[1] if fine else 0
+        behind = " (%d frame%s behind the present)" % (lag, "" if lag == 1 else "s") if lag else ""
         self.tell(fine, "window (%s, %s): %s" % (
             self.test, "headless" if headless else run.backend,
             "shown %d of %d presented frames%s, the window %d x %d at the end, on the library's %s driver (no display); its "
             "answer called %d times from the draws" % (
-                state[1], presented, "" if state[1] == presented else " (a frame behind the present)", state[2], state[3],
+                state[1], presented, behind, state[2], state[3],
                 WINDOW_DRIVER, answers[0])
             if fine else "FAILS (state %r, %d presented, said %r, answers %r)" % (state, presented, said[:3], answers)))
 
@@ -498,9 +506,12 @@ class FrameTest:
             "FAILS (%r, frame %d)" % (waits, number)))
 
     def visibility(self, run):
-        """pixel_test.cpp's two visibility tests: ended, then read in the other order, 2,800 and 60,800 pixels, none waiting
-        for a query. A test may end with its count still to come: the draws in the software path's queue, or the card's
-        queries not read yet"""
+        """Check the log for the two visibility tests in pixel_test_depth.h.
+        The tests end in order 13, 23. The game calls read them in reverse order.
+        Each read gives the test index, pixel count and number of outstanding queries.
+        Expect 2,800 pixels for index 23 and 60,800 for index 13, with no queries outstanding.
+        A test can end before its count arrives. The software queue may still hold its draws,
+        or the device may still have queries to read from the card."""
         try:
             rows = [line.split("\t") for line in run.visibility_log.read_text().splitlines()[1:]]
         except OSError:
@@ -570,14 +581,17 @@ class FrameTest:
         presented frame because the writer can still be updating the notes at exit."""
         held, number, how = frame_file_known(run.frame_file, run.picture, run.frames, run.drawn)
         presented = max([0, *run.frames, *run.drawn])
-        words = "holds frame %d of %d presented (the frame its notes name), byte for byte, by %s" % (number, presented, how)
+        words = "matches the size and checksum of frame %d of %d presented (the frame its notes name), by %s" % (
+            number, presented, how)
         if not held:
             # the writer puts the picture in place, then the notes; at exit it is given at most 5 s to finish
             # (port_frame_writer_finish), so on a very loaded host the notes can be an earlier frame's: then any
             # frame the test presented
             other = frame_file_presented(run.picture, run.frames, run.drawn)
-            held, words = bool(other), "holds frame %d of %d presented, byte for byte, the notes beside it frame %d's (the " \
-                "writer still had the picture's notes at exit)" % (other[0], presented, number) if other else how
+            held = bool(other)
+            words = ("matches the size and checksum of frame %d of %d presented, with notes for frame %d "
+                     "(the writer still had the picture's notes at exit)" % (other[0], presented, number)
+                     if other else how)
         self.tell(held, "frame file without a number (%s, headless): %s" % (self.test, words))
 
     def drawn_file(self, run):
@@ -598,9 +612,7 @@ class FrameTest:
         held = run.holds(number)
         fine = held and number >= 2 and written >= 2 and not left and run.whole
         # (the queue's steps: swizzled copies, frames, the copies compared and different, the frames compared and different)
-        steps = next((line.split("\t")[-1].split(", ") for line in run.notes
-                      if line.startswith("copies of a swizzled target into rows made in the software")), [])
-        steps = [int(step) for step in steps] if len(steps) == 6 and all(step.isdigit() for step in steps) else None
+        steps = run.note("copies of a swizzled target into rows made in the software", count=6)
         words = ", their pixels from the copies the presents' own commands made"
         if run.mode != "vulkan-every":
             checking = run.mode == EVERY_CHECK_MODE
@@ -609,8 +621,9 @@ class FrameTest:
             words = ", %s of them copied in the software path's queue%s" % (
                 steps[1] if steps else "?", " and each compared with the memory after a wait, none different" if checking else "")
         self.tell(fine, "frame file off the frame's path (%s, %s): %s" % (
-            self.test, run.backend, "the file left is frame %d of %d presented, byte for byte, with that frame's notes (%d files "
-            "written, all but the first by the writer's thread%s)" % (number, len(run.frames), written, words) if fine else
+            self.test, run.backend, "the file left matches the size and checksum of frame %d of %d presented, "
+            "with that frame's notes (%d files written, all but the first by the writer's thread%s)" % (
+                number, len(run.frames), written, words) if fine else
             "FAILS (frame %d, held %s, written %d, left %r, exit %s, the queue's steps %r)" % (
                 number, held, written, left, run.result["status"], steps)))
         # the writer's thread (the numbered runs write their frame on the presenting thread and start none) has the
@@ -643,7 +656,8 @@ class FrameTest:
         self.same_drawn_frames()
 
     def told(self, fine, title, words, counts):
-        """a line on the numbers of several runs. WORDS makes it, where they are right"""
+        """Report the comparison of counts across runs. Call words() to describe a pass.
+        On failure, show the raw counts instead."""
         self.tell(fine, "%s (%s): %s" % (title, self.test, words() if fine else "FAILS (%r)" % (counts,)))
 
     def vertex_runs(self, counts, checking=VERTEX_MODES[1]):
@@ -769,9 +783,11 @@ class FrameTest:
                       "read from the subgroup's first lane (%d lanes)" % plain[1] if plain[0] else "from each lane", named), counts)
 
     def busy_own(self, counts):
-        """The draws after a busy test of one texture: the compares left out, made, the kept textures marked, then the busy
-        tests of a texture's own memory, of type 0 and of any other kind. On Vulkan the other texture's next compare is left
-        out and the tested one marked; the headless device keeps no copies and marks nothing"""
+        """Check that a busy test marks the tested texture on Vulkan and lets the other
+        texture skip its next comparison. The headless device keeps no copies and marks none.
+        The first three counts are comparisons skipped, comparisons made and cached textures marked.
+        The last three count busy tests of the texture's own memory, tests of type 0 and tests
+        of other types."""
         plain, headless = counts.get("vulkan"), [mode for mode in counts if not mode.startswith("vulkan")]
         self.told(plain and plain[0] == 1 and plain[2] >= 1 and all(
             each and each[3:] == [1, 1, 0] and (mode not in headless or each[2] == 0) for mode, each in counts.items()),

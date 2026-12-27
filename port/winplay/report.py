@@ -10,8 +10,8 @@ import os
 from winplay.fault_record import FAULT_SIGNALS
 from winplay.faults import ImageCode, Places, find_stop
 from winplay.follow_pad import FOLLOW_SETTING
-from winplay.image import image_files, names_missing_text
-from winplay.pad_notes import note_presses, presses_of_steps, read_progress, second_down, title_frame
+from winplay.image import image_files, image_map_path, names_missing_text
+from winplay.pad_notes import first_script_presses, note_presses, presses_of_steps, read_progress, second_down, title_frame
 from winplay.paths import ROOT, refuse
 from winplay.player_report import answer_text
 from winplay.report_words import listed, plural, shown
@@ -22,6 +22,7 @@ from winplay.watched import pad_spans, read_watch_table, watch_summary, watch_te
 
 NAMES_MISSING_SHOWN = 12        # the names the link left without a definition that a report names
 THREADS_SHOWN = 24
+HOLD_EXTRA_SECONDS = 2          # added to the whole seconds of the longest frame gap
 
 
 def write_table(path, keys, rows):
@@ -193,7 +194,9 @@ def stop_line(stop):
 
 
 def stop_text(stop):
-    """That line, the callers on the stack, and the host's own record of the fault."""
+    """Return the lines that explain where and how the run stopped.
+    Include the callers on the stack and the host's fault record when available.
+    If a signal ended the run without a host record, explain why the record is missing."""
     lines = [stop_line(stop)]
     if stop.get("kind") == "crash" and stop.get("stack"):
         lines.append("  callers on the faulting thread's stack (newest first; the %d of its first words that point into the "
@@ -250,7 +253,7 @@ def lost_text(summary):
                  len(lost), len(done), " (script lines %s)" % listed([p["line"] for p in lost]) if lost else "")]
     if longest:
         lines.append("  the longest time between two frames while the script's presses came: %.1f s%s" % (
-            longest, "; --script-hold %d would hold each press across it" % (int(longest) + 2)
+            longest, "; --script-hold %d would hold each press across it" % (int(longest) + HOLD_EXTRA_SECONDS)
             if any(not p.get("lost") for p in lost) else ""))
     return lines
 
@@ -369,7 +372,7 @@ def report_again(args, play, library, name, tag):
     report = load_report(run_dir, args.out)
     settings, summary = report["settings"], report["summary"]
     if args.image:
-        image, map_file = args.image, os.path.splitext(args.image)[0] + ".map"
+        image, map_file = args.image, image_map_path(args.image)
     else:
         image, map_file, _ = image_files(args.port_out, settings.get("tag", tag), settings.get("library", library))
     old = summary.get("stop", {})
@@ -379,9 +382,7 @@ def report_again(args, play, library, name, tag):
         summary["stop"]["fault record"] = old["fault record"]
     progress, then = read_progress(run_dir), settings.get("then") or {}
     if progress:
-        first, last = then.get("first_line"), settings.get("script_lines")
-        pressed = [p for p in presses_of_steps(summary.get("gamepad") or [])
-                   if (not first or p[2] < first) and (not last or p[2] <= last)]
+        pressed = first_script_presses(presses_of_steps(summary.get("gamepad") or []), then, settings.get("script_lines"))
         note_presses(summary, progress, pressed, title_frame(progress, second_down(pressed)) if settings.get("data") else None)
     specs, samples = read_watch_table(os.path.join(run_dir, "watch.tsv"))
     if specs:

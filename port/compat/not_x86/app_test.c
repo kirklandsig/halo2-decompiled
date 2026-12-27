@@ -40,7 +40,7 @@ static struct
 	size_t count;
 	const char *frame, *sound; /* the files that the settings name */
 	unsigned frames;
-	int moved;
+	int force_image_below_2gb;
 } wanted;
 
 static const int signals[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGTERM, SIGINT, SIGHUP, SIGPIPE};
@@ -129,6 +129,7 @@ static void release_java_range(unsigned char *range)
    zeroed and writable. */
 static void check_java_range(void)
 {
+	unsigned *const borrowed_write_probe = (unsigned *)0x83000000;
 	static const struct { uintptr_t start, used; int runs; const char *name; } cases[] = {
 		{0x78000000, 0x81000000, 0, JAVA_HEAP_NAME},
 		{0x7e000000, 0, 0, JAVA_HEAP_NAME},
@@ -159,7 +160,8 @@ static void check_java_range(void)
 			CHECK(*range == 42 && (!used || *used == 43));
 			for (uintptr_t at = PORT_GAME_PLACE; at < PORT_GAME_PLACE_END; at += TEST_PAGE_BYTES)
 				CHECK(at == cases[i].used || !*(unsigned *)at);
-			*(unsigned *)0x83000000 = 1;
+			/* A returned page must be writable again. */
+			*borrowed_write_probe = 1;
 		}
 		release_java_range(range);
 	}
@@ -179,6 +181,7 @@ static struct
 	int files;
 } host;
 
+enum { HOST_LOW_WORD = 0x12345678, HOST_ADJACENT_WORD = 17 };
 #define HEAP_BYTES 0x40000000
 #define CODE_START 0x6f000000
 #define CODE_BYTES 0x6000000
@@ -234,7 +237,7 @@ static void remember_calls(void)
    The caller handles SCATTERED separately in both layouts. */
 static void visit_gap_pages(void (*visit)(uintptr_t))
 {
-	if (wanted.moved)
+	if (wanted.force_image_below_2gb)
 		for (uintptr_t at = FIRST_GAP; at <= LAST_GAP; at += GAP_STEP)
 			if (at != SCATTERED)
 				visit(at);
@@ -252,22 +255,32 @@ static void release_gap_page(uintptr_t at)
 	munmap((void *)at, TEST_PAGE_BYTES);
 }
 
-/* The two starting addresses seen for a 1 GB Java heap. Hold code
-   and scattered pages too, including the image's first choice. */
+/* Reserve the host's memory before loading the game and save the counts
+   of low mappings and open descriptors for the shutdown checks.
+   Use one of two starting addresses seen for a 1 GB Java heap.
+   Reserve space for code and scattered pages, including the image's
+   first choice. One layout leaves no room for the image above 2 GB. */
 static void hold_memory(void)
 {
 	host.low = hold(0x200000, TEST_PAGE_BYTES, PROT_READ | PROT_WRITE);
-	*host.low = 0x12345678;
-	host.heap = wanted.moved ? 0x02000000 : 0x12c00000;
+	*host.low = HOST_LOW_WORD;
+	host.heap = wanted.force_image_below_2gb ? 0x02000000 : 0x12c00000;
 	hold(host.heap, HEAP_BYTES, PROT_NONE);
 	hold(CODE_START, CODE_BYTES, PROT_NONE);
 	host.beside = hold(PORT_GAME_PLACE_END, TEST_PAGE_BYTES, PROT_READ | PROT_WRITE);
 	hold_gap_page(SCATTERED);
 	visit_gap_pages(hold_gap_page);
 	printf("PASS reserved Java heap at %#lx, code and scattered pages before dlopen\n", host.heap);
-	*host.beside = 17;
+	*host.beside = HOST_ADJACENT_WORD;
 	host.maps = low_maps();
 	host.files = descriptors();
+}
+
+/* Check that the host kept its low word and recovered its mapping and descriptor counts. */
+static void check_host_resources(void)
+{
+	CHECK(low_maps() == host.maps && *host.low == HOST_LOW_WORD);
+	CHECK(descriptors() == host.files);
 }
 
 static void check_host(void)
@@ -276,8 +289,8 @@ static void check_host(void)
 	CHECK(!strcmp(host.block, "host"));
 	free(host.block);
 	CHECK(!strcmp(getenv("HALO2_PORT_ROOT"), "host only"));
-	CHECK(low_maps() == host.maps && *host.low == 0x12345678 && descriptors() == host.files);
-	CHECK(*host.beside == 17);
+	check_host_resources();
+	CHECK(*host.beside == HOST_ADJACENT_WORD);
 }
 
 static void let_memory_go(void)
@@ -334,7 +347,7 @@ static void read_words(int count, char **words)
 			wanted.frames = frames;
 		}
 		if (!strcmp(words[i], "HALO2_PORT_TEST_OCCUPY"))
-			wanted.moved = !strcmp(value, "1");
+			wanted.force_image_below_2gb = !strcmp(value, "1");
 	}
 }
 
@@ -414,8 +427,7 @@ static void check_stop(void)
 		p.result, p.stacks, p.mappings, low_maps(), host.maps, descriptors(), host.files);
 	CHECK(p.state == PORT_ENDED && !p.result && !p.stacks && !p.mappings);
 	CHECK(strstr(log, "ended with status 0"));
-	CHECK(low_maps() == host.maps && *host.low == 0x12345678);
-	CHECK(descriptors() == host.files);
+	check_host_resources();
 	puts("PASS ended, low mappings, stacks and files released");
 
 	/* Disable output to the first run's picture and sound files. */
@@ -454,12 +466,13 @@ static void check_end_by_itself(void)
    The diagnostic must name the file, while the low map must omit its name and permissions. */
 static void check_taken_page(void)
 {
-	char log[4096];
+	const uintptr_t graphics_page = 0x83144000;
+	char log[4096], expected[sizeof("ffffffff+")];
 	int file = memfd_create("occupied-by-host", MFD_CLOEXEC);
 	CHECK(file >= 0 && !ftruncate(file, TEST_PAGE_BYTES));
-	unsigned *fixed = mmap((void *)0x83144000, TEST_PAGE_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
+	unsigned *fixed = mmap((void *)graphics_page, TEST_PAGE_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
 	close(file);
-	CHECK(fixed == (void *)0x83144000);
+	CHECK(fixed == (void *)graphics_page);
 	*fixed = 42;
 	CHECK(!game.start(wanted.settings, wanted.count));
 	wait_for_end();
@@ -467,7 +480,8 @@ static void check_taken_page(void)
 	game.last(log, sizeof(log));
 	CHECK(game.status().result == 2 && strstr(log, "fixed place") && *fixed == 42);
 	char *map = strstr(log, "low map");
-	CHECK(strstr(log, "occupied-by-host") && map && strstr(map, "83144000+"));
+	snprintf(expected, sizeof(expected), "%lx+", (unsigned long)graphics_page);
+	CHECK(strstr(log, "occupied-by-host") && map && strstr(map, expected));
 	CHECK(!strstr(map, "occupied-by-host") && !strstr(map, "rw-"));
 	munmap(fixed, TEST_PAGE_BYTES);
 	puts("PASS occupied graphics page preserved, no exec");

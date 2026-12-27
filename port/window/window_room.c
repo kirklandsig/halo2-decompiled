@@ -268,7 +268,9 @@ static int port_others_wait(double now)
 	return port_others.step != PORT_OTHERS_DONE;
 }
 
-/* A driver joining after startup may be asked for the reserve at once. */
+/* Register the driver's callback for address space checks and reserves.
+   If checks are already running and the game still has enough room,
+   ask the driver to hold the configured reserve now, if any. */
 void PORT_WINDOW_CALL port_window_room_driver(port_window_room_call call)
 {
 	port_room.driver = call;
@@ -399,7 +401,9 @@ static int port_close_step(double now)
 	return 1;
 }
 
-/* once a presented frame, on the presenting thread, no lock held */
+/* Advance a pending close first. Otherwise check the available address
+   space and advance any shutdown caused by a shortage.
+   Call once per presented frame on the presenting thread with no lock held. */
 void port_window_room_step(double now)
 {
 	int state, refused;
@@ -454,9 +458,14 @@ void port_window_room_step(double now)
 		   that triggers the release of the reserve on this frame.
 		   Otherwise let play continue while the smaller block still
 		   fits. Check once a second. */
-		if (refused || (now - port_room.asked_at >= 1.0 &&
-			(port_room.asked_at = now, !port_room_fits(port_room.fits / 4 + 1))))
+		if (refused)
 			port_room_end(now);
+		else if (now - port_room.asked_at >= 1.0)
+		{
+			port_room.asked_at = now;
+			if (!port_room_fits(port_room.fits / 4 + 1))
+				port_room_end(now);
+		}
 	}
 	else if (!port_room.campaign)
 		port_room_end(now);

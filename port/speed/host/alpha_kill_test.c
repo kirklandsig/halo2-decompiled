@@ -2,9 +2,10 @@
    texel's alpha rounds to 0, eight or four pixels at a time (port_plan_kill_of in
    graphics_plan.c). A host C test of port/speed/test.py's.
 
-   Each random draw is made twice on the same memory: a pixel at a time
-   (port_pixel_shade), then as the settings ask. Colour, depth and the counts
-   must be the same.
+   The test draws each random scene twice from the same initial buffers.
+   It shades one pixel at a time with port_pixel_shade, then follows the
+   settings. Both runs must give the same color and depth buffers and the
+   same counts of pixels shaded, rejected by the alpha test, and blended.
 
    A draw is a few triangles of one to four stages, one or more of which leave
    the pixel out. The textures are of every kind with an alpha, much of it 0,
@@ -14,9 +15,9 @@
 
    Argument 1 sets the number of draws. Argument 2 selects another sequence
    of random numbers. Argument 3 selects a deliberate fault in the second draw.
-   With 1, remove the lowest numbered stage that discards pixels if at least
-   two do so. With 2, make stages 0 and 1 discard pixels on zero alpha if
-   sampler 1 is on.
+   With 1, if at least two stages discard pixels, turn off the discard test
+   for the lowest numbered one. The stage still runs. With 2, make stages
+   0 and 1 discard pixels on zero alpha if sampler 1 is on.
 
    Prints "alpha_kill: <draws> draws, <plans> side by side, <pixels> pixels
    shaded, <wrong> wrong". */

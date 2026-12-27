@@ -14,7 +14,9 @@ from runner.scripts import expected_row, expected_screen, level_offsets, read_st
 READY_LEAST, READY_MOST = 5.0, 600.0        # how long a press may be told to wait for its screen, in seconds
 # so many presses made without their screen or row end the run: nothing after them can go right
 READY_FAILS = 2
-# a run ends so many seconds after the last step of its group: on the screen its path ends on, or on whatever is there
+# After the group's last step, wait at least READY_END seconds for a normal finish.
+# The expected final screen must stay on top for READY_END_SCREEN seconds unless any screen is allowed.
+# End the run after READY_END_MOST seconds even if the expected screen never appears.
 READY_END, READY_END_MOST = 12.0, 60.0
 READY_ROOM = 900.0                          # more seconds for the time limit, since the runner ends the run
 MIN_REPORTED_WAIT_SECONDS = 0.05
@@ -24,10 +26,12 @@ READY_COMMENT = "# made by port/menus/run.py when the game is ready for it: "
 
 
 def ready_steps(play, path):
-    """The steps of a script for --ready, in the file's order, and its problems: {line, text (as the runner adds it),
-    level (a level mark), press, pad (from 0), button, screen (the id a press's comment names, or None), row ([row,
-    rows] or None)}. The runner has a clock in seconds and the level's start; a time in the game's reads or ticks is a
-    problem."""
+    """Return the steps for --ready in script order and a list of problems with their line numbers.
+    Each step has its line number and the text the runner uses. The level and press flags identify level marks
+    and button presses. The pad index starts at 0. A press has a button and may name a screen ID and a row
+    in its comment. The row is [row, row count]. An unspecified screen or row is None.
+    The probe field names the requested measurement. The stops flag tells the runner to end the program.
+    The runner knows seconds and the start of the level. Times in game reads or ticks are problems."""
     steps, _ = read_steps(play, path)
     offsets, mark = level_offsets(path)
     out, problems = [], []

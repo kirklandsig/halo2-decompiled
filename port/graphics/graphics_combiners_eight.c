@@ -284,7 +284,9 @@ static int port_mix_slot(struct port_mix_program *p, unsigned slot, unsigned par
 	return slot < PORT_MIX_REGISTERS ? p->s[slot][part] : port_mix_number(p->m, p->plan->constants[slot][part]);
 }
 
-/* port_span_input's part */
+/* Return a reference to one component of stage input k.
+   Build the same calculation as port_span_input, using a constant
+   when the plan already knows the input. */
 static int port_mix_input(struct port_mix_program *p, struct port_plan_stage const *st, int k, int part)
 {
 	struct port_mix *m = p->m;
@@ -302,7 +304,10 @@ static int port_mix_input(struct port_mix_program *p, struct port_plan_stage con
 	return port_mix_add(m, x, port_mix_number(m, st->span_bias[k][part][0]));
 }
 
-/* port_span_input twice and port_span_product */
+/* Build the four products of corresponding components of inputs k and k + 1.
+   For a dot product, put the sum of the red, green and blue products
+   in all three color components. Keep the alpha product separate.
+   This follows port_span_input and port_span_product. */
 static void port_mix_product(struct port_mix_program *p, struct port_plan_stage const *st, int k, int dot, int out[4])
 {
 	int part;
@@ -317,29 +322,6 @@ static int port_mix_scale(struct port_mix *m, struct port_plan_stage const *st, 
 	x = port_mix_add(m, x, port_mix_number(m, -st->span_scale_bias[part][0]));
 	x = port_mix_multiply(m, x, port_mix_number(m, st->span_scale_factor[part][0]));
 	return port_mix_clamp(m, x, -1.0f, 1.0f);
-}
-
-/* Check that every write has a product or sum and all register indices fit.
-   The eight-pixel compiler keeps only the writable registers in p->s. */
-static inline __attribute__((always_inline)) int port_mix_check_stage(struct port_plan_stage const *st)
-{
-	int part, w;
-	if (st->need_sum && (!st->need_ab || !st->need_cd))
-		return 0;
-	for (w = 0; w < st->writes; w++)
-	{
-		unsigned source = st->write[w].source;
-		if (st->write[w].slot >= PORT_MIX_REGISTERS ||
-			((source == PORT_PLAN_AB || source == PORT_PLAN_AB_BLUE) && !st->need_ab) ||
-			((source == PORT_PLAN_CD || source == PORT_PLAN_CD_BLUE) && !st->need_cd) ||
-			(source == PORT_PLAN_SUM && !st->need_sum))
-			return 0;
-	}
-	for (w = 0; w < 4; w++)
-		for (part = 0; part < 4; part++)
-			if (!st->known[w] && st->span[w][part].slot >= PORT_PLAN_SLOTS)
-				return 0;
-	return 1;
 }
 
 /* Build the unscaled products, using the plan's constants where both inputs are known. */
@@ -448,7 +430,7 @@ static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage con
 {
 	struct port_mix *m = p->m;
 	int ab[4] = { 0 }, cd[4] = { 0 }, sum[4] = { 0 }, part;
-	if (!port_mix_check_stage(st))
+	if (!port_code_stage_valid(st, PORT_MIX_REGISTERS))
 		return 0;
 	port_mix_build_products(p, st, ab, cd);
 	if (st->need_sum)
@@ -464,7 +446,10 @@ static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage con
 	return 1;
 }
 
-/* port_span_final_input's part */
+/* Return a reference to one component of final combiner input k.
+   The input can use the supplied sum of V1 and R0 or the product ef
+   of inputs E and F. Follow port_span_final_input for the bounds
+   and inversion. */
 static int port_mix_final_input(struct port_mix_program *p, int k, int part, int sum, int ef)
 {
 	struct port_mix *m = p->m;
@@ -488,12 +473,8 @@ static int port_mix_final(struct port_mix_program *p, int out[4])
 	struct port_mix *m = p->m;
 	enum { E, F, A, B, C, D };  /* order in plan->final */
 	int part, x;
-	if (plan->g_slot >= PORT_PLAN_SLOTS || plan->g_lane > 3)
+	if (!port_code_final_inputs_valid(plan))
 		return 0;
-	for (part = 0; part < 6; part++)
-		if (!plan->final_known[part] && plan->final[part].kind == PORT_PLAN_FINAL_SLOT &&
-			plan->final[part].slot >= PORT_PLAN_SLOTS)
-			return 0;
 	for (part = 0; part < 3; part++)
 	{
 		int sum = 0, ef = 0;
@@ -552,7 +533,10 @@ static void port_mix_order(struct port_mix *m, int at)
 	m->steps[m->step_count++].part = -1;
 }
 
-/* a step's operands */
+/* Write the indices of the values this step reads into of and return
+   their count. An output step reads one value. BIT reads the rounded
+   alpha, the bit mask and zero for the comparison. PICK reads the
+   mask and both products. Other calculations read two values. */
 static int port_mix_operands(struct port_mix const *m, struct port_mix_step const *step, int of[3])
 {
 	struct port_mix_value const *v = &m->v[step->value];
@@ -822,8 +806,9 @@ static unsigned port_mix_write_list(struct port_mix *m, struct port_mix_do *step
 	return m->failed ? 0 : (unsigned)((size_t)(list.at - steps) * sizeof(*steps));
 }
 
-/* the lists, one a plan (the pool's plans in order, then the one plan of a
-   draw drawn at once), as the regions of the code are */
+/* Each plan has its own instruction list. port_plan_place selects the
+   list by the same index as the machine code region. The pool's plans
+   come first. The last list serves a draw outside the queue. */
 static struct port_mix_do port_mix_lists[PORT_PLAN_POOL + 1][PORT_MIX_DO_MOST];
 
 #if PORT_CODE_HOST
@@ -860,12 +845,12 @@ static void port_mix_place(struct port_mix *m, int into, int at)
 		/* (from ecx, the numbers' place, so that the code reads the same
 		   wherever it lies) */
 		port_code_byte(&m->code, 0x81 | r);
-		port_code_word(&m->code, (uint32_t)((size_t)v->home * sizeof(m->pool[0])));
+		port_code_u32_le(&m->code, (uint32_t)((size_t)v->home * sizeof(m->pool[0])));
 	}
 	else
 	{
 		port_code_byte(&m->code, 0x80 | r);
-		port_code_word(&m->code, (uint32_t)(v->op == PORT_MIX_INPUT ? (size_t)v->home * sizeof(m->pool[0]) :
+		port_code_u32_le(&m->code, (uint32_t)(v->op == PORT_MIX_INPUT ? (size_t)v->home * sizeof(m->pool[0]) :
 			offsetof(struct port_wide_register, kept) + (size_t)v->home * sizeof(m->pool[0])));
 	}
 }
@@ -999,13 +984,13 @@ static int port_mix_write_pick(struct port_mix *m, int const of[3])
 }
 
 /* a sum, a difference, a product or a bound */
-static int port_mix_write_number(struct port_mix *m, struct port_mix_step const *step, unsigned op, int const of[3])
+static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step const *step, unsigned op, int const of[3])
 {
 	static unsigned char const codes[] = {
 		[PORT_MIX_ADD] = 0x58, [PORT_MIX_SUB] = 0x5c, [PORT_MIX_MUL] = 0x59,
 		[PORT_MIX_LEAST] = 0x5d, [PORT_MIX_MOST] = 0x5f
 	};
-	struct port_mix_value was, now;
+	signed char before, after;
 	unsigned keep;
 	int x = of[0], y = of[1], first, into, k;
 	if ((op == PORT_MIX_ADD || op == PORT_MIX_MUL) && m->v[x].held < 0 && m->v[y].held >= 0)
@@ -1016,7 +1001,7 @@ static int port_mix_write_number(struct port_mix *m, struct port_mix_step const 
 	first = port_mix_load(m, x, port_mix_held(m, y));
 	/* the operands no later step reads give their registers up
 	   before the result takes one */
-	was = m->v[y];
+	before = m->v[y].held;
 	keep = (1u << first) | port_mix_held(m, y);
 	for (k = 0; k < 2; k++)
 	{
@@ -1031,16 +1016,16 @@ static int port_mix_write_number(struct port_mix *m, struct port_mix_step const 
 	}
 	/* (four lanes: the first operand is moved there before the other
 	   is read) */
-	if (m->twice && was.held >= 0 && was.held != first)
-		keep |= 1u << was.held;
+	if (m->twice && before >= 0 && before != first)
+		keep |= 1u << before;
 	into = port_mix_register(m, keep);
 	if (m->twice && into != first)
 		port_mix_copy(m, into, first);
-	now = m->v[y];
+	after = m->v[y].held;
 	port_mix_put(m, codes[op], 0, first);
-	m->v[y].held = was.held;
+	m->v[y].held = before;
 	port_mix_place(m, into, y);
-	m->v[y].held = now.held;
+	m->v[y].held = after;
 	return into;
 }
 
@@ -1065,7 +1050,7 @@ static void port_mix_write(struct port_mix *m)
 		else
 		{
 			int const into = v->op == PORT_MIX_BIT ? port_mix_write_bit(m, of) :
-				v->op == PORT_MIX_PICK ? port_mix_write_pick(m, of) : port_mix_write_number(m, step, v->op, of);
+				v->op == PORT_MIX_PICK ? port_mix_write_pick(m, of) : port_mix_write_arithmetic(m, step, v->op, of);
 			v->held = (signed char)into;
 			m->in[into] = step->value;
 		}
@@ -1112,10 +1097,11 @@ static int port_mix_pool(struct port_mix *m, unsigned char *region)
 	return 1;
 }
 
-/* the code into REGION, its numbers before it: how many bytes from the
-   region's start, and where the code STARTs; 0 when it does not fit. TWICE:
-   in SSE4.1's steps, for four pixels, run on the registers' first halves and
-   then on their second ones */
+/* Write the constants and machine code into region. Set *start to the
+   byte offset of the first instruction. Return the total bytes used,
+   including the constants and padding, or 0 if the program does not fit.
+   When twice is set, emit SSE4.1 code for four pixels. The caller runs
+   it on the first half of each register and then on the second half. */
 static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, size_t bytes, unsigned *start, int twice)
 {
 	int i;
@@ -1131,16 +1117,16 @@ static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, s
 	m->code.at = region + *start;
 	m->code.end = region + bytes;
 	m->code.failed = 0;
-	port_code_word(&m->code, 0x0424448bu);
-	port_code_word(&m->code, 0x0824548bu);
+	port_code_u32_le(&m->code, 0x0424448bu);
+	port_code_u32_le(&m->code, 0x0824548bu);
 	port_code_byte(&m->code, 0xb9);
-	port_code_word(&m->code, (uint32_t)(uintptr_t)region);
+	port_code_u32_le(&m->code, (uint32_t)(uintptr_t)region);
 	port_mix_write(m);
 	/* ret, with vzeroupper first for AVX */
 	if (twice)
 		port_code_byte(&m->code, 0xc3);
 	else
-		port_code_word(&m->code, 0xc377f8c5u);
+		port_code_u32_le(&m->code, 0xc377f8c5u);
 	return m->failed || m->code.failed ? 0 : (unsigned)(m->code.at - region);
 }
 
@@ -1155,10 +1141,11 @@ enum
 	PORT_MIX_DOT_2D = 9
 };
 
-/* the registers before the first stage, as port_wide8_span sets them. A
-   stage's parts are weighed from bytes or shadow comparisons by weights
-   of 0 to 1 (a pair's signed parts reach below 0), or are the coordinates
-   bounded so, or 0 off a cube map */
+/* Build references to the initial register values that port_wide8_span
+   supplies. Their ranges tell port_mix_clamp which bounds it can omit.
+   Texture components come from bytes or shadow comparisons with weights
+   from 0 to 1, from coordinates limited to that range, or from zero
+   outside a cube map. A pair's signed components can fall below zero. */
 static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 {
 	struct port_mix *m = p->m;
@@ -1235,8 +1222,12 @@ struct port_mix_made
 	unsigned bytes, start, reads[PORT_TEXTURE_STAGES], colours;
 };
 
-/* backwards through the steps: when each value is read next; the inputs'
-   places, and which parts of them are read */
+/* Record when each value is read so the writers can reuse registers
+   and memory slots. Walk backward so each step's after[k] names the
+   next step that reads operand k. At the end, each value's next names
+   its first use. PORT_MIX_NEVER means there is no such use.
+   Set each input's home and record which texture components and
+   color registers the program reads. */
 static void port_mix_lives(struct port_mix *m, struct port_mix_made *made)
 {
 	int i, k;
@@ -1347,11 +1338,11 @@ static inline __attribute__((always_inline)) void port_mix_key_slot(struct port_
 		port_mix_key_number(k, plan->constants[slot][part]);
 }
 
-static void port_mix_key_of(struct port_mix_key *k, struct port_pixel_plan const *plan, DWORD const *modes)
+/* Append the stage count, draw flags and fog colour. */
+static inline __attribute__((always_inline)) void port_mix_append_draw_flags(struct port_mix_key *k,
+	struct port_pixel_plan const *plan)
 {
-	DWORD i;
-	int j, part;
-	k->count = 0;
+	int part;
 	port_mix_key_word(k, plan->count);
 	port_mix_key_word(k, plan->wide_zero);
 	port_mix_key_word(k, (uint32_t)!!plan->fog | (uint32_t)!!plan->mux_msb << 1 | (uint32_t)!!plan->needs_ef << 2 |
@@ -1359,6 +1350,14 @@ static void port_mix_key_of(struct port_mix_key *k, struct port_pixel_plan const
 		(uint32_t)!!plan->sum_clamp << 6 | (uint32_t)!!plan->abc_known << 7 | (uint32_t)!!plan->g_invert << 8);
 	for (part = 0; part < 4; part++)
 		port_mix_key_number(k, plan->fog_color[part]);
+}
+
+/* Append the modes and sample properties of textures the program may read. */
+static inline __attribute__((always_inline)) void port_mix_append_textures(struct port_mix_key *k,
+	struct port_pixel_plan const *plan, DWORD const *modes)
+{
+	DWORD i;
+	int part;
 	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
 		if (!(plan->wide_zero & (1u << (PORT_REG_T0 + i))))
 		{
@@ -1368,6 +1367,14 @@ static void port_mix_key_of(struct port_mix_key *k, struct port_pixel_plan const
 			for (part = 0; part < 4 && (plan->alike & (1u << i)); part++)
 				port_mix_key_number(k, plan->alike_value[i][part]);
 		}
+}
+
+/* Append the inputs, products, scales and writes of each stage in order. */
+static inline __attribute__((always_inline)) void port_mix_append_stages(struct port_mix_key *k,
+	struct port_pixel_plan const *plan)
+{
+	DWORD i;
+	int j, part;
 	for (i = 0; i < plan->count; i++)
 	{
 		struct port_plan_stage const *st = &plan->stages[i];
@@ -1403,6 +1410,13 @@ static void port_mix_key_of(struct port_mix_key *k, struct port_pixel_plan const
 				(uint32_t)!!st->write[j].lanes[0] << 16 | (uint32_t)!!st->write[j].lanes[1] << 17 |
 				(uint32_t)!!st->write[j].lanes[2] << 18 | (uint32_t)!!st->write[j].lanes[3] << 19);
 	}
+}
+
+/* Append the alpha source and the final combiner inputs, including known colours. */
+static inline __attribute__((always_inline)) void port_mix_append_final(struct port_mix_key *k,
+	struct port_pixel_plan const *plan)
+{
+	int j, part;
 	port_mix_key_slot(k, plan, plan->g_slot, plan->g_lane);
 	for (j = 0; j < 6; j++)
 	{
@@ -1418,6 +1432,16 @@ static void port_mix_key_of(struct port_mix_key *k, struct port_pixel_plan const
 	if (plan->abc_known)
 		for (part = 0; part < 3; part++)
 			port_mix_key_number(k, plan->span_abc[part][0]);
+}
+
+/* Build the key in the order used to hash and compare cached programs. */
+static void port_mix_key_of(struct port_mix_key *k, struct port_pixel_plan const *plan, DWORD const *modes)
+{
+	k->count = 0;
+	port_mix_append_draw_flags(k, plan);
+	port_mix_append_textures(k, plan, modes);
+	port_mix_append_stages(k, plan);
+	port_mix_append_final(k, plan);
 }
 
 static void port_mix_kept_report(char const *when)
@@ -1497,6 +1521,8 @@ static void port_mix_check(struct port_pixel_plan const *plan, DWORD const *mode
 		port_mix_kept_report("");
 }
 
+enum { PORT_MIX_RGB = 7, PORT_MIX_ALPHA = 8, PORT_MIX_RGBA = PORT_MIX_RGB | PORT_MIX_ALPHA };
+
 /* the parts of the textures and the colours that a program reads, told to
    the plan, whose reads leave the others out */
 static void port_mix_reads(struct port_pixel_plan *plan, struct port_mix_made const *made)
@@ -1506,7 +1532,8 @@ static void port_mix_reads(struct port_pixel_plan *plan, struct port_mix_made co
 	{
 		struct port_plan_texture *t = &plan->textures[stage];
 		t->parts = (int)made->reads[stage] | t->fed;
-		t->held = t->parts | (t->alpha_one ? 8 : 0) | (t->grey == 4 ? 15 : t->grey == 3 ? 7 : 0);
+		t->held = t->parts | (t->alpha_one ? PORT_MIX_ALPHA : 0) |
+			(t->grey == 4 ? PORT_MIX_RGBA : t->grey == 3 ? PORT_MIX_RGB : 0);
 		t->own = port_wide_own(t);
 	}
 	if (!(made->colours & (1u << PORT_REG_V0)))
@@ -1538,7 +1565,7 @@ static void *port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsig
 			port_mix_moved(region, made.start);
 #endif
 		__atomic_add_fetch(&port_mix_kept_found, 1, __ATOMIC_RELAXED);
-		if (port_pixel_wide_mode() == 2)
+		if (port_pixel_wide_mode() == PORT_PIXEL_WIDE_CHECK)
 			port_mix_check(plan, modes, region, bytes, &made, form);
 	}
 	else
@@ -1552,13 +1579,15 @@ static void *port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsig
 	return region + made.start;
 }
 
-/* the draw's program for eight pixels, where its spans go eight side by side:
-   as code or as a list of steps; 0 when the way for four takes it */
+/* Install the draw's eight-pixel program in plan->code_eight as machine
+   code or in plan->steps as a list of instructions. Return 1 if either
+   is ready. Return 0 with both pointers NULL when the draw uses the
+   four-pixel combiners. */
 int port_plan_eight_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	plan->code_eight = NULL;
 	plan->steps = NULL;
-	if (!plan->wide || port_form() == PORT_FORM_FOUR || port_pixel_code_mode() == 2)
+	if (!plan->wide || port_form() == PORT_FORM_FOUR || port_pixel_code_mode() == PORT_PIXEL_CODE_CHECK)
 		return 0;
 #if PORT_CODE_HOST
 	{
@@ -1568,7 +1597,7 @@ int port_plan_eight_of(struct port_pixel_plan *plan, struct port_pixel_state con
 			plan->code_eight = (void (*)(void *, void *))port_mix_of(plan, state->texture_modes,
 				region + PORT_CODE_FOUR_BYTES, PORT_CODE_REGION_BYTES - PORT_CODE_FOUR_BYTES,
 				port_form() == PORT_FORM_HALVES ? PORT_MIX_CODE_TWICE : PORT_MIX_CODE);
-			if (plan->code_eight && port_pixel_wide_mode() != 2)
+			if (plan->code_eight && port_pixel_wide_mode() != PORT_PIXEL_WIDE_CHECK)
 				__atomic_add_fetch(&port_code_draws_all, 1, __ATOMIC_RELAXED);
 			return plan->code_eight != NULL;
 		}

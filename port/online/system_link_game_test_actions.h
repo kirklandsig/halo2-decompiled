@@ -47,6 +47,13 @@ enum
 	VARIED_LEAVE_TO = 36000
 };
 
+/* Returns true if t milliseconds into a seat try falls within the time
+   set aside for pressing X. The caller decides whether to press it. */
+static bool seat_try_presses_x(unsigned int t)
+{
+	return t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
+}
+
 /* where the varied cycle is, in milliseconds, by the game time; at its start
    until the first cycle begins */
 static unsigned int varied_phase(void)
@@ -54,7 +61,7 @@ static unsigned int varied_phase(void)
 	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
 	if (ticks < FIRST_CYCLE_TICK)
 		return 0;
-	return (unsigned int)((ticks - FIRST_CYCLE_TICK) % (VARIED_CYCLE * 30 / 1000)) * 1000 / 30;
+	return (unsigned int)((ticks - FIRST_CYCLE_TICK) % (VARIED_CYCLE * TICKS_A_SECOND / 1000)) * 1000 / TICKS_A_SECOND;
 }
 
 /* the data of a unit: a player's body, or a vehicle; NULL when there is none */
@@ -113,6 +120,16 @@ static bool vehicle_barrel_firing(long vehicle)
 	return weapon && (weapon->barrels[0].state == _barrel_firing || weapon->barrels[1].state == _barrel_firing);
 }
 
+/* Returns the vehicle's seat definition, or NULL for a missing or out-of-range seat. */
+static const s_unit_seat_definition *seat_definition(const byte *object, long seat)
+{
+	const s_unit_definition *definition = unit_definition((const s_unit_record *)object);
+	if (!definition || seat < 0 || seat >= definition->unit.seats.count)
+		return NULL;
+	const s_unit_seat_definition *seats = (const s_unit_seat_definition *)definition->unit.seats.address;
+	return seats ? &seats[seat] : NULL;
+}
+
 /* whether a unit sits in a seat that fires its vehicle's weapon */
 static bool in_gunner_seat(long unit_index)
 {
@@ -120,12 +137,8 @@ static bool in_gunner_seat(long unit_index)
 	const s_unit_record *vehicle = unit_data(unit ? unit->parent_index : NONE);
 	if (!vehicle)
 		return false;
-	short seat = unit->parent_seat_index;
-	const s_unit_definition *definition = unit_definition(vehicle);
-	if (!definition || seat < 0 || seat >= definition->unit.seats.count)
-		return false;
-	const s_unit_seat_definition *seats = (const s_unit_seat_definition *)definition->unit.seats.address;
-	return seats && seats[seat].flags.controls_weapon;
+	const s_unit_seat_definition *seat = seat_definition((const byte *)vehicle, unit->parent_seat_index);
+	return seat && seat->flags.controls_weapon;
 }
 
 /* the vehicles whose gunner held the trigger through a whole fire and hurt
@@ -134,10 +147,11 @@ static bool in_gunner_seat(long unit_index)
 static long silent_vehicles[MAXIMUM_VEHICLES];
 static long silent_count;
 
-/* the map's vehicles on this copy that ride in nothing: how many, at most
-   MAXIMUM_VEHICLES. armed (the vehicle fire) asks for those with a weapon and a
-   gunner's seat, or, if the map has none, for any with a weapon, less the ones
-   whose gunner hurt nobody (silent_vehicles) */
+/* Lists up to MAXIMUM_VEHICLES vehicles on this copy that ride in nothing.
+   Returns the number listed. For vehicle fire, armed excludes vehicles
+   without a weapon and those in silent_vehicles whose gunner hurt nobody.
+   It first lists vehicles with a gunner's seat. If none qualify, it tries
+   again without the seat requirement. */
 static long find_vehicles(long *vehicles, bool armed = false)
 {
 	long count = 0;
@@ -259,7 +273,7 @@ static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 	if (c >= VARIED_SEAT_FROM && c < VARIED_SEAT_TO)
 	{
 		unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
-		if (asks && t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO)
+		if (asks && seat_try_presses_x(t))
 			pad->analog[_gamepad_button_x] = 255;
 	}
 	else if (c >= VARIED_SEAT_TO && c < VARIED_DRIVE_TO)
@@ -289,7 +303,7 @@ struct s_kill_volume_list
 	const short *volumes;	/* NULL when the scenario has none */
 	long trigger_volume_count;	/* of the scenario */
 };
-enum { KILL_VOLUMES_MOST = k_kill_volume_word_count * 32 };	/* as many as the game has a switch for */
+enum { KILL_VOLUMES_MOST = k_kill_volume_word_count << k_kill_volume_word_shift };	/* as many as the game has a switch for */
 
 static s_kill_volume_list kill_volume_list(void)
 {
@@ -300,11 +314,17 @@ static s_kill_volume_list kill_volume_list(void)
 	return list;
 }
 
-/* whether one of them is on (a script can switch it off) and names a volume */
-static bool kill_volume_is_on(const s_kill_volume_list *list, long index)
+/* Starting with index = NONE, advance to each enabled entry with a valid trigger volume. */
+static bool next_active_kill_volume(const s_kill_volume_list &list, long &index, short &volume)
 {
-	short volume = list->volumes[index];
-	return !(g_kill_volume_globals->bits[index >> 5] & (1u << (index & 31))) && volume >= 0 && volume < list->trigger_volume_count;
+	while (list.volumes && ++index < list.count && index < KILL_VOLUMES_MOST)
+	{
+		volume = list.volumes[index];
+		dword disabled = g_kill_volume_globals->bits[index >> k_kill_volume_word_shift];
+		if (!(disabled & (1u << (index & k_kill_volume_bit_mask))) && volume >= 0 && volume < list.trigger_volume_count)
+			return true;
+	}
+	return false;
 }
 
 /* the kill volume (its trigger volume) that a unit put on the ground at a place
@@ -317,11 +337,10 @@ static long kill_volume_at(const real *ground)
 	if (!g_scenario || !g_kill_volume_globals)
 		return NONE;
 	s_kill_volume_list list = kill_volume_list();
-	for (long index = 0; list.volumes && index < list.count && index < KILL_VOLUMES_MOST; index++)
+	long index = NONE;
+	short volume;
+	while (next_active_kill_volume(list, index, volume))
 	{
-		short volume = list.volumes[index];
-		if (!kill_volume_is_on(&list, index))
-			continue;
 		for (int step = 0; step < 4; step++)
 		{
 			point3f point;

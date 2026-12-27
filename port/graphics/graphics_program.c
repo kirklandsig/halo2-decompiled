@@ -1,10 +1,15 @@
-/* port/graphics/graphics_program.c: the vertex stage, on the host's processor: the graphics
-   unit's vertex programs, which the game loads itself (D3DDevice_LoadVertexShaderProgram:
-   vertex_shader_load loads its built-in program, g_vertex_shader_builtin_code, or a shader tag's),
-   run singly or in blocks with the vertex registers as inputs and the constants the game sets
-   (D3DDevice_SetVertexShaderConstant and its forms). The result of each vertex is its place in the
-   window and its color, which the device's drawing (graphics_draw.c and graphics_streams.c) hands to the rasterizer of
-   the backend that is on: both draw from the vertices worked out here.
+/* port/graphics/graphics_program.c runs the game's vertex programs on
+   the host processor for both drawing paths.
+   Start at port_program_run for one vertex. For a block of vertices,
+   start at port_program_four_ready and follow port_program_block.
+
+   The game loads programs through D3DDevice_LoadVertexShaderProgram.
+   vertex_shader_load selects the built-in program, g_vertex_shader_builtin_code,
+   or a program from a shader tag. Each program reads the vertex registers
+   and the constants the game sets through D3DDevice_SetVertexShaderConstant
+   and its other forms. graphics_draw.c and graphics_streams.c pass the
+   resulting window positions, colors and other vertex outputs to the
+   active rasterizer.
 
    What the game's code shows:
    - A program is a word followed by instructions of four words each:
@@ -200,8 +205,11 @@ static void port_write(float destination[4], float const value[4], DWORD mask)
 			destination[i] = value[i];
 }
 
-/* the clamped reciprocal: the reciprocal kept within the range the public
-   descriptions give (about 5.42e-20 to 1.88e19 in size, its sign kept) */
+/* Return the reciprocal with its magnitude limited to the range in the
+   public descriptions, about 5.42e-20 to 1.88e19. Negate the magnitude
+   only if the reciprocal compares less than zero. An input of negative
+   zero gives the negative upper limit. If the reciprocal itself is
+   negative zero, the result is the positive lower limit. */
 static float port_rcc(float x)
 {
 	float r = 1.0f / x;
@@ -234,13 +242,12 @@ static inline float port_word_mul(float a, float b)
 #else
 	product = port_mul_ordered(a, b);   /* port/compat/not_x86 */
 #endif
-	/* nothing times anything is nothing in the graphics unit's
-	   multiplies, an infinity and a NaN too, as the public descriptions of
-	   its vertex programs give it; the host's answer to those is a NaN.
-	   The game's programs come to it: a length of 0 whose reciprocal
-	   square root is infinite, times the zeros it was made of (in the
-	   first level's opening 34 vertices had a colour that was NaN,
-	   and black triangles from it, that this makes numbers) */
+	/* The graphics unit multiplies zero by infinity or NaN to give
+	   zero, as the public descriptions of its vertex programs specify.
+	   The host gives NaN instead. The game's programs multiply the
+	   infinite reciprocal square root of a zero squared length by
+	   the zero components that produced it. A NaN in the resulting
+	   vertex color can turn triangles black. */
 	if (product != product && (a == 0.0f || b == 0.0f))
 		return 0.0f;
 	return product;
@@ -313,12 +320,15 @@ void port_program_scalar(DWORD scalar_op, float const c[4], float scalar[4])
 	case PORT_SCALAR_OVER_HELD: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = port_rcc(s); break;
 	case PORT_SCALAR_OVER_ROOT: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / sqrtf(fabsf(s)); break;
 	case PORT_SCALAR_POWER:
+	{
 		s = c[0];
-		scalar[0] = exp2f(port_floorf(s));
-		scalar[1] = s - port_floorf(s);
+		float const whole = port_floorf(s);
+		scalar[0] = exp2f(whole);
+		scalar[1] = s - whole;
 		scalar[2] = exp2f(s);
 		scalar[3] = 1.0f;
 		break;
+	}
 	case PORT_SCALAR_LOGARITHM:
 		s = c[0];
 		if (s == 0.0f)
@@ -328,16 +338,18 @@ void port_program_scalar(DWORD scalar_op, float const c[4], float scalar[4])
 		}
 		else
 		{
-			float e = port_floorf(log2f(fabsf(s)));
+			float const logarithm = log2f(fabsf(s));
+			float const e = port_floorf(logarithm);
 			scalar[0] = e;
 			scalar[1] = fabsf(s) / exp2f(e);
-			scalar[2] = log2f(fabsf(s));
+			scalar[2] = logarithm;
 		}
 		scalar[3] = 1.0f;
 		break;
 	case PORT_SCALAR_LIGHT:
 	{
-		float power = c[3] < -127.9961f ? -127.9961f : c[3] > 127.9961f ? 127.9961f : c[3];
+		float const max_exponent = 127.9961f;
+		float power = c[3] < -max_exponent ? -max_exponent : c[3] > max_exponent ? max_exponent : c[3];
 		scalar[0] = scalar[3] = 1.0f;
 		scalar[1] = c[0] > 0.0f ? c[0] : 0.0f;
 		scalar[2] = c[0] > 0.0f && c[1] > 0.0f ? powf(c[1], power) : 0.0f;

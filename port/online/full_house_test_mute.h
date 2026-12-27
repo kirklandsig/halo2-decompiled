@@ -105,7 +105,7 @@ static void house_mute_talk(unsigned int from, s_house_mute_part *seen)
 		frame();
 		pace();
 		if ((int)(port_link_test_shared_milliseconds() - (from + MUTE_LISTEN)) < 0)
-			continue;		/* the first talk has come by now */
+			continue;		/* Give the first speech time to arrive before checking the speakers. */
 		seen->looks++;
 		for (long k = 0; k < house_talker_count; k++)
 			seen->loud[house_talkers[k]] += port_voice_speakers_on((unsigned int)house_talkers[k]) != 0;
@@ -114,8 +114,12 @@ static void house_mute_talk(unsigned int from, s_house_mute_part *seen)
 	house_frames_until(from + MUTE_TALK + MUTE_LISTEN);
 }
 
-/* whether a talker was played where the game's rule wants it (in more than nine of ten
-   frames, allowing for losses, or looks) and nowhere else (not once) */
+/* Returns true if both the headset and the speakers follow the mute rule.
+   When the headset should play the talker, the frames played plus the
+   loss allowance must exceed 90 percent of the expected frames.
+   When the speakers should play the talker, the talker must be on in
+   more than 90 percent of the speaker checks. An output that should
+   be silent must never play the talker. */
 static bool house_mute_is_right(long part, const char *words, long talker, const s_house_mute_part *seen)
 {
 	const unsigned int most = MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS;

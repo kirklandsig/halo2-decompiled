@@ -112,6 +112,9 @@ static void test_memory_before(unsigned d, int dark)
 
 enum { TEST_CMP_NEVER = 0x200, TEST_CMP_LESS = 0x201, TEST_ADDRESS_MIRROR = 2 };
 
+/* Flat mode reads a 2D texture. Coordinate mode uses the coordinates themselves as the color. */
+enum { TEST_MODE_FLAT = 1, TEST_MODE_COORDINATES = 4 };
+
 static void test_random_alpha_test(void)
 {
 	test_pixel.alpha_test = 1;
@@ -157,7 +160,7 @@ static struct port_sampler *test_random_sampler(unsigned stage)
 	s->mip_reads = s->mip_levels > 1 && test_next(4);
 	s->mip_filter = s->mip_reads ? D3DTEXF_POINT + test_next(2) : D3DTEXF_NONE;
 	s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
-	test_pixel.texture_modes[stage] = 1;
+	test_pixel.texture_modes[stage] = TEST_MODE_FLAT;
 	return s;
 }
 
@@ -252,8 +255,12 @@ static DWORD test_outputs(int alpha)
 	return out;
 }
 
-/* a program of one to four stages: any (WAY 3), any with a plain last step (2),
-   or with it products of texels and colours, as the game's lights are (0, 1) */
+/* Builds a color program with one to four stages and a final calculation.
+   Ways 0 and 1 multiply texels and colors in R0 as the game's lights do.
+   The second stage sometimes adds a texel to the first product instead.
+   Ways 2 and 3 choose random inputs and outputs for each stage.
+   Ways 0 through 2 use a simple final calculation based on R0.
+   Way 3 chooses the final inputs at random. */
 static void test_random_program(void)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;
@@ -339,7 +346,7 @@ static void test_random_draw(void)
 		s->spread = test_next(2) ? 1 + test_next(4) : 0;
 		if (s->spread > 1)
 			s->mag_filter = s->min_filter = D3DTEXF_LINEAR;
-		test_pixel.texture_modes[stage] = test_next(12) ? 1 : 4;
+		test_pixel.texture_modes[stage] = test_next(12) ? TEST_MODE_FLAT : TEST_MODE_COORDINATES;
 	}
 	test_random_triangles(stages, weighed, 1);
 }

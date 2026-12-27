@@ -27,7 +27,7 @@ def difficulty_by_its_screen():
     """A script that waits for the screen selects the requested row directly, whatever the initial focus."""
     text = kept("campaign")
     for goal, name in INDEXED_DIFFICULTIES:
-        for opens in range(4):
+        for opens, _ in INDEXED_DIFFICULTIES:
             got = script_copy.with_difficulty(text, name, opens)
             row = str(goal + 1)
             assert [l.split()[:3] for l in for_difficulty(got)] == [
@@ -58,7 +58,7 @@ def difficulty_from_the_one_chosen_last():
     for script in BY_SECONDS:
         text = kept(script)
         press = for_difficulty(text)[0]
-        for opens in range(4):
+        for opens, _ in INDEXED_DIFFICULTIES:
             for goal, name in INDEXED_DIFFICULTIES:
                 got = script_copy.with_difficulty(text, name, opens).split("\n")
                 i = got.index(press)
@@ -118,6 +118,10 @@ def difficulty_a_kept_cache_remembers():
     assert cache.opens_on(saves_from="kept", freeze_preferences=True) == 3
     cache.write(FROZEN, 2)
     assert cache.opens_on() == 3 and cache.opens_on(freeze_preferences=True) == 2
+    frozen = os.path.join(cache.folder, *FROZEN)
+    os.rename(frozen, frozen + ".old")
+    os.symlink(frozen + ".old", frozen)
+    assert cache.opens_on(freeze_preferences=True) == 3, "ignore a link to a saved copy"
     cache.write(ON_Z, 3, folders.PREFERENCES_SIZE - 8)
     assert cache.opens_on() == 1, "a file the game would not take"
 

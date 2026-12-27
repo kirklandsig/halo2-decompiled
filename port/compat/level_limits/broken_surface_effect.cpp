@@ -1,5 +1,6 @@
-// The pieces that fly when a surface breaks. The game follows the edges to the surfaces that break with it and has room
-// for 1,024 of them. A surface has at most 8 corners.
+// Test how many surfaces and corners the game uses when it makes the pieces that fly as a surface breaks.
+// The game follows edges to neighboring surfaces and has room for 1,024 surfaces in all.
+// Both the effect and the collision query take at most 8 corners from a surface, even if it has more.
 // @with src/collision_bsp_queries.cpp
 
 #include "../../../src/breakable_surface_effects.cpp"

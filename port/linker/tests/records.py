@@ -244,7 +244,8 @@ class InsideCase:
         return dict((key, self.link.read_symbols(path)) for key, path in objects.items())
 
     def fields(self, defines=(), reuse=False):
-        """What the made-up header says of the record with no address, by its fields' names."""
+        """Infer the record's base address from the addresses in its field names.
+        Return the base addresses by record symbol, conflicting address reports, files examined and unread files."""
         return self.link.inside_fields([rel(self.header)] + [rel(self.folder / (n + ".cpp")) for n in self.texts],
                                        self.case.compile_cmd + list(defines), self.folder / "fields", 1, reuse)
 
@@ -373,7 +374,9 @@ class InsideCase:
                     "a constant of another value: %s" % [r.why for r in rows if r.ident == "g_600604"])
 
     def known_list(self):
-        """A listed verdict stands, one of another size does not, and what is gone is said. The tree's own list is whole."""
+        """Check how the linker applies the list of known verdicts and reports missing entries.
+        A verdict applies only when the record size matches. A different size makes the pair new.
+        Each entry in the repository's list must give a verdict of joined or apart, a size and a reason."""
         known = inside.read_known("verdict\trecord\tbytes\tname\tat\twhy\n"
                                   "apart\tg_600000\t36\tg_600004\t0x4\twhy\njoined\tg_600100\t99\tg_600103\t0x3\twhy\n"
                                   "apart\tg_600400\t64\t*\t-\twhy\napart\tg_600f00\t64\t*\t-\twhy\n")
@@ -465,7 +468,9 @@ class InsideCase:
         self.expect(starts == [(1, 2, 3), (0, 6, 0)], "the Windows program's start values: %s" % starts)
 
     def windows_weak_definition(self):
-        """The weak definition is an entry of another kind there: it stays in its object and gives way in the link."""
+        """Check that the saved pointer in the Windows program points to the field in the record.
+        COFF represents the weak definition differently from ELF. It stays in its object but gives way
+        to the joined definition when the linker builds the program."""
         coff, rows = self.windows_build(self.weak_rows, self.weak, "PORT_TEST_WEAK", suffix="-weak.obj", more=("weak",))
         image, at, words = self.windows_image(rows, coff, "weak.exe")
         off, kept = inside.misplaced(rows, at), self.start_words(image, at, "port_test_inside_weak_at", 1)

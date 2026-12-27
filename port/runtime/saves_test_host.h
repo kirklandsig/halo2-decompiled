@@ -41,16 +41,15 @@ struct s_host_disk /* glibc's 32-bit statvfs64 */
 extern "C" long long __cdecl lseek64(int file, long long offset, int origin);
 extern "C" int __cdecl read(int file, void *bytes, unsigned int size);
 #define HOST_READ read
-enum { HOST_MAKE = 0x40, HOST_WRITE_ACCESS = 2 };
+enum { HOST_MAKE = 0x40, HOST_WRITE_ACCESS = 2, HOST_SIGKILL = 9 };
 extern "C" int *__cdecl __errno_location(void);
 extern "C" int __cdecl kill(int process, int signal);
 extern "C" int __cdecl getpid(void);
-extern "C" int __cdecl access(const char *path, int mode);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *aim, const char *path);
 extern "C" int __cdecl readlink(const char *path, char *aim, unsigned int size);
 static void host_error(int e) { *__errno_location() = e; }
-static void host_end() { kill(getpid(), 9); }
+static void host_end() { kill(getpid(), HOST_SIGKILL); }
 static bool host_there(const char *path) { return access(path, 0) == 0; }
 #else
 #define HOST_WRITE(prefix) prefix##_write
@@ -73,10 +72,10 @@ struct s_host_disk { unsigned long long available, blocks, free_blocks; unsigned
 extern "C" long long __cdecl _lseeki64(int file, long long offset, int origin);
 extern "C" int __cdecl _read(int file, void *bytes, unsigned int size);
 #define HOST_READ _read
-enum { HOST_MAKE = 0x100, HOST_SHARE_WRITE = 2 };
+enum { HOST_MAKE = 0x100, HOST_SHARE_WRITE = 2, HOST_FORCED_EXIT = 77 };
+#define HOST_CURRENT_PROCESS ((void *)-1)
 extern "C" int *__cdecl _errno(void);
 extern "C" unsigned long *__cdecl __doserrno(void);
-extern "C" int __cdecl _access(const char *path, int mode);
 extern "C" __declspec(dllimport) int __stdcall TerminateProcess(void *process, unsigned int status);
 extern "C" __declspec(dllimport) void *__stdcall CreateFileW(const unsigned short *path, unsigned long access,
 	unsigned long share, void *security, unsigned long disposition, unsigned long flags, void *pattern);
@@ -89,13 +88,16 @@ static void host_error(int e)
 	*_errno() = e;
 	*__doserrno() = 0;
 }
-static void host_end() { TerminateProcess((void *)-1, 77); }
+static void host_end() { TerminateProcess(HOST_CURRENT_PROCESS, HOST_FORCED_EXIT); }
 static bool host_there(const char *path) { return _access(path, 0) == 0; }
 #endif
 
 enum { HOST_NEW_FILE = HOST_WRITE_ONLY | HOST_MAKE | HOST_EMPTY };
 
 extern "C" int __cdecl HOST_UTIME(const char *path, const long long *times);
+
+/* Give stale saves a fixed time well before any file created by the test. */
+static const long long OLD_SAVE_TIME = 1000000000;
 
 /* Set both the access and modification times to seconds since the Unix epoch. */
 static void host_age(const char *path, long long seconds)

@@ -14,8 +14,8 @@ from winplay.geometry import box_centre, flat
 from winplay.carriers import carried_box
 from winplay.script_threads import script_expression
 from winplay.player.common import (
-    LEVEL_GO_ON, LEVEL_SLEEP_UNTIL, VOLUME_COUNT_SPEC, VOLUME_NONE, VOLUME_PLAYER, WAY_ELSE)
-from winplay.player.scripts_read import expr_calls, condition_never_true, volume_tests, volumes_out
+    LEVEL_SLEEP_UNTIL, VOLUME_COUNT_SPEC, VOLUME_NONE, VOLUME_PLAYER, WAY_ELSE)
+from winplay.player.scripts_read import condition_never_true, expr_calls, is_structure_wait, volume_tests, volumes_out
 from winplay.player.volume import volume_specs
 
 CARRIED_STILL, CARRIED_FOR = 1.0, 2.0   # maximum drift of the box centre and seconds required to count it as still
@@ -36,7 +36,8 @@ class Waits:
 
     def fresh(self):
         self.waits, self.wait_keys = [], set()  # each distinct wait as first read, for the report
-        self.endless = {}                       # a script: the volumes of a wait of its own that never ends
+        self.endless = {}                       # each script's volumes for a condition that is always false
+                                                # a timeout can still end the wait
         self.carried = {}                       # the boxes on an object: where each was read, and whether it stands
         self.volume_scripts = {}                # a script: the game time it was first seen at a volume's wait
         self.volume_seen = {}                   # and last
@@ -108,18 +109,20 @@ class Waits:
         return note
 
     def note_waits(self, threads, second):
-        """The volume waits of the newest read, in the threads' order; the first WAITS_KEPT distinct waits go to the report."""
+        """Return the latest volume waits in thread order. Record the first WAITS_KEPT distinct waits in the report.
+        Skip a condition that is always false. Also skip the same volume list for that script when a later
+        reading shows only an inner expression and hides the enclosing condition."""
         got, self.waiting_now = [], {}
         for _, script, function, expr, sleep, chain in threads:
             waits = LEVEL_SLEEP_UNTIL in chain
-            self.waiting_now[script] = "structure" if waits and expr and expr_calls(expr) & set(LEVEL_GO_ON) else \
+            self.waiting_now[script] = "structure" if is_structure_wait(chain, expr) else \
                 "finished" if sleep == SLEEP_FINISHED else "other"
             volumes = volume_tests(expr, self.tests) if waits and expr else []
             if volumes and condition_never_true(expr):
                 self.endless.setdefault(script, volumes)
                 continue
             if not waits or script in self.endless and self.endless[script] == volumes:
-                continue            # An inner expression can show the same volumes without the enclosing endless wait.
+                continue            # An inner expression can hide the condition that is always false.
             out = set(volumes_out(expr, self.tests)) if volumes else ()
             for v in volumes:
                 if (script, v) not in got:
@@ -141,9 +144,9 @@ class Waits:
                                "expression": text[:WAIT_TEXT]})
 
     def squad_first(self, threads, choices, second, r):
-        """Try to start a stand for a squad to die before pursuing distant volume waits.
-        Return True if the stand starts. Give it priority only once per reset, when no choice is nearby
-        or has a nearby way and none requires a structure change or lacks a box."""
+        """Try to wait for a squad to die before pursuing distant volume waits.
+        Return True if the stand starts. Give it priority only once per reset.
+        Skip it when goals apply or a choice is nearby, has a nearby way, requires a structure change or lacks a box."""
         if self.living_first or not choices or any(
                 c.no_way == 0 or c.row is not None or c.no_box or c.far <= WAY_ELSE for c in choices):
             return False
@@ -194,14 +197,15 @@ class Waits:
         self.stand_doing = doing
 
     def stand_over(self, script, mine, tests, second, r):
-        """Why the stand for SCRIPT, whose threads are MINE, is of no more use; or None."""
+        """Return a reason to end the stand for SCRIPT, or None if none of these checks ends it.
+        MINE contains the threads of that script."""
         _, since = self.stand_for
         stood = second - since
         if not mine:
             return "script %d's thread ended" % script
         if all(t.sleep == SLEEP_FINISHED for t in mine):
             return "script %d's thread has finished" % script
-        if any(LEVEL_SLEEP_UNTIL in chain and expr_calls(expr) & set(LEVEL_GO_ON) for _, _, _, expr, _, chain in mine):
+        if any(is_structure_wait(chain, expr) for _, _, _, expr, _, chain in mine):
             self.go_on.add(script)
             return "script %d waits on the level's structure index: the player has to go on" % script
         if stood >= LEVEL_STAND_MOST:
@@ -213,9 +217,9 @@ class Waits:
         if self.kept is not None:
             return None
         if self.chained is not None or self.living_first:
-            on = self.waits_by_way(tests, second, r)
+            nearby_waits = self.waits_by_way(tests, second, r)
             past = "" if self.chained is None else "the way on led past that wait to volume %d, and " % self.chained
-            return "%sscript %d waits for volume %d, whose way is near" % ((past,) + on[0]) if on else None
+            return "%sscript %d waits for volume %d, whose way is near" % ((past,) + nearby_waits[0]) if nearby_waits else None
         wait = self.door_opened(tests, second, r) if self.shut_out else None
         return "script %d waits for volume %d, and its door is open" % wait if wait is not None else None
 
@@ -225,18 +229,18 @@ class Waits:
         if not self.goals():
             return None
         if not self.passed:
-            on = self.waits_by_way(tests, second, r) if self.kept is None else None
-            return "script %d waits for volume %d, a goal whose way is near" % on[0] if on else None
+            nearby_waits = self.waits_by_way(tests, second, r) if self.kept is None else None
+            return "script %d waits for volume %d, a goal whose way is near" % nearby_waits[0] if nearby_waits else None
         at = self.goals_stood_in(self.goal_rank(self.last_passed()), tests, r)
         asked = [w for w in self.goal_waits(tests) if self.waiting(w)]
-        on = [(script, vol) for script, vol in asked if self.goal_rank(vol) == at + 1]
+        next_goal_waits = [(script, vol) for script, vol in asked if self.goal_rank(vol) == at + 1]
         change = self.goal_change(threads)
         afters = self.ways["afters"]
         early = [(script, vol) for script, vol in asked if vol in afters and self.goal_rank(vol) > at]
-        if on:
-            return "script %d waits for volume %d, the next of the way file's goals" % on[0]
+        if next_goal_waits:
+            return "script %d waits for volume %d, the next of the way file's goals" % next_goal_waits[0]
         if early and self.too_early(*early[0], second):
-            # (what that line waits for is done by fights: the enemies near are gone for)
+            # End the stand so the player can fight nearby enemies while the goal is still deferred.
             return "script %d waits for volume %d, a goal the way file says is too early yet" % early[0]
         rank, _, _, row = change or (None, None, None, None)
         if rank is not None and rank == at + 1:
@@ -260,7 +264,8 @@ class Waits:
             self.begin_hunt(second, r["unit centre"])
 
     def waits_by_way(self, tests, second, r):
-        """The waits still to be gone for that the way file has a way to near the unit."""
+        """Return waits the player can pursue now that have a nearby route in the way file.
+        Keep only unfinished goals if goals apply. Skip waits already passed, set aside or deferred."""
         u = r.get("unit centre") if r else None
         return [(script, vol) for script, vol in self.goal_waits(tests) if u is not None and self.waiting((script, vol)) and
                 self.way_near(vol, self.watch_value(VOLUME_COUNT_SPEC), u) is not None and

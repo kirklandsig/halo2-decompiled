@@ -1,4 +1,5 @@
-// The lists of objects that a level's scripts keep in their variables. There are 48 lists.
+// Tests how a level's scripts create object lists from names and objects.
+// The game reuses lists that no variable holds. When variables hold all 48 lists, creation returns NONE.
 // @with src/object_list_creation.cpp src/object_list_storage.cpp src/record_pool.cpp src/reference_lists.cpp
 
 #include "../../../src/hs_cast_table.cpp"

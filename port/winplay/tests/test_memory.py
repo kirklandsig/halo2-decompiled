@@ -11,10 +11,11 @@ from winplay import image, memory, pad_scripts, plan, room, watched
 from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import ScriptMemory
+from winplay.tests.test_faults import MACHINE_AT, windows_header
 
 
 # Keep the simulated records independent of the watch reader's stride and pointer lookup.
-OBJECT_HEADER_SIZE, OBJECT_DATA_OFFSET = memory.HEADER_SIZE, 8
+OBJECT_HEADER_SIZE, OBJECT_DATA_OFFSET = 12, 8
 DEVICE_GROUP_SIZE = 12
 TAG_SIZE, TAG_DATA_OFFSET = 16, 8
 
@@ -119,17 +120,30 @@ def watch_record_steps():
 
 
 @check
+def watch_object_headers():
+    """The pool scan and the handle lookup agree on the second slot after an empty one."""
+    mem = ScriptMemory()
+    watcher, shift = watcher_of(mem, g_object_headers=0x410000)
+    mem.word(0x410000 + shift, 0x620000)
+    mem.put(0x620000, bytes(memory.POOL_DATA + 4))
+    mem.word(0x620000 + memory.POOL_DATA, 0x630000)
+    mem.word(0x620000 + memory.POOL_MAXIMUM, 3)
+    mem.word(0x620000 + memory.POOL_HIGH_WATER, 2)
+    mem.put(0x630000, bytes(OBJECT_HEADER_SIZE) + struct.pack("<hBBII", 7, 3, 1, 0, 0x640000))
+    assert watcher.objects() == [(1, 1, 0x640000)]
+    assert watcher.object_type(1) == 1 and watcher.object_address(1) == 0x640000
+    assert watcher.objects(most=1) == []
+
+
+@check
 def watch_program_header():
     """A program's header is read from its file, and nothing from a file that is no program."""
-    head = bytearray(0x200)
-    head[0:2] = b"MZ"
-    struct.pack_into("<I", head, 0x3c, 0x80)
-    head[0x80:0x84] = b"PE\0\0"
-    head[0x84:0x86] = b"\x4c\x01"
+    head = windows_header(0x200)
+    head[MACHINE_AT:MACHINE_AT + 2] = b"\x4c\x01"
     with scratch_folder() as d:
         exe = os.path.join(d, "a.exe")
         with open(exe, "wb") as f:
-            f.write(bytes(head))
+            f.write(head)
         at, sig = image.image_header(exe)
         assert at == 0x80 and sig[:6] == b"PE\0\0\x4c\x01" and len(sig) == 60, (at, sig)
         with open(exe, "wb") as f:

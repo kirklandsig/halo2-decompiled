@@ -37,14 +37,28 @@ static void query_and_release(s_allocator_globals *g, void *block, long expected
 	allocator_globals_release(g, block);
 }
 
+typedef long holder_storage[4];
+
+/* Return the game's holder, or null if it does not fit or lacks a page counter.
+   Install the holder in g_network_heap only if it has an allocator. */
+static s_allocator_globals *install_holder(holder_storage &storage, byte *memory, long size, long **counter)
+{
+	s_allocator_globals *g = test_holder(storage, sizeof(storage), memory, size, counter);
+	if (!g || !*counter)
+		return 0;
+	if (g->allocator)
+		g_network_heap.allocator = g;
+	return g;
+}
+
 static void normal_heap()
 {
-	long storage[4], *counter = 0;
-	s_allocator_globals *g = test_holder(storage, sizeof(storage), arena, sizeof(arena), &counter);
-	CHECK("game holder fits", g && counter);
-	if (!g || !counter)
+	holder_storage storage;
+	long *counter = 0;
+	s_allocator_globals *g = install_holder(storage, arena, sizeof(arena), &counter);
+	CHECK("game holder fits", g);
+	if (!g)
 		return;
-	g_network_heap.allocator = g;
 	CHECK("holder starts empty", g->allocator && !g->count && !*counter);
 
 	/* two blocks in one page */
@@ -113,21 +127,22 @@ static void normal_heap()
 
 static void exhaustion()
 {
-	long storage[4], *counter = 0;
-	s_allocator_globals *g = test_holder(storage, sizeof(storage), tiny, sizeof(tiny), &counter);
-	CHECK("game holder fits", g && counter);
-	if (!g || !counter)
+	holder_storage storage;
+	long *counter = 0;
+	s_allocator_globals *g = install_holder(storage, tiny, sizeof(tiny), &counter);
+	CHECK("game holder fits", g);
+	if (!g)
 		return;
-	g_network_heap.allocator = g;
-	void *blocks[128] = {};
+	enum { slot_bytes = 32, slots = k_page_heap_page_size / slot_bytes };
+	void *blocks[slots] = {};
 	bool all = true;
-	for (unsigned i = 0; i < 128; ++i) {
-		blocks[i] = network_heap_allocate(32);
+	for (unsigned i = 0; i < slots; ++i) {
+		blocks[i] = network_heap_allocate(slot_bytes);
 		all &= blocks[i] != 0;
 	}
-	CHECK("one hundred twenty eight slots on one page", all && *counter == 1 && g->count == 128);
-	CHECK("game compact and retry fails cleanly when full", !network_heap_allocate(32) && g->count == 128);
-	for (unsigned i = 0; i < 128; ++i)
+	CHECK("one hundred twenty eight slots on one page", all && *counter == 1 && g->count == slots);
+	CHECK("game compact and retry fails cleanly when full", !network_heap_allocate(slot_bytes) && g->count == slots);
+	for (unsigned i = 0; i < slots; ++i)
 		allocator_globals_release(g, blocks[i]);
 	CHECK("empty span is cached for its class", !g->count && *counter == 1);
 	byte *whole = (byte *)network_heap_allocate(k_page_heap_page_size);
@@ -169,13 +184,13 @@ static void placement()
 
 static void startup_heap()
 {
-	long storage[4], *counter = 0;
+	holder_storage storage;
+	long *counter = 0;
 	/* the game's first heap has an address and no bytes */
-	s_allocator_globals *g = test_holder(storage, sizeof(storage), tiny, 0, &counter);
-	CHECK("zero-byte startup heap constructs", g && g->allocator && counter);
-	if (!g || !g->allocator || !counter)
+	s_allocator_globals *g = install_holder(storage, tiny, 0, &counter);
+	CHECK("zero-byte startup heap constructs", g && g->allocator);
+	if (!g || !g->allocator)
 		return;
-	g_network_heap.allocator = g;
 	CHECK("empty provider refuses the game retry", !network_heap_allocate(16) && !g->count && !*counter);
 	g->~s_allocator_globals();
 	CHECK("empty provider balances teardown", !storage[0] && !*counter);

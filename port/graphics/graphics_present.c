@@ -33,8 +33,10 @@ static int port_depth_buffer_target(struct port_target *out)
 		port_depth_describe(&port_graphics.depth_buffer->header.container, out);
 }
 
-/* a target's words in rows of width * 4 bytes, how many bytes, 0 where they do not fit: from the backend's image, once
-   the memory's newer pixels (the game's own writes, the software path's draws) have gone to it, else from the memory */
+/* Copy the target into rows of width * 4 bytes and return the byte count.
+   Return 0 if out is NULL or the rows do not fit.
+   First try the backend's image after sending it newer pixels from the
+   game's writes and the software draws. Otherwise read from memory. */
 static unsigned port_target_read(struct port_target const *target, unsigned char *out, unsigned room)
 {
 	size_t const row = (size_t)target->width * 4, bytes = row * target->height;
@@ -48,8 +50,10 @@ static unsigned port_target_read(struct port_target const *target, unsigned char
 	return (unsigned)bytes;
 }
 
-/* (the tests read through these two with no device call before them, so every queued draw is drawn first, as at the
-   game's reads) */
+/* Read the back buffer or depth buffer and return the number of bytes
+   copied, or 0 if the read fails. Wait for all queued draws first, as
+   the game's reads do. Tests can call these functions without a preceding
+   device call. */
 unsigned port_backend_read_back_buffer(unsigned char *pixels, unsigned room)
 {
 	struct port_target target;
@@ -126,8 +130,10 @@ static int port_grow_pixels(unsigned char **pixels, size_t *room, size_t bytes)
 	return 1;
 }
 
-/* the frame through its ramp, in memory of its own; the pixels as they are
-   where it has none (or there is no memory for them) */
+/* Return the frame with its gamma ramp applied and set *pitch to
+   width * 4. The next call can reuse or replace the shared buffer.
+   If there is no ramp or the buffer cannot grow, return the original
+   pixels and leave *pitch unchanged. */
 static void const *port_gamma_picture(void const *pixels, DWORD width, DWORD height, DWORD *pitch, unsigned long frame)
 {
 	static unsigned char *shown;
@@ -174,17 +180,17 @@ void port_target_window_answer_counts(unsigned long long counts[2])
 	counts[1] = port_window_answer_counts[1];
 }
 
-static int port_window_show(void const *pixels, DWORD width, DWORD height, DWORD pitch, DWORD format,
+/* Apply the frame's gamma ramp and record the frame only if the window accepts it. */
+static void port_window_show(void const *pixels, DWORD width, DWORD height, DWORD pitch, DWORD format,
 	unsigned long frame)
 {
 	pixels = port_gamma_picture(pixels, width, height, &pitch, frame);
 	if (!port_window_present(pixels, width, height, pitch, format))
-		return 0;
+		return;
 #ifdef PORT_ANDROID_APP
 	port_android_shown(frame, pixels, width, height, pitch);
 #endif
 	port_window_frame_file(pixels, width, height, pitch, frame);
-	return 1;
 }
 
 /* The software path's frames for the window, in the queue's order. The frame
@@ -314,12 +320,15 @@ unsigned long port_frames_kept_back(void)
 	return port_present_kept_back;
 }
 
-/* the present of a frame left out: nothing new for the frame file and the
-   window, but the last drawn frame's copy may still be on its way. The
-   drawing backend's goes to both as soon as the host device has finished it
-   (asked with no wait). The software path does not ask whether its copy
-   is finished. Its copy for the file goes at the eighth such present, and the
-   window's at the next drawn frame's (port_window_frame_queued) */
+/* Handle a skipped frame and deliver pending copies of the last drawn
+   frame. There is no new picture for the frame file or the window.
+   Check for finished backend copies without waiting and deliver them
+   to both as needed.
+   The software path does not check whether its copies are ready.
+   It hands the file copy to the writer at the eighth skipped present.
+   At the next drawn frame, port_window_frame_queued shows the pending
+   window copy if it occupies the other slot. If the new frame needs
+   the same slot, it waits for the old copy and drops it. */
 static void port_target_present_left_out(void)
 {
 	struct port_target target;
@@ -359,10 +368,13 @@ static int port_present_backend(struct port_target const *target, enum port_fram
 	return copied;
 }
 
-/* The present of a drawn frame, which holds every draw queued before it. Nothing here reads the back buffer's memory
-   without a wait of its own (the frame file when it takes a frame, the backend before it reads the memory, the window's
-   hand-over unless its copy is made in the queue's order), so the queued draws go on behind the present, in their
-   order, and the next frame's are queued after them */
+/* Present a drawn frame to the window and the frame file unless the
+   device is lost during the frame.
+   The frame includes every draw queued before this present. The file
+   and the backend each wait before reading the back buffer's memory.
+   The window also waits unless the queue makes its copy in draw order.
+   This lets queued draws continue in order while the game presents
+   the frame and queues the next frame's draws behind them. */
 static void port_target_present_drawn(void)
 {
 	struct port_target target;
@@ -370,8 +382,10 @@ static void port_target_present_drawn(void)
 	int copied = 0;
 	if (!port_back_buffer_target(&target))
 		return;
-	/* after frames left out, the drawn frame before them goes to the frame file and the window first, waited for if
-	   need be */
+	/* After skipped frames, collect the pending Vulkan copy first if the
+	   file or window needs it. Wait if necessary. On the software path,
+	   port_window_frame_queued shows the old window copy or drops it
+	   if the new frame needs the same slot. */
 	if (port_presents_left_out && port_vulkan_on() && (port_frame_file_awaits() || port_window_answering > 0))
 		port_window_frame(&target, 1);
 	port_presents_left_out = 0;

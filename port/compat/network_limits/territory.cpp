@@ -1,5 +1,6 @@
-// The state of a game of Territories, which the host sends. Each player's territory comes in four bits, which reach 14, and
-// a map has eight.
+// Tests how the game reads the state that the host sends in Territories. Four bits can name territory 14,
+// but a map has only eight territories. Also checks that the reader stops reading memory when the message
+// ends partway through the fields shared by all game types.
 // @with src/bitstream_reading_and_writing.cpp src/game_engine_state_sync.cpp
 
 #include "../../../src/game_engine_entity_definitions.cpp"
@@ -17,8 +18,8 @@ static void start_reading(s_bitstream *stream, unsigned char *data, long size, l
 /* Writes the state of one player who is at this territory, and tells whether the game takes it. */
 static bool takes(long territory)
 {
-	enum { SHARED_FIELDS = 5, HOLDERS = 1 };
-	static long definition[16];
+	enum { HOLDERS_FLAG_BITS = 1 };
+	static c_territories_globals_entity_definition definition;
 	unsigned char packet[64];
 	s_bitstream stream;
 	dword flags;
@@ -26,12 +27,12 @@ static bool takes(long territory)
 	memset(packet, 0, sizeof(packet));
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	stream.mode = _bitstream_mode_writing;
-	stream.bit_position = SHARED_FIELDS + HOLDERS;      /* a bit of 0 for each: they are not in the message */
+	stream.bit_position = k_match_update_field_count + HOLDERS_FLAG_BITS;  /* Skip the absent fields. The next bit marks player 0's update as present. */
 	bitstream_write_number(&stream, 1, 1);
 	bitstream_write_number(&stream, territory + 1, k_territory_index_bits);
 	start_reading(&stream, packet, sizeof(packet), 0);
-	return ((c_territories_globals_entity_definition *)definition)->c_territories_globals_entity_definition::read_update(
-		0, &flags, sizeof(update), &update, &stream) && update.current_territory[0] == territory;
+	return definition.read_update(0, &flags, sizeof(update), &update, &stream) &&
+		update.current_territory[0] == territory;
 }
 
 static void port_test(void)
@@ -45,7 +46,7 @@ static void port_test(void)
 	limit_check(!takes(14), "one at the last that the bits can name is refused");
 
 	/* The message ends after two zero bits that say the teams and round state are absent.
-	   The next bit would say whether the game has finished. */
+	   The next bit would say whether a flag follows that tells us if the game has finished. */
 	start_reading(&stream, memory_before_a_wall(BYTES), BYTES, BYTES * k_stream_bits_per_byte - 2);
 	game_engine_globals_read_update(0, &update.globals, &stream, &read);
 	limit_check(read == 0, "a message that breaks off has nothing behind its end");

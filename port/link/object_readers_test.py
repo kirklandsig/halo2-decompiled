@@ -15,17 +15,17 @@ import whole
 
 def linux_object(*tables):
     """Make a 32-bit ELF object with one global and the requested kinds of symbol tables."""
-    header = bytearray(52)
+    header = bytearray(whole.ELF_HEADER_SIZE)
     header[:7] = b"\x7fELF\x01\x01\x01"
     names = b"\0a\xff\0"
-    symbols = bytes(16) + struct.pack("<IIIBBH", 1, 0, 4, 0x11, 0, 1)
-    heads = [(0,) * 10, (0, whole.ELF_NO_BYTES, 3, 0, 0, 4, 0, 0, 4, 0),
-             (0, 3, 0, 0, len(header), len(names), 0, 0, 1, 0)]
+    symbols = bytes(whole.ELF_SYMBOL.size) + whole.ELF_SYMBOL.pack(1, 0, 4, inside.ELF_GLOBAL_OBJECT, 0, 1)
+    heads = [(0,) * 10, (0, whole.ELF_NO_BYTES, whole.ELF_IN_PROGRAM | inside.ELF_WRITABLE, 0, 0, 4, 0, 0, 4, 0),
+             (0, whole.ELF_STRING_TABLE, 0, 0, len(header), len(names), 0, 0, 1, 0)]
     for kind in tables:
-        heads.append((0, kind, 0, 0, len(header) + len(names), len(symbols), 2, 1, 4, 16))
-    struct.pack_into("<I", header, 32, len(header) + len(names) + len(symbols))
-    struct.pack_into("<HHH", header, 46, 40, len(heads), 2)
-    return header + names + symbols + b"".join(struct.pack("<10I", *h) for h in heads)
+        heads.append((0, kind, 0, 0, len(header) + len(names), len(symbols), 2, 1, 4, whole.ELF_SYMBOL.size))
+    struct.pack_into("<I", header, whole.ELF_SECTION_TABLE_OFFSET, len(header) + len(names) + len(symbols))
+    struct.pack_into("<HHH", header, whole.ELF_SECTION_STRIDE_OFFSET, whole.ELF_SECTION_HEADER.size, len(heads), 2)
+    return header + names + symbols + b"".join(whole.ELF_SECTION_HEADER.pack(*h) for h in heads)
 
 
 class ElfTables(unittest.TestCase):
@@ -35,11 +35,12 @@ class ElfTables(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not a 32-bit ELF object"):
                 read(b"")
             with self.assertRaisesRegex(ValueError, "no section table this can read"):
-                read(data[:46] + bytes(6))
+                read(data[:whole.ELF_SECTION_STRIDE_OFFSET].ljust(whole.ELF_HEADER_SIZE, b"\0"))
 
     def test_symbol_table_selection(self):
-        # The editor needs exactly one ordinary table. The bounds check
-        # reads the first one it finds and accepts an object without one.
+        # The editor requires exactly one ordinary symbol table and rejects
+        # extended section indices. The bounds check reads the first ordinary
+        # symbol table it finds and accepts an object without one.
         for extra in (whole.ELF_SYMBOLS, inside.ELF_EXTENDED_INDICES):
             data = linux_object(whole.ELF_SYMBOLS, extra)
             self.assertEqual(past.read(data), ({"a\xff": 4}, []))

@@ -68,19 +68,22 @@ const struct port_net_card *port_net_card_of(const struct port_net_card_list *li
 /* port_net_hardware_sum's; 0: not known yet. Written once, before the game takes the first list with a card in it */
 static unsigned long long port_net_hardware;
 
-/* the sum of a hash of each card's hardware address, so that their order does
-   not count, or a random number where the host tells of none; never 0 */
+/* Return a nonzero sum independent of the order of the cards. Hash all
+   six bytes of each hardware address with FNV-1a, including any zeros.
+   For a zero sum use a random number, or the process ID and time if
+   the random source fails. Replace a final zero with one. */
 static unsigned long long port_net_sum_hardware(void)
 {
+	enum { address_bytes = 6 };
 	unsigned long long sum = 0;
-	unsigned char addresses[PORT_NET_CARDS_MAX * 6];
+	unsigned char addresses[PORT_NET_CARDS_MAX * address_bytes];
 	const int count = port_net_host_hardware(addresses, PORT_NET_CARDS_MAX);
 	int i, k;
 	for (i = 0; i < count; i++)
 	{
 		unsigned long long hash = 0xcbf29ce484222325ull;
-		for (k = 0; k < 6; k++)
-			hash = (hash ^ addresses[i * 6 + k]) * 0x100000001b3ull;
+		for (k = 0; k < address_bytes; k++)
+			hash = (hash ^ addresses[i * address_bytes + k]) * 0x100000001b3ull;
 		sum += hash;
 	}
 	if (!sum && port_net_random(&sum, sizeof(sum)))

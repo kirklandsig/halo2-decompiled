@@ -4,11 +4,11 @@
 says before and after a game, and how it makes the Windows program. [Building it](../../docs/building.md) has the
 packages it needs.
 
-    python3 port/window/demo.py --data /path/to/copy
+    python3 port/window/demo.py --data "/path/to/Halo 2.iso"
 
-Run this from the repository's root in a desktop terminal. Give `--data` or `HALO2_PORT_DRIVE_D` the folder that has
-`maps` in it. For a disc image, [unpack it first](../../README.md#on-linux). The game looks for `default.xbe` beside
-`maps`. Use `--xbe FILE` or `HALO2_PORT_XBE` if it is elsewhere.
+Run this from the repository's root in a desktop terminal. Give `--data` or `HALO2_PORT_DRIVE_D` the image of your
+disc, or the folder that has `maps` in it. The game plays from either and only reads it. In a folder it looks for
+`default.xbe` beside `maps`. Use `--xbe FILE` or `HALO2_PORT_XBE` if it is elsewhere.
 
 It says first whether a window can open and what will draw. Then it builds the whole game, some minutes the first time
 and later only what changed, and runs it until you end it, in the largest window whose size is a whole multiple of the

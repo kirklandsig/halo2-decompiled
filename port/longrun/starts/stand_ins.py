@@ -39,7 +39,8 @@ def load(name, path):
 
 
 def quiet(command):
-    """What a tool printed; the script ends where one fails."""
+    """Run COMMAND from the repository root and return its standard output.
+    On failure, stop the script and show the command and the end of its output and diagnostics."""
     p = subprocess.run([str(c) for c in command], cwd=str(ROOT), capture_output=True, text=True, errors="replace")
     if p.returncode:
         sys.exit("port/longrun: %s\n%s" % (" ".join(map(str, command)), (p.stdout + p.stderr)[-2000:]))
@@ -68,10 +69,10 @@ def build_windows(out):
         quiet(probe.WINDOWS_START_CC + ["-c", "port/runtime/" + name, "-o", made])
 
     # Each library's source, with its flags, and the calls it may answer: {the system's name: the function}.
-    libraries_made = {"card": (["-DSTAND_IN_WAVE", HOST / "stand_in_card.c"], sound.WINDOWS_STAND_IN_EXPORTS),
-                      "gamepads": ([HOST / "stand_in_pads_windows.c"], GAMEPAD_CALLS)}
-    objects = {name: out / (name + ".obj") for name in libraries_made}
-    for name, (source, _) in libraries_made.items():
+    library_specs = {"card": (["-DSTAND_IN_WAVE", HOST / "stand_in_card.c"], sound.WINDOWS_STAND_IN_EXPORTS),
+                     "gamepads": ([HOST / "stand_in_pads_windows.c"], GAMEPAD_CALLS)}
+    objects = {name: out / (name + ".obj") for name in library_specs}
+    for name, (source, _) in library_specs.items():
         quiet(probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS, *source, "-c", "-o", objects[name]])
 
     symbols = quiet([tools["nm"], *objects.values(), *host])
@@ -80,7 +81,7 @@ def build_windows(out):
     imports = [import_library(out, tools, name, os.path.join(libraries, name + ".dll"),
                               {} if name == "msvcrt" else wanted)
                for name in ("msvcrt",) + tuple(probe.WINDOWS_DECORATED_LIBRARIES)]
-    for name, (_, calls) in libraries_made.items():
+    for name, (_, calls) in library_specs.items():
         # Export only the entry points that this library defines.
         defined = set(re.findall(r" T (\S+)$", quiet([tools["nm"], objects[name]]), re.M))
         exports = ["/EXPORT:%s=%s" % (call, at) for call, at in sorted(calls.items()) if at in defined]

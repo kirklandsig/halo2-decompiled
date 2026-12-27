@@ -36,6 +36,7 @@ FREE = dict(offer=body.FREE_SEAT, target=5)
 ON_ITS_BACK = dict(offer=body.TURN_OVER, target=5, watched=5, roof=-0.9)
 OTHER_OFFER = 1
 # Each row gives a name, a rule and the readings before, during and after a successful press.
+# A rule returns None for success or a message explaining the failure.
 # The last tuple gives alternative final readings the rule must reject with a default reading during the press.
 RULES = (
     ("W", rules.goes(1, 0), {}, {}, dict(place=(0, 1, 0)), ({}, dict(place=(0, -1, 0)), dict(place=(1, .2, 0)))),
@@ -100,7 +101,7 @@ def key_rules():
                        rules.slower(full, [Read()], full, .1), "a key's rule: slower than at full speed")
 
 
-def no_work_of_the_press():
+def reject_unrelated_effects():
     """Reject effects that precede the press or require a target the player cannot reach."""
     seated, taken, stands = Read(rides=5, sits=0), Read(weapons=(9, 8, -1, -1)), Read()
     bad = check(all(rules.gets_in(Read(**dict(FREE, **before)), [], seated) for before in (dict(offer=OTHER_OFFER), dict(rides=5)))
@@ -139,8 +140,8 @@ def made(folder):
 
 
 def by_the_pad(folder):
-    """A press on the gamepad is told what the game has read, on whichever port, so that a long picture does not lose it
-    (pads.py)."""
+    """Check that a button counts as read even when the game sees it on another port.
+    This lets pads.py delay the release so a slow frame does not lose the press."""
     game, run, asked = Opening(), Asked(folder), []
     game.held = lambda port, button: port == 2
     run.pads = SimpleNamespace(read=None, do=lambda *lines: asked.append((lines, run.pads.read(1, "a-button"))))
@@ -149,4 +150,4 @@ def by_the_pad(folder):
 
 
 def key_presses(folder):
-    return every_key() + key_rules() + no_work_of_the_press() + made(folder) + by_the_pad(folder)
+    return every_key() + key_rules() + reject_unrelated_effects() + made(folder) + by_the_pad(folder)

@@ -8,12 +8,17 @@ Only consider products in one expression. Keep sums built across statements in s
 
 Rank factors by byte offset within the same structure or array, or by the order of the first
 stores to separate variables. A larger offset or later store ranks higher. Compare the first
-factors of two products, then the second if the first comparison is inconclusive.
+factors of two products, then the second factors if the first comparison is inconclusive.
+If neither comparison settles the order, compare each product's first factor with the other's
+second factor. A product ranks higher if at least one of these comparisons favors it and
+neither favors the other product.
 
 Move t1 to the end only if t3 ranks above t1. Further rules depend on the products.
 
-- For squares, keep the original order if all the values come from memory after optimisation, or if the source reads them
-  through a pointer: the console reads them again, also where clang hands a stored result on.
+- For squares, keep the original order if all the values come from memory after optimization.
+  Before optimization, also keep it if the source reads every value through a pointer and the function
+  is not marked for inlining. The console reads these values again even when clang reuses a stored result.
+  In an inline function, a pointer can refer to a local variable of the caller.
 - For other products, keep the original order if t2 ranks above t3.
   Also keep it if the first factors of t1 and t2 come through one pointer in descending offset order,
   or if either factor of t1 comes from offset zero through a pointer variable assigned more than once.

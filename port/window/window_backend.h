@@ -79,11 +79,13 @@ struct port_window_backend
 	void (*describe)(char *text, size_t room);
 	/* the library's number for the window (0 when it has none) */
 	unsigned (*window_id)(void);
-	/* the window's title from now on (plain ASCII text); 1 when the backend set it, 0 when
-	   it cannot (it says why in a note) */
+	/* Sets the window title to the given plain ASCII text. Returns 1 on success
+	   or 0 if the backend cannot set it and reports why in a note.
+	   Android owns the title and returns 1 without changing it. */
 	int (*title)(const char *text);
 	/* Hides the window immediately when port_window_end closes it. Returns 1 on
-	   success. The program may keep running for a while. It draws no more frames,
+	   success. Android owns the window and returns 1 without hiding it.
+	   The program may keep running for a while. It draws no more frames,
 	   but a status request can still call window_id. */
 	int (*hide)(void);
 	/* 0 when the system's queue holds no message now, so that a pump would take nothing, and
@@ -112,15 +114,23 @@ const char *port_window_library_unseen(void);
 /* its 2-D renderer (HALO2_PORT_WINDOW_RENDERER): the name while it draws the frames, NULL
    while the window's surface does */
 const char *port_window_library_renderer(void);
-/* For tests: from now on (ON, 1) each frame the renderer draws is read back before it goes
-   to the display. The last one's pixels (blue, green, red, a fourth byte; rows of width * 4
-   bytes, top first) and size, or NULL when none was read */
+/* Turns frame readback on (1) or off (0) for tests. Either call clears the recorded
+   size. While readback is on, the renderer reads each frame before it goes to
+   the display. */
 void port_window_library_keep_drawn(int on);
+/* Returns the last frame read back and writes its size to WIDTH and HEIGHT.
+   Returns NULL if no frame is available. Rows run top first, with width * 4
+   bytes per row. Each pixel holds blue, green, red and a fourth byte.
+   The renderer reuses this buffer. Copy the pixels before the next readback
+   if you need to keep them. */
 const unsigned char *port_window_library_drawn(unsigned *width, unsigned *height);
 
 /* ---- Windows's own backend (window_system.c) ---- */
 
 #ifdef _WIN32
+/* a look at the queue that leaves the message there, and one that takes it */
+#define PORT_SYSTEM_LEAVE 0
+#define PORT_SYSTEM_REMOVE 1
 extern const struct port_window_backend port_window_system_backend;
 struct port_system_rect;
 /* Return 1 if the two Windows rectangles have the same four edges. */
@@ -159,8 +169,10 @@ void port_window_end(void);      /* the end at once: the system's own (a session
 /* the player's close, on any thread: 1 when it waits for a campaign level or a session with
    other machines to be left, which port_window_room_step then does; 0 to end at once */
 int port_window_close_waits(double now);
-/* how far that is. 0: no such close; it is asked for; or what the game has been asked to
-   leave */
+/* port_window_closing returns the stage of the player's close request.
+   It returns 0 when no close is pending. ASKED means the next frame still
+   has to handle the request. LEVEL and SESSION identify what the game
+   is leaving. */
 enum { PORT_WINDOW_CLOSING_ASKED = 1, PORT_WINDOW_CLOSING_LEVEL, PORT_WINDOW_CLOSING_SESSION };
 int port_window_closing(void);
 /* what the title says meanwhile; NULL with no close on its way */
@@ -185,11 +197,16 @@ int port_window_level_ticks(unsigned *ticks);
    A backend calls port_window_draw or asks the system or graphics card to scale
    the frame to that place. */
 
-/* The window's first inside size (window.c), which a backend's open asks for before it
-   makes the window: the first frame's size times the scale, or with
-   HALO2_PORT_WINDOW_SCALE=auto the largest whole scale whose window fits the free room. That
-   room is the largest inside a window can have on its display, less the system's panels and
-   the window's own frame; 0 x 0 when not known */
+/* Computes the window's first inside size from the first frame, the picture's
+   shape and the scale (window.c). The backend calls this before it creates the window.
+   Give the available display size after subtracting the system's panels and the
+   window's own frame. Give 0 x 0 if the size is unknown.
+
+   HALO2_PORT_WINDOW_SCALE=auto chooses the largest whole scale up to 16 that fits
+   the available space. Both automatic and explicit scales decrease until each
+   dimension fits within 8,192 pixels or the scale reaches 1. At scale 1 the
+   picture can still exceed a limit. Automatic scaling also uses 1 when either
+   available dimension is unknown. */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height);
 
 /* the picture's place for a frame in an area (HALO2_PORT_WIDESCREEN and

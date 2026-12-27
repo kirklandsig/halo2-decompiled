@@ -1,4 +1,6 @@
-"""Check individual decisions of the level player with a single reading or gamepad push."""
+"""Check individual decisions the level player makes from a reading or a gamepad push.
+Start with search_stair_progress for movement and level_hit_record for combat.
+See script_nested_calls for script reading and device_axis_feedback for gamepad feedback."""
 
 import math
 import struct
@@ -6,8 +8,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from winplay import memory
-from winplay.player import common, riding, volume, way_search, weapons
-from winplay.tests.fight_worlds import ArmsWatcher, ArmsWorld, FightWorld, at_east, quiet_answer
+from winplay.player import common, deck, device, riding, scripts_read, volume, way_search, weapons
+from winplay.tests.fight_worlds import (
+    LOOSE_WEAPON_FLAGS, LOOSE_WEAPON_INDEX, ArmsWatcher, ArmsWorld, FightWorld, at_east, quiet_answer)
 from winplay.tests.support import check
 
 
@@ -157,7 +160,160 @@ def level_loose_weapon_fields():
     """A loose weapon has a centre and flags, with -1 for an unrecognised field."""
     world = ArmsWorld([0, 0, 1], {}, (), lying=[[1, 2, 3], [10, 0]])
     watcher = ArmsWatcher(world)
-    weapon = watcher.object_address(12)
+    weapon = watcher.object_address(LOOSE_WEAPON_INDEX)
     assert watcher.read_at(weapon + memory.UNIT_CENTRE, 12) == struct.pack("<3f", 1, 2, 3)
-    assert watcher.read_at(weapon + weapons.ITEM_FLAGS, 4) == struct.pack("<I", 4)
+    assert watcher.read_at(weapon + weapons.ITEM_FLAGS, 4) == struct.pack("<I", LOOSE_WEAPON_FLAGS)
     assert watcher.read_at(weapon + 1, 4) == struct.pack("<i", -1)
+
+
+@check
+def volume_stall_progress():
+    """A stall resets progress even on the last point or a direct walk with no waypoints."""
+    for count, expected in ((0, 0), (1, 0), (2, 1)):
+        answer = volume.VolumeAnswer({})
+        answer.centre = [5, 0, 1]
+        answer.way = [[3, 0, 1], answer.centre][:count]
+        answer.goal_best, answer.goal_best_at, answer.blocked = 1.0, 0.0, 2
+        second = volume.VOLUME_STALL + 1
+        answer.act(None, None, second, second, at_east(0))
+        assert answer.at == expected and answer.goal_best is None and answer.goal_best_at == second
+        assert answer.stalls == 1 and answer.blocked == 0 and answer.push is None
+
+
+@check
+def switch_travel_limits():
+    """Ignore missing and invalid machine readings without losing the next switch."""
+    lv = quiet_answer()
+    readings = [None, math.nan, math.inf, -1000.0, 1000.0, -0.25, 0.0]
+
+    def read(address, size):
+        value = readings[address]
+        if value is None:
+            return None
+        raw = bytearray(size)
+        struct.pack_into("<f", raw, common.MACHINE_AT["open"], value)
+        return raw
+
+    objects = [(i, common.OBJECT_MACHINE, i) for i in range(len(readings))]
+    lv.program = lambda: SimpleNamespace(objects=lambda kinds: objects, read_at=read)
+    assert lv.moved_by([0, 0, 0]) == {5: -0.25, 6: 0.0}
+
+
+@check
+def way_planned_and_file_legs():
+    """A calm walk combines legs only from the file portion. A dash needs three reads to start a partial leg."""
+    lv = quiet_answer()
+    lv.door_ahead = lambda a, b: None
+    lv.calm, lv.running, lv.hasty, lv.pace = lambda second: True, lambda: False, lambda: False, lambda: 1.0
+    places = [(0, 0, 1), (5, 0, 1), (10, 0, 1)]
+    way = {"places": places, "at": 0, "runs": [False] * 3, "planned": True, "volume": 9}
+    lv.planner = object()
+    lv.keep_rest(way)
+    assert lv.detour is None
+    way["file from"] = 1
+    lv.keep_rest(way)
+    assert lv.detour["places"] == places[1:]
+    assert lv.legs_on(way, at_east(0), 1, 4, None) == []
+    way["at"] = 1
+    assert lv.legs_on(way, at_east(0), 1, 4, None) == [(0.0, 5)]
+    assert lv.legs_on(way, at_east(0), 1, 4, 6) == []
+    assert lv.legs_on(way, at_east(0), 1, 4, 7) == [(0.0, 3)]
+
+
+@check
+def way_ride_read_spacing():
+    """Ignore reads less than half a second apart, even if the skipped height reverses the motion."""
+    lv = quiet_answer()
+    for second, height in ((0, 0), (0.49, -1), (0.5, 1), (1, 2)):
+        lv.note_ride([0, 0, height], second)
+    assert lv.ride == (1, [0, 0, 2])
+
+
+@check
+def search_step_costs():
+    """A failed approach adds doubt only on its floor, until enough failures block that place."""
+    grid = way_search.WaySearch([0, 0, 0], [1, 1, 0], [1, 0, 0], [0, 0, 1], [2, 2, 2])
+    start = (0, 0, 0)
+    grid.fail((2, 0, 0), (1, 0))
+    costs = dict(grid.steps_from(start))
+    assert costs[1, 0, 0] == 1 + way_search.SEARCH_DOUBT
+    assert costs[1, 0, 1] == 1 + grid.climb and costs[1, 1, 1] == 1.4142 + grid.climb
+    grid.fail((1, 1, 0), (1, 0))
+    grid.fail((1, -1, 0), (1, 0))
+    assert (1, 0, 0) not in dict(grid.steps_from(start))
+
+
+@check
+def deck_waypoint_progress():
+    """Both arrival and skipping reset the count of stalled pushes before the next point."""
+    lv = quiet_answer()
+    lv.carrier = {"matrix": [1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]}
+    for distance, skipped in ((0, 0), (2, 1)):
+        walk = {"name": "post", "places": [[distance, 0, 1], [4, 0, 1]], "at": 0, "held": deck.DECK_LEFT - 1, "best": 1}
+        lv.deck = {"walk": walk, "note": {"passed over": 0}}
+        assert lv.deck_walk(None, None, 0, 10, at_east(0), "post", [0, 0, 1])
+        assert walk["at"] == 1 and walk["held"] == 0 and lv.deck["note"]["passed over"] == skipped
+        assert walk["best"] == (None if skipped else 4)
+
+
+@check
+def script_nested_calls():
+    """Collect each called function once and stop at script references and unreadable nodes."""
+    leaf = ("call", common.LEVEL_GO_ON[0], None, [])
+    other_script = ("script", 7, [("call", 8, None, [])])
+    expr = ("call", 1, None, [leaf, leaf, other_script, ("...",), None])
+    assert scripts_read.expr_calls(expr) == {1, common.LEVEL_GO_ON[0]}
+    assert not scripts_read.expr_calls(None) and not scripts_read.expr_calls(other_script)
+
+
+@check
+def device_axis_feedback():
+    """Learn both stick directions, ignoring recoil and keeping fast turns separate."""
+    answer = device.DeviceAnswer({})
+    answer._row = lambda *args: {}
+    answer.turn_fast = None
+    push = {"before": at_east(0), "began": 0, "note": "", "want": 90, "reads": 10}
+    right, down = {"direction": [0, -1, 0]}, {"direction": [0, 0, -1]}
+    turn, tilt = dict(push, kind="turn"), dict(push, kind="tilt")
+    answer.judge(None, dict(turn, fast=True), right, 1)
+    answer.judge(None, dict(tilt, fired=True), down, 1)
+    assert answer.turn_fast and answer.turn_sign == answer.pitch_sign == 1
+    answer.judge(None, turn, right, 2)
+    answer.judge(None, tilt, down, 2)
+    assert answer.turn_sign == answer.pitch_sign == -1
+    assert (answer.turn_rate, answer.pitch_rate) == (8.5, 7.5)
+    answer.judge(None, turn, at_east(0), 3)
+    answer.judge(None, tilt, at_east(0), 3)
+    assert answer.turn_deflect == answer.pitch_deflect == device.DEVICE_DEFLECT + 0.1
+
+
+@check
+def level_missing_unit_fields():
+    """Skip missing vitality and dead units. Keep unknown teams friendly even without an alliance table."""
+    lv = quiet_answer()
+    records, objects = {}, []
+    for index, team in enumerate((None, -1, 1, 2, 3, 4, 5)):
+        obj = (index + 1) * 0x1000
+        objects.append((index, riding.OBJECT_BIPED, obj))
+        records[obj + memory.UNIT_CENTRE] = struct.pack("<3f", index, 0, 0)
+        if team is not None:
+            records[obj + common.OBJECT_TEAM] = struct.pack("<h", team)
+        if team != 4:
+            records[obj + common.OBJECT_VITALITY] = struct.pack("<4f", 1, 1, 0 if team == 5 else 1, 0)
+    watcher = SimpleNamespace(objects=lambda: objects, read_at=lambda address, size: records.get(address))
+    for mask in (None, 1 << 2):
+        lv.watch_value = lambda spec: mask
+        others = lv.read_others(watcher, 10, [0, 0, 0], 1)
+        assert [o["team"] for o in others] == [None, -1, 1, 2, 3]
+        assert [o["peace"] for o in others] == [True, True, True, mask is not None, False]
+
+
+@check
+def level_timed_move():
+    """Only steer around the hole when the first stick step has no time of its own."""
+    lv = quiet_answer()
+    lv.frame, lv.ways, lv.ways_off = ([0, 0, 1], 0), {"holes": [[1, 0, 0, 0.5]]}, False
+    move = ("stick", ["left", "0", "1"])
+    for steps in ([], [move + ("+1r",)]):
+        assert lv.past_holes(at_east(0), steps, "walk", 10) == (steps, "walk")
+    assert lv.past_holes(at_east(0), [move], "walk", 10)[0] != [move]

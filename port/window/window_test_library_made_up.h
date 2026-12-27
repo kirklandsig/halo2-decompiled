@@ -98,6 +98,8 @@ static struct
 	unsigned long let_go, taken; /* mouse releases and captures */
 	int captured;       /* whether the window holds the mouse */
 	int mouse_x;        /* the pointer's place across */
+	int put_x, put_y;   /* where in the window the pointer was last put */
+	int held_changes, loose_changes; /* changes to full screen and back, with the mouse held and without */
 	int patch;          /* the third number of the library's version */
 	int displays, hidden, shown; /* display count, window hides and window shows */
 	unsigned long given_back;    /* calls to my_give_back */
@@ -167,7 +169,8 @@ static void *my_window(const char *title, int x, int y, int width, int height, u
 	library.flags = FLAG_SHOWN | (flags & FLAG_OWN_PIXELS) | (library.no_focus ? 0 : FLAG_FOCUS);
 	return THE_WINDOW;
 }
-/* the display's own pixels for each of the window's units, where the window was asked for in them */
+/* Return the number of display pixels per window unit in each direction.
+   Without FLAG_OWN_PIXELS, one window unit is one pixel. */
 static int density(void)
 {
 	return library.flags & FLAG_OWN_PIXELS ? library.density : 1;
@@ -201,6 +204,8 @@ static void my_minimum(void *window, int width, int height)
 static int my_fullscreen(void *window, uint32_t flags)
 {
 	static int old_x, old_y;
+	library.held_changes += library.captured;
+	library.loose_changes += !library.captured;
 	if (other_fullscreen)
 	{
 		other_fullscreen(flags != 0);
@@ -276,6 +281,26 @@ static uint32_t my_mouse_place(int *x, int *y)
 	*y = 0;
 	return 0;
 }
+/* Puts the pointer at a place in the window. As with an older library, a motion tells the way there. */
+static void my_put_pointer(void *window, int x, int y)
+{
+	uint32_t *event = library.events[library.next_event++ % 64];
+	memset(event, 0, 56);
+	event[0] = 0x400;
+	event[7] = 376;
+	event[8] = 209;
+	library.put_x = x;
+	library.put_y = y;
+}
+/* Drops the waiting events of one kind. */
+static void my_forget(uint32_t kind)
+{
+	unsigned from, to = library.first;
+	for (from = library.first; from != library.next_event; from++)
+		if (library.events[from % 64][0] != kind)
+			memmove(library.events[to++ % 64], library.events[from % 64], 56);
+	library.next_event = to;
+}
 static int my_saver(void)
 {
 	return library.saver;
@@ -297,7 +322,9 @@ static uint32_t my_number(void *window)
 	return 1;
 }
 static const char *driver_name = "made-up";
-/* (as in the real library, the environment's word goes before a setting) */
+/* Return the video driver name. As in the real library, a nonempty
+   SDL_VIDEODRIVER takes precedence over the driver hint. If neither
+   gives a name, return the test's driver_name. */
 static const char *my_driver(void)
 {
 	const char *asked = getenv("SDL_VIDEODRIVER");
@@ -525,7 +552,8 @@ static const struct
 	{"SDL_GetMemoryFunctions", (void *)my_memory, 0, 0}, {"SDL_SetMemoryFunctions", (void *)my_memory_set, -1, 0},
 	{"SDL_AddEventWatch", (void *)my_watch, 0, 0}, {"SDL_DestroyWindow", (void *)my_let_go, 0, 0},
 	{"SDL_GetWindowSizeInPixels", (void *)my_size_in_pixels, 0, 0}, {"SDL_GL_GetProcAddress", (void *)my_driver_call, 0, 0},
-	{"SDL_GetMouseState", (void *)my_mouse_place, 0, 0},
+	{"SDL_GetMouseState", (void *)my_mouse_place, 0, 0}, {"SDL_WarpMouseInWindow", (void *)my_put_pointer, 0, 0},
+	{"SDL_FlushEvent", (void *)my_forget, 0, 0},
 	{"SDL_GL_LoadLibrary", (void *)my_opengl, -1, 0}, {"SDL_GL_UnloadLibrary", (void *)my_opengl_let_go, 0, 0}};
 #define CALLS (sizeof(calls) / sizeof(calls[0]))
 

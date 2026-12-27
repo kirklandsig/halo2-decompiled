@@ -1,4 +1,4 @@
-"""port/winplay/tests/test_saves.py: saving and resuming the game, copying profiles and checking the way files."""
+"""Test how the player saves and resumes a game and copies the profile drives."""
 
 import os
 
@@ -15,6 +15,11 @@ def save_run(at=(12,), limit=700.0, ask=None, resume=None, **world):
     Return the world, the view answer and the volume numbers passed to the stand-in copier (None for a file request)."""
     copies, answers, begin = [], [], view.ViewAnswer.__init__
 
+    def record_save(volume):
+        """Record the request and return the profile name and file count for this save."""
+        copies.append(volume)
+        return "stand-in-%s" % volume, 2
+
     class World(SaveWorld):
         def __init__(self, *a, **k):
             SaveWorld.__init__(self, *a, **dict(k, **world))
@@ -24,7 +29,7 @@ def save_run(at=(12,), limit=700.0, ask=None, resume=None, **world):
             answer = answers[-1] if answers else None
             if answer is not None and answer.level.keep_saves is None:
                 answer.level.save_at, answer.level.save_ask = set(at), ask
-                answer.level.keep_saves = lambda v: copies.append(v) or ("stand-in-%s" % v, 2)
+                answer.level.keep_saves = record_save
                 if resume is not None:
                     answer.phase = "waiting"
 

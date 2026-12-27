@@ -48,7 +48,9 @@ def screen_texts(src):
 
 
 def screen_constructors(texts):
-    """[(its class, its parameters, the base it calls first, what it gives that one first)] of every constructor."""
+    """Return the class, parameters, first initializer name and its first argument for each matching constructor.
+    The pattern looks for a constructor definition with an initializer list. The first initializer must have
+    a comma after its first argument."""
     return [(m.group(1), [p.strip() for p in m.group(2).split(",")], m.group(3), m.group(4).strip())
             for text in texts for m in SCREEN_CTOR_RE.finditer(text)]
 

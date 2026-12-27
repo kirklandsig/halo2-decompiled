@@ -18,12 +18,23 @@ image-run.elf, or a Windows image with its .map beside it. The state's first
 object gives the address of the program's class table. This can rule out a
 program and says how far Windows may have moved it.
 
-Every word of the state that is the start of one of the program's functions,
-variables or class tables is listed by its name and by the table of the state
-it is in, and held to saved_known.tsv, which says why each known one does no
-harm. Exit status: 0 when all are known, 1 when one is not, 2 when there is
-nothing to read, or the class table does not fit the program. Nothing else of the save is
-printed. Standard library only.
+The report lists words that match the start of a function, variable or class
+table in the program. It gives each name, its location in the state's tables
+and the number of matches. It checks the names against saved_known.tsv,
+which explains why each known address does no harm.
+
+The summary also gives the state's size and base address. It counts other
+words that fall in the program's loaded address ranges without printing
+their values.
+
+The exit status is 0 if all names are known, 1 if any name is new and 2 if
+there is nothing to read or the class table does not fit the program.
+The script uses only the standard library.
+
+Start at main. It reads the save with saved and the executable with program.
+Then moved uses the first object's class table to adjust the program's
+addresses. Finally, addresses counts matches and main checks their names
+against saved_known.tsv.
 """
 
 import argparse
@@ -61,6 +72,8 @@ class Unusable(Exception):
 ELF_PROGRAM_TABLE_OFFSET = 28
 ELF_PROGRAM_STRIDE_OFFSET = 42
 ELF_LOAD = 1
+PE_IMAGE_BASE_OFFSET = 28       # from the start of the 32-bit optional header
+COFF_VIRTUAL_SIZE_OFFSET = 8   # virtual size and address follow the section name
 
 
 def elf_program(data):
@@ -85,17 +98,24 @@ def elf_program(data):
 
 
 def windows_program(data, path):
-    """the same of a Windows program, whose names are in the linker's map"""
+    """Return the loaded address ranges and a map from addresses to names.
+    Read the ranges from the Windows executable and the names from the
+    linker's map. Adjust the names if the two files give different load addresses."""
     try:
         text = path.with_suffix(".map").read_text(errors="replace")
     except OSError:
         raise Unusable("%s has no %s beside it, which has the names" % (path, path.with_suffix(".map").name))
-    head = struct.unpack_from("<I", data, 60)[0]
-    count, optional = struct.unpack_from("<H", data, head + 6)[0], struct.unpack_from("<H", data, head + 20)[0]
-    base = struct.unpack_from("<I", data, head + 52)[0]
+    pe, = whole.PE_HEADER_POINTER.unpack_from(data, whole.PE_HEADER_OFFSET)
+    coff = pe + len(whole.PE_SIGNATURE)
+    _, count, _, _, _, optional_size, _ = whole.COFF_HEADER.unpack_from(data, coff)
+    optional = coff + whole.COFF_HEADER.size
+    base, = struct.unpack_from("<I", data, optional + PE_IMAGE_BASE_OFFSET)
+    sections = optional + optional_size
     loads, names = [], {}
     for i in range(count):
-        length, start = struct.unpack_from("<II", data, head + 24 + optional + 40 * i + 8)
+        # Only the virtual range is needed, even if the last header ends after it.
+        section = sections + i * whole.COFF_SECTION_HEADER.size
+        length, start = struct.unpack_from("<II", data, section + COFF_VIRTUAL_SIZE_OFFSET)
         loads.append((base + start, base + start + length))
     preferred = re.search(r"^ Preferred load address is ([0-9a-f]+)", text, re.M)
     by = base - int(preferred.group(1), 16) if preferred else 0
@@ -175,7 +195,10 @@ def tables(state, base):
 
 
 def moved(state, loads, names, moves):
-    """the program as it lay in memory when it wrote the save; MOVES: whether its system may have moved it"""
+    """Return the program's loaded ranges and address-to-name map at the addresses used in the save.
+    The first object's class table gives the displacement. If moves is false,
+    it must be zero. Otherwise it must be a multiple of MOVED_BY.
+    Raise Unusable if the program lacks the table or the displacement does not fit."""
     here = next((a for a, n in names.items() if n == FIRST_TABLE), None)
     if here is None:
         raise Unusable("the program has no %s: it is not the whole game" % plain(FIRST_TABLE))

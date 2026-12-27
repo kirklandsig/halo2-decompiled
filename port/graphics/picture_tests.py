@@ -19,6 +19,8 @@ from graphics_tools import (
 # Draw each scene twice, with and without discarding triangles outside the draw's rectangle.
 # In vulkan-check mode the software path keeps every triangle for the frame comparison.
 OUTSIDE_TEST = "outside_test.cpp"
+OUTSIDE_CHECKS = 6
+OUTSIDE_FRAMES = 6
 OUTSIDE_MODES = ("headless", "vulkan", "vulkan-check")
 
 # the stipple pattern's holes (stipple_test.cpp), on the headless device, on the backend and there with its check.
@@ -70,7 +72,7 @@ SPREAD_FRAME_LIMITS = {"vulkan-check-card": 2, "vulkan-check-uniform": 3}
 # random colour programs, blends and alpha tests (combine_test.cpp): the backend's bytes have to be the software path's
 # for every pixel
 COMBINE_TEST = "combine_test.cpp"
-COMBINE_MODES = {"headless": {}, "vulkan": {}, "vulkan-check": {"HALO2_PORT_GRAPHICS_CHECK": "1"}}
+COMBINE_MODES = ("headless", "vulkan", "vulkan-check")
 COMBINE_FRAMES = 8
 
 # what hangs on a quotient of the pixel stage (division_test.cpp): places on the lines between texels, levels half-way
@@ -100,12 +102,13 @@ MERGE_MODES += ("vulkan-check-floats",)
 
 
 def picture_environment(mode):
-    """Prepare a fresh environment for a headless, Vulkan or checked Vulkan picture test."""
+    """Prepare the base settings for a picture mode. Suffixes such as -one-read
+    and -floats keep the backend and checking of the mode they extend."""
     env = test_settings.fresh(HALO2_PORT_RASTER_THREADS="4")
-    if mode != "headless":
+    if mode.startswith("vulkan"):
         env["HALO2_PORT_GRAPHICS"] = "vulkan"
         env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-    if mode == "vulkan-check":
+    if mode.startswith("vulkan-check"):
         env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
     return env
 
@@ -123,6 +126,19 @@ def frames_checked(lines, missing=2):
     return [0] * missing
 
 
+def picture_check_results(result, test, expected):
+    """Count passes and failures and return the diagnostics to print after the scene summary."""
+    name = test.removesuffix("_test.cpp")
+    checks = result["calls"].get(name, [])
+    problems = ["  FAIL %s: %s" % (name, what) for state, what in checks if state != "PASS"]
+    failed = len(problems)
+    if result["status"] != 0 or not result["done"]:
+        problems.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
+    elif len(checks) != expected:
+        problems.append("%s: %d checks, not the %d it has" % (test, len(checks), expected))
+    return len(checks) - failed, failed, problems
+
+
 def run_outside_test(objs, log, report):
     """outside_test.cpp in each of OUTSIDE_MODES; returns 0 when its checks pass (and with the backend's check
     every presented frame was compared and none differed)"""
@@ -138,26 +154,18 @@ def run_outside_test(objs, log, report):
         if mode != "headless" and not backend.startswith("vulkan"):
             report.append("triangles outside the draw's rectangle (%s, %s): NOT RUN: no Vulkan here" % (OUTSIDE_TEST, mode))
             continue
-        checks = result["calls"].get("outside", [])
-        good = sum(1 for state, _ in checks if state == "PASS")
+        good, failed, problems = picture_check_results(result, OUTSIDE_TEST, OUTSIDE_CHECKS)
         counts = [re.match(r"^outside \d: (\d+) triangles left out, (\d+) draws", line) for line in lines]
         counts = [(int(m.group(1)), int(m.group(2))) for m in counts if m]
         compared = frames_checked(lines)
-        held = compared[1] == 0 and (mode != "vulkan-check" or compared[0] >= 6)
-        fine = good == len(checks) == 6 and held and result["status"] == 0 and result["done"]
+        held = compared[1] == 0 and (mode != "vulkan-check" or compared[0] >= OUTSIDE_FRAMES)
         report.append("triangles outside the draw's rectangle left out (%s, %s): %d triangles and %d whole draws; %d checks "
                       "pass, %d fail%s" % (OUTSIDE_TEST, mode, sum(c[0] for c in counts), sum(c[1] for c in counts), good,
-                                           len(checks) - good, "; frames compared %d, different %d" % tuple(compared)
+                                           failed, "; frames compared %d, different %d" % tuple(compared)
                                            if mode == "vulkan-check" else ""))
-        for state, what in checks:
-            if state != "PASS":
-                report.append("  FAIL outside: %s" % what)
-        if not fine:
+        report.extend(problems)
+        if problems or not held:
             status = 1
-            if result["status"] != 0 or not result["done"]:
-                report.append("%s: stopped early or failed (exit %s)" % (OUTSIDE_TEST, result["status"]))
-            elif len(checks) != 6:
-                report.append("%s: %d checks, not the 6 it has" % (OUTSIDE_TEST, len(checks)))
     return status
 
 # the colours of a triangle's front and back (twosided_test.cpp), by each of the vertex stage's ways and on the backend;
@@ -181,13 +189,10 @@ def run_depth_test(objs, log, report):
     status = 0
     first = None
     for mode, settings, loops in [m + (None,) for m in DEPTH_MODES] + [(m, None, how) for m, how in DEPTH_SOFT_MODES]:
-        env = test_settings.fresh()
-        env["HALO2_PORT_RASTER_THREADS"] = "4"
+        env = picture_environment("vulkan" if settings is not None else "headless")
         if loops:
             env["HALO2_PORT_PIXEL_WIDE"] = loops
         if settings is not None:
-            env["HALO2_PORT_GRAPHICS"] = "vulkan"
-            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
             env.update(settings)
         result = run_test(DEPTH_TEST, objs, log, env=env, tag=mode)
         if result is None:
@@ -247,24 +252,27 @@ def run_stipple_test(objs, log, report):
         if mode != "headless" and not backend.startswith("vulkan"):
             report.append("the stipple's holes (%s, %s): NOT RUN: no Vulkan here" % (STIPPLE_TEST, mode))
             continue
-        checks = result["calls"].get("stipple", [])
-        good = sum(1 for state, _ in checks if state == "PASS")
+        good, failed, problems = picture_check_results(result, STIPPLE_TEST, STIPPLE_CHECKS)
         compared = frames_checked(lines)
         held = compared[1] == 0 and (mode != "vulkan-check" or compared[0] >= STIPPLE_FRAMES)
         report.append("the stipple's holes (%s, %s): %d checks pass, %d fail; %s%s" % (
-            STIPPLE_TEST, mode, good, len(checks) - good,
+            STIPPLE_TEST, mode, good, failed,
             next((line[len("stipple "):] for line in lines if line.startswith("stipple ")), "no scene"),
             "; frames compared %d, different %d" % tuple(compared) if mode == "vulkan-check" else ""))
-        for state, what in checks:
-            if state != "PASS":
-                report.append("  FAIL stipple: %s" % what)
-        if not (good == len(checks) == STIPPLE_CHECKS and held and result["status"] == 0 and result["done"]):
+        report.extend(problems)
+        if problems or not held:
             status = 1
-            if result["status"] != 0 or not result["done"]:
-                report.append("%s: stopped early or failed (exit %s)" % (STIPPLE_TEST, result["status"]))
-            elif len(checks) != STIPPLE_CHECKS:
-                report.append("%s: %d checks, not the %d it has" % (STIPPLE_TEST, len(checks), STIPPLE_CHECKS))
     return status
+
+
+def ramp_samples(picture):
+    """Read row 100 at the centre of each band, reversing BGR to match gamma_test.cpp's RGB."""
+    width, _, pixels = picture
+    samples = []
+    for band in range(4):
+        offset = (100 * width + band * 160 + 80) * 4
+        samples.append(pixels[offset:offset + 3][::-1].hex())
+    return samples
 
 
 def run_sides_test(objs, log, report):
@@ -275,6 +283,7 @@ def run_sides_test(objs, log, report):
         report.append("%s: did not build" % (SIDES_TEST if sides is None else GAMMA_TEST))
         return 1
 
+    # These tests use two raster threads and isolate the dummy window from the host display.
     def settings(more):
         env = dict((n, v) for n, v in test_settings.fresh().items() if n not in WINDOW_CLEARED)
         env.update(HALO2_PORT_RASTER_THREADS="2", **more)
@@ -301,10 +310,7 @@ def run_sides_test(objs, log, report):
         wrong = [] if result["status"] == 0 and wanted else ["ended with %s, %s" % (result["status"], wanted)]
         for name, path in files.items():
             got = picture_rows(path)
-            # Sample row 100 at the centre of each 160-pixel band.
-            # Reverse the bitmap's BGR bytes to match the RGB values printed by gamma_test.cpp.
-            seen = got and [bytes(reversed(got[2][(100 * got[0] + band * 160 + 80) * 4:][:3])).hex()
-                            for band in range(4)]
+            seen = got and ramp_samples(got)
             if seen != wanted:
                 wrong.append("the %s has %s, not %s" % (name, seen, wanted))
             for made in (path, path.with_name(path.name + ".txt")):
@@ -313,7 +319,8 @@ def run_sides_test(objs, log, report):
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = dict(zip(SIDES_MODES, pool.map(side, SIDES_MODES)))
         vulkan = "\nbackend vulkan" in "\n" + got["vulkan"]["output"]
-        jobs = [(graphics, frame) for graphics in ("", "vulkan")[:1 + vulkan] for frame in GAMMA_FRAMES]
+        paths = ("", "vulkan") if vulkan else ("",)
+        jobs = [(graphics, frame) for graphics in paths for frame in GAMMA_FRAMES]
         pictures = dict(zip(jobs, pool.map(picture, jobs)))
     wrong, good = [], 0
     for mode, result in got.items():
@@ -343,13 +350,7 @@ def run_spread_test(objs, log, report):
         return 1
 
     def one(mode):
-        env = test_settings.fresh()
-        env["HALO2_PORT_RASTER_THREADS"] = "4"
-        if mode.startswith("vulkan"):
-            env["HALO2_PORT_GRAPHICS"] = "vulkan"
-            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-        if mode.startswith("vulkan-check"):
-            env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+        env = picture_environment(mode)
         env.update(modes[mode])
         return run_built(exe, log, env=env, tag=mode, words=["mean" if mode in SPREAD_MEAN else frames_of(mode)])
 
@@ -411,12 +412,7 @@ def run_combine_test(objs, log, report):
         return 1
 
     def one(mode):
-        env = test_settings.fresh()
-        env["HALO2_PORT_RASTER_THREADS"] = "4"
-        if mode != "headless":
-            env["HALO2_PORT_GRAPHICS"] = "vulkan"
-            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-        env.update(COMBINE_MODES[mode])
+        env = picture_environment(mode)
         return run_built(exe, log, env=env, tag=mode)
     with concurrent.futures.ThreadPoolExecutor(len(COMBINE_MODES)) as pool:
         results = list(pool.map(one, COMBINE_MODES))
@@ -450,19 +446,21 @@ def run_combine_test(objs, log, report):
 
 
 def run_division_test(objs, log, report):
-    """division_test.cpp in each of DIVISION_MODES; returns 0 when every run makes the software path's picture of every
-    kind of read, all of them drawn by the backend"""
+    """Run division_test.cpp and compare each kind of texture read with the headless run.
+    Skip unavailable Vulkan modes. Return 0 if all remaining runs finish successfully
+    and match the reference pictures. Each Vulkan run must draw on the backend and
+    leave no draws to the software path. The checked run must compare at least
+    DIVISION_KINDS frames and find no differences."""
     exe = build_test(DIVISION_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % DIVISION_TEST)
         return 1
 
     def one(mode):
-        env = test_settings.fresh()
-        env["HALO2_PORT_RASTER_THREADS"] = "4"
-        if DIVISION_MODES[mode] is not None:
-            env.update(DIVISION_MODES[mode], HALO2_PORT_GRAPHICS="vulkan",
-                       HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
+        settings = DIVISION_MODES[mode]
+        env = picture_environment("vulkan" if settings is not None else "headless")
+        if settings is not None:
+            env.update(settings)
         return run_built(exe, log, env=env, tag=mode)
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         results = dict(zip(DIVISION_MODES, pool.map(one, DIVISION_MODES)))
@@ -492,8 +490,10 @@ def run_division_test(objs, log, report):
 
 
 def run_water_test(objs, log, report):
-    """water_test.cpp in each of WATER_MODES, at the same time; returns 0 when its checks pass, the three make the same
-    pictures and no frame of the run with the check differed"""
+    """Run water_test.cpp in all three modes at once. Skip unavailable Vulkan modes.
+    Return 0 if the remaining runs pass their checks and match the headless pictures.
+    The checked Vulkan run must compare WATER_FRAMES frames and find no differences.
+    Only that run may copy images back to the CPU."""
     status, pictures = 0, {}
     exe = build_test(WATER_TEST, objs, log)
     if exe is None:
@@ -538,22 +538,24 @@ def run_water_test(objs, log, report):
 def run_merge_test(objs, log, report):
     """Run merge_test.cpp in each of MERGE_MODES and return 0 if all checks pass.
     Each run with the backend's check must compare exactly MERGE_FRAMES frames
-    and find no differences. The unchecked run must report zero comparisons
-    and zero differences. Return 0 also if all runs skip for lack of Vulkan."""
+    and find no differences. For the unchecked run, accept zero comparisons
+    and zero differences or a missing counts line. Return 0 also if all runs
+    skip for lack of Vulkan."""
     status = 0
     exe = build_test(MERGE_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % MERGE_TEST)
         return 1
-    clean = test_settings.fresh()
-    clean.update(HALO2_PORT_RASTER_THREADS="4", HALO2_PORT_GRAPHICS="vulkan",
-                 HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE), **ROOM_256)
-    checked = dict(clean, HALO2_PORT_GRAPHICS_CHECK="1")
-    envs = {"vulkan": clean, "vulkan-check": checked,
-            "vulkan-check-floats": dict(checked, HALO2_PORT_VULKAN_TEXTURE_FOURS="0")}
+
+    def one(mode):
+        env = picture_environment(mode)
+        env.update(ROOM_256)
+        if mode == "vulkan-check-floats":
+            env["HALO2_PORT_VULKAN_TEXTURE_FOURS"] = "0"
+        return run_built(exe, log, env, mode)
+
     with concurrent.futures.ThreadPoolExecutor(len(MERGE_MODES)) as pool:
-        results = list(pool.map(lambda mode: run_built(exe, log, envs[mode], mode),
-                                MERGE_MODES))
+        results = list(pool.map(one, MERGE_MODES))
     for mode, result in zip(MERGE_MODES, results):
         lines = result["output"].splitlines()
         # (a run stopped at the time limit may say nothing about whether Vulkan is here)
@@ -565,23 +567,15 @@ def run_merge_test(objs, log, report):
         if not backend.startswith("vulkan"):
             report.append("like draws made as one (%s, %s): NOT RUN: no Vulkan here" % (MERGE_TEST, mode))
             continue
-        checks = result["calls"].get("merge", [])
-        good = sum(1 for state, _ in checks if state == "PASS")
+        good, failed, problems = picture_check_results(result, MERGE_TEST, MERGE_CHECKS)
         counts = [re.match(r"^merge \d: (\d+) draws in (\d+) commands", line) for line in lines]
         counts = [(int(m.group(1)), int(m.group(2))) for m in counts if m]
         compared = frames_checked(lines)
         held = compared == ([0, 0] if mode == "vulkan" else [MERGE_FRAMES, 0])
-        fine = good == len(checks) == MERGE_CHECKS and held and result["status"] == 0 and result["done"]
         report.append("like draws made as one (%s, %s): %d draws in %d commands; %d checks pass, %d fail%s" % (
-            MERGE_TEST, mode, sum(c[0] for c in counts), sum(c[1] for c in counts), good, len(checks) - good,
+            MERGE_TEST, mode, sum(c[0] for c in counts), sum(c[1] for c in counts), good, failed,
             "; frames compared %d, different %d" % tuple(compared) if mode != "vulkan" else ""))
-        for state, what in checks:
-            if state != "PASS":
-                report.append("  FAIL merge: %s" % what)
-        if not fine:
+        report.extend(problems)
+        if problems or not held:
             status = 1
-            if result["status"] != 0 or not result["done"]:
-                report.append("%s: stopped early or failed (exit %s)" % (MERGE_TEST, result["status"]))
-            elif len(checks) != MERGE_CHECKS:
-                report.append("%s: %d checks, not the %d it has" % (MERGE_TEST, len(checks), MERGE_CHECKS))
     return status

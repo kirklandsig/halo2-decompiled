@@ -287,10 +287,12 @@ def a_call_moves_its_copies_to_free_ports():
 
 @check
 def the_windows_commands():
-    """The harness's command for a path on the native network that starts a game: port/play's settings for the loopback
-    copies, the kept cache's drives spelled for the Windows program, the settings a
-    Linux run gets, and no title delay; a path with none of these has none of those settings, and no network. Both
-    play the one image."""
+    """Check the Windows commands for a network game and a script that runs alone.
+    Both use the same image and start the script without a title delay.
+    The network game gets port/play's loopback settings, the kept cache's drives in Windows paths
+    and the drawing and script settings used on Linux. The other script gets no kept cache
+    and has networking off unless it supplies its own network setting.
+    Also check how the runner reports a crash, an exit or a missing function."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         p = run_py("--windows", "--dry-run", "--ready", "90", "--draw-frames", "1s", "--pace", "0.2", "--caches",
                    "c1,c2", "--menus-out", d, "game-link-guest", "settings")

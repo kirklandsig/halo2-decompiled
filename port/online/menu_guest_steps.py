@@ -3,7 +3,7 @@ gamepads sign in on a copy. menu_planner.py's Planner has them, and all that the
 keep is in it."""
 from menu_plans import (CHANGE_WAIT, EDIT_SCREEN, END_SETTLE, GUESTS_MARK, GUEST_WAIT, PRESSES, PROFILE_DIALOGS,
                         PROFILE_NAME, SIGN_IN_SCREEN)
-from menu_screens import LOBBY_SCREEN, PROFILE_LIST, ProfileList
+from menu_screens import LOBBY_SCREEN, PROFILE_LIST, ProfileList, create_profile_position
 
 
 class GuestSteps:
@@ -80,11 +80,11 @@ class GuestSteps:
         words = ProfileList.describe(view) if items else "no profile to take"
         self.list_views.append((t, "guest %d: %s" % (guest + 1, words)))
         self.note(t, "guest %d, the list of profiles (the copy's memory): %s" % (guest + 1, words))
-        wanted = [i for i, item in enumerate(items) if item["index"] is None] if make else []
+        wanted = create_profile_position(items) if make else None
         if not items:
             self.guest_tap(t, "b-button", "no profile is left for it (the game offers only saved ones that nobody has): it stays out",
                            "closing")
-        elif wanted and focus not in (None, wanted[0]):
+        elif wanted is not None and focus not in (None, wanted):
             self.tap(t, "dpad-up", "step %d, guest %d: towards \"create new profile\"" % (self.index + 1, guest + 1), guest + 2)
             self.since = t
         else:
@@ -119,7 +119,9 @@ class GuestSteps:
                 self.guest_tap(t, "start-button", "the name, again", "named", presses + 1)
 
     def guest_closes(self, t, screens, history, settled, make, home):
-        """Back on the screen it came from."""
+        """Finish this guest's turn when the original screen settles
+        and both the profile list and the edit menu are gone.
+        Retry B up to PRESSES total presses, then keep waiting."""
         _, _, at, presses = self.guest
         if home in screens and PROFILE_LIST not in screens and EDIT_SCREEN not in screens and settled:
             self.guest_done(t, "made" if make else "no profile left")

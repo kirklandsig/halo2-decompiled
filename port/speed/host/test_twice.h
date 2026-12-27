@@ -83,10 +83,22 @@ static int test_depth_differs(void)
 	return memcmp(test_depth_first, test_depth, sizeof(test_depth_first)) != 0;
 }
 
-/* a program that weighs the four texels, the first colour and constants into
-   the colour and the alpha (0); without any texel's alpha (1); the first
-   texel's colour alone, an alpha of 1 (2); the second colour and the texels'
-   alphas (3) */
+/* Build one of four color programs. Way 0 combines the four texels,
+   the first color and constants for both color and alpha. Way 1 uses
+   no texel alpha. Way 2 returns the first texel's color with alpha 1.
+   Way 3 uses the second color and the texels' alphas.
+
+   Each stage's RGB and alpha input words hold A, B, C and D from the
+   high byte to the low byte. The final step's second word holds E, F,
+   G and flags in that order. G gives the final alpha.
+   Register 0 supplies zero, 1 and 2 are constants, 4 and 5 are the two colors,
+   8 through 11 are texels, and 12 and 13 are R0 and R1. Bit 0x10
+   selects alpha. Input 0x20 supplies 1, as does 0x30 for alpha.
+   The output word names the destinations of C times D in bits 0 to 3,
+   A times B in bits 4 to 7 and their sum in bits 8 to 11.
+   The low byte of PSCombinerCount gives the number of stages.
+   Bits 0x1000 and 0x10000 give each stage its own first and second
+   constants, respectively. */
 static void test_weighing_program(unsigned way)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;

@@ -151,8 +151,9 @@ void port_shader_division_of(struct port_shader_key const *key, struct port_spir
 
 /* ---- single steps ---- */
 
-/* an id for a number worked out: in half precision where that is good enough
-   (the lighter way's colours alone) */
+/* Allocate an ID for an instruction's result. When the lighter shader allows
+   reduced precision for colors or texels, mark non-Boolean results so the
+   card may use half precision. */
 static inline uint32_t port_result(struct port_spirv *s, uint32_t type)
 {
 	uint32_t id = port_new_id(s);
@@ -196,8 +197,15 @@ static inline uint32_t port_sub(struct port_spirv *s, uint32_t a,
 static inline uint32_t port_mul(struct port_spirv *s, uint32_t a,
 	uint32_t b) { return port_uncontracted(s, port_binary(s, OP_FMUL, s->t_float, a, b)); }
 
-static inline uint32_t port_relation(struct port_spirv *s, uint32_t code, uint32_t a,
-	uint32_t b) { return port_binary(s, code, s->t_bool, a, b); }
+static inline uint32_t port_binary_bool(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
+{
+	return port_binary(s, code, s->t_bool, a, b);
+}
+
+static inline uint32_t port_relation(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
+{
+	return port_binary_bool(s, code, a, b);
+}
 
 static inline uint32_t port_negate(struct port_spirv *s, uint32_t a)
 {
@@ -256,11 +264,6 @@ static inline uint32_t port_declare(struct port_spirv *s, uint32_t pointer_type,
 	return id;
 }
 
-static inline uint32_t port_binary_bool(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
-{
-	return port_binary(s, code, s->t_bool, a, b);
-}
-
 static inline uint32_t port_binary_int(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
 {
 	return port_binary(s, code, s->t_int, a, b);
@@ -300,7 +303,10 @@ static inline uint32_t port_texel_scale(struct port_spirv *s, uint32_t vector, u
 	return port_uncontracted(s, port_binary(s, OP_VECTOR_TIMES_SCALAR, s->t_vec4, vector, scalar));
 }
 
-/* ---- steps every card and the processor give the same answer for (graphics_shader_spirv.c) ---- */
+/* ---- Arithmetic and conversion helpers (graphics_shader_spirv.c).
+   The exact path uses these to match the processor's results. port_inverse and
+   port_root correct the card's results when s->steps is set. Otherwise they
+   use the card's own division and square root. ---- */
 
 uint32_t port_inverse(struct port_spirv *s, uint32_t b);
 uint32_t port_root(struct port_spirv *s, uint32_t x);
@@ -311,9 +317,11 @@ uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
 
 /* ---- what the vertex shader passes to the fragment shader (graphics_shader_vertex.c) ---- */
 
-/* The vertex shader reads 24 rows from the corners' buffer (PORT_PIXEL_TRIANGLE_FLOATS in
-   graphics_shader.h). Row 0 supplies the position. Rows 1 through 23 correspond to fragment
-   inputs 0 through 22. Each row holds four floats.
+/* The full vertex shader interface uses 24 rows from the corners' buffer
+   (PORT_PIXEL_TRIANGLE_FLOATS in graphics_shader.h). Each row holds four floats.
+   Row 0 supplies the position. Rows 1 through 23 correspond to fragment inputs
+   0 through 22. With port_shader_few, the vertex shader skips the flat rows
+   and passes the record's first vector index so the fragment shader can read them.
 
    Rows from the current corner:
     0       Position adjusted for the device's window coordinates (vulkan/pixel_draw.h).
@@ -389,7 +397,8 @@ struct port_fragment
 	   precision */
 	uint32_t light_types[3];
 	int colours_relaxed, texels_relaxed;
-	/* and the place a flat read's level is taken from, where that is not its own (0) */
+	/* Coordinates for choosing a flat texture's mip level before water displaces
+	   the sample. A zero first ID means to use the sampling coordinates. */
 	uint32_t level_place[2];
 	/* the variables of the interface: the vertex shader's outputs (0: read
 	   from the corners' buffer or unused), the record's first vector index in place of the flat ones, the
@@ -459,6 +468,15 @@ void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t co
 void port_shader_sample_cube(struct port_fragment *f, DWORD stage, uint32_t const direction[3], uint32_t out[4]);
 
 /* graphics_shader_combine.c */
+
+/* The low byte counts general combiners. Only eight have register settings. */
+static inline __attribute__((always_inline)) DWORD port_shader_stage_count(struct port_shader_key const *key)
+{
+	DWORD const count = key->combiners & 0xff;
+	DWORD const room = sizeof(key->stage_rgb_in) / sizeof(key->stage_rgb_in[0]);
+	return count < room ? count : room;
+}
+
 void port_shader_blend(struct port_fragment *f, uint32_t out[4]);
 void port_fragment_program(struct port_fragment *f, uint32_t out[4]);
 void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha);

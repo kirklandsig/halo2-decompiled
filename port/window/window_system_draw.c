@@ -31,8 +31,11 @@ static struct
 	uint32_t tried_at;
 } port_system_last;
 
-/* a frame drawn to the picture's own size, by the nearest pixel if the filter's tables
-   cannot be had, or NULL if the frame itself will not fit in memory. Kept between frames */
+/* Return the frame scaled to the picture's size in a buffer kept between
+   frames. Return NULL if the buffer cannot grow enough.
+   If the filter tables do not fit in memory, window_draw.c tries the
+   nearest pixel. If that also needs a table it cannot allocate, it
+   draws black. */
 static const unsigned char *port_system_blend(const struct port_window_frame *frame,
 	const struct port_window_picture *picture)
 {
@@ -158,7 +161,9 @@ int port_system_show(const unsigned char *pixels, unsigned width, unsigned heigh
 	return drawn;
 }
 
-/* Redraws the last frame on the window's own thread when no new frame has arrived for a while. */
+/* Redraw the saved frame on the window's own thread if the presenting
+   thread has not tried to draw for PORT_SYSTEM_STILL_MS milliseconds.
+   A failed draw restarts the wait and leaves the saved frame in place. */
 void port_system_draw_last(void)
 {
 	struct port_window_picture picture;

@@ -37,7 +37,9 @@ static void metal_text_replace(CFMutableStringRef text, const char *from, const 
         CFRelease(new);
 }
 
-/* a copy of a shader's text with the helpers inlined, for the caller to release; NULL when there is no memory */
+/* Return a copy of the shader source with matching helpers marked for inlining. The caller releases the copy.
+   Return NULL if the copy cannot be allocated. If a replacement string cannot be allocated,
+   that replacement is skipped. */
 static CFStringRef metal_text_inlined(CFStringRef text)
 {
     static const char *const heads[3] = {"T spvFMul(T l, T r)\n{\n", "T spvFAdd(T l, T r)\n{\n", "T spvFSub(T l, T r)\n{\n"};

@@ -7,7 +7,10 @@
    under Wine, so it checks on both hosts that the game gets the port's
    own version of each.
 
-   For every name two kinds of check:
+   Start at main for the behavior tests. Its last test, test_owners,
+   checks the addresses of the functions listed in g_calls.
+
+   Each name gets two checks:
    - where the call lands: the address the game's declaration resolves to
      is inside the program's own image and is not an import stub (a jump
      through an import pointer, FF 25, which is what a Windows link makes
@@ -35,7 +38,6 @@ extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 extern "C" void __stdcall OutputDebugStringA(char const *text);
 
 /* the host C library's own (the same names in glibc and msvcrt.dll) */
-extern "C" char *__cdecl getenv(const char *name);
 extern "C" void *__cdecl fopen(const char *path, const char *mode);
 extern "C" unsigned int __cdecl fread(void *data, unsigned int size, unsigned int count, void *file);
 extern "C" int __cdecl fclose(void *file);
@@ -49,7 +51,9 @@ static const unsigned char *image_end() { return (const unsigned char *)etext; }
 #else
 extern "C" char __ImageBase[];
 static const unsigned char *image_start() { return (const unsigned char *)__ImageBase; }
-/* SizeOfImage, in the PE header the image starts with */
+/* Returns the address just past the Windows image.
+   At offset 0x3c from the image base is the offset of the PE header.
+   At offset 0x50 from that header is SizeOfImage, in bytes. */
 static const unsigned char *image_end()
 {
 	const unsigned char *base = image_start();
@@ -167,7 +171,7 @@ static void test_clock()
 	TEST_CHECK("QueryPerformanceFrequency", "the port's rate, 1,000,000,000 a second (Windows's is its own)",
 		frequency == 1000000000);
 	QueryPerformanceCounter(&before);
-	Sleep(50);
+	Sleep(50); /* The check allows 5 ms of tolerance and accepts 45 ms or more. */
 	QueryPerformanceCounter(&after);
 	TEST_CHECK("Sleep", "waits at least the time asked", seconds_between(before, after, frequency) >= 0.045);
 	TEST_CHECK("QueryPerformanceCounter", "runs forward at its rate", after > before && seconds_between(before, after, frequency) < 5);
@@ -219,7 +223,7 @@ static void test_threads()
 
 static void test_file()
 {
-	HANDLE file = CreateFileA("y:\\names\\file.bin", GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+	HANDLE file = test_open("y:\\names\\file.bin", GENERIC_READ | GENERIC_WRITE, CREATE_NEW);
 	TEST_CHECK("CreateFileA", "opens a console path, as a handle of the runtime's table", runtime_handle(file));
 	DWORD count = 0;
 	TEST_CHECK("WriteFile", "writes", WriteFile(file, "console", 7, &count, NULL) && count == 7);
@@ -300,10 +304,10 @@ static void test_search()
 static void test_missing()
 {
 	TEST_CHECK("CreateFileA", "a missing file in a folder that exists: ERROR_FILE_NOT_FOUND",
-		CreateFileA("y:\\missing.bin", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) == INVALID_HANDLE_VALUE &&
+		test_open("y:\\missing.bin", GENERIC_READ, OPEN_EXISTING, 0) == INVALID_HANDLE_VALUE &&
 		GetLastError() == ERROR_FILE_NOT_FOUND);
 	TEST_CHECK("CreateFileA", "a missing folder: ERROR_PATH_NOT_FOUND",
-		CreateFileA("y:\\no\\such.bin", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) == INVALID_HANDLE_VALUE &&
+		test_open("y:\\no\\such.bin", GENERIC_READ, OPEN_EXISTING, 0) == INVALID_HANDLE_VALUE &&
 		GetLastError() == ERROR_PATH_NOT_FOUND);
 }
 

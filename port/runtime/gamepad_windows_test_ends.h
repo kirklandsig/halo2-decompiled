@@ -67,17 +67,19 @@ static void __cdecl way_out_heard(unsigned long number, unsigned short left, uns
 	_flushall();
 }
 
-/* the room the start-up keeps at the bottom of a thread's stack for a
-   stack overflow's report (windows/start_crash.h, "room for a stack overflow's report"): the
-   system's stack guarantee, and the page that far above the stack's
-   bottom (the reservation holding it) a guard page, where that page is
-   committed (Wine commits a thread's whole stack; Windows reserves it,
-   and the guarantee does it alone). The host's own calls, names the game
-   does not use */
+/* These host calls use names the game does not use. */
 extern "C" __declspec(dllimport) int __stdcall SetThreadStackGuarantee(unsigned long *size);
 extern "C" __declspec(dllimport) long __stdcall NtQueryVirtualMemory(void *process, const void *address, int information,
 	void *data, unsigned long size, unsigned long *written);
 #define STACK_ROOM 0x4000ul
+
+/* Checks that the current thread has 16 KB of stack space for reporting
+   a stack overflow. See "room for a stack overflow's report" in
+   windows/start_crash.h.
+   First check the system's stack guarantee. Then find the bottom of the
+   stack reservation and check the page 16 KB above it. If the system
+   commits that page, it must be a guard page. Wine commits the whole
+   stack. Windows reserves it, so the guarantee alone can suffice. */
 
 static void check_stack_room(const char *guarantee_what, const char *guard_what)
 {
@@ -175,9 +177,12 @@ static bool g_twice;
 static volatile long g_exit_begun;
 static volatile long g_heard;
 
-/* the stand-in library calls this after each motor speed it is sent once
-   the motors run. Its first call is the start-up's stop; any later one is
-   the runtime's own stop at exit (after the closing) */
+/* Checks when the startup code first stops the motors. A second Ctrl+C
+   must stop them after the test's exit handler starts. Closing the console
+   must stop them before it starts.
+   Once the motors run, the library calls this function after each speed
+   command. Ignore later calls because the runtime also stops the motors
+   at exit after the console closes. */
 static void __cdecl event_heard(unsigned long number, unsigned short left, unsigned short right)
 {
 	if (g_heard)

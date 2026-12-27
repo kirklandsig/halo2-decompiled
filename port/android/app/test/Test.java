@@ -15,8 +15,9 @@ public class Test {
     private static final int ENOUGH_SPACE = 1_000_000;
 
     // Offsets in Pad.snapshot() shared by the controller and touch tests.
-    static final int BUTTONS = 0, A_PRESSURE = 1, X_PRESSURE = 3, LEFT_TRIGGER = 7, RIGHT_TRIGGER = 8;
-    static final int LEFT_X = 9, LEFT_Y = 10, RIGHT_X = 11, RIGHT_Y = 12;
+    static final int BUTTONS = 0, A_PRESSURE = 1, X_PRESSURE = 3, NEXT_PRESSURE = 5;
+    static final int LEFT_TRIGGER = 7, RIGHT_TRIGGER = 8;
+    static final int LEFT_X = 9, LEFT_Y = 10, RIGHT_X = 11, RIGHT_Y = 12, TOUCH_FLAG = 13;
 
     private static final class Folder implements GameFiles.Tree {
         final Map<String, byte[]> files = new HashMap<>();
@@ -67,7 +68,8 @@ public class Test {
         }
     }
 
-    // Stop the copy with an InterruptedIOException and leave it for resume().
+    // Check required files, names, file sizes and free space before copying.
+    // Interrupt the copy with an InterruptedIOException and leave it for resume().
     private static void copy(File parent) throws IOException {
         Folder folder = new Folder();
         for (String missing : GameFiles.required) {
@@ -177,8 +179,8 @@ public class Test {
         assert GameFiles.installed(game).packs().size() == 2;
     }
 
-    // Space left after the reserve can be negative. A reported size
-    // near the long limit must never turn the shortfall negative too.
+    // Check that a file size near Long.MAX_VALUE cannot make the shortfall negative.
+    // Subtracting the reserve can leave less than zero bytes available.
     private static void checkSpaceOverflow(Copy copy) throws IOException {
         Folder huge = new Folder();
         huge.files.put("content/one/patch.lvl", new byte[] {1});
@@ -275,8 +277,8 @@ public class Test {
         assert GameFiles.installed(game).packs().size() == 4;
     }
 
-    // Map packs go along with the game's files, come alone later, and stay
-    // when files without any replace the game's.
+    // Test installing map packs with the game and adding them later.
+    // Replacing the game without new packs must keep the installed packs.
     private static void packs(File parent) throws IOException {
         Copy copy = new Copy(parent);
         File game = copy.installed();
@@ -292,9 +294,9 @@ public class Test {
         System.out.println("PASS map packs with the game's files, added later and kept");
     }
 
-    // A pack with several maps has a second file for later versions of the
-    // game. Every file of it comes along. One that is there already and is
-    // added again is the same afterwards.
+    // Check that adding the same packs twice preserves the file names and sizes
+    // of the pack with five maps and leaves the pack count unchanged on the second pass.
+    // The pack includes patch_v3.lvl for later versions of the game.
     private static void severalMaps(Copy copy, File game) throws IOException {
         String[] names = {"patch.lvl", "patch_v3.lvl", "ContentImage.xbx", "contentmeta.xbx",
                 "First.map", "second.map", "third.map", "fourth.map", "fifth.map"};
@@ -353,8 +355,9 @@ public class Test {
         System.out.println("PASS packs where the game finds them, and why a folder is left out");
     }
 
-    // Every place of a stick goes on as the pad gives it, near the middle too.
-    // The game takes its dead zone away, and a second one would cost it speed.
+    // Check that all four stick axes preserve every signed 16-bit value
+    // after the pad reverses the Y axes. The game applies its own dead zone.
+    // A second dead zone would reduce the range of speeds near the center.
     private static void stickPlaces(Pad pad) {
         for (int number = -32768; number <= 32767; number++) {
             float place = number / (number < 0 ? 32768f : 32767f);
@@ -386,16 +389,23 @@ public class Test {
         pad.stick(2, -1);
         pad.stick(3, 1);
         pad.direction(-1, 0);
-        pad.key(0, true);
-        pad.key(8, true);
-        pad.key(12, true);
+        pad.key(Touch.UP, true);
+        pad.key(Touch.A, true);
+        pad.key(Touch.NEXT, true);
         pad.trigger(0, .5f);
         pad.trigger(1, 1);
-        pad.key(14, true);
+        pad.key(Touch.GRENADE, true);
         assert pad.snapshot()[LEFT_TRIGGER] == 255;
-        pad.key(14, false);
+        pad.key(Touch.GRENADE, false);
         int[] snapshot = pad.snapshot();
-        assert Arrays.equals(snapshot, new int[]{5,255,0,0,0,255,0,128,255,0,32767,-32768,-32768,0});
+        int[] expected = new int[TOUCH_FLAG + 1];
+        expected[BUTTONS] = (1 << Touch.UP) | (1 << Touch.LEFT);
+        expected[A_PRESSURE] = expected[NEXT_PRESSURE] = 255;
+        expected[LEFT_TRIGGER] = 128;
+        expected[RIGHT_TRIGGER] = 255;
+        expected[LEFT_Y] = 32767;
+        expected[RIGHT_X] = expected[RIGHT_Y] = -32768;
+        assert Arrays.equals(snapshot, expected);
         System.out.println("PASS four slots, reconnection, hats, keys, triggers, the sticks' places and signs");
         return snapshot;
     }
@@ -406,7 +416,8 @@ public class Test {
         assert Bridge.start("/game/🎮", "/saves", settings) == 0;
     }
 
-    // Check the settings of a player who tilts the phone before the first choice and after one, and return the chosen ones.
+    // Check the default tilt settings and the report text before and after a choice.
+    // Return the settings for aiming while zoomed at speed 2.5 with vertical motion reversed.
     private static String[] tiltSettings() {
         TiltChoice tilt = new TiltChoice();
         assert Arrays.equals(tilt.settings(), new String[] {"HALO2_PORT_TILT_AIM", "off", "HALO2_PORT_TILT_AIM_SPEED", "1.0",
@@ -439,6 +450,9 @@ public class Test {
     private static void checkReportPrivacy() {
         String log = Report.tail(new String(Bridge.last(), java.nio.charset.StandardCharsets.UTF_8), 2);
         assert log.contains("fixed place 0x1+2");
+        String fixed = "port app: no room for fixed place ";
+        assert Report.tail(fixed, 2).isEmpty() && Report.tail(fixed + " 0x1+2", 2).isEmpty();
+        assert Report.tail(fixed + "0x1+2", 2).equals(fixed + "0x1+2\n");
         assert log.contains("low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)") && log.contains("ended with status 2");
         assert log.contains("tilting aims always, speed 1");
         assert !Report.tail(log, 0).contains("low map");
@@ -495,7 +509,8 @@ public class Test {
         System.out.println("PASS saved cut-off, player and game endings, picture times and privacy on write and read");
     }
 
-    public static void main(String[] args) throws IOException {
+    // The first word is the folder with the disc images that discs.py made.
+    public static void main(String[] args) throws Exception {
         File parent = Files.createTempDirectory("copy").toFile();
         try {
             copy(parent);
@@ -503,6 +518,7 @@ public class Test {
         } catch (InterruptedIOException stopped) {}
         resume(parent);
         packs(parent);
+        DiscTest.run(new File(args[0]), parent);
         reports(parent);
         Files.delete(parent.toPath());
         TouchTest.run();

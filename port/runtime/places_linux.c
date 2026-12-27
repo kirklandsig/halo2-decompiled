@@ -51,6 +51,7 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
 
 /* the most starts the program makes by itself; one is the rule */
 #define PORT_AGAIN_MOST 20
+#define PORT_PERSONALITY_QUERY 0xfffffffful
 /* the stack's usual room. Linux lays a program's libraries out below the
    room its stack may take, so a limit of about 200 MB puts them into the
    second view's place at every start */
@@ -69,7 +70,7 @@ static void port_start_again(char **argv, int attempts, char *holder)
 {
 	int count;
 	const struct port_host_place *places = port_host_places(&count);
-	int persona = personality(0xffffffff);
+	int persona = personality(PORT_PERSONALITY_QUERY);
 	struct rlimit stack, usual;
 	char left[PORT_PLACE_HOLDER + 16];
 	int i, lower;
@@ -103,8 +104,8 @@ static void port_start_again(char **argv, int attempts, char *holder)
 		personality((unsigned long)persona);
 }
 
-/* A restart via /proc/self/exe gives the process the name "exe". Restore
-   the program name before any thread can inherit it. */
+/* Restore the program's name before any thread can inherit the process
+   name. A restart through /proc/self/exe gives the process the name "exe". */
 static void port_name_again(void)
 {
 	char place[1024];

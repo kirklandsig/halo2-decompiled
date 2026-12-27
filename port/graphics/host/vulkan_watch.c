@@ -11,15 +11,12 @@
 
 #define X(name, result, arguments) result (*real_##name) arguments;
 PORT_VULKAN_CALLS(X)
+PORT_VULKAN_CALLS_ASKED(X)
 #undef X
 VkResult (*real_version)(uint32_t *);
 VkResult (*real_layers)(uint32_t *, VkLayerProperties *);
 void (*real_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *);
 void (*real_features2)(VkPhysicalDevice, port_vk_physical_device_features2 *);
-VkResult (*real_image_most)(VkPhysicalDevice, uint32_t, uint32_t, uint32_t, VkFlags, VkFlags,
-	VkImageFormatProperties *);
-VkResult (*real_flush)(VkDevice, uint32_t, const mapped_range *),
-	(*real_invalidate)(VkDevice, uint32_t, const mapped_range *);
 pthread_mutex_t watch_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 pthread_mutex_t commands_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 /* held while the report or the failures asked for are read or changed: the program's threads come to both side by side,
@@ -32,7 +29,7 @@ int option_no_draw;
 int option_joins;
 unsigned long driver_pipelines;
 double driver_time, driver_longest;
-int family_computes[16], family_open;
+int family_computes[FAMILY_LIMIT], family_open;
 int card_played, option_not_coherent;
 char const *families_played;
 struct memory_kind memory_kinds[8];
@@ -207,8 +204,9 @@ void wait_that_hangs(char const *name, uint64_t t)
 int devices_opened;
 long device_submits;
 
-/* the open device's number in a setting that lists one for each device in turn, WATCH_LOST or WATCH_HANG: which of its
-   submissions is meant; 0: it has none */
+/* Returns the submission number that WATCH_LOST or WATCH_HANG selects for the open device.
+   The setting lists one number per device in opening order, separated by commas.
+   Returns zero if the setting gives no number for this device. */
 long submission_asked(char const *setting)
 {
 	char const *v = getenv(setting);
@@ -221,13 +219,15 @@ long submission_asked(char const *setting)
 
 /* ---- WATCH_NODRAW: what the driver is not asked ---- */
 
-/* in the place of any call that has nothing to give back: it reads none of its arguments */
+/* Skip a driver call that has no output to fill. Ignore all arguments.
+   Calls that expect a result get VK_SUCCESS. */
 static VkResult driver_not_asked(void)
 {
 	return 0;
 }
 
-/* in the place of any call that makes an object: a name that no other one has */
+/* Give a simulated fence, image, image view, framebuffer or memory allocation
+   a unique handle and return VK_SUCCESS. */
 static VkResult own_handle(VkDevice d, const void *i, const void *a, uint64_t *handle)
 {
 	static uint64_t last;
@@ -297,15 +297,13 @@ __attribute__((constructor)) static void watch_start(void)
 	}
 #define X(name, result, arguments) real_##name = (result (*) arguments)dlsym(loader, #name);
 	PORT_VULKAN_CALLS(X)
+	PORT_VULKAN_CALLS_ASKED(X)
 #undef X
 	real_version = (VkResult (*)(uint32_t *))dlsym(loader, "vkEnumerateInstanceVersion");
 	*(void **)&real_layers = dlsym(loader, "vkEnumerateInstanceLayerProperties");
 	real_props2 = (void (*)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(loader,
 		"vkGetPhysicalDeviceProperties2");
 	*(void **)&real_features2 = dlsym(loader, "vkGetPhysicalDeviceFeatures2");
-	*(void **)&real_image_most = dlsym(loader, "vkGetPhysicalDeviceImageFormatProperties");
-	*(void **)&real_flush = dlsym(loader, "vkFlushMappedMemoryRanges");
-	*(void **)&real_invalidate = dlsym(loader, "vkInvalidateMappedMemoryRanges");
 	/* the settings (README.md) */
 	option_lazy = getenv("WATCH_LAZY") != NULL;
 	option_one_lock = getenv("WATCH_LOCK") != NULL;
@@ -401,7 +399,9 @@ EXPORT void watch_ended(void)
    "asked" counts graphics pipeline requests so far and "inside" counts threads now creating pipelines or
    requesting memory.
    "seen" counts buffers bound so far to simulated device memory the CPU can also write (WATCH_SEEN).
-   "silent" tells whether the device still hangs and "unanswered" counts fence waits that time out during a hang.
+   "silent" returns 1 while the simulated hang makes fence waits time out.
+   After WATCH_HANG_MS it returns 0, but the watch still holds back submissions and reports fences as not ready.
+   "unanswered" counts fence waits that time out during a hang.
    "rest" waits for the host driver to finish work it received before the hang, since its compiler can crash at
    exit. It returns the driver's result or 0 if no device is open. */
 EXPORT long watch_ask(char const *what)
@@ -438,11 +438,11 @@ EXPORT void watch_fail(char const *name, long count, int result)
 		{
 			snprintf(failures_asked[i].name, sizeof(failures_asked[i].name), "%s", name);
 			failures_asked[i].seen = 0;
+			failure_count++;
 		}
 		failures_asked[i].first = failures_asked[i].seen + 1;
 		failures_asked[i].count = count;
 		failures_asked[i].result = result;
-		failure_count += i == failure_count;
 	}
 	pthread_mutex_unlock(&lists_lock);
 }

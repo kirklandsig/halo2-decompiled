@@ -15,7 +15,8 @@ enum
 	port_picture_limit = 1000,
 
 	port_copy_states = _cache_copy_state_end + 1,
-	/* Expect 17 steps outside the data copy. Each piece takes one request and one completion. */
+	/* Expect ten steps from open_map through begin_data and seven from flush_data through end.
+	   Each piece takes one request and one completion between these two groups. */
 	port_other_steps = 17,
 	port_expected_steps = 2 * port_map_pieces + port_other_steps
 };
@@ -31,13 +32,13 @@ s_bink_globals g_movie_player_state;
 s_global_preferences_globals global_preferences_globals;
 s_saved_game_storage_globals g_saved_game_storage_globals;
 byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
-static dword port_now, port_disk_done_at;
+static dword port_now, port_piece_done_at;
 static long port_waits, port_pieces, port_pictures, port_steps;
 
 static void port_time_passes(dword until)
 {
 	port_now = until;
-	if (port_now >= port_disk_done_at)
+	if (port_now >= port_piece_done_at)
 		g_cache_copy_globals.done = true;
 }
 
@@ -50,7 +51,7 @@ extern "C" void __cdecl port_copy_wait(bool const volatile *done, unsigned int m
 		port_check(false, "only until the next picture or the disk");
 	port_waits++;
 	dword until = port_now + milliseconds;
-	port_time_passes(until < port_disk_done_at ? until : port_disk_done_at);
+	port_time_passes(until < port_piece_done_at ? until : port_piece_done_at);
 }
 
 static void port_picture(void)
@@ -67,7 +68,7 @@ bool cache_copy_advance(void)
 	{
 		g_cache_copy_globals.buffer = 1;
 		g_cache_copy_globals.done = false;
-		port_disk_done_at = port_now + port_disk_milliseconds;
+		port_piece_done_at = port_now + port_disk_milliseconds;
 		g_cache_copy_globals.state = _cache_copy_state_piece_copied;
 	}
 	else if (g_cache_copy_globals.state == _cache_copy_state_piece_copied)
@@ -100,13 +101,15 @@ long async_count_pending_tasks(void) { return 0; }
 
 static void port_copy_begins(void)
 {
-	port_now = port_disk_done_at = port_waits = port_pieces = port_pictures = port_steps = 0;
+	port_now = port_piece_done_at = port_waits = port_pieces = port_pictures = port_steps = 0;
 	g_cache_copy_globals.state = _cache_copy_state_open_map;
 	g_cache_copy_globals.buffer = 0;
 	g_cache_copy_globals.done = true;
 }
 
-/* Count main loop pictures until the map arrives or the test reaches its limit. */
+/* Count main loop pictures until the map arrives or the test reaches its limit.
+   Each main loop picture takes two 16-millisecond intervals here. port_picture advances
+   the clock to the next picture boundary. The extra interval brings the total to 32 milliseconds. */
 static long port_pictures_of_a_copy(short scenario_type)
 {
 	port_copy_begins();
@@ -135,6 +138,7 @@ static void port_test(void)
 	printf("%lu milliseconds and %ld pictures of the loading screen\n", port_now, port_pictures);
 	port_check(port_now < 2 * port_map_pieces * port_disk_milliseconds + port_other_steps * port_picture_milliseconds,
 		"most of the wait is the disk's");
+	/* Allow one fewer picture than the number of complete 16-millisecond intervals. */
 	port_check(port_pictures >= (long)port_now / port_picture_milliseconds - 1,
 		"the loading screen still shows 60 pictures a second");
 	port_check(port_waits > 0, "the game sleeps between pictures while the disk works");

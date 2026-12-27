@@ -18,12 +18,14 @@
    answers. It skips and counts pixels too close to a point sample's texel
    edge, a change in the comparison result or a rounding step.
 
-   Every fourth draw is a wild one: places without number or without end, very
-   far ones, a fourth coordinate that goes through 0, different filters near
-   and far, and the first map as the draw's own depth buffer, tested and now
-   and then written. The rule says nothing of those; the checksum printed takes
-   in every pixel of every draw and each such depth buffer, so all the ways of
-   drawing must print the same line.
+   Every fourth draw is a wild draw. It can use NaN, infinite or very large
+   coordinates, or a fourth coordinate that stays at zero or crosses zero.
+   Its magnification and minification filters can differ. In two of the
+   eight cases, the draw also uses the first map as its depth buffer if
+   the map is stored in rows. It tests the depth and sometimes writes it.
+   The reference calculation does not cover wild draws. The checksum
+   includes every pixel of every draw and every shared depth buffer, so
+   all ways of drawing must print the same line.
 
    Prints "shadow_maps: <draws> draws, <pixels> pixels, <passed> passed over,
    <lit> of them partly lit, <border> past an edge with a border, <wrong>
@@ -52,7 +54,7 @@ struct test_draw
 {
 	DWORD target[TEST_WIDTH * TEST_HEIGHT];
 	DWORD expected[TEST_WIDTH * TEST_HEIGHT];
-	BYTE known[TEST_WIDTH * TEST_HEIGHT];   /* 1: the rule says; 2: and the answer is between 0 and 1; 4: a border was read */
+	BYTE known[TEST_WIDTH * TEST_HEIGHT];   /* Mask values are 1 for a known result, 2 for red strictly between 0 and 1, and 4 for a border read. */
 	int wild;
 	size_t depth;                /* the bytes of its depth buffer, at the start of its room */
 };
@@ -79,8 +81,10 @@ static int test_place(unsigned mode, int at, int size)
 	}
 }
 
-/* the four parts (red first) of a texel's answer; 0 when the depth and the
-   compared number are too near each other to say */
+/* Writes the result of the depth comparison to all four channels of OUT
+   and returns 1. A border read sets *BORDER to 1 and supplies the border
+   color in red, green, blue, alpha order instead. Returns 0 if the depths
+   are too close for a reliable comparison, except for NEVER and ALWAYS. */
 static int test_answer(struct test_map const *map, int column, int row, double reference, double out[4], int *border)
 {
 	int x = test_place(map->address[0], column, (int)map->wide), y = test_place(map->address[1], row, (int)map->high), k;
@@ -242,9 +246,15 @@ static size_t test_own_depth(struct port_pixel_state *pixel, struct test_map con
 	return (size_t)map->pitch * map->high;
 }
 
-/* the maps' places at the triangles' corners; some of them wild when ODD is
-   3 to 5 */
-static void test_corners(struct port_triangle t[2], struct test_map const maps[3], unsigned odd)
+/* Two of the eight choices try the first map as the draw's own depth buffer. */
+enum test_map_case
+{
+	TEST_ORDINARY, TEST_ZERO_DIVISOR, TEST_DIVISOR_CROSSES_ZERO, TEST_HUGE_COORDINATES,
+	TEST_NAN, TEST_INFINITY, TEST_OWN_DEPTH, TEST_OWN_DEPTH_AGAIN, TEST_MAP_CASES
+};
+
+/* Set the corner coordinates, including any extreme values selected for this draw. */
+static void test_corners(struct port_triangle t[2], struct test_map const maps[3], enum test_map_case variant)
 {
 	unsigned k, stage, c;
 	test_whole_target(t, TEST_WIDTH, TEST_HEIGHT);
@@ -260,18 +270,21 @@ static void test_corners(struct port_triangle t[2], struct test_map const maps[3
 			for (c = 0; c < 4; c++)
 				to[c] = (float)(test_plane_at(&map->place[c], own->x[i], own->y[i]) /
 					(map->swizzled && c < 2 ? c ? map->high : map->wide : 1u));
-			if (odd == 3 && i == 1)
+			if (variant == TEST_HUGE_COORDINATES && i == 1)
 				to[stage & 1] = 1e30f;
-			if (odd == 4 && k / 3)
+			if (variant == TEST_NAN && k / 3)
 				to[stage] = __builtin_nanf("");
-			if (odd == 5 && i == 2)
+			if (variant == TEST_INFINITY && i == 2)
 				to[stage] = stage & 1 ? -__builtin_inff() : __builtin_inff();
 		}
 	}
 }
 
-/* what a pixel must be by the rule, from the maps that give its colour and
-   its alpha; the answer is what test_draw's known says of it */
+/* Computes the expected pixel from the color and alpha maps.
+   Returns zero if a sample, comparison or rounding decision is too
+   close to a boundary to check. In that case ignore *EXPECTED.
+   Otherwise *EXPECTED holds the packed pixel and the return value
+   contains the flags described in test_draw.known. */
 static BYTE test_expected(struct test_map const *of[2], double x, double y, DWORD *expected)
 {
 	double answer[2][4], parts[4];
@@ -306,7 +319,8 @@ static void test_one(struct test_draw *d)
 	static struct D3DPixelContainer textures[3];
 	struct test_map maps[3];
 	struct port_target target = test_target_of(d->target, TEST_WIDTH, TEST_HEIGHT);
-	unsigned stage, k, modes = 0, colour = test_next(3), alpha = test_next(3), odd = d->wild ? test_next(8) : 0;
+	unsigned stage, k, modes = 0, colour = test_next(3), alpha = test_next(3);
+	enum test_map_case const variant = d->wild ? (enum test_map_case)test_next(TEST_MAP_CASES) : TEST_ORDINARY;
 	int const beside = test_next(3) != 0;
 	DWORD function = test_next(8) ? TEST_CMP_LESS + test_next(6) : test_next(2) ? TEST_CMP_NEVER : D3DCMP_ALWAYS;
 	struct test_map const *of[2] = { &maps[colour], &maps[alpha] };
@@ -324,13 +338,13 @@ static void test_one(struct test_draw *d)
 		modes |= (test_next(4) ? 2u : 1u) << (5 * stage);
 		test_random_places(map, steps);
 	}
-	if (odd == 1)
+	if (variant == TEST_ZERO_DIVISOR)
 		memset(&maps[0].place[3], 0, sizeof(maps[0].place[3]));
-	else if (odd == 2)
+	else if (variant == TEST_DIVISOR_CROSSES_ZERO)
 		maps[1].place[3] = (struct test_plane){ -0.5, 1.0 / TEST_WIDTH, 0.0 };
 	test_program(&pixel, modes, colour, alpha);
-	d->depth = odd >= 6 && !maps[0].swizzled ? test_own_depth(&pixel, &maps[0], textures[0].Data) : 0;
-	test_corners(triangles, maps, odd);
+	d->depth = variant >= TEST_OWN_DEPTH && !maps[0].swizzled ? test_own_depth(&pixel, &maps[0], textures[0].Data) : 0;
+	test_corners(triangles, maps, variant);
 	for (k = 0; k < TEST_WIDTH * TEST_HEIGHT; k++)
 	{
 		d->expected[k] = 0;

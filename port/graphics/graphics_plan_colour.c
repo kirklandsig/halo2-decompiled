@@ -56,9 +56,12 @@ static void port_plan_mapping(struct port_plan_stage *st, int k, int lane, unsig
 	st->bias[k][lane] = addends[mapping];
 }
 
-/* For one pixel, whole is 1 to read a register as it is, 2 to repeat its
-   alpha in all four lanes, 0 to assemble the parts separately. For spans,
-   record the source and mapping of each part. */
+/* Prepare the input for both single pixels and spans.
+   For one pixel, whole selects how to read the input. Use 1 to read
+   a register as it is, 2 to repeat its alpha in all four lanes and
+   0 to assemble the parts separately. Record which clamp and sign
+   operations the reader can skip. For spans, record the source and
+   mapping of each part. */
 static void port_plan_input_steps(struct port_plan_stage *st, int k)
 {
 	struct port_plan_input *in = &st->input[k];
@@ -307,10 +310,11 @@ static int port_plan_final_constant(struct port_plan_final_input in)
 	return in.kind == PORT_PLAN_FINAL_ZERO || (in.kind == PORT_PLAN_FINAL_SLOT && port_plan_constant_slot(in.slot));
 }
 
-/* The inputs are E, F, A, B, C, D in that order. E and F read both
-   special results as zero. Only A through D can require V1 + R0 or
-   E times F. Precompute the constant inputs and, when possible,
-   A * B + (1 - A) * C. */
+/* Precompute the final combiner's constant inputs and, when possible,
+   A * B + (1 - A) * C. Record whether each pixel needs V1 + R0 or
+   E times F.
+   The inputs are E, F, A, B, C, D in that order. E and F read both
+   special results as zero. Only A through D can require them. */
 static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec const *r)
 {
 	port_vec zero = port_vsplat(0.0f);
@@ -365,8 +369,9 @@ static void port_plan_constants_of(struct port_pixel_plan *plan, struct port_pix
 	port_plan_final_known_of(plan, known);
 }
 
-/* the registers (the slots below 16, a bit each) that the program names as an
-   input */
+/* Return a mask of the registers the program names directly as inputs.
+   Each slot below 16 has one bit. A reference to the special sum
+   does not set the bits for V1 and R0. Check needs_sum separately. */
 unsigned port_plan_registers_of(struct port_pixel_plan const *plan)
 {
 	unsigned named = plan->g_slot < 16 ? 1u << plan->g_slot : 0;
@@ -424,6 +429,12 @@ static inline __attribute__((always_inline)) int port_plan_selects_cd(struct por
 	return plan->mux_msb ? (byte & 0x80) != 0 : (byte & 1) != 0;
 }
 
+/* Bias, scale and clamp a combiner result in that order, for one pixel or a span. */
+static inline __attribute__((always_inline)) port_vec port_plan_scaled(port_vec value, port_vec bias, port_vec factor)
+{
+	return port_vclamp((value - bias) * factor, -1.0f, 1.0f);
+}
+
 static inline __attribute__((always_inline)) void port_plan_stage_run(struct port_pixel_plan const *plan,
 	struct port_plan_stage const *st, port_vec *r)
 {
@@ -443,14 +454,14 @@ static inline __attribute__((always_inline)) void port_plan_stage_run(struct por
 			int choose_cd = port_plan_selects_cd(plan, r[PORT_REG_R0][3]);
 			sum = port_vselect(st->mux, choose_cd ? cd : ab, sum);
 		}
-		sum = port_vclamp((sum - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+		sum = port_plan_scaled(sum, st->scale_bias, st->scale_factor);
 	}
 	/* AB and CD scaled when a write keeps them (the values no write reads
 	   are not worked out) */
 	if (st->need_ab && st->keep_ab)
-		ab = port_vclamp((ab - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+		ab = port_plan_scaled(ab, st->scale_bias, st->scale_factor);
 	if (st->need_cd && st->keep_cd)
-		cd = port_vclamp((cd - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+		cd = port_plan_scaled(cd, st->scale_bias, st->scale_factor);
 	for (w = 0; w < st->writes; w++)
 	{
 		struct port_plan_write const *write = &st->write[w];
@@ -613,7 +624,11 @@ static inline __attribute__((always_inline)) void port_span_product(port_vec con
 	}
 }
 
-/* port_plan_stage_run's steps, part by part */
+/* Run one combiner stage for four pixels, one color component at a time.
+   Compute the products AB and CD that the stage needs. Each component
+   can take their sum or use a bit of each pixel's R0 alpha to choose
+   between them. Scale the results and write only the register components
+   selected by the plan. port_plan_stage_run does this for one pixel. */
 static inline __attribute__((always_inline)) void port_span_stage_run(struct port_pixel_plan const *plan,
 	struct port_plan_stage const *st, port_vec (*s)[4])
 {
@@ -659,15 +674,15 @@ static inline __attribute__((always_inline)) void port_span_stage_run(struct por
 					sum[part] = port_vselect(choose, cd[part], ab[part]);
 		}
 		for (part = 0; part < 4; part++)
-			sum[part] = port_vclamp((sum[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+			sum[part] = port_plan_scaled(sum[part], st->span_scale_bias[part], st->span_scale_factor[part]);
 	}
 	/* as port_plan_stage_run, AB and CD scaled when a write keeps them */
 	if (st->need_ab && st->keep_ab)
 		for (part = 0; part < 4; part++)
-			ab[part] = port_vclamp((ab[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+			ab[part] = port_plan_scaled(ab[part], st->span_scale_bias[part], st->span_scale_factor[part]);
 	if (st->need_cd && st->keep_cd)
 		for (part = 0; part < 4; part++)
-			cd[part] = port_vclamp((cd[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+			cd[part] = port_plan_scaled(cd[part], st->span_scale_bias[part], st->span_scale_factor[part]);
 	for (w = 0; w < st->writes; w++)
 	{
 		struct port_plan_write const *write = &st->write[w];
@@ -791,13 +806,14 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
 	}
 	else
 	{
+		port_vec code_parts[4];
 		memcpy(b->span_saved, s, sizeof(b->span_saved));
 		plan->code(s);
-		memcpy(pixels, &b->span_work[12], sizeof(pixels));
+		memcpy(code_parts, &b->span_work[12], sizeof(code_parts));
 		memcpy(s, b->span_saved, sizeof(b->span_saved));
 		port_span_combine(plan, s, parts);
 		b->code_compared++;
-		if (memcmp(pixels, parts, sizeof(parts)) != 0)
+		if (memcmp(code_parts, parts, sizeof(parts)) != 0)
 			b->code_different++;
 	}
 	port_span_turn(parts, pixels);

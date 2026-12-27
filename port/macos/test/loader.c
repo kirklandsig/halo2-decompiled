@@ -104,7 +104,7 @@ static void make_thunks(void)
     if (mprotect(at(THUNKS), PAGE, PROT_READ | PROT_WRITE))
         fail("mprotect for thunks");
     uint32_t *table = at(TABLE);
-    for (int i = 0; i < 2; ++i) {
+    for (size_t i = 0; i < sizeof(functions) / sizeof(functions[0]); ++i) {
         uint32_t *code = at(THUNKS + i * STUB_SIZE);
         code[0] = 0x58000050; /* ldr x16, #8: the address behind the two instructions */
         code[1] = 0xd61f0200; /* br x16 */

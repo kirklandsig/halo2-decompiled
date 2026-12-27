@@ -15,8 +15,11 @@
    target that is drawn in every frame is whole at the next one, but one the game
    drew once and only reads after that has what its memory held before the draw.
 
-   Which card, and when. A driver that is not there yet is asked for again after 1,
-   2, 4, 8 and then every 15 seconds, for as long as the game runs.
+   Which card, and when. If the driver is unavailable, the backend keeps
+   trying for as long as the game runs. The usual delays are 1, 2, 4 and
+   8 seconds, then 15 seconds between tries. Repeated failures to reopen
+   the device on the game thread increase the delay to as much as five
+   minutes (port_vk_answers_wrong).
 
    - For the first ten seconds only the card that was lost is taken, so that one
      whose driver is just being replaced does not lose its place to a slower one.
@@ -39,12 +42,14 @@
    The backend releases everything between the two failures, so a previous
    level cannot still be taking up those addresses.
 
-   Hangs. A device that does not answer (port_vk_wait_fences) is taken for a lost
-   one, but nothing of it is waited for or let go (port_vk_leave_all), and the
-   asking thread tries it before the game's does, as a driver that hangs may do so
-   in any call. The second one that hangs in a run is the last. So is the first
-   where the processor draws, as what it had stays taken and would be taken once
-   more.
+   Hangs. The backend treats a device that stops answering (port_vk_wait_fences)
+   as lost. During recovery it skips further waits and leaves the device's
+   resources allocated (port_vk_leave_all). A separate thread tries the device
+   before the game thread does because any driver call can hang.
+   The backend gives up after the second hang in a run. If the processor draws,
+   it gives up after the first hang because reopening would allocate the same
+   resources again. At shutdown port_vulkan_stop still waits a limited time
+   for that processor device's pending work.
 
    Given up. After PORT_VK_LOSSES losses in a row, each after the first within
    a minute of reopening, no device is opened again.
@@ -371,10 +376,11 @@ void port_vulkan_loss_counts(unsigned long counts[3])
    the cards the question allows can be opened (0 none, PORT_VK_TAKE_OTHER,
    PORT_VK_TAKE_FIRST). An instance of its own is asked, as the loader reads
    its drivers when one is made; the backend's own things are not touched. */
+enum { PORT_VK_ASK_IDLE, PORT_VK_ASK_RUNNING, PORT_VK_ASK_ANSWERED };
 static struct
 {
 	pthread_t thread;
-	int state;                           /* 0 none, 1 under way, 2 answered */
+	int state;
 	int order[2];                        /* what is asked for, in this order (0: nothing more) */
 	struct port_vk_card first;
 	int answer;
@@ -462,7 +468,7 @@ static void *port_vk_ask_main(void *unused)
 		}
 		vkDestroyInstance(instance, NULL);
 	}
-	__atomic_store_n(&port_vk_ask.state, 2, __ATOMIC_RELEASE);
+	__atomic_store_n(&port_vk_ask.state, PORT_VK_ASK_ANSWERED, __ATOMIC_RELEASE);
 	return NULL;
 }
 
@@ -483,27 +489,29 @@ static int port_vk_ask_begin(void)
 	port_vk_ask.first = port_vk_card_first;
 	port_vk_ask.order[0] = port_vk_lost && port_vk_first_card_bad ? PORT_VK_TAKE_OTHER : PORT_VK_TAKE_FIRST;
 	port_vk_ask.order[1] = !port_vk_lost || !others ? 0 : port_vk_first_card_bad ? PORT_VK_TAKE_FIRST : PORT_VK_TAKE_OTHER;
-	port_vk_ask.state = 1;
+	port_vk_ask.state = PORT_VK_ASK_RUNNING;
 	if (pthread_create(&port_vk_ask.thread, NULL, port_vk_ask_main, NULL) != 0)
-		port_vk_ask.state = begun = 0;
+	{
+		port_vk_ask.state = PORT_VK_ASK_IDLE;
+		begun = 0;
+	}
 	pthread_mutex_unlock(&port_vk_ask_lock);
 	return begun;
 }
 
-/* its answer taken, and its thread, which has ended or is about to: 1 when
-   there was one */
-static int port_vk_ask_taken(void)
+/* Join the probe thread and clear its state if it has answered. Return 1 if the caller can read the answer. */
+static int port_vk_join_if_answered(void)
 {
-	int there;
+	int answered;
 	pthread_mutex_lock(&port_vk_ask_lock);
-	there = __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE) == 2;
-	if (there)
+	answered = __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE) == PORT_VK_ASK_ANSWERED;
+	if (answered)
 	{
 		pthread_join(port_vk_ask.thread, NULL);
-		port_vk_ask.state = 0;
+		port_vk_ask.state = PORT_VK_ASK_IDLE;
 	}
 	pthread_mutex_unlock(&port_vk_ask_lock);
-	return there;
+	return answered;
 }
 
 /* at the program's end: a question under way is waited for, but not longer
@@ -514,14 +522,11 @@ static void port_vk_ask_end(void)
 	pthread_mutex_lock(&port_vk_ask_lock);
 	__atomic_store_n(&port_vk_ending, 1, __ATOMIC_RELEASE);
 	pthread_mutex_unlock(&port_vk_ask_lock);
-	for (i = 0; __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE) == 1 && i < 400; i++)
-	{
-		struct timespec const rest = { 0, 5000000 };
-		nanosleep(&rest, NULL);
-	}
+	for (i = 0; __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE) == PORT_VK_ASK_RUNNING && i < PORT_VK_STOP_POLLS; i++)
+		nanosleep(&port_vk_stop_interval, NULL);
 	/* (one that is still in the driver is left there: nothing joins it, and
 	   its answer is nobody's) */
-	port_vk_ask_taken();
+	port_vk_join_if_answered();
 }
 
 int port_vulkan_on_other_card(void)
@@ -529,9 +534,11 @@ int port_vulkan_on_other_card(void)
 	return port_vk_on_other_card;
 }
 
-/* a card that answered the question and could not be used all the same: how
-   often in a row. The try is made on the game's thread and stops the picture,
-   so its rest doubles, to five minutes at most */
+/* Counts failed attempts to reopen a device on the game thread since the
+   last successful opening. The first attempt after a loss and an attempt
+   to switch back from a working replacement do not count.
+   Each attempt stops the picture, so repeated failures double the delay
+   up to five minutes. */
 static int port_vk_answers_wrong;
 
 /* when to ask next after a try that failed, and what the log says of it */
@@ -572,7 +579,11 @@ static void port_vk_leave_other_card(void)
 	port_vk_lost_at = port_vk_milliseconds();
 }
 
-/* The device is open: the first card's or another one's (TAKE). BACK: another card drew until now */
+/* Restores Vulkan drawing after a successful opening and records the recovery.
+   TAKE identifies the first card or a replacement. BACK means a replacement
+   was drawing until now. If a replacement draws, the backend checks the
+   first card again after PORT_VK_AGAIN_REST unless port_vk_first_card_bad
+   tells it to keep the replacement. */
 static void port_vk_opened_again(int take, int back, long long now)
 {
 	port_vk_was_on_other_card = port_vk_on_other_card;
@@ -687,9 +698,9 @@ void port_vulkan_again(void)
 		return;
 	}
 	state = __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE);
-	if (!state && now >= port_vk_again_at && !port_vk_ask_begin() && port_vk_lost)
+	if (state == PORT_VK_ASK_IDLE && now >= port_vk_again_at && !port_vk_ask_begin() && port_vk_lost)
 		port_vk_open_again(port_vk_ask.order[0]);        /* (no thread to ask on) */
-	if (state != 2 || !port_vk_ask_taken())
+	if (state != PORT_VK_ASK_ANSWERED || !port_vk_join_if_answered())
 		return;
 	answer = port_vk_ask.answer;
 	if (!port_vk_lost)

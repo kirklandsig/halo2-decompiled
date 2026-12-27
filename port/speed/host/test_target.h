@@ -61,7 +61,10 @@ static DWORD test_levels_in_memory(struct port_sampler *s, unsigned unit)
 	return offset;
 }
 
-/* the near and the far plane of the game's own draws */
+/* Sets the near and far planes used by the game's draws.
+   The pixel test moves the near plane closer by 1/1024 of its distance.
+   This allows for rounding when a pixel's W is calculated at the edge
+   of a triangle clipped to the near plane, as in graphics_pixel.c. */
 static void test_near_and_far(struct port_pixel_state *p)
 {
 	p->depth_near = 10.0f;
@@ -90,8 +93,9 @@ static double test_plane_at(struct test_plane const *p, double x, double y)
 	return p->at + p->across * x + p->down * y;
 }
 
-/* two triangles over the whole target, every corner at one distance: their
-   places alone */
+/* Make two triangles that cover the whole target. Clear both triangles
+   first, then set the corner positions and give every corner a W and
+   a fog factor of 1. */
 static void test_whole_target(struct port_triangle t[2], unsigned width, unsigned height)
 {
 	static unsigned char const right[6] = { 0, 1, 1, 0, 1, 0 }, low[6] = { 0, 0, 1, 0, 1, 1 };

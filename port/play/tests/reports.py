@@ -24,18 +24,19 @@ def time_per_frame():
     key = "calls (innermost first; ? a return address that may be stale)"
     loop = " <- render_draw_game_views+0x2a3 (src/a.cpp) <- main_loop_run_frame+0x31d (src/b.cpp) <- " \
            "main+0x28 (port/link/start.cpp)"
-    flush = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
-    draw = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
-            "geometry_part_draw_triangles+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- "
-            "render_player_view+0x1 (src/d.cpp)"
-            + loop)
-    game = "render_player_view+0x40 (src/d.cpp)" + loop
+    flush_chain = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
+    draw_chain = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
+                  "geometry_part_draw_triangles+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- "
+                  "render_player_view+0x1 (src/d.cpp)"
+                  + loop)
+    game_chain = "render_player_view+0x40 (src/d.cpp)" + loop
+    flush = (flush_chain, "0xecdce1ec (outside the image's code)", "waiting (a futex)")
+    draw = (draw_chain, "port_stream_draw+0x4 (port/graphics/graphics_draw.c)", "running (stopped)")
+    game = (game_chain, "function_9+0x1 (src/d.cpp)", "running (stopped)")
     samples = []
     for i in range(40):
         t = 10 + i * 0.5
-        chain, at, doing = ((flush, "0xecdce1ec (outside the image's code)", "waiting (a futex)") if i % 4 < 2 else
-                            (draw, "port_stream_draw+0x4 (port/graphics/graphics_draw.c)", "running (stopped)")
-                            if i % 4 == 2 else (game, "function_9+0x1 (src/d.cpp)", "running (stopped)"))
+        chain, at, doing = (flush, flush, draw, game)[i % 4]
         samples.append({"seconds": "%.2f" % t, "thread": "100 (main)", "doing": doing, "at": at, key: chain})
         samples.append({"seconds": "%.2f" % t, "thread": "101", "doing": "waiting (a futex)", "at": "", key: ""})
     progress = [{"seconds": "0.00", "frames presented": "0"}, {"seconds": "10.00", "frames presented": "100"},
@@ -66,6 +67,8 @@ def time_per_frame():
             with open(path, "w") as f:
                 f.write("backend\tvulkan: a device\nframe\t%d\nsize\t640 x 480\ndraws\t%d\ncopies\t%d\n"
                         "still\t5\nmixed\t1, 2\n" % (frame, draws, copies))
+                if frame == 104:
+                    f.write("new counter\t7\n")
             notes.append((second, path))
         w = frame_time.work_per_frame(notes, 10.0, 25.0)
         assert (w["from frame"], w["to frame"], w["frames"]) == (100, 104, 4), w
@@ -92,7 +95,15 @@ def sampler_stops():
         assert outcome.sampler_stops(none, 100.0) is None, none
     folder = os.path.join(scratch(), "stops")
     os.makedirs(folder)
-    with open(os.path.join(folder, "run.txt"), "w") as f:
+    path = os.path.join(folder, "run.txt")
+    assert outcome.read_run_txt(path) == ("", []) and outcome.read_tsv(path) == []
+    with open(path, "wb") as f:
+        f.write(b"head\nbad\xff\n\n")
+    with open(path) as f:
+        bad = b"bad\xff".decode(f.encoding, errors="replace")
+    assert outcome.read_run_txt(path) == ("head", [[bad], [""]])
+    assert outcome.read_tsv(path) == [{"head": bad}]
+    with open(path, "w") as f:
         f.write(note + "\nended\tlimit\tthe time limit\n")
     with open(os.path.join(folder, "progress.tsv"), "w") as f:
         f.write("seconds\tframes presented\n0.0\t0\n50.0\t40\n")
@@ -147,13 +158,18 @@ def held_frames_and_pace():
     assert (d["from"], d["to"], d["longest gap"], d["shortest two"]) == (100.0, 103.0, 2.5, 1.5), d
     assert d["median gap"] == 1.5, d
     text = "\n".join(report.held_text(held))
+    assert "the pace 5 s around it" in text, text
+    default = outcome.held_frames(pad, progress)
+    assert "the pace 20 s around it" in report.held_text(default)[0]
+    assert all("around" not in h for h in default)
     assert "line 3   dpad-up" in text and "2 frames; pace 1.50 / 2.50 / 1.50  main menu: up one" in text, text
     summary = {"gamepad": pad, "held": held}
     settings = {"name": "x", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": 3, "data": "",
                 "defines": [], "trace": False}
     assert "presses and the frames presented while each was held" in report.report_text(settings, summary, [])
-    assert outcome.held_frames(pad, []) == [
-        dict(h, **{"frames": 0, "median gap": None, "longest gap": None, "shortest two": None}) for h in held]
+    for window, measured in ((5.0, held), (20.0, default)):
+        assert outcome.held_frames(pad, [], around=window) == [
+            dict(h, **{"frames": 0, "median gap": None, "longest gap": None, "shortest two": None}) for h in measured]
 
 
 @check

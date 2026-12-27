@@ -123,7 +123,7 @@ static void input_presses(void)
 	}
 	test_check("keyboard", "a key of a stick, a key of a button and a mouse button tapped twice between two reads: two "
 		"presses, with a read between them that has all three let go",
-		found[0] == 'D' && found[1] == '.' && found[2] == 'D' && found[3] == '.' && found[4] == '.');
+		memcmp(found, "D.D..", 5) == 0);
 	/* Simulate contact bounce by releasing and pressing Q immediately.
 	   Retry if posting the two messages takes 10 ms or more. Then try
 	   an 80 ms release, which must appear in one gamepad read. */
@@ -135,15 +135,16 @@ static void input_presses(void)
 		post_key(SCAN_Q, 0, 0);
 		post_key(SCAN_Q, 1, 0);
 		took = test_now() - began;
-		read_pad();
-		found[0] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
-		read_pad();
-		found[1] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
+		for (int sample = 0; sample < 2; sample++)
+		{
+			read_pad();
+			found[sample] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
+		}
 		if (took < 0.010)
 			break;
 	}
 	test_check("keyboard", "a held key let go for no time (a worn contact) is held at every read",
-		found[0] == 'D' && found[1] == 'D');
+		memcmp(found, "DD", 2) == 0);
 	post_key(SCAN_Q, 0, 0);
 	test_sleep(80);
 	post_key(SCAN_Q, 1, 0);
@@ -153,7 +154,7 @@ static void input_presses(void)
 		found[i] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : nothing_held() ? '.' : '?';
 	}
 	test_check("keyboard", "let go for 80 ms and pressed again between two reads it is let go for one read",
-		found[0] == '.' && found[1] == 'D' && found[2] == 'D');
+		memcmp(found, ".DD", 3) == 0);
 	post_key(SCAN_Q, 0, 0);
 	read_pad();
 }
@@ -173,7 +174,7 @@ static void input_mouse(void)
 	system_post(test_window, MESSAGE_MIDDLE_UP, 0, 0);
 	read_pad();
 	test_check("mouse", "the buttons up: nothing held", nothing_held());
-	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)120 << 16, 0);
+	post_wheel(TEST_WHEEL_NOTCH);
 	read_pad();
 	first = test_pad.analog[PAD_Y] == 255;
 	read_pad();
@@ -181,7 +182,7 @@ static void input_mouse(void)
 	read_pad();
 	third = test_pad.analog[PAD_Y] == 0;
 	test_check("mouse", "a wheel notch: Y held for two reads, then let go", first && second && third);
-	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)(uint16_t)-240 << 16, 0);
+	post_wheel(-2 * TEST_WHEEL_NOTCH);
 	presses = previous = 0;
 	for (i = 0; i < 12; i++)
 	{
@@ -276,8 +277,9 @@ static void mode_script(void)
 /* Run the same keyboard and mouse script as the Linux test. Write one
    STATE line per gamepad read. Stop once all steps have run and 40
    consecutive reads show nothing held, or after 1400 reads.
-   wine_test.py compares the steps timed by read count with the Linux
-   run and checks the final press, timed in seconds, separately. */
+   When Linux results are available, wine_test.py compares the two
+   runs through the last step timed by read count. It always checks
+   the final press, timed in seconds, separately. */
 static void mode_keys(void)
 {
 	struct port_window_status status;
@@ -337,7 +339,10 @@ static void walk_window_registers_port_zero(void)
 		test_window != NULL && status.port == 0 && test_pad.before_read != NULL);
 }
 
-/* Open and focus the window, then read the gamepad once before pressing any keys. */
+/* Open and focus the window, then read the gamepad once before pressing any keys.
+   Return 1 if the first frame is shown, the test finds the window and the
+   window registers its call before a read. Otherwise return 0.
+   Report high as the expected positive stick value while walking. */
 static int prepare_walk(int high)
 {
 	char text[200];
@@ -545,9 +550,10 @@ static void mode_walk(const char *value_text)
 	releasing_w_leaves_pad_idle();
 }
 
-/* CHANGES in test_tools.py binds F to the left trigger, V to White and
-   the right mouse button to the right stick press. Check that Space
-   and W retain their default bindings. */
+/* Check that the custom bindings take effect and that Space and W
+   keep their default bindings. CHANGES in test_tools.py binds F to
+   the left trigger, V to White and the right mouse button to the
+   right stick press. */
 static void mode_changes(void)
 {
 	if (!present_test_frame() || !(test_window = find_test_window()))

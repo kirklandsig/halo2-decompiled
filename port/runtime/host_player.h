@@ -43,15 +43,19 @@ void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text);
    see: it can say why, and end the program. */
 int PORT_HOST_CALL port_host_player_unread(void);
 
-/* The game was to have a window (HALO2_PORT_WINDOW=1) and none could be
-   opened; WHY says so, a part of a sentence. Where nobody reads the
-   standard error, or with HALO2_PORT_WINDOW_NEEDED=1, which the start files
-   set, a game nobody can see is of no use: the player is told, and the
-   program ends with status 4 (on Windows it can wait ten minutes for
-   the message window to close). Otherwise it
-   returns and the game goes on without a window, as a test's does; on
-   Windows the player is told that too. HALO2_PORT_WINDOW_NEEDED=0: it goes
-   on in any case. */
+/* Decide whether to end the program when the requested game window
+   cannot open (HALO2_PORT_WINDOW=1). WHY gives the reason as part of
+   a sentence.
+   HALO2_PORT_WINDOW_NEEDED=0 always lets the game continue.
+   On Linux and Windows any other nonempty value requires a window.
+   Without a setting, the program ends if nobody reads standard error,
+   since the player has no way to see the game.
+   On the Mac the program ends only when the setting is exactly "1".
+   The start files set it to 1.
+   Before ending with status 4, tell the player why. On Windows the
+   program can wait up to ten minutes for the message window to close.
+   Otherwise return and let the game run without a window, as tests do.
+   On Windows tell the player about that choice too. */
 #define PORT_NO_WINDOW_STATUS 4
 void PORT_HOST_CALL port_host_player_no_window(const char *why);
 

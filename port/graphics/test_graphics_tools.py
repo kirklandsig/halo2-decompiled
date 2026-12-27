@@ -1,4 +1,5 @@
-"""Check both graphics test runners without needing a console ABI or a driver."""
+"""Check how the graphics tools report build failures and test results, and verify the frame checksum.
+The tests cover both runners without needing a console ABI or a driver."""
 
 import contextlib
 import io
@@ -27,6 +28,39 @@ class GraphicsToolsTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertEqual(len(objects), 3)
             self.assertIn("device: b.c:", said.getvalue())
+
+    def test_runtime_and_window_object_order(self):
+        runtime = tools.ROOT / "port/runtime"
+        sources = [runtime / "shared.c", runtime / "memory.c"]
+        with patch.object(Path, "glob", side_effect=[sources, [tools.WINDOW / "shared.c"]]), \
+                patch.object(Path, "mkdir"), patch.object(Path, "exists", return_value=False), \
+                patch.object(tools.shutil, "which", return_value="llvm-ar"), \
+                patch.object(tools, "runtime_cc", return_value=["rt"]), \
+                patch.object(tools, "folder_cc", return_value=["win"]), \
+                patch.object(tools, "run", return_value=self.warning) as run:
+            objects = tools.build_runtime_files(self.log)
+            archive = tools.build_window_archive(self.log)
+        folder = tools.OUT / "obj"
+        self.assertEqual(objects, [str(folder / ("runtime_" + Path(name).stem + ".o")) for name in tools.RUNTIME_FILES])
+        self.assertEqual(archive, str(folder / "window_and_runtime.a"))
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(commands[:-3], [["rt", "-c", name, "-o", obj] for name, obj in zip(tools.RUNTIME_FILES, objects)])
+        rt, win = (str(folder / (prefix + "_shared.o")) for prefix in ("runtime", "window"))
+        self.assertEqual(commands[-3:], [["rt", "-c", "port/runtime/shared.c", "-o", rt],
+                                         ["win", "-c", "port/window/shared.c", "-o", win],
+                                         ["llvm-ar", "rcs", archive, rt, win]])
+
+    def test_runtime_and_window_stop_at_first_failure(self):
+        for build, label, name in ((tools.build_runtime_files, "runtime", tools.RUNTIME_FILES[1]),
+                                   (tools.build_window_archive, "window", "port/runtime/b.c")):
+            sources = [tools.ROOT / "port/runtime" / name for name in ("a.c", "b.c")]
+            with patch.object(Path, "glob", side_effect=[sources, [tools.WINDOW / "c.c"]]), \
+                    patch.object(Path, "mkdir"), patch.object(tools.shutil, "which", return_value="ar"), \
+                    patch.object(tools, "run", side_effect=[self.clean, self.failed]) as run, \
+                    contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertIsNone(build(self.log))
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(said.getvalue(), "%s: %s failed\nerror\n" % (label, name))
 
     def test_link_failure_stops_both_builders(self):
         for build in (tools.build_test, tools.run_host_test):

@@ -43,7 +43,9 @@ int port_mac_cond_clockwait(pthread_cond_t *c, pthread_mutex_t *m, clockid_t clo
     return pthread_cond_timedwait_relative_np(c, m, &rest);
 }
 
-/* the Mac has no lock with a time limit: it is tried every half millisecond */
+/* Try to acquire the mutex until the deadline on the given clock.
+   Return 0 on success, ETIMEDOUT if the mutex is still busy at the deadline, or another lock error.
+   The Mac has no timed mutex lock, so retry every half millisecond. */
 int port_mac_mutex_clocklock(pthread_mutex_t *m, clockid_t clock, const struct timespec *until)
 {
     for (;;) {
@@ -242,19 +244,6 @@ int port_mac_thread_detach(pthread_t thread)
 
 void *port_mac_malloc(size_t size) { return window_alloc(size, 0); }
 void *port_mac_calloc(size_t count, size_t size) { return window_alloc(count * size, 1); }
-
-void *port_mac_realloc(void *block, size_t size)
-{
-    void *grown = window_alloc(size, 0);
-    if (grown && block) {
-        /* a block's size, header included, lies in the 16 bytes ahead of it */
-        char *host = (char *)(GUEST_BIAS | (uint32_t)(uintptr_t)block);
-        size_t old = *(uint64_t *)(host - 16) - 16;
-        memcpy(grown, host, old < size ? old : size);
-        window_free(block);
-    }
-    return grown;
-}
 
 char *port_mac_strdup(const char *text)
 {

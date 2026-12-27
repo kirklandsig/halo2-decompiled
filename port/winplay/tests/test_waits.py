@@ -2,37 +2,43 @@
 
 Start with level_answer for the choice between volumes. level_stand checks when the player stays put.
 level_out and level_out_no_way check waits that require the player to stay outside a volume.
-level_endless checks which waits the player can ignore."""
+level_endless checks which waits the player can ignore.
+way_fall_joined checks where the player rejoins a climbing route after a fall."""
 
 import os
 
 from winplay import geometry, player_report
 from winplay.player import scripts_read, stands, waits
-from winplay.player.common import LEVEL_SLEEP_UNTIL
+from winplay.player.common import LEVEL_SLEEP_UNTIL, VOLUME_NONE
 from winplay.player.scripts_read import LEVEL_ALL, LEVEL_BLOCK, LEVEL_BOOLEAN, LEVEL_NOT
+from winplay.player.structures import LEVEL_EQUAL
 from winplay.tests.support import HERE, capture, change, check, put_back
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import (
-    DEFAULT_BOXES, IF, LOOKING_DOWN, PLAYER_UNITS, SHORT_INTEGER, VOLUME_HAS_ALL, VOLUME_HAS_ANY,
-    VolumeWorld, level_report_text, script_call, script_volume_test, stand_in_ways, structure_comparison)
-from winplay.tests.level_worlds import LevelWorld, StandWorld, answer_of, level_world_run, play, still_answer
+    BOX_BEYOND_DOOR, CURRENT_STRUCTURE, DEFAULT_BOXES, IF, LOOKING_DOWN, PLAYER_UNITS, SHORT_INTEGER,
+    VOLUME_HAS_ALL, VOLUME_HAS_ANY, VolumeWorld, level_report_text, script_call, script_volume_test,
+    stand_in_ways, structure_comparison, way_to_door)
+from winplay.tests.level_worlds import (
+    LevelWorld, StandWorld, answer_of, level_world_run, play, still_answer, waiting_thread)
 
 
 def stand_world_run(limit=400.0, waits=(9, "machine", 15), also=(42, 12), **world):
     """level_world_run() with a StandWorld."""
     boxes = {9: DEFAULT_BOXES[9],
-             12: ((1.0, 4.5, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
-             15: ((7.0, 3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+             12: ((1.0, 4.5, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),
+             15: ((7.0, 3.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE)}
     return level_world_run(limit, boxes, waits, also=also, kind=StandWorld, **world)
 
 
 @check
 def level_stand():
-    """--answer-level's stand: once script 40's volume 9 has passed, the player stands while that script waits on a far
-    machine (which moves only while the player stays put), though script 42's volume 12 is waited for nearer; then script
-    40's next volume (15) comes before script 42's; the stand in the report. A script that waits for a script global only is
-    stood for LEVEL_STAND_GLOBAL seconds, then another's volume is walked to. Without the stand (LEVEL_STAND_MOST at 0) the
-    answer walks to volume 12 and the machine stops."""
+    """Check when --answer-level keeps the player still for the script whose volume the player just entered.
+    After volume 9, script 40 waits for a distant machine that moves only while the player stays put.
+    The player waits for it, then visits script 40's volume 15 before script 42's nearer volume 12.
+    Check that the report records the stop.
+    If the script waits only for a global, the player waits LEVEL_STAND_GLOBAL seconds before walking
+    to the other script's volume. With LEVEL_STAND_MOST set to zero, the player walks to volume 12
+    and the machine stops."""
     w, a = stand_world_run(seconds=20.0)
     lv = a.level
     s = lv.summary()
@@ -60,8 +66,8 @@ def level_stand():
     with put_back():
         change(LEVEL_STAND_MOST=0.0)
         w, a = stand_world_run(limit=150.0, seconds=20.0)
-    assert w.moves > 0 and [p[0] for p in w.passed][:1] == [9] and "machine" not in [p[0] for p in w.passed], \
-        (w.moves, w.passed)
+    passed = [p[0] for p in w.passed]
+    assert w.moves > 0 and passed[:1] == [9] and "machine" not in passed, (w.moves, w.passed)
     moves = w.moves
     # a look round: the machine moves only while the view points back the way the player came; after LEVEL_STAND_LOOK seconds
     # of the stand the view is turned a step at a time, the player still standing, and the machine's wait passes
@@ -78,21 +84,24 @@ def level_stand():
     st = a.level.summary()["stands"]
     assert [p[0] for p in w.passed] == [9, "structure"] and not st and \
         [(h["script"], h["index"]) for h in a.level.hops][:2] == [(40, 9), (42, 12)], (w.passed, st, a.level.hops)
-    assert scripts_read.expr_calls(structure_comparison(2)) == {13, 510}
+    assert scripts_read.expr_calls(structure_comparison(2)) == {LEVEL_EQUAL, CURRENT_STRUCTURE}
     return "the machine passed with the player stood; volume 15 before 12; a thread's end; without the stand %d " \
         "reads away; a look round of %d turns; no stand for the structure's wait" % (moves, looks)
 
 
 @check
 def level_answer():
-    """--answer-level: once the volume answer has seen another level, the level's waits are read from its script threads (a
-    test of function 33 or 34 on a constant volume, inside the innermost frame's expression of a thread with a sleep until
-    among its frames. A thread sleeping in a block whose later statements test volumes is no wait). The answer waits out
-    the opening scene (the camera far from the player's unit), takes the nearest of the waited volumes (a far one waits
-    all the while), walks straight into its box, stands there until its script stops testing it, and answers the next."""
+    """Check that --answer-level visits the nearest volume a script waits for after the volume answer sees another level.
+    The player waits through the opening scene, when the camera is far from the player's unit.
+    The player walks straight into the nearest box and stays until its script stops testing it.
+    The player then visits the next box. A distant volume has a wait throughout the run.
+
+    In this test the innermost frame's expression calls function 33 or 34 on a constant volume index.
+    The thread must also have a sleep-until call among its frames. A thread asleep in a block does
+    not qualify just because later statements in the block test volumes."""
     default, _ = level_world_run(limit=0.0)
     assert default.boxes == LevelWorld([0.0, 0.0, 1.6], DEFAULT_BOXES, ()).boxes, default.boxes
-    boxes = {**DEFAULT_BOXES, 14: ((40.0, 40.0, 0.8), 0.0, (2.0, 2.0, 2.0), 0xffff)}
+    boxes = {**DEFAULT_BOXES, 14: ((40.0, 40.0, 0.8), 0.0, (2.0, 2.0, 2.0), VOLUME_NONE)}
     w, a = level_world_run(boxes=boxes, also=(42, 14))
     lv = a.level.summary()
     hops = lv["hops"]
@@ -102,7 +111,7 @@ def level_answer():
     assert [42, 14, 56.57] in lv["distances"] and [40, 9, 3.61] in lv["distances"], lv["distances"]
     first_push = min(r["run second"] for r in a.level.rows if r.get("moved") is not None or r.get("turned") is not None)
     assert min(first_push, hops[0]["view at"], hops[0]["read at"]) >= 20.0, (first_push, hops[0])
-    waits = dict(((x["script"], tuple(x["volumes"])), x) for x in lv["waits"])
+    waits = {(x["script"], tuple(x["volumes"])): x for x in lv["waits"]}
     assert sorted(waits) == [(40, (9,)), (40, (12,)), (42, (14,))] and \
         "(function 34)[0x9, ? (function 500)]" in waits[(40, (9,))]["expression"], lv["waits"]
     text = level_report_text(lv, a.level.rows)
@@ -208,7 +217,7 @@ class OutWorld(StandWorld):
             return script_call(LEVEL_NOT, script_volume_test(k, objects=who))
 
         condition = script_call(LEVEL_ALL, outside(LOOKING_DOWN), outside(PLAYER_UNITS))
-        return [(0x00280000, 40, LEVEL_ALL, condition, 0, [LEVEL_ALL, LEVEL_SLEEP_UNTIL, LEVEL_BLOCK])]
+        return [waiting_thread(0x00280000, 40, condition)]
 
 
 @check
@@ -226,9 +235,8 @@ def volumes_to_be_out_of():
 
 
 OUT = ("out", 25)
-OUT_BOXES = {25: ((6.5, 1.5, 0.8), 0.0, (2.0, 1.6, 2.0), 0xffff), 15: ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
-OUT_WAY = stand_in_ways({
-    25: [[1.0, 0.0, 0.0], [2.0, -0.5, 0.0], [3.0, -0.5, 0.0], [4.0, 0.0, 0.0], [5.0, 0.0, 0.0]]})
+OUT_BOXES = {25: ((6.5, 1.5, 0.8), 0.0, (2.0, 1.6, 2.0), VOLUME_NONE), 15: BOX_BEYOND_DOOR}
+OUT_WAY = stand_in_ways({25: way_to_door()})
 
 
 def out_run(waits=(OUT, 15), kind=OutWorld, **kw):
@@ -251,7 +259,8 @@ def level_out():
     assert "the player is to be out of it" in text and "standing out of volume 25" in text, text
 
     class NextWorld(OutWorld):
-        """OutWorld whose script next waits for a machine that moves only for a unit at the way's end."""
+        """OutWorld whose script next waits for a machine that moves only for a unit at the way's end.
+        The machine needs SECONDS in total with the player nearby, so a brief visit cannot pass the wait."""
 
         def read(self):
             if self.waits and self.waits[0] == "machine":
@@ -286,8 +295,9 @@ def level_out_no_way():
 
 @check
 def way_fall_joined():
-    """A unit that falls off the side of a way that climbs goes on from the place behind at its height. A place ahead at that
-    height further off than 2.0 and than the one behind (beyond a wall) changes nothing; a near one ahead is gone on from."""
+    """Check where the player rejoins a climbing way after falling off its side.
+    Among places at the player's height, the player prefers a place ahead. A closer place behind
+    wins if the place ahead is more than WAY_AHEAD units away, as it is beyond the wall here."""
     lv, pushes = still_answer(), []
     lv._push = lambda *args, **kw: pushes.append(kw.get("kept"))
     climb = [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [2.0, 0.0, 1.5], [3.0, 0.0, 2.0], [4.0, 0.0, 2.5]]
@@ -329,7 +339,7 @@ def level_endless():
             else:
                 frame = (LEVEL_SLEEP_UNTIL, out, 5, [LEVEL_SLEEP_UNTIL, LEVEL_BLOCK])
             return [(0x00770003, 77, *frame)] + LevelWorld.threads(self)
-    boxes = {**DEFAULT_BOXES, 20: ((0.5, 0.0, 0.8), 0.0, (4.0, 4.0, 4.0), 0xffff)}
+    boxes = {**DEFAULT_BOXES, 20: ((0.5, 0.0, 0.8), 0.0, (4.0, 4.0, 4.0), VOLUME_NONE)}
     w, a = level_world_run(kind=LookOut, boxes=boxes)
     s = a.level.summary()
     assert [p[0] for p in w.passed] == [9, 12] and [h["index"] for h in s["hops"]] == [9, 12] and \

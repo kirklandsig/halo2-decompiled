@@ -24,6 +24,7 @@
 #include "online_host_system.h"
 
 #define PORT_NET_LAG_ROOM 4096
+#define PORT_NET_LAG_LOSS_SCALE 1000   /* loss is measured in parts per thousand */
 
 struct port_net_lag_item
 {
@@ -58,7 +59,7 @@ static void port_net_lag_unlock(void)
    A malformed or out-of-range value turns all three off. */
 void port_net_lag_read_settings(void)
 {
-	static const unsigned int most[3] = { 10000, 10000, 1000 };
+	static const unsigned int most[3] = { 10000, 10000, PORT_NET_LAG_LOSS_SCALE };
 	const char *text = port_setting("PORT_ONLINE_LAG");
 	unsigned int value[3] = { 0, 0, 0 };
 	int i = 0;
@@ -117,7 +118,7 @@ static void port_net_lag_take(int s, unsigned int now)
 		if (length < 0)
 			return;
 		port_net_lag_seen.read++;
-		if (port_net_lag_loss && port_net_lag_random(1000) < port_net_lag_loss)
+		if (port_net_lag_loss && port_net_lag_random(PORT_NET_LAG_LOSS_SCALE) < port_net_lag_loss)
 		{
 			port_net_lag_seen.dropped++;
 			continue;
@@ -220,8 +221,11 @@ int port_net_lag_read_frame(int s, struct port_net_frame *frame, void *buffer, i
 	}
 }
 
-/* a datagram socket is readable when one of the datagrams kept for it has
-   waited its time */
+/* Waits for the requested sockets and returns the number ready, 0 on
+   timeout or -1 on failure. Each check takes the host's results but
+   replaces the read result for each datagram socket. That socket is
+   readable only when a queued datagram is due. The checks repeat because
+   a datagram can become due without any new activity on the socket. */
 int port_net_lag_wait(int count, const int *sockets, const unsigned char *wanted, unsigned char *ready, int milliseconds)
 {
 	unsigned int start = port_net_milliseconds();

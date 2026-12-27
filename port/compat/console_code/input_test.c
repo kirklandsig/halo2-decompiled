@@ -21,7 +21,9 @@
 static unsigned global_word;
 static int misses, fail_mapping;
 
-/* Only the console side has a nonzero function address. Make its first few answers differ. */
+/* Simulate a successful call and return 1. The simulated answer is zero
+   except for the first misses calls to the console, which answer one.
+   Only the console side has a nonzero function address. */
 static int answer(struct call *call)
 {
 	call->whole = 0;
@@ -60,19 +62,24 @@ static void check_results(void)
 	assert(!result_of(&f, &call, 0));
 }
 
-/* Float arguments leave the integer registers available to the next argument. */
+/* Check where the port passes arguments for fastcall (I), thiscall (E)
+   and stdcall (G). Float arguments leave the integer registers available
+   to the next argument. */
 static void check_port_way(void)
 {
+	static const unsigned char fastcall[] = {STACK_ARGUMENT, ECX, EDX, STACK_ARGUMENT, STACK_ARGUMENT};
+	static const unsigned char thiscall[] = {ECX, STACK_ARGUMENT, STACK_ARGUMENT};
+	static const unsigned char stdcall[] = {STACK_ARGUMENT, STACK_ARGUMENT, STACK_ARGUMENT};
 	struct function f = {.arguments = "fPifi", .convention = 'I'};
 	find_port_way(&f);
-	assert(!memcmp(port_way.where, (unsigned char[]){'S', ECX, EDX, 'S', 'S'}, 5));
+	assert(!memcmp(port_way.where, fastcall, sizeof(fastcall)));
 	f.convention = 'E';
 	f.arguments = "Pfi";
 	find_port_way(&f);
-	assert(!memcmp(port_way.where, (unsigned char[]){ECX, 'S', 'S'}, 3));
+	assert(!memcmp(port_way.where, thiscall, sizeof(thiscall)));
 	f.convention = 'G';
 	find_port_way(&f);
-	assert(!memcmp(port_way.where, "SSS", 3));
+	assert(!memcmp(port_way.where, stdcall, sizeof(stdcall)));
 }
 
 /* A global follows both pointer blocks even with scalar arguments between them. */
@@ -94,6 +101,19 @@ static void check_blocks(void)
 	global_word++;
 	copy_globals(&f, 0, 1);
 	assert(block_at(2)[0] == 43);
+}
+
+/* The next trial starts just after the argument slots and the blocks in use. */
+static void check_trial_spacing(void)
+{
+	static struct trial tests[2];
+	assert(trial_at(tests, 0) == tests);
+	shape.blocks = 0;
+	assert((void *)trial_at(tests, 1) == tests[0].words);
+	shape.blocks = 1;
+	assert((void *)trial_at(tests, 1) == &tests[0].words[NUMBERS]);
+	shape.blocks = BLOCKS;
+	assert(trial_at(tests, 1) == &tests[1]);
 }
 
 /* One large difference costs three points compared with a perfect score.
@@ -128,6 +148,7 @@ int main(void)
 	check_results();
 	check_port_way();
 	check_blocks();
+	check_trial_spacing();
 	check_scores();
 	return 0;
 }

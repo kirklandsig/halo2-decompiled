@@ -1,4 +1,6 @@
-"""Check the app's Java calls and constants against its minimum Android API."""
+"""Check the app's Java calls and constants against its minimum Android API.
+Also check that Play.java and Overlay.java refer to displayCutout()
+and that Play.java refers to setMargins()."""
 
 import os
 from pathlib import Path

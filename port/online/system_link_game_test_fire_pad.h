@@ -5,6 +5,22 @@
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
 
+/* Returns true and updates best and forward if the aim point is more
+   than 0.01 away and closer than the previous best. A negative best
+   means there is no previous aim point. On false both outputs stay put. */
+static bool nearer_aim(const real *from, const real *to, real &best, vector3f &forward)
+{
+	real dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] + FIRE_AIM - from[2];
+	real distance = (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
+	if (!(distance > 0.01f && (best < 0.0f || distance < best)))
+		return false;
+	best = distance;
+	forward.i = dx / distance;
+	forward.j = dy / distance;
+	forward.k = dz / distance;
+	return true;
+}
+
 /* the shooter's copy: turns its player to its target, FIRE_AIM above that
    unit's origin. The target is the nearest other player at the fire's first
    frame, and stays so while it lives: the others stand at about the same
@@ -16,29 +32,21 @@ static void aim_at_target(long own, long local_index, long *target)
 	vector3f forward;
 	if (!player_unit_position(own, from))
 		return;
-	long held = *target;
-	if (held != NONE && !player_unit_position(held, to))
-		held = NONE;
-	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	if (*target != NONE && player_unit_position(*target, to))
 	{
-		if (i == own || (held != NONE && i != held) || !player_unit_position(i, to))
-			continue;
-		real dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] + FIRE_AIM - from[2];
-		real d = (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
-		if (d > 0.01f && (best < 0.0f || d < best))
-		{
-			best = d;
-			*target = i;
-			forward.i = dx / d;
-			forward.j = dy / d;
-			forward.k = dz / d;
-		}
+		if (*target != own && *target < SAMPLED_PLAYERS && nearer_aim(from, to, best, forward))
+			player_control_point_view(local_index, &forward);
+		return;
 	}
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		if (i != own && player_unit_position(i, to) && nearer_aim(from, to, best, forward))
+			*target = i;
 	if (best > 0.0f)
 		player_control_point_view(local_index, &forward);
 }
 
-/* says which vehicles the map has, and which of them the shooters use */
+/* Lists the vehicles found on this copy and marks the ones the shooter
+   can choose from at the start of the first cycle. */
 static void list_the_vehicles(void)
 {
 	long all[MAXIMUM_VEHICLES], armed[MAXIMUM_VEHICLES];

@@ -8,19 +8,17 @@ import random
 import struct
 
 from measures.game import UNIT_PLACE, Level
-from measures.gamepad import AXIS_STEPS
-from measures.layout import AXES, MAP_NAME, PROFILE, PROFILE_SIZE
-from measures.profile import JUMP, angle_between, read_profile, wanted_preferences
+from measures.gamepad import AXIS_STEPS, read_pad_profile
+from measures.layout import AXES, MAP_NAME
+from measures.profile import JUMP, angle_between, wanted_preferences
 from runner.facts import GAME_OPTIONS
 from runner.gamepads import BUTTONS
 from runner.memory import read_block, read_word
-from runner.session import PLAYER_SLOTS, SLOT_SIZE
 
 
 def feet(probe, pad=None):
     """What each stick of a player's gamepad does (the probe's, or PAD), and what its profile asks for."""
-    slot = probe.at(PLAYER_SLOTS) + (probe.pad if pad is None else pad) * SLOT_SIZE
-    profile = read_profile(read_block(probe.mem, slot + PROFILE, PROFILE_SIZE))
+    profile = read_pad_profile(probe, probe.pad if pad is None else pad)
     wanted = wanted_preferences(profile)
     names = AXES[wanted["sticks"]]
     return dict((what, AXIS_STEPS[names.index(what)]) for what in names), wanted
@@ -29,6 +27,18 @@ def feet(probe, pad=None):
 def button_for(probe, action):
     """Return the button the step's player uses for ACTION."""
     return BUTTONS[feet(probe)[1]["actions"][action]]
+
+
+def walking_controls(probe, pad=None):
+    """Return the stick axes, jump button and vertical stick direction for walking."""
+    axes, wanted = feet(probe, pad)
+    return axes, BUTTONS[wanted["actions"][JUMP]], -1 if wanted["inverted"] else 1
+
+
+def random_turn(chance):
+    """Draw a signed turn in degrees and its side, used to avoid a drop straight ahead."""
+    side = chance.choice((-1, 1))
+    return side * chance.uniform(40, 140), side
 
 
 LEAP = 40            # ticks from a tap of the jump button until the player surely stands again
@@ -44,7 +54,8 @@ class Ground:
     PLACES stores a position in each cell of width CELL. WAYS links cells a player may be able to walk between.
     A steep drop gives a one-way link."""
 
-    CELL, NOTED, BROKEN = 0.8, 0.4, 1.6
+    CELL, MIN_SAMPLE_DISTANCE, MAX_LINK_DISTANCE = 0.8, 0.4, 1.6
+    GOAL_DISTANCE, MAX_REMAINING_FRACTION = 2.0, 0.6
 
     def __init__(self):
         self.places, self.ways, self.last, self.leapt = {}, {}, {}, set()
@@ -79,10 +90,10 @@ class Ground:
         if leaps:
             self.leapt.add(who)
             return
-        last, most = self.last.get(who), self.BROKEN * (2 if who in self.leapt else 1)
+        last, most = self.last.get(who), self.MAX_LINK_DISTANCE * (2 if who in self.leapt else 1)
         self.leapt.discard(who)
         far = math.dist(last, place) if last else None
-        if far is not None and far < self.NOTED:
+        if far is not None and far < self.MIN_SAMPLE_DISTANCE:
             return
         self.last[who] = tuple(place)
         a, b = self.cell(last) if last else None, self.cell(place)
@@ -110,7 +121,7 @@ class Ground:
 
         # The goal may be unexplored. Trace back from the reachable cell closest to it.
         ends = min(far, key=lambda c: apart(self.places[c], there))
-        if apart(self.places[ends], there) > max(2.0, 0.6 * apart(mine, there)):
+        if apart(self.places[ends], there) > max(self.GOAL_DISTANCE, self.MAX_REMAINING_FRACTION * apart(mine, there)):
             return None
         out = [ends]
         while out[-1] in came:
@@ -146,14 +157,19 @@ def center_sticks(pad_line):
     pad_line("stick right 0 0")
 
 
+ROUTE_REFRESH_TICKS, ROUTE_RETRY_TICKS = 300, 30
+BLOCKED_ROUTE_TICKS, STATIONARY_TICKS, STALLED_APPROACH_TICKS = 120, 90, 60
+HEADING_CHECK_TICKS = 20
+EXPLORATION_STALL_TICKS = 75
+
+
 class Walker:
     """Brings one gamepad's player to a place: straight on, and where that does not bring it nearer for two seconds,
     some steps another way first; or over ground that is known (via)."""
 
     def __init__(self, probe, pad):
         self.probe, self.pad, self.chance = probe, pad, random.Random(pad)
-        self.axes, wanted = feet(probe, pad)
-        self.jump, self.up = BUTTONS[wanted["actions"][JUMP]], -1 if wanted["inverted"] else 1
+        self.axes, self.jump, self.up = walking_controls(probe, pad)
         self.best, self.since, self.turned, self.until, self.was = math.inf, probe.tick, 0.0, 0, None
         self.ground, self.aim, self.route, self.at, self.passed = ground_of(probe), None, None, 0, 0
         self.goal, self.planned, self.heading, self.strays, self.nearest_yet = None, -math.inf, None, 0, math.inf
@@ -165,7 +181,8 @@ class Walker:
         Removes a blocked link from the shared map."""
         tick, ground = self.probe.tick, self.ground
         goal_changed = self.goal is None or math.dist(self.goal, there) > 2
-        if goal_changed or tick - self.planned > 300 or self.route is None and tick - self.planned > 30:
+        interval = ROUTE_RETRY_TICKS if self.route is None else ROUTE_REFRESH_TICKS
+        if goal_changed or tick - self.planned > interval:
             if goal_changed:
                 self.nearest_yet = math.inf
             self.goal, self.planned = there, tick
@@ -180,7 +197,7 @@ class Walker:
                 self.at, self.passed, left = self.at + near, tick, left[near:]
             if len(left) == 1 and math.dist(left[0], mine) < 1.2:
                 self.route = None               # (as far as it leads; straight on from here)
-            elif tick - self.passed > 120 or apart(left[0], mine) > 5:
+            elif tick - self.passed > BLOCKED_ROUTE_TICKS or apart(left[0], mine) > 5:
                 # (it does not lead on here any more: another way, if there is one)
                 ground.ways.get(self.route[self.at], set()).difference_update(self.route[self.at + 1:self.at + 2])
                 self.route, self.planned = None, -math.inf
@@ -202,7 +219,7 @@ class Walker:
         self.ground.note(self.pad, mine, tick - self.leapt < LEAP)
         if self.stood is None or math.dist(self.stood[1], mine) > 1.5 or self.turned or self.patient:
             self.stood = tick, mine
-        elif far > near and tick - self.stood[0] > 90:      # (its aim may change meanwhile)
+        elif far > near and tick - self.stood[0] > STATIONARY_TICKS:  # its aim may change meanwhile
             self.stood = None
             self.astray()
         if tick >= self.until and self.turned:
@@ -212,7 +229,7 @@ class Walker:
             self.nearest_yet, self.strays = whole, 0
         if far < self.best - 0.5 or far <= near:
             self.best, self.since = far, tick
-        elif not self.turned and tick - self.since > 60:
+        elif not self.turned and tick - self.since > STALLED_APPROACH_TICKS:
             self.astray()
         control = self.probe.control(self.pad)
         if control is None or control[0] == -1:
@@ -223,9 +240,10 @@ class Walker:
         elif self.turned:       # (another way: one heading, and another where it is blocked)
             if self.heading is None:
                 self.heading, self.held = yaw + math.radians(self.turned), (tick, mine)
-            elif tick - self.held[0] > 20:
+            elif tick - self.held[0] > HEADING_CHECK_TICKS:
                 if math.dist(self.held[1], mine) < 0.5:
-                    self.heading += math.radians(self.chance.choice((-1, 1)) * self.chance.uniform(40, 140))
+                    turn, _ = random_turn(self.chance)
+                    self.heading += math.radians(turn)
                 self.held = tick, mine
             yaw = self.heading
         pitch = (0.0 if self.turned
@@ -241,7 +259,7 @@ class Walker:
 
     def astray(self):
         """Some steps another way, then straight on again."""
-        ways = [self.chance.choice((-1, 1)) * self.chance.uniform(40, 140) for _ in range(6)]
+        ways = [random_turn(self.chance)[0] for _ in range(6)]
         self.turned = ways[0]
         self.round = close = bool(self.here) and math.dist(self.here[0], self.goal or self.here[1]) < 10
         # (to where nobody has walked yet, rather than round and round)
@@ -265,11 +283,12 @@ class Walker:
 
 
 def explore(probe, done, most):
-    """The step's player walks through its level until DONE() or the second MOST: straight on by one heading, by another
-    where that brings it no further, and by another from the last save after a fall or a lost life. It turns away from
-    the places where it fell before."""
-    axes, wanted = feet(probe)
-    jump, up, chance = BUTTONS[wanted["actions"][JUMP]], -1 if wanted["inverted"] else 1, random.Random(probe.pad)
+    """Walk through the level until DONE() is true or probe.now reaches the deadline MOST.
+    Keep one heading until progress stops, then jump and turn.
+    A missing tick or position, or a tick that goes backward, signals a lost life or a return to a save.
+    Try a new heading and turn away from places where the player fell before."""
+    axes, jump, up = walking_controls(probe)
+    chance = random.Random(probe.pad)
     heading, last, edges, trail, side, ground, leapt = None, probe.tick, [], [], 1, ground_of(probe), -math.inf
     while not done() and probe.now < most:
         control, tick = probe.control(), probe.tick
@@ -289,10 +308,10 @@ def explore(probe, done, most):
                 aside = angle_between(heading, math.atan2(edge[1] - mine[1], edge[0] - mine[0]))
                 if math.dist(edge, mine) < 3 and abs(aside) < 60:
                     heading -= math.radians(math.copysign(75, aside or side))
-            old = [place for at, place in trail if at <= tick - 75]
+            old = [place for at, place in trail if at <= tick - EXPLORATION_STALL_TICKS]
             if old and math.dist(old[-1], mine) < 1:
-                side = chance.choice((-1, 1))
-                heading, trail = heading + side * math.radians(chance.uniform(40, 140)), []
+                turn, side = random_turn(chance)
+                heading, trail = heading + math.radians(turn), []
                 probe.pad_line("tap %s" % jump)
                 leapt = tick
             off, rise = angle_between(control[1], heading), -angle_between(0.0, control[2])

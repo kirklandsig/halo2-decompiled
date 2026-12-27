@@ -3,8 +3,11 @@
    HALO2_PORT_PASSED_OVER selects standard error (`1`) or a file by name.
    Unset, empty or `0` turns the report off.
 
-   graphics_state.c stores the game's settings. The rules below classify
-   each render or texture stage setting by how the drawing code uses it.
+   graphics_state.c stores the game's settings. Start at port_passed_set
+   to see how a setting changes the counts. It calls port_passed_kind
+   to classify each render or texture stage setting by how the drawing
+   code uses it. Follow port_passed_draw to see which settings count
+   for a draw. port_passed_list_write puts the report together.
 
      done    the device handles this value, including a constant copied
              into the pixel program
@@ -29,10 +32,12 @@
    arguments. It ends with the frame notes' counts of unsupported formats,
    texture modes, push words and vertex operations.
 
-   The rules are this file's own account of the other files, so
-   port/graphics/test.py holds them against the source: a state a rule calls
-   read must be named where the drawing code reads the tables, and one it calls
-   not read must not be.
+   The rules describe how the other files use the states.
+   port/graphics/test.py checks named rules against references to the
+   state tables in those files. It expects a reference for a state
+   classified as read and none for a state classified as ignored.
+   The check also matches writes. It skips HOW_PROGRAM because the
+   setter copies those words into the pixel program by number.
 
    The list is written when the program ends. A run that is stopped (a function
    the port does not have, a fault, a signal) runs no exit-time function, so a
@@ -67,7 +72,7 @@ enum
 	HOW_ADDRESS,     /* read: wrap, mirror, clamp, border */
 	HOW_FILTER,      /* read: point, linear, the filter along a slant */
 	HOW_MIP,         /* read: none, point, linear */
-	HOW_KILL,        /* read: 0, or 4 for a texel of alpha 0 */
+	HOW_KILL,        /* 0 disables the test. 4 discards pixels whose filtered alpha rounds to byte 0. */
 	HOW_PROGRAM,     /* a word of the pixel program set as a state: goes into the program */
 	HOW_FIXED,       /* not read; the rule's value is what the device does anyway */
 	HOW_OWN,         /* not read; a stage's own number is what the device does anyway */
@@ -286,8 +291,11 @@ static int port_passed_kind(struct port_passed_rule const *rule, DWORD stage, DW
 	case HOW_OPERATION:
 		return port_pixel_blend_known(value) ? PASSED_DONE : PASSED_VALUE;
 	case HOW_STENCIL:
-		return value == 0 || (value >= 0x1e00 && value <= 0x1e03) || value == 0x150a || value == 0x8507 ||
-			value == 0x8508 ? PASSED_DONE : PASSED_VALUE;
+		/* After zero, keep and replace come saturating increment and decrement,
+		   invert, then wrapping increment and decrement (port_pixel_stencil_word). */
+		return value == 0 || value == D3DSTENCILOP_KEEP || value == D3DSTENCILOP_REPLACE ||
+			value == 0x1e02 || value == 0x1e03 || value == 0x150a || value == 0x8507 || value == 0x8508 ?
+			PASSED_DONE : PASSED_VALUE;
 	case HOW_CULL:
 		return value == 0 || value == D3DCULL_CW || value == D3DCULL_CCW ? PASSED_DONE : PASSED_VALUE;
 	case HOW_FRONT:
@@ -466,6 +474,12 @@ static DWORD port_passed_switch(DWORD state)
 
 enum { PASSED_LINE_PRIMITIVE = 3 };
 
+/* Extract the stage's five-bit texture mode from the current pixel program. */
+static inline __attribute__((always_inline)) DWORD port_passed_texture_mode(unsigned stage)
+{
+	return (port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31;
+}
+
 /* Decides whether a render state applies to this draw once the caller
    has checked its switch. Line width counts for lines, point settings
    for points, blend color for constant blend factors and fog color for
@@ -491,7 +505,7 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 			struct D3DBaseTexture const *texture = port_graphics.textures[stage];
 			DWORD format = texture ? (texture->Format >> 8) & 0xff : 0;
 			if ((format == PORT_DEPTH_FORMAT || format == PORT_SHADOW_FORMAT) &&
-				((port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31))
+				port_passed_texture_mode(stage) != 0)
 				return 1;
 		}
 	return 0;
@@ -572,11 +586,13 @@ static void port_passed_draw_states(D3DPRIMITIVETYPE primitive)
 				port_passed.render[state].unset_draws++;
 }
 
-/* the states of a stage that the draw reads its texture through */
+/* Count this draw for unsupported settings and states read before their
+   first set on this stage. Also count draws with a color sign by texture
+   format. Skip the stage if it has no texture or its mode reads no texel. */
 static void port_passed_draw_stage(unsigned stage)
 {
 	struct D3DBaseTexture const *texture = port_graphics.textures[stage];
-	DWORD const mode = (port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31;
+	DWORD const mode = port_passed_texture_mode(stage);
 	unsigned state;
 	if (!texture || !port_pixel_mode_reads(mode))
 		return;
@@ -695,8 +711,9 @@ void port_passed_others(unsigned long counts[3])
 	counts[2] = port_passed.constant_modes;
 }
 
-/* for the tests: the draws with fog on that read the fog register, and of them
-   those whose vertex program wrote no fog output */
+/* Returns two counts for the tests. The first counts draws with fog on
+   that read the fog register. The second counts those draws for which
+   at least one vertex lacks fog output since the previous draw. */
 void port_passed_fog(unsigned long counts[2])
 {
 	counts[0] = port_passed.draws_fog;
@@ -759,33 +776,42 @@ static void port_passed_unset_write(FILE *file, int stage, unsigned state, struc
 		"a value its reader knows" : "no value its reader knows", row->unset_draws, row->sets);
 }
 
+/* A single unsupported setting puts the entire row in the first group. */
+static int port_passed_unsupported(struct port_passed_row const *row)
+{
+	return row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER];
+}
+
 /* Writes the report's state tables and summary. Unsupported settings
    come first, then ignored settings that match the device, then states
    read before their first set. A draw counts once per affected state. */
 static void port_passed_states_write(FILE *file)
 {
-	unsigned done = 0, same = 0, over = 0, state, i, pass;
+	unsigned done = 0, same = 0, over = 0, state, i;
 	unsigned long wrong_draws = 0;
 	int stage;
-	for (pass = 0; pass < 2; pass++)
-		for (i = 0; i < PASSED_ROWS; i++)
+	for (i = 0; i < PASSED_ROWS; i++)
+	{
+		struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
+		wrong_draws += row->draws;
+		if (!row->sets)
+			continue;
+		if (port_passed_unsupported(row))
 		{
-			struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
-			int const lost = row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER],
-				unread = row->sets_by[PASSED_SAME] != 0;
-			if (!pass)
-				wrong_draws += row->draws;
-			if (!row->sets)
-				continue;
-			if (!pass && lost)
-				over++;
-			else if (!pass && unread)
-				same++;
-			else if (!pass)
-				done++;
-			if (pass ? !lost && unread : lost)
-				port_passed_row_write(file, stage, state, row);
+			over++;
+			port_passed_row_write(file, stage, state, row);
 		}
+		else if (row->sets_by[PASSED_SAME])
+			same++;
+		else
+			done++;
+	}
+	for (i = 0; i < PASSED_ROWS; i++)
+	{
+		struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
+		if (row->sets && row->sets_by[PASSED_SAME] && !port_passed_unsupported(row))
+			port_passed_row_write(file, stage, state, row);
+	}
 	for (i = 0; i < PASSED_ROWS; i++)
 	{
 		struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
@@ -873,9 +899,10 @@ static void port_passed_list_write(FILE *file)
 	fflush(file);
 }
 
-/* the list in its file: written under a name beside it and put in its place
-   whole, so that a run stopped in the middle of a write, or a full disk,
-   leaves the list of the time before. 0 where it could not be */
+/* Write the report to its file. Return 1 if the complete report replaces
+   the previous file, or 0 on failure. Write to a temporary file in the
+   same folder first. This preserves the previous report if the run stops
+   during a write or the disk fills up. */
 static int port_passed_file_write(void)
 {
 	char part[sizeof port_passed.path + 8];

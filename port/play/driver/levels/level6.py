@@ -1,5 +1,8 @@
 """Routes and waits for the sixth campaign level. The unit descends a tower from height 75 to 26.5, then flies.
 
+Start with GOALS for the order of play, WORLD_WAYS for walking routes and Level6.goal6 for named waits.
+The flight is in flying.py.
+
 A numbered goal is the trigger volume's number plus THOUSAND. The routes in WORLD_WAYS use world coordinates.
 The driver's origin has the same height as in level four, so lowered subtracts START[2] from each height."""
 from driver.geometry import box_at, flat
@@ -39,6 +42,9 @@ LIFT_WEST = (121.2, 0.0, 64.5)
 # either side of it does that)
 PANEL, CONTROL = (147.6, 6.0, 40.8), (148.3, 6.15, 41.25)
 LIFT_CONTROL = (123.65, 0.0, 65.1)          # the lift's own, at the height of the unit's eye
+# RIDES gives each vehicle type's standing distance from the seat, seat offset (forward, left)
+# and approach angles in degrees relative to the vehicle's heading. RIDE_SIZE gives the radius
+# to allow when passing each type.
 # The last room's vehicles fly (type 0: the seat is taken from behind). Friends take the middle one, and the scripts
 # wait for the unit in one of the others, 3.0 to either side. From there round the east side of the lake to the landing
 # on its north side, clear of the volumes that kill, 83 to 86, and to the landing's sloped rim, out of the sight of
@@ -65,8 +71,16 @@ NORTH_STAIR = [(107.1, 4.55, 70.0), (108.5, 4.55, 70.0), (112.2, 4.55, 71.5)]
 CURB_CROSSING = [(117.5, 6.1, 70.0), (118.3, 6.1, 70.0), (118.9, 6.1, 70.85, "jump"), (121.0, 6.0, 70.4),
                  (124.0, 6.0, 69.6)]
 RAMP_LANE = [(138.3, 4.7, 66.0), (139.9, 4.5, 65.2), (140.3, 4.2, 65.0), (140.3, 2.9, 64.5), (140.2, 1.4, 64.0)]
+LIFT_APPROACH = [(132.1, 0.1, 64.5), (130.3, 1.1, 64.5), LIFT_SIDE]
 AROUND_RAIL = [(126.1, -2.1, 64.5), (124.5, -3.1, 64.5), (121.6, -3.1, 64.5), (121.0, -1.5, 64.5), LIFT_WEST]
 PANEL_PATH = [(130.3, 0.3, 40.2), (142.1, 0.3, 40.8), (145.1, 0.1, 40.8), (147.5, 5.0, 40.8), PANEL]
+# Level 7 climbs these stairs and crosses the lower floor in the opposite direction.
+UPPER_STAIR = [(157.9, 5.9, 34.0), (158.9, 7.3, 34.0), (155.5, 8.1, 33.7), (152.1, 8.1, 32.5), (151.1, 5.9, 32.5)]
+LOWER_STAIR = [UPPER_STAIR[-1], (151.1, 1.5, 31.0), (151.4, -0.1, 31.0), (151.1, -2.9, 30.78),
+               (151.1, -5.9, 29.5), (152.1, -7.5, 29.5), (154.1, -7.9, 29.0)]
+LOWER_HALL = [LOWER_STAIR[-1], (158.5, -7.5, 28.0), (159.1, -3.5, 27.03), (158.5, 0.1, 26.5),
+              (156.5, 0.7, 26.5), (156.3, 1.5, 26.5), (155.5, 2.7, 26.5), (153.5, 2.5, 26.5),
+              (152.9, 0.5, 26.5), (150.3, 0.7, 26.5)]
 WORLD_WAYS = {
     3003: [(121.9, -1.9, 75.0), (114.1, -5.9, 75.0), (116.1, -7.9, 75.0), (112.1, -8.9, 74.7), (100.3, -8.9, 70.77),
            (98.1, -8.9, 70.03), (94.1, -6.9, 70.0), (94.3, -0.3, 70.0)],
@@ -83,11 +97,11 @@ WORLD_WAYS = {
     # (the lane at the ramp's foot is 1.0 wide, with nothing beside it)
     3012: [(128.1, 6.0, 68.68), (138.2, 6.2, 66.7), *RAMP_LANE],
     # (round a hole in the middle of the way, x 137 to 139)
-    3013: [*RAMP_LANE, (138.5, 1.3, 64.0), (136.3, 1.15, 64.0), (132.9, 0.5, 64.5), (132.1, 0.1, 64.5)],
-    3014: [(136.3, 1.15, 64.0), (132.9, 0.5, 64.5), (132.1, 0.1, 64.5), (130.3, 1.1, 64.5), LIFT_SIDE],
-    "lift6": [(132.1, 0.1, 64.5), (130.3, 1.1, 64.5), LIFT_SIDE],
+    3013: [*RAMP_LANE, (138.5, 1.3, 64.0), (136.3, 1.15, 64.0), (132.9, 0.5, 64.5), LIFT_APPROACH[0]],
+    3014: [(136.3, 1.15, 64.0), (132.9, 0.5, 64.5), *LIFT_APPROACH],
+    "lift6": LIFT_APPROACH,
     # (a rail closes the lift's east side)
-    "west6": [(130.3, 1.1, 64.5), LIFT_SIDE, *AROUND_RAIL],
+    "west6": [*LIFT_APPROACH[1:], *AROUND_RAIL],
     3016: [LIFT_WEST, LIFT],
     # (over the south rail to the lower room's floor, and, once its waves are beaten, west through the door 238 under
     # the lift)
@@ -103,14 +117,10 @@ WORLD_WAYS = {
     # door, 241)
     3054: [(127.3, -5.9, 35.5), (128.9, -5.3, 35.5), (129.9, -3.9, 35.5), (133.7, -3.5, 35.5), (136.1, -3.3, 35.5),
            (137.5, -1.5, 35.5), (143.7, -0.1, 35.5), (147.1, 0.1, 35.5), (149.1, 0.1, 35.5)],
-    3058: [(147.1, 0.1, 35.5), (149.1, 0.1, 35.5), (151.1, 0.5, 35.5), (157.9, 0.1, 34.0), (157.9, 5.9, 34.0),
-           (158.9, 7.3, 34.0), (155.5, 8.1, 33.7)],
-    3059: [(158.9, 7.3, 34.0), (155.5, 8.1, 33.7), (152.1, 8.1, 32.5), (151.1, 5.9, 32.5), (151.1, 1.5, 31.0)],
-    3062: [(151.1, 5.9, 32.5), (151.1, 1.5, 31.0), (151.4, -0.1, 31.0), (151.1, -2.9, 30.78), (151.1, -5.9, 29.5),
-           (152.1, -7.5, 29.5), (154.1, -7.9, 29.0), (158.5, -7.5, 28.0)],
-    3064: [(154.1, -7.9, 29.0), (158.5, -7.5, 28.0), (159.1, -3.5, 27.03), (158.5, 0.1, 26.5), (156.5, 0.7, 26.5),
-           (156.3, 1.5, 26.5), (155.5, 2.7, 26.5), (153.5, 2.5, 26.5), (152.9, 0.5, 26.5), (150.3, 0.7, 26.5),
-           (149.9, 0.1, 26.5), (148.1, 0.1, 26.5)],
+    3058: [(147.1, 0.1, 35.5), (149.1, 0.1, 35.5), (151.1, 0.5, 35.5), (157.9, 0.1, 34.0), *UPPER_STAIR[:3]],
+    3059: [*UPPER_STAIR[1:], LOWER_STAIR[1]],
+    3062: [*LOWER_STAIR, LOWER_HALL[1]],
+    3064: [*LOWER_HALL, (149.9, 0.1, 26.5), (148.1, 0.1, 26.5)],
     3065: [(149.9, 0.1, 26.5), (148.1, 0.1, 26.5), (144.5, 0.1, 26.5), (143.8, -4.5, 26.5), (143.8, -6.3, 26.5)],
     3066: [(144.5, 0.1, 26.5), (143.8, -4.5, 26.5), (143.8, -6.3, 26.5), (141.3, -8.1, 26.5), (138.4, -10.9, 26.5),
            (137.1, -11.9, 26.5)],
@@ -252,8 +262,9 @@ class Level6:
             self.press_control(tick, pos, "the great machine's control", 120)
 
     def in_arena(self, seconds, tick, pos, fw):
-        """The lower room's waves, which come by themselves, some only after minutes, until script 313 opens
-        the door at the west end."""
+        """Hunt when healed until script 313 opens the door at the west end of the lower room.
+        Use the control if the great machine is still in place. Once it moves, the remaining waves
+        come on their own. Some take minutes to arrive."""
         if (self.device(238) or 0.0) >= 0.9:
             self.passed(seconds, tick, pos, "the door under the lift is open (device 238): the room is won")
         elif self.device(242) is not None and self.device(242) <= 0.02:

@@ -46,8 +46,10 @@ def bits_as_floats(lines):
 
 
 def returns(lines):
-    """The function with its returns where the source has them: clang leads them all to one, and each hands its value over to
-    a phi there, by the name of retval (any other is a variable of the source). What a return works out is on the float unit."""
+    """Restore separate float returns where clang combines them. The console computes each return expression on the float unit.
+    Clang names the combined result retval. Other names stand for variables in the source.
+    If a select chooses between two return values, give each its own return. If a phi collects values from several
+    blocks, replace each unconditional branch to it with a return. Keep the phi for any paths that still need it."""
     for i in range(len(lines) - 1, 0, -1):
         m = CHOICE.match(lines[i])
         if m and plain(m.group(1)).startswith("retval") and i + 1 < len(lines) and lines[i + 1] == "  ret float " + m.group(1):
@@ -97,7 +99,7 @@ def arms(lines):
     arms, x * (c ? y : 1), and one such choice serves several steps: `if (c) { x *= y; z *= y; }`. Here each of them becomes a
     choice again, between x and x * y."""
     uses = index_names(lines)
-    folded, between = {}, set()                          # {the choice's name: (its line, the step's word, the number)}
+    folded, between = {}, set()                          # {choice name: (select match, operation, value that leaves x unchanged)}
     for i, line in enumerate(lines):
         choice = CHOICE.match(line)
         kind = choice and ONE_ARM.get(re.match(r"%([a-z]*)", choice.group(1)).group(1))
@@ -250,11 +252,14 @@ def in_floats(lines):
 
 
 def equal_results(lines, repeated, asked):
-    """The function with one call for each result of a root, a sine and their like: a second call with the same number, which
-    the first dominates (every path to it has the first behind it), takes the first one's result, and what is worked out
-    from both in the same way is one value too. clang leaves both calls standing, since each may report an error of its own.
-    repeated gets the results' names, asked those of the numbers that several calls asked for: they are variables, not a
-    part of one root's expression."""
+    """Reuse the result of a math call or calculation when every path to it passes through
+    the same calculation first. Reuse squares and sums of squares only within one basic block.
+    Clang keeps separate calls because each can report an error of its own.
+
+    When two conversions to float become one, add the surviving name to repeated if each
+    result has one use. Keep the name there if more conversions match it.
+    When two math calls become one, add to asked the floats that the duplicate call takes
+    as doubles. The rules treat these as variables shared by calls."""
     if not any(MATHS.match(line) for line in lines):
         return lines
     f = Function(lines)

@@ -29,13 +29,18 @@ MAX_ENTRIES_PER_KEY = 24  # Each entry records one object and its input files.
 ENVIRONMENT = ("CCC_OVERRIDE_OPTIONS", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH")
 
 
+def digest_bytes(data):
+    """Return the first 40 hexadecimal digits of the SHA-256 digest used in cache names."""
+    return hashlib.sha256(data).hexdigest()[:40]
+
+
 def digest(*parts):
-    return hashlib.sha256("\0".join(parts).encode("utf-8", "surrogateescape")).hexdigest()[:40]
+    return digest_bytes("\0".join(parts).encode("utf-8", "surrogateescape"))
 
 
 def file_digest(path):
     with open(path, "rb") as file:
-        return hashlib.sha256(file.read()).hexdigest()[:40]
+        return digest_bytes(file.read())
 
 
 def names_in(folder):
@@ -113,7 +118,8 @@ class KeptObject:
         return True
 
     def keep(self, rule):
-        """Keeps the object that the command has just made, with RULE, clang's list of the files that it read."""
+        """Cache the new object and the input files listed in clang's make rule.
+        Skip the object if an input is recent enough to have changed after clang read it."""
         files = read_by(rule)
         if any(os.stat(path).st_mtime >= self.began - INPUT_MTIME_MARGIN_SECONDS for path in files):
             return      # one may have changed after clang had read it

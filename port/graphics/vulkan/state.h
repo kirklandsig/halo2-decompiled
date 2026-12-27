@@ -77,12 +77,13 @@ static unsigned long port_vk_query_serial[PORT_VULKAN_QUERIES];
    (port_vulkan_queries_look reads them as their commands finish) */
 static uint64_t port_vk_query_number[PORT_VULKAN_QUERIES];
 static uint64_t port_vk_query_done;
-/* the counts themselves, copied by the host device into memory
-   the processor reads, at the end of the commands that hold the queries
-   (port_vk_queries_copy); the queries whose copy is recorded. Asking the
-   host's driver for a finished query's result can wait all the same:
-   llvmpipe's call returns only once everything it was given is drawn.
-   NULL: no such buffer, the driver is asked */
+/* The device copies query counts into memory the processor can read at the
+   end of the commands that contain the queries (port_vk_queries_copy).
+   If port_vk_query_bytes is NULL, the processor asks the driver instead.
+   Even a finished query can make that call wait. llvmpipe returns only
+   after it draws everything it has received.
+   port_vk_query_copied is the next query number to consider for copying.
+   It advances even when there is no buffer. */
 static VkBuffer port_vk_query_buffer;
 static VkDeviceMemory port_vk_query_memory;
 static unsigned char *port_vk_query_bytes;
@@ -115,7 +116,7 @@ static VkCommandBuffer port_vk_ahead_buffers[PORT_VULKAN_SUBMITS];
 static int port_vk_ahead_recording;
 static VkFence port_vk_fences[PORT_VULKAN_SUBMITS];
 static VkFence port_vk_idle_fence;       /* of the submission that is waited for at once (port_vk_wait_idle) */
-static int port_vk_pending[PORT_VULKAN_SUBMITS];  /* given with its fence and not waited for */
+static int port_vk_pending[PORT_VULKAN_SUBMITS];  /* submitted with its own fence and not yet known to be finished */
 static int port_vk_idle_out;             /* the same of port_vk_idle_fence (port_vk_wait_idle) */
 static uint64_t port_vk_numbers[PORT_VULKAN_SUBMITS];      /* the number of each buffer's last submission with its own fence */
 /* the pixel stage's draws counted as they begin, the count when

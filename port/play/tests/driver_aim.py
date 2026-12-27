@@ -6,7 +6,7 @@ from driver import aim, levels, look, objects, shooting
 from driver.enemies import Actor
 from driver.levels import level7
 from driver.watches import Vitality
-from tests.common import ORIGIN, check, load_drive, walk_of
+from tests.common import EVEN_LOOK, ORIGIN, check, load_drive, walk_of
 from tests.worlds import ToyAim
 
 CURVE = [0.0, 0.1, 0.2, 0.4, 0.7, 1.0]
@@ -35,8 +35,10 @@ def look_rule_read():
 
 @check
 def look_rule_turns():
-    """What a push turns: 100 degrees a second at full, twice that after half a second held; and a push for both axes,
-    through the stick, turns the view by both."""
+    """Check how far a stick push turns the view.
+    At full horizontal deflection, the speed rises steadily from 100 to 200 degrees a second over
+    the first half second. Check that a push on both axes produces both requested angles within
+    the allowed error after the game applies its stick rules."""
     rule = look.Look.read(READS)
     for (axis, v, *times), degrees in (((0, 1.0, 0.5), 75.0), ((0, 1.0, 1.0), 175.0), ((0, 1.0, 0.5, 0.5), 100.0),
                                        ((1, 0.8, 1.0), 35.0)):
@@ -51,8 +53,9 @@ def look_rule_turns():
 
 @check
 def aim_in_a_made_up_fight():
-    """The view is on a walking target with the trigger held for over two fifths of the fight, also with the view
-    slowed by half near a target."""
+    """Check how long the driver keeps a walking target in sight and fires at it.
+    Over eight fights, the driver aims at the target with the trigger held for more than 40 percent
+    of the time on average. The same holds when the view turns at half speed near the target."""
     drive, frames = load_drive(), aim.FRAMES
 
     def shares(**how):
@@ -106,7 +109,8 @@ def fire_on_the_move():
 
 @check
 def feet_on_the_move():
-    """With the view at an angle to the way the push still goes along it, past the game's dead zone on each axis."""
+    """Check that the driver keeps moving in the same world direction as the view turns.
+    Measure the movement after removing the game's dead zone from each stick axis."""
     for view in (15.0, 30.0, -50.0, 80.0, 110.0):
         d, sent = on_the_move(view=(view, -3.6))
         assert d.moving(106, ORIGIN)
@@ -145,8 +149,9 @@ def no_fire_on_the_move():
 
 @check
 def weapon_changed_on_the_move():
-    """A dry weapon is changed for one with rounds. A change made in a later game time (the level set back since) holds
-    the next one back until it is forgotten."""
+    """Check that the driver switches from an empty weapon to one with rounds.
+    After the game returns to an earlier tick, a recorded switch at a later tick blocks another
+    switch. Check that set_back clears that record so the driver can switch again."""
     change = "+0 press y-button 4t"
     d, sent = on_the_move(rounds=(0, 40))
     assert not d.moving(106, ORIGIN) and sent == [change], sent
@@ -201,3 +206,12 @@ def trigger_let_go():
     d, sent = on_the_move(trigger=True)
     d.send(["+0 drop", "+0 stick left 0 0"])
     assert sent == ["+0 drop", "+0 up right-trigger", "+0 stick left 0 0"] and not d.s["trigger"], sent
+
+
+@check
+def turn_limits():
+    """The two inverse look rules reach an exact midpoint and saturate at their own limits."""
+    assert EVEN_LOOK.least(0, 25, most=0.5) == 0.25
+    assert EVEN_LOOK.least(0, 51, most=0.5) == 0.5
+    assert EVEN_LOOK.deflection(0, 50, 1) == 0.5
+    assert EVEN_LOOK.deflection(0, 101, 1) == 1.0

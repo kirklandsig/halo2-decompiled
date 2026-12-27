@@ -25,8 +25,9 @@ static void port_test_library_block(sigset_t *before)
 	sigfillset(&all);
 	pthread_sigmask(SIG_SETMASK, &all, before);
 }
-/* the thread that uses its stack up; with PORT_TEST_LIBRARY_BLOCKED set it inherits
-   all four fault signals blocked */
+/* Start a thread that uses up its stack and wait for it to finish.
+   If PORT_TEST_LIBRARY_BLOCKED is set, the thread inherits a mask
+   that blocks all four fault signals. */
 void port_test_library_start(void)
 {
 	pthread_t thread;
@@ -51,7 +52,8 @@ static void *port_test_library_wait(void *unused)
 		pause();
 	return 0;
 }
-/* the thread that waits, started with all four fault signals blocked */
+/* Start a thread that waits for the census and return without joining it.
+   The thread inherits a mask that blocks all four fault signals. */
 void port_test_library_idle(void)
 {
 	pthread_t thread;

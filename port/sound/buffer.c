@@ -116,9 +116,10 @@ void WINAPI DirectSoundCreateBuffer(const DSBUFFERDESC *desc, PORT_ADDRESS(LPDIR
     create_buffer(&sound_device, desc, out);
 }
 
-/* sound_driver_create_impulse_buffer supplies a 1000-byte pool allocation which the game owns.
-   Locks on that buffer must address this very allocation.
-   NULL with size zero detaches it without restoring owned storage. */
+/* Attaches the caller's sample memory to the buffer and resets the playback cursor.
+   NULL with size zero detaches the memory without restoring the buffer's own storage.
+   sound_driver_create_impulse_buffer supplies a 1000-byte pool allocation that
+   the game owns. Locks on that buffer must address this very allocation. */
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, DWORD size)
 {
@@ -146,9 +147,13 @@ void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD c
     sound_lock_and_mix();
     DWORD size = b ? b->samples.bytes : 0;
     BYTE *data = b ? (BYTE *)b->samples.data : NULL;
-    DWORD available = data && offset < size ? size - offset : 0;
-    DWORD span = available < count ? available : count;
-    DWORD wrap = available && count > span ? (count < size ? count : size) - span : 0;
+    DWORD span = 0, wrap = 0;
+    if (data && offset < size) {
+        if (count > size)
+            count = size;
+        span = count < size - offset ? count : size - offset;
+        wrap = count - span;
+    }
     if (span) b->player.block.data = NULL;
     if (first) *first = PORT_STORE(span ? data + offset : NULL);
     if (first_size) *first_size = span;
@@ -157,8 +162,11 @@ void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD c
     sound_unlock();
 }
 
-/* sound_driver_create_impulse_buffer plays the impulse with flag 1. The driver's unformatted
-   submixes carry a live signal with no finite sample data (sound_driver_initialize). */
+/* Starts or resumes playback if the buffer has samples or takes input from
+   other voices. A cursor at the end returns to the start.
+   sound_driver_create_impulse_buffer sets flag 1 to repeat the impulse.
+   The unformatted submixes that sound_driver_initialize creates carry a
+   live signal with no finite sample data. */
 ENTRY(IDirectSoundBuffer_Play, 16);
 void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD unused0, DWORD unused1, DWORD flags)
 {
@@ -181,8 +189,9 @@ static void clear_buffer_filters(LPDIRECTSOUNDBUFFER b)
     memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
 }
 
-/* sound_driver_channel_update stops a running submix at time zero.
-   StopEx stops it immediately regardless of the time and flags. */
+/* Stops playback immediately and clears the filter history on the buffer
+   and its inputs. The time and flags have no effect.
+   sound_driver_channel_update requests a stop at time zero for a running submix. */
 ENTRY(IDirectSoundBuffer_StopEx, 16);
 void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD flags)
 {
@@ -219,8 +228,11 @@ void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
     sound_unlock();
 }
 
-/* sound_driver_trigger_impulse seeks to byte zero after rewriting the impulse, so a new
-   sound starts there. */
+/* Moves the playback cursor to the requested byte position or the end
+   of the buffer, whichever comes first. Clears the previous sound's
+   filter history and starts the next sound without a glide.
+   sound_driver_trigger_impulse seeks to byte zero after rewriting
+   the impulse so the new sound starts there. */
 ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
 void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD position)
 {
@@ -232,7 +244,10 @@ void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD p
     sound_unlock();
 }
 
-/* sound_driver_channel_update compares the inline bin pairs with the next routing request. */
+/* Writes the number of routes and their bin and volume pairs into the
+   output record. The rest of the record is zero.
+   sound_driver_channel_update compares the pairs in the record with
+   the next routing request. */
 ENTRY(IDirectSoundBuffer_GetVoiceProperties, 8);
 void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER b, DSVOICEPROPS *out)
 {
@@ -267,7 +282,8 @@ void WINAPI IDirectSoundBuffer_SetMixBinVolumes(LPDIRECTSOUNDBUFFER b, const DSM
     sound_set_levels(&b->voice, bins);
 }
 
-/* sound_driver_voice_environment_set builds the filter on its stack. */
+/* Copies the filter settings and clears the filter history if the mode changes.
+   sound_driver_voice_environment_set builds the filter on its stack. */
 ENTRY(IDirectSoundBuffer_SetFilter, 8);
 void WINAPI IDirectSoundBuffer_SetFilter(LPDIRECTSOUNDBUFFER b, const DSFILTERDESC *filter)
 {
@@ -286,7 +302,9 @@ static void set_source_environment(struct source_settings *settings, const DSI3D
     sound_room_levels(settings);
 }
 
-/* sound_driver_voice_environment_set defers the obstruction and room levels. */
+/* Saves the source environment for the next commit. DS3D_IMMEDIATE
+   also applies it to the current sound.
+   sound_driver_voice_environment_set defers the obstruction and room levels. */
 ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3DL2BUFFER *source, DWORD apply)
 {
@@ -319,7 +337,10 @@ void WINAPI IDirectSoundBuffer_SetMinDistance(LPDIRECTSOUNDBUFFER b, float value
     SPATIAL_WRITE(b, spatial, minimum, value, apply);
 }
 
-/* sound_driver_voice_create_buffer disables rolloff on newly allocated voices. */
+/* Sets the source's own rolloff factor, which takes precedence over
+   the listener's factor. The change takes effect at the next commit
+   or at once with DS3D_IMMEDIATE.
+   sound_driver_voice_create_buffer disables rolloff on new voices. */
 ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
 void WINAPI IDirectSoundBuffer_SetRolloffFactor(LPDIRECTSOUNDBUFFER b, float factor, DWORD apply)
 {

@@ -57,6 +57,7 @@ static int made_up_close(void *library);
 #include "window_test_system_made_up.h"
 
 typedef struct port_system_rect rect_t;
+#define TEST_BITS_PER_PIXEL 32
 #define USUAL 96u         /* the pixels to the inch of a display of the usual density */
 #define THE_DISPLAYS 0x20 /* the first display's handle; the second one's comes next */
 /* keys as the system tells them: more virtual keys and scan codes, and the keys that there are
@@ -134,9 +135,11 @@ static void run_sent(void)
 	}
 }
 
-/* A message whose answer is waited for: 1 when it came in time. The caller's own time is not
-   looked at: a busy host is no fault of the window's. A message given up is not freed, as the
-   window's thread may still come to it. */
+/* Return 1 if the window answered in time. The walk allows a busy host
+   20 seconds from before it queues the message. The stuck-thread test
+   in window_test_system.c starts its caller-dependent timeout under the
+   queue lock. On timeout the window thread may still need the message,
+   so leave it allocated. */
 static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam, uint32_t how,
 	uint32_t milliseconds, uintptr_t *result)
 {
@@ -239,9 +242,12 @@ static void frame_of(unsigned density, int *side, int *top)
 	*top = (int)(FRAME_TOP * density / USUAL);
 }
 
-/* The window has come to a place: what the system tells it. On a display of another density it
-   first hears of that, with the place that keeps its size to the eye. The window may move there
-   at once and so bring this about again, three times at the most. */
+/* Send a move message and, if size_too is set, a size message.
+   If the display density changes and the window is not minimized, first
+   send the new density and a suggested rectangle. Unless the window is
+   maximized, scale the rectangle to keep the same apparent size.
+   The window can move there at once and trigger another density change.
+   Allow at most three nested density messages. */
 static void placed(int size_too)
 {
 	int now, kind;
@@ -610,11 +616,6 @@ static struct
 	int left_y;
 	unsigned buttons;
 } pad;
-#define MIN_RUNNING_STICK 32000 /* allow a little less than the full travel of 32767 */
-#define PAD_A 0             /* of the eight analog buttons */
-#define PAD_RIGHT_TRIGGER 7
-#define PAD_START 0x10      /* bits of the others */
-#define PAD_LEFT_STICK 0x40 /* the left stick pressed */
 static int pad_read = 1; /* since the last state was given */
 static void (PORT_HOST_CALL *before_read)(int port);
 static pthread_mutex_t pad_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -798,23 +799,16 @@ static int broken(const char *rule)
 	return 0;
 }
 
-/* the game has what is held, and nothing else. (Its stick goes to 32767, and the walk key pushes
-   it a part of the way) */
+#include "window_test_walk_pad.h"
+
+/* Return 1 if the gamepad matches the input the game should see.
+   Losing focus or starting a move or resize clears the expected input,
+   even for keys still down. The stick goes to 32767. The walk key
+   pushes it only part of the way. */
 static int input_rules(void)
 {
-	if ((pad.left_y > 0) != want[WALK_ON])
-		return broken(want[WALK_ON] ? "W is held and the game does not walk" : "W is up and the game walks on");
-	if (want[WALK_ON] && (pad.left_y < MIN_RUNNING_STICK) != want[SLOW])
-		return broken(want[SLOW] ? "the walk key is held and the game runs" : "the walk key is up and the game walks slowly");
-	if ((pad.analog[PAD_A] == 255) != want[JUMP])
-		return broken("space and the game's A differ");
-	if (((pad.buttons & PAD_LEFT_STICK) != 0) != want[CROUCH])
-		return broken("control and the left stick's press differ");
-	if (((pad.buttons & PAD_START) != 0) != want[START])
-		return broken("escape and the game's start differ");
-	if ((pad.analog[PAD_RIGHT_TRIGGER] == 255) != want_shot)
-		return broken(want_shot ? "the left button is held and nothing shoots" : "the left button is up and the game shoots on");
-	return 1;
+	return check_walk_pad(want, want_shot, want[SLOW] ?
+		"the walk key is held and the game runs" : "the walk key is up and the game walks slowly");
 }
 
 /* With the focus the pointer is hidden and held in the window's inside (not looked at while the
@@ -946,8 +940,10 @@ static void size_by_border(void)
 	high = (int)((int64_t)inside.bottom * USUAL / pc.density);
 }
 
-/* The second display gone: the system brings what was on it over to the first, and cuts the
-   pointer's room to the desktop there is. */
+/* Disconnect the second display and move the window to the first if
+   no part of it overlaps that display. Also move a window maximized
+   on the second display, even if its frame overlaps the first.
+   Limit the pointer to the remaining desktop. */
 static void unplug(void)
 {
 	/* A maximised frame on the second display can extend onto the first.
@@ -1054,7 +1050,7 @@ static void try_display_change(void)
 		plug_in();
 	if (!pc.minimised)
 		placed(0); /* perhaps on the other display now, with its density */
-	tell(PORT_SYSTEM_DISPLAY_CHANGE, 32, 0);
+	tell(PORT_SYSTEM_DISPLAY_CHANGE, TEST_BITS_PER_PIXEL, 0);
 }
 
 /* Press or release the left mouse button if the window can take the click. */

@@ -25,12 +25,14 @@ enum { sides = 2, behind = 1, rows = 2, outputs = rows * sides };
    gives back is made of that. */
 static const unsigned diffuser_delay[diffusers] = {31, 79, 151, 293};
 
-/* The early reflections are a group: the first at the delay the game sets
-   for them, the others up to the late field's start, whose delay the game
-   counts from the first. Each output has four of its own (in parts of that
-   time), equally loud, which have the early level together; with one of the
-   four turned over they add up at the lowest tones to what they are at the
-   others. */
+/* Each output gets four early reflections of equal strength. The first
+   front reflections start at the delay the game sets. The game counts
+   the delay to the late field from there. The table gives each reflection's
+   position as a fraction of that interval.
+   Each reflection gets half the early gain, so their powers add up to
+   the requested power when the reflections are unrelated. Reversing one
+   sign gives the requested gain at zero frequency too. At other frequencies
+   the delays affect how the reflections add up. */
 enum { taps = 4 };
 static const double tap_place[outputs][taps] = {
     {0, .23, .49, .83}, {0, .31, .59, .74}, {.07, .38, .66, .91}, {.13, .27, .53, .97}};
@@ -61,8 +63,8 @@ struct line {
 
 struct sound_reverb {
     uint32_t frame;
-    /* Frames in a row in which the room took no input and wrote nothing
-       but zeros (to every line and all four outputs). */
+    /* Consecutive frames in which the room writes only zeros to its
+       delay lines and all four outputs. */
     uint32_t quiet;
     unsigned late_delay, tap[outputs][taps];
     double level, rolloff, early, late, diffusion;
@@ -140,7 +142,7 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     double spacing = 1 - .45 * bound(p->flDensity, 0, 100) / 100;
     double decay = bound(p->flDecayTime, .05, 30);
     double hf_decay = decay * bound(p->flDecayHFRatio, .1, 4);
-    double all = 0;
+    double sum_squared_gains = 0;
     for (unsigned k = 0; k < lines; ++k) {
         struct line *l = &r->line[k];
         l->length = (unsigned)lrint(line_length[k] * spacing);
@@ -150,13 +152,16 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         sound_bands_set(&l->gain, pow(.001, seconds / decay), pow(.001, seconds / hf_decay), reference);
         /* Round the product before adding it, including on hosts with fused multiply-add. */
         double power = l->gain.low * l->gain.low;
-        all += power;
+        sum_squared_gains += power;
     }
-    /* The game's late level is that of the whole late field, however long it decays. A line takes in the input,
-       whose power is 1 here, and an eighth of what comes out of all the ends. So the power in a line is
-       THROUGH = 1 + THROUGH * ALL / 8, and each output, which takes four lines, is turned down by that. */
-    double through = 1 + all / lines / (1 - all / lines);
-    r->late_normalization = 1 / sqrt(lines / 2 * through);
+    /* Keep the whole late field at the game's level however long it decays.
+       Each line receives the input, with power 1 here, and one eighth of
+       the power from all eight ends. The power in one line therefore obeys
+       POWER_PER_LINE = 1 + POWER_PER_LINE * SUM_SQUARED_GAINS / 8.
+       Each output takes four lines. Reduce its gain to account for their
+       combined power. */
+    double power_per_line = 1 + sum_squared_gains / lines / (1 - sum_squared_gains / lines);
+    r->late_normalization = 1 / sqrt(lines / 2 * power_per_line);
 }
 
 /* How fast a source fades in the room as it goes away. The room must be there. */
@@ -197,9 +202,10 @@ static void add_line(double *restrict sum, const float *line, unsigned size, uin
     }
 }
 
-/* The lines' ends, mixed: sums and differences in three rounds, so each of
-   the eight results takes the same part of every end, some turned over, and
-   the power stays what it was (the eighth's root is in the caller's gain). */
+/* Mixes the eight line ends in three rounds of sums and differences.
+   Each result takes an equal share of every end, with some signs reversed.
+   To preserve total power, the caller first scales each end by the
+   square root of one eighth. */
 static void mix_ends(double end[lines][sound_block_frames], unsigned frames)
 {
     for (unsigned half = lines / 2; half; half /= 2)

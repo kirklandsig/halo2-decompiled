@@ -1,5 +1,5 @@
-// Check which name the text parser takes from the window manager. Capture the source pointer and the output
-// limit without reading the name.
+// Check that the text parser takes the gamertag of the user who opens the online menu from the window
+// manager's own copy of the user record. Capture the source pointer and the output limit without reading the name.
 
 #include "../../../src/user_interface_text_parser.cpp"
 #include "check.h"

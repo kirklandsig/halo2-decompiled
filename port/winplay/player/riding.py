@@ -16,6 +16,8 @@ from winplay.memory import OBJECT_UNIT_TYPES, UNIT_CENTRE
 from winplay.player.common import OBJECT_PARENT, PLAYER_UNIT_HANDLE, USE_WAIT, VOLUME_COUNT_SPEC
 
 NOTES_KEPT = 40                 # the flights the report keeps
+BOARD_MIN_UP = 0.5              # the vehicle's up vector must have a larger vertical component
+BOARD_MAX_SPEED = 0.05          # board only below this speed
 FLY_FROM = 9.0                  # a vehicle this near a place of the "board" line is one to take
 FLY_REACH, FLY_MARK = 0.9, -0.34    # how far from the seat's marker to stand, and the marker's signed offset along the vehicle
 FLY_SIDES = (180.0, 140.0, -140.0, 110.0, -110.0)   # from these sides in turn, in degrees round from its front
@@ -25,10 +27,17 @@ FLY_ROUND, FLY_BESIDE, FLY_ASIDE = 1.0, 2.2, 50.0   # a vehicle this near the st
                                                     # beside it and so many degrees further round
 FLY_NEAR, FLY_LAST = 6.0, 4.0   # a place of the way is reached this near in the air, and the last but one
 FLY_TURN = 70.0                 # the unit flies ahead only with the view within so many degrees of the next place
+FLY_MAX_CORRECTION = 60.0       # degrees per push on either axis
+FLY_MIN_YAW, FLY_MIN_PITCH = 1.0, 2.0   # ignore smaller errors in degrees
 FLY_STILL, FLY_BACK = 2.0, 1.5  # one that has not moved for so many seconds goes back for so many
 FLY_OUT = 2.0                   # it is got out of this near the way's end
+FLY_EXIT_RADIUS_FACTOR = 1.5    # allow a wider horizontal approach when low enough
+FLY_EXIT_HEIGHT = 1.1           # maximum height above the last waypoint for that approach
 FLY_ASK = 6.0                   # seconds in a seat with nothing asked for until a flight of the way file's is begun
-FLY_AWAY = 20.0                 # this near its end the flight is over; on foot from there the way file's way is walked
+# Within this horizontal distance of the end, skip boarding if the start is farther from the end.
+# After getting out, count the flight as complete within this distance if the last waypoint is current.
+# The unit continues on foot along the route in the way file.
+FLY_AWAY = 20.0
 FLY_TOLD = 2.0                  # seconds between two rows about a flight
 FLY_FAR, FLY_MID = 20.0, 8.0    # at the last two places, full ahead this far off, then less, and less again
 
@@ -45,6 +54,11 @@ def vehicle_flag(raw, flag):
     """Return whether the specified bit is set in a vehicle record."""
     offset, bit = flag
     return bool(raw[offset] & bit)
+
+
+def flight_correction(error, minimum):
+    """Limit one axis of the turn in degrees, ignoring small or unreadable angles."""
+    return max(-FLY_MAX_CORRECTION, min(FLY_MAX_CORRECTION, error)) if abs(error) >= minimum else 0.0
 
 
 class Riding:
@@ -104,7 +118,7 @@ class Riding:
             at, facing, up, velocity_vector = (struct.unpack_from("<3f", raw, o) for o in (
                 UNIT_CENTRE, VEHICLE_FACING, VEHICLE_UP, VEHICLE_VELOCITY))
             child, parent = struct.unpack_from("<2i", raw, FIRST_CHILD)
-            if parent != -1 or up[2] <= 0.5 or math.hypot(*velocity_vector) >= 0.05 or \
+            if parent != -1 or up[2] <= BOARD_MIN_UP or math.hypot(*velocity_vector) >= BOARD_MAX_SPEED or \
                     vehicle_flag(raw, VEHICLE_WRECK) or vehicle_flag(raw, VEHICLE_CLOSED) or \
                     any(x != x for x in at + facing):
                 continue
@@ -135,8 +149,10 @@ class Riding:
             self.retreat_step(view, pad, now, second, r) or self.board_step(view, pad, now, second, r, to))
 
     def board_step(self, view, pad, now, second, r, vol=None):
-        """On foot, with a "fly" line for the volume gone for (or for VOL): to a vehicle of its "board" line and into its
-        seat. False when there is none, or the flight is over."""
+        """Try to board a vehicle for the flight to VOL or, by default, the current target volume.
+        Use the vehicle locations on the "board" line. Return True while approaching a seat, turning,
+        pressing the action button or waiting between attempts. Return False if there is no flight
+        to take or no eligible vehicle left to try."""
         vol = self.index if vol is None else vol
         way, u, push = self.fly_way(vol), r["unit centre"], (view, pad, now, second, r)
         if not way or vol in self.flown or flat(u, way[-1]) <= FLY_AWAY < flat(way[0], way[-1]):
@@ -215,7 +231,8 @@ class Riding:
         while f["at"] < last and math.dist(at, way[f["at"]]) < (FLY_NEAR if f["at"] < last - 1 else FLY_LAST):
             f["at"] += 1
         to = way[f["at"]]
-        over = f["at"] == last and (math.dist(at, to) < FLY_OUT or flat(at, to) < 1.5 * FLY_OUT and at[2] < to[2] + 1.1)
+        over = f["at"] == last and (math.dist(at, to) < FLY_OUT or
+                                    flat(at, to) < FLY_EXIT_RADIUS_FACTOR * FLY_OUT and at[2] < to[2] + FLY_EXIT_HEIGHT)
         if not f["whole"] or seat["seat"] != 0 or rule is None or over:
             if second - f["out"] >= USE_WAIT / 2.0:
                 f["out"] = second
@@ -231,8 +248,11 @@ class Riding:
         return True
 
     def begin_flight(self, seat, at, second, r):
-        """The unit sits in a vehicle: the flight to the volume gone for, or the one the seat was taken for, or, after a set
-        back into a seat, the one an "onward" line leads to. False while there is time for the scripts to ask for one."""
+        """Set up the flight for a seated unit. Return True when the flight record is ready.
+        Try the requested volume first, then the volume the unit boarded for. If neither is known,
+        return False while waiting for a script request. Then try an "onward" destination, as when
+        a reset puts the unit back in a seat. If no route applies, record the current position
+        so fly_step() gets the unit out."""
         _, requested = self.target or (None, None)
         vol = requested
         way = self.fly_way(vol)
@@ -271,13 +291,17 @@ class Riding:
                    "the level: out of the vehicle")
 
     def end_flight(self, why, second):
-        """The unit is out of its vehicle, or its life is over."""
+        """Record when and why an active flight ends, then clear both flight and boarding state.
+        This also cancels boarding if the unit dies before the flight starts."""
         if self.flight is not None:
             self.flight["note"].update({"to": round(second, 1), "ended": why})
         self.flight, self.boarding = None, None
 
     def got_out(self, view, pad, now, second, r):
-        """The unit is on foot again."""
+        """End the flight and prepare to continue on foot.
+        Mark the destination as reached only if the last waypoint is current and the unit
+        is within FLY_AWAY of it horizontally. Clear the walking track because the unit
+        cannot retrace the flight on foot."""
         f, u = self.flight, r["unit centre"]
         there = flat(u, f["way"][-1]) <= FLY_AWAY and f["at"] >= len(f["way"]) - 1
         if there:
@@ -303,7 +327,8 @@ class Riding:
             ahead = 0.0
         else:
             ahead = 1.0 if far > FLY_FAR or f["at"] < last - 1 else 0.6 if far > FLY_MID else 0.35
-        side, up = (max(-60.0, min(60.0, e)) for e in (side if abs(side) >= 1.0 else 0.0, up if abs(up) >= 2.0 else 0.0))
+        side = flight_correction(side, FLY_MIN_YAW)
+        up = flight_correction(up, FLY_MIN_PITCH)
         v, long = self.rule.push(side, up, self.least_push(view), self.look_held())
         a, b = self.look_stick(view, v)
         steps = [("drop", []), ("stick", ["left", "0", "%.2f" % ahead])]

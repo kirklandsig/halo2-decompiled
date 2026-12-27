@@ -147,7 +147,9 @@ int __ioctl_time64(int fd, unsigned long request, ...)
 	return asked("__ioctl_time64", fd, request, argument);
 }
 
-/* a program with no terminal of its own takes the first it opens, and would be ended when that one goes */
+/* Ignore SIGHUP so unplugging a gamepad does not end the program.
+   A program without a controlling terminal can acquire the first terminal
+   it opens. Closing that terminal can then send the program SIGHUP. */
 __attribute__((constructor)) static void keep_going(void)
 {
 	signal(SIGHUP, SIG_IGN);

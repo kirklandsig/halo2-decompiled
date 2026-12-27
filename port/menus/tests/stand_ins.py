@@ -7,10 +7,9 @@ FRAME_WRITER supplies pictures and their notes. WINDOWS_GAME_C and WINE_SH let c
 """
 import os
 import shutil
-import subprocess
 import textwrap
 
-from tests.common import Skip, not_built, written
+from tests.common import Skip, compile_stand_in, raise_build_failure
 
 # a stand-in for port/play/run.py: writes the report and the frame folder a run writes, for one script, under --out; it
 # starts no game
@@ -261,7 +260,9 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
     struct time_globals { unsigned char active; char pad[7]; long tick; };
     static struct time_globals times;
     struct time_globals *g_game_time_globals;
-    /* The lobby's options screen lists settings by reference to the tag table. */
+    /* The lobby's options screen lists settings by reference to the tag table.
+       Each reference takes two words. The low 16 bits of the second word select the tag.
+       Here refs[1] selects tag 5 and refs[3] selects tag 6. */
     struct option_list { long id; long pad; long count; long *refs; };
     enum { OPTION_CATEGORY = 0xc9c };
     struct options_screen { char before[SCREEN_ID]; long id; char rest[OPTION_CATEGORY - SCREEN_ID - sizeof(long)];
@@ -279,7 +280,8 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
     static struct game_options options;
     struct game_options *g_current_game;
     enum { BUILTIN_COUNT = 0, BUILTIN_FILES = 4, BUILTIN_SIZE = 0x1e4, BUILTIN_DATA = 4, FILE_COUNT = 3 };
-    enum { VARIANT_ENGINE = 0x44, VARIANT_FLAGS = 0x48, TEAM_CHANGES = 1 << 6 };
+    enum { VARIANT_ENGINE = 0x44, VARIANT_FLAGS = 0x48 };
+    enum { COMMON_FLAGS = 0xf9a, TEAMS = 1 << 0, TEAM_CHANGES = 1 << 6 };
     enum { CTF = 1, SLAYER = 2 };
     static unsigned char cache[BUILTIN_FILES + FILE_COUNT * BUILTIN_SIZE];
     unsigned char *g_saved_game_storage_cache;
@@ -333,8 +335,8 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
         *(struct options_screen **)(g_window_manager + OPTIONS_WINDOW) = &options_screen;
         /* Leave file zero empty so the reader has to skip it. */
         *(long *)(cache + BUILTIN_COUNT) = FILE_COUNT;
-        set_builtin(1, 7, CTF, 0xf9b | TEAM_CHANGES);
-        set_builtin(2, 1, SLAYER, 0xf9a | TEAM_CHANGES);
+        set_builtin(1, 7, CTF, COMMON_FLAGS | TEAMS | TEAM_CHANGES);
+        set_builtin(2, 1, SLAYER, COMMON_FLAGS | TEAM_CHANGES);
         g_saved_game_storage_cache = cache;
         g_current_game = &options;
         *(long *)(session + SESSION_VARIANT + VARIANT_ENGINE) = SLAYER;
@@ -342,7 +344,7 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
         play(1000);
         *(struct options_screen **)(g_window_manager + OPTIONS_WINDOW) = 0;
         *(long *)(session + SESSION_VARIANT + VARIANT_ENGINE) = CTF;
-        *(long *)(session + SESSION_VARIANT + VARIANT_FLAGS) = 0xf9b | TEAM_CHANGES;
+        *(long *)(session + SESSION_VARIANT + VARIANT_FLAGS) = COMMON_FLAGS | TEAMS | TEAM_CHANGES;
         session[SESSION_COUNTDOWN] = 1;
         play(500);
         *(long *)(g_session_lifecycle_state + MANAGER_STATE) = START_GAME;
@@ -363,15 +365,17 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
         return 0;
     }
 ''')
-# a stand-in game with a d-pad press that stays down: its window manager shows the main menu, and
-# its input globals count a d-pad up press down one a frame (a frame every
-# 0.3 s) while the press is down (from 1 s, for the hold given in seconds), as input_read_gamepads does; it writes the
-# most frames counted and the moves the menu would make (controller_button_is_repeating at slow frames).
-# MENUS_TEST_SAVES names a folder: a save comes there at 0.6 s, as the runtime makes one for a new profile, and goes at 3 s
+# This game shows the main menu and counts how many frames the up button stays down on the d-pad.
+# The hold starts at 1 s and lasts the number of seconds in MENUS_TEST_HOLD. The game samples the button
+# every 0.3 s, so the first sample during the hold is at 1.2 s. It counts frames as input_read_gamepads does.
+# It writes the highest count and the number of moves controller_button_is_repeating gives at slow frame rates.
+# If MENUS_TEST_SAVES names a folder, the game creates a save there at 0.6 s as the runtime does for a new
+# profile. It removes the save at 3 s.
 HELD_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent("""\
     /* a stand-in game for port/menus/test.py: a d-pad press held down */
     #include <stdio.h>
     #include <sys/stat.h>
+    enum { INPUT_STATES = 0x24, BUTTON_FRAMES = 0x18 };
     unsigned char g_input_globals[0x1b0];
     static void save(const char *drive, int comes)
     {
@@ -390,7 +394,7 @@ HELD_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent("""\
     {
         const char *drive = getenv("MENUS_TEST_SAVES");
         int hold = 1000 * atoi(getenv("MENUS_TEST_HOLD"));
-        volatile unsigned char *count = g_input_globals + 0x24 + 0x18;
+        volatile unsigned char *count = g_input_globals + INPUT_STATES + BUTTON_FRAMES;
         int most = 0, moves = 0;
         FILE *f;
         show_screen(6);
@@ -525,28 +529,29 @@ WHOLE_SCRIPT = textwrap.dedent("""\
 
 
 def build_game(d, text, tags=("menus",), defines=()):
-    """TEXT built as each tag's run image under D/port; the first image."""
+    """Compile the C source in TEXT and return the path to the first tag's executable under D/port.
+    Copy that executable into each remaining tag's directory."""
     clang = shutil.which("clang")
     if not clang:
         raise Skip("no clang")
-    src = written(os.path.join(d, "game.c"), text)
     images = [os.path.join(d, "port", tag, "image-run.elf") for tag in tags]
     for image in images:
         os.makedirs(os.path.dirname(image))
-    p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", images[0], src] + ["-D%s=%d" % x for x in defines],
-                       capture_output=True, text=True)
+    p = compile_stand_in(clang, images[0], text, defines, source=os.path.join(d, "game.c"))
     if p.returncode:
-        not_built(clang, p)
+        raise_build_failure(clang, p)
     for image in images[1:]:
         shutil.copy(images[0], image)
     return images[0]
 
 
-# a stand-in game that follows its script file as the runtime does (the times in seconds, "+0" lines added while it
-# runs, a tap down until one read) and stands still for 2.5 seconds after the title's start and for a second after
-# each other press: a press that begins and ends while it stands still is never read. It ends by itself after
-# MENUS_TEST_SECONDS, and with MENUS_TEST_DIES at that second as a program that is killed. With MENUS_TEST_PICTURES it
-# draws into that file by its own clock, so a picture is there when the watch looks, however busy the PC is
+# This game follows a script as the runtime does. It reads times in seconds and accepts "+0" lines
+# added while it runs. It pauses for 2.5 seconds after Start on the title screen and for a second
+# after each other press. It misses a timed hold that begins and ends during a pause. A tap waits
+# until the game reads it once.
+# The game ends after MENUS_TEST_SECONDS. If it reaches MENUS_TEST_DIES, it kills itself at that second.
+# If MENUS_TEST_PICTURES names a file, the game draws into it by its own clock. This keeps a picture
+# ready when the watch looks, however busy the PC is.
 FOLLOW_SCRIPT_C = MENU_C + textwrap.dedent("""\
     #include <stdio.h>
     char port_graphics[0x10000];        /* the graphics device's record, with its count of frames */

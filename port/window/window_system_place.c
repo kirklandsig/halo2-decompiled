@@ -351,8 +351,10 @@ static void port_system_keep_full(void)
 	port_window_on_refit();
 }
 
-/* the inside the window has now, or, maximised, the one its restore button
-   gives */
+/* Save the inside size to use when leaving full screen.
+   For a maximized window, subtract the frame from the rectangle that
+   the restore button gives. Otherwise use the current inside size.
+   Leave both dimensions zero if we cannot get a usable size. */
 static void port_system_inside_kept(void)
 {
 	struct port_system_rect inside, frame, *normal = &port_system_full.placement.normal;
@@ -372,10 +374,12 @@ static void port_system_inside_kept(void)
 	port_system_full.inside[1] = (unsigned)(inside.bottom - inside.top);
 }
 
-/* the window back from full screen on a display of another density than
-   the one it had before (that one unplugged meanwhile, or another plugged
-   in where it stood): the same size to the eye, as the system suggests it
-   for a window that is moved there */
+/* Scale the saved inside size by the change in display density when
+   leaving full screen. For a maximized window, change the size the
+   restore button gives. Otherwise resize the window itself.
+   The original display may be unplugged or replaced. The aim is to
+   keep the same apparent size, as Windows suggests when a window
+   moves between displays. */
 static void port_system_back_density(void)
 {
 	const uint32_t before = port_system_full.density, now = port_system_density();
@@ -437,7 +441,10 @@ static void port_system_find_place(void)
 			PORT_SYSTEM_KEEP_ORDER | PORT_SYSTEM_NO_ACTIVATE);
 }
 
-/* the window without its frame over the whole of the display it is on: 1, or 0 where that cannot be read */
+/* Save the window's position and size and ask Windows to cover the
+   display without a frame. Return 0 if we cannot get the window's
+   outer bounds or the display's bounds. Otherwise return 1 without
+   checking whether Windows accepts the changes. */
 static int port_system_full_on(void)
 {
 	struct port_system_rect whole;
@@ -466,13 +473,17 @@ static int port_system_full_on(void)
 static void port_system_full_off(void)
 {
 	const struct port_system_rect *outside = &port_system_full.outside;
+	const int width = outside->right - outside->left, height = outside->bottom - outside->top;
 	port_system_full.on = 0;
 	port_system_sizes.tries = 0;
 	port_system_sizes.asking = 1;
+	/* its size before its frame: under Wine, GNOME maximizes a window that gets a frame while it covers the display, and
+	   the window stays that large */
+	port_system.place(port_system_window, NULL, outside->left, outside->top, width, height, PORT_SYSTEM_KEEP_ORDER);
 	port_system.set_long(port_system_window, PORT_SYSTEM_STYLE_INDEX,
 		(int32_t)(PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE));
-	port_system.place(port_system_window, NULL, outside->left, outside->top, outside->right - outside->left,
-		outside->bottom - outside->top, PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
+	port_system.place(port_system_window, NULL, outside->left, outside->top, width, height,
+		PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
 	/* a maximised one is maximised again, and keeps the size and place
 	   it had before that for its restore button; either way it must
 	   be on a display that is still there */

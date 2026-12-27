@@ -46,8 +46,10 @@ static real place_across(long count, real shift, long t)
 	return shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
 }
 
-/* Finds the point across the row at the given offset. On a miss, keeps
-   the row's reference height. Only the row centre must have ground. */
+/* Finds the point at the given offset across the row. Returns true if
+   the probe finds ground. Otherwise it keeps the row's reference height.
+   next_grounded_way requires ground at the center of the row. The
+   straight-ahead fallback can use the vehicle's height instead. */
 static bool ground_on_way(const point3f *centre, const s_way_out *way, real across, real *place)
 {
 	place[0] = centre->x + way->x * way->distance - way->y * across;
@@ -87,8 +89,9 @@ static int front_way_refused(const s_fire_party *party, const s_way_out *way, re
 	return PLACE_TAKEN;
 }
 
-/* the same for a party's way out: whether it keeps the rules. One that does not
-   is noted in refused, when that is given */
+/* Returns true if every place in the row meets the placement rules.
+   If refused is supplied, records the first violation in the row and
+   saves the location of the first kill volume found across rows. */
 static bool way_keeps_the_rules(const s_fire_party *party, const s_way_out *way, s_ways_refused *refused)
 {
 	real where[3];
@@ -290,7 +293,9 @@ static long place_before_vehicle(long shooter, long vehicle)
 	if (refused.first_volume != NONE)
 		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, refused.first_killing[0],
 			refused.first_killing[1], refused.first_killing[2], refused.first_volume);
-	double nose = asin(vehicle_forward.k < -1.0f ? -1.0 : vehicle_forward.k > 1.0f ? 1.0 : (double)vehicle_forward.k) * 57.29578;
+	const double DEGREES_PER_RADIAN = 57.29578;
+	double vertical = vehicle_forward.k < -1.0f ? -1.0 : vehicle_forward.k > 1.0f ? 1.0 : vehicle_forward.k;
+	double nose = asin(vertical) * DEGREES_PER_RADIAN;
 	printf("%sthe way out from vehicle 0x%lx: %s, at %.0f, %.0f to the side (its nose %.1f degrees up)\n", who, (unsigned long)vehicle,
 		which, way.distance, way.shift, nose);
 	if (!clear)

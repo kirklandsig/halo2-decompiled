@@ -34,9 +34,10 @@ def read_host_output(root):
 
 
 def queue_limits(root):
-    """the least and the most milliseconds the tree's sound takes for its
-    queue (HALO2_PORT_SOUND_QUEUE_MS; port/sound/host_output.c clamps
-    other values to them), or QUEUE_LIMITS when the file cannot be read"""
+    """Return the minimum and maximum sound queue lengths in milliseconds.
+    port/sound/host_output.c limits HALO2_PORT_SOUND_QUEUE_MS to this range.
+    Return QUEUE_LIMITS if the file is unreadable, either limit is missing,
+    or the minimum exceeds the maximum."""
     text = read_host_output(root)
     if text is None:
         return QUEUE_LIMITS
@@ -59,9 +60,11 @@ def output_default_queue(root):
 
 
 def sound_clock(root, environment):
-    """whether the tree's sound device renders on its own clock while a
-    host output plays (port/sound/mixer.c reads SOUND_CLOCK_SETTING), and
-    the environment does not turn it off (the setting at 0)"""
+    """Return True if demo.py expects the mixer to run on its own clock
+    while a host output plays. Look for SOUND_CLOCK_SETTING in
+    port/sound/mixer.c. Treat the clock as off if the environment value
+    is exactly "0" after removing surrounding spaces.
+    Return False if the source cannot be read."""
     try:
         text = (root / "port" / "sound" / "mixer.c").read_text(errors="replace")
     except OSError:

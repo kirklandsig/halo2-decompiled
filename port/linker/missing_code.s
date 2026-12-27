@@ -177,10 +177,11 @@ port_link_fault_report:
 	jnz	3b
 # the report's end: at the time limit's signal port_link_time_end (port/link/time_limit.c; a weak name, zero in a program
 # without that file) has a thread of its own end the run through exit. When it says so (nonzero) the handler returns, and the
-# program goes on until then. Every other signal ends it here
+# program goes on until then. Every other signal ends it here, after the runtime's last line in words
+# (port/runtime/sse_fixup.c; a weak name too)
 port_link_report_end:
 	cmpl	$@TIMESIG@, 4(%esp)
-	jne	port_link_end
+	jne	port_link_crash_end
 	movl	$port_link_time_end, %eax
 	testl	%eax, %eax
 	jz	port_link_end
@@ -190,12 +191,18 @@ port_link_report_end:
 	testl	%eax, %eax
 	jz	port_link_end
 	ret
+port_link_crash_end:
+	movl	$port_fault_last_words, %eax
+	testl	%eax, %eax
+	jz	port_link_end
+	call	*%eax
 port_link_end:
 	movl	$252, %eax
 	movl	$@EXIT@, %ebx
 	int	$0x80
 	hlt
 	.weak	port_link_time_end
+	.weak	port_fault_last_words
 # installs port_link_fault for the fault signals (run from the constructor list)
 port_link_install:
 	pushl	%ebx

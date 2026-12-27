@@ -20,6 +20,12 @@ static int amplitude_envelope(const DSENVELOPEDESC *e)
     return e->dwEG == DSEG_AMPLITUDE && e->dwMode == DSEG_MODE_ATTACK;
 }
 
+/* Converts the envelope's attack time to output frames before the gain or block length is computed. */
+static inline __attribute__((always_inline)) uint64_t attack_frames(const DSENVELOPEDESC *envelope)
+{
+    return (uint64_t)envelope->dwAttack * envelope_frames;
+}
+
 /* The envelope's gain at the stream's frame AGE: a straight rise, then the
    level that it holds. 1 without an envelope. */
 double sound_attack_gain(LPDIRECTSOUNDSTREAM s, uint64_t age)
@@ -27,7 +33,7 @@ double sound_attack_gain(LPDIRECTSOUNDSTREAM s, uint64_t age)
     const DSENVELOPEDESC *e = &s->envelope;
     if (!amplitude_envelope(e))
         return 1;
-    uint64_t attack = (uint64_t)e->dwAttack * envelope_frames;
+    uint64_t attack = attack_frames(e);
     uint64_t elapsed = age - s->envelope_start;
     double sustain = (e->dwSustain < 255 ? e->dwSustain : 255) / 255.0;
     return elapsed < attack ? sustain * elapsed / attack : sustain;
@@ -72,7 +78,7 @@ unsigned sound_modulate(LPDIRECTSOUNDSTREAM s, unsigned count)
                                (20 * decibel_depth));
     }
     if (amplitude_envelope(&s->envelope)) {
-        uint64_t attack = (uint64_t)s->envelope.dwAttack * envelope_frames;
+        uint64_t attack = attack_frames(&s->envelope);
         uint64_t age = s->age - s->envelope_start;
         if (!s->flushing && age < attack && count > attack - age)
             count = (unsigned)(attack - age);

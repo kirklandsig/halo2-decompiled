@@ -18,6 +18,11 @@ from runner.session import PLAYER_SLOTS, SLOT_COUNT, SLOT_FLAGS, SLOT_SIGNED_IN,
 LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_cutscene_globals", 0x5, 0x18, "g_text_draw_state", 0x20
 SUBTITLE_FONT, CENTERED = 9, 2
 COLOR_TOLERANCE = 0.02
+MIN_SUBTITLE_LINES, MIN_SUBTITLE_SAMPLES = 3, 40
+SUBTITLE_TIMEOUT_SECONDS = 120
+SKIP_TIMEOUT_SECONDS = 230
+CHECKPOINT_TIMEOUT_SECONDS = 220
+LEVEL_TIMEOUT_SECONDS = 200
 # (text_set_color darkens a colour that is brighter than 0.68 in all three parts)
 LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 
@@ -63,8 +68,8 @@ def spoken_lines(probe, _):
             asked.append(read_profile(raw[PROFILE:])["subtitles"])
     language = read_word(probe.mem, probe.at(LANGUAGE))
     wanted = want_subtitles(asked, language == spoken_language(probe))
-    lines, drawn, most = {}, 0, probe.now + 120
-    while probe.now < most and (len(lines) < 3 or sum(lines.values()) < 40):
+    lines, drawn, most = {}, 0, probe.now + SUBTITLE_TIMEOUT_SECONDS
+    while probe.now < most and (len(lines) < MIN_SUBTITLE_LINES or sum(lines.values()) < MIN_SUBTITLE_SAMPLES):
         yield lambda: True
         line = read_word(probe.mem, (read_word(probe.mem, probe.at(LINE)) or 0) + LINE_AT)
         if line:
@@ -86,7 +91,8 @@ def scene_skipped(probe, _):
     """{campaign skips} checks that tapping A skips the opening scene. A skip changes the map or ends the scene
     and turns the game clock back, unlike a scene that runs to its end. The game can refuse the revert while
     the next map is pending (main_start_player_revert)."""
-    kept, began, least, most, quiet, ran = probe.kept, probe.tick, probe.tick, probe.now + 230, None, False
+    kept, began, least = probe.kept, probe.tick, probe.tick
+    most, quiet, ran = probe.now + SKIP_TIMEOUT_SECONDS, None, False
 
     def another():
         state = campaign_state(probe.mem, probe.at)
@@ -117,7 +123,8 @@ def checkpoint_made(probe, _):
     """{campaign checkpoint} walks until the level makes a new save.
     A save made between the scene skip and this step also counts."""
     kept, state = probe.kept, campaign_state(probe.mem, probe.at)
-    first, most, scene = saved_at(state) if state else 0, probe.now + 220, kept.pop("scene", None)
+    first = saved_at(state) if state else 0
+    most, scene = probe.now + CHECKPOINT_TIMEOUT_SECONDS, kept.pop("scene", None)
     if state and scene and scene[0] == state[0]:
         first = scene[1]                    # (the level may have made its save since its opening scene)
     kept.update(map=state and state[0], difficulty=state and state[1])
@@ -133,14 +140,14 @@ def checkpoint_made(probe, _):
     remember_left(kept, state, probe.tick)
     probe.said([("a checkpoint", "the level saves by itself",
                  "a save at tick %d, before it %s" % (state[3], "one at %d" % first if first else "none") if made()
-                 else "none in %.0f s" % (220 - (most - probe.now)),
+                 else "none in %.0f s" % (CHECKPOINT_TIMEOUT_SECONDS - (most - probe.now)),
                  made())])
 
 
 def level_runs(probe):
     """Wait for a readable campaign state and game tick, or time out after 200 seconds.
     Return the deadline so the caller can use the remaining time."""
-    most = probe.now + 200
+    most = probe.now + LEVEL_TIMEOUT_SECONDS
     yield lambda: campaign_state(probe.mem, probe.at) is not None and probe.tick is not None or probe.now > most
     return most
 

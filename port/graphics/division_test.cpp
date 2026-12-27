@@ -11,7 +11,8 @@
    runs that simulate a card's inexact reciprocals (HALO2_PORT_VULKAN_DIVISION,
    port_inverse in graphics_shader_spirv.c). */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
+#include "graphics_pixel.h"
 
 enum
 {
@@ -26,25 +27,9 @@ enum
 struct corner_of
 {
 	float x, y, w, sets[4][4];
-	DWORD colour;
+	DWORD color;
 	bool right, low;
 };
-
-static void corner(corner_of const &c)
-{
-	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(textures_program[i].from, c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
-	D3DDevice_SetVertexDataColor(9, c.colour);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f, (c.y - 240.5f) * c.w / -240.0f, 0.0f, c.w);
-}
-
-static void quad(corner_of const corners[4])
-{
-	D3DDevice_Begin(D3DPT_QUADLIST);
-	for (int i = 0; i < 4; i++)
-		corner(corners[i]);
-	D3DDevice_End();
-}
 
 /* FLAT through PUSHED use nearest-texel sampling. Aim at texel boundaries
    so a rounding error can pick a neighbour with a different colour or depth. */
@@ -74,38 +59,23 @@ static D3DCubeTexture *cube;
 static D3DTexture target, map;      /* the same memory as a texture to read, */
 static D3DSurface target_surface;   /* and as a target to clear */
 
-/* Pack a linear square's row pitch in units of 64 bytes, height and width, each less one. */
-static DWORD linear_square_size(DWORD side)
-{
-	return ((side * 4 / 64 - 1) << 24) | ((side - 1) << 12) | (side - 1);
-}
-
 /* Give the colour target and shadow map a linear texture each for storage.
    draw_target fills the colour squares. fill_shadow_map writes the depths. */
 static void make_linear_textures(void)
 {
-	/* Common identifies the resource with one reference. Format describes one linear 2D level. */
-	enum
-	{
-		SURFACE_HEADER = 0x50001, TEXTURE_HEADER = 0x40001,
-		LINEAR_32 = 0x12, SHADOW_FORMAT = 0x2e, ONE_LEVEL_2D = 0x10029,
-		COLOR_LEVEL = ONE_LEVEL_2D | (LINEAR_32 << 8), DEPTH_LEVEL = ONE_LEVEL_2D | (SHADOW_FORMAT << 8)
-	};
-	target_memory = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
-	target_surface.Common = SURFACE_HEADER;
-	target_surface.Data = target_memory->Data;
-	target_surface.Format = COLOR_LEVEL;
-	target_surface.Size = linear_square_size(SIDE);
+	enum { TEXTURE_HEADER = PORT_COMMON_TYPE_TEXTURE | 1 };
+	target_memory = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
+	surface_at(&target_surface, target_memory->Data, COLOR_SURFACE, SIDE, SIDE);
 	target.Common = TEXTURE_HEADER;
 	target.Data = target_surface.Data;
 	target.Format = target_surface.Format;
 	target.Size = target_surface.Size;
 
-	map_memory = D3DDevice_CreateTexture2(MAP, MAP, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
+	map_memory = D3DDevice_CreateTexture2(MAP, MAP, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	map.Common = TEXTURE_HEADER;
 	map.Data = map_memory->Data;
-	map.Format = DEPTH_LEVEL;
-	map.Size = linear_square_size(MAP);
+	map.Format = DEPTH_SURFACE;
+	map.Size = map_memory->Size;  /* Both views use the same four-byte pixels and row pitch. */
 }
 
 static void fill_textures(void)
@@ -152,17 +122,15 @@ static void fill_textures(void)
 	make_linear_textures();
 }
 
-static void draw_target(D3DSurface *back, D3DSurface *depth)
+static void draw_target(void)
 {
 	D3DDevice_SetRenderTarget(&target_surface, NULL);
 	for (DWORD y = 0; y < SIDE; y += 4)
 		for (DWORD x = 0; x < SIDE; x += 4)
 		{
 			set_viewport(x, y, 4, 4);
-			D3DDevice_Clear(0, NULL, 0xf0, next(), 1.0f, 0);
+			D3DDevice_Clear(0, NULL, CLEAR_COLOR, next(), 1.0f, 0);
 		}
-	D3DDevice_SetRenderTarget(back, depth);
-	set_viewport(0, 0, WIDTH, HEIGHT);
 }
 
 static void sampler_states(DWORD stage, DWORD mip, DWORD address)
@@ -225,8 +193,14 @@ static void use_any_combiners(void)
 	static D3DPIXELSHADERDEF program;
 	memset(&program, 0, sizeof(program));
 	program.PSTextureModes = 1 | 1 << 5;
-	enum { STAGES = 3, DOT_PRODUCT_AB = 0x2000, SELECT_PRODUCT = 0x4000 };
-	DWORD const outputs = (13 << 4) | (12 << 8);  /* A*B to R1, sum or selected product to R0 */
+	enum
+	{
+		STAGES = 3, DOT_PRODUCT_AB = 0x2000, SELECT_PRODUCT = 0x4000, OUTPUT_MAPPING_SHIFT = 15,
+		R0 = 12, R1 = 13, ALPHA = 0x10, FINAL_ALPHA_FROM_R0 = (ALPHA | R0) << 8,
+		THREE_STAGE_MAPPING = 0xfffff210u,  /* low nibbles map stages 0, 1 and 2 to constants 0, 1 and 2 */
+		FINAL_CONSTANT_SETTINGS = 0x1ff
+	};
+	DWORD const outputs = (R1 << 4) | (R0 << 8);  /* A*B to R1, sum or selected product to R0 */
 	program.PSCombinerCount = STAGES | STAGE_CONSTANTS | SELECT_BY_HIGH_BIT;
 	for (int stage = 0; stage < STAGES; stage++)
 	{
@@ -234,17 +208,17 @@ static void use_any_combiners(void)
 		DWORD const operation = kind == 0 ? DOT_PRODUCT_AB : kind == 1 ? SELECT_PRODUCT : 0;
 		program.PSRGBInputs[stage] = four_inputs(8);
 		program.PSAlphaInputs[stage] = four_inputs(8);
-		program.PSRGBOutputs[stage] = outputs | operation | (next() % 5 << 15);
-		program.PSAlphaOutputs[stage] = outputs | (next() % 5 << 15);
+		program.PSRGBOutputs[stage] = outputs | operation | (next() % 5 << OUTPUT_MAPPING_SHIFT);
+		program.PSAlphaOutputs[stage] = outputs | (next() % 5 << OUTPUT_MAPPING_SHIFT);
 		program.PSConstant0[stage] = next();
 		program.PSConstant1[stage] = next();
 	}
-	program.PSC0Mapping = program.PSC1Mapping = 0xfffff210;
-	program.PSFinalCombinerConstants = 0x1ff;
+	program.PSC0Mapping = program.PSC1Mapping = THREE_STAGE_MAPPING;
+	program.PSFinalCombinerConstants = FINAL_CONSTANT_SETTINGS;
 	program.PSFinalCombinerConstant0 = next();
 	program.PSFinalCombinerConstant1 = next();
 	program.PSFinalCombinerInputsABCD = four_inputs(2);
-	program.PSFinalCombinerInputsEFG = 0x1c00;
+	program.PSFinalCombinerInputsEFG = FINAL_ALPHA_FROM_R0;
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
@@ -271,7 +245,7 @@ static void use_kind(DWORD kind, DWORD mapping)
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, kind == BLENDED);
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
 	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
-	D3DDevice_SetRenderState(D3DRS_BLENDOP, mapping & 1 ? D3DBLENDOP_ADD : 0x800b);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, mapping & 1 ? D3DBLENDOP_ADD : PORT_BLEND_OP_REVERSE_SUBTRACT);
 	switch (kind)
 	{
 	case FLAT: case ONE_W: case BLENDED: case LEVEL: case FAR_LEVEL:
@@ -411,7 +385,10 @@ static void level_corner(draw_numbers const &d, corner_of &c)
 	}
 }
 
-/* a corner of a draw by two dot products of a texel, whose places are to be texel boundaries */
+/* Sets the corner coordinates so two dot products aim at texel boundaries.
+   Stage 0 reads a vector from the first texture. Its dot products with the
+   coordinates of stages 1 and 2 give the two coordinates for the flat
+   texture read at stage 2. */
 static void product_corner(draw_numbers const &d, corner_of &c)
 {
 	/* Divisors used by port_dot_vector for each byte or byte pair. */
@@ -430,8 +407,10 @@ static void product_corner(draw_numbers const &d, corner_of &c)
 		c.sets[1][2] = 4000.0f;
 }
 
-/* a corner's coordinates by the draw's kind. q: its fourth coordinate; along: a coordinate that crosses the texels while
-   the other one stays on its line */
+/* Sets the corner's texture coordinates for this kind of draw.
+   For projected reads, q is the fourth coordinate. For CUBE, q is the
+   magnitude of the largest component of the direction. Some draws use
+   along to cross texels on one axis while another stays on a boundary. */
 static void corner_sets(draw_numbers const &d, float q, float along, corner_of &c)
 {
 	float *s = c.sets[0];
@@ -563,7 +542,7 @@ static void random_draw(DWORD kind)
 		c.x = d.x0 + (c.right ? d.wide : 0.0f);
 		c.y = d.y0 + (c.low ? d.high : 0.0f);
 		c.w = d.w * between(0.5f, 3.0f);
-		c.colour = kind == COMBINED ? next() : 0xff0055aau;
+		c.color = kind == COMBINED ? next() : 0xff0055aau;
 		for (int set = 0; set < 4; set++)
 			for (int k = 0; k < 4; k++)
 				c.sets[set][k] = k == 3 ? 1.0f : 0.0f;
@@ -571,7 +550,7 @@ static void random_draw(DWORD kind)
 	}
 	if (kind == SHADOW)
 		fill_shadow_map(d.depth);
-	quad(corners);
+	draw_textured_quad(corners);
 }
 
 int main()
@@ -593,7 +572,7 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	load_own_program(textures_program, 4);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	for (DWORD kind = 0; kind < KINDS; kind++)
@@ -602,10 +581,10 @@ int main()
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 		seed = 0x9e3779b9u + kind * 7919u;
 		if (kind == PUSHED)
-			draw_target(back, depth);
+			draw_target();
 		D3DDevice_SetRenderTarget(back, depth);
 		set_viewport(0, 0, WIDTH, HEIGHT);
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000, 1.0f, 0);
 		for (int i = 0; kind == BLENDED && i < DRAWS; i++)
 			random_draw(FLAT);           /* (what it is blended with) */
 		for (int i = 0; i < DRAWS; i++)

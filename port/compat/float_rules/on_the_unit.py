@@ -1,5 +1,9 @@
-"""port/compat/float_rules/on_the_unit.py: part of a compiler pass over LLVM's text form (__init__.py): which results of
-a function are worked out on the float unit."""
+"""Identify the results that the console computes on the float unit in one LLVM function.
+This is part of the compiler pass described in __init__.py.
+
+Start with held(function, whole). It finds operations that use the float unit directly.
+For files that also use SSE, follow Beside.held. It assigns whole expressions to the two units
+and repeats the analysis as it finds more values that must be stored or used only on the float unit."""
 
 import float_order
 from float_rules.forms import EDGE, FIELD, IN_DOUBLES, LOADED, PLACE, RESULT, STORE, TOKEN, VARIABLE, plain
@@ -46,7 +50,9 @@ class Beside:
         self.only = set()        # the variables that nothing but the float unit uses beside them
 
     def once(self, i):
-        """an inner result of an expression"""
+        """Return true if line i is an intermediate result used once in the same block.
+        A shared divisor, a result stored across a call or a value passed through a record field
+        counts as a separate variable even when it has just one use."""
         reads, f = self.f.reads(i), self.f
         return len(reads) == 1 and f.used_in_block(i, reads[0]) and f.steps[i][1].group(1) not in f.divisors and \
             not self.put_away(i, reads[0]) and not self.through_a_field(i, reads[0])
@@ -65,8 +71,10 @@ class Beside:
         return (self.f.of_the_source(i) or self.f.steps.get(i, ("",))[0] == "from") and i not in self.sources
 
     def joined(self, i):
-        """what a variable is behind the arms of a branch that set it (by its name: a number of its own behind it, or cond for a
-        choice of the source. The others are fields that clang keeps out of memory)"""
+        """Return true if line i selects the value of a source variable where branches meet.
+        Skip stores that clang combines. A variable's name ends in a number after a period, or
+        starts with cond for a choice in the source. The other names stand for record fields
+        that clang keeps out of memory."""
         kind, m = self.f.steps.get(i, ("", None))
         return kind in ("phi", "choice") and i not in self.f.merged and VARIABLE.search(plain(m.group(1)))
 
@@ -180,7 +188,10 @@ class Beside:
         return self.is_stored(d, k) or bool(self.joined(d)) or d in self.shared and not of_a_variable
 
     def settle(self, i, ends_in_variable):
-        """An expression that ends at line i: on the float unit or in SSE. ENDS_IN_VARIABLE: in one that SSE may hold."""
+        """Choose which unit computes the expression ending at line i.
+        Mark the expression's lines when the float unit computes it. If SSE computes it, record
+        which inputs from the float unit need a store. ends_in_variable is true when the result
+        goes into a variable that SSE may hold."""
         f = self.f
         lines, starts = self.expression(i)
         if i in self.only or "fresh" in starts or not ends_in_variable and "float unit" in starts and \
@@ -256,7 +267,10 @@ class Beside:
                                               for k, m in enumerate(map(LOADED.match, f.lines[i:]), i))
 
     def variables_of_the_unit(self):
-        """more variables that only the float unit uses beside them and that are worked out there"""
+        """Find more variables for the float unit to compute. All their local uses must be on
+        the float unit or convert the value to double. For arithmetic, check that the expression
+        needs no value held only in SSE. For a variable set by branches, check that the float
+        unit supplies at least one of the incoming values."""
         f, widens = self.f, lambda u: self.f.steps.get(u, ("",))[0] == "widen"
         # one that starts from none of SSE
         variables = self.shared | {i for i in f.steps if self.arithmetic(i) and not self.once(i) and i not in self.on}

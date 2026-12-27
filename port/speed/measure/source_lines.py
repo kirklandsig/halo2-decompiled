@@ -1,4 +1,6 @@
-"""A run's samples by source line."""
+"""Report samples in the game's program by function and source line.
+Also count samples across all code, including host libraries, by owner and function
+for the thread and scene reports."""
 import collections
 import os
 

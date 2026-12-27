@@ -15,6 +15,8 @@ OUT = ROOT / "build" / "port" / "library"
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1",
               "-mstackrealign", "-fms-extensions", "-msse2", "-mfpmath=sse"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
+# the runtime's reader of the player's copy, a folder or the image of the disc: the films and the start-up values come through it
+DISC = ("disc_files", "disc_image")
 FAMILIES = ("movie", "compression", "pages", "startup")
 SOURCES = {"movie": ("movie",), "compression": ("encode", "blocks", "checksum"), "pages": ("pages",)}
 CALLERS = {"movie": ("bink_initialization", "movie_player", "game_state_module_callbacks"),
@@ -103,6 +105,10 @@ def page_delete_checks(base, pages, holder, log):
     return len(pairs)
 
 
+def disc_objects(base, log):
+    return [compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], base / "runtime" / (name + ".c"), log) for name in DISC]
+
+
 def measure(family, game, base, log):
     native = [compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], LIBRARY / (n + ".c"), log)
               for n in SOURCES[family]]
@@ -118,8 +124,8 @@ def measure(family, game, base, log):
     if family == "movie":
         for n in ("memory", "code_memory", "places_linux", "errors"):
             support.append(compile_one(host, base / "runtime" / (n + ".c"), log))
-        # the film player opens a film through the compiler layer's own open of a console name
         support.append(compile_one(host, base / "compat" / "msvc_runtime.c", log))
+        support += disc_objects(base, log)
     if family == "compression":
         for n in ("loop_allocator", "loop_allocator_zlib"):
             support.append(compile_one(game, ROOT / "src" / (n + ".cpp"), log))
@@ -150,12 +156,12 @@ def measure_startup(game, base, log):
     callers = [compile_one(game, ROOT / "src" / (name + ".cpp"), log) for name in units]
     runtime = compile_one(RUNTIME_CC + ["-I" + str(base / "platform")], base / "compat/msvc_runtime.c", log)
     fixture = compile_one(game, LIBRARY / "startup_test.cpp", log)
-    binary = link("startup", [native, fixture, *callers, runtime], log)
+    binary = link("startup", [native, fixture, *callers, runtime, *disc_objects(base, log)], log)
     cases = runpy.run_path(str(LIBRARY / "startup_test.py"))
     return cases["measure"](binary, OUT)
 
 
-def measure_films(drive, log):
+def measure_films(drive, base, log):
     """The film player against made-up films (movie_test.py): the player and its fixture as a host
     program with a made-up sound device and a clock of its own, and a stand-in for the system's loader
     call in front of it."""
@@ -164,10 +170,11 @@ def measure_films(drive, log):
     fixture = compile_one(strict, LIBRARY / "movie_film_test.c", log)
     clock = compile_one(strict, LIBRARY / "movie_clock_test.c", log)
     wrapped = ("clock_gettime", "nanosleep", "pthread_create", "pthread_join")
-    binary = link("movie_film", [fixture, clock, native], log, wrapped=wrapped)
+    disc = disc_objects(base, log)
+    binary = link("movie_film", [fixture, clock, native, *disc], log, wrapped=wrapped)
     # the player with the Mac's parts in it, for what it tells a player there
     mac = compile_one(strict + ["-D__APPLE__"], LIBRARY / "movie.c", log, "-mac")
-    mac = link("movie_film_mac", [fixture, clock, mac], log, wrapped=wrapped)
+    mac = link("movie_film_mac", [fixture, clock, mac, *disc], log, wrapped=wrapped)
     shim = OUT / "movie_loader_test.so"
     run(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", LIBRARY / "movie_loader_test.c", "-o", shim],
         log)
@@ -202,7 +209,7 @@ def main():
                 total += count
                 result.append(f"{family}: {count} checks passed, {detail}")
             if args.through == FAMILIES[-1]:
-                count, detail = measure_films(drive, log)
+                count, detail = measure_films(drive, base, log)
                 total += count
                 result.append(f"films: {count} checks passed, {detail}")
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:

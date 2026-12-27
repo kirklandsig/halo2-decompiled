@@ -41,20 +41,19 @@ def read(data):
     _, strings, heads = inside.read_elf_sections(data)
 
     def text(table, at):
-        at += heads[table].start
-        return data[at:data.index(b"\0", at)].decode("latin-1")
+        return whole.elf_string(data, heads[table], at).decode("latin-1")
 
     table = next((h for h in heads if h.kind == whole.ELF_SYMBOLS), None)
     if table is None:
         return {}, []
-    symbols = list(inside.read_elf_symbols(data, table))
+    symbols = list(whole.read_elf_symbols(data, table))
 
     # Collect sizes from definitions. A reference can name a variable
     # whose definition is in another object.
     sizes, places = {}, []
-    for name, value, size, info, other, section in symbols:
-        if info & inside.ELF_TYPE_MASK == inside.ELF_OBJECT and info >> 4 and section and size:
-            sizes[text(table.link, name)] = size
+    for symbol in symbols:
+        if symbol.type == whole.STT_OBJECT and symbol.binding and symbol.section and symbol.size:
+            sizes[text(table.link, symbol.title)] = symbol.size
 
     # Each relocation points into the section to patch. The four bytes
     # there hold the offset to add to the symbol's address.
@@ -65,18 +64,18 @@ def read(data):
         if not target.flags & whole.ELF_IN_PROGRAM or target.kind == whole.ELF_NO_BYTES:
             continue
         where = None
-        for at, info in struct.iter_unpack("<II", data[h.start:h.start + h.length]):
+        for at, info in whole.ELF_REL.iter_unpack(data[h.start:h.start + h.length]):
             kind, symbol = info & 255, symbols[info >> 8]
-            if kind not in (ABSOLUTE, RELATIVE, BASED) or not symbol[3] >> 4:
+            if kind not in (ABSOLUTE, RELATIVE, BASED) or not symbol.binding:
                 continue
-            if symbol[3] & inside.ELF_TYPE_MASK in (inside.ELF_FUNCTION, whole.ELF_SECTION):
+            if symbol.type in (whole.STT_FUNC, whole.ELF_SECTION):
                 continue
             distance, = struct.unpack_from("<i", data, target.start + at)
             if kind == RELATIVE:
                 distance += 4                # from the end of the four bytes, as a call has it
             if where is None:
                 where = text(strings, target.title)
-            places.append((where, text(table.link, symbol[0]), distance, bool(target.flags & whole.ELF_CODE)))
+            places.append((where, text(table.link, symbol.title), distance, bool(target.flags & whole.ELF_CODE)))
     return sizes, places
 
 

@@ -98,13 +98,12 @@ int PORT_TEST_CALL port_test_close(int s)
 static int port_test_udp_free(unsigned int port)
 {
 	struct sockaddr_in address;
-	int s = socket(AF_INET, SOCK_DGRAM, 0), result;
-	if (s < 0 || port > 0xffff)
-	{
-		if (s >= 0)
-			close(s);
+	int s, result;
+	if (port > 0xffff)
 		return 0;
-	}
+	s = socket(AF_INET, SOCK_DGRAM, 0);
+	if (s < 0)
+		return 0;
 	memset(&address, 0, sizeof(address));
 	address.sin_family = AF_INET;
 	address.sin_port = htons((unsigned short)port);
@@ -208,9 +207,11 @@ int PORT_TEST_CALL port_test_is_second(void *state, int size)
 	return 0;
 }
 
-/* waits up to milliseconds for the second process to end: its exit
-   status, -1 when it ended otherwise, -2 while it still runs; with a
-   negative time it is stopped (-1) */
+/* Wait for the second process to exit and return its exit status.
+   Check immediately, then every 5 milliseconds. Round the requested
+   wait up to a whole number of steps. Return -2 if the process still
+   runs at the last check. Return -1 if the wait fails or the process
+   ends abnormally. A negative time stops the process and returns -1. */
 int PORT_TEST_CALL port_test_wait_child(int child, int milliseconds)
 {
 	int status = 0, waited;

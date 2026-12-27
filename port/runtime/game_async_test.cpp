@@ -90,7 +90,7 @@ static byte g_data[0x50000];
 static byte g_back[sizeof(g_data)];
 enum { resized_bytes = 0x1000 };
 
-static void one_task()
+static void check_worker_and_task_completion()
 {
 	bool volatile done = false;
 	g_main_thread = GetCurrentThreadId();
@@ -133,20 +133,22 @@ static void one_task()
    and raises the lowest priority. */
 static void priorities()
 {
-	bool volatile gate_done = false, a = false, b = false, c = false, d = false;
+	bool volatile gate_done = false, low_done = false, high_done = false;
+	bool volatile first_tie_done = false, second_tie_done = false;
 	queue(0, gate_task, 0, _async_category_fonts, &gate_done);
 	for (long i = 0; i < 2000 && !g_gate_running; i++)
 		Sleep(1);
-	long low = queue(1, record_task, 1, _async_category_textures, &a);
-	queue(5, record_task, 5, _async_category_textures, &b);
-	queue(3, record_task, 3, _async_category_textures, &c);
-	queue(3, record_task, 33, _async_category_textures, &d);
+	long low = queue(1, record_task, 1, _async_category_textures, &low_done);
+	queue(5, record_task, 5, _async_category_textures, &high_done);
+	queue(3, record_task, 3, _async_category_textures, &first_tie_done);
+	queue(3, record_task, 33, _async_category_textures, &second_tie_done);
 	TEST_CHECK("async.cpp", "async_category_has_tasks finds a queued task's category",
 		async_category_has_tasks(_async_category_textures) && async_category_has_tasks(_async_category_fonts));
 	TEST_CHECK("async.cpp", "async_task_set_priority moves a queued task to a new priority",
 		async_task_set_priority(low, 4));
 	g_gate_open = true;
-	bool all = wait_done(&gate_done) && wait_done(&a) && wait_done(&b) && wait_done(&c) && wait_done(&d);
+	bool all = wait_done(&gate_done) && wait_done(&low_done) && wait_done(&high_done) &&
+		wait_done(&first_tie_done) && wait_done(&second_tie_done);
 	TEST_CHECK("async.cpp", "the held tasks all run", all && g_order_count == 4);
 	TEST_CHECK("async.cpp", "higher priority first, equal priorities in queue order (async_task_should_run_before)",
 		g_order[0] == 5 && g_order[1] == 1 && g_order[2] == 3 && g_order[3] == 33);
@@ -191,15 +193,6 @@ static s_file_handle opened_by_a_task()
 	return file;
 }
 
-/* Returns true if the first count bytes read back match the data written. */
-static bool same_bytes_read(dword count)
-{
-	for (dword i = 0; i < count; i++)
-		if (g_back[i] != g_data[i])
-			return false;
-	return true;
-}
-
 static void written_and_read(s_file_handle file)
 {
 	dword count = 0;
@@ -218,7 +211,7 @@ static void written_and_read(s_file_handle file)
 	done = false;
 	count = 0;
 	async_read_queue_task(file, g_back, sizeof(g_back), 0, 0, 0, &count, &done);
-	bool same = wait_done(&done) && count == sizeof(g_back) && same_bytes_read(sizeof(g_back));
+	bool same = wait_done(&done) && count == sizeof(g_back) && memcmp(g_back, g_data, count) == 0;
 	TEST_CHECK("async_file_tasks.cpp", "async_read_queue_task reads it back at a position", same);
 
 	done = false;
@@ -246,7 +239,7 @@ static void resized_and_closed(s_file_handle file)
 	done = false;
 	async_close_queue_task(file, 0, 0, &done);
 	TEST_CHECK("async_file_tasks.cpp", "async_close_queue_task closes the file",
-		wait_done(&done) && GetFileSize(file.handle, NULL) == 0xFFFFFFFF);
+		wait_done(&done) && GetFileSize(file.handle, NULL) == INVALID_FILE_SIZE);
 }
 
 /* The shortened file still holds the beginning of the original data. */
@@ -257,7 +250,7 @@ static void read_by_its_path()
 	bool volatile done = false;
 	test_fill(g_back, 0, resized_bytes);
 	async_load_whole_queue_task("z:\\async\\deep\\data.bin", g_back, sizeof(g_back), 0, 0, &whole, &success, &done);
-	bool same = wait_done(&done) && success && whole == resized_bytes && same_bytes_read(resized_bytes);
+	bool same = wait_done(&done) && success && whole == resized_bytes && memcmp(g_back, g_data, resized_bytes) == 0;
 	TEST_CHECK("async_file_tasks.cpp", "async_load_whole_queue_task reads a whole file by its path", same);
 
 	success = true;
@@ -269,7 +262,7 @@ static void read_by_its_path()
 int main()
 {
 	test_own_root();
-	one_task();
+	check_worker_and_task_completion();
 	priorities();
 	more_tasks_than_nodes();
 	const s_file_handle file = opened_by_a_task();

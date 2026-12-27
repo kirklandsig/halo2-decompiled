@@ -39,7 +39,7 @@ def stretches_run():
     assert tried(unit(Stretches, goal=PLAIN), 70, near) == (True,) * 4
     for over, runs in ((1.0, False), (-1.0, True)):
         d = unit(Stretches, goal=YARD)
-        assert tried(d, 70, near, pos=(0.0, 0.0, stretches.BELOW[10033] + over))[0] is not runs, over
+        assert tried(d, 70, near, pos=(0.0, 0.0, stretches.BELOW[d.goals[YARD]] + over))[0] is not runs, over
 
 
 @check

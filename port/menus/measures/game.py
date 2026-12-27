@@ -6,9 +6,9 @@ import re
 import struct
 
 from measures.layout import (
-    ENGINE, HEADER_SIZE, OBJECTS, PLAYERS, PLAYERS_MOST, PLAYER_SIZE, PLAYER_UNIT, UNIT_GRENADES, UNIT_LIFE,
+    ENGINE, OBJECTS, PLAYERS, PLAYERS_MOST, PLAYER_SIZE, PLAYER_UNIT, UNIT_GRENADES, UNIT_LIFE,
     UNIT_WEAPONS)
-from measures.level_things import WEAPON_SLOTS, weapon_indices
+from measures.level_things import WEAPON_SLOTS, object_address, weapon_indices
 from measures.places import PLACES_MOST, STATES_AT, STATE_SIZE, read_places, read_tag_numbers, rules_address
 from measures.variant import VARIANT_AT, VARIANT_SIZE, variant_values
 from runner.facts import FINISH_FLAG, GAME_OPTIONS, VARIANT_ENGINE
@@ -28,6 +28,7 @@ SCORES, SCORE_SIZE, TEAM_SCORES, TEAM_SCORE_SIZE, WINS, TEAMS_MOST = 0x308, 0x1c
 LEFT_FLAG, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_HANDICAP = 2, 0x28, 0xc0, 0xc1
 PLAYER_WAIT, PLAYER_OWES, PLAYER_LIVES, PLAYER_DIED = 0x164, 0x168, 0x1ac, 0x1b4
 UNIT_PLACE, UNIT_CAMOUFLAGE = 0x30, 0x2b0
+CARRIED_POSITION = 4  # position in the tuple returned by Level.carried
 # in the rules: how near a player keeps a vehicle from being replaced
 NEAR_RULES, NEAR_BY = 0x534, 0x28
 # Flags, bombs and balls. The count precedes entries of (object, side or ball number, carrier unit, carrier player).
@@ -184,7 +185,7 @@ class Level:
 
     def object(self, index):
         """Where the object of this number is in memory, or None."""
-        return read_word(self.mem, self.objects + (index & 0xffff) * HEADER_SIZE + 8) if index != -1 else None
+        return object_address(self.mem, self.objects, index)
 
     def places(self, kinds):
         return read_places(self.probe, kinds)
@@ -247,8 +248,9 @@ def in_hill(got, player):
 
 
 def trait_of(got, player):
-    """The settings by which a player does more harm and takes less just now: who stands in the hill's, a juggernaut's,
-    or none."""
+    """Return the setting numbers for damage dealt and damage resistance, in that order.
+    Use the juggernaut settings for a juggernaut and the hill settings for a player in the hill.
+    Return (None, None) if neither applies."""
     engine = engine_of(got["variant"])
     if engine == JUGGERNAUT and got["juggernauts"] >> player & 1:
         return JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS

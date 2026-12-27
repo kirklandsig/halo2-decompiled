@@ -49,10 +49,13 @@ volatile port_game_address port_level_globals __attribute__((weak)) = 0;    /* g
 #define PORT_LEVEL_SHADER 0x73686164u    /* shad */
 #define PORT_LEVEL_PARTICLE 0x70727433u  /* prt3 */
 #define PORT_LEVEL_IMPLEMENTATION_BYTES 0x132
+#define PORT_LEVEL_PART_BYTES 4
+#define PORT_LEVEL_BLOCK_BYTES 6
+#define PORT_LEVEL_STEP_BYTES 32
 #define PORT_LEVEL_ENTRIES 8192          /* the most different passes kept */
 #define PORT_LEVEL_SLOTS 16384           /* the table they are found by */
-#define PORT_LEVEL_FAR 4                 /* the steps from the likeliest way of drawing a pass that few draws are off it */
-#define PORT_LEVEL_FARTHEST 8            /* and those that none seen was */
+#define PORT_LEVEL_FAR 4                 /* Ranks this high come last. Few observed draws reach this rank. */
+#define PORT_LEVEL_FARTHEST 8            /* Discard ranks this high. No observed draw reaches this rank. */
 
 /* one different pass: what its shape is made of */
 struct port_level_entry
@@ -64,9 +67,12 @@ struct port_level_entry
 	unsigned char small;                 /* its textures of few levels taken with one (port_level_bitmap) */
 	unsigned char rank;                  /* how far from the likeliest way (0) */
 	unsigned char first_implementation;  /* the first of the pass's implementations that comes to it */
-	unsigned char flat;                  /* its own states turn the depth test off */
+	unsigned char disables_depth_test;
 	unsigned uses, order;                /* the passes that come to it, and the first one's place */
 };
+
+/* Rank and the fields after it describe uses of the pass and do not identify it. */
+#define PORT_LEVEL_KEY_BYTES offsetof(struct port_level_entry, rank)
 
 static struct port_level_entry *port_level_entries;
 static unsigned short *port_level_slots;
@@ -77,20 +83,19 @@ static struct port_level_counts port_level_told;
 
 static unsigned port_level_hash(struct port_level_entry const *e)
 {
-	uint32_t const hash = port_hash32(PORT_HASH32, e, offsetof(struct port_level_entry, rank));
+	uint32_t const hash = port_hash32(PORT_HASH32, e, PORT_LEVEL_KEY_BYTES);
 	return hash ^ hash >> 15;
 }
 
 /* a pass kept, or counted at the one like it */
 static void port_level_keep(struct port_level_entry const *e)
 {
-	size_t bytes = offsetof(struct port_level_entry, rank);
 	unsigned slot = port_level_hash(e) % PORT_LEVEL_SLOTS;
 	struct port_level_entry *had;
 	while (port_level_slots[slot])
 	{
 		had = &port_level_entries[port_level_slots[slot] - 1];
-		if (!memcmp(had, e, bytes))
+		if (!memcmp(had, e, PORT_LEVEL_KEY_BYTES))
 		{
 			had->uses++;
 			if (e->rank < had->rank)
@@ -127,7 +132,7 @@ struct port_level_use
 static int port_level_depth_off(unsigned char const *t, unsigned char const *record)
 {
 	struct port_level_range const range = port_level_range_of(record + 2);
-	int flat = 0;
+	int disables_depth_test = 0;
 	DWORD i;
 	for (i = 0; i < range.count; i++)
 	{
@@ -135,9 +140,9 @@ static int port_level_depth_off(unsigned char const *t, unsigned char const *rec
 		if (!b)
 			return -1;
 		if (b[0] == D3DRS_ZENABLE)
-			flat = !port_level_dword(b + 1);
+			disables_depth_test = !port_level_dword(b + 1);
 	}
-	return flat;
+	return disables_depth_test;
 }
 
 /* Sets the stage's texture format and size in e from the material's
@@ -180,7 +185,9 @@ static unsigned port_level_stage_place(struct port_level_use const *use, unsigne
 	return more;
 }
 
-/* the textures of the record's stages: the other ways they may be; -1 where its tables do not hold */
+/* Fills in the texture formats, sizes and surface mask in e for the
+   requested variant. Returns a mask of other variants to try, with
+   one PORT_LEVEL_BIT per variant, or -1 if a stage entry is missing. */
 static int port_level_stages(struct port_level_use const *use, unsigned char const *t, unsigned char const *record, int way,
 	struct port_level_entry *e)
 {
@@ -215,17 +222,23 @@ static int port_level_stages(struct port_level_use const *use, unsigned char con
 	return (int)more;
 }
 
+/* A nonempty parts range replaces the program stored directly in the record. */
+static struct port_level_range port_level_read_parts(unsigned char const *record)
+{
+	return port_level_range_of(record + 0xf6);
+}
+
 /* the pass kept for up to 64 combinations of its program's parts: the material sets switches 4 and 5, and the
    rest are tried from zero up (shader_external_index_get) */
-static void port_level_keep_parts(struct port_level_use const *use, unsigned char const *t, unsigned char const *record,
+static void port_level_keep_parts(struct port_level_use const *use, unsigned char const *t, struct port_level_range range,
 	int rank, struct port_level_entry *e)
 {
-	struct port_level_range const range = port_level_range_of(record + 0xf6);
 	DWORD const parts = range.count < 8 ? range.count : 8;
 	DWORD ways[8], choice[8], i, k;            /* a part nobody names has its number of ways, else 0 and the way named */
 	for (i = 0; i < parts; i++)
 	{
-		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 0x20), range.first + i, 4);
+		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 0x20), range.first + i,
+			PORT_LEVEL_PART_BYTES);
 		struct port_level_range blocks;
 		unsigned source;
 		if (!b)
@@ -264,14 +277,17 @@ static void port_level_keep_parts(struct port_level_use const *use, unsigned cha
 	}
 }
 
-/* an implementation of a pass kept, with its textures as WAY says, and from the likeliest way in each other
-   variant separately; RANK: how far from the likeliest */
+/* Keeps a pass implementation with the texture variant selected by way.
+   Only the call for PORT_LEVEL_LIKELIEST calls itself to try alternatives.
+   It tries each variant separately. Rank measures how far this choice
+   is from the most likely one. */
 static void port_level_implementation(struct port_level_use const *use, int rank, int way)
 {
 	unsigned char const *t = port_level_at(use->tables, 0x38),
 		*record = port_level_at(use->record, PORT_LEVEL_IMPLEMENTATION_BYTES);
 	struct port_level_entry e;
-	int more, flat, other;
+	struct port_level_range parts;
+	int more, disables_depth_test, other;
 	if (!t || !record)
 		return;
 	memset(&e, 0, sizeof(e));
@@ -280,15 +296,15 @@ static void port_level_implementation(struct port_level_use const *use, int rank
 	e.layer = (unsigned char)use->layer;
 	e.rank = (unsigned char)rank;
 	e.first_implementation = (unsigned char)(use->first_implementation < 255 ? use->first_implementation : 255);
-	flat = port_level_depth_off(t, record);
-	more = flat < 0 ? -1 : port_level_stages(use, t, record, way, &e);
+	disables_depth_test = port_level_depth_off(t, record);
+	more = disables_depth_test < 0 ? -1 : port_level_stages(use, t, record, way, &e);
 	if (more < 0)
 		return;
-	e.flat = (unsigned char)flat;
+	e.disables_depth_test = (unsigned char)disables_depth_test;
 	/* a letter is drawn with a material whose one bitmap is the game's own
 	   picture of the letters it has made so far: linear words of four bits a
 	   channel, its sides powers of two */
-	if (e.flat && e.format[0] && !e.format[1] && !e.format[2] && !e.format[3] && !e.surfaces)
+	if (e.disables_depth_test && e.format[0] && !e.format[1] && !e.format[2] && !e.format[3] && !e.surfaces)
 	{
 		if (way == PORT_LEVEL_LETTER)
 			port_level_header_linear(0x1d, 1, &e.format[0], &e.size[0]);
@@ -298,9 +314,9 @@ static void port_level_implementation(struct port_level_use const *use, int rank
 	for (other = PORT_LEVEL_LIKELIEST + 1; other <= PORT_LEVEL_LETTER && way == PORT_LEVEL_LIKELIEST; other++)
 		if (more & PORT_LEVEL_BIT(other))
 			port_level_implementation(use, rank + (other != PORT_LEVEL_TARGET ? 1 : PORT_LEVEL_FAR), other);
-	/* the program: whole in the record, or put together from parts */
-	if (record[0xf7] & 0xfe)
-		port_level_keep_parts(use, t, record, rank, &e);
+	parts = port_level_read_parts(record);
+	if (parts.count)
+		port_level_keep_parts(use, t, parts, rank, &e);
 	else
 		port_level_keep(&e);
 }
@@ -364,14 +380,21 @@ static void port_level_material(DWORD parameters, unsigned const material_switch
 
 /* ---- the states of a pass ---- */
 
+/* PSCombinerCount flags read by port_combine in graphics_pixel_colour.c. */
+enum
+{
+	PORT_LEVEL_MUX_MSB = 0x100,
+	PORT_LEVEL_C0_PER_STAGE = 0x1000,
+	PORT_LEVEL_C1_PER_STAGE = 0x10000
+};
+
 /* Builds the pixel program in program from the record's texture settings
    and the selected parts, as shader_state_build_combiners does.
    Returns 1 on success. Returns 0 if a required table entry is missing
    or the parts need more than eight ordinary combiner stages. */
-static int port_level_program(unsigned char const *t, unsigned char const *record, unsigned char const parts[8],
-	D3DPIXELSHADERDEF *program)
+static int port_level_program(unsigned char const *t, unsigned char const *record, struct port_level_range range,
+	unsigned char const parts[8], D3DPIXELSHADERDEF *program)
 {
-	struct port_level_range range = port_level_range_of(record + 0xf6);
 	DWORD output = 0, i, j;
 	int final = 0;
 	memset(program, 0, sizeof(*program));
@@ -380,17 +403,21 @@ static int port_level_program(unsigned char const *t, unsigned char const *recor
 	program->PSInputTexture = port_level_dword(record + 0xe6);
 	for (i = 0; i < range.count && i < 8; i++)
 	{
-		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 0x20), range.first + i, 4), *block;
+		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 0x20), range.first + i,
+			PORT_LEVEL_PART_BYTES);
+		unsigned char const *block;
 		struct port_level_range steps;
 		if (!b)
 			return 0;
-		block = port_level_entry_of(port_level_table_of(t + 0x28), port_level_range_of(b + 2).first + parts[i], 6);
+		block = port_level_entry_of(port_level_table_of(t + 0x28), port_level_range_of(b + 2).first + parts[i],
+			PORT_LEVEL_BLOCK_BYTES);
 		if (!block)
 			return 0;
 		steps = port_level_range_of(block + 4);
 		for (j = 0; j < steps.count; j++)
 		{
-			unsigned char const *v = port_level_entry_of(port_level_table_of(t + 0x30), steps.first + j, 32);
+			unsigned char const *v = port_level_entry_of(port_level_table_of(t + 0x30), steps.first + j,
+				PORT_LEVEL_STEP_BYTES);
 			if (!v)
 				return 0;
 			if ((block[2] & 1) && j + 1 == steps.count)
@@ -416,12 +443,15 @@ static int port_level_program(unsigned char const *t, unsigned char const *recor
 		program->PSFinalCombinerInputsABCD = 0xc;
 		program->PSFinalCombinerInputsEFG = 0x2000;
 	}
-	program->PSCombinerCount = (output ? output : 1) | 0x11100;
+	program->PSCombinerCount = (output ? output : 1) | PORT_LEVEL_MUX_MSB | PORT_LEVEL_C0_PER_STAGE |
+		PORT_LEVEL_C1_PER_STAGE;
 	return 1;
 }
 
-/* the device's states as the game's pass would set them, over those under
-   every pass (shader_pass_set): 0 where the pass's tables do not hold */
+/* Sets the device state for a pass. Starts with the common settings
+   from shader_pass_set and applies the pass's own settings.
+   Returns 1 on success. Returns 0 if a required entry is missing or
+   the pixel program cannot be built. Some states may already be set. */
 static int port_level_states(struct port_level_entry const *e, struct D3DBaseTexture *headers)
 {
 	unsigned char const *t = port_level_at(e->tables, 0x38),
@@ -473,9 +503,10 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
 		}
 		port_level_bind_texture(headers, stage, e->format[stage], e->size[stage]);
 	}
-	if (!(record[0xf7] & 0xfe))
+	range = port_level_read_parts(record);
+	if (!range.count)
 		memcpy(&port_graphics.pixel_shader_program, record + 6, sizeof(port_graphics.pixel_shader_program));
-	else if (!port_level_program(t, record, e->parts, &port_graphics.pixel_shader_program))
+	else if (!port_level_program(t, record, range, e->parts, &port_graphics.pixel_shader_program))
 		return 0;
 	port_graphics.has_pixel_shader_program = 1;
 	return 1;
@@ -486,7 +517,7 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
    target that has no depth buffer */
 struct port_level_way
 {
-	unsigned char stencil, stipple, flat, rank;
+	unsigned char stencil, stipple, no_depth_buffer, rank;
 };
 
 static int port_level_ways(int layer, struct port_level_way out[4])
@@ -515,30 +546,32 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 	return 2;
 }
 
-/* Which passes a draw is likely for. Of all a level's shapes only one
-   in ten or so is ever drawn, and where the host device is the processor
-   the default is the likeliest 120 plus shapes drawn before (vulkan/level_shapes.h). So for each
-   kind of pass this is how many of a hundred were drawn, counted over runs
-   on four maps. What tells most is the layer and what the layer's drawing
-   adds to a pass; then, for the layer that is drawn with the light map
-   (3), which of the pass's implementations it is (the first is the level's
-   own ground and walls, the third the objects'; the second and the fourth
-   are drawn seldom), whether the pass turns the depth test off itself
-   (then the first layer never marks the stencil), and whether it is a
-   lesser level of detail's, a bitmap's second way or a part nobody names
-   (the entry's rank). How many materials share a pass says next to
-   nothing: only the order among passes as likely as each other. */
+/* Estimates how many out of 100 passes like this one the game draws.
+   The estimates come from runs on four maps. Only about one in ten
+   shapes gets drawn. When the processor draws, the default is to prepare
+   the 120 most likely shapes plus those drawn before (vulkan/level_shapes.h).
+
+   The best clues are the layer and the states it adds to the pass.
+   On the light map layer (3), the first implementation draws the ground
+   and walls. The third draws objects. The second and fourth see little use.
+   On layer 1, a pass that disables the depth test never marks the stencil.
+
+   The entry's rank also matters. A higher rank can mean less detail,
+   another bitmap variant or a program part the material does not select.
+   The number of materials that share a pass tells us little.
+   port_level_turns uses it only to break ties. */
 static unsigned port_level_chance(struct port_level_entry const *e, struct port_level_way const *way)
 {
-	int usual = !way->stencil && !way->stipple && !way->flat, second = e->rank != 0;
+	int const usual = !way->stencil && !way->stipple && !way->no_depth_buffer;
+	int const second = e->rank != 0;
 	switch (e->layer)
 	{
 	case 1:
 		if (way->stipple)
 			return 0;
 		if (way->stencil)
-			return e->flat ? 0 : second ? 10 : 31;
-		return second ? 10 : e->flat ? 24 : 19;
+			return e->disables_depth_test ? 0 : second ? 10 : 31;
+		return second ? 10 : e->disables_depth_test ? 24 : 19;
 	case 3:
 		if (!way->stencil)
 			return way->stipple ? 0 : second ? 1 : 5;
@@ -548,11 +581,11 @@ static unsigned port_level_chance(struct port_level_entry const *e, struct port_
 			return e->first_implementation == 2 ? 16 : 6;
 		return e->first_implementation == 0 ? 41 : e->first_implementation == 2 ? 28 : 10;
 	case 15:
-		return way->flat ? 1 : way->stencil ? 9 : second ? 5 : 20;
+		return way->no_depth_buffer ? 1 : way->stencil ? 9 : second ? 5 : 20;
 	case 2: case 7: case 8:
 		return second ? 10 : 35;
 	case 10:
-		return way->flat ? 30 : 12;
+		return way->no_depth_buffer ? 30 : 12;
 	case 11: case 16: case 17:
 		return second ? 5 : 13;
 	case 12:
@@ -674,7 +707,10 @@ static void port_level_walk(void)
 	}
 }
 
-/* the passes kept in the ways tried for each layer, the likeliest first: how many, in room for four a pass */
+/* Fill turns with pairs of material passes and layer states, most likely
+   first. The caller supplies room for four pairs per pass.
+   Return the number of pairs kept after dropping ranks at or above
+   PORT_LEVEL_FARTHEST. Trails are separate. */
 static unsigned port_level_turns_of(struct port_level_turn *turns)
 {
 	unsigned count = 0, i, k;
@@ -710,7 +746,7 @@ static void port_level_way_states(int layer, struct port_level_way const *way)
 		D3D__RenderState[D3DRS_ZENABLE] = 1;
 		D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 1;
 	}
-	if (way->flat)
+	if (way->no_depth_buffer)
 	{
 		D3D__RenderState[D3DRS_ZENABLE] = 0;
 		D3D__RenderState[D3DRS_ZWRITEENABLE] = 0;

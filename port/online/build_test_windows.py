@@ -70,7 +70,8 @@ class WindowsBuild:
         self.built = {}
 
     def missing(self):
-        """Why there is no Windows build here, or None."""
+        """Find the Windows tools and DLL folder and check for startup code for the chosen C library.
+        Call this before compiling. Return None on success or a message explaining what is missing."""
         lacks = [n for n in FROM_THE_PROBE if not hasattr(self.probe, n)] if self.probe else ["port/probe.py"]
         if lacks:
             return "this tree's probe lacks %s; no Windows build here" % ", ".join(lacks)
@@ -148,8 +149,9 @@ class WindowsBuild:
         return [parts[1] for parts in lines if len(parts) == 2 and parts[0] == "U"]
 
     def check_names(self):
-        """Check that no host object refers to a stdcall name defined by the game.
-        Save each name's argument byte count and defining object for the link checks."""
+        """Return True if the objects in HOST_SOURCES, the sound server and the Windows host test
+        have no references to stdcall names that the game defines. Save each game name's argument
+        byte count and defining object for the link checks."""
         self.own, self.owner = {}, {}
         for obj in self.game_side:
             for name in self.names(obj, True):
@@ -231,7 +233,9 @@ class WindowsBuild:
         return not wrong and not pulled and bool(self.namesakes)
 
     def link_all(self):
-        """(whether every link and map is right, the programs that are linked)."""
+        """Link the sound DLL and the test programs. Return a pair of a success flag and a list of executable names.
+        The flag is true if every link and every executable's map check succeeds.
+        The list includes each executable that links, even if its map check fails."""
         built = self.built
         # the test's sound library: its own copy of the host layer, no entry point
         exports = ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_WAVE_EXPORTS.items())]

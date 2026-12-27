@@ -3,13 +3,12 @@
 #ifndef PORT_WINDOWS_START_EXIT_H
 #define PORT_WINDOWS_START_EXIT_H
 
-/* The process's end, once everything that must run has: the streams are
-   the caller's to write, then the system's call that runs no DLL's code.
-   The usual end (ExitProcess) stops every other thread where it stands and
-   then calls each DLL once more; a graphics or sound driver's part that
-   waits there for a lock a stopped thread held waits for ever, with no
-   thread left that could notice. Nothing of the port's needs those last
-   calls */
+/* Ends the process with the given status without calling DLL shutdown code.
+   The caller must finish any required cleanup and flush the streams first.
+   ExitProcess stops the other threads and then calls each DLL once more.
+   A graphics or sound driver can wait forever for a lock held by a stopped
+   thread. No thread remains to detect the wait. The port needs none of
+   those final DLL calls. */
 static __declspec(noreturn) void port_end_process(int status)
 {
 	TerminateProcess(GetCurrentProcess(), (unsigned int)status);
@@ -39,6 +38,8 @@ static volatile unsigned long port_exit_thread;
 
 static volatile int port_exit_limit_begun, port_exit_limit_running;
 
+/* Ends a stalled exit with the latest status, including any change by a
+   nested exit while we log the timeout and stop the motors. */
 static void __cdecl port_exit_limit(void *unused)
 {
 	char text[160], *at = text;
@@ -55,6 +56,9 @@ static void __cdecl port_exit_limit(void *unused)
 	port_end_process(port_exit_status);
 }
 
+/* Defined in start_watch.h, included later by start.c. */
+static int port_begin_and_wait(void (__cdecl *thread)(void *), void *argument, const volatile int *running);
+
 void __cdecl exit(int status)
 {
 	unsigned long me = port_thread_id(), first = 0;
@@ -68,15 +72,11 @@ void __cdecl exit(int status)
 		for (;;)
 			SleepEx(0xfffffffful, 0);
 	port_exit_status = status;
-	/* Nested exits share one watchdog. Wait until it runs because Wine
-	   can fault if the process exits while a thread is starting. */
-	if (!__atomic_exchange_n(&port_exit_limit_begun, 1, __ATOMIC_SEQ_CST) &&
-		_beginthread(port_exit_limit, 0, 0) != (unsigned long)-1)
-	{
-		int waited;
-		for (waited = 0; waited < 2000 && !__atomic_load_n(&port_exit_limit_running, __ATOMIC_SEQ_CST); waited++)
-			SleepEx(1, 0);
-	}
+	/* Nested exits share one watchdog. If it starts, wait up to two
+	   seconds for it to signal that it runs. Wine can fault if the
+	   process exits while a thread is starting. */
+	if (!__atomic_exchange_n(&port_exit_limit_begun, 1, __ATOMIC_SEQ_CST))
+		port_begin_and_wait(port_exit_limit, 0, &port_exit_limit_running);
 	/* the graphics backend before any exit-time function, as on Linux
 	   (port/link/time_limit.c): it registers none of its own, since a
 	   driver, a layer or an overlay may register one later than it could,
@@ -88,8 +88,9 @@ void __cdecl exit(int status)
 	port_end_process(status);
 }
 
-/* the quick end, which port/link/start.cpp's last exit-time function
-   calls: this definition comes before the DLL's and flushes the streams */
+/* Flushes the streams and ends the process without running exit handlers.
+   The last exit handler in port/link/start.cpp calls this function.
+   The linker takes this definition before the DLL's. */
 void __cdecl _exit(int status)
 {
 	_flushall();
@@ -143,12 +144,10 @@ int __cdecl on_exit(port_on_exit_function function, void *data)
 
 static volatile int port_console_events;
 
-/* the thread that ends the program after Ctrl+C or Ctrl+Break. It first
-   waits, a second at most, until the event's thread is gone (the handler
-   has returned by then). Under Wine a process that exits while one of its
-   threads is in its last steps can end with status 0 in place of its own:
-   without the wait 30 of 900 such runs did, with sixteen running at once,
-   and none of 900 with it */
+/* Ends the program through exit after Ctrl+C or Ctrl+Break. Wait up to
+   one second for the event thread to return from the handler and finish.
+   Under Wine, exiting while another thread finishes can replace the
+   program's exit status with zero. */
 static void __cdecl port_console_end(void *event_thread)
 {
 	if (event_thread)

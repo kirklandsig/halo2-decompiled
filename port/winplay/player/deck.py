@@ -26,12 +26,16 @@ DECK_OFF = 1.5                  # seconds out of the box until it is off board a
 DECK_AT, DECK_HIGH = 0.45, 0.9  # a place of the lines is come to: this near, flat and in height
 DECK_RATE = 0.22                # the least a read of a push there is taken to move the unit, to avoid running past its place
 DECK_HELD, DECK_LEFT = 3, 7     # pushes that gained nothing: a jump goes with the next ones; the place is passed over
-# a line is joined at the place nearest the unit that is no more than CLIMB over it, and at the one after that only from
-# beside the leg between the two
+# Join a line at the point with the smallest horizontal distance plus twice the height difference.
+# Consider points at most DECK_CLIMB above the unit, or all points if none qualify.
+# Advance to the next eligible point only when the unit is within DECK_BESIDE of the
+# connecting leg and closer to that next point than the full horizontal length of the leg.
 DECK_CLIMB, DECK_BESIDE = 0.75, 0.6
 DECK_DOWN = 6                   # reads at least of a push to a place further down than DECK_HIGH: over the edge, with no jump
 DECK_BACK = 1.1                 # further from the post than this the unit goes back to it
 DECK_LOW = 3.0                  # lower than this in the object's frame is under the post's floor
+CREW_BELOW_POST = 0.3           # count crew this far below the post floor when choosing a side
+CREW_OFF_CENTRE = 0.8           # minimum distance from the centre line to count toward either side
 DECK_HIT = 2.0                  # hurt: the shield low, and hit in the last so many seconds
 DECK_QUIET = 9.0                # seconds with no fight at the post before those below are called up, or gone down to
 DECK_ARMS, DECK_ARMS_POST = 1.5, 1.5    # and before a weapon that lies there is gone to
@@ -49,6 +53,12 @@ DECK_PAST, DECK_HIDE, DECK_HEAD = 2.5, 2.2, 2.2
 DECK_OVER = 40.0                # seconds quiet with nobody left on board and no wait there: the walk's turn again
 DECK_NOTES = 40                 # the times on board that the report keeps
 NEVER = -1e9
+
+
+def advance_waypoint(walk):
+    """Move to the next point on the deck line and start measuring progress anew."""
+    walk["at"] += 1
+    walk["held"], walk["best"] = 0, None
 
 
 class Deck:
@@ -166,7 +176,7 @@ class Deck:
         #                               whether it went there for a wait
         #   waits, released, side       whether a script waits for the volume, whether ordinary play has control again,
         #                               and which side the unit takes toward the roof
-        #   throws, threw               the grenades thrown at one group, and when the last one was
+        #   throws, threw               the number of grenades or shots in this call and the time of the last one
         self.deck = {"since": second, "on at": second, "phase": "post", "note": note, "walk": None, "calls": 0,
                      "post at": NEVER, "fought": NEVER, "called": None, "released": False, "waits": True, "up": None,
                      "roofed": NEVER, "foot at": None}
@@ -233,8 +243,10 @@ class Deck:
         return self.vital["shield"] >= LEVEL_SHIELD_FULL or self.vital["max shield"] <= 0.0
 
     def deck_hurt(self, view, pad, now, second, r, at):
-        """The way out of the fire, for a unit just hit with its shield low: from the slope or under it up to the post, with
-        no fight on the way, for nobody below sees the upper floor; from the post up to the roof, or behind the wall."""
+        """Move a recently hit unit with a low shield toward cover.
+        Return True when a retreat takes this step. Otherwise let ordinary deck actions continue.
+        From the slope or below it, climb to the post without fighting because the crew below
+        cannot see the upper floor. From the post, seek the roof or shelter behind the wall."""
         d, v, lines = self.deck, self.vital, self.carrier["lines"]
         hurt = 0.0 < v["max shield"] and v["shield"] < LEVEL_SHIELD_LOW and second - self.last_hit() <= DECK_HIT
         if hurt and d["up"] is None and at[2] < DECK_LOW:
@@ -258,7 +270,7 @@ class Deck:
     def leave_post(self, second, r, at):
         """Up to the roof on the side with fewer of the crew; behind the wall when one of them stands by the way there."""
         d, lines, crew = self.deck, self.carrier["lines"], self.crew()
-        near = [q for q in crew if q[2] >= DECK_LOW - 0.3 and abs(q[1]) >= 0.8]
+        near = [q for q in crew if q[2] >= DECK_LOW - CREW_BELOW_POST and abs(q[1]) >= CREW_OFF_CENTRE]
         left = sum(1 for q in near if q[1] > 0.0)
         d.update(walk=None, side=1 if 2 * left < len(near) or 2 * left == len(near) and at[1] >= 0.0 else -1)
         hide = lines.get("hide") and flat(at, self.deck_places("hide", at)[-1]) <= DECK_HIDE and any(
@@ -351,7 +363,10 @@ class Deck:
     # ---- the walks and the looks
 
     def deck_places(self, name, at):
-        """The places of the deck line NAME, for a unit AT a place on board."""
+        """Return the route for deck line NAME from the unit's position AT in deck coordinates.
+        Mirror the roof and hide routes to the chosen side. To reach the post, come off
+        the roof, reverse the route down the slope, or approach from the unit's side.
+        All three approaches end at the same post."""
         lines, side = self.carrier["lines"], 1.0 if at[1] * self.carrier["lines"]["post"][0][1] >= 0.0 else -1.0
         if name in ("roof", "hide"):
             return [[x, y * self.deck.get("side", 1), z] for x, y, z in lines[name]]
@@ -365,7 +380,9 @@ class Deck:
         return [[x, y * side, z] for x, y, z in lines["post"][:-1]] + end
 
     def join_line(self, name, at):
-        """The walk along the deck line NAME, from the place of it to join."""
+        """Return a new walk along deck line NAME with its starting point chosen from AT.
+        Favor nearby points that the unit can climb to. Skip to the next point if the unit
+        is already alongside the leg and closer to its end than the length of the leg."""
         places = self.deck_places(name, at)
         low = [j for j in range(len(places)) if places[j][2] - at[2] <= DECK_CLIMB] or range(len(places))
         k = min(low, key=lambda j: flat(at, places[j]) + 2.0 * abs(at[2] - places[j][2]))
@@ -382,7 +399,7 @@ class Deck:
         w = d["walk"]
         places = w["places"]
         while w["at"] < len(places) and flat(at, places[w["at"]]) <= DECK_AT and abs(at[2] - places[w["at"]][2]) <= DECK_HIGH:
-            w["at"], w["held"], w["best"] = w["at"] + 1, 0, None
+            advance_waypoint(w)
         if w["at"] < len(places):
             left = flat(at, places[w["at"]])
             if w["best"] is None or left < w["best"] - 0.1:
@@ -393,7 +410,7 @@ class Deck:
                 self._row(second, "on board: place %d of the way to the %s not come to, %.2f from it: on past it" % (
                     w["at"] + 1, name, left), r)
                 d["note"]["passed over"] += 1
-                w["at"], w["held"], w["best"] = w["at"] + 1, 0, None
+                advance_waypoint(w)
         if w["at"] >= len(places):
             d["walk"] = None
             return False

@@ -34,6 +34,7 @@ your copy of the game.
 | `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the tables of approximate reciprocals, against the processor's own, and the routines the game's assembly blocks call; that the port's function is kept where the game has a body of the same name. `reciprocal_test.py --windows` runs the routines as Windows programs under Wine |
 | `python3 port/compat/x86_in_c_test.py` | that what stands in for x86 on ARM ([Another processor: ARM](../compat/docs/arm.md)) answers like the game's `__asm` blocks and the PC's vector instructions, bit for bit, for a million inputs each; `--every` takes all 2^32 floats where a body has one input; `--arm` runs what stands in on ARM too, in an emulator |
 | `python3 port/compat/not_x86/same_answers.py`, `arm64_test.py` there | the first compares what the game's functions return and write on a PC and on both kinds of ARM. Many need a running game and give [no answer](../compat/not_x86/docs/same_answers.md). The second checks calls between the game's 64-bit ARM code and ordinary C |
+| `python3 port/compat/not_x86/same_levels.py --data DIR --xbe FILE` | the 15 levels of the campaign on a PC and on ARM in an emulator, 400 ticks each, compared after every tick; `--split-screen`: a game of each type for four players. It takes half an hour, most of it the builds and the emulator, and needs your copy of the game |
 | `python3 port/platform/test.py` | the sizes of the platform layer's records |
 | `python3 port/graphics/test.py` | the graphics device, both ways |
 | `python3 port/sound/test.py` | the sound device and the outputs |
@@ -65,6 +66,8 @@ A check may take longer on a busy PC. It may not give another answer. For a new 
   the processor time used, and say so in the check's words.
 - Take free ports from the system, and a folder of its own for each run. Wine's programs in one folder share what they know
   of the display: a test that looks at windows makes one of its own with `port/test_wine_folder.py`.
+- Make a disc image, a folder of the game's files or a map with `port/test_discs.py`: they are made up and small. No
+  test needs a real disc.
 - Write a stand-in program with `port/test_programs.py` when the test has several threads. The system refuses to start a
   file that somebody has open to write to, and a start on another thread can hold it so for a moment.
 

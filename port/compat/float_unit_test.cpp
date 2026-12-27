@@ -1,8 +1,13 @@
-/* port/compat/float_unit_test.cpp: the patterns float_unit_test.py compiles. Each shows one question of where a float is
-   rounded, in the fewest steps that ask it. The test compiles them as a file with SSE and as one without, runs each on the
-   same 20,000 inputs and compares a checksum of the results with the one that the console's compiler's code gave.
+/* These small functions test where the console rounds floats and in what order it adds products.
+   Start with root_times for rounding and products_of_two_vectors for the order of addition.
+   Each pattern uses the fewest steps that ask its question.
 
-   The parameters say what a pattern gets: o has room for 24 floats, of which the first 8 are 0 and the others input. */
+   float_unit_test.py compiles this file with SSE and without it. It runs each pattern on the
+   same 20,000 inputs. It compares the checksum with a reference from the console compiler's
+   code or a calculation by hand. It skips a comparison when the game has no matching function.
+
+   The parameters specify the inputs. The buffer o holds 24 floats. The first 8 start at zero
+   and the remaining 16 hold input values. */
 
 #include <math.h>
 #include <xmmintrin.h>
@@ -45,7 +50,8 @@ T inverse_root(float *o, float a) { float s = 1.0f / (float)sqrt(a); o[8] *= s; 
 T derived_variable(float *o, float a, float b, float c) { float s = (float)sqrt(a); float t = s * b; o[0] = t + c; o[1] = t * c; o[2] = t; }
 T rotation_row(float *o, float const *b, float a, float e) { float s = (float)sin(a), c = (float)cos(a); o[8] = o[8] * c + b[0] * e - b[3] * s; o[9] = o[9] * c + b[1] * e - b[4] * s; o[10] = o[10] * c + b[2] * e - b[5] * s; }
 
-/* beside a variable of SSE */
+/* These patterns combine an x87 result with a value that SSE can calculate.
+   They vary how often the expression uses that value. */
 T times_sse(float *o, float a, float b, float c) { float s = (float)sin(a); float m = b * c; o[0] = s * m; o[1] = m; }
 T sum_with_sse(float *o, float const *b, float a) { float s = (float)sin(a); float m = b[0] * b[1] + b[2]; o[0] = s * b[3] + m * b[7]; o[1] = s * b[4] + m * b[8]; }
 T sum_with_sse_once(float *o, float const *b, float a) { float s = (float)sin(a); float m = b[0] * b[1] + b[2]; o[0] = s * b[3] + m * b[7]; }
@@ -157,7 +163,8 @@ T sum_and_its_root_in_arm(float *o, float a, float b, float c) { o[0] = (a * b +
 T distance_used_four_times(float *o, float a, float b, float c) { float t = (float)fabs(a - b); o[0] = t * b + c; o[1] = t * c; if (t > c) o[2] = t; }
 T larger_of_two_distances(float *o, float a, float b, float c) { float t = (float)fabs(a), u = (float)fabs(b); o[0] = t > u ? t * c : u * c; }
 
-/* a value that a comparison reads on its way: the truth is a branch of its own, and the value is stored before it */
+/* These patterns test when the float unit stores a value that one arm of a branch uses again.
+   When the comparison also uses the value, the float unit stores it before the branch. */
 T root_in_limit_and_arm(float *o, float a, float b, float c, float e) { float t = (float)sqrt(a) * b; if (t * c > e) o[1] = t * b + c; }
 T distance_in_limit_and_arm(float *o, float a, float b, float c, float e) { float t = (float)fabs(a) * b; if (1.0f > (t * 0.5f) * c + e) o[0] = c; else o[1] = t * c + b; }
 T root_in_sum_and_arm(float *o, float a, float b, float c, float e) { float t = (float)sqrt(a) * b; o[2] = (t * 0.5f) * c + e; if (a > c) o[0] = c * t + b; }
@@ -185,7 +192,9 @@ R two_returns(float a, float b, float c) { if (a > b) return (float)sqrt(a) * b;
 R sums_in_two_returns(float a, float b, float c) { if (a > b) return a * b + c; return a * c - b; }
 R variable_of_arms_returned(float a, float b, float c) { float t; if (a > b) t = a * b + c; else t = a * c - b; return t; }
 
-/* a variable that an arm works on in place lies at the bottom of the unit; another above it has to go first, or is stored */
+/* These patterns test how the x87 register stack handles a variable that a branch changes in place.
+   The variable sits at the bottom of the stack. The compiler must use up a value above it
+   first or store that value in memory. */
 T two_shrunk_to_a_limit(float *o, float const *v, float a, float b) { float t = v[0] * a + b, u = v[1] * a - b; if (t * t + u * u > v[2]) { float f = v[3] / (t * t + u * u); t *= f; u *= f; } o[0] += t; o[1] += u; }
 T shrunk_by_its_size(float *o, float const *v, float a, float b) { float t = (v[0] * a - v[1] * b) * v[2]; float m = (float)fabs(t); if (m > v[3]) { float f = v[3] / m; t *= f; o[5] *= f; } o[0] += t; }
 T two_shrunk_in_a_loop(float *o, float const *v, float a, float b) { do { float t = v[0] * a + b, u = v[1] * a - b; if (t * t + u * u > v[2]) { float f = v[3] / (t * t + u * u); t *= f; u *= f; } o[0] += t; o[1] += u; o += 2; v += 4; } while (v[1] > 1.0f && o[8] > 0.5f); }
@@ -202,8 +211,10 @@ T field_summed_in_a_loop(v3 *o, float const *v, float a, float b) { o->i = 0.0f;
 T two_fields_summed_in_a_loop(v3 *o, float const *v, float a, float b) { for (int i = 0; i < 12; i += 2) { o->i += v[i] * a; o->j += v[i + 1] * b; } }
 T variable_stored_in_a_loop(v3 *o, float const *v, float a, float b) { float t = b; for (int i = 0; i < 12; i += 2) { t = t * a + v[i]; o->i = t; } o->j = t * b; }
 
-/* a variable that two roots ask for is one of SSE if it starts from there. A divisor written out divides each time
-   if the numerator needs working out too */
+/* These patterns test which calculations the two roots share and when division repeats.
+   A value shared by the roots stays in SSE if it comes from SSE arithmetic.
+   When the source repeats the divisor expression and each numerator also needs arithmetic,
+   the compiler divides each time. */
 T variable_for_two_roots(float *o, float a, float b, float c, float e) { float v = b - 3.5f; float x = 0.0f - e, y = v * 2.0f; float q = y * y - x * a * 4.0f; o[0] = (0.0f - y - (float)sqrt(q)) / c; o[1] = ((float)sqrt(q) - y) / c; o[2] = x; }
 T roots_of_an_equation(float *o, float a, float b, float c, float e) { float v = b - 3.5f; float x = 0.0f - e, y = v * 2.0f; float q = y * y - x * a * 4.0f; float f = (0.0f - y - (float)sqrt(q)) / (x * 2.0f); float h = ((float)sqrt(q) - y) / (x * 2.0f); float t; if (f >= 0.0f && (0.0f > h || h > f)) t = f; else t = 0.0f > h ? 0.0f : h; o[0] = t; }
 T by_a_divisor_written_out(float *o, float a, float b, float c) { o[0] = (b - c) / (a * 2.0f); o[1] = (c - a) / (a * 2.0f); }
@@ -236,9 +247,10 @@ T products_and_a_distance(float *o, float const *v) { rows const *m = (rows cons
 T two_products_and_a_number(float *o, float const *v, float a, float b) { rows const *m = (rows const *)v; o[0] = m->i.i * a + m->i.j * b + m->i.k; }
 T products_of_a_difference(float *o, float const *v) { v3 d; away((v3 const *)v, (v3 const *)(v + 3), &d); o[0] = dot(&d, (v3 const *)(v + 6)); }
 
-/* behind a branch the float unit reads a field from memory that the function has stored, also where clang hands the stored
-   number on; without one the number is still SSE's. What is made of a call's result is stored, so rounded, when another call
-   follows */
+/* These patterns test when a stored field or a value calculated from a call result gets rounded.
+   After a branch, x87 reads the field from memory even when clang passes the stored value
+   directly to the next calculation. Without the branch, the value stays in SSE.
+   A value calculated from a call result goes to memory and rounds before another call. */
 T fields_brought_to_length_one(s_fields *p, float a, float b) { p->x = p->x * a + b; p->y = p->y * a - b; float f = (float)(1.0f / sqrt(p->x * p->x + p->y * p->y)); p->x *= f; p->y *= f; }
 T fields_brought_to_length_one_if(s_fields *p, float a, float b) { p->x = p->x * a + b; p->y = p->y * a - b; float s = p->x * p->x + p->y * p->y; if (s > 0.0f) { float f = (float)(1.0f / sqrt(s)); p->x *= f; p->y *= f; } }
 T results_of_two_calls(float *o, float a, float b, float c) { float x = callee(a) * 30.0f; other_call(); float y = callee(b) * 30.0f; float d = x - y; o[0] = d; if (d > 0.0f) o[1] = (c - y) / d; }
@@ -284,3 +296,13 @@ struct weighed { struct { float volume, mass; } of; };
 struct pile { v3 place; weighed const *parts; int count; };
 static inline __m128 four_of(float x) { __m128 one = _mm_set_ss(x); return _mm_shuffle_ps(one, one, 0); }
 T total_beside_a_vector(float *o, float const *v) { pile p; p.parts = (weighed const *)v; p.count = 5; __m128 sum = _mm_setzero_ps(); float mass = 0.0f, volume = 0.0f; for (int i = 0; i < p.count; i++) { fill(&p.place); sum = _mm_add_ps(sum, four_of(p.parts[i].of.mass)); mass += p.parts[i].of.mass; volume += p.parts[i].of.volume; } o[0] = mass; o[1] = 1.0f / mass; o[2] = sum.m128_f32[0]; o[3] = volume; }
+
+/* a loop of three small steps is written out: the number of the last turn is made right ahead of the sum, which begins with it */
+T loop_of_differences(float *o, float const *v) { union { v3 name; float n[3]; } d; for (int i = 0; i < 3; i++) d.n[i] = v[i] - v[i + 3]; float s = (float)sqrt(d.name.j * d.name.j + d.name.k * d.name.k + d.name.i * d.name.i); if (s > 0.0001f) { float f = 1.0f / s; d.name.i *= f; d.name.j *= f; d.name.k *= f; } *(v3 *)(o + 4) = d.name; o[0] = s; }
+
+/* a function of the C library gets what was made ahead of a branch from memory */
+T power_behind_a_branch(float *o, float a, float b, float c) { if (a < -2.0f) a = -2.0f; else if (a > 2.0f) a = 2.0f; float ratio = (float)fabs(a / b); float sign = a >= 0.0f ? 1.0f : -1.0f; o[0] = (float)pow(ratio, c) * sign * b; }
+
+/* a number stored in a field of the function's own record, and needed again behind a branch, is still on the unit for the step
+   right behind the store */
+T sine_of_a_stored_field(float *o, float a, float b) { v3 r; r.j = a; r.k = b; r.i = (float)sqrt(a); float s = (float)sin(r.i); if (s > 0.1f) o[4] = (float)sin(r.i * b) * s; else keep(&r, o); }

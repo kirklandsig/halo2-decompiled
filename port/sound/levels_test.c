@@ -1,6 +1,7 @@
-/* The gains that the game moves while a sound plays, other than a placed
-   sound's: for test.py's "gliding levels" (test_levels.py works out every
-   sample that has to come out).
+/* Tests how levels change while a sound plays, including the level a
+   placed sound sends to the rooms. Start at main to see how each mode
+   runs. This is test.py's "gliding levels" test. test_levels.py works
+   out every expected sample.
 
      levels_test levels MODE light|plain
      levels_test centre
@@ -21,14 +22,13 @@
    the device's frame at the seek or the packet, the silent frames after it),
    SPEAKERS (the device's answer for its speakers), ROOM (for rooms: the effect
    and its delay in frames) and DONE. It builds for Linux. */
-#include "checks.h"
+#include "placed_voice_test.h"
 #include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 ENTRY(DirectSoundCreate, 12);
-ENTRY(DirectSoundCreateBuffer, 8);
 ENTRY(DirectSoundDoWork, 0);
 ENTRY(DirectSoundUseLightHRTF4Channel, 0);
 ENTRY(IDirectSound_CreateSoundBuffer, 16);
@@ -38,13 +38,9 @@ ENTRY(IDirectSound_SetPosition, 20);
 ENTRY(IDirectSound_SetOrientation, 32);
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
-ENTRY(IDirectSoundBuffer_SetMixBins, 8);
 ENTRY(IDirectSoundBuffer_SetMixBinVolumes, 8);
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 ENTRY(IDirectSoundBuffer_SetPosition, 20);
-ENTRY(IDirectSoundBuffer_SetMinDistance, 12);
-ENTRY(IDirectSoundBuffer_SetMaxDistance, 12);
-ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_Pause, 8);
 ENTRY(IDirectSoundBuffer_Lock, 32);
@@ -56,19 +52,11 @@ ENTRY(IDirectSoundStream_SetMixBinVolumes, 8);
 ENTRY(IDirectSoundStream_FlushEx, 16);
 ENTRY(IDirectSound_Release, 4);
 
-enum { rate = sound_output_rate, after_ms = 100, room_effect = 9, room_delay = 3 * rate / 20,
-       rooms_frames = rate / 10 };
+enum { rate = sound_output_rate, after_ms = 100, rooms_frames = rate / 10 };
 enum { full = 0, silent = -10000 }; /* levels, in hundredths of a decibel */
 
-/* Every sound here: whole samples of 16 bits, one channel. */
+/* The five playback modes use 16-bit mono samples. */
 static WAVEFORMATEX mono = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
-
-/* Sample I: none zero, at least 3000 from zero, the odd ones below it. */
-static int16_t sample(unsigned i)
-{
-    int value = (int)(3000 + (i * 7919u) % 5000u);
-    return (int16_t)(i % 2 ? -value : value);
-}
 
 /* "voice" and "stream": each work call's milliseconds on the test clock, and
    the move made before it (0 for none, else a row of the levels below). The
@@ -76,7 +64,8 @@ static int16_t sample(unsigned i)
    5 and 5 ms apart, then three after 160, 80 and 600 ms at rest (the game's
    pace, 20 ms), then three more 40, 40 and 20 ms apart. */
 #define REST {20, 0}
-static const struct { unsigned short ms, move; } pace[] = {
+struct pace_step { unsigned short ms, move; };
+static const struct pace_step pace[] = {
     REST, REST,
     {20, 1}, REST,
     {20, 2},
@@ -131,7 +120,7 @@ enum { volume_row = 7, voice_volume = -600, relist_row = 10, relisted_bin = 2 };
    These are the work calls (milliseconds, the move) and the level after each
    move: the first 20 ms after the sound's start, the next ones 20, 5 and 15 ms
    apart, then the reflection's time. */
-static const struct { unsigned short ms, move; } room_pace[] = {
+static const struct pace_step room_pace[] = {
     REST, {20, 1}, {5, 2}, {15, 3}, {20, 4}, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
 };
 static const LONG room_levels[5] = {0, -600, -1500, -300, -900};
@@ -169,17 +158,6 @@ static int16_t impulse_samples[2][impulse_frames];
 static const LONG restart_levels[3][2] = {{0, -600}, {-1200, -300}, {-300, -1500}};
 enum { restart_starts = 3, restart_work_ms = 60, restart_glide_ms = 5,
        restart_frames = (restart_work_ms + restart_glide_ms) * (rate / 1000) };
-
-/* One reflection of the room's input at full level after room_delay. */
-static int room_on(void)
-{
-    if (!test_load_effects(room_effect))
-        return 0;
-    test_set_room(room_effect, &(const port_dsi3dl2reverb){
-        .flDecayTime = 1, .flDecayHFRatio = 1, .flReflectionsDelay = (float)room_delay / rate, .lReverb = -10000,
-        .flHFReference = 5000});
-    return 1;
-}
 
 /* The pairs of a level call: each route's bin and its level in ROW. */
 static void level_pairs(const LONG *row, const DWORD *bins, unsigned count, DSMIXBINVOLUMEPAIR *pairs)
@@ -265,19 +243,11 @@ static int play_stream(LPDIRECTSOUND device)
 
 static int play_rooms(LPDIRECTSOUND device)
 {
-    DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
-    DSMIXBINS list = {5, pairs};
-    DSMIXBINVOLUMEPAIR room_pair = {10, 0};
+    DSMIXBINVOLUMEPAIR room_pair = {bin_rooms, 0};
     DSMIXBINS room_list = {1, &room_pair};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
-    LPDIRECTSOUNDBUFFER b = NULL;
-    DirectSoundCreateBuffer(&desc, &b);
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
     if (!b)
         return 0;
-    IDirectSoundBuffer_SetMixBins(b, &list);
-    IDirectSoundBuffer_SetMaxDistance(b, FLT_MAX, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetMinDistance(b, FLT_MAX, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetRolloffFactor(b, 0, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetPosition(b, 0, 0, 2, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetBufferData(b, sound, rooms_frames * sizeof(sound[0]));
     for (unsigned step = 0; step < room_steps; ++step) {
@@ -317,8 +287,8 @@ static void impulse_start(LPDIRECTSOUNDBUFFER b, unsigned number, int rewrite, u
         void *data = NULL;
         DWORD size = 0;
         IDirectSoundBuffer_Lock(b, 0, sizeof(impulse_samples[0]), &data, &size, NULL, NULL, 0);
-        for (DWORD i = 0; data && i < size / sizeof(int16_t); ++i)
-            ((int16_t *)data)[i] = sample(i);
+        if (data)
+            test_fill_level_samples(data, size / sizeof(int16_t));
         IDirectSoundBuffer_Pause(b, DSBPAUSE_RESUME);
     }
     IDirectSoundBuffer_SetCurrentPosition(b, 0);
@@ -331,7 +301,7 @@ static int play_impulse(LPDIRECTSOUND device)
 {
     LPDIRECTSOUNDBUFFER b[2] = {NULL, NULL};
     for (unsigned i = 0; i < 2; ++i) {
-        DSMIXBINVOLUMEPAIR pair = {14, 0};
+        DSMIXBINVOLUMEPAIR pair = {bin_impulse, 0};
         DSMIXBINS bins = {1, &pair};
         DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &mono, &bins, 0};
         DirectSoundCreateBuffer(&desc, &b[i]);
@@ -468,36 +438,59 @@ static int mixed_centre(void)
     return failures != 0;
 }
 
+struct play_mode {
+    const char *name;
+    int (*play)(LPDIRECTSOUND);
+    const struct pace_step *pace;
+    unsigned steps, ms, moves, starts;
+};
+
+/* Finds the player and its expected timing or start count. Returns NULL for an unknown mode. */
+static const struct play_mode *find_mode(const char *name)
+{
+    static const struct play_mode modes[] = {
+        {"voice", play_voice, pace, pace_steps, pace_ms, pace_moves, 0},
+        {"stream", play_stream, pace, pace_steps, pace_ms, pace_moves, 0},
+        {"rooms", play_rooms, room_pace, room_steps, room_ms, room_moves, 0},
+        {"impulse", play_impulse, .starts = impulse_starts},
+        {"restart", play_restart, .starts = restart_starts}
+    };
+    for (unsigned i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i)
+        if (!strcmp(name, modes[i].name))
+            return &modes[i];
+    return NULL;
+}
+
+/* Reports the starts or moves and returns zero if the pacing table disagrees with its totals. */
+static int check_pace(const struct play_mode *mode)
+{
+    if (!mode->pace) {
+        printf("LEVELS %s %u\n", mode->name, mode->starts);
+        return 1;
+    }
+    unsigned ms = 0, moves = 0;
+    for (unsigned step = 0; step < mode->steps; ++step) {
+        ms += mode->pace[step].ms;
+        moves += mode->pace[step].move != 0;
+    }
+    printf("LEVELS %s %u %u %u\n", mode->name, mode->steps, ms, moves);
+    return ms == mode->ms && moves == mode->moves;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "centre"))
         return mixed_centre();
-    if (argc != 4 || strcmp(argv[1], "levels") ||
-        (strcmp(argv[2], "voice") && strcmp(argv[2], "stream") && strcmp(argv[2], "rooms") &&
-         strcmp(argv[2], "impulse") && strcmp(argv[2], "restart")) ||
-        (strcmp(argv[3], "light") && strcmp(argv[3], "plain"))) {
+    const struct play_mode *mode = argc == 4 && !strcmp(argv[1], "levels") ? find_mode(argv[2]) : NULL;
+    if (!mode || (strcmp(argv[3], "light") && strcmp(argv[3], "plain"))) {
         printf("usage: levels_test levels voice|stream|rooms|impulse|restart light|plain\n");
         return 2;
     }
-    const char *mode = argv[2];
-    int rooms = !strcmp(mode, "rooms"), impulse = !strcmp(mode, "impulse"), restart = !strcmp(mode, "restart");
-    unsigned steps = rooms ? room_steps : pace_steps, ms = 0, moves = 0;
-    for (unsigned step = 0; step < steps; ++step) {
-        ms += rooms ? room_pace[step].ms : pace[step].ms;
-        moves += (rooms ? room_pace[step].move : pace[step].move) != 0;
-    }
-    if (impulse)
-        printf("LEVELS impulse %u\n", (unsigned)impulse_starts);
-    else if (restart)
-        printf("LEVELS restart %u\n", (unsigned)restart_starts);
-    else
-        printf("LEVELS %s %u %u %u\n", mode, steps, ms, moves);
-    if (ms != (rooms ? room_ms : pace_ms) || moves != (rooms ? room_moves : pace_moves)) {
+    if (!check_pace(mode)) {
         printf("FAIL the table\n");
         return 1;
     }
-    for (unsigned i = 0; i < sizeof(sound) / sizeof(sound[0]); ++i)
-        sound[i] = sample(i);
+    test_fill_level_samples(sound, sizeof(sound) / sizeof(sound[0]));
     test_clock(0);
     LPDIRECTSOUND device = NULL;
     if (DirectSoundCreate(NULL, &device, NULL) != S_OK || !device) {
@@ -509,12 +502,12 @@ int main(int argc, char **argv)
     DWORD config = 0xffffffff;
     HRESULT answer = IDirectSound_GetSpeakerConfig(device, &config);
     printf("SPEAKERS %ld %lu\n", (long)answer, (unsigned long)config);
-    if (rooms) {
-        if (!room_on()) {
+    if (mode->play == play_rooms) {
+        if (!test_load_reflection()) {
             printf("FAIL no room\n");
             return 1;
         }
-        printf("ROOM %d %d\n", room_effect, room_delay);
+        printf("ROOM %d %d\n", first_room_effect, test_room_delay);
     }
     IDirectSound_SetPosition(device, 0, 0, 0, DS3D_IMMEDIATE);
     IDirectSound_SetOrientation(device, 0, 0, 1, 0, 1, 0, DS3D_IMMEDIATE);
@@ -522,10 +515,7 @@ int main(int argc, char **argv)
        not the voice's age */
     test_advance(100);
     DirectSoundDoWork();
-    int played = rooms ? play_rooms(device) : impulse ? play_impulse(device) :
-                 restart ? play_restart(device) :
-                 !strcmp(mode, "voice") ? play_voice(device) : play_stream(device);
-    if (!played) {
+    if (!mode->play(device)) {
         printf("FAIL no voice\n");
         return 1;
     }

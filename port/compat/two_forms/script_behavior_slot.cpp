@@ -13,8 +13,9 @@ s_record_pool *g_actors;
 static long port_actor[sizeof(s_actor_view) / sizeof(long)];
 static long port_argument;
 
-/* The game's take-cover evaluator can write to the next slot.
-   The test evaluator records the address it receives. */
+/* Record the address passed to the child evaluator and return the
+   result that keeps the behavior running. The game's take-cover
+   evaluator can use the address to write to the next slot. */
 static short __stdcall port_evaluate(long, s_slot *, long argument)
 {
 	port_argument = argument;

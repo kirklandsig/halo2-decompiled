@@ -77,12 +77,12 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       fights them (menu_fight.py's Fighter) until the game ends by its own
 #       rules; the step ends with the results shown and the session's owner
 #       state 4 (--fight, Planner.fight_step)
-#   ("start-if-leader", SECONDS): in the lobby a game came back to, on a
-#       copy that may or may not lead the session (one that stayed when the
-#       host quit): the copy whose memory says it leads taps A on the
-#       lobby's first item SECONDS after the lobby came back, any other
-#       waits; the step ends on each with the session in the next game
-#       (Planner.start_if_leader_step)
+#   ("start-if-leader", SECONDS): start the next game on the leader.
+#       After the host quits, each remaining copy checks its memory to
+#       see whether it leads. Once the lobby is back and the session is
+#       in the pre-game state, the leader waits SECONDS and taps A on
+#       the first lobby item. The others wait. Each copy finishes the
+#       step when its session enters the next game (Planner.start_if_leader_step).
 #   ("wait", SCREEN, STATE): until the copy shows SCREEN with its session's
 #       owner state STATE (a client's view of the game's end)
 #   ("pause-look", SECONDS): after SECONDS more in the game, a tap of
@@ -104,10 +104,12 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       to be that review (ResultsScreen), shown for SECONDS, then B, which
 #       there only closes it; the step ends with the lobby alone again
 #       (--review)
-#   ("make-guests",): on the sign-in screen, --make-guests more gamepads sign
-#       in, one after another, each with a new profile: A, the list's "create
-#       new profile", START on the name screen, and B on the new profile's edit
-#       menu (Planner.guests_step)
+#   ("make-guests",): try to create a profile for each of the --make-guests
+#       extra gamepads in turn (Planner.guests_step). Press A on the sign-in
+#       screen. Move up to "create new profile" if both its position and the
+#       focus are known. Otherwise take the item in focus. Close an empty
+#       list with B and skip that guest. For a new profile, press START on
+#       the name screen and B on the edit menu.
 #   ("guests",): in the lobby, each guest presses START and takes the
 #       profile in focus. Wait for Session.read_session_details to show that player
 #       before starting the next guest. If no profile is available,
@@ -165,9 +167,11 @@ SIGN_IN_SCREEN = "c_4way_signin_screen"
 BROWSER_SCREEN = "c_network_squad_browser_screen"
 MENU_RESULTS = (("c_campaign_options_dialog", 0), ("c_gamertag_select_screen", 1), (SIGN_IN_SCREEN, None),
                 ("c_settings_screen", 4))
-TO_MAIN_MENU = [
-    ("press", "c_press_start_screen", "start-button", 3),
+TO_PROFILE = [
+    ("press", PROFILE_TITLE, "start-button", 3),
     ("profile",),                                                # the list of profiles: a saved one, or a new one and its name
+]
+TO_MAIN_MENU = TO_PROFILE + [
     ("accounts", None, "a-button", 2),                           # the list of accounts: "Don't sign in"
 ]
 TO_SYSTEM_LINK = TO_MAIN_MENU + [
@@ -213,9 +217,7 @@ PLANS = {
     # the title's list of profiles alone, and whatever the game opens after
     # it for 60 s (a profile that remembers an account, with the
     # console's automatic sign-in on, goes to the sign-in at once)
-    "title-profile": [
-        ("press", "c_press_start_screen", "start-button", 3),
-        ("profile",),
+    "title-profile": TO_PROFILE + [
         ("stay", 60),
     ],
     # the sign-in and what the game makes of its end (with the

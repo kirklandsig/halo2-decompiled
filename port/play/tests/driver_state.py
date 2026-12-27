@@ -1,5 +1,6 @@
-"""The lists of what the driver keeps of its run, its own (driver/state.py) and that of the rules for the Windows image
-(winplay/driver_rules), against the code that reads and writes it."""
+"""Check the lists of driver state keys and their writers against the Python source.
+One list belongs to the driver in driver/state.py. The other covers the extra keys used
+by the Windows rules in winplay/driver_rules."""
 import ast
 import collections
 import os
@@ -18,7 +19,7 @@ def is_state(node):
 
 
 def text_of(node):
-    """The text that the expression is, None for any other."""
+    """Return the value of a string literal or None for any other expression."""
     return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
 
 
@@ -63,8 +64,10 @@ def keys_of(source):
 
 
 def compare(listed, folder, others=(), **files):
-    """The list LISTED against the Python files of a folder, and FILES by their parts' names. OTHERS: the keys of another list
-    that they may use."""
+    """Check that listed covers exactly the state keys the source uses, names their writers
+    and gives each key a meaning. Scan the Python files under folder and any extra files
+    passed by keyword, with part names as keywords and paths as values.
+    Exclude keys in others from the comparison of used and listed keys."""
     named, writers = set(), collections.defaultdict(set)
     for at, _, names in os.walk(folder):
         files.update((os.path.relpath(os.path.join(at, n), folder)[:-3].replace(os.sep, "."), os.path.join(at, n))
@@ -94,7 +97,9 @@ def the_state_is_listed():
 
 @check
 def a_use_of_the_state_is_found():
-    """Each way of reading and writing a key is seen, and what is not the state is not."""
+    """Check which uses of literal state keys count as reads or writes.
+    Changing a stored value counts as a write. Removing a key with pop or del counts only
+    as a use. Ignore keys in unrelated dictionaries and keys supplied by a variable."""
     source = 's["a"] = 1; self.s["b"].append(2); s.setdefault("c", []); s.update({"d": 1}, e=2); s.get("f"); "g" in s\n' \
              's["h"]["x"] = 3; s.pop("i"); t["j"] = 1; del s["k"]; d.s.get("l", {}).pop(3); s[name] = 2\n' \
              'self.looks_again("m", 5); since_when(s, "n", 1, 2)\n'

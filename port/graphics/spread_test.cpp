@@ -41,27 +41,11 @@ static void use_pixel_program(DWORD one, DWORD two)
 	memset(&program, 0, sizeof(program));
 	for (DWORD stage = 0; stage < 4; stage++)
 		program.PSTextureModes |= 1u << (5 * stage);
-	program.PSCombinerCount = 0x11100;
-	program.PSFinalCombinerInputsABCD = one == two ? 8 + one : (8 + one) << 24 | (8 + two) << 16;
-	program.PSFinalCombinerInputsEFG = (0x18 + one) << 8;
+	program.PSCombinerCount = FINAL_COMBINER_ONLY;
+	DWORD const a = FIRST_TEXTURE_REGISTER + one, b = FIRST_TEXTURE_REGISTER + two;
+	program.PSFinalCombinerInputsABCD = one == two ? a : (a << 24) | (b << 16);
+	program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | a) << 8;
 	D3DDevice_SetPixelShaderProgram(&program);
-}
-
-/* Sets one texture stage's filters and address modes. With FILTER_SEVERAL,
-   most limits the number of reads per pixel. Resets the level bias, maximum
-   mip level, color sign and alpha kill to zero. */
-static void sampler_states(DWORD stage, DWORD filter, DWORD most, DWORD mip, DWORD address_u, DWORD address_v)
-{
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, address_u);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, address_v);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, filter);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, filter);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, mip);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, most);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_COLORSIGN, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
 }
 
 /* a corner at a window place with its w and its four texture coordinates */
@@ -72,9 +56,7 @@ static void corner(corner_of const &c)
 	static int const registers[4] = { 8, 10, 11, 12 };
 	for (int i = 0; i < 4; i++)
 		D3DDevice_SetVertexData4f(registers[i], c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
-	D3DDevice_SetVertexDataColor(9, VERTEX_COLOR);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f, (c.y - 240.5f) * c.w / -240.0f, 0.0f,
-		c.w);
+	set_colored_window_vertex(c.x, c.y, 0.0f, c.w, VERTEX_COLOR);
 }
 
 static void quad(corner_of const corners[4])
@@ -124,7 +106,7 @@ static void random_draw(void)
 	{
 		DWORD const kind = next() % 6;
 		D3DDevice_SetTexture(stage, stage == one || stage == two ? colors[stage] : NULL);
-		sampler_states(stage, kind == 0 ? D3DTEXF_POINT : kind == 1 ? D3DTEXF_LINEAR : FILTER_SEVERAL,
+		set_sampler_states(stage, kind == 0 ? D3DTEXF_POINT : kind == 1 ? D3DTEXF_LINEAR : FILTER_SEVERAL,
 			kind < 2 ? next() % 5 : kind - 1, next() % 3, 1 + next() % 4, 1 + next() % 4);
 		if (next() % 4 == 0)
 		{
@@ -210,7 +192,7 @@ static bool strip_right(D3DSurface *back, int times, int *worst)
 	}
 	D3DTexture_UnlockRect(t, 0);
 	set_only_texture(t);
-	sampler_states(0, FILTER_SEVERAL, MOST, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+	set_sampler_states(0, FILTER_SEVERAL, MOST, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 	use_pixel_program(0, 0);
 	/* a texel to a pixel down, `step` across: this format's coordinates are
 	   counted in texels */
@@ -256,7 +238,7 @@ static int read_level_grey(D3DSurface *back)
 		D3DTexture_UnlockRect(t, level);
 	}
 	set_only_texture(t);
-	sampler_states(0, FILTER_SEVERAL, MOST, D3DTEXF_LINEAR, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+	set_sampler_states(0, FILTER_SEVERAL, MOST, D3DTEXF_LINEAR, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	use_pixel_program(0, 0);
 	draw_sample_rectangle(200, 200, 64, 64, 64.0f * 12.0f / SIDE, 0, 64.0f / SIDE);
 	D3DSurface_LockRect(back, &locked, NULL, 0);
@@ -302,8 +284,10 @@ static void print_counts(void)
 		counts[6], counts[7], drawn[PORT_VKP_DRAWN], shader + texture + depth + other, shader, texture, depth, other);
 }
 
-/* the program's word: "mean", the part of that name and FEW frames after it; or a number, so many frames, for a run
-   whose shaders take the driver long */
+/* Runs the random draws and prints a checksum for each frame.
+   The first character of the argument selects the run. An 'm' runs mean_of_reads first,
+   then FEW frames. A digit from 1 through 6 selects that many frames for drivers that
+   take a long time to build the shaders. Otherwise the test draws FRAMES frames. */
 int main(int argc, char **argv)
 {
 	char const word = argc > 1 ? argv[1][0] : 0;
@@ -326,7 +310,7 @@ int main(int argc, char **argv)
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	load_own_program(textures_program, 4);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
@@ -341,7 +325,7 @@ int main(int argc, char **argv)
 		DWORD sum;
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 		D3DDevice_SetRenderTarget(back, depth);
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000, 1.0f, 0);
 		seed = 0x9e3779b9u + frame * 6007u;
 		for (int i = 0; i < DRAWS; i++)
 			random_draw();

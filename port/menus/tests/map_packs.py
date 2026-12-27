@@ -1,5 +1,8 @@
-"""Map packs: the places in a pack's files as made_packs.py writes them and port/runtime/map_pack_records.c reads them,
-held to the source, and the sum of a made patch.lvl."""
+"""Check the map pack field offsets used by made_packs.py and port/runtime/map_pack_records.c
+against the game's source. Also check the checksum of a generated patch.lvl.
+The game computes CRC-32 with the checksum field set to zero. The calculation starts
+with all 32 bits set and uses the reversed polynomial 0xedb88320. The game stores
+the result without the final bit inversion."""
 import os
 import re
 import struct

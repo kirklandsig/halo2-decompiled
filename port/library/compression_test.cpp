@@ -15,9 +15,10 @@ long zlib_inflate_stream_free(s_inflate_stream *);
 
 // More than one stored block (65,535 bytes) and more than two windows (32 KB).
 static byte source[70001], decoded[sizeof(source) + 1], wire[sizeof(source) + 128];
-// Match the game's packing and unpacking pools. Each reserves 0x50 bytes
-// for the allocator header and alignment before loop_allocator_initialize.
-enum { pool_overhead = 0x50 };
+enum { header_bytes = 2, checksum_bytes = 4, container_bytes = header_bytes + checksum_bytes };
+enum { stored_limit = 65535, stored_header = 5 };
+
+// Match the game's packing and unpacking pools.
 static byte game_pool[0x4b000] __attribute__((aligned(16)));
 static byte read_pool[0x10000] __attribute__((aligned(16)));
 
@@ -36,13 +37,20 @@ static void sums()
 	CHECK("both sums wrap", zlib_output_checksum_update(1, source, 65522) == (256ul << 16 | 256));
 }
 
+// Fill the pool so unwritten bytes stand out, then set it up as the game does.
+static s_loop_allocator *initialize_pool(byte *storage, long size, byte fill)
+{
+	memset(storage, fill, size);
+	s_loop_allocator *pool = (s_loop_allocator *)storage;
+	loop_allocator_initialize(pool, size - k_loop_allocator_overhead, "test", 0);
+	pool->disables_compaction = pool->reuses_gaps = true;
+	return pool;
+}
+
 static void round_trip(int level)
 {
 	// Pack bytes that repeat every 29, with the game's pool for the workspace.
-	memset(game_pool, 0x5c, sizeof(game_pool));
-	s_loop_allocator *pool = (s_loop_allocator *)game_pool;
-	loop_allocator_initialize(pool, sizeof(game_pool) - pool_overhead, "test", 0);
-	pool->disables_compaction = pool->reuses_gaps = true;
+	s_loop_allocator *pool = initialize_pool(game_pool, sizeof(game_pool), 0x5c);
 	for (unsigned i = 0; i < sizeof(source); ++i)
 		source[i] = (byte)((i % 29) * 9);
 	memset(wire, 0xa5, sizeof(wire));
@@ -50,22 +58,19 @@ static void round_trip(int level)
 	long status = zlib_pack_buffer(wire, &used, source, sizeof(source), level,
 		loop_allocator_zalloc, loop_allocator_zfree, &pool);
 	CHECK("game pool encoder success", status == 0);
-	CHECK("match coding reduces a repeated network block", used > 6 && used < (long)sizeof(source) / 10);
+	CHECK("match coding reduces a repeated network block", used > container_bytes && used < (long)sizeof(source) / 10);
 	CHECK("level hint and header check", wire[0] == 0x78 && (wire[1] >> 6) == (level == 3 ? 1 : 3) &&
 		(256 * wire[0] + wire[1]) % 31 == 0 && !(wire[1] & 0x20));
-	CHECK("fixed code block", (wire[2] & 7) == 3);
+	CHECK("fixed code block", (wire[header_bytes] & 7) == 3);
 	CHECK("encoder returned its workspace", pool->free == pool->size && !pool->first && !pool->last);
-	if (status || used < 6 || used >= (long)sizeof(wire))
+	if (status || used < container_bytes || used >= (long)sizeof(wire))
 		return;
 	CHECK("wire tail intact", wire[used] == 0xa5);
 
 	// Unpack them as the game does.
 	memset(decoded, 0xa5, sizeof(decoded));
 	long length = sizeof(source);
-	memset(read_pool, 0xc5, sizeof(read_pool));
-	s_loop_allocator *reader_pool = (s_loop_allocator *)read_pool;
-	loop_allocator_initialize(reader_pool, sizeof(read_pool) - pool_overhead, "test", 0);
-	reader_pool->disables_compaction = reader_pool->reuses_gaps = true;
+	s_loop_allocator *reader_pool = initialize_pool(read_pool, sizeof(read_pool), 0xc5);
 	status = zlib_unpack_buffer(decoded, &length, wire, used,
 		loop_allocator_zalloc, loop_allocator_zfree, &reader_pool);
 	CHECK("game decoder success", status == 0 && length == (long)sizeof(source));
@@ -144,14 +149,14 @@ static void examples()
 		truncated &= zlib_unpack_buffer(decoded, &room, dynamic_stream, n, 0, 0, 0) == _zlib_buffer_error;
 	CHECK("every truncated prefix", truncated);
 	memcpy(wire, stored_abc, sizeof(stored_abc));
-	wire[5] ^= 1;
+	wire[header_bytes + 3] ^= 1;
 	CHECK("bad stored length", zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == _zlib_data_error);
-	wire[2] = 7;
+	wire[header_bytes] = 7;
 	CHECK("reserved block", zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == _zlib_data_error);
 	// Fixed length three and distance one before any literal.
-	wire[2] = 3;
-	wire[3] = 2;
-	wire[4] = 0;
+	wire[header_bytes] = 3;
+	wire[header_bytes + 1] = 2;
+	wire[header_bytes + 2] = 0;
 	CHECK("distance before start",
 		zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == _zlib_data_error);
 
@@ -209,8 +214,10 @@ static void large_blocks()
 	long used = sizeof(wire);
 	long length = sizeof(source);
 	CHECK("stored fallback",
-		zlib_pack_buffer(wire, &used, source, sizeof(source), 3, 0, 0, 0) == 0 && (wire[2] & 7) == 0);
-	CHECK("second stored block", used == (long)sizeof(source) + 16 && wire[2 + 5 + 65535] == 1);
+		zlib_pack_buffer(wire, &used, source, sizeof(source), 3, 0, 0, 0) == 0 && (wire[header_bytes] & 7) == 0);
+	const long block_count = (sizeof(source) + stored_limit - 1) / stored_limit;
+	const long stored_bytes = sizeof(source) + container_bytes + block_count * stored_header;
+	CHECK("second stored block", used == stored_bytes && wire[header_bytes + stored_header + stored_limit] == 1);
 	CHECK("multiple stored blocks decode", zlib_unpack_buffer(decoded, &length, wire, used, 0, 0, 0) == 0 &&
 		length == sizeof(source) && !memcmp(decoded, source, length));
 

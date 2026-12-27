@@ -146,8 +146,10 @@ def build(folder, name, source, *flags):
     return program
 
 
-def runtime_without_memory(folder):
-    """Sorting and printing need no allocation, and nothing lies below the smallest key."""
+def runtime_without_allocation(folder):
+    """Check that partitioning and formatting work with malloc disabled.
+    When the middle key is the minimum, both pointers of the empty lower
+    partition must stay at or above the start of the array."""
     subprocess.run([build(folder, "runtime.c", RUNTIME)], check=True)
 
 
@@ -171,7 +173,7 @@ def counts_on_a_full_disk(folder):
     assert counts.is_file() and counts.read_text() == "previous sample"
 
 
-def vectors_without_a_rounding_mode(folder):
+def vector_test_failures(folder):
     """The test of the vector calls fails without inputs, without the rounding mode it asks for and on a full disk."""
     vectors = build(folder, "vectors.c", VECTORS, "-mssse3", "-mfpmath=sse", "-ffp-contract=off", "-frounding-math",
                     "-Wl,--wrap=fesetround")
@@ -181,7 +183,7 @@ def vectors_without_a_rounding_mode(folder):
         assert subprocess.run([vectors, "1"], stdout=full).returncode == 1
 
 
-def workers_that_do_not_start(folder):
+def worker_creation_and_join_failures(folder):
     """The test of the assembly blocks fails, and says so, when its threads do not start or cannot be waited for."""
     # The thread stubs never start a worker. Trap if a comparison runs anyway.
     for name in x86_in_c_test.BLOCKS:
@@ -197,8 +199,8 @@ def workers_that_do_not_start(folder):
 
 def main():
     (ROOT / "build").mkdir(exist_ok=True)
-    for test in (runtime_without_memory, numbers_written_in_pieces, counts_on_a_full_disk, vectors_without_a_rounding_mode,
-                 workers_that_do_not_start):
+    for test in (runtime_without_allocation, numbers_written_in_pieces, counts_on_a_full_disk, vector_test_failures,
+                 worker_creation_and_join_failures):
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
             test(folder)
     print("Compiler layer failure tests passed")

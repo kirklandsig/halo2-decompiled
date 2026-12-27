@@ -172,7 +172,8 @@ static const char *const every_ways[] = {
 };
 enum
 {
-	EVERY_NO_WINDOW = 1, EVERY_SILENT = 2, EVERY_KEY = 4, EVERY_CLOSE = 8
+	EVERY_NO_WINDOW = 1, EVERY_SILENT = 2, EVERY_KEY = 4, EVERY_CLOSE = 8,
+	EVERY_PROCESS_FAILED = 128 /* the child could not start or did not exit normally */
 };
 
 /* Test one combination selected by every_call, every_way and every_surface.
@@ -251,14 +252,15 @@ static void every(void)
 				if (child < 0 || !WIFEXITED(status) || WEXITSTATUS(status))
 				{
 					size_t at = strlen(list);
-					int how = child < 0 || !WIFEXITED(status) ? 128 : WEXITSTATUS(status);
+					int how = child < 0 || !WIFEXITED(status) ? EVERY_PROCESS_FAILED : WEXITSTATUS(status);
 					wrong_runs++;
 					snprintf(list + at, sizeof(list) - at, "; %s %s (%s)%s%s%s%s%s", calls[every_call].name,
-						every_ways[every_way], every_surface ? "surface" : "renderer", how & 128 ? ", died" : "",
-						how < 128 && how & EVERY_NO_WINDOW ? ", window or reason wrong" : "",
-						how < 128 && how & EVERY_SILENT ? ", no picture and nothing said" : "",
-						how < 128 && how & EVERY_KEY ? ", key lost" : "",
-						how < 128 && how & EVERY_CLOSE ? ", close lost" : "");
+						every_ways[every_way], every_surface ? "surface" : "renderer",
+						how & EVERY_PROCESS_FAILED ? ", died" : "",
+						how < EVERY_PROCESS_FAILED && how & EVERY_NO_WINDOW ? ", window or reason wrong" : "",
+						how < EVERY_PROCESS_FAILED && how & EVERY_SILENT ? ", no picture and nothing said" : "",
+						how < EVERY_PROCESS_FAILED && how & EVERY_KEY ? ", key lost" : "",
+						how < EVERY_PROCESS_FAILED && how & EVERY_CLOSE ? ", close lost" : "");
 				}
 			}
 	{

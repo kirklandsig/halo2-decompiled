@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "graphics_level_internal.h"
+#include "graphics_plan.h"   /* combiner input registers */
 #include "graphics_shapes.h"
 
 /* (what a row of the tables leaves out is 0) */
@@ -82,7 +83,14 @@ struct port_own_row
 #define OWN_BLUE 0x1u
 #define OWN_TRANSITION_OP 0xf006u        /* screen_transition_draw_bitmap sets this operation */
 
-/* ---- the programs ---- */
+/* ---- the programs ----
+
+   Each row holds the packed words of a pixel program. The low byte of
+   count gives the number of combiner stages. Bit 0x100 selects the high
+   bit of the alpha value for the multiplexer. Bits 0x1000 and 0x10000
+   give each stage its own first and second constant, respectively.
+   A clear constant bit makes all stages use stage 0's entry for that
+   constant. See port_combine in graphics_pixel_colour.c. */
 
 enum
 {
@@ -239,6 +247,11 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	{kind, OWN_LINEAR | D3DTADDRESS_WRAP}, {kind, OWN_LINEAR | D3DTADDRESS_WRAP}}
 /* a bitmap in the last of the four stages alone, by what it does past its edges */
 #define S_FOURTH(address) {{OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | address}}
+#define S_FOG_READS {OWN_SURFACE, D3DTADDRESS_CLAMP}, {OWN_NONE, 0}, \
+	{OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_CLAMP}
+#define S_FOG_TABLE {S_FOG_READS}
+#define S_FOG_TABLES {S_FOG_READS, {OWN_SURFACE, OWN_LINEAR | D3DTADDRESS_CLAMP}}
+
 /* B_OVER multiplies the source by its alpha. B_LAID takes the source
    as it is. Both multiply the destination by one minus the source alpha.
    B_ADDED adds both colours. B_FOG uses the constant blend colour
@@ -260,6 +273,8 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 #define Z_BEFORE D3DZB_USEW, (D3DCMP_LESSEQUAL & 0xff)
 #define Z_BEHIND D3DZB_USEW, (D3DCMP_GREATER & 0xff)
 #define Z_ALWAYS D3DZB_USEW, (D3DCMP_ALWAYS & 0xff)
+
+#define WEATHER_STATES(mask) {mask, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}
 
 static struct port_own_row const port_own_rows[] = {
 	/* the films, the menus and the loading screen */
@@ -291,24 +306,15 @@ static struct port_own_row const port_own_rows[] = {
 	/* the fog */
 	{P_MASKS_THREE, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR_WRAPPED(OWN_BITMAP)},
 	{P_FOG_FLAT, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_FOG, Z_BEFORE}},
-	{P_FOG_TABLES, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_FOG},
-		{{OWN_SURFACE, D3DTADDRESS_CLAMP}, {OWN_NONE, 0},
-		 {OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_CLAMP}, {OWN_SURFACE, OWN_LINEAR | D3DTADDRESS_CLAMP}}},
-	{P_FOG_TABLE, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_FOG},
-		{{OWN_SURFACE, D3DTADDRESS_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_CLAMP}}},
-	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEFORE},
-		{{OWN_SURFACE, D3DTADDRESS_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_CLAMP}}},
+	{P_FOG_TABLES, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_FOG}, S_FOG_TABLES},
+	{P_FOG_TABLE, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_FOG}, S_FOG_TABLE},
+	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEFORE}, S_FOG_TABLE},
 	/* (fog_layers_begin skips the far depth where the fog does not cover the sky) */
-	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
-		{{OWN_SURFACE, D3DTADDRESS_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_CLAMP}}},
-	{P_FOG_TABLES, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
-		{{OWN_SURFACE, D3DTADDRESS_CLAMP}, {OWN_NONE, 0},
-		 {OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_CLAMP}, {OWN_SURFACE, OWN_LINEAR | D3DTADDRESS_CLAMP}}},
+	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND}, S_FOG_TABLE},
+	{P_FOG_TABLES, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND}, S_FOG_TABLES},
 	{P_MASKS_FOUR, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR_WRAPPED(OWN_BITMAP)},
 	{P_FOG_COVERAGE, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_FOG}, S_NEAREST(OWN_SURFACE)},
-	{P_FOG_TABLES_SAVED, PORT_OWN_LEVELS, 1, {OWN_BLUE, B_NONE},
-		{{OWN_SURFACE, D3DTADDRESS_CLAMP}, {OWN_NONE, 0},
-		 {OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_CLAMP}, {OWN_SURFACE, OWN_LINEAR | D3DTADDRESS_CLAMP}}},
+	{P_FOG_TABLES_SAVED, PORT_OWN_LEVELS, 1, {OWN_BLUE, B_NONE}, S_FOG_TABLES},
 	/* the sprites, the lights, the motion sensor, the marks on surfaces, the water, the weather */
 	{P_SPRITE, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID, Z_BEFORE}, S_WRAPPED(OWN_BITMAP), 1},
 	{P_NOTHING, PORT_OWN_LEVELS, 0, {0, B_NONE, Z_BEFORE}},
@@ -331,14 +337,14 @@ static struct port_own_row const port_own_rows[] = {
 	{P_WATER_SEEN, PORT_OWN_LEVELS, 1, {0, B_NONE, Z_BEFORE, 1}},
 	/* (weather_particles_render sets neither the channels it writes nor what its bitmap does past its edges: both are
 	   what the draw before it left, so each of the six ways is listed, and both of the weather drawn as lines) */
-	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_WRAP)},
-	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_CLAMP)},
-	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_BORDER)},
-	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_WRAP)},
-	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_CLAMP)},
-	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_BORDER)},
-	{P_WEATHER_LINES, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}},
-	{P_WEATHER_LINES, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, WEATHER_STATES(OWN_RGB), S_FOURTH(D3DTADDRESS_WRAP)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, WEATHER_STATES(OWN_RGB), S_FOURTH(D3DTADDRESS_CLAMP)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, WEATHER_STATES(OWN_RGB), S_FOURTH(D3DTADDRESS_BORDER)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, WEATHER_STATES(OWN_RGBA), S_FOURTH(D3DTADDRESS_WRAP)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, WEATHER_STATES(OWN_RGBA), S_FOURTH(D3DTADDRESS_CLAMP)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, WEATHER_STATES(OWN_RGBA), S_FOURTH(D3DTADDRESS_BORDER)},
+	{P_WEATHER_LINES, PORT_OWN_LEVELS, 1, WEATHER_STATES(OWN_RGB)},
+	{P_WEATHER_LINES, PORT_OWN_LEVELS, 1, WEATHER_STATES(OWN_RGBA)},
 	{P_RAY_CLEAR, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE}},
 	{P_RAY_SEEN, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE, Z_BEFORE}, S_LINEAR(OWN_BITMAP)},
 	{P_RAY_SHAPE, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_NONE},
@@ -442,7 +448,9 @@ static DWORD port_own_final_output(int doublings)
    The near form changes the inputs. Air and sprites also set stage 0's alpha operation. */
 static void port_own_start_ramp(struct port_own_ramp const *r, struct port_own_program *p)
 {
-	DWORD const input = r->near_form ? 5 : 4;
+	/* In an alpha input, bit 4 selects alpha. The unmarked V0 and V1 inputs read blue. */
+	enum { T0_ALPHA = PORT_REG_T0 | 0x10 };
+	DWORD const input = r->near_form ? PORT_REG_V1 : PORT_REG_V0;
 	memset(p, 0, sizeof(*p));
 	p->count = 0x11108;
 	p->modes = r->use == RAMP_AIR ? 0x1 : r->use == RAMP_WEATHER ? 0x8421 : 0x21;
@@ -454,7 +462,7 @@ static void port_own_start_ramp(struct port_own_ramp const *r, struct port_own_p
 	p->alpha_out[1] = 0xc00;
 	p->color_in[2] = 0x2020;
 	p->color_out[2] = 0x4d00;
-	p->alpha_in[2] = (r->near_form ? 4u : 24u) << 24 | 0x201140;
+	p->alpha_in[2] = PS_COMBINERINPUTS(r->near_form ? PORT_REG_V0 : T0_ALPHA, 0x20, 0x11, 0x40);
 	p->alpha_out[2] = 0xd00;
 	p->color_in[3] = 0xcc202d20;
 	p->color_out[3] = 0xc00;
@@ -502,6 +510,13 @@ static void port_own_finish_weather_ramp(struct port_own_ramp const *r, struct p
 	p->efg = 0x1d00;
 }
 
+/* Set stage 5's alpha for sprites and patches, adding a doubling above six. */
+static inline __attribute__((always_inline)) void port_own_ramp_alpha(struct port_own_program *p, int doublings)
+{
+	p->alpha_in[5] = 0xd200d00 | (doublings > 6 ? 0x20 : 0);
+	p->alpha_out[5] = port_own_shift(doublings, 4);
+}
+
 /* Apply the ramp's doublings and fade the sprite near the surface behind it. */
 static void port_own_finish_sprite_ramp(struct port_own_ramp const *r, struct port_own_program *p)
 {
@@ -513,8 +528,7 @@ static void port_own_finish_sprite_ramp(struct port_own_ramp const *r, struct po
 	p->alpha_out[4] = 0xc00;
 	p->color_in[5] = 0x2020;
 	p->color_out[5] = 0x4400;
-	p->alpha_in[5] = 0xd200d00 | (r->doublings > 6 ? 0x20 : 0);
-	p->alpha_out[5] = port_own_shift(r->doublings, 4);
+	port_own_ramp_alpha(p, r->doublings);
 	p->color_in[6] = 0x1d201220;
 	p->color_out[6] = port_own_shift(r->doublings, 7);
 	p->alpha_in[6] = 0x18201120;
@@ -536,8 +550,7 @@ static void port_own_finish_patch_ramp(struct port_own_ramp const *r, struct por
 	p->alpha_out[4] = 0xc00;
 	p->color_in[5] = 0x39111912;
 	p->color_out[5] = 0xd00;
-	p->alpha_in[5] = 0xd200d00 | (r->doublings > 6 ? 0x20 : 0);
-	p->alpha_out[5] = port_own_shift(r->doublings, 4);
+	port_own_ramp_alpha(p, r->doublings);
 	p->alpha_in[6] = 0x1d120c02;
 	p->alpha_out[6] = port_own_final_output(r->doublings);
 	p->alpha_in[7] = 0x1d0d0d20;
@@ -722,7 +735,9 @@ int port_own_count(int most_rank)
 	return count;
 }
 
-/* Record the surface mask and whether every texture has just one level. */
+/* Record which stages read surfaces and whether every texture is known
+   to have just one level. A bitmap's temporary header has one level,
+   but the bitmap the game supplies can have more. */
 static void port_own_record_stages(struct port_own_stage const *stages, struct port_level_pass *told)
 {
 	int stage;

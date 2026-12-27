@@ -1,9 +1,9 @@
 """port/winplay/tests/test_retreat.py: the way back for the shield: when the unit leaves a fight for
 it, by which places it goes, where it rests, and how it gets on to its way again."""
 
-from winplay import player_report
 from winplay.player import level, retreat
 from winplay.tests.support import change, check, put_back
+from winplay.tests.worlds import level_report_text, stand_in_ways
 from winplay.tests.fight_worlds import (
     VIEW, FightWatcher, SquadWorld, at_east, beside_enemy, fire_world_run, quiet_answer, track_east)
 
@@ -33,7 +33,7 @@ def level_retreat():
     assert w.deaths == 0 and went and went[0]["back"] >= retreat.LEVEL_RETREAT_MIN and \
         went[0]["ended"] and went[0]["ended"].startswith("the shield is full"), (w.deaths, went)
     assert [p[0] for p in w.passed] == [9, 12], w.passed
-    text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
+    text = level_report_text(s, lv.rows)
     assert "retreat at" in text and "0 deaths" in text, text
 
     with put_back():
@@ -47,10 +47,8 @@ def level_retreat():
 
 @check
 def level_retreat_way():
-    """On a kept way that the retreat goes back along, the walk then goes forward again by the places it went back by: into
-    the list that says how each leg is made too, where the way has one."""
-    from winplay.tests.test_ways import stand_in_ways
-
+    """Check that the unit retraces its retreat when it resumes a saved route.
+    If the route gives instructions for each leg, they must stay aligned with the places on the route."""
     places = [[3.0, 2.0, 0.0], [2.0, 3.0, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
               [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]
     way = stand_in_ways({12: places})
@@ -65,9 +63,10 @@ def level_retreat_way():
 
 @check
 def level_rest_in_fire():
-    """A place to rest that is in an enemy's fire. After a set back to one the unit walks on with the first hit: without the
-    rule it stands there for its shield and is lost, again and again. And a retreat whose shield has not risen for
-    LEVEL_RETREAT_FILL seconds goes further back or on, not after LEVEL_RETREAT_MOST."""
+    """Check when the unit stops resting under enemy fire.
+    After a checkpoint restore, the first hit makes the unit move on. Without this rule it waits
+    for its shield and dies repeatedly. During a retreat, if the shield fails to rise for
+    LEVEL_RETREAT_FILL seconds, the unit retreats farther or moves on before LEVEL_RETREAT_MOST expires."""
     go = lambda **kw: fire_world_run(foe_until=1e9, **kw)
     here = dict(foe=(-1.2, -1.0, 1.0), reach=2.6, shield=0.15, body=0.2, back_at=45.0, limit=200.0)
     w, lv = go(**here)
@@ -119,8 +118,6 @@ def level_fight_or_back():
 def level_cover():
     """A retreat from inside a way file's cover box goes by its places to the last, out of the enemy's reach, and in a stand
     the unit comes out again by them."""
-    from winplay.tests.test_ways import stand_in_ways
-
     def go(covers):
         way = stand_in_ways({}, start=(0.0, 0.0, 1.0, 0.0), covers=covers)
         w, lv = run_stand(ways=way)
@@ -131,7 +128,7 @@ def level_cover():
             w.deaths, retreats)
     said = [r["what"] for r in lv.rows]
     assert any("out from the place out of sight, place 1 of 1" in line for line in said), said[-8:]
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "to a place out of sight" in text, text
     w2, _, retreats2 = go([])
     assert not any(r.get("cover") for r in retreats2), retreats2
@@ -140,8 +137,9 @@ def level_cover():
 
 @check
 def level_retreat_track():
-    """A retreat leaves out the loops that the retreats before it made. With rounds left it goes before a weapon on the floor,
-    and none begins while one has just failed."""
+    """Check that the retreat path skips loops left by earlier retreats.
+    With a low shield and ammunition left, the unit retreats before fetching a weapon.
+    After a failed retreat, it waits before trying again."""
     lv = quiet_answer()
     xs = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 5.1, 4.1, 3.1, 4.0, 5.0, 6.1, 7.0, 8.0]
     lv.track = [{"at": [x, 0.0, 1.0], "full": x == 0.0, "second": 1.0} for x in xs]

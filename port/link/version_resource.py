@@ -30,7 +30,7 @@ def block(key, value=b"", children=(), text=False):
     including the terminating zero supplied by the caller."""
     head = padded(struct.pack("<HHH", 0, len(value) // 2 if text else len(value), int(text)) +
                   key.encode("utf-16-le") + b"\0\0")
-    body = padded(head + value) if children else head + value
+    body = head + value
     for child in children:
         body = padded(body) + child
     return struct.pack("<H", len(body)) + body[2:]

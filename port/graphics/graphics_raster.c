@@ -10,8 +10,10 @@
    - A pixel is drawn when its centre is inside the triangle. The game's
      programs put a pixel's centre at its corner plus a half: render_view_set_constants
      adds 0.5 to the window offset it gives the program (register -85).
-   - A corner's place is taken to 1/256 of a pixel (the nearest step,
-     ties to the even one), as the backend's software device does.
+   - A corner's position is rounded to steps of 1/256 of a pixel.
+     The normal rounding mode takes the nearest step with ties to even,
+     as the backend's software device does. The software rasterizer
+     follows the current rounding mode.
    - A centre exactly on an edge is drawn for the triangle whose top or
      left edge it is, so two triangles that share an edge draw each pixel
      along it once.
@@ -153,12 +155,15 @@ static unsigned port_raster_compare_bits(DWORD function)
 
 /* ---- the band walk four or eight columns at a time ----
 
-   port_raster_band's row loop takes a column at a time: its three edge
-   values, its depth and test, its shares, its inputs, and then a span of
-   four goes to the pixel stage. For a draw whose pixel stage takes a
-   span's pixels side by side (graphics_wide.c: port_pixel_plan_wide), the rows written in
-   graphics_raster_lanes.h do the same steps on eight columns at once
-   (together or in two fours), or on four, a column a lane:
+   The plain walk processes one column at a time. It computes the three
+   edge values, tests the depth and works out the corner weights and
+   pixel inputs. It sends pixels to the pixel stage individually or in
+   groups of up to four, called spans.
+
+   When port_pixel_plan_wide in graphics_wide.c allows it, the row loops
+   in graphics_raster_lanes.h do the same work on four or eight columns
+   at once. Each column occupies one lane. Eight lanes run together or
+   in two groups of four. The loops handle these steps:
 
    - the depths of a group's columns, their clip and their test against
      the words there; a group whose columns are all kept is a span at
@@ -217,17 +222,24 @@ static __attribute__((noinline)) int port_raster_alike_holds(struct port_triangl
 	return holds;
 }
 
-/* HALO2_PORT_RASTER_HALF, off by default: a host with few processors draws
-   a scene of fewer pixels. 1: a draw with a depth test on a target of
-   PORT_RASTER_HALF_LEAST rows or more has its even rows worked out alone,
-   and each of their pixels goes to the row below too: the colour, the
-   depth and the stencil. So the target keeps its size and the game and the
-   textures made of it know nothing of it; what is drawn without a depth
-   test (the menus, the text, the display over the scene) and the small
-   targets keep every row, and so does a draw that does not go several
-   columns at a time. Not where the band walk is being checked, whose other
-   form draws every row. 2: every second column of those rows too, each
-   pixel in two columns of two rows (rows_of's APART). */
+/* HALO2_PORT_RASTER_HALF lets a host with few processors draw fewer
+   pixels without changing the target size seen by the game or its
+   textures. It is off by default.
+
+   Setting 1 draws even rows and copies each pixel's color, depth and
+   stencil to the row below. The target must have an even height of at
+   least PORT_RASTER_HALF_LEAST rows. The depth buffer must be at least
+   as tall as the target.
+
+   Setting 2 also draws only even columns and writes each pixel to two
+   columns of two rows (rows_of's APART). If the target width is odd or
+   the depth buffer is narrower than the target, it uses setting 1.
+
+   Both settings require a depth test and a walk that draws several
+   columns at a time. Small targets and draws without a depth test
+   (menus, text and the display over the scene) keep every row.
+   The band and wide walk checks also keep every row because the
+   other walk in the comparison draws every row. */
 #define PORT_RASTER_HALF_LEAST 400
 
 /* the least box (less one) whose stages are asked whether they step a
@@ -385,11 +397,13 @@ size_t port_raster_stage_bytes(struct port_sampler const *sampler)
 	return end;
 }
 
-/* a draw whose stages read bytes of its own target, or of a depth buffer
-   it writes: its spans must hold the pixels the loop of one column's do,
-   unless each pixel reads its own texel alone. (A draw that only tests its
-   depth reads the same bytes in any order: the haze that takes its colour
-   from the depth behind each pixel) */
+/* Disables the wide walk when changing pixel order could change what
+   a texture reads. This happens when a stage reads the draw's own
+   color target or a depth or stencil buffer the draw can change.
+   The plain walk keeps the same pixels together in each span.
+   The wide walk is safe if each pixel reads only its own color texel.
+   A depth test alone also leaves the sampled bytes unchanged, as when
+   the haze takes its color from the depth behind each pixel. */
 void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const *target,
 	struct port_pixel_state const *pixel, struct port_triangle const *triangles, unsigned count)
 {
@@ -554,6 +568,39 @@ static inline __attribute__((always_inline)) long port_raster_first_row(long top
 	return apart ? (long)((block + apart) * PORT_RASTER_BAND_ROWS) : top;
 }
 
+#if PORT_WIDE_EIGHT
+/* Tells whether the triangle, one of a pass that writes nothing but color, leaves groups of pixels as
+   they are. That holds only where every number the program takes from the corners is one: a zero times
+   an infinite value would be NaN. The coordinates of a pass are (port_wide8_even_begin). */
+static enum port_raster_dark port_raster_even_dark(struct port_raster_wide const *w)
+{
+	unsigned const by = w->color_alone ? port_pixel_plan_dark_by(w->plan) : 0;
+	float const *first = w->triangle->color[0], *second = port_part(w->triangle, 0, 0);
+	float size = 0.0f;
+	unsigned lit = 0, parts;
+	int c;
+	if (!by)
+		return PORT_DARK_NONE;
+	for (c = 0; c < 4; c++)
+	{
+		if (w->reads & PORT_WIDE_READS_V0)
+			size += fabsf(first[c]) + fabsf(w->color_dx[c]) + fabsf(w->color_dy[c]);
+		if (w->reads & PORT_WIDE_READS_V1)
+			size += fabsf(second[c]) + fabsf(w->part_dx[c]) + fabsf(w->part_dy[c]);
+		lit |= (first[c] != 0.0f || w->color_dx[c] != 0.0f || w->color_dy[c] != 0.0f ? 1u : 0) << c;
+		lit |= (second[c] != 0.0f || w->part_dx[c] != 0.0f || w->part_dy[c] != 0.0f ? 1u : 0) << (PORT_DARK_SECOND + c);
+	}
+	if (w->fog_used)
+		size += fabsf(w->triangle->fog[0]) + fabsf(w->part_dx[PORT_PIXEL_FOG_PART]) + fabsf(w->part_dy[PORT_PIXEL_FOG_PART]);
+	if (!(size < 1e30f))
+		return PORT_DARK_NONE;
+	for (parts = by & 0xff; parts; parts >>= PORT_DARK_SECOND, lit >>= PORT_DARK_SECOND)
+		if ((parts & 15) && !(parts & lit & 15))
+			return PORT_DARK_ALL;
+	return by & PORT_DARK_TEXELS ? PORT_DARK_SOME : PORT_DARK_NONE;
+}
+#endif
+
 /* Prepares the triangle's colors, texture coordinates and levels of detail
    for drawing several pixels at a time. Normally this runs when the first
    pixel passes the depth and stencil tests. It also checks whether pixels
@@ -636,6 +683,8 @@ static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide
 		w->even = PORT_FORM_OF_EIGHT(even_begin)(w->plan, band, pixel, w->planes, triangle->texture[0],
 			(float const (*)[4])&w->part_dx[4], (float const (*)[4])&w->part_dy[4], w->fx, w->fy, w->left, w->right,
 			&w->even_least, &w->even_most, PORT_FORM_OF_EIGHT(even_places), w);
+	if (w->even)
+		w->even_dark = port_raster_even_dark(w);
 #endif
 }
 
@@ -666,6 +715,7 @@ static void port_raster_walk_begin(struct port_raster_walk *k, struct port_targe
 	struct port_pixel_state *pixel, struct port_pixel_plan *plan, unsigned band, unsigned bands, unsigned wide)
 {
 	struct port_raster_wide *w = &k->w;
+	int c;
 	w->target = target;
 	w->pixel = pixel;
 	w->plan = plan;
@@ -691,12 +741,16 @@ static void port_raster_walk_begin(struct port_raster_walk *k, struct port_targe
 		w->test_bits = port_raster_compare_bits(pixel->depth_function) |
 			(port_raster_compare_bits(pixel->stencil_function) << 3);
 		w->group_count = port_pixel_groups_used(pixel, k->groups, &w->fog_used);
+		for (c = 0; c < 4; c++)
+			w->blend_constant[c] = (float)((pixel->blend_color >> (c == 3 ? 24 : 16 - 8 * c)) & 0xff) / 255.0f;
 	}
 	w->spreads = pixel ? port_pixel_spreads(pixel) : 0;
 	/* the stipple pattern's rows, or none (a draw with no pixel stage goes
 	   through the pattern too) */
 	w->holes = port_raster_holes_held;
 	w->half = k->mode != 2 && port_pixel_wide_mode() != 2 ? port_raster_half_of(target, pixel) : 0;
+	w->color_alone = pixel && !w->half && !(pixel->depth && pixel->writes_depth) &&
+		(!pixel->stencil || pixel->stencil_pass == D3DSTENCILOP_KEEP);
 	w->alike = wide && plan ? port_pixel_plan_alike(plan) : 0;
 	w->skip = w->alike << 1;
 	w->points = wide && plan ? port_pixel_plan_points(plan) : 1;
@@ -1040,7 +1094,12 @@ enum
 	PORT_DIFFERENT_COLOUR = 1, PORT_DIFFERENT_DEPTH = 2, PORT_DIFFERENT_PIXELS = 4, PORT_DIFFERENT_COUNTS = 8
 };
 
-/* Compare the wide result with the plain walk and leave the plain result in place. */
+/* Compare the wide walk with the plain walk and return a mask of
+   differences in color, depth and counters. Zero means they agree.
+   The caller compares the number of pixels written separately.
+   Restore the plain walk's pixels and counters. If a stage has a
+   single color, keep the wide walk's mip_weighed count because that
+   stage does not need to combine two texture levels. */
 static inline __attribute__((always_inline)) int port_wide_compare(struct port_band_draw const *draw,
 	struct port_band_rows const *rows, unsigned long plain_counts[PORT_WIDE_COUNTS])
 {
@@ -1124,9 +1183,12 @@ static inline __attribute__((always_inline)) unsigned long port_wide_check_band(
 	return plain;
 }
 
-/* the draw's triangles on the rows of one band, its spans side by side
-   when its plan takes them so; under HALO2_PORT_PIXEL_WIDE=check both
-   ways, on the same bytes, compared */
+/* Draws the triangles on one band's rows and returns the number of
+   pixels written. It processes several columns at once when the plan
+   and draw state allow it. HALO2_PORT_PIXEL_WIDE=check compares both
+   walks from the same initial bytes when the wide walk is available.
+   The check leaves the plain walk's pixels in place and returns its
+   pixel count. */
 unsigned long port_raster_band(struct port_target const *target, struct port_triangle const *triangles,
 	unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel,
 	struct port_pixel_plan *plan, unsigned band, unsigned bands, struct port_raster_corners const *list)

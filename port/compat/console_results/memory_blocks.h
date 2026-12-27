@@ -3,6 +3,7 @@
    Value-initialization with new T() can clear that field. */
 
 #include <new>
+#include <string.h>
 #include "physics_allocator.h"
 
 /* Fill each block with 0xcd and keep its requested size and tag outside the block. */
@@ -27,10 +28,8 @@ public:
 		block.start = (unsigned char *)port_room + port_used;
 		block.size = size;
 		block.tag = tag;
-		for (long i = 0; i < size; i++)
-		{
-			block.start[i] = 0xcd;
-		}
+		if (size > 0)
+			memset(block.start, 0xcd, size);
 		long const alignment = 16, gap = 16;
 		long const rounded_size = (size + alignment - 1) & ~(alignment - 1);
 		port_used += rounded_size + gap;

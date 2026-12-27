@@ -29,11 +29,12 @@
       3  its share of the excitation a period ago
       4  its shape's gain, 8 steps less to 7 more than the first's
       8  its shape and the shape's sign
-   Any nine bytes decode to some sound, so a damaged frame does no harm.
-   Frames made to do harm can make the excitation grow without end (more than
-   the whole of a period ago, over and over) until no number holds it, and the
-   decoder would be silent ever after. So one that is far louder than any
-   speech starts again (sound_of).
+   The decoder accepts any nine bytes, even in a damaged frame.
+   A malicious sequence can repeatedly add more than the whole excitation
+   of a period ago. The excitation could grow until no number holds it
+   and leave the decoder silent for good. If sound_of finds excessive
+   energy or a NaN, make_half resets the decoder and writes silence
+   for that half frame.
 
    The steps, the ranges and the shapes are the port's own, set by measuring:
    what another codec made does not decode. */
@@ -126,8 +127,9 @@ static void make_shape(int index, struct shape *shape)
 	}
 }
 
-/* a shape's samples, of energy about 1; a pitch period shorter than the
-   half repeats it */
+/* Builds a half frame of samples from the shape's pulses. Their energy
+   totals about 1 before any repeats. If the pitch period is shorter than
+   the half frame, the function adds a scaled copy one period later. */
 static void shape_samples(int index, int lag, float pitch_gain, float *out)
 {
 	static const float scale = 0.4472136f;   /* 1 over the root of SHAPE_PULSES */
@@ -173,7 +175,9 @@ static void widen(const float *a, float by, float *out)
 		out[i] = a[i] * power;
 }
 
-/* y = x / A; memory is the last ORDER outputs, the latest first */
+/* Rebuilds a signal from its prediction errors (y = x / A).
+   Each prediction uses earlier outputs. memory holds the last ORDER
+   outputs, newest first. */
 static void all_pole(const float *a, const float *in, float *out, int count, float *memory)
 {
 	int i, j;
@@ -189,7 +193,9 @@ static void all_pole(const float *a, const float *in, float *out, int count, flo
 	}
 }
 
-/* y = A x; memory is the last ORDER inputs, the latest first */
+/* Removes the predicted part of a signal to get its errors (y = A x).
+   Each prediction uses earlier inputs. memory holds the last ORDER
+   inputs, newest first. */
 static void all_zero(const float *a, const float *in, float *out, int count, float *memory)
 {
 	int i, j;
@@ -248,7 +254,12 @@ void port_voice_encoder_start(struct port_voice_encoder *encoder)
 	memcpy(encoder->angles, angle_mean, sizeof(angle_mean));
 }
 
-/* the predictor's angles for the samples of a frame and the half before it */
+/* Finds the predictor's angles from one frame and the half before it.
+   The window gives the most weight to samples near the middle of the
+   current frame. r[i] measures how closely the windowed speech matches
+   itself shifted by i samples. Each pass uses those correlations and
+   the remaining prediction error to add one reflection coefficient.
+   Its arc sine gives the next angle. */
 static void analyse(const float *speech, float *angles)
 {
 	enum { WINDOW = PART + SAMPLES };
@@ -509,6 +520,23 @@ static void follow_far_end(struct port_voice_encoder *encoder, const struct half
 	all_pole(half->far_peaks, made, made, PART, encoder->weighted);
 }
 
+struct search_bounds
+{
+	int lag_low, lag_high;
+	int gain_low, gain_high;
+};
+
+/* Chooses a half frame's pitch, shape and gain, then updates the encoder with what the decoder will hear. */
+static inline __attribute__((always_inline)) void search_half(struct port_voice_encoder *encoder, struct half_frame *half,
+	const float *speech, const float *angles, struct search_bounds bounds)
+{
+	set_target(encoder, speech, angles, half);
+	choose_pitch(encoder, half, bounds.lag_low, bounds.lag_high);
+	choose_shape(half);
+	choose_gain(half, bounds.gain_low, bounds.gain_high);
+	follow_far_end(encoder, half);
+}
+
 void port_voice_encode(struct port_voice_encoder *encoder, const short *samples, unsigned char *frame)
 {
 	struct half_frame halves[2], *first = &halves[0], *second = &halves[1];
@@ -527,22 +555,16 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 	}
 
 	/* the first half's predictor is midway between the last frame's and this one's */
-	set_target(encoder, encoder->speech + PART, between, first);
-	choose_pitch(encoder, first, LAG_MIN, LAG_MAX);
-	choose_shape(first);
-	choose_gain(first, 0, 31);
-	follow_far_end(encoder, first);
+	const struct search_bounds full = { LAG_MIN, LAG_MAX, 0, 31 };
+	search_half(encoder, first, encoder->speech + PART, between, full);
 	put_bits(frame, &at, (unsigned int)(first->lag - LAG_MIN), 7);
 	put_bits(frame, &at, (unsigned int)first->pitch_index, 3);
 	put_bits(frame, &at, (unsigned int)first->gain_index, 5);
 	put_bits(frame, &at, (unsigned int)(first->shape_index << 1 | first->sign), 8);
 
 	/* the second half's period and gain are counted from the first's */
-	set_target(encoder, encoder->speech + 2 * PART, coded, second);
-	choose_pitch(encoder, second, first->lag - 8, first->lag + 7);
-	choose_shape(second);
-	choose_gain(second, first->gain_index - 8, first->gain_index + 7);
-	follow_far_end(encoder, second);
+	const struct search_bounds relative = { first->lag - 8, first->lag + 7, first->gain_index - 8, first->gain_index + 7 };
+	search_half(encoder, second, encoder->speech + 2 * PART, coded, relative);
 	put_bits(frame, &at, (unsigned int)(second->lag - first->lag + 8), 4);
 	put_bits(frame, &at, (unsigned int)second->pitch_index, 3);
 	put_bits(frame, &at, (unsigned int)(second->gain_index - first->gain_index + 8), 4);
@@ -734,8 +756,10 @@ static int within(int value, int least, int most)
 	return value < least ? least : value > most ? most : value;
 }
 
-/* the next half's period and gains, from its bits; the second half's period
-   and shape gain are counted from the first's. Its shape and sign, as coded */
+/* Reads one half frame and returns its shape index and sign packed in
+   one byte. It stores the pitch period and both gains in the decoder
+   and writes the shape gain index to *gain_index. The second half gives
+   the changes in period and shape gain index from the first half. */
 static int read_half(struct port_voice_decoder *decoder, const unsigned char *frame, int *at, int second, int *gain_index)
 {
 	int lag = (int)get_bits(frame, at, second ? 4 : 7), gain;

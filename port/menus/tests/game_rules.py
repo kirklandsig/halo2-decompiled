@@ -1,6 +1,6 @@
 """These checks compare a simulated game's behavior with its variant settings and the game's source.
 Start at the_games_readings_are_where_the_source_keeps_them for memory offsets and tables.
-See a_running_game_shows_what_its_variant_sets for players and map objects.
+See a_running_game_shows_what_its_variant_sets and the two checks after it for players and map objects.
 The network checks begin at a_game_of_two_copies_ends_the_same_on_both.
 See a_game_is_held_to_its_variant for rounds, lives, waits and game endings."""
 import math
@@ -39,14 +39,15 @@ from runner.memory import read_word
 from runner.source_numbers import source_in_numbers
 from tests.common import check, deed, hold_places, place_read, read_file, replaced
 from tests.made_up import (
-    LIVES, RESPAWN_DELAY, ROUND_FORMAT, SUICIDE_PENALTY, TEAM_RESPAWN, TIME_LIMIT,
-    FakeMemory, PlayedGame, walking_sticks)
+    INDEPENDENTLY, IN_WAVES, LIVES, RESPAWN_DELAY, ROUND_FORMAT, SUICIDE_PENALTY, TEAM_RESPAWN, TIME_LIMIT,
+    WITH_FIRST_TEAMMATE, FakeMemory, PlayedGame, walking_sticks)
 
 
 @check
 def the_games_readings_are_where_the_source_keeps_them():
-    """The offsets of a game's globals against the source's records (clang, the console's layout) and its tables of what
-    a setting's values give against the source's own code."""
+    """Check the runner's memory offsets and setting tables against the game's source.
+    Clang gives the offsets of fields in the console's record layout. The game's code gives the weapon
+    choices, starting weapons, shield strengths and handicap factors."""
     choices, starts = weapon_choices(ROOT), start_choices(ROOT)
     assert sorted(choices) == list(range(1, 19)) and choices[1] == -1, choices
     assert sorted(starts) == list(range(3, 21)) and sorted(starts.values()) == list(range(18)), starts
@@ -166,8 +167,10 @@ def judge_setup(engine, variant, change=None, teams=None, waits=False, **setting
     return [what for what, _, _, right in said if not right]
 
 
-def check_player_settings():
-    """Check that a mismatch names the player setting responsible."""
+@check
+def a_running_game_shows_what_its_variant_sets():
+    """Check that {game holds NAME} accepts a simulated game that follows its variant.
+    When one player or round setting differs, the runner must report only that setting."""
     wrong = judge_setup(SLAYER, {})
     assert wrong == [], wrong
     assert judge_setup(SLAYER, {}, shields=(1.0, 1.0)) == ["shields"]
@@ -186,7 +189,8 @@ def check_player_settings():
     assert judge_setup(SLAYER, {TIME_LIMIT: 60}, lambda game: game.put(game.ENGINE + CLOCK, "<h", 30)) == ["the clock"]
 
 
-def check_objectives():
+@check
+def the_things_of_a_type_are_those_its_variant_sets():
     """Check the roles, teams, timers and objects required by each game type."""
     own = PlayedGame.ENGINE + OWN_AT
     one = {0x47: 1, 0x48: 0, 0x49: 1}
@@ -239,8 +243,10 @@ def judge_map(values, *places):
         return judge_setup(SLAYER, {0x53: 0, 0x54: 1, 0x55: 1, 0x56: 1, 0x57: 0, 0x59: 0, 0x5e: 0} | values)
 
 
-def check_map_pickups():
-    """Check pickups against the map settings and leave the unlisted object (20) in place."""
+@check
+def what_stands_in_the_map_goes_by_the_variant():
+    """Check the weapons, grenades and powers at the map's places against the variant's settings.
+    An object that the rules do not name (20) always stands."""
     full = ((GRENADE_PLACE, [10], 10, 0), (POWER_PLACE, [12], 12, 0),
             (POWER_PLACE, [13], 13, 0), (GRENADE_PLACE, [20], 20, 0))
     empty = tuple((kind, names, None if names != [20] else 20, 0) for kind, names, _, _ in full)
@@ -256,22 +262,9 @@ def check_map_pickups():
     lies, gone = (GRENADE_PLACE, [10], 10, 0), (GRENADE_PLACE, [11], None, 0)
     assert judge_map({0x58: 0}, *[lies] * 5, *[gone] * 4) == []
     assert judge_map({0x58: 0}, *[lies] * 5, *[gone] * 3) == ["grenades"]
-
-
-def check_weapon_respawn():
-    """An empty weapon slot should have 27 seconds left after three seconds of a 30-second wait."""
+    # An empty weapon slot should have 27 seconds left after three seconds of a 30-second wait.
     assert judge_map({0x53: 1}, (WEAPON_PLACE, [1], None, 27)) == []
     assert judge_map({0x53: 1}, (WEAPON_PLACE, [1], None, 12)) == ["weapon respawn"]
-
-
-@check
-def a_running_game_shows_what_its_variant_sets():
-    """{game holds NAME} on a made-up game: each thing the variant sets is found right when the game has it so, and is
-    named, and it alone, when the game has it another way. (The map's places are made up too.)"""
-    check_player_settings()
-    check_objectives()
-    check_map_pickups()
-    check_weapon_respawn()
 
 
 @check
@@ -340,8 +333,10 @@ def the_hills_points_go_to_whom_its_settings_say():
 
 @check
 def a_vehicle_driven_away_is_replaced_by_the_games_rule():
-    """{game drives N}: when the next vehicle must come, by the wait, by who is near and by how long the old one was
-    left behind; and a place read out of a stand-in's memory, against the source."""
+    """Check when {game drives N} expects a replacement vehicle.
+    The time depends on the respawn delay, nearby players and how long the old vehicle sits abandoned.
+    Also check how the runner reads a vehicle's starting place and seats from simulated memory.
+    Compare the field offsets and replacement rules with the game's source."""
     for wait, begun, off, free, left, due in ((50, 300, True, 900, 0, 1800), (50, 300, True, 2400, 0, 2400),
                                               (25, 300, True, 900, 0, 1050), (50, 300, True, 900, 10, 1230),
                                               (50, 300, False, 900, 10, 1800), (-1, None, True, 900, 10, None),
@@ -363,7 +358,8 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
     mem.put(0x3000 + 5 * HEADER_SIZE + 8, 0x3800)
     mem.put(0x3800 + OBJECT_CARRIER, 0x90006)
     one = Vehicle(level, 2)
-    assert (one.goes, one.left, one.missed, one.home, one.first, one.now()) == (
+    assert (one.remove_old_vehicle, one.abandonment_seconds, one.respawn_on_destruction,
+            one.home, one.first, one.now()) == (
             True, 40, 1, (1.0, 2.0, 3.0), 0x70005, (0x70005, 29, 4))
     assert is_there(level, 0x70005) and not is_there(level, 0x80005) and not is_there(level, -1)
     assert sits_in(level, 0x70005) == 0x90006 and sits_in(level, -1) == -1 and seat_of(level, -1) is None
@@ -401,9 +397,10 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
 
 @check
 def a_tie_is_nobodys_and_settled_only_by_its_setting():
-    """A round of a game that goes on until one has won so many counts for nobody while two share the first place, and
-    one more follows; and the results' places are those of the source's lists of criteria, with setting 0xc and
-    without."""
+    """Check how a tie affects round wins and final standings.
+    In a game that requires a set number of wins, a tie for first place gives nobody a win.
+    Another round must follow. Check the final standings against the game's ranking criteria
+    with and without the tiebreaker setting 0xc."""
     code = read_file(os.path.join(ROOT, "src", "game_engine_standings.cpp"))
     criteria = {name: int(number, 0) for name, number in re.findall(r"(_rank_\w+) = (0x[\da-f]+|\d+)", code)}
     lists = []
@@ -421,6 +418,11 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
     dead[5] = 1
     assert standings([even, dead], 0) == [0, 0] and standings([even, dead], 1) == [0, 1]
     assert standings([dead, even, even], 1) == [2, 0, 0]
+    for column in (2, 3, 4, 8, 9):
+        ahead = even.copy()
+        ahead[column] = 1
+        assert standings([even, ahead], 1) == [1, 0]
+        assert standings([even, ahead], 0) == ([0, 0] if column in (4, 8) else [1, 0])
     for settled, shown, right in ((0, [0, 0], True), (0, [0, 1], False), (1, [1, 0], True), (1, [0, 0], False)):
         game = PlayedGame(SLAYER, {TIME_LIMIT: 50, 0xc: settled})
         for n in (5, 6):        # (a life lost, by the player's own doing: what the game counts there)
@@ -458,8 +460,9 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
 
 @check
 def a_game_of_two_copies_ends_the_same_on_both():
-    """The second copy's final scores are held to the first's, and one that has others is named; {session N} waits until
-    the session has so many machines and this copy its part in it, and gives up after two minutes."""
+    """Check that the runner detects different final scores on two copies of the game.
+    Also check that {session N} waits for N machines and, if specified, this copy's role
+    as host or guest. The wait ends after two minutes."""
     shared = {}
     probes = [Probe(None, None, None, shared=shared) for _ in range(2)]
     rows = [(0, 0, 3, 1), (1, 1, 2, 0)]
@@ -469,6 +472,13 @@ def a_game_of_two_copies_ends_the_same_on_both():
     other = {"rounds": [{"scores": [(0, 0, 3, 1), (1, 1, 1, 0)]}]}
     assert [v[3] for v in same_end_as_others(probes[0], other)] == [False]
     assert same_end_as_others(probes[0], None) == []
+    # A later update to a score must leave the first copy's recorded rows intact.
+    shared.clear()
+    scores = [[0, 1, 8, 2]]
+    game = {"rounds": [{"scores": scores}]}
+    assert same_end_as_others(probes[0], game) == []
+    scores[0][2] += 1
+    assert [v[3] for v in same_end_as_others(probes[1], game)] == [False]
     for asked, members, hosts, comes, right in (("1 host", 1, True, 25.0, True), ("1 host", 1, False, 25.0, False),
                                                 ("2 guest", 2, False, 0.0, True), ("2", 1, True, 0.0, False),
                                                 ("1", 1, False, 60.0, True)):
@@ -577,7 +587,8 @@ def a_death_matches_only_a_nearby_report_for_that_player():
 
 @check
 def game_holds_compares_only_the_last_matching_reading():
-    """A game without a previous reading still gets its level checks."""
+    """Check that {game holds NAME} compares the game with the last puts or kept reading for NAME.
+    The level checks still run when there is no matching reading."""
     game = PlayedGame(SLAYER, {})
     raw = read_game(game, game.names.get)["variant"]
     same = {"what": "puts", "variant": "x", "bytes": raw[VARIANT_ENGINE:].hex()}
@@ -667,8 +678,8 @@ def check_team_results():
     """Check how a team game ends and how individual scores combine."""
     assert [team_score(way, (3, 1)) for way in (0, 1, 2)] == [4, 1, 3] and [
         team_score(way, (-1, 0)) for way in (0, 1, 2)] == [-1, 0, 0]
-    # (both on one side from the start: the game goes on, so what ended it is the pause screen; of two sides one must
-    # not go)
+    # A game can start with both players on one team and keep going.
+    # Ending it from the pause screen counts as "menu". For "left", a team must leave during play.
     for sides, asked, right in (((0, 0), "menu", True), ((0, 0), "left", False), ((0, 1), "menu", True)):
         game = PlayedGame(SLAYER, {TIME_LIMIT: 300, 0x5b: 1}, teams=sides)
         game.run(5)
@@ -696,8 +707,8 @@ def check_hill_timing():
 
 @check
 def a_game_is_held_to_its_variant():
-    """The look at a made-up game finds why the game ended, and a time, rounds, a wait or lives that are not as
-    the variant sets them is named, and it alone."""
+    """Check that the runner identifies why a simulated game ends and reports only the rules it breaks.
+    Cover round times and map resets, deaths, lives, respawn delays, team scores and hill moves."""
     check_timed_rounds()
     check_deaths_and_respawns()
     check_team_results()
@@ -718,9 +729,10 @@ def check_respawn_queue():
 
 @check
 def who_may_come_back_and_when_is_held_to_the_variant():
-    """The wait for the next life with teams, by setting 0x19 (with the first of the side, in waves, each for itself),
-    and how many of a side may play at once, by 0x5a and 0x6f: each against the source, a game that keeps to it, and one
-    that does something else."""
+    """Check when teammates can respawn and how many can play at once.
+    Setting 0x19 lets players return with the first teammate, in waves or independently.
+    Settings 0x5a and 0x6f control the player limit and team balance.
+    Compare the rules with the game's source and simulate games that follow or break them."""
     shared = read_shared_rules()
     assert "if (game_engine_is_team_variant()) mode = g_current_game->team_respawn_mode;" in shared
     assert "CHECK_OFFSET(s_current_game, team_respawn_mode, 0x%x);" % (
@@ -744,10 +756,22 @@ def who_may_come_back_and_when_is_held_to_the_variant():
         game.run(20)
         game.over()
         return game.seen.games[-1], game.wrongs("menu")
-    for way in (0, 1, 2):
+
+    # In a new round, a wave exactly one second away is eligible. One tick later it is too close.
+    second = int(TICKS)
+    for elapsed, wave in ((second - 1, 2), (second, 2), (second + 1, 4)):
+        game = PlayedGame(SLAYER, {TEAM_RESPAWN: IN_WAVES, RESPAWN_DELAY: 2})
+        game.round(1)
+        game.tick += elapsed
+        game.dies(0)
+        assert game.tick + game.waits[0] == game.began + wave * second, (elapsed, game.waits)
+
+    modes = (WITH_FIRST_TEAMMATE, IN_WAVES, INDEPENDENTLY)
+    assert modes == (0, 1, 2), modes
+    for way in modes:
         game, wrong = together(way)
         assert wrong == [], (way, wrong, game["deaths"])
-        for other in {0, 1, 2} - {way}:
+        for other in set(modes) - {way}:
             assert together(way, {TEAM_RESPAWN: other})[1] == ["respawn time"], (way, other)
 
     assert ("else if (!(flags & k_player_respawn_hold_flag) && !player_is_out_of_lives(player_index)) "

@@ -1,5 +1,8 @@
-/* port/graphics/host/boundaries_test.c: where a vertex ends, which texture
-   levels fit, and when a queued draw needs a copy of its own inputs. */
+/* port/graphics/host/boundaries_test.c checks boundary cases in the graphics device.
+   Start at main for the tests in order. They cover minimum push buffer capacity,
+   queue counter wraparound, where a vertex ends, which texture levels fit and
+   when a queued draw must copy its inputs. They also check triangle strip winding,
+   nonfinite vertex coordinates and visibility counts. */
 #define _GNU_SOURCE
 #include <stdlib.h>
 #include <string.h>
@@ -7,25 +10,45 @@
 #include "../graphics_draw_internal.h"
 #include "../graphics_plan.h"
 #include "../graphics_queue.h"
+#include "../graphics_visibility.h"
+#include "../graphics_frames.h"
 
 #define TEST_NAME "boundaries"
 #include "host_test.h"
 
+PORT_GFX_CALL(D3DDevice_EndVisibilityTest);
+PORT_GFX_CALL(D3DDevice_GetVisibilityTestResult);
 PORT_GFX_CALL(D3DDevice_CreateTexture2);
 PORT_GFX_CALL(D3DTexture_GetSurfaceLevel2);
 PORT_GFX_CALL(D3DResource_Release);
 PORT_GFX_CALL(D3DResource_BlockUntilNotBusy);
 
+/* A small request still leaves room for two segments and the slack past the limit. */
+static void push_capacity(void)
+{
+	struct port_device_words device = {0};
+	DWORD const segment_words = port_push_segment_size / sizeof(DWORD);
+	port_graphics.device = (BYTE *)&device;
+	port_graphics.push_buffer_size = sizeof(DWORD);
+	test_check("smallest push buffer", port_push_create() &&
+		port_graphics.push_words == 2 * segment_words + 4 * PORT_PUSH_SLACK_WORDS);
+	port_push_destroy();
+	port_graphics.push_buffer_size = 0;
+	port_graphics.device = NULL;
+	port_push_resync();
+}
+
 /* Only the last word of register zero ends a vertex in the register methods.
    An inline vertex instead ends with the last active attribute. */
 static void push_vertices(void)
 {
+	enum { PUSH_VERTEX_4F = 0x1a00, PUSH_VERTEX_2F = 0x1880, PUSH_VERTEX_4UB = 0x1940 };
 	enum { words = 4 * PORT_VERTEX_REGISTERS };
 	struct port_attribute_entry table[PORT_VERTEX_REGISTERS] = {0};
 	DWORD const registers[] = {
-		D3DPUSH_ENCODE(0x1a00, 4), 0, 0, 0, 0,
-		D3DPUSH_ENCODE(0x1880, 2), 0, 0,
-		D3DPUSH_ENCODE(0x1940, 2), 0, 0
+		D3DPUSH_ENCODE(PUSH_VERTEX_4F, 4), 0, 0, 0, 0,
+		D3DPUSH_ENCODE(PUSH_VERTEX_2F, 2), 0, 0,
+		D3DPUSH_ENCODE(PUSH_VERTEX_4UB, 2), 0, 0xff807f01u
 	};
 	DWORD array[words] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, words - 1) | D3DPUSH_NOINCREMENT_FLAG };
 	DWORD const last[] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, 1), 0x3f800000 };
@@ -33,6 +56,9 @@ static void push_vertices(void)
 	unsigned i;
 	port_push_words(registers, sizeof(registers) / sizeof(registers[0]));
 	test_check("three register methods end three vertices", port_graphics.vertices == before + 3);
+	test_check("packed bytes fill the next register low byte first",
+		port_graphics.vertex_registers[1][0] == 1.0f / 255.0f && port_graphics.vertex_registers[1][1] == 127.0f / 255.0f &&
+		port_graphics.vertex_registers[1][2] == 128.0f / 255.0f && port_graphics.vertex_registers[1][3] == 1.0f);
 	for (i = 0; i < PORT_VERTEX_REGISTERS; i++)
 		table[i].format = (4 << 4) | PORT_ATTRIBUTE_FLOATS;
 	port_inline_attributes(table);
@@ -56,6 +82,9 @@ static void dimensions(void)
 	texture = port_D3DDevice_CreateTexture2(2, 8, 16, 9, 0, D3DFMT_A8R8G8B8, D3DRTYPE_VOLUMETEXTURE);
 	test_check("volume level count limited by height", texture && ((texture->Format >> 16) & 15) == 4);
 	port_D3DResource_Release((struct D3DResource *)texture);
+	texture = port_D3DDevice_CreateTexture2(4096, 1, 1, ~0u, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	test_check("the widest texture has at most thirteen levels", texture && ((texture->Format >> 16) & 15) == 13);
+	port_D3DResource_Release((struct D3DResource *)texture);
 	test_check("a swizzled width must be a power of two",
 		!port_D3DDevice_CreateTexture2(3, 1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE));
 }
@@ -73,18 +102,20 @@ static void packed_levels(void)
 	port_sampler_setup(0, &s, 0);
 	test_check("all three packed levels fit", s.on && s.mip_levels == 3 && s.mips[1].offset == 64 &&
 		s.mips[2].offset == 80 && s.mips[2].size == 4);
+	test_check("the sampler keeps the header format", s.format == D3DFMT_A8R8G8B8);
 	texture.Data++;
 	port_sampler_setup(0, &s, 0);
 	test_check("the last level falls short by one byte", s.on && s.mip_levels == 2 && !s.mips[2].size);
 	texture.Data = PORT_VIDEO_PHYSICAL_END - 63;
 	port_sampler_setup(0, &s, 0);
 	test_check("the first level falls short by one byte", !s.on);
+	test_check("a short first level leaves the format unset", !s.format);
 
 	/* A one-texel indexed texture can still address the last palette entry. */
 	texture.Format = PORT_FORMAT_BASE | (2u << 4) | (0x0bu << 8) | (1u << 16);
 	texture.Data = PORT_VIDEO_PHYSICAL_START;
 	port_graphics.palettes[0] = &palette;
-	palette.Data = PORT_VIDEO_PHYSICAL_END - 256 * sizeof(D3DCOLOR);
+	palette.Data = PORT_VIDEO_PHYSICAL_END - PORT_PALETTE_ENTRIES * sizeof(D3DCOLOR);
 	port_sampler_setup(0, &s, 0);
 	test_check("the last palette entry fits exactly", s.on && s.palette);
 	palette.Data++;
@@ -94,7 +125,10 @@ static void packed_levels(void)
 	port_graphics.textures[0] = NULL;
 }
 
-/* A degenerate triangle lets us inspect the saved input without changing a pixel. */
+/* Return 1 if the queue saves the input as expected. It must copy the input
+   exactly when copied is nonzero and preserve both the bytes and the offset
+   within a video memory page. A degenerate triangle lets us inspect the saved
+   input without changing a pixel. */
 static int saved_input(struct port_target const *target, struct port_pixel_state *pixel, DWORD mask, int copied)
 {
 	struct port_triangle triangle = {0};
@@ -109,6 +143,29 @@ static int saved_input(struct port_target const *target, struct port_pixel_state
 	return saved && (saved != s->bits) == copied &&
 		(uintptr_t)saved % PORT_VIDEO_PAGE == (uintptr_t)s->bits % PORT_VIDEO_PAGE &&
 		memcmp(saved, s->bits, s->size) == 0;
+}
+
+/* Put the last write to the first range just before the queue number wraps. */
+static void queued_ranges(void)
+{
+	DWORD first = 0, second = 0;
+	struct port_target target = { .bits = (BYTE *)&first, .pitch = sizeof(first), .width = 1, .height = 1 };
+	/* Give every worker slot a previous draw before a ticket can be zero. */
+	port_raster_number_from(~0ul - 1 - PORT_RASTER_QUEUE_DRAWS);
+	port_raster_finish();
+	for (unsigned i = 0; i < PORT_RASTER_QUEUE_DRAWS; i++)
+		if (!port_raster_clear(&target, 0, 0, 1, 1, ~0u, 0))
+			break;
+	port_raster_finish();
+	test_check("queue two writes to the same range", port_raster_clear(&target, 0, 0, 1, 1, ~0u, 1) &&
+		port_raster_clear(&target, 0, 0, 1, 1, ~0u, 2));
+	target.bits = (BYTE *)&second;
+	test_check("queue a write past the wrap", port_raster_clear(&target, 0, 0, 1, 1, ~0u, 3) && port_raster_queued_count == 1);
+	port_raster_wait_memory(&first, sizeof(first));
+	test_check("wait through the last matching write", first == 2);
+	port_raster_wait_memory(&second, sizeof(second));
+	test_check("the following write also completes", second == 3);
+	port_raster_finish();
 }
 
 /* Check both full waits, then vary which of the two buffers the draw writes. */
@@ -151,15 +208,84 @@ static void queued_inputs(void)
 	test_check("stencil alone needs the depth copy", saved_input(&target, &pixel, 0, 1));
 }
 
+/* Check a group of four strip triangles and its tail, then force a fallback at each coordinate. */
+static void strip_corners(void)
+{
+	struct port_vertex_out vertices[8] = {0};
+	struct port_pixel_state pixel = {0};
+	struct port_named_triangles named;
+	DWORD const rectangle[4] = { 0, 0, 32, 32 };
+	unsigned const expected[][3] = { {0,1,2}, {2,1,3}, {2,3,4}, {4,3,5}, {4,5,6}, {6,5,7} };
+	unsigned i, k;
+	int fallback = 1;
+	pixel.depth = D3DZB_USEW;
+	for (i = 0; i < 8; i++)
+	{
+		vertices[i].x = (float)(i / 2);
+		vertices[i].y = (float)(i % 2);
+		vertices[i].w = 2.0f;
+	}
+	test_check("the strip keeps its winding through the last two triangles",
+		port_assemble_named(D3DPT_TRIANGLESTRIP, vertices, 8, 8, NULL, 8, &pixel, 0, rectangle, &named) &&
+		named.count == 6 && !memcmp(named.corners, expected, sizeof(expected)));
+	for (i = 0; i < 3; i++)
+	{
+		float *parts[] = { &vertices[i].x, &vertices[i].y, &vertices[i].z, &vertices[i].w };
+		for (k = 0; k < 4; k++)
+		{
+			float const saved = *parts[k];
+			*parts[k] = NAN;
+			fallback &= !port_assemble_named(D3DPT_TRIANGLELIST, vertices, 3, 8, NULL, 3, &pixel, 0, rectangle, &named);
+			*parts[k] = saved;
+		}
+	}
+	test_check("a nonfinite coordinate at any corner gives depth on w back to ordinary assembly", fallback);
+}
+
+/* End a counted draw and a skipped one. Read the count and frame independently. */
+static void visibility_results(void)
+{
+	UINT pixels = 0;
+	ULONGLONG frame = 0;
+	port_visibility_enable(1);
+	test_check("no serial before the first clear", !port_visibility_serial());
+	port_visibility_clear(1);
+	port_visibility_enable(1);
+	port_visibility_software(7, 1);
+	port_graphics.swaps = 4;
+	test_check("a drawn test stops counting", port_visibility_serial() &&
+		port_D3DDevice_EndVisibilityTest(0) == S_OK && !port_visibility_serial());
+	port_graphics.swaps++;
+	test_check("the fast reader returns either part of the stored result",
+		port_visibility_counted(0, &pixels, NULL) && pixels == 7 && port_visibility_counted(0, NULL, &frame) && frame == 4);
+	pixels = 0;
+	frame = 0;
+	test_check("the regular reader returns either part of the stored result",
+		port_D3DDevice_GetVisibilityTestResult(0, &pixels, NULL) == S_OK && pixels == 7 &&
+		port_D3DDevice_GetVisibilityTestResult(0, NULL, &frame) == S_OK && frame == 4);
+	port_frame_left_out = 1;
+	port_visibility_clear(1);
+	port_visibility_enable(1);
+	test_check("a skipped test stops counting and uses the same slot's last count with the current frame",
+		port_D3DDevice_EndVisibilityTest(1) == S_OK && !port_visibility_serial() &&
+		!port_visibility_counted(1, &pixels, &frame) &&
+		port_D3DDevice_GetVisibilityTestResult(1, &pixels, &frame) == S_OK && pixels == 7 && frame == 5);
+	port_frame_left_out = 0;
+}
+
 int main(void)
 {
 	setenv("HALO2_PORT_RASTER_THREADS", "2", 1);
 	setenv("HALO2_PORT_RASTER_QUEUE", "check", 1);
 	setenv("HALO2_PORT_PIXEL_LEVELS", "check", 1);
+	push_capacity();
+	queued_ranges();
 	push_vertices();
 	dimensions();
 	packed_levels();
 	queued_inputs();
+	strip_corners();
+	visibility_results();
 	printf("boundaries checked %d\n", test_checks);
 	return test_done();
 }

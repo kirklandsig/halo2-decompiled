@@ -7,6 +7,10 @@ import java.nio.charset.StandardCharsets;
 final class Bridge {
     static void load() { System.loadLibrary("bridge"); }
 
+    // The game's disc drive as a file that is open already, in the place of a folder's path (port/runtime/disc_image.h).
+    // Keep the file open until the game has stopped.
+    static String openFile(int descriptor) { return "descriptor:" + descriptor; }
+
     // Asks the native library to start the game and returns zero if it accepts the request.
     // The player's settings are names and values by turns. All go as null-terminated UTF-8 in one
     // array because JNI strings use modified UTF-8.
@@ -46,4 +50,8 @@ final class Bridge {
     // Return whether the game takes such turns now. Two zeros only ask.
     static native boolean tilt(float right, float down);
     static native byte[] driver();
+    // Say whether an open file is an image of the player's disc that the game can play from, by the name the player knows.
+    // The first line is "whole", and each other one has where a file of the game begins in the image, its length and its
+    // name. Or it is "unusable", and the second line says why.
+    static native byte[] image(int descriptor, byte[] name);
 }

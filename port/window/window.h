@@ -32,14 +32,17 @@ extern "C" {
 /* Shows a frame and handles the window's events, opening the window on the first valid frame if enabled.
    The presenting thread calls this once per frame it passes to the window. Rows run top first, with pitch
    bytes between row starts. The frame uses one of the device formats above and measures 1 to 8,192 pixels
-   on each axis. Pitch must cover at least four bytes per pixel.
+   on each axis. Pitch must cover at least four bytes per pixel. On Windows it
+   must also be a multiple of four bytes.
 
    HALO2_PORT_WINDOW_SCALE sets the window's initial scale. The keyboard and mouse act as a gamepad.
    After drawing, the window handles input, focus, resizing, the full-screen key and closing.
    Closing ends the run as Ctrl+C does (docs/closing.md).
 
    The largest picture that fits keeps the frame's shape, a third wider with HALO2_PORT_WIDESCREEN=1, and sits
-   centered between black bars. HALO2_PORT_WINDOW_FIT=whole takes the largest whole multiple of the frame.
+   centered between black bars. With HALO2_PORT_WINDOW_FIT=whole, the height is the largest whole multiple
+   of the frame height that fits at that shape. The width rounds to the nearest pixel. If no whole
+   multiple fits, the picture uses the largest size that fits.
    A change in frame size resizes the window only while it still has the size the frames gave it and
    is out of full screen.
 
@@ -70,17 +73,23 @@ int PORT_WINDOW_CALL port_window_wanted(void);
    (under Wine that costs a few milliseconds). Cheap. */
 int PORT_WINDOW_CALL port_window_answer(void);
 
-/* Aiming with the mouse itself (HALO2_PORT_WINDOW_MOUSE_AIM=1; docs/mouse_aim.md),
-   for mouse_look.cpp: whether the player of a gamepad port does so, and what the
-   mouse's motion between the game's last two reads of that port turns the view by,
-   in radians, right and down positive. A read's turn is given once, and is gone
-   when the next read comes. */
+/* port_window_mouse_aims returns 1 if the player at the game's controller
+   number PORT aims with the mouse (HALO2_PORT_WINDOW_MOUSE_AIM=1,
+   docs/mouse_aim.md). Use the controller number that mouse_look.cpp gets
+   from the game. It can differ from the port the window claims.
+   port_window_mouse_turn gives the turn from mouse motion between the game's
+   last two reads of that controller, in radians, right and down positive.
+   Each read's turn is available once and expires at the next read. */
 int PORT_WINDOW_CALL port_window_mouse_aims(int port);
 void PORT_WINDOW_CALL port_window_mouse_turn(float *right, float *down);
 
-/* The room for addresses (window_room.c; docs/closing.md, "When the addresses run
-   out"). Once a second port_window_present asks whether one more piece would fit.
-   Where none does, the player is told and the game ended where nothing is lost. */
+/* port_window_room returns the state of the window's check for free address
+   space (window_room.c, docs/closing.md, "When the addresses run out").
+   The check is off in a 64-bit program or with HALO2_PORT_WINDOW_ROOM=0.
+   When enabled, port_window_present normally checks once a second whether
+   another block fits. If space runs short, the window releases its reserve
+   and tries to end the game safely. It tells the player before it exits.
+   A campaign can end without a save if the level takes too long to close. */
 enum
 {
 	PORT_WINDOW_ROOM_ENOUGH = 0,
@@ -90,14 +99,19 @@ enum
 int PORT_WINDOW_CALL port_window_room(void);
 /* a part of the port was refused an allocation it cannot do without: any thread */
 void PORT_WINDOW_CALL port_window_room_refused(void);
-/* The graphics driver's own answer, for a host where its memory comes from another
-   place than the program's (the software driver of Linux under Wine). WHAT: whether
-   a piece of so many MB fits now (1 or 0), or that one is held back, or let go.
-   Called on the presenting thread.
+/* port_window_room_driver registers the graphics driver's callback for address
+   space checks. Pass NULL to remove it. The window calls it on the presenting
+   thread when the driver gets memory separately from the program, as the Linux
+   software driver does under Wine.
 
-   The device has to map what it asks for and look at the address: the software
-   driver finds a piece's addresses only then, and with none left it says success
-   all the same, the address being all bits set. */
+   WHAT selects the operation on a block of the given size in MB.
+   FITS returns 1 if the block fits now or 0 if it does not.
+   HOLD asks the driver to reserve the block. LET_GO asks it to release the
+   reserve. The window ignores the return value for these two operations.
+
+   The device must map the block and check its address. The software driver
+   assigns addresses only when it maps the block. When no addresses remain,
+   it still reports success and gives an address with every bit set. */
 enum
 {
 	PORT_WINDOW_ROOM_FITS = 0,
@@ -176,7 +190,7 @@ struct port_window_status
 	/* ---- counts, and what the window costs, so that a measurement of the frame
 	   rate can leave it out ---- */
 	unsigned long frames;  /* frames shown */
-	unsigned long events;  /* the library's events handled */
+	unsigned long events;  /* events the window backend handles */
 	unsigned long reads;   /* states given at the game's reads of the port */
 	unsigned window_id;    /* the library's number for the window (0 with the system's own calls) */
 	unsigned long open_microseconds;        /* opening: the library loaded and started, the window, the map */
@@ -217,17 +231,18 @@ struct port_window_status
 	unsigned long handover_microseconds; /* the hand-over to the display (the surface's update, the renderer's
 	                                        present, the system's device context let go) */
 
-	/* ---- the events' time by where they were taken and by part, how often they were
-	   taken, and the messages by kind (docs/scripts_and_counts.md, "Where the events'
-	   time goes") ---- */
+	/* ---- event times by source and part, calls to the backend's pump (takings),
+	   and messages by kind. Each call counts even if it takes no messages.
+	   See docs/scripts_and_counts.md, "Where the events' time goes". ---- */
 	unsigned long event_part_microseconds[PORT_WINDOW_SOURCES][PORT_WINDOW_EVENT_PARTS];
 	unsigned long takings[PORT_WINDOW_SOURCES];
 	unsigned long messages[PORT_WINDOW_SOURCES][PORT_WINDOW_MESSAGE_KINDS];
 	unsigned long left_to_read; /* frames whose events were left to the game's next read, as it reads the window's
 	                               port every frame and the system's queue held nothing (Windows alone) */
 
-	/* ---- the stretches between two takings of the events, a frame's, a read's or an
-	   answer's (docs/desktops.md, "Answered within a long frame") ---- */
+	/* ---- time between calls to the event pump at a frame, a read or an answer.
+	   These measurements stay at zero when the window has its own event thread.
+	   See docs/desktops.md, "Answered within a long frame". ---- */
 	unsigned long unanswered_longest_microseconds; /* the longest */
 	unsigned long unanswered_half_seconds;         /* how many were half a second or more */
 

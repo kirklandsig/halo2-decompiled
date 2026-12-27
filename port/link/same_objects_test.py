@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""port/link/same_objects_test.py: whether a change leaves every game object as it was.
+"""port/link/same_objects_test.py checks whether a change leaves every game object as it was.
+
+Start at compare to see which files it compiles and how it compares the two trees.
+parts selects what to compare in each object. planted checks the test itself.
 
 The port may change the game's source only under GAME_BUILD. Such a change should leave the matching build
 untouched. A change to a comment or a port header may be meant to leave both builds untouched.
@@ -20,8 +23,11 @@ and the order of functions and variables in the two objects.
 
 The test first checks itself against a small game with known changes.
 
-A file needs recompiling if its own text or any direct, indirect or forced include changes. A change to the
-compile command affects every file in that build. Both commands set __LINE__ to 0 so that lines can move.
+The test recompiles a file when its text or a header it finds changes. For both builds it takes the
+include paths and forced headers from each tree's game build command. It follows nested #include
+directives with names in quotes or angle brackets, even inside conditional blocks. It does not expand
+macros in include names. A change to the compile command affects every file in that build.
+Both commands set __LINE__ to 0 so that lines can move.
 
 Only the console's compiler can settle whether a function matches. Even a rewrite that produces identical
 bytes on the console can produce different code here. Use tools/check.py to check those functions.
@@ -87,7 +93,8 @@ class Tree:
         self.read = {}
 
     def text(self, name):
-        """(the digest of a file's text, the files it includes), or None where there is no such file"""
+        """Return the digest of the file's text and the list of files it includes.
+        Return None if the file cannot be read."""
         if name not in self.read:
             try:
                 data = (self.root / name).read_bytes()
@@ -231,10 +238,10 @@ def compare(without, with_, builds, out, jobs):
     previous = set(without.files)
     both = [f for f in with_.files if f in previous]
     only = sorted(set(with_.files) ^ previous)
-    other_text = [f for f in both if without.reads(f) != with_.reads(f)]
+    files_with_changed_inputs = [f for f in both if without.reads(f) != with_.reads(f)]
     got = {}
     for build in builds:
-        changed = both if without.commands[build] != with_.commands[build] else other_text
+        changed = both if without.commands[build] != with_.commands[build] else files_with_changed_inputs
         folders = [out / build.split()[0] / side for side in ("without", "with")]
         for folder in folders:
             folder.mkdir(parents=True, exist_ok=True)
@@ -360,10 +367,15 @@ def planted(out, jobs):
             got = found[build]
             differ = {f: {(how, plain_name(n)) for how, n in rows} for f, rows in got.differ.items()}
             passes = right(build, got, True)
-            good = len(got.changed) == readers and (
-                bool(got.broken) and not passes if want == "broken" else bool(got.only) and not passes if want == "only" else
-                bool(differ) and not passes if want is None else differ == want and passes == (not want))
-            if not good:
+            if want == "broken":
+                good = bool(got.broken) and not passes
+            elif want == "only":
+                good = bool(got.only) and not passes
+            elif want is None:
+                good = bool(differ) and not passes
+            else:
+                good = differ == want and passes == (not want)
+            if len(got.changed) != readers or not good:
                 wrong += 1
                 print("FAIL planted: %s, %s: %d files read it, differ %s, broken %s, only %s" % (
                     what, build, len(got.changed), differ, got.broken, got.only))

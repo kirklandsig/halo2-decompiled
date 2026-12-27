@@ -2,6 +2,7 @@
 """Runs the game's assembly blocks beside their C++ replacements
 (port/compat/x86_in_c.h) on 32-bit x86 and compares answers bit for bit.
 The sampled tests accept two NaNs as equal.
+Start at main for the order of the tests. To add a test, start at BLOCKS.
 
 Read assembly blocks from the game source and their replacements from
 port/compat/not_x86/source.py. Match blocks by instruction sequence so a
@@ -164,7 +165,9 @@ def block_text(source, found, names):
 
 
 def write_blocks(source, found):
-    """for x86_in_c_test_blocks.h: a file with each block of BLOCKS, and one with the call that stands for it"""
+    """Write two files for each wrapper in x86_in_c_test_blocks.h.
+    The .inc file holds the assembly block. The .call file holds its replacement.
+    """
     lines = lines_of_calls(source)
     for name, (word, which, names) in BLOCKS.items():
         (block, call), names = lines[word, which], names.split()

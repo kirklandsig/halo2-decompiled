@@ -61,13 +61,14 @@ void port_reciprocal_block(unsigned char *state, int instruction, unsigned opera
 #define PORT_TEXT(x) PORT_TEXT_(x)
 #define PORT_NAME(name) PORT_TEXT(__USER_LABEL_PREFIX__) #name
 /* Define a replacement routine for one x86 instruction.
-   The direct path runs instruction. On the table path, which selects
-   the operation in port_reciprocal_block. The routine calls C with
-   an empty x87 stack and a 16-byte aligned stack, then restores the
-   edited state. from is the number of argument bytes to pop on return.
-   A pushed operand lies at 4(%esp) on entry and 40(%ebp) after
-   pushfl and pushal. */
-#define PORT_RECIPROCAL_ROUTINE(name, instruction, which, from) \
+   The direct path runs the instruction in the second argument.
+   The table path passes the third argument to port_reciprocal_block
+   to select the operation. It calls C with an empty x87 stack and
+   a 16-byte aligned stack, then restores the edited state.
+   The fourth argument gives the number of argument bytes to pop
+   on return. A pushed operand lies at 4(%esp) on entry and
+   40(%ebp) after pushfl and pushal. */
+#define PORT_RECIPROCAL_ROUTINE(name, instruction, instruction_number, argument_bytes) \
 	__asm__( \
 		".text\n" \
 		".globl " PORT_NAME(name) "\n" \
@@ -86,7 +87,7 @@ void port_reciprocal_block(unsigned char *state, int instruction, unsigned opera
 		"\tmovl %esp, %eax\n" \
 		"\tsubl $4, %esp\n" \
 		"\tpushl 40(%ebp)\n" \
-		"\tpushl $" PORT_TEXT(which) "\n" \
+		"\tpushl $" PORT_TEXT(instruction_number) "\n" \
 		"\tpushl %eax\n" \
 		"\tcld\n" \
 		"\tcall " PORT_NAME(port_reciprocal_block) "\n" \
@@ -95,10 +96,10 @@ void port_reciprocal_block(unsigned char *state, int instruction, unsigned opera
 		"\tmovl %ebp, %esp\n" \
 		"\tpopal\n" \
 		"\tpopfl\n" \
-		"\tret $" #from "\n" \
+		"\tret $" #argument_bytes "\n" \
 		"2:\tpopl %ecx\n" \
 		"\t" instruction "\n" \
-		"\tret $" #from "\n")
+		"\tret $" #argument_bytes "\n")
 PORT_RECIPROCAL_ROUTINE(port_rsqrtps_xmm0, "rsqrtps %xmm0, %xmm0", PORT_FORM_RSQRTPS_XMM0, 0);
 PORT_RECIPROCAL_ROUTINE(port_rsqrtss_xmm0, "rsqrtss %xmm0, %xmm0", PORT_FORM_RSQRTSS_XMM0, 0);
 PORT_RECIPROCAL_ROUTINE(port_rsqrtss_xmm0_from, "rsqrtss 4(%esp), %xmm0", PORT_FORM_RSQRTSS_MEMORY, 4);

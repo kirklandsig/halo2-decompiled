@@ -12,7 +12,7 @@ from winplay.player import common, goals, level, searching, steering, way_files,
 from winplay.tests.support import capture, change, check, put_back, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import level_report_text, stand_in_ways, volume_box
-from winplay.tests.level_worlds import StairWorld, WallWorld, level_world_run, stair_level
+from winplay.tests.level_worlds import StairWorld, WallWorld, level_world_run, stair_level, still_answer, with_planner
 from winplay.tests.fight_worlds import FightWatcher, SquadWorld, fire_world_run
 
 
@@ -189,7 +189,8 @@ def search_floors():
 
 
 # a level with a box beyond a pocket whose way out is back the way the player came, another box outside the walls
-SEARCH_BOXES = {12: ((12.0, -3.0, 0.8), 0.0, (6.0, 4.0, 2.0), 0xffff), 14: ((-14.0, 0.0, 0.8), 0.0, (2.0, 2.0, 2.0), 0xffff)}
+SEARCH_BOXES = {12: ((12.0, -3.0, 0.8), 0.0, (6.0, 4.0, 2.0), common.VOLUME_NONE),
+                14: ((-14.0, 0.0, 0.8), 0.0, (2.0, 2.0, 2.0), common.VOLUME_NONE)}
 SEARCH_WALLS = (((6.0, -8.0), (6.0, 4.0)), ((2.0, 4.0), (6.0, 4.0)), ((-4.0, -8.0), (20.0, -8.0)),
                 ((20.0, -8.0), (20.0, 10.0)), ((20.0, 10.0), (-4.0, 10.0)), ((-4.0, 10.0), (-4.0, -8.0)))
 
@@ -281,7 +282,7 @@ def level_floors():
     it off to one side. The waited box is on the deck. The straight walk ends under the box; the search finds the box on
     floors +2 and +3, tries the cells round about, comes on the ramp, climbs it and walks along the deck into the box; the
     wait passes, and the report gives the floors and the heights."""
-    boxes = {12: ((8.5, 0.0, 3.3), 0.0, (3.0, 3.0, 1.5), 0xffff)}
+    boxes = {12: ((8.5, 0.0, 3.3), 0.0, (3.0, 3.0, 1.5), common.VOLUME_NONE)}
     walls = (((-2.0, -3.5), (12.0, -3.5)), ((12.0, -3.5), (12.0, 8.0)), ((12.0, 8.0), (-2.0, 8.0)),
              ((-2.0, 8.0), (-2.0, -3.5)))
     with put_back():
@@ -349,23 +350,9 @@ class CrateWatcher:
         return bytes(raw)
 
 
-def with_planner(stub, go, begun=None):
-    """What GO gives, its level answer with STUB for a planner; BEGUN is called with the answer when it begins."""
-    begin = level.LevelAnswer.__init__
-
-    def with_stub(self, *args, **kw):
-        begin(self, *args, **kw)
-        self.planner = stub
-        if begun:
-            begun(self)
-    with put_back():
-        level.LevelAnswer.__init__ = with_stub
-        return go()
-
-
 # a pocket round the player, open behind it, volume 9 beyond its wall, and the way round
 POCKET = [((1.5, -2.0), (1.5, 3.0)), ((1.5, 3.0), (-2.0, 3.0)), ((1.5, -2.0), (-2.0, -2.0))]
-POCKET_BOX = ((4.0, 0.5, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)
+POCKET_BOX = ((4.0, 0.5, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)
 POCKET_WAY = {"way": [[-2.8, 0.0, 0.8, "walk"], [-2.8, -2.8, 0.8, "walk"], [2.6, -2.8, 0.8, "walk"], [4.0, 0.5, 0.8, "walk"]]}
 INTO_THE_WALL = {"way": [[4.0, 0.5, 0.8, "walk"]]}
 
@@ -378,10 +365,28 @@ def pocket_run(answers, begun=None, box=POCKET_BOX, stub=WaysStub, cell=0, **kw)
     return planner.requests, w, a.level
 
 
+def check_planner_restore():
+    """Check that even a failed setup leaves the next level with its usual initializer."""
+    begin, planner = level.LevelAnswer.__init__, object()
+
+    def interrupt_plan(answer):
+        """Stop as soon as the answer has its planner."""
+        assert answer.planner is planner
+        raise InterruptedError
+
+    try:
+        with_planner(planner, still_answer, interrupt_plan)
+    except InterruptedError:
+        assert level.LevelAnswer.__init__ is begin
+    else:
+        raise AssertionError("the planner setup error was lost")
+
+
 @check
 def level_plan():
     """With a planner behind it the level answer asks for a way before it walks straight, and walks it. One that fails is asked
     for again with the places that held the unit; with none at all it is asked for once, and the straight walk follows."""
+    check_planner_restore()
     asked, w, lv = pocket_run([POCKET_WAY])
     s = lv.summary()
     assert [q[0] for q in w.passed] == [9] and len(asked) == 1 and asked[0]["box"]["extents"] == [1.0, 1.0, 2.0] and \
@@ -400,7 +405,8 @@ def level_plan():
 
 @check
 def level_plan_round_things():
-    """What stands on the leg that held the unit is read, told and kept clear of by the next plan."""
+    """Check that the player reports the crate on the blocked part of the route.
+    The next request asks the planner to avoid that crate. It leaves out the distant crate."""
     def among_things(lv):
         lv.watcher = CrateWatcher(lv.watcher, ((2.0, 0.3), (2.0, 9.0)))
     asked, w, lv = pocket_run([INTO_THE_WALL, POCKET_WAY], among_things)
@@ -469,7 +475,8 @@ def level_plan_asked():
 
 @check
 def level_plan_to_enemy():
-    """An enemy that a stand waits for, beyond the leash of the straight pushes, is gone to by a planned way."""
+    """Check that the player follows a planned route to an enemy beyond the limit for direct pursuit.
+    The script waits for the enemy squad to die."""
     planner = WaysStub([{"way": None}, {"way": [[3.0, 8.0, 1.0, "walk"], [3.0, 13.0, 1.0, "walk"]]}])
     with put_back():
         change(LEVEL_HUNT_LEASH=5.0)
@@ -501,7 +508,7 @@ def detour_run(tell, more_walls=(), limit=300.0):
     def beside_crate(lv):
         lv.watcher = CrateWatcher(lv.watcher, ((2.0, 0.0),))
     ways = stand_in_ways({9: [q + [0.0] for q in DETOUR_LINE]}, start=(0.0, 0.0, 1.0, 0.0), runs={9})
-    boxes, planner = {9: ((11.0, 0.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, TellStub(())
+    boxes, planner = {9: ((11.0, 0.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}, TellStub(())
     w, a = with_planner(planner, lambda: level_world_run(limit=limit, boxes=boxes, waits=(9,), kind=WallWorld, cell=0, ways=ways,
                                                          walls=DETOUR_WALLS + list(more_walls)), beside_crate)
     return planner.requests, w, a.level
@@ -515,7 +522,8 @@ def round_first_wall(request, number):
 @check
 def level_detour():
     """Check that the player gets around an obstacle and rejoins the route from the way file.
-    The player asks for a route to a point at least DETOUR_ON farther along and clear of the obstacle.
+    The player first asks for a point at least DETOUR_ON[0] units farther along the route and clear of the obstacle.
+    Each further attempt uses the next distance in DETOUR_ON.
     It follows the rest of the file's route from there. With detours disabled it asks only for the volume
     and gets stuck at the second wall on the direct walk."""
     asked, w, lv = detour_run(round_first_wall)
@@ -540,8 +548,10 @@ def level_detour():
 
 @check
 def level_detour_again():
-    """Held a second time further on there is a second detour from there. With no way to the first place asked for one further
-    on is asked for, and with none at all the volume itself, once."""
+    """Check how the player handles a second obstacle and failed requests for detours.
+    At a second obstacle the player takes another detour. If the planner cannot reach the first point
+    requested, the player asks for a point farther along the route. If every detour fails, the player
+    asks once for a route to the volume itself."""
     def past_both(request, number):
         if number == 1 or "to" not in request:
             return round_first_wall(request, number)
@@ -560,9 +570,12 @@ def level_detour_again():
 
 @check
 def level_search_to_way():
-    """A unit that stood too far from the way file's way to join it searches; once the search brings it to that way the
-    search ends and the way is walked, twice for one wait at most."""
-    boxes = {9: ((12.0, 0.5, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+    """Check when the player stops searching and follows the route in the way file.
+    A player too far away to join the route searches until it reaches the route.
+    It can rejoin the route at most twice for one wait.
+    Also check that removing a goal from the file during a search ends that search and sends the player
+    to the next goal."""
+    boxes = {9: ((12.0, 0.5, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}
     # (its nearest place 6.3 from the start, round the pocket's corner)
     line = [[3.0, -5.6, 0.0], [5.0, -5.6, 0.0], [7.0, -4.0, 0.0], [9.0, -2.0, 0.0], [11.0, -0.5, 0.0], [12.0, 0.5, 0.0]]
 
@@ -597,7 +610,8 @@ def level_search_to_way():
                     write("7")
                 WallWorld.read(self)
         shut = [((10.0, -2.0), (10.0, 3.0)), ((10.0, 3.0), (14.0, 3.0)), ((14.0, 3.0), (14.0, -2.0)), ((14.0, -2.0), (10.0, -2.0))]
-        _, a3 = level_world_run(limit=300.0, boxes={**boxes, 7: ((4.0, 6.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, waits=(9,),
+        new_boxes = {**boxes, 7: ((4.0, 6.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}
+        _, a3 = level_world_run(limit=300.0, boxes=new_boxes, waits=(9,),
                                 also=(42, 7), kind=Rewritten, walls=shut, cell=1.0, ways=way_files.read_ways(path))
         s3 = a3.level.summary()
         assert [h["index"] for h in s3["hops"]] == [9, 7] and s3["searches"][0]["ended"] == "the volume is no goal any more" and \

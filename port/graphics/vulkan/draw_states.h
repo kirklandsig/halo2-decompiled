@@ -101,8 +101,10 @@ static int port_vk_make_key_pipeline(VkShaderModule module, int depth_read, stru
 {
 	VkPipelineColorBlendAttachmentState blend_state;
 	VkPipelineDepthStencilStateCreateInfo depth_state;
-	VkRenderPass const pass = key->pass == 3 ? port_vk_stencil_pass :
-		port_vk_passes[key->pass == 2 ? PORT_VK_ABSENT : PORT_VK_KEPT][key->pass ? PORT_VK_KEPT : PORT_VK_ABSENT];
+	int const has_colour = key->pass != PORT_VK_PASS_DEPTH;
+	int const has_depth = key->pass != PORT_VK_PASS_COLOUR;
+	VkRenderPass const pass = key->pass == PORT_VK_PASS_STENCIL_BYTES ? port_vk_stencil_pass :
+		port_vk_passes[has_colour ? PORT_VK_KEPT : PORT_VK_ABSENT][has_depth ? PORT_VK_KEPT : PORT_VK_ABSENT];
 	memset(&blend_state, 0, sizeof(blend_state));
 	blend_state.blendEnable = key->blend;
 	blend_state.srcColorBlendFactor = blend_state.srcAlphaBlendFactor = key->source;
@@ -123,8 +125,8 @@ static int port_vk_make_key_pipeline(VkShaderModule module, int depth_read, stru
 	depth_state.maxDepthBounds = 1.0f;
 	/* a shader with the early depth test reads the depth
 	   buffer's input attachment in the order the pixels are drawn */
-	if (key->pass != 2 && key->pass && depth_read)
+	if (has_colour && has_depth && depth_read)
 		depth_state.flags = VK_PIPELINE_DEPTH_STENCIL_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT;
 	return port_vk_make_pipeline_with(port_vk_pixel_vertex, module, port_vk_pixel_layout, 0, &blend_state,
-		key->pass ? &depth_state : NULL, pass, 1, out);
+		has_depth ? &depth_state : NULL, pass, 1, out);
 }

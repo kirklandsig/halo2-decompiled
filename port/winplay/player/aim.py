@@ -1,9 +1,12 @@
-"""port/winplay/player/aim.py: the aim at one enemy by the game's own rule for the look stick (look.py).
+"""Aim at one enemy and control the trigger using the game's look stick rule (look.py).
 
-Both axes turn at once. At each read of the view the push is made again, for where the enemy will be as it ends, less what
-the push before still turns: what waited of that one in the script is dropped. The trigger goes on meanwhile, held or pulled.
-How long a step takes to be made, and how much the game's aim help slows the view near an enemy, are learnt as it goes. Where
-the rule's settings are not read, the fight aims by one push at a time (fight.py)."""
+Start with Aim.track_step(). Each time the player reads the view, it replaces the pending
+commands. It turns both axes toward the enemy's predicted position at the end of the push.
+It subtracts the turn still due from the previous push and holds or taps the trigger.
+
+Aim.still_turning() uses the timing of earlier commands to estimate the delay before a push
+takes effect. It uses the observed turn to learn how much aim assistance slows the view
+near the enemy. If the player cannot read the rule's settings, fight.py aims one push at a time."""
 
 import math
 
@@ -15,6 +18,10 @@ from winplay.player.pushes import toward
 
 LOOK_LAG = 0.12                 # seconds from the aim's steps to the runtime's making of them, until that is learnt
 AIM_MIN_DISTANCE = 0.3          # minimum horizontal distance used to calculate pitch
+MAX_LEAD_SECONDS = 0.5          # how far ahead to predict the enemy's position
+FULL_LEAD_DISTANCE = 1.5        # reduce the prediction time proportionally at closer range
+MIN_LEARN_TURN = 1.5            # minimum predicted turn in degrees for measuring aim assistance
+MIN_TURN_FACTOR, MAX_TURN_FACTOR = 0.3, 1.1
 LOOK_HISTORY_SECONDS = 3.0      # ignore any turn still due from an older push
 LOOK_RULE_KEPT = 20.0           # seconds the settings read stand for
 LOOK_CONE = 8.0                 # degrees round the enemy in which the game's aim help slows the view
@@ -105,20 +112,20 @@ class Aim:
 
     # ---- one read's aim
 
-    def track_step(self, view, pad, now, second, r, s):
-        """Replace the pending aim and trigger commands for shot S (fight.py).
+    def track_step(self, view, pad, now, second, reading, shot):
+        """Replace the pending aim and trigger commands for the shot (fight.py).
         Predict where the enemy moves during the push and subtract the turn still due
         from the previous push. Schedule fire if the aim and weapon allow it.
         Return True because this step handles the fight for this reading."""
-        f, o, p, rule = self.fight, s.enemy, r["point"], self.rule
-        (pitch, yaw), seen = angles(r["direction"]), now - max(0.0, second - r["second"])
+        fight, enemy, eye, rule = self.fight, shot.enemy, reading["point"], self.rule
+        (pitch, yaw), seen = angles(reading["direction"]), now - max(0.0, second - reading["second"])
         own = self.look_now()
         if own is not None:                     # (the camera's way is as old as the last frame drawn)
             (pitch, yaw), seen = own, now
 
         frame, held = min(0.4, max(view.frame_time, 1.0 / 30.0)), self.look_held()
-        speed, slow = self.enemy_speed(o), f.setdefault("slow", [rule.near, rule.near])
-        last = f.get("aim")
+        speed, slow = self.enemy_speed(enemy), fight.setdefault("slow", [rule.near, rule.near])
+        last = fight.get("aim")
         if last is not None and (now - last["at"] > LOOK_HISTORY_SECONDS or not self.tracked):
             last = None
         remaining_turn = [0.0, 0.0]
@@ -126,42 +133,45 @@ class Aim:
             remaining_turn = self.still_turning(last, pad, now, seen, (yaw, pitch), frame, held)
         least = push_seconds = self.least_push(view)
         for _ in range(2):                      # (how long the push is depends on where the enemy will be as it ends)
-            ahead = min(0.5, self.look_lag + frame + push_seconds) * min(1.0, s.away / 1.5)
-            target = [a + ahead * v for a, v in zip(o["at"], speed)]
-            x, y = aim_offsets(p, target, yaw, pitch)
+            ahead = min(MAX_LEAD_SECONDS, self.look_lag + frame + push_seconds) * min(1.0, shot.away / FULL_LEAD_DISTANCE)
+            target = [a + ahead * v for a, v in zip(enemy["at"], speed)]
+            x, y = aim_offsets(eye, target, yaw, pitch)
             requested_turn = off(0.0, x - remaining_turn[0]), y - remaining_turn[1]
             # Compensate for aim assistance only inside the cone.
             adjusted = [math.copysign(max(0.0, abs(e) - LOOK_CONE) + min(abs(e), LOOK_CONE) / slow[k], e)
                         for k, e in enumerate(requested_turn)]
             v, push_seconds = rule.push(*adjusted, least, held)
-        side, up = aim_offsets(p, o["at"], yaw, pitch)
-        on = abs(side) <= math.degrees(math.atan2(LOOK_WIDE, s.away)) + LOOK_OVER and \
-            abs(up) <= math.degrees(math.atan2(LOOK_HIGH, s.away)) + LOOK_OVER
+        side, up = aim_offsets(eye, enemy["at"], yaw, pitch)
+        on = abs(side) <= math.degrees(math.atan2(LOOK_WIDE, shot.away)) + LOOK_OVER and \
+            abs(up) <= math.degrees(math.atan2(LOOK_HIGH, shot.away)) + LOOK_OVER
         # Fire now if on target, or at the end of a short turn.
         begin = push_seconds if push_seconds <= max(LOOK_SOON, least) else None
         if on:
             begin = 0.0
-        firing = s.may_have_rounds and not (s.unarmed or s.reach) and begin is not None and not self.hot()
-        if firing and f["fired"] is None:
-            self.fires(s, second, 0.0, sure=on)
-        lines = self.look_lines(view, s, v, push_seconds) + self.trigger_lines(s, now, begin if firing else None)
+        firing = shot.may_have_rounds and not (shot.unarmed or shot.reach) and begin is not None and not self.hot()
+        if firing and fight["fired"] is None:
+            self.fires(shot, second, 0.0, sure=on)
+        lines = self.look_lines(view, shot, v, push_seconds) + self.trigger_lines(shot, now, begin if firing else None)
         steps, at = [("drop", [])], 0.0
         for when, _, action, words in sorted(lines, key=lambda q: q[:2]):
             steps.append((action, words) if when <= at else (action, words, "+%.3f" % (when - at)))
             at = max(at, when)
         made = view._step(pad, now, steps, "the level: the fight, the view on an enemy")
         self.tracked = self.trigger_may_be_on = True
-        f["aim"] = {"at": now, "v": v, "push_seconds": push_seconds, "view": (yaw, pitch),
-                    "remaining_turn": remaining_turn, "held": held,
-                    "near": max(abs(e) for e in requested_turn) <= LOOK_CONE,
-                    "lines": tuple(n for n, (action, words, *_) in zip(made, steps) if action == "stick" and words[0] == "right")}
+        fight["aim"] = {
+            "at": now, "v": v, "push_seconds": push_seconds, "view": (yaw, pitch),
+            "remaining_turn": remaining_turn, "held": held,
+            "near": max(abs(e) for e in requested_turn) <= LOOK_CONE,
+            "lines": tuple(n for n, (action, words, *_) in zip(made, steps) if action == "stick" and words[0] == "right")}
         if last is not None:
             self.tracked_for += min(1.0, now - last["at"])
-        self.note_aim(second, r, s, (side, up), on, firing)
+        self.note_aim(second, reading, shot, (side, up), on, firing)
         return True
 
     def enemy_speed(self, o):
-        """How fast the enemy O moves, from its last places."""
+        """Return the estimated x, y and z velocities of enemy O.
+        Start at zero when the target changes. Keep the previous estimate if the
+        readings are over a second apart or any component reaches ENEMY_FAST in magnitude."""
         f, at = self.fight, self.vital_at
         (index, seen, place), speed = f.get("seen at") or (None, None, None), f.get("speed", (0.0, 0.0, 0.0))
         if index != o["index"]:
@@ -175,8 +185,10 @@ class Aim:
         return speed
 
     def still_turning(self, last, pad, now, seen, view, frame, held):
-        """The degrees the push LAST still turns the view after the read of it, SEEN. The lag of the steps, and what the aim
-        help takes off a turn near the enemy, are learnt from what that push did."""
+        """Return the yaw and pitch changes in degrees still due from the previous push, in that order.
+        Count the turn after the view reading at SEEN until the push ends or the next push takes effect,
+        whichever comes first. Use command times to update the delay estimate. Use the observed turn
+        near the enemy to estimate how much aim assistance slows each axis."""
         made, slow, remaining_turn = pad.made_lines, self.fight["slow"], [0.0, 0.0]
         begun, ended = (made.get(n) for n in last["lines"])
         if begun is not None and not last.get("told"):
@@ -194,8 +206,9 @@ class Aim:
             way = math.copysign(1.0, v)
             if ran > 0.0 and last["near"]:
                 due = self.rule.turn(k, abs(v), ran, last["held"][k])
-                if due >= 1.5:
-                    slow[k] = min(1.1, max(0.3, 0.85 * slow[k] + 0.15 * way * (went - last["remaining_turn"][k]) / due))
+                if due >= MIN_LEARN_TURN:
+                    estimate = 0.85 * slow[k] + 0.15 * way * (went - last["remaining_turn"][k]) / due
+                    slow[k] = min(MAX_TURN_FACTOR, max(MIN_TURN_FACTOR, estimate))
             if left > 0.0:
                 remaining_turn[k] = way * self.rule.turn(k, abs(v), left, held[k]) * (slow[k] if last["near"] else 1.0)
         return remaining_turn

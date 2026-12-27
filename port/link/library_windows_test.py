@@ -81,11 +81,12 @@ LIBRARY = "port/library"
 # what a fixture's link needs besides the library's files and the game's callers: port/library/test.py's
 # measure() has the same lists (kind "game": a file under src/; "runtime": a file of port/runtime's
 # Windows list). The compiler layer's runtime and the host layer are in every Windows link here.
-SUPPORT = {"movie": (("runtime", "memory"), ("runtime", "errors")),
+DISC = (("runtime", "disc_files"), ("runtime", "disc_image"))      # the player's copy, a folder or the disc's image
+SUPPORT = {"movie": (("runtime", "memory"), ("runtime", "errors"), *DISC),
            "compression": (("game", "loop_allocator"), ("game", "loop_allocator_zlib"), ("runtime", "clock_threads"),
                            ("runtime", "game_waits")),
            "pages": (),
-           "startup": ()}
+           "startup": DISC}
 # the page allocator's holder is made in its declaring file, through the factory, as on Linux
 FACTORY = {"pages": ("network_memory_initialize", "pages_test_factory")}
 # the loader's family: its one file and the game files its fixture needs (measure_startup's list)

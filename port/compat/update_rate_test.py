@@ -114,14 +114,18 @@ def symbols(program):
 
 
 def plain(name):
-    """A function's name as the source has it. The compiler writes ?name@@... or _name@8, and the link one of its
-    LINK_NAME_CHARS (port/linker/link_copies.py) for each @, "~" as a rule."""
+    """Extract the function name from a compiler or linker symbol.
+    The compiler writes names such as ?name@@... and _name@8. The linker can replace each @
+    with a character from LINK_NAME_CHARS in port/linker/link_copies.py.
+    For names starting with ?, recognize @, a period, ~ or # as the separator.
+    For other names, strip leading underscores and split at @, ~ or #."""
     found = re.match(r"\?+(\w+)[@.~#]", name)
     return found.group(1) if found else re.split("[@~#]", name.lstrip("_"))[0]
 
 
 def plain_names():
-    """Check plain() with "@" and with each sign that the link can write in its place."""
+    """Check C++ names with "@" and every character the linker can use in its place.
+    Also check _step@8, _step~8 and the plain name step."""
     names = [name.replace("@", sign) for sign in "@" + LINK_NAME_CHARS for name in ("?step@@YAXXZ", "?step@c_thing@@UAEXXZ")]
     wrong = [name for name in names + ["_step@8", "_step~8", "step"] if plain(name) != "step"]
     print("a function's name with each sign that the link writes for @: %s" % ("FAIL: " + ", ".join(wrong) if wrong else "ok"))

@@ -1,5 +1,7 @@
-// The marks for the visible parts of what is drawn, a bit for each part. All pieces in view share 512 words of 32 bits,
-// and one piece of a level can say that it has 65,535 parts.
+// Tests how the game assigns one visibility bit per part when the available words run out.
+// All pieces in view share 512 words of 32 bits. A piece can reuse words at the start of the pool.
+// If it needs more bits than the whole pool holds, it gets none and all its parts show.
+// A piece of a level can claim as many as 65,535 parts.
 
 #include "../../../src/visibility_query.cpp"
 #include "../network_limits/limits.h"

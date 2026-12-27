@@ -10,24 +10,37 @@
    levels, up to four reads a pixel and a coordinate that is NaN now and
    then; its colour program is random (inputs, mappings, dot products, the
    multiplexer, the outputs' steps, the last sum), and so are its blend, its
-   channels, its depth test and its stencil. Colour, depth and every count must
-   be the same.
+   channels, its depth test and its stencil. A third of the draws are passes: a
+   rectangle whose textures step evenly, so whole runs of spans can be left out
+   (port_wide8_even_unchanged). A color or the fog at their corners is
+   infinite or NaN in half of them. Color, depth and every count must be the same.
 
-   Prints "unchanged_pixels: <draws> draws, <dark> with a texel that may
-   answer, <pixels> pixels shaded, <kept> of those draws' left as they were,
-   <wrong> wrong". Argument 2: another row of draws; 3: a fault put in on
-   purpose (1 the channels asked for without the alpha, 2 the blend taken for a
-   plain sum, 3 a texel's alpha that answers for any program, 4 one of two
-   texels that answer only together taken for both). */
+   Prints the number of draws, draws that qualify for the shortcut, passes
+   read by rows that qualify, pixels shaded, an estimate of pixels left
+   unchanged and wrong draws.
+   A zero in a texel, a pair of texels or a corner color can qualify
+   a draw. For those draws the estimate subtracts the number of target
+   words that change from the number of blends. Several blends can
+   reach the same word.
 
-/* (the drawing calls the one below, which counts and puts in the faults) */
+   Argument 2 selects another sequence of draws. Argument 3 introduces
+   a fault in the shortcut. Fault 1 ignores alpha in the channel mask.
+   Fault 2 sets the destination blend factor to one. Fault 3 treats
+   a texel's zero alpha as sufficient for any program. Fault 4 accepts
+   either of two texels that must both be zero. Fault 5 asks a pass's
+   corners for their red and not for their green and blue. */
+
+/* (the drawing calls the two below, which count and put in the faults) */
 #define port_pixel_plan_dark port_pixel_plan_dark_own
+#define port_pixel_plan_dark_by port_pixel_plan_dark_by_own
 #include "test_random_draws.h"
 #include "../../graphics/graphics_plan_unchanged.c"
 #undef port_pixel_plan_dark
+#undef port_pixel_plan_dark_by
 
 static unsigned test_fault;
-static unsigned long test_darks;     /* the draws with a texel that may answer */
+static unsigned long test_darks;     /* Draws whose plan can skip work for a zero texel, two zero texels or a zero corner color. */
+static int test_pass;                /* A triangle read by rows had a texel or a corner that can qualify. */
 
 void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state const *state, DWORD mask)
 {
@@ -44,6 +57,171 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 			if (plan->dark_twos[stage])
 				plan->dark_parts[stage] = plan->textures[stage].held & 7;
+}
+
+/* Note that a triangle of a pass qualifies, and put in fault 5. */
+unsigned port_pixel_plan_dark_by(struct port_pixel_plan const *plan)
+{
+	unsigned const greens_and_blues = 6u | 6u << PORT_DARK_SECOND, by = port_pixel_plan_dark_by_own(plan);
+	if (by)
+		__atomic_store_n(&test_pass, 1, __ATOMIC_RELAXED);
+	return test_fault == 5 ? by & ~greens_and_blues : by;
+}
+
+/* Give stage 0 a texture in rows whose texels are 0 outside a box, which is often one texel thick.
+   The zeros take in every part, the alpha, the red or the blue alone, or all but the alpha.
+   In a third of the textures the words have no alpha, and their fourth byte says nothing. */
+static void test_box_texture(void)
+{
+	static DWORD const zeros[] = { 0xffffffffu, 0xffffffffu, 0xff000000u, 0xff0000u, 0xffu, 0xffffffu };
+	static DWORD __attribute__((aligned(64))) words[80 * 200];
+	struct port_sampler *s = &test_pixel.samplers[0];
+	DWORD const zero = zeros[test_next(6)];
+	unsigned x, y, left, top, right, bottom;
+	*s = test_textures[0];
+	s->kind = test_next(3) ? PORT_TEXEL_ARGB8888 : PORT_TEXEL_XRGB8888;
+	s->bits = (BYTE *)words;
+	s->width = 40 + test_next(160);
+	s->height = 20 + test_next(60);
+	test_levels_in_memory(s, 4);
+	left = test_next(s->width);
+	top = test_next(s->height);
+	right = left + 1 + (test_next(3) ? test_next(s->width - left) : 0);
+	bottom = top + 1 + (test_next(3) ? test_next(s->height - top) : 0);
+	for (y = 0; y < s->height; y++)
+		for (x = 0; x < s->width; x++)
+			*(DWORD *)(s->bits + (size_t)y * s->pitch + 4 * x) = test_word() | 0x01010101u;
+	for (y = 0; y < s->height; y++)
+		for (x = 0; x < s->width; x++)
+			if (x < left || x >= right || y < top || y >= bottom)
+				*(DWORD *)(s->bits + (size_t)y * s->pitch + 4 * x) &= ~zero;
+}
+
+/* Set up a program and a blend that leave a pixel as it was where stage 0's texel, a corner's color
+   or its alpha is 0, since the program multiplies them. The alpha can be the texel's blue, multiplied
+   by the fog's factor. Half of the time the other stages are off, whose textures might keep the draw
+   from going as a pass. test_random_draws.h explains the program's numbers. */
+static void test_product_program(void)
+{
+	static DWORD const from[] = { D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_SRCALPHA, PORT_BLEND_INV_DEST_COLOR };
+	static DWORD const to[] = { D3DBLEND_ONE, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE };
+	static DWORD const second[] = { 0x14, 0x20, 0x13 };     /* the corner's alpha, 1, the fog's factor */
+	D3DPIXELSHADERDEF *p = &test_pixel.definition;
+	unsigned const blend = test_next(4), blue = test_next(3) == 0, alone = test_next(2);
+	unsigned stage;
+	for (stage = 1; stage < PORT_TEXTURE_STAGES && alone; stage++)
+	{
+		test_pixel.texture_modes[stage] = 0;
+		test_pixel.samplers[stage].on = 0;
+	}
+	memset(p, 0, sizeof(*p));
+	p->PSCombinerCount = 0x11001;
+	/* (the texel's color times the corner's, or the corner's alone where the blue is the alpha) */
+	p->PSRGBInputs[0] = blue ? 0x04200000 : 0x08040000;
+	p->PSAlphaInputs[0] = (blue ? 0x08000000 : 0x18000000) | second[test_next(3)] << 16;
+	p->PSRGBOutputs[0] = p->PSAlphaOutputs[0] = 0xc0;
+	p->PSFinalCombinerInputsABCD = 0x0c;
+	p->PSFinalCombinerInputsEFG = 0x1c80;
+	test_pixel.fog = 1;
+	test_pixel.blend = 1;
+	test_pixel.source_factor = from[blend];
+	test_pixel.destination_factor = to[blend];
+	test_pixel.operation = D3DBLENDOP_ADD;
+}
+
+/* Change every stage's texture to one that a pass can read by rows: words, grays, a palette or blocks,
+   with one level, no border and one read a pixel. One stage in 16 stays as it is. */
+static void test_pass_textures(void)
+{
+	unsigned stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES && test_pixel.texture_modes[stage]; stage++)
+	{
+		struct port_sampler *s = &test_pixel.samplers[stage];
+		if (test_next(16) == 0)
+			continue;
+		while (s->kind == PORT_TEXEL_ARGB4444 || s->kind == PORT_TEXEL_ARGB1555 || s->kind == PORT_TEXEL_AY8 ||
+			s->kind == PORT_TEXEL_A8 || s->kind == PORT_TEXEL_A8Y8)
+			*s = test_textures[test_next(TEST_TEXTURES)];
+		if (stage == 0 && test_next(2))
+			test_box_texture();
+		/* (a texture in rows has any size, and comes round only on a power of two) */
+		s->address_u = s->linear || test_next(2) ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;
+		s->address_v = s->linear || test_next(2) ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;
+		s->mip_reads = 0;
+		s->mip_filter = D3DTEXF_NONE;
+		s->spread = 0;
+		s->mag_filter = s->min_filter = D3DTEXF_POINT + test_next(2);
+		test_pixel.texture_modes[stage] = 1;
+	}
+}
+
+/* Make one color or fog factor of the first triangle infinite or NaN. */
+static void test_odd_corner(void)
+{
+	static float const odd[] = { __builtin_nanf(""), __builtin_inff(), -__builtin_inff() };
+	struct port_triangle *t = &test_triangles[0];
+	float *at;
+	switch (test_next(4))
+	{
+	case 0: at = &t->color[1][test_next(4)]; break;
+	case 1: at = &t->specular[2][test_next(4)]; break;
+	default: at = &t->fog[test_next(3)]; break;
+	}
+	*at = odd[test_next(3)];
+}
+
+/* Turn the draw just made into a pass: two triangles that make a rectangle. Each stage's texture steps
+   evenly across and down it, one texel a pixel. In half of the draws a step can be another power of two
+   or any number. Half of the passes have a corner whose number is infinite or NaN. */
+static void test_as_pass(void)
+{
+	static float const steps[] = { 1.0f, 0.125f, 0.25f, 0.25f, 0.5f, 2.0f, 0.7f, 1.3f };
+	float left = 8.0f * (float)test_next(4), top = (float)test_next(9), right = TEST_WIDTH - (float)test_next(30),
+		bottom = TEST_HEIGHT - (float)test_next(9), w = 100.0f + 1000.0f * test_part();
+	/* DARK chooses which corner colors are 0: 1 every part of the first color, 2 its alpha, 3 its red,
+	   4 all of it at one corner alone, 5 the second color. The other numbers leave them as they are. */
+	unsigned const dark = test_next(8), scaled = test_next(2);
+	unsigned k, i, stage, part;
+	test_count = 2;
+	/* (most of them write nothing but color) */
+	if (test_next(4))
+	{
+		test_pixel.writes_depth = 0;
+		test_pixel.stencil_pass = D3DSTENCILOP_KEEP;
+		test_pixel.alpha_test = 0;
+	}
+	if (test_next(4))
+		test_product_program();
+	test_pass_textures();
+	for (k = 0; k < test_count; k++)
+		for (i = 0; i < 3; i++)
+		{
+			struct port_triangle *t = &test_triangles[k];
+			t->x[i] = (k ? i == 1 : i != 0) ? right : left;
+			t->y[i] = (k ? i != 0 : i == 2) ? bottom : top;
+			t->w[i] = w;
+			for (part = 0; part < 4; part++)
+			{
+				t->color[i][part] = dark == 1 || (dark == 2 && part == 3) || (dark == 3 && part == 0) ||
+					(dark == 4 && i == 0) ? 0.0f : test_part();
+				t->specular[i][part] = dark == 5 ? 0.0f : test_part();
+			}
+		}
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		for (part = 0; part < 2; part++)
+		{
+			struct port_sampler const *s = &test_pixel.samplers[stage];
+			float const step = scaled ? steps[test_next(8)] : 1.0f, from = (float)test_next(4 * 256) / 256.0f,
+				size = s->linear ? 1.0f : (float)(part ? s->height : s->width);
+			for (k = 0; k < test_count; k++)
+				for (i = 0; i < 3; i++)
+				{
+					struct port_triangle *t = &test_triangles[k];
+					t->texture[i][stage][part] = (from + step * (part ? t->y[i] - top : t->x[i] - left)) / size;
+				}
+		}
+	if (test_next(2))
+		test_odd_corner();
 }
 
 /* Draw every span in full, then repeat the draw with DARK set and FAULT
@@ -76,7 +254,7 @@ static struct port_pixel_counts test_both(int dark, unsigned fault)
 int main(int argc, char **argv)
 {
 	unsigned draws = test_count_of(argc, argv, 2000), fault = argc > 3 ? (unsigned)atoi(argv[3]) : 0, d, k;
-	unsigned long wrong = 0;
+	unsigned long wrong = 0, passes = 0;
 	unsigned long long shaded = 0, kept = 0;
 	int dark;
 	port_pixel_plan_mode();
@@ -88,9 +266,14 @@ int main(int argc, char **argv)
 	{
 		struct port_pixel_counts first;
 		unsigned long const darks = test_darks;
+		test_count = TEST_TRIANGLES;
 		test_random_draw();
+		if (test_next(3) == 0)
+			test_as_pass();
 		test_memory_before(d, 1);
+		test_pass = 0;
 		first = test_both(dark, fault);
+		passes += (unsigned long)test_pass;
 		shaded += test_counts.shaded;
 		if (test_darks != darks)
 		{
@@ -104,7 +287,8 @@ int main(int argc, char **argv)
 				(unsigned long)test_pixel.source_factor, (unsigned long)test_pixel.destination_factor,
 				(unsigned long)test_pixel.operation, (unsigned long)test_mask);
 	}
-	printf("unchanged_pixels: %u draws, %lu with a texel that may answer, %llu pixels shaded, %llu of those draws' left as they "
-		"were, %lu wrong\n", draws, test_darks, shaded, kept, wrong);
+	printf("unchanged_pixels: %u draws, %lu with a texel that may answer, %lu passes read by rows whose texels or corners may, "
+		"%llu pixels shaded, %llu of the draws with such a texel left as they were, %lu wrong\n", draws, test_darks, passes, shaded,
+		kept, wrong);
 	return wrong != 0;
 }

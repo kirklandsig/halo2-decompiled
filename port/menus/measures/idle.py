@@ -1,4 +1,5 @@
-"""The menus with nobody at them, and the session's machines: the film over an idle title, and who hosts."""
+"""Check session membership and host selection with wait_for_session.
+Test when a film plays over an idle menu, how it ends and what returns afterward with watch_idle_film."""
 import math
 
 from films import FILM, FILM_PLAYS, read_film
@@ -9,6 +10,8 @@ from runner.screens import MANAGER
 MENU_TIME, LAST_PRESS, MUSIC = 0x20, 0x24, 0x1248
 # Last reset of the idle timer and delay before the title or main menu opens a film, both in milliseconds.
 LAST_FILM, IDLE_WAIT = "g_attract_mode_idle_start_time", "g_attract_mode_delay"
+PICTURE_COUNT, CURRENT_PICTURE = 0x8, 0xc  # offsets in the movie record pointed to by FILM_PLAYS
+SILENCE_ESTIMATE_MS = 100  # from the last observation with music to the estimated start of silence
 FILM_SLACK, FILM_LONGEST = 500, 900.0                    # milliseconds, and seconds
 
 
@@ -61,14 +64,17 @@ class IdleFilm:
     def picture(self):
         """(the picture the film is at, how many it has)."""
         movie = self.number(FILM, FILM_PLAYS)
-        return (read_word(self.probe.mem, movie + 0xc), read_word(self.probe.mem, movie + 0x8)) if movie else (0, 0)
+        if not movie:
+            return 0, 0
+        return read_word(self.probe.mem, movie + CURRENT_PICTURE), read_word(self.probe.mem, movie + PICTURE_COUNT)
 
     def look_before(self):
-        """Keeps what there is while no film is shown."""
+        """Record the idle time, music setting, screen and selected row before the film starts.
+        While music is on, update the estimate of when silence begins."""
         self.idle_before, self.music_before = self.idle(), self.music()
         self.front_before = self.probe.front and self.probe.front()
         if self.music_before:
-            self.quiet_from = self.idle_before + 100
+            self.quiet_from = self.idle_before + SILENCE_ESTIMATE_MS
 
     def await_opening(self, longest=math.inf):
         """Wait for a film or LONGEST idle milliseconds. Map copying can delay the film.

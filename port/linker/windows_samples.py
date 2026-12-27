@@ -16,11 +16,14 @@ from .common import ROOT, run
 from .progress import PROGRESS_FIELDS, PROGRESS_INTERVAL
 from .run_names import host_place
 from .run_threads import read_maps
-from .samples import Sampler
-from .scripts import SCENARIO_GLOBAL, SCRIPT_GLOBALS, read_scripts
-from .watches import watch_moved, watched_row, WatchList
-from .windows_objects import WINDOWS_BASE, WINDOWS_MAPPED_SUFFIXES, coff_section, windows_map, WindowsCode
-from .wine import WINDOWS_FIND_EVERY, WINDOWS_MAP_SECTION_RE, windows_image_process
+from .samples import MemorySampler
+from .scripts import SCENARIO_GLOBAL, SCRIPT_GLOBALS
+from .watches import watch_moved
+from .windows_objects import (
+    WINDOWS_BASE, WINDOWS_MAPPED_SUFFIXES, WindowsCode, coff_section, index_windows_symbols, windows_map_symbols
+)
+from .windows_places import WindowsThread
+from .wine import WINDOWS_FIND_EVERY, windows_image_process
 
 
 def windows_progress_fields(probe, win, rows):
@@ -63,54 +66,42 @@ def windows_progress_fields(probe, win, rows):
     return got, ("not read: " + ", ".join(missing)) if missing else ""
 
 
-def windows_globals(map_file):
+def windows_globals(symbols):
     """{plain name: address} of a Windows program's names outside its code, from lld-link's map: ?NAME@@... gives NAME, and a
     C name loses its underscore. --watch and the scripts' globals go by these, as by a Linux program's symbols."""
-    try:
-        text = Path(map_file).read_text(errors="replace")
-    except OSError:
-        return {}
-    code, got = set(), {}
-    for line in text.splitlines():
-        parts = line.split()
-        if len(parts) == 4 and WINDOWS_MAP_SECTION_RE.match(parts[0]) and parts[1].endswith("H"):
-            if parts[3] == "CODE":
-                code.add(parts[0].split(":")[0])
+    got = {}
+    for address, name, _, is_data in symbols:
+        if not is_data:
             continue
-        if len(parts) < 4 or not WINDOWS_MAP_SECTION_RE.match(parts[0]) or \
-                not re.match(r"^[0-9a-f]{8,16}$", parts[2]) or parts[0].split(":")[0] in code:
-            continue
-        name = parts[1]
         m = re.match(r"^\?(\w+?)(?:$|[^\w])", name) if name.startswith("?") else \
             re.match(r"^_(\w+)$", name)
         if m:
-            got.setdefault(m.group(1), int(parts[2], 16))
+            got.setdefault(m.group(1), address)
     return got
 
 
-class WindowsSampler(WatchList):
+class WindowsSampler(MemorySampler):
     """Sample a Windows program under Wine. at() adjusts the map's addresses to the loaded image base.
     The process keeps running, so values in one sample can come from slightly different times.
 
     With WindowsPlaceRequests, take() asks the start-up code where each thread is executing.
     poll() adds the answer to the sample that requested it. Only one request can be pending.
     Samples taken meanwhile, and requests that time out, leave the thread list empty."""
-    picture = Sampler.picture   # Both samplers read the same bitmap through self.frame_file.
     stops = 0
     ran_words = "was in the image's code"
     unowned = "the image"
 
     def __init__(self, map_file, every, frame_file=None, watch=(), bodies=None, requests=None,
                  watch_file=None, watch_log=None):
-        self.every, self.frame_file = every, frame_file
-        rows, owner = windows_map(map_file)
-        names = windows_globals(map_file)
+        symbols = list(windows_map_symbols(map_file))
+        rows, owner = index_windows_symbols(symbols)
+        names = windows_globals(symbols)
         self.code = WindowsCode(rows, 0, Path(map_file).with_suffix(".exe"), owner)
-        self.script_addrs = dict((n, names[n]) for n in SCRIPT_GLOBALS + (SCENARIO_GLOBAL,) if n in names) \
+        script_addrs = dict((n, names[n]) for n in SCRIPT_GLOBALS + (SCENARIO_GLOBAL,) if n in names) \
             if all(n in names for n in SCRIPT_GLOBALS) else {}
+        super().__init__(every, frame_file, script_addrs, bodies)
         self.start_watches(None, names, watch, watch_file, watch_log)
-        self.samples, self.last, self.now, self.delta = [], 0.0, None, 0
-        self.bodies = bodies
+        self.delta = 0
         # self.out points to the pending sample's thread list so poll() can fill it in later.
         self.requests, self.maps, self.out = requests, [], None
 
@@ -122,17 +113,14 @@ class WindowsSampler(WatchList):
     def places(self, answer):
         """A request's answer as a sample's thread rows."""
         rows = []
-        for m in answer["places"]:
-            tid, is_main = int(m.group(1), 16), bool(m.group(2))
-            if m.group(9) or m.group(10):
-                rows.append((tid, is_main, m.group(9) or m.group(10), None, None, []))
+        for match in answer["places"]:
+            thread = WindowsThread(match)
+            if thread.error:
+                rows.append((thread.number, thread.main, thread.error, None, None, []))
                 continue
-            pc, sp = int(m.group(3), 16), int(m.group(5), 16)
-            words = [int(w, 16) for w in (m.group(7) or "").split()]
-            data = struct.pack("<%dI" % len(words), *words)
-            inside = self.code.read(pc, 1) is not None
-            rows.append((tid, is_main, WINDOWS_IN_IMAGE if inside else WINDOWS_OUTSIDE, sp, pc,
-                         self.code.call_chain(sp, pc, data, lambda addr, n: None)))
+            inside = self.code.read(thread.pc, 1) is not None
+            rows.append((thread.number, thread.main, WINDOWS_IN_IMAGE if inside else WINDOWS_OUTSIDE,
+                         thread.sp, thread.pc, thread.call_chain(self.code)))
         return rows
 
     def at(self, base):
@@ -147,25 +135,14 @@ class WindowsSampler(WatchList):
             self.watches = [(spec,) + watch_moved(addr, steps, delta) + (kind,)
                             for spec, addr, steps, kind in self.watches]
 
-    def due(self, now):
-        """Whether a sample is due at now, by the caller's clock; take goes by the same one."""
-        self.now = now
-        return now - self.last >= self.every
-
     def take(self, read_mem, seconds, pid=None):
-        """Record one sample. The Windows play driver also passes its process ID here."""
-        self.last = time.monotonic() if self.now is None else self.now
-        self.look_for_watches(seconds)
+        """Record one sample. If a request for thread locations starts, poll() fills them in later.
+        The play driver supplies pid here too. Only poll() needs it to read the process's memory map."""
+        self.begin_sample(seconds)
         rows = []
         if self.requests is not None and self.requests.begin():
             self.out = rows
-        scripts = read_scripts(read_mem, self.script_addrs) if self.script_addrs else None
-        if self.bodies is not None:
-            self.bodies.take(read_mem, self.script_addrs, seconds, scripts[0] if scripts else None)
-        if self.watches:
-            vals = watched_row(read_mem, self.watches)
-            if vals is not None:
-                self.watched.append((seconds, vals))
+        scripts = self.sample_memory(read_mem, seconds)
         self.samples.append((seconds, rows, scripts, self.picture()))
 
     def poll(self, pid=None, last=False):

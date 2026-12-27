@@ -1,5 +1,9 @@
 """Find a low-cost route over the level's floors to a point or into a trigger volume.
 
+Start with Planner.answer. It sends sight requests to Surfaces.sees. For a route, plan searches one region,
+search finds a path through floor cells and places combines short walking steps. If the route falls short,
+by_way tries to join a saved route when the caller supplies one.
+
 A single distant surface can span millions of grid columns. Laying out a whole campaign level can take 10 GB.
 Clip surfaces to a region around the start and goal, then try a wider region if the route falls short."""
 
@@ -7,11 +11,13 @@ import heapq
 import math
 import time
 
-from winplay.geometry import flat, volume_centre, volume_inside
+from winplay.geometry import flat, rotate_from_node, volume_centre, volume_inside
 from winplay.planning.surfaces import Surfaces, bounds
 
 UNIT_UP = 0.35          # the unit's center over its floor when the height found is outside the limits
 UNIT_LEAST, UNIT_MOST = 0.1, 0.9        # a height over the floor outside these is a unit in the air
+GOAL_FLOOR_OFFSET = 0.2      # height above the estimated floor to probe for a destination
+BLOCKED_FLOOR_OFFSET = 0.1   # height to probe at a place that held the player
 LEG = 2.0               # maximum horizontal distance when combining straight walking steps
 INSIDE = 0.3            # a place this far inside the box's sides is taken before one at its edge
 PLACES_MOST = 400000    # places looked at in one search
@@ -25,7 +31,8 @@ CARRIED_LAID = 0.1      # rebuild the grid if a node's position or forward vecto
 
 
 def cut(points, low, high):
-    """The part of the convex POINTS between LOW and HIGH, flat."""
+    """Clip the convex polygon POINTS to the x and y limits in LOW and HIGH.
+    Interpolate the height of each new vertex. The height limits do not apply."""
     for k in (0, 1):
         for at, sign in ((low[k], 1.0), (high[k], -1.0)):
             got, a = [], points[-1] if points else None
@@ -74,7 +81,7 @@ class Planner(Surfaces):
             if len(corners) < 3:
                 continue
             if matrix is not None:
-                normal = [matrix[1 + k] * normal[0] + matrix[4 + k] * normal[1] + matrix[7 + k] * normal[2] for k in range(3)]
+                normal = rotate_from_node(matrix, normal)
             laid += 1
             mesh.lay([(corners, normal)], None)
         mesh.stand()
@@ -93,11 +100,12 @@ class Planner(Surfaces):
             self.part(low, high)
 
     def goals(self, req, up):
-        """Return (candidate floor cells, target point or box centre).
-        For a box, prefer cells that put the unit's centre at least INSIDE from each side."""
+        """Return (candidate floor cells, target point or box center).
+        For a box, prefer cells that put the unit's center at least INSIDE from all four sides
+        along the box's local x and y axes. The center must also lie inside the box vertically."""
         w, box = self.ways, req.get("box")
         if not box:
-            place = w.place([req["to"][0], req["to"][1], req["to"][2] - up + 0.2])
+            place = w.place([req["to"][0], req["to"][1], req["to"][2] - up + GOAL_FLOOR_OFFSET])
             return ([place] if place else []), req["to"]
         where = [box[k] for k in ("position", "forward", "up")]
         centre, cell = volume_centre(*where, box["extents"]), self.source.CELL
@@ -227,13 +235,15 @@ class Planner(Surfaces):
                       for q, how in ((w.point(p), how) for p, how in self.places(way))]
 
     def plan(self, req, got, a):
-        """One search over the part laid out: GOT filled in."""
+        """Search the current grid from A and store the route or the reason for failure in GOT.
+        A partial route ends at the best place the search reaches. Places marked as blocked in REQ
+        cost extra on this search and later searches over the same structure."""
         w = self.ways
         start = w.place(a)
         up = a[2] - w.height(start) if start else UNIT_UP
         self.up = up = up if UNIT_LEAST <= up <= UNIT_MOST else UNIT_UP
         for b in req.get("blocked") or []:
-            b = [b[0], b[1], b[2] - up + 0.1]
+            b = [b[0], b[1], b[2] - up + BLOCKED_FLOOR_OFFSET]
             if b not in self.held:
                 self.held.append(b)
                 w.blocked(b, BLOCKED_COST)

@@ -5,7 +5,8 @@ picks a target with pick_enemy and sends the next action through fight_push.
 
 A nearby enemy or a recent hit can start a fight. The fight ends when no eligible enemy remains,
 time runs out or a low shield calls for a retreat (retreat.py). The player aims with the game's
-look-stick rule when available (aim.py). Otherwise it turns, tilts and fires in separate steps.
+look-stick rule when available (aim.py). Otherwise it adjusts the horizontal and vertical aim
+one at a time. It can fire during an adjustment or at the end of one.
 
 The player checks the enemy's remaining body and shield a second after a burst. It leaves an enemy
 alone for a while after repeated ineffective bursts. An enemy seen with a shield can kill with
@@ -22,16 +23,18 @@ from winplay.player.common import (
     LEVEL_FIGHT_SHIELD, LEVEL_PULL_EVERY, LEVEL_PULL_TICKS, LEVEL_SEARCH_READS, LEVEL_SHIELD_LOW, LEVEL_TURN_FAST,
     LEVEL_TURN_GAIN, LEVEL_VITALS_EVERY)
 from winplay.player.look import fast_reads
+from winplay.player.look_tests import PUSH_RATE_MIN
 from winplay.player.pushes import reads_for, toward
 from winplay.player.sight import FIGHT_WIDE
 
-FIGHT_HIT = 8.0                 # seconds after a hit in which the enemies in its whole range are fought
-FIGHT_FAR = LEVEL_FIGHT_RANGE   # and in a stand for a squad's end, or with a shield, without one
-FIGHT_TOLD = 3.0                # a fight goes on with one further off while a burst has told so lately
-FIGHT_MOST, FIGHT_REST = 60.0, 8.0  # a fight's usual limit in seconds, and the pause before the next;
-FIGHT_LET = 25.0                # so many after one that told on nobody, and an enemy that nothing told on is left alone so long,
-FIGHT_DRY = 4                   # after so many bursts
-FIGHT_ALLY = 8.0                # and so long one with a unit at peace in the line of fire
+FIGHT_HIT = 8.0                 # seconds after a hit when an enemy anywhere in range can start a fight
+FIGHT_FAR = LEVEL_FIGHT_RANGE   # extended range on board, during a hunt or against an enemy seen with a shield
+# An attack counts as effective when the target disappears or loses at least TOLD_LEAST in body and shield combined.
+FIGHT_TOLD = 3.0                # seconds after an effective attack when a distant enemy can keep the fight going
+FIGHT_MOST, FIGHT_REST = 60.0, 8.0  # usual fight limit and pause before the next fight, in seconds
+FIGHT_LET = 25.0                # seconds to pause after an ineffective fight or to ignore a target after FIGHT_DRY misses
+FIGHT_DRY = 4                   # consecutive counted misses before the player leaves a target alone
+FIGHT_ALLY = 8.0                # seconds to ignore a target when an ally blocks the shot
 FIGHTS_KEPT = 200               # the fights the report keeps
 RETREAT_NONE = 10.0             # with no place to go back to, the fight goes on for so long before the retreat is tried again
 RUN_NEAR, RUN_STUCK = 2.0, 2    # a way that is run is stopped on for an enemy this near, after so many pushes that failed
@@ -61,7 +64,7 @@ COVER_CLOSE = 2.0               # with a place out of sight near, an enemy this 
 
 
 def range_word(away):
-    """The distance classes by which the report tells what bursts took."""
+    """Return the distance label the report uses to group damage from bursts."""
     return "under 2" if away < 2.0 else "2 to 4" if away < 4.0 else "4 to 6" if away < 6.0 else "over 6"
 
 
@@ -161,14 +164,15 @@ class Fight:
                 "answering": None if self.target is None else list(self.target)}
         if len(self.fights) < FIGHTS_KEPT:
             self.fights.append(note)
-        # (from the target on, what is kept of the one that is aimed at)
-        #   from, note                  when it began, and its note in the report
-        #   target                      the index of the enemy aimed at, None between two
-        #   dry, told at                the bursts in a row that took nothing from it, and when one last did
-        #   fired                       {index, total, weapon, second, ...}: the last burst or blow, until it is judged
-        #   tilts, charges, missed      the pushes up or down for it, the walks up to it, and whether a blow missed it
-        #   low, struck                 (weapon, height) that the view was to be at after a push with the trigger held; (index,
-        #                               strength) of the enemy last struck at
+        # The fight keeps these records across pushes.
+        #   from, note                  when the fight began and its note in the report
+        #   target                      the current enemy's index, or None between targets
+        #   dry, tilts, charges         consecutive counted misses, vertical adjustments and approaches to this target
+        #   told at                     when any attack in this fight last counted as effective
+        #   fired                       {index, total, weapon, second, ...} for the attack awaiting judgment
+        #   missed                      whether a blow has missed during this fight, even against an earlier target
+        #   expected pitch error        weapon index and remaining pitch error in degrees if firing causes no recoil
+        #   struck                      index and strength of the enemy last struck at
         #   finish                      since when one that is down is finished off
         # and of the steady aim (aim.py): aim, the push that is out (including push_seconds and remaining_turn); slow, what the
         # game's aim help leaves of the turns; seen at and speed, the enemy's last (index, second, place) and how fast it goes;
@@ -234,8 +238,9 @@ class Fight:
     def judge_fire(self, foes, second):
         """Judge the pending attack when a fresh enough reading arrives and return the remaining FOES.
         The attack counts as effective if the target disappears or loses at least TOLD_LEAST in
-        body and shield combined. Only a miss marked sure counts toward FIGHT_DRY. At that limit,
-        leave the target alone for a while and remove it from the returned list."""
+        body and shield combined. A miss counts toward FIGHT_DRY unless the attack sets "sure"
+        to False. A missed blow counts. At the limit, leave the target alone for a while and
+        remove it from the returned list."""
         f, v, fired = self.fight, self.vital, self.fight["fired"]
         if fired is None:
             return foes
@@ -304,7 +309,9 @@ class Fight:
                        o["shield"] <= FINISH_SHIELD), key=lambda o: (o["body"], o["distance"]))
 
     def finishing(self, foes, second):
-        """Whether an enemy whose shield is down is finished before the unit goes back: it would have a whole one again."""
+        """Return True to delay retreat and try to finish a nearby enemy whose shield is down.
+        The enemy could regain its full shield during the retreat. Allow up to FINISH_MOST seconds
+        from the first such chance in this fight while the unit has at least FINISH_BODY left."""
         f, v = self.fight, self.vital
         if f is None or v is None or v["body"] < FINISH_BODY or not self.shield_down(foes):
             return False
@@ -337,11 +344,13 @@ class Fight:
         pulls, may_have_rounds = self.pulls(hand), hand is None or not self.empty(hand)
         away = max(flat(p, o["at"]), 0.2)
         level = tilt = math.degrees(math.atan2(o["at"][2] - p[2], away)) - pitch
-        (low_of, low), weapon = f.pop("low", None) or (None, None), None if hand is None else hand["index"]
+        expected_weapon, expected_pitch_error = f.pop("expected pitch error", None) or (None, None)
+        weapon = None if hand is None else hand["index"]
         if not pulls:
             climb = self.climbs.get(weapon, 0.0)
-            if low is not None and low_of == weapon:
-                climb = self.climbs[weapon] = climb + 0.5 * (max(0.0, min(CLIMB_MOST, low - level)) - climb)
+            if expected_pitch_error is not None and expected_weapon == weapon:
+                observed = max(0.0, min(CLIMB_MOST, expected_pitch_error - level))
+                climb = self.climbs[weapon] = climb + 0.5 * (observed - climb)
             tilt -= climb / 2.0
         f["quick"] = pulls and self.triggers.get(hand.get("kind")) in TRIGGER_QUICK
         keep = shield and o["distance"] <= KEEP_OFF and not unarmed and may_have_rounds and self.deck is None and \
@@ -405,8 +414,9 @@ class Fight:
         if held:
             # (where the view is after this push, if the fire does not lift it)
             reads = extra.get("reads") or FIGHT_NUDGE
-            part = min(abs(s.tilt), max(self.pitch_rate, 0.5) * reads) if kind in ("tilt", "fire") else 0.0
-            self.fight["low"] = (None if s.hand is None else s.hand["index"], s.level - math.copysign(part, s.tilt))
+            part = min(abs(s.tilt), max(self.pitch_rate, PUSH_RATE_MIN) * reads) if kind in ("tilt", "fire") else 0.0
+            weapon = None if s.hand is None else s.hand["index"]
+            self.fight["expected pitch error"] = (weapon, s.level - math.copysign(part, s.tilt))
         if held or self.trigger_may_be_on or any(words[:1] == ["right-trigger"] for _, words, *_ in steps):
             extra["fired"] = True
         if held and any(action == "down" for action, *_ in steps):
@@ -442,9 +452,9 @@ class Fight:
 
     def turn_at(self, view, pad, now, second, r, s):
         """A turn at the enemy; a long one with the stick right over."""
-        fast, rate = abs(s.want) >= LEVEL_TURN_FAST, max(self.turn_rate, 0.5)
+        fast, rate = abs(s.want) >= LEVEL_TURN_FAST, max(self.turn_rate, PUSH_RATE_MIN)
         if fast:
-            rate = max(self.turn_fast or LEVEL_TURN_GAIN * rate, 0.5)
+            rate = max(self.turn_fast or LEVEL_TURN_GAIN * rate, PUSH_RATE_MIN)
         reads = max(1, min(FIGHT_TURN, int(round(fast_reads(s.want, rate) if fast else abs(s.want) / rate))))
         x = (-1 if s.want > 0 else 1) * self.turn_sign * (1.0 if fast else self.turn_deflect)
         self.fight["note"]["looks"] += 1
@@ -457,8 +467,7 @@ class Fight:
 
     def tilt_at(self, view, pad, now, second, r, s):
         """The view brought up or down to the enemy."""
-        reads = reads_for(abs(s.tilt), max(self.pitch_rate, 0.5), FIGHT_TILT)
-        y = (1 if s.tilt > 0 else -1) * (-1 if view.inverted else 1) * self.pitch_sign * self.pitch_deflect
+        reads, y = self.tilt_settings(view, s.tilt, FIGHT_TILT)
         self.fight["note"]["looks"] += 1
         self.fight["tilts"] += 1
         steps, held, words = self.look_steps(s, second, ["0", "%.2f" % y], s.tilt, reads, False)
@@ -484,7 +493,9 @@ class Fight:
                                   " and a burst" if len(steps) > 1 else "", o["distance"], o["body"], o["shield"]), notes=2)
 
     def charge(self, view, pad, now, second, r, s):
-        """With no rounds left: up to the enemy, to strike it. One that some pushes do not reach is left alone."""
+        """Walk toward the enemy to strike it when all weapons are empty.
+        Return True after a walking push. Return False and leave the enemy alone for a while
+        if the unit has used up its approaches."""
         f, o, u = self.fight, s.enemy, r["unit centre"]
         f["charges"] += 1
         if f["charges"] > LEVEL_ARMS_PUSHES:
@@ -515,14 +526,15 @@ class Fight:
         zone."""
         if abs(angle) <= FIGHT_FINE:
             return 0.0
-        return DEVICE_DEAD + max(0.0, abs(deflect) - DEVICE_DEAD) * math.sqrt(min(1.0, abs(angle) / max(rate, 0.5)))
+        return DEVICE_DEAD + max(0.0, abs(deflect) - DEVICE_DEAD) * math.sqrt(min(1.0, abs(angle) / max(rate, PUSH_RATE_MIN)))
 
     def burst(self, view, pad, now, second, r, s):
         """The view is on the enemy: the trigger held, or pulled, and the view brought the last degrees meanwhile."""
         self.fires(s, second, 0.0, sure=True)
         o = s.enemy
-        n = max(1, min(FIGHT_NUDGE, int(math.ceil(max(abs(s.want) / max(self.turn_rate, 0.5),
-                                                      abs(s.tilt) / max(self.pitch_rate, 0.5))))))
+        yaw_reads = abs(s.want) / max(self.turn_rate, PUSH_RATE_MIN)
+        pitch_reads = abs(s.tilt) / max(self.pitch_rate, PUSH_RATE_MIN)
+        n = max(1, min(FIGHT_NUDGE, math.ceil(max(yaw_reads, pitch_reads))))
         x = self.nudge(s.want / n, self.turn_rate, self.turn_deflect) * (-1 if s.want > 0 else 1) * self.turn_sign
         y = self.nudge(s.tilt / n, self.pitch_rate, self.pitch_deflect) * (1 if s.tilt > 0 else -1) * (
             -1 if view.inverted else 1) * self.pitch_sign

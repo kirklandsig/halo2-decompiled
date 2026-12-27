@@ -212,7 +212,9 @@ void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_
 
 /* ---- the fragment shader ---- */
 
-/* its inputs and outputs. How many variables */
+/* Declare the fragment shader's inputs and outputs and return the number of IDs in interface.
+   Skip the texture coordinates of stages whose mode is zero. Append the color output,
+   pixel position and optional depth output after the inputs. */
 static int port_light_interface(struct port_fragment *f, uint32_t interface[PORT_LIGHT_PARTS + 3])
 {
 	struct port_spirv *s = &f->s;
@@ -255,7 +257,7 @@ static void port_light_loads(struct port_fragment *f)
    bright line across the floor, always at the same distance. So such a program is worked out in full precision. */
 static int port_light_chooses(struct port_shader_key const *key)
 {
-	DWORD const stages = (key->combiners & 0xff) < 8 ? key->combiners & 0xff : 8;
+	DWORD const stages = port_shader_stage_count(key);
 	DWORD k;
 	for (k = 0; k < stages; k++)
 		if ((key->stage_rgb_out[k] | key->stage_alpha_out[k]) & 0x4000)
@@ -263,8 +265,10 @@ static int port_light_chooses(struct port_shader_key const *key)
 	return 0;
 }
 
-/* Whether half of a combiner stage, its colors or its alpha, takes the mean of two numbers: both times one and the sum
-   halved, or both times one half and added. */
+/* Return 1 if the color or alpha half has the weights and destination used for an average.
+   The third result must have a destination. Both weights must be one if the output
+   scale halves the result, or one half otherwise. This test does not check whether
+   the stage adds the products or selects one, or whether it uses dot products. */
 static int port_light_mean(DWORD inputs, DWORD outputs)
 {
 	DWORD const weights = inputs & 0x00ff00ffu, one = 0x00200020u, one_half = 0x00a000a0u;
@@ -272,13 +276,18 @@ static int port_light_mean(DWORD inputs, DWORD outputs)
 	return added && weights == (halved ? one : one_half);
 }
 
-/* Whether the pixel program averages. The game's blurs do, over and over on the same picture: the glow, the depth of
-   field, the rays of a light, a shadow's soft edge. A mean often lies halfway between two steps of a color and has to
-   go down (PORT_RASTER_NUDGE). Half precision moves it by up to 64 times the nudge, up as often as down, and a picture
-   grows brighter with each pass. So such a program is worked out in full precision too. */
+/* Return 1 if any stage has the weights and destination of an average.
+   This also catches some stages that select a product or use dot products.
+   The shader uses full precision for all programs that pass this test.
+
+   The game repeatedly blurs the same picture for glow, depth of field,
+   light rays and soft shadow edges. An average often falls halfway between
+   two color steps and must round down (PORT_RASTER_NUDGE). Half precision
+   can move it by up to 64 times the nudge, up as often as down. The picture
+   then grows brighter with each pass. */
 static int port_light_averages(struct port_shader_key const *key)
 {
-	DWORD const stages = (key->combiners & 0xff) < 8 ? key->combiners & 0xff : 8;
+	DWORD const stages = port_shader_stage_count(key);
 	DWORD k;
 	for (k = 0; k < stages; k++)
 		if (port_light_mean(key->stage_rgb_in[k], key->stage_rgb_out[k]) ||

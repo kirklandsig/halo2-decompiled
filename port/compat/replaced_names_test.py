@@ -19,20 +19,20 @@ import game_tests
 
 WRITER = "?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z"
 STAND_IN = r"""
-/* The replacement returns 42. The game's writer calls first to initialize
-   the stream. Both stubs return -77, so it never reaches second. */
+/* The replacement returns 42. Both compression stubs return -77.
+   The game's writer stops when initialize_stream fails, before it calls compress_stream. */
 long __attribute__((stdcall)) writer(unsigned char *, long *, unsigned char const *, long, long, void *, void *, void *)
 	__asm__("%s");
 long __attribute__((stdcall)) writer(unsigned char *d, long *n, unsigned char const *s,
 	long z, long l, void *a, void *r, void *o) { return 42; }
-long __attribute__((stdcall)) first(void *s, long a, long b, long c, long d, long e, char const *v, long z)
+long __attribute__((stdcall)) initialize_stream(void *s, long a, long b, long c, long d, long e, char const *v, long z)
 	__asm__("?zlib_deflate_stream_initialize@@YGJPAUs_deflate_stream@@JJJJJPBDJ@Z");
-long __attribute__((stdcall)) first(void *s, long a, long b, long c, long d, long e, char const *v, long z)
+long __attribute__((stdcall)) initialize_stream(void *s, long a, long b, long c, long d, long e, char const *v, long z)
 	{ return -77; }
 
-long __attribute__((stdcall)) second(void *s, long f)
+long __attribute__((stdcall)) compress_stream(void *s, long f)
 	__asm__("?zlib_deflate_stream_compress@@YGJPAUs_deflate_stream@@J@Z");
-long __attribute__((stdcall)) second(void *s, long f) { return -77; }
+long __attribute__((stdcall)) compress_stream(void *s, long f) { return -77; }
 int main(void)
 {
 	long size = 0;

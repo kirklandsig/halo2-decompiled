@@ -85,8 +85,11 @@ class PlannedWalk:
         self.later_stop()
 
     def way_planned(self, seconds, tick, pos, w):
-        """The planner's answer taken into the way: False while there is none, or again no floor for the same goal and
-        structure, or one for a place that a car has carried the unit away from meanwhile."""
+        """Read the planner's answer into w and return True when the caller can handle it this sample.
+        Return False while waiting. Discard the request if it times out or the answer arrives after
+        the unit moves too far from the starting point, as a car can carry it away.
+        If the planner again finds no floor for the same goal and structure, keep the answer but
+        return False. The caller handles it on the next sample."""
         s, key, structure = self.s, w["key"], w["st"]
         got = s["planner"].got(w["ask"])
         if got is not None and flat(pos, w["asked_from"]) > CARRIED_OFF:
@@ -113,9 +116,12 @@ class PlannedWalk:
         return True
 
     def no_floor(self, seconds, tick, reads, pos, w):
-        """The unit is off the level's floors: in the air, or held there by a scene, and the plan is asked
-        for again. Where it lies 900 ticks beside a ship or a wreck, from where no way leads out, it goes
-        back to the checkpoint; not where it only looks for a way to an enemy, while it waits on a car."""
+        """Retry the route when the planner finds no floor under the unit.
+        The unit may be in the air or a scene may hold it there. If it stays within half a unit
+        of the same spot for more than 900 ticks, try the last checkpoint. This can happen beside
+        a ship or a wreck with no way out.
+        Restart the timer after a gap of more than 200 ticks, during a scene or while seeking an
+        enemy, as the unit may be waiting on a car."""
         s, at = self.s, self.s.get("floorless")
         if not at or at[1] > tick or math.dist(at[0], pos) > 0.5 or tick - at[2] > 200 or self.scene_plays(reads) or \
                 is_foe(w["key"]):
@@ -202,10 +208,13 @@ class PlannedWalk:
     def left_the_way(self, tick, pos, key, w, a, b):
         """Whether the unit has left the line from place a to place b: a fight's steps, a fall, somebody's push; or
         stands on another floor over or under b, carried there or fallen, which it would go round for good."""
-        long = max(flat(a, b), 1e-6)
-        t = w["along"] = max(0.0,
-                             min(1.0, ((pos[0] - a[0]) * (b[0] - a[0]) + (pos[1] - a[1]) * (b[1] - a[1])) / long ** 2))
-        w["off"] = math.hypot(a[0] + t * (b[0] - a[0]) - pos[0], a[1] + t * (b[1] - a[1]) - pos[1])
+        # Unlike a road, a planned step can be almost vertical. Give its horizontal length a minimum
+        # and stop at the endpoint even if the unit has gone past it.
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = max(flat(a, b), 1e-6)
+        along = ((pos[0] - a[0]) * dx + (pos[1] - a[1]) * dy) / length ** 2
+        t = w["along"] = max(0.0, min(1.0, along))
+        w["off"] = flat((a[0] + t * dx, a[1] + t * dy), pos)
         if w["off"] > OFF_THE_WAY or pos[2] < min(a[2], b[2]) - UNDER_IT:
             return True
         if flat(pos, b) < 0.8 and abs(pos[2] - b[2]) > 1.2 and b.how in ("walk", "jump"):
@@ -310,7 +319,7 @@ class PlannedWalk:
         if w["end"] == "near" and not foe and w["aim"] and times > 1 and not w.get("hop") and tick - w["shut"] >= 20:
             w["hop"] = True
             self.hop_off(tick, pos, fw, w["aim"], times)
-        # The log says ten, but no_way_out can also trigger after six nearby or eight recent failures.
+        # Check for a return to the checkpoint when the route first proves blocked.
         if not foe and tick == w["shut"] and self.no_way_out(tick, pos, key, w) and \
                 self.sent_back(seconds, tick, pos, key, "ten times without a way on"):
             s["later_blocks"][key] = 0
@@ -339,9 +348,11 @@ class PlannedWalk:
             self.step_to(pos, fw, to, 14, tick, jump="crouched")
 
     def no_way_out(self, tick, pos, key, w):
-        """Counts this blocked route and returns True if the unit is stuck enough to try the last checkpoint.
-        It counts both failures near this spot and recent failures for this goal. When the planner sees a way,
-        enough recent failures anywhere on this goal also count."""
+        """Count this blocked route and return True if the driver should try the last checkpoint.
+        Count failures near the same spot across goals. Separately count failures for this goal
+        anywhere in the last SENT_BACK_FOR ticks.
+        If the route ends "near", require ten nearby failures and five recent ones for this goal.
+        Otherwise require six nearby and five recent failures, or eight recent failures for this goal alone."""
         s, near, (pit, shut) = self.s, w["end"] == "near", self.s.get("later_pit") or (pos, 0)
         pit, shut = s["later_pit"] = (pit, shut + 1) if math.dist(pit, pos) <= 3.0 else (pos, 1)
         s["later_shut_ways"] = [(k, t) for k, t in s.get("later_shut_ways", ()) if 0 <= tick - t < SENT_BACK_FOR] + [(key, tick)]

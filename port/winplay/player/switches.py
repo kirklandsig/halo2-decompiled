@@ -1,12 +1,14 @@
-"""port/winplay/player/switches.py: operate switches named in the way file.
+"""port/winplay/player/switches.py: operate switches and try alternate routes from the way file.
 
 A "use" line names a switch for the current volume wait. A "press" line names one to operate along the way.
-The unit faces the switch, steps closer if necessary, holds the action button and waits for a response."""
+The unit faces the switch, steps closer if necessary, holds the action button and waits for a response.
+
+If a door stays shut, other_way() tries the next route an "or" line supplies for the same volume."""
 
 import math
 import struct
 
-from winplay.geometry import angles, flat, frame_to_world
+from winplay.geometry import flat, frame_to_world
 from winplay.player.common import (
     LEVEL_SEARCH_READS, MACHINE_AT, OBJECT_MACHINE, USE_AT, USE_HOLD, USE_PITCH, USE_WAIT)
 from winplay.player.pushes import held, reads_for
@@ -51,11 +53,10 @@ class Switches:
                 return False
             note["presses"] = note["nearer"] = 0
         at = near[note["presses"] // USE_TRIES]
-        away, turned = flat(r["unit centre"], at), self.turns
-        self.turn_view(view, pad, now, second, r, at, "at a switch", "the switch")
-        if self.turns != turned:
+        away = flat(r["unit centre"], at)
+        tilt = self.turn_and_pitch((view, pad, now, second, r), at, away, "at a switch", "the switch")
+        if tilt is None:
             return True
-        tilt = math.degrees(math.atan2(at[2] - r["point"][2], max(away, 0.3))) - angles(r["direction"])[0]
         if abs(tilt) > USE_PITCH:
             self.tilt(view, pad, now, second, r, tilt)
         elif away > USE_AT and note["nearer"] < USE_TRIES:
@@ -81,7 +82,7 @@ class Switches:
                 continue
             centre, (on,) = struct.unpack_from("<3f", raw, MACHINE_AT["centre"]), struct.unpack_from(
                 "<f", raw, MACHINE_AT["open"])
-            if math.dist(centre, at) <= PRESS_ROUND and on == on and abs(on) < 1e3:
+            if math.dist(centre, at) <= PRESS_ROUND and abs(on) < 1e3:
                 got[index] = on
         return got
 

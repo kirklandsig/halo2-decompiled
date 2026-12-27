@@ -42,7 +42,8 @@ final class Sound extends BroadcastReceiver {
         activity.sound(!blocked, blocked ? R.string.paused : 0);
     }
 
-    // Only the player's Resume brings the sound back after this.
+    // Give up audio focus and prevent the game from resuming automatically.
+    // Only the player's Resume brings the sound back.
     void block() {
         blocked = true;
         manager.abandonAudioFocusRequest(request);

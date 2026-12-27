@@ -16,7 +16,7 @@ On a car that carries it the places it came by are in the air behind the car: th
 import collections
 import math
 
-from winplay.driver_rules import Rule, at_arm, goal_now, stand_still, step_at
+from winplay.driver_rules import Rule, at_arm, goal_now, leave_fight, stand_still, step_at
 from winplay.driver_rules.arms import forget_trail
 from winplay.geometry import flat
 
@@ -53,6 +53,7 @@ WAIT_AT_END = 40                # ticks with somebody in the way at the end of t
 NEXT_STOP = 300                 # ticks before the next stop after one that came to nothing
 
 # whether something carries the unit
+HEIGHT_SAMPLE_LIMIT = 60        # compare heights only when the readings are fewer than this many ticks apart
 CARRIED_RISE = 0.05             # it rises or falls by so much a tick: a lift, or a fall
 CARRIED_SPEED = 0.085           # it comes on by so much a tick, faster than any unit walks,
 CARRIED_OVER = 30               # over so many ticks: a car
@@ -84,9 +85,10 @@ def in_the_way(driver, pos, tick):
 
 
 def way_back(trail, pos, foes, most):
-    """The places of a trail, the newest last, back to the one farthest from FOES that lies no more than MOST along it:
-    [place, ...] from the unit on, or [] where none gains at least WORTH_FARTHER. The trail's loops are left out:
-    from each place it goes to the oldest one beside it."""
+    """Return the retreat path in walking order from the unit toward the safest reachable place on the trail.
+    The input trail lists the newest place last. Walk backward for at most MOST units of distance.
+    Skip loops by taking the oldest nearby place at each step.
+    Choose the place farthest from its nearest foe. Return [] if the gain is less than WORTH_FARTHER."""
     def clear(p):
         return min((math.dist(f, p) for f in foes), default=0.0)
     far, at, walked, best, path, i = clear(pos) + WORTH_FARTHER, pos, 0.0, 0, [], len(trail)
@@ -118,14 +120,17 @@ class Checkpoint(Rule):
         return super().later_sample(seconds, tick, reads, scripts, pos, fw)
 
     def note_carried(self, tick, pos):
-        """When something last carried the unit: a lift, a fall, or a car, whose ride ends every way back. So does a lift or a
-        fall: the driver looks at its trail from above only, and would go on trying to reach a place under its feet."""
+        """Record the tick when a change in height or speed suggests a lift, a fall or a car ride.
+        Discard the trail after a fast ride. Outside a retreat, also discard it when the unit rises or falls
+        too far from its last recorded place. The driver follows the trail by horizontal distance alone
+        and could keep trying to reach a place under its feet."""
         s = self.s
         newest = (s.get("trail") or [pos])[-1]
         if not s.get("retreat") and abs(pos[2] - newest[2]) > max(OFF_TRAIL, flat(pos, newest)):
             forget_trail(self)
         (last, height), (since, mark) = s.get("height") or (tick, None), s.get("ride_mark") or (None, None)
-        if 0 < tick - last < 60 and abs(pos[2] - height) >= CARRIED_RISE * (tick - last):
+        elapsed = tick - last
+        if 0 < elapsed < HEIGHT_SAMPLE_LIMIT and abs(pos[2] - height) >= CARRIED_RISE * elapsed:
             s["carried_at"] = tick
         s["height"] = (tick, pos[2])
         long = tick - since if mark else -1
@@ -228,7 +233,6 @@ class Checkpoint(Rule):
         # (the driver does not ask shield() near the middle of the volume it goes for, where many a request is made)
         s = self.s
         if s.get("keeps_asked_at") != tick and self.keeps(seconds, tick, pos, fw):
-            if (s.get("fight") or {}).get("on"):
-                self.fight_end(tick, "the game waits to make a checkpoint")
+            leave_fight(self, tick, "the game waits to make a checkpoint")
             return True
         return False if s.get("keeping") else super().fight(seconds, tick, pos, fw, *more, **named)

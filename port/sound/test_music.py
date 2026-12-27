@@ -12,6 +12,10 @@ from test_runs import first_difference
 
 BLOCK_BYTES, BYTES_A_SECOND, BLOCK_PAIRS = 743, 16000, 2048
 PACKET_BYTES = {"whole": 790, "several": 2400, "parts": 620, "streams": 790}
+OBJECT_HEADER_BYTES, CONTAINER_HEADER_BYTES, DATA_HEADER_BYTES = 24, 30, 50
+PADDING_FIELD_BYTES = 2
+TIME_FIELDS_BYTES = 6  # four bytes for the send time and two for the duration
+DURATION_MS = 46
 # ASF packet fields read by next_packet and payload in music.c.
 ERROR_CORRECTION = 0x82  # two bytes follow
 PADDING_LENGTH_16 = 0x10
@@ -32,7 +36,10 @@ REQUEST_BYTES = 65536           # what the game asks for at a time in the main m
 
 
 def music_block(number, refused=False):
-    """The stand-in reads the block number from the first four bytes and rejects a block whose fifth byte is 255."""
+    """Return a numbered block for the stand-in decoder.
+    The decoder reads the number from the first four bytes. If REFUSED is true, set the fifth byte
+    to 255 so the decoder rejects the block.
+    """
     return struct.pack("<IB", number, 255 if refused else 0) + bytes(
         (number * 7 + i) & 255 for i in range(BLOCK_BYTES - 5))
 
@@ -66,14 +73,14 @@ def music_packets(blocks, layout, size):
         body = b"".join(map(payload, pieces))
         if group:
             body = bytes([len(pieces) | PAYLOAD_LENGTH_16]) + body
-        padding = size - len(head) - 2 - 6 - len(body)
-        packets.append(head + struct.pack("<HIH", padding, i * 46, 46) + body + bytes(padding))
+        padding = size - len(head) - PADDING_FIELD_BYTES - TIME_FIELDS_BYTES - len(body)
+        packets.append(head + struct.pack("<HIH", padding, i * DURATION_MS, DURATION_MS) + body + bytes(padding))
     return b"".join(packets)
 
 
-def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x161, lasts=0):
+def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x161, lasts=0, lead_ms=BEFORE_MS):
     """Return an ASF file as bytes. LAYOUT controls packet contents. SPAN sets the header's spread field.
-    LASTS gives the playback duration in ms. Zero leaves the duration unspecified.
+    LASTS gives the playback duration in ms after subtracting LEAD_MS. Zero leaves the duration unspecified.
     """
     size = PACKET_BYTES[layout]
     packets = music_packets(blocks, layout, size)
@@ -81,16 +88,16 @@ def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x16
     spread = struct.pack("<BHHHB", span, BLOCK_BYTES, BLOCK_BYTES, 1, 0)
 
     def piece(name, body):
-        return NAMES[name] + struct.pack("<Q", 24 + len(body)) + body
+        return NAMES[name] + struct.pack("<Q", OBJECT_HEADER_BYTES + len(body)) + body
     objects = [piece("file", bytes(16) + struct.pack("<QQQQQQIIII", 0, 0, len(packets) // size,
-                                                     (lasts + BEFORE_MS) * 10000 if lasts else 0, 0,
-                                                     BEFORE_MS if lasts else 0, 2, size, size, BYTES_A_SECOND * 8)),
+                                                     (lasts + lead_ms) * 10000 if lasts else 0, 0,
+                                                     lead_ms if lasts else 0, 2, size, size, BYTES_A_SECOND * 8)),
                piece("other", bytes(33)),
                piece("stream", NAMES["audio"] + NAMES["spread"] +
                      struct.pack("<QIIHI", 0, len(wave), len(spread), 1, 0) + wave + spread)]
     body = b"".join(objects)
-    header = NAMES["container"] + struct.pack("<QIBB", 30 + len(body), len(objects), 1, 2) + body
-    return header + NAMES["data"] + struct.pack("<Q", 50 + len(packets)) + bytes(16) + \
+    header = NAMES["container"] + struct.pack("<QIBB", CONTAINER_HEADER_BYTES + len(body), len(objects), 1, 2) + body
+    return header + NAMES["data"] + struct.pack("<Q", DATA_HEADER_BYTES + len(packets)) + bytes(16) + \
         struct.pack("<QH", len(packets) // size, 0x101) + packets
 
 
@@ -158,6 +165,9 @@ def music_cases(bench):
              Case("a block the decoder refuses", music_file(refused), music_pairs([None if n == 7 else n for n in range(40)]),
                   opened),
              Case("no output playing", whole, silent, MUSIC_TEST_NO_OUTPUT="1"),
+             # Both times need their high words. The duration counts 100 ns ticks, the lead-in counts ms.
+             Case("64-bit duration and lead-in", music_file(blocks, lasts=LASTS_MS, lead_ms=2**32 + 750000),
+                  silent, MUSIC_TEST_NO_OUTPUT="1"),
              Case("no output playing, a header without the length", music_file(blocks), bytes(4 * SILENT_PAIRS * 40),
                   MUSIC_TEST_NO_OUTPUT="1"),
              Case("no decoder on the host", whole, silent, said=MISSING[bench.system],

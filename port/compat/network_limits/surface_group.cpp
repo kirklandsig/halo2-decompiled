@@ -1,5 +1,6 @@
-// A group of 32 surfaces that can break, such as the panes of a window. A map has room for eight groups, and the
-// message names one by a number of 16 bits, which can also lie below zero.
+// Tests that the reader accepts only breakable surface groups 0 through 7.
+// Each group holds 32 surfaces, such as window panes. A map has room for eight groups.
+// The message uses a signed 16-bit number, so it can also name a negative group.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/simulation_unit_events.cpp"
@@ -8,16 +9,15 @@
 /* Tells whether the game accepts this breakable surface group number and reads it back unchanged. */
 static bool takes(long group)
 {
-	static byte packet[16];
-	static long definition[16];
+	alignas(short) static byte packet[16];
+	static c_breakable_surface_group_entity_definition definition;
 	short read = 0;
 	s_bitstream stream;
 
 	*(short *)packet = (short)group;
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	bitstream_begin_reading(&stream);
-	return ((c_breakable_surface_group_entity_definition *)definition)->c_breakable_surface_group_entity_definition::read_creation_data(
-		sizeof(read), &read, &stream) && read == group;
+	return definition.read_creation_data(sizeof(read), &read, &stream) && read == group;
 }
 
 static void port_test(void)

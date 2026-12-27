@@ -1,5 +1,6 @@
-// A part of an object, called a node, that a shot hit or a grenade sticks to. The eight bits of a message can say 255,
-// and an object has as many nodes as its model.
+// Tests what happens when a message names a part of an object, called a node, that the object lacks.
+// A grenade does not attach. A shot's impact effect still plays without a node.
+// The message has eight bits for a node number and can name 255. The object's model determines how many nodes it has.
 
 #include "../../../src/simulation_item_events.cpp"
 #include "../../../src/projectile_object_impact_event.cpp"
@@ -25,29 +26,31 @@ void projectile_play_impact_effects(long, real, real, vector3f const *, point3f 
 
 enum { NOWHERE = -100 };
 static long const entities[] = { PROJECTILE, TARGET }, hit[] = { TARGET };
-static long definition[16];
 
+/* Returns the attachment node, or NOWHERE if the game skips the attachment. */
 static long sticks_to(short node)
 {
+	static c_projectile_attached_event definition;
 	s_projectile_attached_payload event;
 
 	memset(&event, 0, sizeof(event));
 	event.has_target_node = node != NONE;
 	event.node_index = node;
 	attached_to = NOWHERE;
-	((c_projectile_attached_event *)definition)->c_projectile_attached_event::apply(2, entities, sizeof(event), &event);
+	definition.apply(NUMBEROF(entities), entities, sizeof(event), &event);
 	return attached_to;
 }
 
+/* Returns the effect's node, NONE for an effect without a node, or NOWHERE if no effect plays. */
 static long shows_at(long node)
 {
+	static c_projectile_object_impact_effect_event definition;
 	s_projectile_object_hit event;
 
 	memset(&event, 0, sizeof(event));
 	event.node_index = node;
 	effect_at = NOWHERE;
-	((c_projectile_object_impact_effect_event *)definition)->c_projectile_object_impact_effect_event::apply(
-		1, hit, sizeof(event), &event);
+	definition.apply(NUMBEROF(hit), hit, sizeof(event), &event);
 	return effect_at;
 }
 
@@ -65,6 +68,7 @@ static void port_test(void)
 
 	limit_check(sticks_to(0) == 0 && sticks_to(NODES - 1) == NODES - 1, "a grenade sticks to the node that it names");
 	limit_check(sticks_to(NODES) == NOWHERE && sticks_to(255) == NOWHERE, "to a node past the last it does not");
+	/* The target still has three nodes. This message names none of them. */
 	limit_check(sticks_to(NONE) == NOWHERE, "nor to an object without a node");
 	limit_check(shows_at(NODES - 1) == NODES - 1, "the effect of a hit follows the node that it names");
 	limit_check(shows_at(NODES) == NONE && shows_at(255) == NONE, "without such a node it follows none");

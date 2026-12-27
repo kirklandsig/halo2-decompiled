@@ -46,7 +46,7 @@ static s_session_member_identity machine_of(byte number)
 	return identity;
 }
 
-/* A game of three machines, of which this one has the place OWN. */
+/* Returns a session with three machines. The caller chooses the session state and the local machine's place. */
 static c_network_game_session *session_of_three(long state, long own)
 {
 	static byte memory[sizeof(c_network_game_session)], observer[sizeof(s_network_observer)];
@@ -66,7 +66,8 @@ static c_network_game_session *session_of_three(long state, long own)
 	return session;
 }
 
-/* Whether the host passes on a request in this machine's name that comes from the sender. */
+/* Returns true if the host passes exactly one join request to its listener.
+   The request names machine number, but the sender's address identifies sender. */
 static bool host_takes_request_for(byte number)
 {
 	static c_counting_listener listener;

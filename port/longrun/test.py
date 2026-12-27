@@ -7,8 +7,9 @@ which a run reaches after days, tried in a minute.
 
 The device's sources are copied to build/port/longrun/ and each counter
 there gets a start value from the environment, just below 2^32 (the port's
-own files are only read). The drawing runs must give the same pictures and
-counts as a normal run. The pace test allows four blanks for a frame swap.
+own files are only read). Each drawing run must match a normal run's exit
+status, check results and picture sums. The pace test allows four blanks
+for a frame swap.
 It subtracts the time either the calling thread or the vertical blank thread
 spends ready to run but waiting for a processor. Every run must end. One more run stops the program for
 some seconds, as a PC's sleep does, and counts the vertical blanks that come
@@ -45,6 +46,8 @@ LINKED = ("src", "include", "config", "docs", "tools")
 # seconds a run may take, on the Vulkan backend and off it: one that needs more never ends (15 and 3 on a quiet PC,
 # 60 and 25 on a loaded one)
 LIMITS = {True: 3600, False: 1200}
+# The child sets up its device and waits 0.3 s before stopping, leaving roughly 12 s before SIGCONT.
+RESUME_DELAY_SECONDS = 13
 MAX_BLANKS_AFTER_RESUME = 60
 NOT_ALL_RUN = 3     # the exit status when nothing failed and the Vulkan edges were not tried
 
@@ -72,6 +75,7 @@ COUNTERS = {
                "3 to 11 days in a level"),
     "blanks": ("graphics_device.c", "port_blanks = port_pacing_blank = (unsigned long)start;",
                "the vertical blanks", "828 days"),
+    # A new epoch starts whenever the graphics device sees a possible change to texture memory.
     "epoch": ("graphics_target.c", "port_memory_epoch = (unsigned long)start;", "the memory's epochs", "35 days at least"),
 }
 MERGE, PACE = "merge_test", "pace_test"
@@ -168,7 +172,7 @@ def stopped(program):
     p = subprocess.Popen([str(program), "stop"], cwd=TREE, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          text=True)
     try:
-        time.sleep(13)
+        time.sleep(RESUME_DELAY_SECONDS)
         p.send_signal(signal.SIGCONT)
         found = re.search(r"after the stop: (\d+)", p.communicate(timeout=30)[0])
         return int(found.group(1)) if found else None
@@ -179,9 +183,13 @@ def stopped(program):
 
 
 def from_zero(plain):
-    """What is wrong with the runs the drawing edges are held against ({on Vulkan: (status, lines)}).
-    Each must be a whole run itself, since two that end at once agree in nothing too.
-    Three checks are Vulkan's alone, so the software run ends with failures: the same ones."""
+    """Return the faults in the reference runs that start from zero.
+    PLAIN maps each choice of Vulkan or software to its exit status and output lines.
+    Each reference run must finish because two incomplete runs can give identical
+    empty results. A Vulkan run must pass if the backend starts.
+    Three checks apply only to Vulkan, so the software run may finish with
+    status 0 or 1. We do not check which tests fail in that run. Runs near
+    the edge must match its status and results."""
     unfit = []
     for vulkan, (status, lines) in plain.items():
         if vulkan and not vulkan_there(plain):
@@ -203,7 +211,9 @@ def fault_at(program, status, lines, plain):
     if status is None:
         return "the run never ended"
     if program == PACE:
-        return None if status == 0 else lines[-1] if lines else "exit %s" % status
+        if status == 0:
+            return None
+        return lines[-1] if lines else "exit %s" % status
     if status != plain[0] or not whole(status, lines):
         return "exit status %d after %d lines" % (status, len(lines))
     first, now = results(plain[1]), results(lines)
@@ -211,7 +221,9 @@ def fault_at(program, status, lines, plain):
 
 
 def run_edges(programs, jobs):
-    """Every run: (those from zero, {edge: its faults, or None where there is no Vulkan}, the blanks after a stop)."""
+    """Run the counter tests and the stop test.
+    Return the runs from zero, the faults for each edge and the blank count after
+    the stop. A Vulkan edge gets None if the reference run does not report Vulkan."""
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         plain = {vulkan: pool.submit(run, programs[MERGE], vulkan, {}) for vulkan in (True, False)}
         near = [(edge, program, vulkan, left, pool.submit(run, programs[program], vulkan, {"LONGRUN_" + edge: str(left)}))

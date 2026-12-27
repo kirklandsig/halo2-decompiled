@@ -5,8 +5,11 @@
    environment, so the checks read the same on any host:
 
      PORT_WINDOW_TEST_DEVICES="2:Made-up card;4:Made-up processor"
-         a device for each part: its type's number and its name
-         (empty, or not set: a loader with drivers that give no device)
+         Separate devices with semicolons. Give each device a single type
+         digit, a colon and a name. The loader skips names shorter than 1
+         byte or longer than 255 bytes. It takes at most 32 devices.
+         An empty or unset variable gives a loader whose drivers report
+         no devices.
      PORT_WINDOW_TEST_LOADER=refuse   no instance (no driver to load)
      PORT_WINDOW_TEST_LOADER=fault    a driver that faults as it is asked
      PORT_WINDOW_TEST_LOADER=wait     a driver that never answers

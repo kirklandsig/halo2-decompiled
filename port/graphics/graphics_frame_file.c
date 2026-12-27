@@ -3,7 +3,7 @@
    Start at port_frame_due to see when the backend needs to copy a frame.
    Then follow port_frame_file to see who collects the pixels and writes
    the files.
-   
+
    A separate capture, port_window_frame_file, saves the picture handed
    to the window after gamma processing. HALO2_PORT_WINDOW_FRAME_FILE
    names that BMP. It saves only the frame selected by HALO2_PORT_FRAME_NUMBER.
@@ -105,7 +105,9 @@ static int port_frame_picture(struct port_frame_job *job, unsigned char const *p
 	return 1;
 }
 
-/* a whole file with one write, under a temporary name and renamed */
+/* Write the entire file in one call under a temporary name. Return 1
+   only if the write, close and rename all succeed. After opening the
+   temporary file, try to remove it on any failure and return 0. */
 static int port_file_put(char const *path, void const *bytes, size_t count, char const *mode)
 {
 	char temporary[1040];
@@ -301,20 +303,26 @@ static struct
 	unsigned long frame;      /* the frame it is of */
 } port_frame_queued;
 
-/* HALO2_PORT_FRAME_FILE_QUEUE: unset or 1, the copy in the queue; 0,
-   the wait and the memory; check, the copy in the queue, and then the
-   device waits for every queued draw and compares the copy with the
-   target's memory, which is that frame until the next draw (compared and
-   different counted for the notes) */
-static int port_frame_queue_on(void)
+enum { PORT_FRAME_QUEUE_OFF, PORT_FRAME_QUEUE_ON, PORT_FRAME_QUEUE_CHECK };
+
+/* Choose how the software path copies a frame for the writer.
+   With HALO2_PORT_FRAME_FILE_QUEUE unset or set to 1, the drawing
+   queue makes the copy. With 0, the presenting thread waits for all
+   queued draws and reads the target's memory directly.
+   With check, the queue makes the copy. The presenting thread then
+   waits for all queued draws and compares the copy with the target's
+   memory before the next draw changes it. The notes count comparisons
+   and differences. */
+static int port_frame_queue_mode(void)
 {
-	static int on = -1;
-	if (on < 0)
+	static int mode = -1;
+	if (mode < 0)
 	{
 		char const *v = getenv("HALO2_PORT_FRAME_FILE_QUEUE");
-		on = v && !strcmp(v, "0") ? 0 : v && !strcmp(v, "check") ? 2 : 1;
+		mode = v && !strcmp(v, "0") ? PORT_FRAME_QUEUE_OFF :
+			v && !strcmp(v, "check") ? PORT_FRAME_QUEUE_CHECK : PORT_FRAME_QUEUE_ON;
 	}
-	return on;
+	return mode;
 }
 
 /* the check: every queued draw drawn (the copy with them), then the
@@ -375,7 +383,7 @@ enum port_frame_due port_frame_due(void)
    drawing threads may leave out draws still in the queue. */
 static int port_frame_file_queued(struct port_target const *target, size_t bytes)
 {
-	if (port_vulkan_on() || !port_frame_queue_on())
+	if (port_vulkan_on() || port_frame_queue_mode() == PORT_FRAME_QUEUE_OFF)
 		return 0;
 	if (port_frame_queued.room < bytes)
 	{
@@ -394,13 +402,14 @@ static int port_frame_file_queued(struct port_target const *target, size_t bytes
 	port_frame_queued.height = target->height;
 	port_target_counts.frames_written++;
 	port_target_counts.frames_queued++;
-	if (port_frame_queue_on() == 2)
+	if (port_frame_queue_mode() == PORT_FRAME_QUEUE_CHECK)
 		port_frame_queued_compare(target);
 	port_frame_notes(&port_frame_job.notes, target);
 	return 1;
 }
 
-/* the back buffer as the job's picture, read back where the backend has it */
+/* Read the back buffer from the backend and build the job's BMP in
+   memory. Return 1 if the complete picture is ready to write. */
 static int port_frame_file_picture(struct port_target const *target, size_t bytes)
 {
 	unsigned char *pixels = malloc(bytes);
@@ -409,6 +418,15 @@ static int port_frame_file_picture(struct port_target const *target, size_t byte
 			port_graphics.swaps + 1);
 	free(pixels);
 	return taken;
+}
+
+/* Return 1 when the writer's BMP is ready, reading software rows directly from the target. */
+static int port_frame_prepare_picture(struct port_target const *target, size_t bytes)
+{
+	if (port_vulkan_on())
+		return port_frame_file_picture(target, bytes);
+	return port_frame_picture(&port_frame_job, target->bits, target->width, target->height, target->pitch,
+		port_graphics.swaps + 1);
 }
 
 /* Prepares this frame's picture and notes for the writer.
@@ -420,9 +438,7 @@ static void port_frame_file_writer(struct port_target const *target, int copied,
 	port_frame_notes(&port_frame_job.notes, target);
 	if (port_vulkan_on() && copied)
 		port_frame_awaited = port_graphics.swaps + 1;
-	else if (port_vulkan_on() ? port_frame_file_picture(target, bytes) :
-		port_frame_picture(&port_frame_job, target->bits, target->width, target->height, target->pitch,
-			port_graphics.swaps + 1))
+	else if (port_frame_prepare_picture(target, bytes))
 		port_frame_hand();
 	else
 	{
@@ -447,7 +463,9 @@ void port_frame_file(struct port_target const *target, enum port_frame_due due, 
 		port_target_counts.frames_written--;
 	}
 	/* this frame's number: the frames presented before it, and itself */
-	if (port_frame_number ? port_graphics.swaps + 1 != port_frame_number : port_frame_any && due == PORT_FRAME_NOT_DUE)
+	if (port_frame_number && port_graphics.swaps + 1 != port_frame_number)
+		return;
+	if (!port_frame_number && port_frame_any && due == PORT_FRAME_NOT_DUE)
 		return;
 	if (due == PORT_FRAME_FOR_WRITER && port_frame_file_queued(target, bytes))
 		return;

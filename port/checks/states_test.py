@@ -30,7 +30,7 @@ int __fastcall our_asked(int x) { return real_asked(x) + 100; }
 
 def states_options(**given):
     """What states.py's command line comes to, with these options given."""
-    options = dict(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[], play=0, levels=0, map=0,
+    options = dict(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[], play=0, levels=0, map=0, tour=0,
                    difficulty=None, rounded=False, windows=False, split_screen=False, checked=False)
     return argparse.Namespace(**dict(options, **given))
 
@@ -199,13 +199,14 @@ def test_wrapped(states):
     check(linked == sorted([path.name for path in states.checks.MARKS] + ["promises.c", "undefined.c"]) and
           states.START.endswith("=port/checks/host/states.cpp"),
           "states: states.cpp lies deeper than the files every program is linked from", " ".join(linked))
-    several = states_options(play=4, levels=900, split_screen=True)
+    several = states_options(play=4, levels=900, split_screen=True, checked=True)
     cmd, both = states.checked_command(several, [])
     found = states.checks.settings(address=True, undefined=states.checks.UNDEFINED_DEFAULT)
     wrapped = [w for w in both["CCC_OVERRIDE_OPTIONS"].split() if "--wrap=" in w]
     check(both["CCC_OVERRIDE_OPTIONS"].startswith(found["override"]) and len(wrapped) == len(set(wrapped)) and
           len(wrapped) == len(states.NAMES) + len(states.checks.marked_names()) and
-          sum(a in ("--source", "--link-arg=--source") for a in cmd) == 2 and "HALO2_PORT_CHECKS_STATES_PLAY=4" in cmd and
+          sum(a in ("--source", "--link-arg=--source") for a in cmd) == 2 and
+          {"HALO2_PORT_CHECKS_STATES_PLAY=4", "HALO2_PORT_DRAW_FRAMES=10s"} <= set(cmd) and
           any(w.startswith("ASAN_OPTIONS=") and w.endswith("log_path=%s/log" % states.checked_folder(several)) for w in cmd),
           "states: --checked puts the state writer and both checkers into one program, no function of the game's twice")
 
@@ -255,6 +256,9 @@ def test_play_told(states):
     check(all("HALO2_PORT_CHECKS_STATES_MAP=801" in cmd for cmd in both_builds(states, levels=900, map=801)) and
           not any("STATES_MAP" in w for cmd in lengths for w in cmd),
           "states: --map gives one level the ticks in both builds")
+    check(all("HALO2_PORT_CHECKS_STATES_TOUR=20" in cmd for cmd in both_builds(states, levels=900, tour=20)) and
+          not any("STATES_TOUR" in w for cmd in lengths for w in cmd),
+          "states: --tour puts the player into the same trigger volumes in both builds, and nobody anywhere without it")
 
 
 def test_builds(states):

@@ -11,7 +11,7 @@ import same_code
 from registers import Registers
 
 MATHEMATICS = re.compile(r"__CI\w+|__ftol2?|_fmod")     # the C library's, as the console's compiler calls them
-STEP = re.compile(r"(?:mul|add|sub|div|sqrt)ss|f(?:mul|add|sub|div|sqrt|sin|cos|patan|imul|iadd|idiv|isub)\w*")
+FLOAT_ARITHMETIC = re.compile(r"(?:mul|add|sub|div|sqrt)ss|f(?:mul|add|sub|div|sqrt|sin|cos|patan|imul|iadd|idiv|isub)\w*")
 INSTRUCTION = re.compile(r"\s*([0-9a-f]+):\t(\S+)\s*([^<]*)")
 SYMBOL = re.compile(r"^ *[0-9a-f]{4}:[0-9a-f]{8} +(\S+) +([0-9a-f]{8}) (f?)", re.M)
 TABLE = re.compile(r"\*4\+0x([0-9a-f]+)\]")
@@ -107,9 +107,9 @@ class Console:
         If the function cannot run in isolation, the targets are None and the scan stops early.
         The stack count is None if the returns give no single answer.
         """
-        calls, variables, steps, ends = set(), set(), 0, set()
+        calls, variables, float_operations, ends = set(), set(), 0, set()
         for _, word, operands in self.code[start]:
-            steps += bool(STEP.fullmatch(word))
+            float_operations += bool(FLOAT_ARITHMETIC.fullmatch(word))
             target = word[0] in "cj" and re.fullmatch(r"0x([0-9a-f]+)", operands)       # (a call or a jump)
             if word == "ret":
                 ends.add(int(operands or "0", 16) // 4)
@@ -126,7 +126,7 @@ class Console:
                 address = int(candidate, 16)
                 if any(address in part for part in self.variables):
                     variables.add(self.variable_at(address))
-        return calls, variables, steps, ends.pop() if len(ends) == 1 else None
+        return calls, variables, float_operations, ends.pop() if len(ends) == 1 else None
 
     def works_on(self, start):
         """Map each global address to the largest byte offset used by this function or its callees.

@@ -149,6 +149,8 @@ static inline __attribute__((always_inline)) __m128i PORT_W(row_picks)(__m128i a
 #endif
 
 /* Load the two adjacent texels at each offset and group them by corner.
+   Each load reads four words. The caller must provide two extra readable
+   words after each even lane's pair and before each odd lane's pair.
    Keep both rows of offsets in memory so the compiler loads each offset
    directly instead of extracting it from a vector in two steps. */
 PORT_W_INLINE void PORT_W(load_pairs)(uint32_t const *texels, int (*offsets)[2][8], __m256 words[4])
@@ -168,13 +170,16 @@ PORT_W_INLINE void PORT_W(load_pairs)(uint32_t const *texels, int (*offsets)[2][
 	}
 }
 
-/* the texels eight pixels of one level weigh, a corner a vector (WORDS: x0
-   y0, x1 y0, x0 y1, x1 y1): X0 and X1 their columns, Y0 and Y1 their rows,
-   counted on past the level's side where it wraps. A column and the next
-   are side by side in the tile whatever block they are in, so each
-   pixel's two pairs are two loads (a lane whose X1 is its X0, held at the
-   level's edge, gets the texel after it: its weight is 0). 0: the tile
-   cannot hold the span's blocks */
+/* Read four texels per pixel from the tile for eight pixels at one level.
+   Return 1 with one vector per corner in WORDS, in the order (X0, Y0),
+   (X1, Y0), (X0, Y1), (X1, Y1). Return 0 if the tile cannot hold all
+   the blocks the span needs.
+
+   X0 and X1 are columns. Y0 and Y1 are rows. Where the level wraps,
+   these coordinates continue past its edge. The tile keeps adjacent
+   columns together even across blocks, so each pixel needs only two
+   loads. When the edge holds X1 at X0, the load still reads the next
+   texel. The caller gives that texel zero weight. */
 static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct port_plan_level const *l,
 	int kind, struct port_wide_tile *p, __m256i x0, __m256i x1, __m256i y0, __m256i y1, __m256 words[4])
 {
@@ -240,8 +245,9 @@ static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct po
 
 /* Form the column or row part of eight swizzled texel addresses.
    Put the low column bits in even bit positions and the low row bits
-   in odd positions. As in port_wide_spread, a table of 16 entries
-   spreads four bits at a time. Put the remaining bits above them. */
+   in odd positions. A table of 16 entries spreads four bits at a time.
+   This gives the same result as port_wide_spread, which looks up
+   up to 12 bits at once. Put the remaining bits above them. */
 static inline __attribute__((always_inline)) __m256i PORT_W(spread_places)(__m256i v, __m256i mask,
 	__m128i common, int down)
 {
@@ -328,11 +334,14 @@ static inline __attribute__((always_inline)) void PORT_W(kept_beside)(struct por
 	PORT_W(load_pairs)(texels, &from, words);
 }
 
-/* Read a cached level when all lanes share Y0 and share Y1, and their
-   first columns fit in one run of eight. Load two overlapping runs per
-   row, one for each column of the pairs, then shuffle into lane order.
-   The level has 32 spare texels after its last row for loads near the end.
-   Return 0 if the lanes need other rows or columns. */
+/* Read pairs of texels from a cached level for eight lanes.
+   All lanes must share Y0 and share Y1. The run of eight starts at
+   the smaller of the first columns of lanes 0 and 7. Every lane's
+   first column must lie in that run. Return 0 if either test fails.
+
+   Load two overlapping runs per row, one for each column of the pairs,
+   then shuffle into lane order and return 1. The level has 32 spare
+   texels after its last row for loads near the end. */
 static inline __attribute__((always_inline)) int PORT_W(kept_rows)(struct port_kept_level const *k,
 	__m256i x0, __m256i y0, __m256i y1, __m256 words[4])
 {
@@ -368,8 +377,10 @@ static inline __attribute__((always_inline)) __m256 PORT_W(kept_one)(struct port
 		(int)t[f[2]], (int)t[f[3]])), _mm_setr_epi32((int)t[f[4]], (int)t[f[5]], (int)t[f[6]], (int)t[f[7]]), 1));
 }
 
-/* eight texels at PLACES (counted in texels) of a swizzled level, as words: 32-bit ones, a palette's or a
-   grey, or, where the caller's level is one of them (PAIRS), pairs */
+/* Return eight texels from a swizzled level as 32-bit words.
+   PLACES gives offsets in texels. If PAIRS is set, repeat each
+   two-byte texel in both halves of its word. Otherwise read 32-bit
+   colors, look up palette entries or expand gray values. */
 static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct port_sampler const *s,
 	int pairs, __m256i places)
 {
@@ -583,11 +594,14 @@ PORT_W_INLINE void PORT_W(places_held)(struct PORT_W(spots) const *spot, int vol
 	}
 }
 
-/* The same in a level with a border along any side. Each corner is held at a safe place for the fetch. CORNER_MASK
-   marks the lanes whose corner lay past a side with a border: PORT_W(border_in) gives them the border's color. It has
-   the four corners of a slice, then those of a volume's second. Return a bit for each lane with such a corner, and in
-   NOTHING one for each lane that needs no texel at all: all its corners are past a border, or its first where no lane
-   filters (WEIGHS_ANY is 0). */
+/* Find safe texel positions in a level with a border and mark the
+   corners that need the border color. CORNER_MASK gives PORT_W(border_in)
+   a mask of lanes for each corner. The first four masks cover the
+   first slice and the next four cover a volume's second slice.
+   Return a bit for each lane with any corner past a border.
+   Set a bit in NOTHING for each lane that needs no texel. This holds
+   when all its corners are past a border, or when its first corner
+   is past a border and no lane filters (WEIGHS_ANY is 0). */
 PORT_W_INLINE int PORT_W(places_bordered)(struct PORT_W(spots) const *spot, int edges, int volume, int weighs_any,
 	struct port_wide_places *at, wide_ivec corner_mask[8], int *nothing)
 {

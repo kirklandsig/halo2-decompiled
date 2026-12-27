@@ -1,11 +1,12 @@
-// A player's action in a game that all machines play in step. It names up to three objects by all their 32 bits, and the game
-// looks each up in its table of objects. It names the player aimed at by a place, and the game looks up who is there.
+// Tests which object and player indexes the game accepts in a player's action when all machines play in step.
+// The message gives all 32 bits of up to three object indexes. The game checks that each slot fits in its table.
+// For the player aimed at, the message gives only the slot. The game reads the player's identifier from that slot.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/simulation_update_encoding.cpp"
 #include "limits.h"
 
-enum { PLACES = 2048 };
+enum { PLACES = 2048, TEST_IDENTIFIER = 0x1234 };
 s_record_pool *g_object_headers, *g_player_records;
 void player_action_initialize(s_player_action *action)
 {
@@ -43,8 +44,9 @@ static void port_test(void)
 {
 	static s_record_pool objects, players;
 	static s_player_datum player_places[k_variant_player_limit];
-	long const last = 0x12340000 | (PLACES - 1), behind = 0x12340000 | PLACES;
-	long const last_player = 0x12340000 | (k_variant_player_limit - 1);
+	long const identifier_bits = TEST_IDENTIFIER << k_record_pool_salt_shift;
+	long const last = identifier_bits | (PLACES - 1), behind = identifier_bits | PLACES;
+	long const last_player = identifier_bits | (k_variant_player_limit - 1);
 
 	objects.maximum_count = PLACES;
 	g_object_headers = &objects;
@@ -58,7 +60,7 @@ static void port_test(void)
 	limit_check(!takes(NONE, NONE, NONE, last_player), "before there is a table of players, one that aims at a player is refused");
 	players.size = sizeof(s_player_datum);
 	players.data = (byte *)player_places;
-	player_places[k_variant_player_limit - 1].identifier = 0x1234;
+	player_places[k_variant_player_limit - 1].identifier = TEST_IDENTIFIER;
 	g_player_records = &players;
 	limit_check(takes(NONE, NONE, NONE, last_player), "one that aims at the last player is taken");
 }

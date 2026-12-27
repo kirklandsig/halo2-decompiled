@@ -2,7 +2,6 @@
 Also check the names the player looks up in the running game."""
 
 import re
-import struct
 import subprocess
 
 import keys
@@ -20,7 +19,6 @@ GAME = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-vers
         "-Iport/compat", "-Iport/platform", "-Iinclude"]
 HEADERS = ("globals.h", "screen_widgets.h", "window_channels.h", "player_slots.h", "input_gamepads.h", "base_definitions.h",
            "game_state_memory.h", "havok_components.h")
-STICK_BYTES = struct.calcsize("<4h")    # Signed 16-bit X and Y for each stick.
 # (the game's record, its field, where the player looks for it)
 PLACES = [
     ("c_window_channel", "focus", "%d + (int)offsetof(c_window_channel, current)" % reading.FOCUS),
@@ -32,7 +30,7 @@ PLACES = [
     ("s_input_globals", "gamepads", reading.INPUT_HANDLES),
     ("s_input_globals", "gamepad_states", reading.INPUT_STATES),
     ("s_input_controller_sample", "values", reading.INPUT_FRAMES),
-    ("s_input_controller_sample", "thumbsticks", reading.INPUT_STATE_SIZE - STICK_BYTES),
+    ("s_input_controller_sample", "thumbsticks", reading.INPUT_STATE_SIZE - reading.STICKS.size),
     ("s_player_slot_view", "profile", reading.SLOT_SETTINGS),
     ("s_player_profile_settings", "controller_flags", reading.SETTING_FLAGS),
     ("s_player_profile_settings", "look_sensitivity", reading.SETTING_LOOK),
@@ -42,8 +40,8 @@ PLACES = [
     ("s_havok_component", "rigid_bodies", vehicles.PARTS),
     ("s_havok_component_rigid_body", "rigid_body", vehicles.PART_BODY),
     ("hkRigidBody", "m_motion", vehicles.MOTION),
-    ("c_havok_body_motion_state", "m_linear_velocity", vehicles.FLIES),
-    ("c_havok_body_motion_state", "m_angular_velocity", vehicles.TUMBLES)]
+    ("c_havok_body_motion_state", "m_linear_velocity", vehicles.LINEAR_VELOCITY),
+    ("c_havok_body_motion_state", "m_angular_velocity", vehicles.ANGULAR_VELOCITY)]
 SCENE_FIELDS = (("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"),
                 ("s_current_game", "includes_camera_visibility", "g_current_game"),
                 ("s_looping_sound_globals", "allows_cutscene_loop_details", "g_object_looping_sound_globals"))
@@ -51,13 +49,17 @@ SIZES = [("s_input_controller_sample", reading.INPUT_STATE_SIZE), ("s_player_slo
          ("s_havok_component", vehicles.BODY_SIZE)]
 
 
+def field_check(index, record, field, offset):
+    """Declare an array with negative length if the field is at the wrong offset."""
+    return "typedef char place_%d[(int)offsetof(%s, %s) == %s ? 1 : -1];" % (index, record, field, offset)
+
+
 def game_places(folder):
     """Compile a layout check for each field and record size. A mismatch gives an array a negative length."""
     marks = {name: where for name, where, _ in SCENE_BEGINS}
     places = PLACES + [(record, field, marks[name]) for record, field, name in SCENE_FIELDS]
     lines = ["#include <xtl.h>"] + ['#include "%s"' % name for name in HEADERS] + ["#include <stddef.h>"]
-    lines += ["typedef char place_%d[(int)offsetof(%s, %s) == %s ? 1 : -1];" % (i, *place)
-              for i, place in enumerate(places)]
+    lines += [field_check(i, *place) for i, place in enumerate(places)]
     lines += ["typedef char size_%d[sizeof(%s) == %d ? 1 : -1];" % (i, *size) for i, size in enumerate(SIZES)]
     source = folder / "places.cpp"
     source.write_text("\n".join(lines) + "\n")
@@ -102,8 +104,7 @@ def sound_places(folder):
     for host, compiler, places in (("Linux", linux, reading.SOUND_LINUX), ("Windows", windows, reading.SOUND_WINDOWS)):
         source = folder / "sound.c"
         source.write_text('#include "state.h"\n#include <stddef.h>\n' + "".join(
-            "typedef char place_%d[offsetof(struct %s, %s) == %d ? 1 : -1];\n" %
-            (i, record, field, places[key] if key else offset)
+            field_check(i, "struct " + record, field, places[key] if key else offset) + "\n"
             for i, (record, field, key, offset) in enumerate(names)))
         p = subprocess.run(compiler + ["-fsyntax-only", "-Iport/sound", str(source)], cwd=ROOT, capture_output=True, text=True)
         bad += check(p.returncode == 0, "%d places in the sound device, %s" % (len(names), host), p.stderr[:300])

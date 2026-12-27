@@ -57,6 +57,9 @@ THREADS_END = re.compile(r"^port windows: the threads' places end \(lines writte
 PLACES_LATE_LINE = "port windows: the threads' places were not done in 10 s; the process ends at once"
 # the callers of a crash along its frames (start_crash.h), innermost first: group 1
 FRAMES_LINE = re.compile(r"^port windows: the frames at the crash: (0x[0-9a-f]{8})(?: 0x[0-9a-f]{8}){3,}$")
+# a thread of a game that shows no new picture (start_watch.h): group 1 is there for the main thread, group 2 where it is
+STANDSTILL_LINE = re.compile(r"^port windows: at the standstill thread 0x[0-9a-f]{8}( \(the main thread\))? was at 0x[0-9a-f]{8} "
+                             r"(in .+) \(image base 0x[0-9a-f]{8}\); callers(?: 0x[0-9a-f]{8})+$")
 # the word that the test's waiting thread keeps on its stack
 THREAD_MARK = "0x7e57c0de"
 # a thread as it starts, with its stack, and as it ends (HALO2_PORT_WINDOWS_NEW_THREADS=1); and the test's own lines then: a
@@ -167,6 +170,9 @@ RUNS = [
       "ok request 1: the file was made and the start-up removed it",
       "ok request 2: the file was made and the start-up removed it"], [],
      ["port windows: the threads at request 1: ", "port windows: the threads at request 2: "]),
+    # where the threads of a game are that shows no new picture, asked for twice
+    # (the lines checked below, standstill_problems)
+    ("standstill", {}, 0, ["ok the marked thread waits", "ok the program goes on after its threads' places"], [], [STANDSTILL_LINE]),
     ("timed-return", {"HALO2_PORT_WINDOWS_SECONDS": "30"}, 3, [], [], None),
     # the threads as they start:
     # the lines themselves checked below, new_thread_problems
@@ -287,7 +293,8 @@ def crash_words_problems(errors, mode, library):
 
 def check_thread_list(places, count, ended, before, main_error):
     """Return the problems in one thread list and the stack word counts on its valid lines.
-    Request and crash reports use different wording for count and main thread errors."""
+    The caller supplies the words after the first count and the message
+    for a missing or repeated main thread."""
     problems, bad, stack_sizes = [], [], []
     if not count or count != len(places) or ended is None or count != int(ended):
         problems.append("%d said before %s, %d lines, %s said after them" % (count, before, len(places), ended))
@@ -399,11 +406,11 @@ def new_thread_problems(lines, errors):
 
 
 def request_places_problems(lines, requests):
-    """What is wrong with the threads' places a start-up test run wrote
-    at its requests (start_watch.h, port_requests): a list for each request, in
-    order, each with its line before and after, their counts the lines',
-    every line in its form, the main thread once in each, and the test's
-    marked thread's word in each."""
+    """Return problems in the thread lists that port_requests in start_watch.h
+    writes on request. Each request must have one list in request order.
+    The counts at the start and end must match the number of thread lines.
+    Each line must match THREAD_LINE. Each list must include the main thread
+    exactly once and contain the word the test leaves on the marked thread's stack."""
     problems, lists, now = [], [], None
     for line in lines:
         head = REQUEST_THREADS_HEAD.match(line)
@@ -428,6 +435,16 @@ def request_places_problems(lines, requests):
         if not any(THREAD_MARK in line for line in places):
             problems.append(prefix + "no line holds the marked thread's word")
     return problems
+
+
+def standstill_problems(lines):
+    """What is wrong with the places of the threads that the program was asked for twice: each time a line for the main thread and
+    one for the marked thread, which both wait in a library, and none for the thread that asks."""
+    said = [line for line in lines if line.startswith("port windows: at the standstill ")]
+    whole = [m for m in map(STANDSTILL_LINE.match, said) if m and m.group(2).endswith(".dll")]
+    if len(said) == len(whole) == 4 and sum(1 for m in whole if m.group(1)) == 2:
+        return []
+    return ["the threads' places at a standstill: not twice the main thread's and the marked one's: %s" % said]
 
 
 def output_problems(lines, wanted, unwanted):
@@ -482,6 +499,8 @@ def error_problems(mode, errors, wanted, library):
         problems += crash_words_problems(errors, mode, library)
     if mode == "request":
         problems += request_places_problems(lines, 2)
+    if mode == "standstill":
+        problems += standstill_problems(lines)
     return problems
 
 
@@ -611,16 +630,19 @@ def start_trace_problems(calls, library):
 # ---------------------------------------------------------------------------
 # Started as a player does
 
-# the game's program and the ways it is started (launch_windows.c): the
-# start-up test with that file in it, one run for each of these, by a copy of
-# it with the name given in a folder of its own: (what it is, the copy's name,
-# whether play.cmd is beside it, the settings, whether it has a text window
-# to itself, the mode, what comes of it). "game": it goes on as the game;
-# "player": it plays the game for a player; "told": it does, something went
-# wrong, and the window stays until Enter is pressed; "advised": it does, all
-# is well but something could be better, and the window stays too; "stopped":
-# Ctrl+C ends the game, and it stays as well; "other build": it ends with
-# nothing said
+# Test how launch_windows.c handles each way a player starts the program.
+# Each run gets a copy of the test program in its own folder.
+# Each row gives the description, executable name, whether play.cmd is
+# beside it, settings, whether it has its own text window, test mode and
+# expected outcome.
+#
+# "game" enters the game directly. "player" shows the launcher's greeting
+# and runs the game. Three other outcomes show the greeting and keep the
+# window open until the player presses Enter.
+# "told" reports a failure. "advised" reports something the player can
+# improve after a successful run. "stopped" follows a Ctrl+C that ends
+# the game. For "other build", the test expects status 2, no launcher
+# greeting and no keys typed.
 ALONE_WAIT = "Press Enter to close this window."
 ALONE_SAYS = "Halo 2, the native port."
 ALONE_PLACE = "its folder"  # a setting's value: the folder the copy is in
@@ -689,6 +711,8 @@ PLAY_RUNS = [
      [PLAY_HELP, "no key is left", "2 found with 3 maps"], False, False),
     ("a game that closed itself", "play-addresses", 0, 0, ["The game closed itself"], ["ended by its window's close", PLAY_HELP],
      False, False),
+    ("a game whose pictures stopped", "play-standstill", 0, 1, ["The game had shown no new picture for a while", PLAY_HELP],
+     ["may say why"], False, False),
     ("a second crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),
     ("a start that was " + PLAY_CLOSED, "play-fine", 0, 0, ["The game ended by itself."], [], False, True),
     ("a third crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),

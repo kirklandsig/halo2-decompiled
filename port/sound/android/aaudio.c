@@ -94,8 +94,12 @@ static int play(const int16_t *samples, unsigned frames)
 }
 
 /* Estimates how many frames remain unheard, including wireless headset delay.
-   Advances the last reported playback position using CLOCK_BOOTTIME, which runs through
-   the game's pauses (port/compat/not_x86/app_clock.h). A stream may have no timestamp at startup. */
+   Returns sound_host_unknown if either clock reading fails, the timestamp
+   is in the future or at least a second old, or the delay reaches two seconds.
+   A stream may have no timestamp at startup. A valid estimate below zero gives zero.
+
+   Advance the last reported playback position using CLOCK_BOOTTIME, which
+   runs through the game's pauses (port/compat/not_x86/app_clock.h). */
 static unsigned holding(void)
 {
 	int64_t place, at_ns;

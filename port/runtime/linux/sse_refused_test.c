@@ -25,7 +25,7 @@
 #include "../host_faults.h"
 #include "../test_root.h"
 
-enum { FILTER_INSTALL_FAILED = 77, PAGE_BYTES = 0x1000, HALF_STORE_BYTES = 8 };
+enum { FILTER_INSTALL_FAILED = 77, PAGE_BYTES = 0x1000, MOVE_BYTES = 16, HALF_STORE_BYTES = MOVE_BYTES / 2 };
 
 /* Return true if both memory calls will fail with the requested error. */
 static int refuse(int error)
@@ -47,20 +47,23 @@ static unsigned char *store_start; /* the store straddles the page boundary */
 /* Return zero if an unaligned movaps load and store copy the right bytes. */
 static int moves(void)
 {
-	unsigned char *at = pages + 100 + 4, out[16];
+	enum { MISALIGNMENT = 8 };
+	unsigned char *load = pages + 6 * MOVE_BYTES + MISALIGNMENT;
+	unsigned char *store = pages + 10 * MOVE_BYTES + MISALIGNMENT;
+	unsigned char out[MOVE_BYTES];
 	int i;
-	for (i = 0; i < 16; i++)
-		at[i] = (unsigned char)(i + 1);
-	__asm__ volatile("movaps (%0), %%xmm3\n\tmovups %%xmm3, (%1)" : : "r"(at), "r"(out) : "xmm3", "memory");
-	if (memcmp(out, at, 16))
+	for (i = 0; i < MOVE_BYTES; i++)
+		load[i] = (unsigned char)(i + 1);
+	__asm__ volatile("movaps (%0), %%xmm3\n\tmovups %%xmm3, (%1)" : : "r"(load), "r"(out) : "xmm3", "memory");
+	if (memcmp(out, load, MOVE_BYTES))
 		return 1;
-	__asm__ volatile("movups (%0), %%xmm2\n\tmovaps %%xmm2, (%1)" : : "r"(at), "r"(at + 64) : "xmm2", "memory");
-	return memcmp(at, at + 64, 16) != 0;
+	__asm__ volatile("movups (%0), %%xmm2\n\tmovaps %%xmm2, (%1)" : : "r"(load), "r"(store) : "xmm2", "memory");
+	return memcmp(load, store, MOVE_BYTES) != 0;
 }
 
 static int half_store(void)
 {
-	static const unsigned char value[16] = {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9};
+	static const unsigned char value[MOVE_BYTES] = {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9};
 	__asm__ volatile("movups (%0), %%xmm2\n\tmovaps %%xmm2, (%1)" : : "r"(value), "r"(store_start) : "xmm2", "memory");
 	return 0;
 }

@@ -36,11 +36,16 @@
 #define TEST_MEMORY (TEST_WAITING * 2 * TEST_ROOM)
 #include "test_video_memory.h"
 
+/* Format holds the level count and the base-two exponents of the dimensions. */
+enum { TEST_LEVELS_SHIFT = 16, TEST_WIDTH_SHIFT = 20, TEST_HEIGHT_SHIFT = 24, TEST_FIELD_MASK = 15 };
+
 int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
 {
-	DWORD across = (container->Format >> 20) & 15, down = (container->Format >> 24) & 15, i;
+	DWORD const across = (container->Format >> TEST_WIDTH_SHIFT) & TEST_FIELD_MASK;
+	DWORD const down = (container->Format >> TEST_HEIGHT_SHIFT) & TEST_FIELD_MASK;
+	DWORD i;
 	DWORD offset = 0, width = 0, height = 0;
-	if (face || level >= ((container->Format >> 16) & 15))
+	if (face || level >= ((container->Format >> TEST_LEVELS_SHIFT) & TEST_FIELD_MASK))
 		return 0;
 	for (i = 0; i <= level; i++)
 	{
@@ -60,6 +65,9 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 
 #define TEST_WIDTH 96
 #define TEST_HEIGHT 64
+#define TEST_MIN_STEP 4
+#define TEST_MESH_COLUMNS ((TEST_WIDTH + TEST_MIN_STEP - 1) / TEST_MIN_STEP)
+#define TEST_MESH_ROWS ((TEST_HEIGHT + TEST_MIN_STEP - 1) / TEST_MIN_STEP)
 #define TEST_NEAR 0.002
 #define TEST_BEFORE 0x40302010u      /* what a pixel holds before its draw */
 
@@ -199,14 +207,13 @@ static void test_corner(struct test_draw const *d, struct port_triangle *t, unsi
 				(double)(1u << (c ? d->stage[k].down : d->stage[k].across)));
 }
 
-/* stage K of the draw: its texture of random colours in the slot's memory, its
-   places at any slant and size, and the settings of the device's stage OF */
-static void test_random_stage(struct test_draw *d, unsigned k, unsigned slot, unsigned of)
+/* Fill DRAW_STAGE with random texels and coordinates and bind its texture to DEVICE_STAGE. */
+static void test_random_stage(struct test_draw *d, unsigned draw_stage, unsigned slot, unsigned device_stage)
 {
-	struct test_stage *s = &d->stage[k];
-	struct D3DPixelContainer *t = &test_textures[slot][k];
-	DWORD *state = D3D__TextureState[of];
-	BYTE *memory = test_memory + (slot * 2 + k) * TEST_ROOM;
+	struct test_stage *s = &d->stage[draw_stage];
+	struct D3DPixelContainer *t = &test_textures[slot][draw_stage];
+	DWORD *state = D3D__TextureState[device_stage];
+	BYTE *memory = test_memory + (slot * 2 + draw_stage) * TEST_ROOM;
 	int const mode6 = d->mode != TEST_FILTERED;
 	double turn = 6.2831853 * test_part(), first = pow(2.0, 5.0 * test_part() - 1.0), second = first * pow(2.0, 6.0 * test_part() - 3.0);
 	unsigned i, levels;
@@ -233,7 +240,7 @@ static void test_random_stage(struct test_draw *d, unsigned k, unsigned slot, un
 	s->place[0].at = 100.0 * test_part() - 50.0;
 	s->place[1].at = 100.0 * test_part() - 50.0;
 	/* a stage at the other's own places, its texture the same size */
-	if (k && test_next(2))
+	if (draw_stage && test_next(2))
 	{
 		memcpy(s->place, d->stage[0].place, sizeof(s->place));
 		s->across = d->stage[0].across;
@@ -244,8 +251,9 @@ static void test_random_stage(struct test_draw *d, unsigned k, unsigned slot, un
 	levels = (s->across > s->down ? s->across : s->down) + 1;
 	memset(t, 0, sizeof(*t));
 	t->Data = TEST_PHYSICAL + (DWORD)(memory - test_memory);
-	t->Format = D3DFMT_A8R8G8B8 << 8 | 2u << 4 | (mode6 ? 1 : levels) << 16 | s->across << 20 | s->down << 24;
-	port_graphics.textures[of] = (struct D3DBaseTexture *)t;
+	t->Format = D3DFMT_A8R8G8B8 << 8 | 2u << 4 | (mode6 ? 1 : levels) << TEST_LEVELS_SHIFT |
+		s->across << TEST_WIDTH_SHIFT | s->down << TEST_HEIGHT_SHIFT;
+	port_graphics.textures[device_stage] = (struct D3DBaseTexture *)t;
 	state[D3DTSS_ADDRESSU] = state[D3DTSS_ADDRESSV] = D3DTADDRESS_WRAP;
 	state[D3DTSS_MAGFILTER] = state[D3DTSS_MINFILTER] = mode6 ? D3DTEXF_POINT :
 		s->most > 1 ? TEST_ANISOTROPIC : D3DTEXF_LINEAR;
@@ -256,8 +264,10 @@ static void test_random_stage(struct test_draw *d, unsigned k, unsigned slot, un
 		memcpy(&state[D3DTSS_MIPMAPLODBIAS], &bias, sizeof(bias));
 }
 
-/* the target covered by squares of STEP pixels, two triangles each, or by one
-   rectangle (0); the triangles */
+/* Fills TRIANGLES with a mesh that covers the target and returns the
+   triangle count. Each square has sides of STEP pixels and takes two
+   triangles. The last row and column stop at the target's edges.
+   A STEP of zero gives one rectangle of two triangles. */
 static unsigned test_mesh(struct test_draw const *d, struct port_triangle *triangles, unsigned step, unsigned const at[2])
 {
 	unsigned const wide = step ? step : TEST_WIDTH, high = step ? step : TEST_HEIGHT;
@@ -280,9 +290,9 @@ static unsigned test_mesh(struct test_draw const *d, struct port_triangle *trian
 static void test_one(struct test_draw *d, unsigned slot, unsigned number)
 {
 	static struct port_pixel_state pixel;
-	static struct port_triangle triangles[2 * 24 * 16];
+	static struct port_triangle triangles[2 * TEST_MESH_COLUMNS * TEST_MESH_ROWS];
 	struct port_target target = test_target_of(d->target, TEST_WIDTH, TEST_HEIGHT);
-	unsigned at[2], k, step = test_next(2) ? 0 : 4 + 4 * test_next(3);
+	unsigned at[2], k, step = test_next(2) ? 0 : TEST_MIN_STEP * (1 + test_next(3));
 	int slanted = test_next(4) != 0;
 	int const mode6 = number % 7 == 6;
 	D3DPIXELSHADERDEF *program = &port_graphics.pixel_shader_program;

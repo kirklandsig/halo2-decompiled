@@ -1,14 +1,17 @@
-"""Check how the driver counts ammunition and finds another weapon.
+"""Check how the driver counts ammunition, uses a blade, reloads and finds another weapon.
 Start with weapons_are_read for carried weapons and LyingAbout for weapons on the ground.
-The checks for trips to weapon racks start at racks_when."""
+See blade_by_need for weapon changes, loaded_in_a_lull for reloads and racks_when for trips to racks.
+The checks for object positions and the log of nearby objects start at position_limits."""
 import math
 import struct
+from unittest.mock import patch
 
 from driver import objects, watches, weapons
 from driver.enemies import Actor
 from driver.levels import level3
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, check, fighter, framed, in_world, load_drive
+from tests.worlds import read_memory_range
 
 # The low byte selects the right hand's slot, the high byte the left hand's. An empty hand reads 0xff.
 RIGHT_SLOT_0, RIGHT_SLOT_1, BOTH_SLOTS_0_3 = 0xff00, 0xff01, 0x0300
@@ -48,9 +51,10 @@ def weapons_are_read():
 
 @check
 def charges_are_read():
-    """An energy weapon has no rounds: what is left of its charge counts in hundredths, once some is spent. A full one
-    counts too where its definition is read to have no magazine, or one that holds no rounds; a dry weapon with a
-    magazine stays dry."""
+    """Check how the driver counts an energy weapon's remaining charge in hundredths.
+    With no rounds, it counts the charge once some is spent and treats 98 percent spent or more as empty.
+    A full charge counts only if the weapon definition shows no magazine or a magazine that holds no rounds.
+    An empty gun with a magazine that holds rounds stays empty."""
     first = 0x24 + 0x6c
     for spent, left in ((0.0, 0), (0.25, 75), (0.97, 3), (0.99, 0), (1.0, 0), (None, 0)):
         for value in (spent, as_read(spent)):
@@ -72,7 +76,8 @@ class LyingAbout:
     TABLE, KINDS, POOL = 0x100000, 0x200000, 0x300000
 
     def __init__(self, *weapons):
-        self.parts = {self.POOL: bytearray(12 * watches.POOL_SIZE), self.TABLE: bytearray(16 * 5)}
+        header = objects.POOL_HEADER
+        self.parts = {self.POOL: bytearray(header.size * watches.POOL_SIZE), self.TABLE: bytearray(16 * 5)}
         for kind, (magazines, most, triggers, behavior, recovery) in enumerate((
                 (1, 36, 1, 0, 0.1), (1, 0, 1, 3, 0.1), (0, 0, 0, 0, 0.0), (1, 12, 1, 1, 0.3), (1, 12, 1, 1, 0.1))):
             at = self.KINDS + 0x1000 * kind
@@ -90,7 +95,7 @@ class LyingAbout:
         rows += [(extra, objects.VEHICLE, 0xffffffff), (extra, objects.WEAPON, 0xe1000005)]
         for i, ((place, spare, loaded, spent, kind), sort, held) in enumerate(rows):
             raw, at = bytearray(objects.ROUNDS + 4), 0x400000 + 0x1000 * i
-            struct.pack_into("<HBBII", self.parts[self.POOL], 12 * (i + 7), 0xe100 + i, 1, sort, 0, at)
+            header.pack_into(self.parts[self.POOL], header.size * (i + 7), 0xe100 + i, 1, sort, 0, at)
             struct.pack_into("<I", raw, 0, 0xab0000 + kind)
             struct.pack_into("<I", raw, objects.PARENT, held)
             struct.pack_into("<3f", raw, objects.PLACE, *place)
@@ -100,14 +105,13 @@ class LyingAbout:
         self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}
 
     def memory(self, address, size):
-        return next((bytes(raw[address - at:address - at + size]) for at, raw in self.parts.items()
-                     if at <= address and address + size <= at + len(raw)), None)
+        return read_memory_range(self.parts.items(), address, size)
 
 
 @check
 def weapons_that_lie_about():
-    """What the driver takes for a weapon that lies about, and what is left in it: rounds, or hundredths of a charge.
-    None for a blade or one that somebody carries."""
+    """Check which weapons the driver lists on the ground and how much ammunition each has.
+    It counts rounds or hundredths of a charge. It omits blades and weapons that somebody carries."""
     there = LyingAbout(((3.0, 0.0, 0.0), 90, 30, 0.0, 0), ((4.0, 0.0, 0.0), 0, 0, 0.0, 0),
                        ((5.0, 0.0, 0.0), 7, 7, 0.25, 1), ((2.0, 0.0, 0.0), 0, 0, 0.0, 2))
     d, _, _ = fighter([])
@@ -136,9 +140,10 @@ def what_a_weapon_is():
 
 @check
 def blade_by_need():
-    """With a blade in the hand the other weapon, if that has more than two rounds left; not while the blade is at work.
-    The blade into the hand once the other is dry, but not on the later levels, nor beside one just taken that has not
-    shown its rounds yet. A blade counts as empty in the hand and out of it."""
+    """Check when the driver switches between a blade and a gun.
+    It switches to a gun with more than two rounds unless the unit is using the blade.
+    It switches back when the gun is empty, except on later levels or while a newly picked up gun
+    has yet to report its rounds. A blade counts as empty whether held or carried."""
     there = LyingAbout()
     for held, spare, cutting, away, more in (
             (0, 40, 0, True, {}), (0, 0, 0, False, {}), (0, 40, 990, False, {}), (1, 40, 0, False, {}), (1, 1, 0, False, {}),
@@ -161,9 +166,11 @@ def blade_by_need():
 
 @check
 def loaded_in_a_lull():
-    """The weapon in hand, of 36 rounds a magazine, is loaded once it has fewer than 18 in it, rounds left and nobody near;
-    once in 150 ticks. Not a full one or one with nothing left, in a fight with one farther off or after a hit, in a run, on
-    a trip to another weapon, at a vehicle, while the button is held at a control, or on the later levels."""
+    """Check when the driver reloads a weapon with a 36-round magazine.
+    It needs fewer than 18 rounds loaded, spare rounds and no enemy nearby. It reloads at most once
+    every 150 ticks. It waits during a fight even with a distant enemy, after a hit, during a run,
+    on a trip to another weapon, at a vehicle or while holding the same button at a control.
+    It skips these reloads on later levels."""
     there, near = LyingAbout(), Actor(3, 60, 3, (6.0, 0.0, 0.0), 0, 2.0)
     for left, loaded, more, presses in (
             (90, 17, {}, 1), (90, 0, {}, 1), (90, 18, {}, 0), (0, 5, {}, 0), (90, 5, {"actors": [near]}, 0),
@@ -184,8 +191,9 @@ def loaded_in_a_lull():
 
 @check
 def loaded_after_all_else():
-    """The weapon is loaded at the end of every sample of the play, whatever took that: its short press ends a long one of
-    the same button that is sent before or after it, and a sample that sends one has said so by then."""
+    """Check that the driver decides whether to reload after it acts, even when danger takes priority.
+    A short reload press can cut short a long press of the same button in either order.
+    By the time the driver checks whether to reload, it knows if the action uses a long press."""
     for danger in (False, True):
         d, done = fighter([])[0], []
         d.s.update(play=0.0, passed=[], max_tick=1000, moved_once=True, start_facing_settled=True, fixed=None)
@@ -229,9 +237,12 @@ def blade_kept_in_hand():
 
 @check
 def weapon_gone_to():
-    """Both weapons dry: to the nearest that lies about with enough left in it, and the action button held there; taken
-    when the weapon in hand changes or reads rounds. A new one counts as good for 10 bursts though it reads no round.
-    Else three tries, then leave it awhile. With plenty left, or on the later levels, nothing is looked for."""
+    """Check how the driver picks up a weapon when both carried weapons are empty.
+    It goes to the nearest weapon with enough ammunition and holds the action button.
+    A change of weapon or a reading of rounds in hand confirms the pickup.
+    A new weapon counts as usable for 10 bursts even if it reports no rounds.
+    After three failed attempts the driver ignores that weapon for a while.
+    It skips the search on later levels or when it has plenty of ammunition."""
     there = LyingAbout(((1.5, 0.0, 0.0), 0, 4, 0.0, 0), ((3.0, 0.0, 0.0), 0, 40, 0.0, 0),
                        ((-6.0, 0.0, 0.0), 0, 0, 0.0, 1))
     for takes in (True, False):
@@ -315,9 +326,9 @@ def second_weapon_is_changed():
 
 @check
 def weapon_that_bursts_is_changed():
-    """On board of the fifth level's platform the second weapon that bursts is changed for one that lies about, whatever
-    the first one has left, once, and the unit goes back to its stand; elsewhere, or with the one that bursts in hand,
-    nothing is."""
+    """Check that the driver replaces the spare burst weapon once on the fifth level's platform.
+    It picks up a weapon from the ground regardless of how many rounds the first weapon has left.
+    The unit then returns to its stand. The driver skips the swap elsewhere or if it holds the burst weapon."""
     for more, takes in (({}, True), ({"on_deck": None}, False), ({"weapon": 9}, False), ({"bursting": -1}, False)):
         d, sent, log = near_a_weapon((96, 8), **dict({"bursting": 9, "on_deck": 500, "fronts": 3, "fronts_due": 3}, **more))
         assert d.take(1000, BESIDE, AHEAD) == takes and d.s["fronts_due"] == (4 if takes else 3), more
@@ -361,7 +372,7 @@ def near_the_racks(goal=41, **more):
     return d, sent, log
 
 
-def way_to_a_rack(d, tick, at):
+def choose_and_record_rack_route(d, tick, at):
     """The places of the way to a rack from a place of the start's frame, in that frame, or None.
     Counts the rack as gone to."""
     way = d.arms(tick, in_world(d, at))
@@ -389,7 +400,8 @@ def racks_when():
 
 @check
 def rack_gone_to():
-    """By the way's places to it, the dry weapon into the hand, the action button, and back by the places it came by."""
+    """Check that the driver follows the waypoints to the rack and records the return route in reverse order.
+    At the rack it switches to the empty weapon before pressing the action button."""
     d, sent, log = near_the_racks()
     tick, at, went = 1000, in_world(d, DOORWAY), []
     assert d.take(tick, at, AHEAD)
@@ -440,11 +452,12 @@ def each_rack_once():
     d, _, _ = near_the_racks()
     far = (28.4, -56.9, -4.0)
     d.s["rounds"] = (0, 0)
-    ways = [way_to_a_rack(d, tick, far) for tick in range(1000, 1008)]
+    ways = [choose_and_record_rack_route(d, tick, far) for tick in range(1000, 1008)]
     assert len({tuple(way[-1]) for way in ways[:7]}) == 7 and ways[7] is None, ways
     assert all(same_horizontal_position(way[0], (27.0, -57.1)) for way in ways[:7]), ways
     d.s.update(arms={}, rounds=(100, 0))
-    assert way_to_a_rack(d, 1010, far) is None and way_to_a_rack(d, 1010, DOORWAY), "a long way with rounds left"
+    assert (choose_and_record_rack_route(d, 1010, far) is None and
+            choose_and_record_rack_route(d, 1010, DOORWAY)), "a long way with rounds left"
     d, _, log = near_the_racks(rounds=(20, 30))
     rack = in_world(d, RACK)
     assert all(d.arms(tick, rack) for tick in range(3100, 3107)), d.s["arms"]
@@ -458,7 +471,7 @@ def ways_between_the_racks():
     d, _, log = near_the_racks(rounds=(20, 30), arms={RACK: 1000})
     assert d.take(3000, in_world(d, RACK), AHEAD) and "+18.50 -41.50" in log[-1], log
     d, _, _ = near_the_racks(arms={level3.ROWS_17[0][-1]: 1000, level3.ROWS_17[1][-1]: 1000})
-    assert len(way_to_a_rack(d, 1010, (18.5, -41.4, -4.0))) == 2
+    assert len(choose_and_record_rack_route(d, 1010, (18.5, -41.4, -4.0))) == 2
     back = [d.frame(q) for q in d.s["arms_back"]]
     assert len(back) == len(level3.ROWS_17[2]) - 1, back
     assert all(map(same_horizontal_position, back, level3.ROWS_17[2][-2::-1])), back
@@ -479,11 +492,52 @@ def rack_route_from_the_middle():
 def ways_to_the_racks():
     """From inside the room by the doorway, and never through the wall to the other row; from the stair's head round the
     corner; and from the rooms after it."""
-    way = way_to_a_rack(near_the_racks()[0], 1000, (23.0, -45.5, -4.0))
+    way = choose_and_record_rack_route(near_the_racks()[0], 1000, (23.0, -45.5, -4.0))
     assert len(way) == 6 and same_horizontal_position(way[-1], RACK), way
     assert same_horizontal_position(way[0], level3.DOOR_17[0]), way
     assert same_horizontal_position(way[3], level3.RACK_17[0]), way
-    way = way_to_a_rack(near_the_racks()[0], 1000, (17.2, -49.3, -4.4))
+    way = choose_and_record_rack_route(near_the_racks()[0], 1000, (17.2, -49.3, -4.4))
     assert len(way) in (6, 7) and same_horizontal_position(way[-1], level3.ROWS_17S[0][-1]), way
     assert any(same_horizontal_position(q, (16.7, -46.95)) for q in way), way
-    assert len(way_to_a_rack(near_the_racks(40)[0], 1000, (24.3, -50.6, -4.0))) in (9, 10)
+    assert len(choose_and_record_rack_route(near_the_racks(40)[0], 1000, (24.3, -50.6, -4.0))) in (9, 10)
+
+
+@check
+def one_definition_per_weapon():
+    """Use the same weapon definition to count ammunition and to identify the weapon."""
+    there = LyingAbout((ORIGIN, -3, 7, 0, 0))
+    d, _, _ = fighter([])
+    d.memory = there.memory
+    with patch.object(d, "make_of", wraps=d.make_of) as lookup:
+        [(place, left, make)] = d.weapons_lying(there.reads)
+    lookup.assert_called_once_with(0xab0000, there.TABLE)
+    assert place == ORIGIN and left == 7 and make.pairs
+
+
+@check
+def position_limits():
+    """Vehicle and swarm readings include the endpoints and exclude missing numbers."""
+    assert not objects.valid_place(None) and not objects.strictly_inside_world(None)
+    assert objects.valid_place((-1e5, 0, 1e5))
+    assert not objects.strictly_inside_world((-1e5, 0, 1e5))
+    assert objects.strictly_inside_world((99999, 0, -99999))
+    for x in (math.nan, math.inf, -100001, 100001):
+        assert not objects.valid_place((0, x, 0))
+
+
+@check
+def nearby_objects_in_order():
+    """The log includes the nearest objects first and skips unreadable coordinates and other floors."""
+    d, _, _ = fighter([])
+    places = [(3, 0, 0), (math.nan, 0, 0), (0, 0, 5), (0, 2, 0)]
+    d.pool = lambda reads: [(i, True, objects.UNIT, i) for i in range(1, len(places) + 1)]
+
+    def memory(at, size):
+        """Return an unparented unit record at the requested place."""
+        raw = bytearray(size)
+        struct.pack_into("<I", raw, objects.PARENT, objects.NONE)
+        struct.pack_into("<3f", raw, objects.PLACE, *places[at - 1])
+        return raw
+
+    d.memory = memory
+    assert d.standing_by({}, ORIGIN) == "sort 0 (+0.00 +2.00 z+0.00); sort 0 (+3.00 +0.00 z+0.00)"

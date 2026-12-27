@@ -1,9 +1,13 @@
-/* port/runtime/gamepad_reports.h: what the readers of a gamepad's own
-   reports on Windows share. gamepad_reports.c finds such pads, reads their
-   reports and puts them into the game's ports. gamepad_reports_send.c,
-   gamepad_reports_halves.c and gamepad_reports_twice.c each do a part of that
-   work. Each kind of pad has a file that knows its forms:
-   gamepad_playstation.c and gamepad_nintendo.c. */
+/* port/runtime/gamepad_reports.h defines what the Windows gamepad report
+   readers share. Start with port_report_kind for the operations each kind
+   of pad supplies and port_report_pad for the state of one device.
+   The lock declarations below the pad table give the locking order.
+
+   gamepad_reports.c finds pads, reads their reports and assigns ports.
+   gamepad_reports_send.c sends commands, gamepad_reports_halves.c pairs
+   Joy-Con and gamepad_reports_twice.c checks for duplicate pads.
+   gamepad_playstation.c and gamepad_nintendo.c handle the report formats
+   for each kind of pad. */
 
 #ifndef PORT_GAMEPAD_REPORTS_H
 #define PORT_GAMEPAD_REPORTS_H
@@ -88,6 +92,15 @@ struct port_report_kind
 	void (*restart)(struct port_report_pad *pad);
 };
 
+/* Windows uses five words for an OVERLAPPED record on 32-bit systems.
+   The sender polls status until the asynchronous write finishes. */
+struct port_report_overlapped
+{
+	volatile unsigned long status;
+	unsigned long transferred, offset_low, offset_high;
+	void *event;
+};
+
 struct port_report_pad
 {
 	const struct port_report_kind *kind;
@@ -141,7 +154,7 @@ struct port_report_pad
 	int waits_motors;         /* one for its motors, */
 	unsigned sent_before;     /* and before it the speeds were these */
 	long long waits_since;
-	volatile unsigned long progress[5]; /* the system's record of that report: what became of it, first */
+	struct port_report_overlapped pending_write;
 	unsigned char report[PORT_REPORT_MOST]; /* the report, which has to stay until then */
 	int refused;              /* so many reports in a row, or that many at once where it does not open */
 	unsigned char turn;       /* a PlayStation 5 pad without a cable wants its reports numbered */
@@ -221,14 +234,16 @@ extern struct port_report_calls
    write (PORT_ACCESS_WRITE). Each byte of its name gives one wide character.
    Returns NULL where another program keeps the pad for itself. */
 void *port_report_open_file(const char *name, unsigned long access, unsigned long flags);
-/* whether a pad with steady reports has stopped sending them: it is out of
-   reach, its battery is empty, or a half was taken out of the grip. The system
-   can take long to say so, and the game would go on with the last state. So
-   the pad leaves its port, is sent nothing, and has the port again with its
-   next report. The sending and turn locks held */
+/* Return 1 if a pad that sends steady reports has fallen silent.
+   It may be out of reach, have an empty battery or lack a half in the grip.
+   Windows can take a long time to report this, so the game would keep
+   using the last state. A silent pad leaves its port and receives no
+   new reports. When it supplies a state again, it can try to reclaim
+   its port. The caller holds the sending and turn locks. */
 int port_report_is_silent(struct port_report_pad *pad, long long now);
-/* whether a pad was plugged in a moment ago and has said nothing yet. The turn
-   lock and the table's held */
+/* Return 1 if the pad is open, still within its startup time limit
+   and has supplied neither a game state nor a report that its wireless
+   adapter has no pad. The caller holds the turn and table locks. */
 int port_report_begins(const struct port_report_pad *pad);
 
 /* gamepad_reports_send.c: the pad was pulled out or switched off: it is sent
@@ -247,16 +262,18 @@ void port_report_forget_presses(struct port_report_pad *pad);
 
 /* gamepad_reports_halves.c: the record that has a pad's port */
 struct port_report_pad *port_report_front(struct port_report_pad *pad);
-/* Save this half's input and try to pair it if it is alone. Return NULL
-   if it still has no partner. Otherwise combine both halves in STATE and
-   return the record that holds their port. Each control belongs to just
-   one half, so a bitwise OR combines their values. */
+/* Save this half's input and try to pair it if it is alone. The caller
+   holds the turn lock. Return NULL if the half still has no partner.
+   Otherwise combine both halves in STATE and return the record that
+   holds their port. Each control belongs to just one half, so a bitwise
+   OR combines their values. */
 struct port_report_pad *port_report_join(struct port_report_pad *pad, struct port_report_state *state);
-/* A path has one partner at most. Forgets both ends when a place in the table
-   changes hands or a half takes a new partner. Table locked. */
+/* Clear the remembered pairing at both ends. Each path has at most one
+   partner. Call this when a table entry changes hands or a half takes
+   a new partner. The caller holds the table lock. */
 void port_report_forget_half(struct port_report_pad *pad);
-/* tells the player that a half waits for the other one. NOT_ITS: one waits, but
-   for the one it played with */
-void port_report_tell_half(const struct port_report_pad *pad, int not_its);
+/* Tell the player a half is waiting. If another pair's half is waiting
+   too, explain how to pair them. */
+void port_report_tell_half(const struct port_report_pad *pad, int other_pair_waiting);
 
 #endif

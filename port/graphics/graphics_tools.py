@@ -58,8 +58,8 @@ LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 # C++ driver, has that library already)
 LINK_LIBS = ["-lpthread", "-ldl", "-lm"]
 
-# A test program is stopped once it has used PROCESSOR_SECONDS of processor time, which no sound run comes near, or has
-# used next to none for STILL_SECONDS. A busy PC makes a program slower, not hungrier, so neither stops a sound run there.
+# Stop a test after PROCESSOR_SECONDS of CPU time or STILL_SECONDS with almost no CPU use.
+# A busy machine can stretch the elapsed time of a working test without increasing its CPU time.
 PROCESSOR_SECONDS = 900
 STILL_SECONDS = 120
 
@@ -93,8 +93,10 @@ def no_card_limit(env):
 
 
 def run_test_program(command, env, most=PROCESSOR_SECONDS, still=STILL_SECONDS):
-    """Run a test program. Return its output, its error output and its exit status, or "timeout" for a program that was
-    stopped at one of the limits above. Without /proc the clock limits it instead."""
+    """Run a test program and return (stdout, stderr, status).
+    The status is the exit code or "timeout" if the test reaches a limit.
+    Keep both output streams even after a timeout. Without /proc, use most
+    as the elapsed time limit in seconds and skip the inactivity check."""
     env = no_card_limit(env)
     with subprocess.Popen([str(word) for word in command], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           text=True, errors="replace", env=env) as program:
@@ -206,21 +208,29 @@ def runtime_cc():
                      [c for c in RUNTIME_CC if c not in ("-msse2", "-mfpmath=sse")])
 
 
+def compile_objects(jobs, objdir, label, log):
+    """Compile each (command, source, prefix) in order. Report the first failure and return None."""
+    objects = []
+    for cc, src, prefix in jobs:
+        name = str(src.relative_to(ROOT))
+        obj = objdir / (prefix + src.stem + ".o")
+        p = run(cc + ["-c", name, "-o", str(obj)], log)
+        if p.returncode != 0:
+            print("%s: %s failed" % (label, name))
+            print(p.stderr.strip()[-3000:])
+            return None
+        objects.append(str(obj))
+    return objects
+
+
 def build_runtime_files(log):
     """the runtime's files the device calls, as objects; None when one
     does not build"""
     objdir = OUT / "obj"
     objdir.mkdir(parents=True, exist_ok=True)
-    cc, objs = runtime_cc(), []
-    for name in RUNTIME_FILES:
-        obj = objdir / ("runtime_" + pathlib.Path(name).stem + ".o")
-        p = run(cc + ["-c", name, "-o", str(obj)], log)
-        if p.returncode != 0:
-            print("runtime: %s failed" % name)
-            print(p.stderr.strip()[-3000:])
-            return None
-        objs.append(str(obj))
-    return objs
+    cc = runtime_cc()
+    jobs = [(cc, ROOT / name, "runtime_") for name in RUNTIME_FILES]
+    return compile_objects(jobs, objdir, "runtime", log)
 
 
 def build_window_archive(log):
@@ -241,15 +251,9 @@ def build_window_archive(log):
     if not any(prefix == "window_" for _, _, prefix in jobs):
         print("window: no port/window C files")
         return None
-    objs = []
-    for cc, src, prefix in jobs:
-        obj = objdir / (prefix + src.stem + ".o")
-        p = run(cc + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
-        if p.returncode != 0:
-            print("window: %s failed" % src.relative_to(ROOT))
-            print(p.stderr.strip()[-3000:])
-            return None
-        objs.append(str(obj))
+    objs = compile_objects(jobs, objdir, "window", log)
+    if objs is None:
+        return None
     archive = objdir / "window_and_runtime.a"
     if archive.exists():
         archive.unlink()

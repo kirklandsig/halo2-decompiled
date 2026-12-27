@@ -7,10 +7,12 @@
 
    usage: vulkan_devices [the loader's library]
 
-   It prints a line for each device in the loader's order, with tabs between the
-   words:
+   It lists up to 16 devices in the loader's order, the same limit the game
+   uses. Each line has four fields separated by tabs:
 
        device  PLACE  TYPE  NAME
+
+   PLACE is the device's position in the list, starting at zero.
 
    TYPE is the specification's number: 1 a card in the processor's package, 2 a
    card of its own, 3 a virtual machine's, 4 the processor, 0 another kind. With

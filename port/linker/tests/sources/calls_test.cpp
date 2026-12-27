@@ -1,8 +1,9 @@
 /* This program tests stand-ins for missing functions, fault handling and sampling
    (../faults.py, ../samples.py). Start at port_test_main to see how it selects a test.
    With no arguments it calls a missing function of each kind the game uses. It checks
-   the stack pointer around each call to catch a stand-in that removes too many or too
-   few bytes.
+   the stack pointer around the first call of each kind to catch a stand-in that
+   removes too many or too few bytes. It then calls port_test_c again so check_calls
+   in faults.py can verify that the stand-in reports only its first call.
 
    Other modes trigger faults, read missing globals or run until the time limit.
    In "deep" mode, port_test_scripts sets up a script thread and three scripts.
@@ -59,6 +60,13 @@ static void __attribute__((noinline)) port_test_refuse(void *block)
 	write(2, message, (unsigned long)n);
 	usleep(600000);                     /* the run's memory map is read meanwhile */
 	abort();
+}
+
+/* the runtime's last line of a crash (port/runtime/sse_fixup.c), which the report of a fault asks for at its end */
+extern "C" void __cdecl port_fault_last_words(void) __asm__("port_fault_last_words");
+extern "C" void __cdecl port_fault_last_words(void)
+{
+	write(2, "port test: last words\n", 22);
 }
 
 extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
@@ -124,10 +132,14 @@ static void port_test_node(int index, short index_or_type, unsigned char flags, 
 	*(long *)(n + 8) = next;
 	*(long *)(n + 0x10) = value;
 }
-/* Writes one script's thread, the second record: script 5, which sleeps until tick 100 at
-   game time 40. Its one frame is at node 2, a call of function 3 whose one argument is a
-   call of function 3 and so on, six deep, the last with the value 7. Each call's name is
-   the node before it. Then the three scripts. */
+/* Set up a sleeping script thread and three scripts for the sampler.
+   The thread occupies the second record. It names script 5, which is outside
+   the scenario's three scripts. The sampler must report the thread but find
+   no script body for 5.
+   Game time is 40 and the thread sleeps until tick 100. Its only frame points
+   to node 2. This starts six nested calls to function 3. Each call takes the
+   next call as its only argument. The last takes the value 7. The node before
+   each call holds its name. */
 static void port_test_scripts(void)
 {
 	port_test_thread_pool.size = 0x418;

@@ -47,10 +47,11 @@
                               before it first, each into the next free port, as
                               a guest's gamepad is
 
-   BUTTON is one of the names in menu_pad_buttons below. A press or a tap ends a
-   steer line that its gamepad still holds. Each press, release or whole tap is written to
-   the standard error as "port online: pad: ..." with its time from the start,
-   and a line that does not read whole is reported and left out.
+   BUTTON is one of the names in menu_pad_buttons below. A press or a tap
+   ends any steering on its gamepad. Each press, release or whole tap goes
+   to standard error as "port online: pad: ..." with its time from the start.
+   The reader reports invalid lines. By the time it detects an error, it
+   may already have plugged in a gamepad or canceled its steering.
 
    Why there are taps. The game's menus take a held dpad direction again once it
    has been down 250 ms (controller_button_is_repeating). On a slow copy a hold
@@ -481,9 +482,9 @@ static int menu_pad_steer_line(struct menu_pad *pad, char **save)
 	return 1;
 }
 
-/* plugs in the gamepads up to the last'th that are not in yet, in their
-   order, so that gamepad N is the game's controller N wherever nothing
-   else holds a port; 0 when no port is free */
+/* Plug in any missing gamepads from index 0 through last, in order.
+   This makes gamepad N the game's controller N if nothing else holds
+   a port. Return 1 if all are plugged in or 0 if no port is free. */
 static int menu_pad_plug(int last)
 {
 	int i;
@@ -649,7 +650,8 @@ static void *menu_pad_thread(void *unused)
 	return 0;
 }
 
-/* runs before main, with the other files' static constructors */
+/* Start the command thread if PORT_ONLINE_MENU_PAD names a file.
+   This runs before main with the other static constructors. */
 __attribute__((constructor)) static void menu_pad_begin(void)
 {
 	pthread_t thread;

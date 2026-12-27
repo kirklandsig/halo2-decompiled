@@ -65,7 +65,9 @@ static void port_corners_report(char const *when)
 		port_corners_counts[PORT_BAND_COVERED], port_corners_counts[PORT_BAND_COVERED_DIFFERENT]);
 }
 
-/* a count of the check's, and its report at a difference (the first 20 of each kind) */
+/* Add N to the check's counter for KIND. For a nonzero increase in a
+   difference counter, report the totals if that counter is still at
+   most 20. One call can add several differences. */
 void port_band_counted(int kind, unsigned long long n, int different_kind)
 {
 	if (!n)
@@ -95,8 +97,10 @@ static int port_raster_band_rows_walk(long top, long bottom, unsigned band, unsi
 	return 0;
 }
 
-/* the draw's list against the steps, area and box a band works out for
-   itself where there is no list, once a draw */
+/* Check the draw's list once per draw. Recompute each triangle's corner
+   steps, area and pixel box as a band does without the list. Compare
+   the results and check the row test for bands 1 through BANDS - 1
+   by walking the row blocks. */
 static void port_corners_check(struct port_triangle const *triangles, unsigned count,
 	struct port_raster_corners const *list, DWORD x0, DWORD y0, DWORD x1, DWORD y1, unsigned bands)
 {
@@ -225,10 +229,12 @@ static unsigned long long port_raster_list_bands(struct port_raster_corners *lis
 	return all;
 }
 
-/* the check of the bits (HALO2_PORT_RASTER_BAND=check): each band's bit
-   against the pixels of its rows the edges keep, one at a time (a triangle
-   of more than 64 columns or rows: against the box's rows, as its bits are
-   made) */
+/* Check each triangle's band mask when HALO2_PORT_RASTER_BAND=check.
+   For a box wider or taller than 64 pixels, require the mask of all
+   bands in the box. Otherwise test the pixels one at a time. The mask
+   must include every band with a covered pixel and no band outside
+   the box. Where setup tests coverage, require an exact match, including
+   the bit for texture counts when no pixel is covered. */
 static void port_corners_covered_check(struct port_raster_corners const *list, unsigned count, unsigned bands,
 	struct port_pixel_state const *pixel)
 {

@@ -76,7 +76,8 @@ static int __stdcall no_networks(uintptr_t socket, unsigned long code, void *in,
 	return real_control(socket, code, in, in_size, out, out_size, returned, later, routine);
 }
 
-/* on one where Windows gives no socket, each asking fails */
+/* Simulates a PC where every request for a socket fails.
+   Returns the Windows value for an invalid socket. */
 static uintptr_t __stdcall no_socket(int family, int type, int protocol)
 {
 	(void)family;
@@ -87,7 +88,8 @@ static uintptr_t __stdcall no_socket(int family, int type, int protocol)
 
 /* ---- the game's ports ---- */
 
-/* the game's seven, less the base that moves them (online_host.c) */
+/* The game adds its port base to each of the seven port numbers from
+   FIRST_PORT through LAST_PORT (online_host.c). */
 #define FIRST_PORT 1000
 #define LAST_PORT 1006
 
@@ -272,11 +274,13 @@ enum { FIRST_TEST_PORT = 41000, LAST_STAYS_PORT = 41099, LAST_LEAVES_PORT = 4119
    A new socket then sends a packet to STAYS. */
 static void look_at_packets(void)
 {
+	enum { SENDS_AFTER_CLOSE = 5, ERROR_DELAY_MS = 50, ERROR_READ_LIMIT = 8 };
+	enum { ARRIVAL_ATTEMPTS = 200, POLL_INTERVAL_MS = 10 };
 	struct port_net_address here, there, from;
 	struct port_net_frame frame, got;
 	char data[16];
-	int stays = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM), leaves = -1, second = -1, port, i, n, bad = 0;
-	int bound = -1, arrived = 0;
+	int stays = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM), leaves, second, sender;
+	int port, i, n, bound = -1, bad = 0, arrived = 0;
 	memset(&frame, 0, sizeof(frame));
 	memcpy(frame.magic, "port", 4);
 	frame.kind = PORT_NET_FRAME_PLAIN;
@@ -307,26 +311,28 @@ static void look_at_packets(void)
 		loopback(&there, (unsigned int)port);
 		bound = port_net_bind(leaves, &there);
 	}
-	/* it ends in the middle of the game: packets to it come back as
-	   refused, and the socket that sent them must go on */
+	/* Close the departing copy's socket and send packets to its last
+	   address. The sender must keep working if Windows reports a refusal.
+	   If no bind succeeds, the destination is the last port tried and
+	   another program may still hold it. */
 	port_net_host_close(leaves);
-	for (i = 0; i < 5; i++)
+	for (i = 0; i < SENDS_AFTER_CLOSE; i++)
 		port_net_host_send_frame(stays, &frame, "gone", 4, &there);
-	pause_ms(50);
-	for (i = 0; i < 8 && port_net_host_read_frame(stays, &got, data, sizeof(data), &from, 1) < 0; i++)
+	pause_ms(ERROR_DELAY_MS);
+	for (i = 0; i < ERROR_READ_LIMIT && port_net_host_read_frame(stays, &got, data, sizeof(data), &from, 1) < 0; i++)
 		bad += port_net_host_last_reason() != PORT_NET_ERROR_WOULD_BLOCK;
 	/* a new copy sends to the one that stayed */
-	leaves = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
+	sender = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 	loopback(&there, 0);
-	port_net_bind(leaves, &there);
-	port_net_host_send_frame(leaves, &frame, "back", 4, &here);
+	port_net_bind(sender, &there);
+	port_net_host_send_frame(sender, &frame, "back", 4, &here);
 	/* (another program's packet may come first: it is not that one's) */
-	for (i = 0; i < 200 && !arrived; i++)
+	for (i = 0; i < ARRIVAL_ATTEMPTS && !arrived; i++)
 	{
 		n = port_net_host_read_frame(stays, &got, data, sizeof(data), &from, 1);
 		arrived = n == 4 && !memcmp(data, "back", 4);
 		if (n < 0)
-			pause_ms(10);
+			pause_ms(POLL_INTERVAL_MS);
 	}
 	if (!arrived)
 		result(FAILED, "Packets do not arrive even inside this PC (error %d): a firewall may stop them. "
@@ -338,7 +344,7 @@ static void look_at_packets(void)
 	else
 		result(PASSED, "Packets arrive inside this PC, also after another copy has gone.");
 	port_net_host_close(stays);
-	port_net_host_close(leaves);
+	port_net_host_close(sender);
 }
 
 /* Item in port/docs/windows_by_hand.md for a PC with several networks or a tunnel. */
@@ -376,9 +382,10 @@ static void look_at_networks(void)
 		needless(ITEM_MULTIPLE_NETWORKS);
 }
 
-/* whether this PC has an address on one of its networks: only then can a
-   socket be opened on it (at any free port, and nothing is sent). 0.0.0.0
-   opens one too and is no address, as in the game (online_host.c) */
+/* Returns 1 if this PC can bind a socket to the given network address.
+   Rejects loopback addresses (127.x.x.x) and 0.0.0.0, as the game does
+   in online_host.c. A socket can bind to 0.0.0.0 without choosing an
+   address. The test uses any free port and sends nothing. */
 static int is_ours(const unsigned char *own)
 {
 	struct port_net_address address;

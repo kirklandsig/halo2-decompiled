@@ -18,15 +18,20 @@
 
        window_test_system all|no-placement|refused|busy 0|1
 
-   all           every check
+   all           the regular checks, including both displays, with working
+                 calls to read and set the window's placement
    no-placement  the system does not say a window's placement
    refused       the system does not set one
    busy          frames, titles and full screen on this thread, the player's
                  messages on another, for the compiler's race detector
 
    The number is HALO2_PORT_WINDOW_THREAD. With 1 the window has a thread of its
-   own, and an answer from it that does not come in time fails a check. It prints
-   "PASS <part> <what>" or "FAIL <part> <what>" (test.py runs it). */
+   own. A late answer fails the timing check. The shutdown checks run after
+   that check. One deliberately blocks the window thread to see how soon the
+   game can quit without an answer.
+
+   test.py runs this program. It prints "PASS <part> <what>" or
+   "FAIL <part> <what>". */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -121,6 +126,7 @@ static struct
 	/* the displays: the second one is plugged in; the task bars are at the top; what was last
 	   asked of the display's rest */
 	int second, bar_on_top;
+	int framed_large; /* the window got its frame while it covered the display */
 	uint32_t display_kept;
 	/* what a check makes the system refuse: to say a window's placement, and to set one */
 	int no_placement, refuse_placement;
@@ -135,9 +141,12 @@ static struct
 	/* the session's end is told and not answered yet; the window was hidden by then */
 	int session_ends, hidden_in_time;
 } made_up;
-/* Guards made_up between the checks and the window's thread. Never held while the backend's
-   procedure is called, which calls back into here. A check looks without it, once that thread
-   has handled every message (tell, later). */
+/* Guards made_up when the checks and the window thread share it. Release the lock
+   before calling the backend's window procedure because it calls back into this code.
+   A check can read the result without the lock once the window thread finishes the
+   work in question. Unless it times out, tell waits for the message it sends.
+   With a separate window thread, later waits for both queues to empty and the
+   thread to wait for another message. */
 static pthread_mutex_t made_up_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* two more things of the window's thread, under the queue's lock: it stands in a hook that does
@@ -376,6 +385,8 @@ static int32_t PORT_SYSTEM_CALL my_set_long(void *window, int index, int32_t val
 	int32_t before;
 	pthread_mutex_lock(&made_up_lock);
 	before = (int32_t)made_up.style;
+	made_up.framed_large |= !(before & TITLED) && value & TITLED && made_up.at.right - made_up.at.left ==
+		display_place.right && made_up.at.bottom - made_up.at.top == display_place.bottom;
 	made_up.style = (uint32_t)value;
 	pthread_mutex_unlock(&made_up_lock);
 	return before;
@@ -435,10 +446,13 @@ static int PORT_SYSTEM_CALL my_metric(int index)
 	return index == METRIC_DISPLAY_WIDTH ? display_place.right :
 		index == METRIC_DISPLAY_HEIGHT ? display_place.bottom : 0;
 }
-/* The work area, and the three helps for the keyboard. Each help is its size, then its flags
-   (1: the player uses it; 4: its shortcut works; 8: that asks first); the filter keys' has four
-   times after them. Refused are other parameters, a wrong size, and a help that is set (the odd
-   numbers) in the player's profile too. */
+/* Reads the main display's work area or reads or sets the flags for Sticky Keys,
+   Toggle Keys or Filter Keys. Returns 1 on success. Returns 0 for an unknown
+   request, a keyboard setting of the wrong size or a request to save a change
+   in the player's profile. Requests to set flags have odd numbers.
+   Each keyboard setting starts with its size and flags. Bit 1 enables the feature,
+   bit 4 enables its shortcut and bit 8 makes the shortcut ask first.
+   Four timing values follow the flags for Filter Keys. */
 static int PORT_SYSTEM_CALL my_parameter(uint32_t what, uint32_t number, void *value, uint32_t update)
 {
 	const int help = what == GET_STICKY_KEYS || what == SET_STICKY_KEYS ? STICKY_KEYS :
@@ -808,8 +822,9 @@ static void shortcut_checks(void)
 	check("shortcuts", "and has them after the game too", memcmp(made_up.helps, used, sizeof(used)) == 0);
 	memcpy(made_up.helps, usual, sizeof(usual));
 
-	/* Start pressed while crouched. The system keeps the escape and opens its menu, but the
-	   game gets start all the same, and pauses. */
+	/* Check that the backend reports one Escape press and release for Start
+	   while the player holds Control to crouch. The system takes the Escape
+	   press to open its Start menu. */
 	go(1);
 	downs = key_downs[USB_ESCAPE];
 	ups = key_ups[USB_ESCAPE];
@@ -848,9 +863,10 @@ static void shortcut_checks(void)
 	made_up.start_menus = 0;
 }
 
-/* Both shift keys, the right one down since before the window got the keys: since before the
-   focus came, or since before the window was held by its title bar (loop). Of the left one's
-   release the system tells by the state of the keys alone. */
+/* Check that the backend detects the release of left Shift while right Shift
+   stays down. The system reports the release only through the keyboard state.
+   In one case the player holds right Shift before the window gains focus.
+   In the other the player holds it before and during a drag by the title bar. */
 static void shift_checks(void)
 {
 	unsigned long downs, ups;
@@ -883,9 +899,13 @@ static void shift_checks(void)
 	go(0);
 }
 
-/* Full screen on a second display of another scale, which is unplugged (a notebook taken from
-   its dock) before the player leaves full screen. Four times: the window near the middle of that
-   display, and partly on the first; each time not maximised, and maximised. */
+/* Check where the window returns after full screen on a second display with
+   a different pixel density. If the display stays connected, the window keeps
+   its old size and position. If the player unplugs it, as when undocking a
+   laptop, the window keeps its apparent size and moves to the center of the
+   remaining work area.
+   Try a window near the middle of the second display and one that extends
+   onto the first. Test each both maximized and at its normal size. */
 static void display_checks(int bar_on_top)
 {
 	const struct port_window_backend *window = &port_window_system_backend;
@@ -1096,6 +1116,7 @@ static void full_screen_checks(const struct port_system_rect *first, int all, in
 		port_system_same(&made_up.at, &display_place));
 	check("system", "and back: its size and place, not maximised", window->fullscreen(0) &&
 		port_system_same(&made_up.at, first) && !(made_up.style & MAXIMISED) && framed());
+	check("system", "it was small again before it got its frame, or GNOME would maximise it", !made_up.framed_large);
 
 	/* maximised by the player, then full screen and back */
 	maximise();

@@ -1,10 +1,13 @@
-"""port/winplay/tests/test_way_crossings.py: following a way over ledges, gaps and loose objects and around holes."""
+"""port/winplay/tests/test_way_crossings.py: following a way over ledges, gaps and loose objects and around holes.
+
+Start with level_leap for a way file's crouched `jump` onto a ledge and level_leap_run for its running
+`leap` across a gap."""
 
 from winplay import geometry
 from winplay.player import common, way_walk
 from winplay.tests.support import change, check, put_back
 from winplay.tests.test_goals import way_text
-from winplay.tests.worlds import DEFAULT_BOXES, stand_in_ways
+from winplay.tests.worlds import DEFAULT_BOXES, first_walk, last_rows, stand_in_ways
 from winplay.tests.level_worlds import BackWorld, WallWorld, level_world_run
 
 
@@ -43,13 +46,13 @@ def level_leap():
     """Checks the run-up and retries for a crouched `jump` onto a ledge. The unit takes short steps to the recorded
     takeoff point and retries missed jumps from there. If that point is too near the ledge, the unit exhausts
     its retries and abandons the way."""
-    boxes = {9: ((7.0, 0.0, 1.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
+    boxes = {9: ((7.0, 0.0, 1.8), 0.0, (0.8, 1.0, 1.0), common.VOLUME_NONE)}
     got = {}
     for name, frm, close in (("right", 2.65, 0.2), ("narrow", 2.65, 0.08), ("wrong", 2.2, 0.2)):
         places = [[1.0, 0.0, 0.0], [2.65, 0.0, 0.0], [3.4, 0.0, 1.0], [7.0, 0.0, 1.0]]
         ways = stand_in_ways({9: places}, file="a way", jumps={9: [[3.4, 0.0, 1.0]]}, runs=[9])
         w, a = level_world_run(limit=160.0, boxes=boxes, waits=(9,), kind=LedgeWorld, ways=ways, frm=frm, close=close)
-        got[name] = (w, a, a.level.summary()["way file"]["walked"][0])
+        got[name] = (w, a, first_walk(a))
     w, a, n = got["right"]
     assert w.passed and w.landed and w.landed < 60.0 and all(abs(x - 2.65) <= 0.2 for x in w.leaps) and \
         n["jumps"] == len(w.leaps) <= 3 and n["backs"] == 0, (w.passed, w.landed, w.leaps, n)
@@ -112,7 +115,7 @@ class SlowGapWorld(GapWorld):
 def level_leap_run():
     """Cross the gap with a running `leap`. A crouched `jump` from the same place falls short.
     Check how the player recognises a landing and how the file supplies or defaults the run-up distance."""
-    boxes = {9: ((5.5, 0.0, 0.8), 0.0, (0.8, 1.0, 2.0), 0xffff)}
+    boxes = {9: ((5.5, 0.0, 0.8), 0.0, (0.8, 1.0, 2.0), common.VOLUME_NONE)}
     places = [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.3, 0.0, 0.0], [5.5, 0.0, 0.0]]
     base = stand_in_ways({9: places}, file="a way", runs=[9])
     w, a = level_world_run(limit=120.0, boxes=boxes, waits=(9,), kind=GapWorld,
@@ -124,7 +127,7 @@ def level_leap_run():
     far = {9: [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.9, 0.0, 0.0], [5.5, 0.0, 0.0]]}
     s, e = level_world_run(limit=120.0, boxes=boxes, waits=(9,), kind=GapWorld,
                            ways=dict(base, ways=far, leaps={9: [([4.9, 0.0, 0.0], 0.6)]}))
-    n = e.level.summary()["way file"]["walked"][0]
+    n = first_walk(e)
     assert s.passed and not s.falls and len(s.leaps) == 1 and n["leaps landed"] == 1, (s.passed, s.falls, s.leaps, n)
 
     # Without the settling interval, a falling unit still at landing height counts as having landed.
@@ -161,7 +164,7 @@ class ThingWorld(WallWorld):
 def level_thing():
     """Standing on a loose object 0.88 above the recorded place counts as reaching it.
     Reducing the upward tolerance to 0.6 causes failed pushes or steps back."""
-    boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
+    boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), common.VOLUME_NONE)}
     keep, got = way_walk.WAY_OVER, []
     with put_back():
         for over in (keep, common.WAY_HIGH):
@@ -169,7 +172,7 @@ def level_thing():
             places = [[1.0, 0.0, 0.0], [2.4, 0.0, 0.0], [3.5, 0.0, 0.0], [4.8, 0.0, 0.0], [7.0, 0.0, 0.0]]
             ways = stand_in_ways({9: places}, file="a way")
             w, a = level_world_run(limit=160.0, boxes=boxes, waits=(9,), kind=ThingWorld, ways=ways)
-            got.append((w, a.level.summary()["way file"]["walked"][0]))
+            got.append((w, first_walk(a)))
     (w, n), (w2, n2) = got
     assert w.passed and n["failed"] == 0 and n["backs"] == 0, (w.passed, n)
     assert n2["failed"] >= 3 or n2["backs"] > 0, n2
@@ -190,13 +193,13 @@ def level_holes():
             BackWorld.read(self)
             self.nearest = min(self.nearest, geometry.flat(self.unit(), (0.5, 3.0)))
     # The box past this hole is aligned with the axes, unlike the usual volume 12.
-    boxes = {9: DEFAULT_BOXES[9], 12: ((-2.0, 4.0, 0.8), 0.0, (1.2, 0.8, 2.0), 0xffff)}
+    boxes = {9: DEFAULT_BOXES[9], 12: ((-2.0, 4.0, 0.8), 0.0, (1.2, 0.8, 2.0), common.VOLUME_NONE)}
     got = {}
     for name, holes in (("line", [(0.5, 3.0, 0.0, 0.8)]), ("none", []), ("other floor", [(0.5, 3.0, 5.0, 0.8)])):
         places = [[2.5, 2.5, 0.0], [-1.5, 3.5, 0.0], [-2.0, 4.0, 0.0]]
         ways = stand_in_ways({12: places}, start=(0.0, 0.0, 1.0, 0.0), holes=holes)
         w, a = level_world_run(limit=300.0, boxes=boxes, kind=HoleWorld, cell=0.0, ways=ways)
-        assert [p[0] for p in w.passed] == [9, 12], (name, w.passed, [r["what"] for r in a.level.rows][-8:])
+        assert [p[0] for p in w.passed] == [9, 12], (name, w.passed, last_rows(a.level, 8))
         got[name] = (w.nearest, a.level.holes_passed, w.passed[-1][1])
     assert got["line"][0] >= 0.7 and got["line"][1] >= 1 and all(got[k][0] < 0.4 and not got[k][1] for k in (
         "none", "other floor")), got

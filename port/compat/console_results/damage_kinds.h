@@ -4,7 +4,8 @@
 
 static int port_wrong, port_kind_8, port_kind_3;
 
-/* Compare the original byte with the one received. Keep two examples for the failure report. */
+/* Compare the original byte with the one received. Keep two examples to print with the error count.
+   If only the low bit survives, 8 becomes 0 and 3 becomes 1. */
 static void port_arrived(int kind, int arrived)
 {
 	port_wrong += arrived != kind;

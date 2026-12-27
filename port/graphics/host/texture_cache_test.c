@@ -1,7 +1,9 @@
 /* Check texture cache decisions that a finished picture cannot show. Include the backend
    to reach its private tables. Build this test alone, without a driver or a game device.
-   clang -O2 -std=c99 -ffunction-sections -fdata-sections -Wl,--gc-sections -Iport/platform \
-       -Wno-ignored-attributes port/graphics/host/texture_cache_test.c -o build/texture_cache_test */
+   It is a 32-bit program like the game: in 64 bits the shape's record has gaps and does not compile.
+   clang --target=i686-linux-gnu -msse2 -mfpmath=sse -O2 -std=c99 -ffunction-sections -fdata-sections \
+       -Wl,--gc-sections -Iport/platform -Wno-ignored-attributes \
+       port/graphics/host/texture_cache_test.c -o build/texture_cache_test && build/texture_cache_test */
 #include "../graphics_vulkan.c"
 #define TEST_NAME "texture cache"
 #include "host_test.h"

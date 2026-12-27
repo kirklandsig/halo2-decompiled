@@ -1,4 +1,6 @@
-"""Check how the driver navigates menus for one or more players and skips films that accept a button press."""
+"""Check how the driver navigates menus for one or more players and skips films that accept a button press.
+Start with menus_by_their_screens for single-player navigation. The shared campaign tests start
+at shared_menus. The film tests start at film_told_by_its_flags."""
 import json
 import os
 import re
@@ -7,8 +9,8 @@ from driver import menus, watches
 from driver.levels import level7
 from driver.menus import DIFFICULTIES, KEYBOARD, LEVEL_LIST, MAIN_MENU, NEW_PROFILE, PROFILES, SIGN_IN, TITLE
 from harness import script_copy
-from tests.common import ROOT, capture, check, line, load_drive, scratch
-from tests.menu_worlds import A, B, QUESTION, START, Screens, SharedScreens, SlowScreens
+from tests.common import ROOT, a_driver, capture, check, line, load_drive, scratch
+from tests.menu_worlds import A, B, FIFTH_FOCUS, FIFTH_SCREEN, QUESTION, START, Screens, SharedScreens, SlowScreens
 
 OPTIONS = 0xda              # the campaign's options
 # Each screen gives its ID, opening row, requested row (None accepts any row), row count and button to advance.
@@ -224,7 +226,7 @@ def play_film(bits, read_at, length, way="new", done=False):
         d.s["menus_done"] = True
     while now < end + 10.0:
         now += 0.25
-        reads = {watches.GAME_STATE: watches.MENU_STATE, watches.MENU_READS[8]: TITLE, watches.MENU_READS[9]: 0}
+        reads = {watches.GAME_STATE: watches.MENU_STATE, FIFTH_SCREEN: TITLE, FIFTH_FOCUS: 0}
         if now < end:
             reads.update(film(bits, read=MAP_READ if now >= read_at else 0))
         before = len(sent)
@@ -256,8 +258,10 @@ def film_that_takes_no_button():
 
 @check
 def film_taps_wait():
-    """The next tap waits until the game has read the last one. Nothing is pressed once the menus are behind (a film at
-    the campaign's end), or without the menus by their screens."""
+    """Check that the driver waits for the game to read a film skip tap before sending another.
+    An unreported tap expires after MENU_LOST seconds. These samples end before that limit.
+    The driver sends no taps after the menus are done, as at the end of the campaign, or when
+    navigation by screen is off."""
     for made, taps in ((0, 1), (99, 5)):
         drive = load_drive()
         d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=new"]))
@@ -267,3 +271,16 @@ def film_taps_wait():
         assert d.s["film"]["presses"] == taps, (made, d.s["film"])
     assert play_film(SKIPPABLE_FILM, 0.0, 6.0, done=True)[0] == []
     assert play_film(SKIPPABLE_FILM, 0.0, 6.0, way="")[0] == []
+
+
+@check
+def unreadable_profile_row():
+    """Both menus wait for focus. Only a solo player tries one blind step down to a saved profile."""
+    reads = {watches.GAME_STATE: watches.MENU_STATE, watches.MENU_READS[0]: PROFILES}
+    for way, button in (("saved", "dpad-down"), ("shared-kept", "a-button")):
+        d, sent, _ = a_driver(["menus=" + way])
+        d.press_menus(0, 300, reads)
+        d.press_menus(menus.ROW_WAIT - 0.1, 400, reads)
+        assert not sent
+        d.press_menus(menus.ROW_WAIT, 410, reads)
+        assert sent == ["+0 tap " + button], sent

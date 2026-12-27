@@ -19,9 +19,10 @@ static double now(void)
 	return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
 }
 
-/* Where the server is. It comes once both threads have asked for it in vain, goes once
-   both streams have handled a second, and is back once both have found it gone. The
-   microphone's and the earpiece's threads ask and count at the same moments */
+/* The server changes state as the microphone and earpiece threads make progress.
+   It appears after both threads fail to connect. It goes away after each stream
+   handles at least a second of sound. It returns after both threads notice
+   that it is gone. The threads can reach each point at different times. */
 enum { not_there, there, went, back };
 static pthread_mutex_t server_lock = PTHREAD_MUTEX_INITIALIZER;
 static int server;
@@ -42,7 +43,7 @@ enum { bytes_a_millisecond = 16, ahead = 60, piece = 30, piece_samples = piece *
 
 /* the hum, 38 decibels: no two samples in a row are the same (headset_server_test.c
    looks for the order) */
-const short stand_in_hum[7] = { 75, -75, 80, -80, 70, -70, 0 };
+const short stand_in_hum[] = { 75, -75, 80, -80, 70, -70, 0 };
 
 /* a main loop, its connection and its stream are the same record */
 struct stand_in
@@ -65,7 +66,8 @@ static int server_is(void)
 	return __atomic_load_n(&server, __ATOMIC_ACQUIRE);
 }
 
-/* one more of the two threads has come so far: with both the server is where NEXT says */
+/* Counts a thread that reaches this stage of the test.
+   The second arrival changes the server state to next. */
 static void one_of_two(int *threads, int next)
 {
 	pthread_mutex_lock(&server_lock);
@@ -191,6 +193,7 @@ int pa_stream_write(struct stand_in *s, const void *data, size_t size, void (*re
 
 int pa_stream_peek(struct stand_in *s, const void **data, size_t *size)
 {
+	const size_t hum_samples = sizeof(stand_in_hum) / sizeof(stand_in_hum[0]);
 	int hole = s->pieces % hole_every == hole_every - 1;
 	int i;
 	*data = NULL;
@@ -199,7 +202,7 @@ int pa_stream_peek(struct stand_in *s, const void **data, size_t *size)
 		return 0;
 	if (!s->given && !hole)
 		for (i = 0; i < piece_samples; i++)
-			s->samples[i] = stand_in_hum[s->hummed++ % 7];
+			s->samples[i] = stand_in_hum[s->hummed++ % hum_samples];
 	s->given = 1;
 	*data = hole ? NULL : s->samples;
 	*size = sizeof(s->samples);

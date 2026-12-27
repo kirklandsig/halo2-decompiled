@@ -5,10 +5,11 @@
    test_rumble.h. test.py names an empty folder for the search
    (HALO2_PORT_INPUT_DIR), so that it finds nothing of the PC's own.
 
-   A second run ("unreadable", HALO2_PORT_TEST_MODE) has two devices that a
-   plain user may not read (on ARM64, files with mode 000): a gamepad, and a
-   keyboard that claims a gamepad's button too. test.py looks in the log that the
-   first is named, once, and the second is not.
+   A second run ("unreadable", HALO2_PORT_TEST_MODE) checks which unreadable
+   devices the backend names in the log. It supplies a gamepad, a keyboard
+   that also claims a gamepad button, and forty other devices. On ARM64
+   these are files with mode 000. test.py checks that the log names the
+   gamepad once and names none of the others.
 
    A third ("no-files") starts the backend while the program can open no more
    files. test.py reads that the log says why no gamepad plays.
@@ -79,26 +80,32 @@ static void made_file(char *path, const char *name, const char *text)
 	*end = 0;
 }
 
-/* a device EVENT, which leads to TARGET, and the lists of its KEYS and AXES in the folder NAMES */
+/* Use a real permission check on ARM64, where the stat wrapper supplies
+   only the type and device number. Other hosts need a real device. */
+static void make_unreadable_device(const char *path, const char *target)
+{
+#ifdef PORT_ARM64_32
+	close(creat(path, 0));
+#else
+	symlink(target, path);
+#endif
+}
+
+/* Creates an unreadable device named EVENT and writes its KEYS and AXES
+   in the folder NAMES. */
 static void made_device(const char *root, const char *names, const char *target, const char *event, const char *keys, const char *axes)
 {
 	char path[1024];
 	made_folders(path, root, "dev/input");
 	test_copy(path + test_length(path), event);
-#ifdef PORT_ARM64_32
-	/* Use the real permission check even on hosts without either device.
-	   The test's stat wrapper supplies just the type and device number. */
-	close(creat(path, 0));
-#else
-	symlink(target, path);
-#endif
+	make_unreadable_device(path, target);
 	made_folders(path, root, names);
 	made_file(path, "/key", keys);
 	made_file(path, "/abs", axes);
 }
 
-/* forty devices that this user may not read and that are no gamepads, ahead of
-   the others: a PC's keys, lids and sockets for sound are such devices */
+/* Adds forty unreadable devices that are not gamepads. A PC's keyboard,
+   lid switch and audio jacks can appear as such devices. */
 static void made_other_devices(const char *input)
 {
 	char path[1024], target[] = "/dev/tty00";
@@ -109,14 +116,15 @@ static void made_other_devices(const char *input)
 	{
 		name[7] = target[8] = (char)('0' + i / 10);
 		name[8] = target[9] = (char)('0' + i % 10);
-#ifdef PORT_ARM64_32
-		close(creat(path, 0));
-#else
-		symlink(target, path);
-#endif
+		make_unreadable_device(path, target);
 	}
 }
 
+/* Checks that an unreadable gamepad gets no port. The key masks give
+   the gamepad its buttons and the keyboard its typing keys and BTN_A.
+   The shared button tests whether the backend mistakes a keyboard for
+   a gamepad. The axis masks in made_device give the gamepad six axes
+   and two direction pad axes. The keyboard has none. */
 static int run_unreadable()
 {
 #ifdef PORT_ARM64_32
@@ -151,8 +159,9 @@ static int run_unreadable()
 	return test_failures != 0;
 }
 
-/* the backend's start with room for no more open files: its thread cannot be
-   woken, so there is none */
+/* Checks that the backend refuses a gamepad when it cannot open any
+   more files. It cannot wake a worker thread, so it starts none.
+   Returns 0 if the check passes and 1 if it fails. */
 static int run_no_files()
 {
 	enum { OPEN_FILES = 7 }; /* the system's number for the limit */
@@ -319,8 +328,11 @@ static void check_other_codes()
 	next_state(g_pad, &g_counter);
 }
 
-/* the kernel dropped events: what follows up to the next report is skipped,
-   then the state is read again (a device; a pipe keeps it) */
+/* Checks how the backend handles dropped events and an event split
+   across two writes. After SYN_DROPPED it ignores events through the
+   next report. It then reads the current state from a real device.
+   With a pipe it keeps the last state, so the skipped press must
+   leave A released. */
 static void check_broken_streams()
 {
 	send_event(g_stream, EV_SYN, SYN_DROPPED, 0);
@@ -465,7 +477,7 @@ static int check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 	XInputSetState(rumbler, feedback);
 	sent = device_event(true, &code, &value);
 	TEST_CHECK("XInputSetState", "an effect the device no longer has is uploaded anew and played",
-		sent && g_device.refused == 1 && g_device.uploads == 3 && g_device.last.id == -1 && code == replacement_id && value == 1);
+		sent && g_device.forgotten_effect_updates == 1 && g_device.uploads == 3 && g_device.last.id == -1 && code == replacement_id && value == 1);
 	return replacement_id;
 }
 
@@ -486,10 +498,10 @@ static void check_stop_and_refusals(HANDLE rumbler, XINPUT_FEEDBACK *feedback, i
 	feedback->Rumble.wLeftMotorSpeed = 0x1111;
 	XInputSetState(rumbler, feedback);
 	Sleep(300);
-	int refusals = g_device.refusals;
+	int rejected_uploads = g_device.rejected_uploads;
 	Sleep(100);
 	TEST_CHECK("XInputSetState", "a device that refuses the speeds three times in a row is not asked again",
-		refusals == 6 && g_device.refusals == 6 && !device_event(false, &code, &value));
+		rejected_uploads == 6 && g_device.rejected_uploads == 6 && !device_event(false, &code, &value));
 	DWORD rumbler_counter;
 	XInputGetState(rumbler, &g_state);
 	rumbler_counter = g_state.port_change_count;

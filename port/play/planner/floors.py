@@ -7,7 +7,7 @@ import os
 import pickle
 
 import menu_fight
-from driver.geometry import box, centre
+from driver.geometry import Box, box, centre
 from driver.levels.later import LEVELS
 from planner.map_file import level_file
 from planner.search import Grid, Search, off_box, off_point
@@ -68,7 +68,9 @@ class Region(menu_fight.Mesh):
                        [f[k] * up[0] + l[k] * up[1] + u[k] * up[2] for k in range(3)])
 
     def share(self, surface_groups):
-        """menu_fight lays the surfaces out here: hand on those that touch the region, cropped to its four sides."""
+        """Clip the surfaces that touch the region to its four sides and pass them to menu_fight.
+        Raise deep surfaces by whole layers so the mesh reader can keep their heights apart.
+        Then restore the original floor heights and layer origin."""
         if callable(self.region):
             ends = list(zip(*(self.frame.into(c) for corners, _ in self.placed(surface_groups) for c in corners)))
             self.region = self.region(tuple(f(e) for e in ends for f in (min, max)) or None)
@@ -152,7 +154,7 @@ class Floors:
             low, size = [min(q) for q in own], [max(q) - min(q) for q in own]
             if size[2] > DOOR_MIN_HEIGHT and min(size[:2]) < DOOR_WIDTH_THRESHOLD < max(size[:2]):
                 corner = tuple(place[k] + sum(low[j] * axes[j][k] for j in range(3)) for k in range(3))
-                got.append((axes + (corner, tuple(size)), self.memory.stands_in(self.memory.machine_at(i))))
+                got.append((Box(*axes, corner, tuple(size)), self.memory.stands_in(self.memory.machine_at(i))))
         return got
 
     # ---- a structure's floors
@@ -239,8 +241,10 @@ class Floors:
 
     def answer(self, q):
         """Answer a request for nearby machines, a grid of the ground, or a route from "at" to a volume or point.
-        A route gives "way" as [x, y, z, how] steps, "end" as "there", "switch" or "near", and "to" as the
-        volume number or None. An empty route ends with "no floor" or "no way"."""
+        A route gives "way" as [x, y, z, how] steps and "to" as the target volume number or None for a point.
+        The "end" is "there" if the route reaches the goal, "switch" if it reaches a switch volume,
+        or "near" if it stops short. If there is no floor near the start, the route is empty
+        and ends with "no floor"."""
         if "machines" in q:
             return {"machines": self.machines(q["machines"], q.get("reach", 4.0))}
         grid = self.grid(q["structure"])

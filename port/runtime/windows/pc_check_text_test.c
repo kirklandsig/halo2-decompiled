@@ -1,5 +1,5 @@
-/* Test how check-pc reads results from its pipe, including a part cut off mid-line.
-   On 64-bit Linux, let the linker discard the Windows calls outside the parser.
+/* Test how check-pc starts a part and collects its results, including a line cut short.
+   Stand in for the pipe and clock on 64-bit Linux and discard the other Windows calls.
 
    clang -std=c99 -O1 -fms-extensions -fshort-wchar -Wno-ignored-attributes -Iport/platform \
        -ffunction-sections -fdata-sections -Wl,--gc-sections port/runtime/windows/pc_check_text_test.c \
@@ -20,6 +20,89 @@ FILE *port_windows_c_library_stdout(void) { return stdout; }
 
 #define CHECK(condition) do { if (!(condition)) return __LINE__; } while (0)
 
+/* On the first poll the child is running. Its last bytes arrive with its exit status.
+   Supply them one at a time so a full buffer still has to drain the pipe. */
+static const char *pending;
+static int polls, elapsed_ms, stuck;
+enum { OUTPUT_HANDLE = 1, ERROR_HANDLE = 2 };
+static int inherited[3];
+
+intptr_t _get_osfhandle(int file) { return file; }
+
+int SetHandleInformation(void *handle, unsigned long mask, unsigned long flags)
+{
+	if (mask == HANDLE_INHERITABLE && flags == HANDLE_INHERITABLE)
+		inherited[(uintptr_t)handle] = 1;
+	return 1;
+}
+
+int GetExitCodeProcess(void *process, unsigned long *status)
+{
+	polls++;
+	pending = polls == 1 ? "a\r" : "\nbcdef";
+	*status = stuck || polls == 1 ? STILL_RUNNING : 7;
+	return 1;
+}
+
+int PeekNamedPipe(void *pipe, void *data, unsigned long size, unsigned long *got, unsigned long *there, unsigned long *left)
+{
+	*there = (unsigned long)strlen(pending);
+	return 1;
+}
+
+int _read(int file, void *data, unsigned int size)
+{
+	if (!size || !*pending)
+		return 0;
+	*(char *)data = *pending++;
+	return 1;
+}
+
+int port_host_clock_gettime(clockid_t clock, struct timespec *now)
+{
+	now->tv_sec = elapsed_ms / 1000;
+	now->tv_nsec = elapsed_ms % 1000 * 1000000L;
+	return 0;
+}
+
+int port_host_nanosleep(const struct timespec *wait, struct timespec *left)
+{
+	elapsed_ms += (int)(wait->tv_sec * 1000 + wait->tv_nsec / 1000000);
+	return 0;
+}
+
+/* Check the command and handles, the final read, truncation before CR removal and the parent's timeout. */
+static int test_part_output(void)
+{
+	static const port_wide program[] = L"a b.exe", expected[] = L"\"a b.exe\" --part memory";
+	port_wide line[64];
+	struct port_start_up start;
+	unsigned long status;
+	char text[6];
+	struct part_output out = {text, sizeof(text), 0};
+	build_part_command(line, program, sizeof(program) / sizeof(program[0]) - 1, "memory");
+	CHECK(!memcmp(line, expected, sizeof(expected)));
+	prepare_handles(&start, OUTPUT_HANDLE, ERROR_HANDLE);
+	CHECK(start.output == (void *)OUTPUT_HANDLE && start.errors == (void *)ERROR_HANDLE);
+	CHECK(inherited[OUTPUT_HANDLE] && inherited[ERROR_HANDLE]);
+	memset(inherited, 0, sizeof(inherited));
+	prepare_handles(&start, OUTPUT_HANDLE, -1);
+	CHECK(!start.errors && inherited[OUTPUT_HANDLE] && !inherited[ERROR_HANDLE]);
+
+	CHECK(collect_output(NULL, 0, &out, &status, 1) == 0);
+	CHECK(status == 7 && polls == 2 && !*pending && out.used == sizeof(text) - 1);
+	remove_carriage_returns(text, out.used);
+	CHECK(!strcmp(text, "a\nbc"));
+
+	stuck = 1;
+	elapsed_ms = polls = 0;
+	out.used = 0;
+	out.size = 1;
+	CHECK(collect_output(NULL, 0, &out, &status, 1) == 1);
+	CHECK(elapsed_ms == 11000 && status == STILL_RUNNING && !*pending && !*text);
+	return 0;
+}
+
 int main(void)
 {
 	const struct part example = {"memory", "", "", 30, NULL};
@@ -29,10 +112,15 @@ int main(void)
 	char partial[] = "pc-check:A 1 holder";
 	char truncated[] = "pc-check:W\nnoise";
 
+	int failure = test_part_output();
+	if (failure)
+		return failure;
+	CHECK(up_to("", " ") == 0 && up_to("a b", "") == 3 && up_to("a\rb\n", "\r\n") == 1);
 	note_again(partial);
 	CHECK(taken_at_first.starts == 1 && taken_at_first.most == 1 && !*taken_at_first.who);
 	tell_part(&example, lines, 0, 1);
-	CHECK(counts[0] == 2 && counts[1] == 1 && counts[2] == 2 && counts[3] == 1);
+	CHECK(counts[COUNT_PASSED] == 2 && counts[COUNT_FAILED] == 1 &&
+		counts[COUNT_TO_KNOW] == 2 && counts[COUNT_NOT_CHECKED] == 1);
 	CHECK(spared == 1ul << 22);
 	CHECK(!strcmp(aloud, "\n\n\n  only here\n"));
 	CHECK(strstr(wrong, "two") && !strstr(wrong, "one"));

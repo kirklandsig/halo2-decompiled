@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import planner
 import menu_fight
@@ -50,9 +51,11 @@ def check_tag_references():
 
 @check
 def answers_of_the_process():
-    """By the planner's own process: a way to a volume and to a place, round a place that held the unit, "near" where
-    the floors end, "no floor" in the air, what fails told and the next question answered, the floors kept and used
-    again. Then in this process, a machine's arm laid in where a level names it."""
+    """Check how the planner process answers route requests and reuses saved floor grids.
+    Ask for routes to a volume and a point, including a route around a place where the unit got stuck.
+    Expect "near" where the floors end and "no floor" when the unit starts in the air.
+    The process reports a failed request and answers the next one.
+    In this process, check that the grid includes the machine's arm only when the level names it."""
     check_tag_references()
     folder, kept = made_up_map("planner-asked")
 
@@ -93,8 +96,8 @@ def answers_of_the_process():
 
 @check
 def floors_laid_out_ahead():
-    """Structures laid out ahead by a process of its own, once each, and only with memory free; and a planner that wants
-    floors while another process is at them waits for that one's file."""
+    """Check that a background process builds each structure's floor grid at most once and only with enough free memory.
+    If another process is already building the grid, the planner waits for its file and reuses it."""
     folder, early = made_up_map("planner-ahead")
     asked, free = None, client.memory_free
     try:
@@ -119,6 +122,9 @@ def floors_laid_out_ahead():
         nowhere.kept, nowhere.requested_ahead, nowhere.laying = None, set(), None
         nowhere.ahead([0])
         assert nowhere.laying is None, "with no folder to keep them in there is nothing to lay out ahead"
+        nowhere.kept, nowhere.laying = early, SimpleNamespace(poll=lambda: None)
+        nowhere.ahead([0])
+        assert not nowhere.requested_ahead, "a busy planner must leave the new request for later"
     finally:
         client.memory_free = free
         if asked:
@@ -187,7 +193,8 @@ def by_hand(grid, boxes=None, doors=()):
 
 
 def found_way(grid, start, goal, doors=()):
-    """(the columns of the way from one column to within 0.5 of another, its places once it is smoothed)."""
+    """Return the route's grid positions and the world positions of the smoothed route.
+    The route must reach a position within 0.5 horizontally and 1.0 vertically of the goal."""
     search = Search(grid, doors)
     found, whole, _ = search.way(start, off_point(grid.point(goal), 0.5))
     assert whole, found
@@ -225,6 +232,14 @@ def ways_round_shut_doors():
     far = [max(p[1] for p in level.answer({"at": grid.point(a), "point": grid.point(b), "structure": st})["way"])
            for st in (0, 1, 2)]
     assert far[0] < 6 * 0.2 and far[2] < 6 * 0.2 and far[1] > 13 * 0.2, far
+    # as the planner finds one among a level's machines
+    ends = [tuple(low + size * up for low, size, up in zip(door.corner, door.extent, corner))
+            for corner in ((0, 0, 0), (1, 1, 1))]
+    level.memory = argparse.Namespace(
+        machines=lambda: [(0, -1, ends[0], 0.0, 1)], looks_shut=lambda i: True, shape=lambda i: [(ends, None)],
+        machine_at=lambda i: 0x1000, stands_in=lambda at: 0b10)
+    (own, where), = level.shut_doors()
+    assert where == 0b10 and found_way(grid, a, b, [own])[0] == found, own
     # by its mask where its policy is 2, else in the one it was made for, or in all
     for mask, origin, policy, where in ((2, 0, 2, 2), (1, 1, 2, 1), (2, 3, 0, 8), (0, -1, 0, 0xffff), (0, 0, 1, 1)):
         memory = argparse.Namespace(get=lambda at, form: ({0x26: mask, 0x2c: origin, 0x30: policy}[at - 0x1000],))
@@ -233,8 +248,9 @@ def ways_round_shut_doors():
 
 @check
 def ways_that_drop():
-    """Down over an edge where that is the shorter way; by a stair for one who asks to drop no deeper than 1.5, and only
-    near where there is none."""
+    """Check how a limit on drop height changes the route.
+    Without a limit the planner takes the shorter route over the edge.
+    With a maximum drop of 1.5 it takes the stairs. If there are no stairs, it reports "near"."""
     def deepest(got):
         return max([a[2] - b[2] for a, b in zip(got["way"], got["way"][1:]) if b[3] == "drop"], default=0.0)
     floors = dict(((x, y), (3.0,)) for x in range(20) for y in range(12))
@@ -278,6 +294,11 @@ def columns_and_switches():
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
     grid = grid_of(floors)
     level, at, to, low, high = by_hand(grid), *(grid.point(p) for p in ((2, 2, 0), (36, 9, 0), (17, 6, 0), (24, 6, 0)))
+    lift = Search(grid)
+    lift.add_column(low, high)
+    # Seven columns from the lift costs extra. One more step sideways is outside the radius.
+    assert lift.worse[10, 6, 0] == 2.0 and (10, 7, 0) not in lift.worse and (17, 6, 0) not in lift.worse
+    assert lift.carried == {(17, 6, 0): [((24, 6, 0), 3.0, "carried")]}
     q = {"at": at, "point": to, "structure": 0}
     with made_up_level({}, 5):
         assert level.answer(q)["end"] == "near", level.answer(q)
@@ -316,7 +337,10 @@ def footing_by_the_ground():
     floors = dict(((x, y), (0.0,)) for x in range(20) for y in range(12) if x != 5)
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
     grid = grid_of(floors)
+    assert grid.deep((9, 6, 0)) > 0
+    grid.falls.clear()
     grid.mesh.solid = dict(((5, y), grid.mesh.layers(0.0, 2.0)) for y in range(12))
+    assert grid.deep((9, 6, 0)) == 0
     level = by_hand(grid)
     d, _, _ = a_driver()
     here, wall = grid.point((16, 6, 0)), grid.point((9, 6, 0))
@@ -368,8 +392,8 @@ def region_of_a_structure():
 
 @check
 def surfaces_in_a_region():
-    """A region that asks for it is given what the structure's own surfaces take up, each where its matrix puts it; and
-    a surface far wider than the region is cut to it."""
+    """Check that the planner finds the bounds of the structure's surfaces after applying their transformations.
+    It passes those bounds to the region function and clips an oversized surface to the region."""
     square = ([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 4.0, 1.0], [0.0, 4.0, 1.0]], [0.0, 0.0, 1.0])
     seen = []
 

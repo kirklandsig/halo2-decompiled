@@ -14,8 +14,10 @@ enum { follow_window_frames = 5 * sound_output_rate };
 /* What the queue holds this soon is its usual part. */
 enum { follow_first_frames = sound_output_rate / 2 };
 static const double follow_gain = 0.1; /* frames a second for each frame of distance */
-/* The host's part can change by the frames left out or repeated in a window;
-   this many times as much is no drift but a jump. */
+/* Leaving out or repeating frames can change how much the host holds.
+   A change greater than this factor times the maximum correction for
+   one window suggests a jump in device delay. The queue must also
+   change by less than half as much as the host. */
 static const double follow_jump = 1.5;
 
 void sound_follow_restart(struct clock_follow *f)
@@ -25,11 +27,11 @@ void sound_follow_restart(struct clock_follow *f)
 
 int sound_follow_change(struct clock_follow *f, unsigned queued)
 {
-    const double most = 2 * follow_most_per_write;
+    const double max_owed_frames = 2 * follow_most_per_write;
     unsigned frames = queued < sound_host_period ? queued : sound_host_period;
     if (!f->active)
         return 0;
-    f->owed = fmax(-most, fmin(f->owed + f->rate * frames, most));
+    f->owed = fmax(-max_owed_frames, fmin(f->owed + f->rate * frames, max_owed_frames));
     int change = (int)fmax(-follow_most_per_write, fmin(f->owed, follow_most_per_write));
     /* Even the shortest corrected period exceeds the two-frame limit.
        Only a short queue can leave too few input frames for gather. */
@@ -63,10 +65,10 @@ static void end_window(struct clock_follow *f, unsigned lead)
         f->level += now.held - f->before;
         f->moved = f->known = 0;
     } else if (f->known) {
-        const struct follow_parts *then = &f->past[2 - f->known];
-        double host_change = fabs(now.held - then->held);
-        if (host_change > jump && fabs(now.queued - then->queued) < host_change / 2) {
-            f->before = then->held;
+        const struct follow_parts *oldest_window = &f->past[2 - f->known];
+        double host_change = fabs(now.held - oldest_window->held);
+        if (host_change > jump && fabs(now.queued - oldest_window->queued) < host_change / 2) {
+            f->before = oldest_window->held;
             f->moved = 1;
             return;
         }
@@ -80,8 +82,11 @@ static void end_window(struct clock_follow *f, unsigned lead)
         return;
     }
     double level_error = level - f->level, distance = fabs(level_error);
-    /* Two windows far away on one side start the following; it ends at half
-       that distance, and is the slower the nearer the level is to that. */
+    /* Start correcting when two successive checks find the level beyond
+       the starting threshold on the same side of the target. A window
+       that suggests a jump in device delay skips this check.
+       Slow the correction as the distance approaches half the threshold.
+       Stop below that point. */
     if (!f->active) {
         int direction = distance <= start_threshold ? 0 : level_error > 0 ? 1 : -1;
         if (!direction || (direction > 0) != (f->strikes > 0))

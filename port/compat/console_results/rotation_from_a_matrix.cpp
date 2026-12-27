@@ -68,7 +68,9 @@ static void port_test(void)
 			elements[i] = in[i] < 0.0f ? 0.0f - in[i] : in[i];
 		port_convert_matrix(elements, out + 8);
 
-		/* Raise one diagonal entry by two and lower the other two by one. */
+		/* Build the fourth matrix from the last 12 inputs. Choose an axis from the bits
+		   of input 12, skipping the lowest three bits. Raise its diagonal entry by two
+		   and lower the other two by one. */
 		for (int i = 0; i < NUMBEROF(elements); i++)
 			elements[i] = in[i + 4] * 0.25f;
 		memcpy(&word, &in[12], sizeof(word));

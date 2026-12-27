@@ -161,6 +161,17 @@ static struct port_level_table port_level_bitmap_table(DWORD tag)
 	return port_level_table_of(entry + 0x44);
 }
 
+/* Bitmap flags and formats from bitmap_sequences.h, device formats from bitmap_layout.h. */
+enum
+{
+	PORT_BITMAP_LINEAR = 0x10,
+	PORT_BITMAP_OWN_COLOR = 0x20,
+	PORT_BITMAP_COLOR_8 = 10,
+	PORT_BITMAP_ALPHA_8_COLOR_8 = 11,
+	PORT_DEVICE_OWN_COLOR = 0x33,
+	PORT_DEVICE_OWN_COLOR_LINEAR = 0x36
+};
+
 /* Builds a representative bitmap header using the rules in texture_cache_level_build_texture.
    Returns 0 if unavailable, 1 on success or 2 if the caller must also consider a single level.
    The game can drop the largest levels to save memory. */
@@ -176,12 +187,12 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 	type = (short)port_level_word(b + 0xa);
 	format = (short)port_level_word(b + 0xc);
 	flags = (int)port_level_word(b + 0xe);
-	linear = (flags & 0x10) != 0;
+	linear = (flags & PORT_BITMAP_LINEAR) != 0;
 	device_format = port_format_of_bitmap(format, linear);
 	if (width <= 0 || height <= 0 || device_format < 0)
 		return 0;
-	if ((flags & 0x20) && (format == 10 || format == 11))
-		device_format = linear ? 0x36 : 0x33;
+	if ((flags & PORT_BITMAP_OWN_COLOR) && (format == PORT_BITMAP_COLOR_8 || format == PORT_BITMAP_ALPHA_8_COLOR_8))
+		device_format = linear ? PORT_DEVICE_OWN_COLOR_LINEAR : PORT_DEVICE_OWN_COLOR;
 	if (linear)
 	{
 		port_level_header_linear((DWORD)device_format, port_level_power(width) && port_level_power(height), header, size);
@@ -192,9 +203,8 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 	most = 0;
 	if (port_level_power(width) && port_level_power(height) && port_level_power(depth))
 	{
-		int blocks = format >= 14 && format <= 16;
 		side = width > height ? width : height;
-		if (blocks)
+		if (port_format_compressed((DWORD)device_format))
 			side /= 4;
 		most = port_level_log(side > depth ? side : depth);
 	}
@@ -221,9 +231,10 @@ static int port_level_precision_group(unsigned char const *b)
 	}
 }
 
-/* A particle can cycle through bitmaps with different channel precision.
-   Search the first 256 entries for the first bitmap in a different group
-   from index. Return its index or PORT_LEVEL_NONE if none is found. */
+/* Searches the first 256 bitmaps for the first one whose channel
+   precision group differs from that of the bitmap at index.
+   Returns its index or PORT_LEVEL_NONE if none is found.
+   A particle can cycle through bitmaps with different channel precision. */
 DWORD port_level_other(DWORD tag, DWORD index)
 {
 	struct port_level_table const bitmaps = port_level_bitmap_table(tag);
@@ -249,28 +260,45 @@ int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size)
 	return globals && port_level_bitmap(port_level_dword(globals), index, header, size) != 0;
 }
 
+/* Engine sources from e_engine_texture in shader_pass_records.h. The shadow depth
+   and interface picture also select variants in graphics_level.c (graphics_pixel.h). */
+enum
+{
+	PORT_LEVEL_GLOBALS_0C = 1,
+	PORT_LEVEL_CLEARED = 4,
+	PORT_LEVEL_OBJECT_SHADOW_MAP = 8,
+	PORT_LEVEL_SPHERICAL_LIGHT = 9,
+	PORT_LEVEL_LIGHT = 10,
+	PORT_LEVEL_LIGHTMAP = 11,
+	PORT_LEVEL_LIGHT_BITMAP = 12,
+	PORT_LEVEL_DEPTH_LOOKUP_FIRST = 14,
+	PORT_LEVEL_DEPTH_LOOKUP_SECOND = 15,
+	PORT_LEVEL_MATERIAL_BITMAP = 26,
+	PORT_LEVEL_CROSSHAIR = 27
+};
+
 /* Builds a header for an engine texture in the variant selected by way.
-   mode follows texture_stage_set_engine_source, with 11 for the structure's light map.
+   shader_load_textures handles the light map itself.
    Returns 0 for no header, 1 for a texture or 2 to mark this stage in the pass's surfaces mask. */
 int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 {
 	unsigned char const *at;
 	switch (mode)
 	{
-	case 1:
+	case PORT_LEVEL_GLOBALS_0C:
 		return port_level_global(0xc, 0, header, size);
-	case 9:
+	case PORT_LEVEL_SPHERICAL_LIGHT:
 		return port_level_global(4, 0, header, size);
-	case 14:
+	case PORT_LEVEL_DEPTH_LOOKUP_FIRST:
 		return port_level_global(0x14, 0, header, size);
-	case 15:
+	case PORT_LEVEL_DEPTH_LOOKUP_SECOND:
 		return port_level_global(0x14, 1, header, size);
-	case 10: case 12: case 27:
+	case PORT_LEVEL_LIGHT: case PORT_LEVEL_LIGHT_BITMAP: case PORT_LEVEL_CROSSHAIR:
 		/* stand in for the light's texture or the crosshair with
 		   blocks with levels, as the ones met */
 		port_level_header_swizzled(0xc, 0, 6, header, size);
 		return 1;
-	case 11:
+	case PORT_LEVEL_LIGHTMAP:
 		at = port_level_at((DWORD)(uintptr_t)port_level_lightmap, 0x88);
 		at = at ? port_level_at(port_level_dword(at + 0x84), 0x20) : NULL;
 		if (at && port_level_bitmap(port_level_dword(at + 0x1c), 0, header, size))
@@ -283,10 +311,10 @@ int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 			port_level_header_linear(way == PORT_LEVEL_PICTURE_WORDS || way == PORT_LEVEL_SMALL ? 0x1d : 0x12,
 				way == PORT_LEVEL_SMALL, header, size);
 		return 1;
-	case 26:
+	case PORT_LEVEL_MATERIAL_BITMAP:
 		port_level_header_swizzled(0x1a, 0, 1, header, size);
 		return 1;
-	case 8:
+	case PORT_LEVEL_OBJECT_SHADOW_MAP:
 		port_level_header_linear(0x12, 1, header, size);
 		return 2;
 	case PORT_LEVEL_SHADOW_DEPTH:
@@ -294,7 +322,7 @@ int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 		   or those of a target as large as the picture */
 		port_level_header_linear(PORT_SHADOW_FORMAT, way != PORT_LEVEL_TARGET, header, size);
 		return 1;
-	case 4:
+	case PORT_LEVEL_CLEARED:
 		return 0;
 	default:
 		/* (a few of its targets are swizzled, with sides that are powers of

@@ -12,7 +12,7 @@ from pathlib import Path
 from .commands import (
     ONLINE_NATIVE_DEFINE, PORT_C_FLAGS, folder_c_command, linux_name_defines, with_host_fp, with_no_pic, with_port_opt
 )
-from .common import LEFT_OUT_FLAG, ROOT, delete, file_size, from_root, run
+from .common import LEFT_OUT_FLAG, ROOT, delete, file_size, from_root, run, stem_of as port_object_stem
 from .compiler_errors import first_error
 from .compiles import kept_or_built
 from .objects import STRONG_TYPES
@@ -40,12 +40,7 @@ def port_link_files(root=None):
     """Return the Linux link's port sources relative to root, which defaults to the repository root.
     The C files come first, then the C++ files, each group sorted by path."""
     root = Path(root) if root is not None else ROOT
-    return list(dict.fromkeys(rel for rel in port_source_paths(root) if not is_port_test(rel)))
-
-
-def port_object_stem(src):
-    """the name of a port file's objects, without their ending"""
-    return src.replace("/", "__").rsplit(".", 1)[0]
+    return [rel for rel in port_source_paths(root) if not is_port_test(rel)]
 
 
 def one_object_twice(files):
@@ -114,8 +109,9 @@ def source_built(port_file, scratch):
 
 
 def port_command(args, compile_cmd, src):
-    """The command that builds one port file, without the file: a C file's folder's own (folder_c_command) with what the
-    options change in it, a C++ file's as a game file's."""
+    """Return the compiler command for one port source, without the source or output paths.
+    For C, use the folder's command if available. Otherwise use the selected compiler and PORT_C_FLAGS.
+    For C++, start with the game's compile_cmd. Apply the options and name definitions for this source."""
     if src.endswith(".c"):
         cmd = folder_c_command(os.path.dirname(src)) or \
             (["gcc", "-m32"] if args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + PORT_C_FLAGS

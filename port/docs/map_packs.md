@@ -15,8 +15,9 @@ On the console each pack is a folder. It holds:
 On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On a PC follow these steps.
 
 1. Make a folder named `content` beside your copy's `maps` folder. If you gave the game a disc image,
-   start it once to let it copy the files. Then make `content` inside `d` in
-   [the folder of your saves](saves.md). You can also use `t/content` there.
+   make it inside `d` in [the folder of your saves](saves.md), and make `d` too if there is none.
+   `HALO2_PORT_CONTENT` in `settings.txt` can name another folder for them. You can also use
+   `t/content` beside your saves.
 2. Put each pack into `content` as a folder of its own, with all its files, and not packed
    into one file. Rename no file in it. You can keep the console's folder names or choose
    your own. Names beginning with a dot are skipped. A pack may lie up to four folders deep,

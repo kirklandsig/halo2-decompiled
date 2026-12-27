@@ -24,10 +24,10 @@ from .run_threads import THREAD_EXPORT_FLAG, THREAD_WRAP, image_exports, thread_
 UNRESOLVED_RE = re.compile(r"undefined references? to `(.+?)'(?: follow)?$", re.M)
 
 
-def host_unresolved(log):
-    """The names a link with the PC's libraries leaves undefined, from GNU ld's warnings (with --no-demangle, so they are the
-    objects' own names): the program itself keeps no trace of them."""
-    return set(UNRESOLVED_RE.findall(log))
+def host_unresolved(log, unlink):
+    """Restore the original spelling of names left undefined in GNU ld's --no-demangle warnings.
+    The program itself keeps no trace of them."""
+    return {unlink.get(name, name) for name in UNRESOLVED_RE.findall(log)}
 
 
 def own_library_flags():
@@ -145,7 +145,7 @@ def link_with_libraries(link):
     command = host_link_command(link, image)
     p = run(command)
     (link.out / "host-link.log").write_text(" ".join(command) + "\n" + p.stdout + p.stderr)
-    link.host_missing = set(link.unlink.get(n, n) for n in host_unresolved(p.stderr))
+    link.host_missing = host_unresolved(p.stderr, link.unlink)
     no_main = "main" in link.host_missing               # the PC's start-up code calls it
     link.host_missing.discard("main")
     other = [line for line in p.stderr.splitlines()
@@ -260,7 +260,7 @@ def link_program(link):
     # its second line is the command that port/online's tests link a program of their own with
     (link.out / "run-link.log").write_text("%s\n%s\n" % (" ".join(assemble_command(link, source)), " ".join(command)) +
                                            p.stdout + p.stderr)
-    link.unanswered = set(link.unlink.get(n, n) for n in host_unresolved(p.stderr))
+    link.unanswered = host_unresolved(p.stderr, link.unlink)
     link.debug_note = split_debug(image) if image.exists() else ""
     returning = sum(1 for f in link.functions if f[3] is not None)
     link.run_note = "image-run.elf %s, %d bytes; stand-ins for %d missing functions%s; %d missing globals given zero-filled " \

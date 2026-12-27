@@ -29,6 +29,7 @@
 #define PORT_LOG_MB 8
 #define PORT_LOG_MB_MOST 2000
 #define PORT_LOG_PART 262144 /* bytes kept at most of the beginning, and of the end */
+#define PORT_LOG_SETTLE_MS 2000 /* maximum wait for a cut before reporting a crash */
 #define PORT_LOG_WORDS 200   /* room for the line that says how much is left out */
 /* the log's line on the player's copy of the game's files. The two programs
    that make the file for a helper look for these words */
@@ -104,9 +105,10 @@ static long long port_log_beginning(char *part)
 	return kept;
 }
 
-/* writes SIZE bytes where the log's position stands and cuts off what lies
-   past them: whether both went whole. The position then stands at the log's
-   end, whatever became of it */
+/* Writes size bytes at the current log position and truncates the log
+   there. Returns 1 if both operations succeed. The new end must be at
+   or beyond beginning, the size of the part kept at the start.
+   On failure, tries to move the write position to the end and returns 0. */
 static int port_log_write_last(const char *bytes, size_t size, long long beginning)
 {
 	long long end;
@@ -129,9 +131,12 @@ static int port_log_write_last(const char *bytes, size_t size, long long beginni
    descriptor's one position. That is set back to the end of the first part, the
    line on what is left out and the last part are written there, and the rest is
    cut off.
-   The port's lines are held meanwhile: one written just before the end is cut
-   off would go with it. A line that does not ask for their lock (a crash's, the
-   last ones of the Windows start-up) waits in port_log_settle instead. */
+   The standard error lock holds back writers during the cut. A line written
+   just before the file is shortened could otherwise disappear. On Windows
+   a writer proceeds if it cannot get the lock within two seconds.
+   Crash reports and the final messages from Windows startup use
+   port_log_settle instead. It prevents new cuts and waits up to two
+   seconds for a cut in progress. */
 static void port_log_cut(void)
 {
 	static long long left_out;
@@ -189,7 +194,7 @@ static void *port_log_look(void *argument)
 void port_log_settle(void)
 {
 	__atomic_store_n(&port_log_settled, 1, __ATOMIC_SEQ_CST);
-	if (port_log_take(2000))
+	if (port_log_take(PORT_LOG_SETTLE_MS))
 		port_log_give();
 }
 

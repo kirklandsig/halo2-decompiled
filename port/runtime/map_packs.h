@@ -48,7 +48,9 @@ void port_names_free(struct port_names *names);
 /* puts "FOLDER/NAME" into PATH; 0 when it does not fit */
 int port_join(char *path, const char *folder, const char *name);
 int port_is_folder(const char *path);
-/* the path of a file in a folder with these NAMES, in whatever case its name has there; 0 when it is not there */
+/* Finds NAME among NAMES without regard to case. Returns 1 and writes
+   the path into PATH with the spelling used in FOLDER if the first match
+   fits and is not a folder. Returns 0 otherwise. */
 int port_file_among(const struct port_names *names, const char *folder, const char *name, char *path);
 
 /* ---- the log's lines ----
@@ -123,7 +125,8 @@ struct port_packs
 	struct port_package *packages;
 	int count, room;
 	enum port_packs_asker asker;
-	int packs, refused;               /* how many packs there are, and how many the game is to refuse */
+	int packs, refused;               /* total packs and packs that need an extra package for the game to refuse.
+                                      The game still gets their qualifying maps. */
 	int maps, good, hidden, no_place; /* the maps passed to the game, and what becomes of them */
 	int placed;                       /* how many of the menu's free places they take */
 	struct port_shared_map shared[SHARED_MAPS];
@@ -132,7 +135,7 @@ struct port_packs
 
 /* a new package for the game, of the pack that is looked at; NULL without memory */
 struct port_package *port_package_add(struct port_packs *found, const char *name, const char *folder);
-/* the package whose name is the first LENGTH letters of NAME, or NULL */
+/* Find an exact, case-sensitive match for the first LENGTH bytes of NAME, or return NULL. */
 struct port_package *port_package_named(const struct port_packs *found, const char *name, size_t length);
 
 /* Builds the game's packages from a pack's records and checks the bytes between them (map_pack_records.c).

@@ -67,9 +67,10 @@ static void unload(void)
     library = NULL;
 }
 
-/* A turn of the loop in a wait that ends at a time (in milliseconds): 0 when it
-   is over. The library's own wait has no end to set, so this one looks a
-   millisecond apart. */
+/* Runs the server loop once without waiting for work.
+   Returns true if the loop succeeds and the clock is still before
+   END_MS, the deadline in milliseconds. The library's own wait has
+   no deadline, so sleep for one millisecond when the loop is idle. */
 static int turn_until(uint64_t end_ms)
 {
     const struct timespec pause = {0, 1000000};
@@ -87,7 +88,7 @@ struct sink_answer { int done; unsigned speakers; };
 
 static int has(const struct pa_channel_map *map, int position)
 {
-    for (unsigned i = 0; i < map->channels && i < 32; ++i)
+    for (unsigned i = 0; i < map->channels && i < sizeof(map->map) / sizeof(map->map[0]); ++i)
         if (map->map[i] == position)
             return 1;
     return 0;

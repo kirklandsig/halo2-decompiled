@@ -3,7 +3,7 @@
 // @with src/quaternion_and_segment_math.cpp src/record_pool.cpp
 
 #include "../../../src/ai.cpp"
-#include "record_pool_test.h"
+#include "record_pools.h"
 
 enum { FRIENDS = k_maximum_friendly_fire_capsules, PLAYERS = k_local_player_limit,
 	PROP_REFERENCE_OFFSET = 1000, ACTORS = 1 + FRIENDS, UNITS = FRIENDS + PLAYERS };
@@ -48,10 +48,7 @@ static long hit_by_shot_at(real east, long friends, long excluded)
 
 static void port_test(void)
 {
-	g_player_records = (s_record_pool *)memory_before_a_wall(
-		sizeof(s_record_pool) + sizeof(dword) + PLAYERS * sizeof(s_player_datum));
-	record_pool_initialize_in_place(g_player_records, "players", PLAYERS, sizeof(s_player_datum), 0, NULL);
-	record_pool_activate(g_player_records);
+	g_player_records = new_pool("players", PLAYERS, sizeof(s_player_datum));
 	g_actors = pool_of(actors);
 	g_clumps = pool_of(&clump);
 	g_object_headers = pool_of(headers);

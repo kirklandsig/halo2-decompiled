@@ -11,6 +11,11 @@ import android.view.View;
 import android.widget.*;
 
 final class SettingsPage {
+    private static final String TILT_MODE = "tilt";
+    private static final String TILT_SPEED = "tilt-speed";
+    private static final String INVERT_HORIZONTAL = "tilt-invert-horizontal";
+    private static final String INVERT_VERTICAL = "tilt-invert-vertical";
+
     private final Activity activity;
     private final SharedPreferences preferences;
 
@@ -21,7 +26,7 @@ final class SettingsPage {
 
     // The settings for the game's start, names and values by turns. Empty until the player has saved this page once.
     String[] forGame() {
-        return preferences.contains("tilt") ? tilt().settings() : new String[0];
+        return preferences.contains(TILT_MODE) ? tilt().settings() : new String[0];
     }
 
     // What the player chose, for the report. The game's own line about it is soon pushed out of the short log.
@@ -31,17 +36,17 @@ final class SettingsPage {
 
     private TiltChoice tilt() {
         TiltChoice choice = new TiltChoice();
-        choice.mode = preferences.getInt("tilt", choice.mode);
-        choice.speed = preferences.getInt("tilt-speed", choice.speed);
-        choice.invertHorizontal = preferences.getBoolean("tilt-invert-horizontal", false);
-        choice.invertVertical = preferences.getBoolean("tilt-invert-vertical", false);
+        choice.mode = preferences.getInt(TILT_MODE, choice.mode);
+        choice.speed = preferences.getInt(TILT_SPEED, choice.speed);
+        choice.invertHorizontal = preferences.getBoolean(INVERT_HORIZONTAL, false);
+        choice.invertVertical = preferences.getBoolean(INVERT_VERTICAL, false);
         return choice;
     }
 
-    private void keep(TiltChoice choice) {
-        preferences.edit().putInt("tilt", choice.mode).putInt("tilt-speed", choice.speed)
-                .putBoolean("tilt-invert-horizontal", choice.invertHorizontal)
-                .putBoolean("tilt-invert-vertical", choice.invertVertical).apply();
+    void keep(TiltChoice choice) {
+        preferences.edit().putInt(TILT_MODE, choice.mode).putInt(TILT_SPEED, choice.speed)
+                .putBoolean(INVERT_HORIZONTAL, choice.invertHorizontal)
+                .putBoolean(INVERT_VERTICAL, choice.invertVertical).apply();
     }
 
     // Opens the page. Only OK keeps the changes. Without a gyroscope the page says so and offers no choice.

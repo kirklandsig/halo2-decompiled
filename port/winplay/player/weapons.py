@@ -45,7 +45,8 @@ def weapon_kinds(watcher, obj):
 
 
 def weapon_charge(watcher, obj):
-    """The charge left in the weapon at OBJ, counted as rounds; None for one with a magazine."""
+    """Return the charge left in the weapon at OBJ as a number of rounds.
+    Return None if the weapon has a magazine, a required reading is unavailable or the fraction used is outside 0 to 1."""
     magazines = definition_field(watcher, weapon_kind(watcher, obj), DEFINITION_MAGAZINES, "<i")
     raw = watcher.read_at(obj + WEAPON_USED, 4) if magazines == (0,) else None
     used = -1.0 if raw is None else struct.unpack("<f", raw)[0]
@@ -75,8 +76,9 @@ def lies_free(watcher, obj):
 
 
 def blade_kinds(lying, places):
-    """The kinds of the weapons LYING [(kind, index, place)] that a "blade" line's PLACES mean: those that lie at two of them
-    at least, or at the one there is. What an enemy dropped beside a place is of another kind, and lies at one."""
+    """Return weapon kinds found near at least two places on a "blade" line, or near its only place.
+    LYING contains (kind, index, place) triples. Each weapon counts toward every place within CUT_BLADE.
+    With several places, this excludes a different kind of weapon an enemy drops near just one of them."""
     at = {}
     for kind, _, q in lying:
         at.setdefault(kind, set()).update(n for n, p in enumerate(places) if math.dist(q, p) <= CUT_BLADE)

@@ -34,8 +34,9 @@ class LevelLook:
 
 
 def judge_level(probe, got, choices):
-    """{game holds NAME}: the verdicts of one look GOT at the running game. CHOICES: the weapons each value of setting
-    0x53 puts on the map (weapon_choices)."""
+    """Check one reading GOT of the running game against its variant for {game holds NAME}.
+    Return a list of (subject, expected result, observed result, passed). A true last field means the check passes.
+    CHOICES gives the weapons each value of setting 0x53 puts on the map (weapon_choices)."""
     look = LevelLook(probe, got)
     return (judge_players(look) + judge_type(look) + judge_bodies(look) + judge_hands(look) +
             judge_weapons(look, choices) + judge_equipment(look))
@@ -76,8 +77,8 @@ def judge_type(look):
                  len(got["things"]) == values[0x2b])]
     if engine not in (CTF, ASSAULT):
         return []
-    # (ctf_slot_is_active: with 1 the flag is that of one side that plays, and the bombs those of all the others that
-    # do)
+    # In ONE_SIDED mode, one participating team has a flag in Capture the Flag.
+    # In Assault, every participating team except one has a bomb (ctf_slot_is_active).
     what, setting, one_sides = (("flags", 0x32, "one side's") if engine == CTF
                                 else ("bombs", 0x3b, "one for each side but the first"))
     value, sides = values[setting], set(player["team"] for player in look.players.values())
@@ -99,9 +100,11 @@ def judge_type(look):
 def grenades_gone(look):
     """How many of the map's places that name only grenades have lost theirs. A player whose life begins on one has the
     grenade at once, whatever setting 0x58 says."""
+    if not look.values[0x56]:
+        return 0                # (the map has none to begin with)
     grenades = set(look.level.extras()[0])
     return sum(p.stands is None and set(p.names) <= grenades for p in look.level.places((POWER_PLACE, GRENADE_PLACE))
-               if p.names) if look.values[0x56] else 0
+               if p.names)
 
 
 def judge_bodies(look):

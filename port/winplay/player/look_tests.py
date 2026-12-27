@@ -1,9 +1,12 @@
-"""port/winplay/player/look_tests.py: the look tests answered (--answer-view), judged by the level's own counts.
+"""port/winplay/player/look_tests.py answers the level's four look tests for --answer-view and tries to walk.
 
-The level counts each look test that is passed in one of two script globals: the answers that fit the normal look, and those
-that fit the inverted one. A test that waits takes the view going the wrong way as a wish for the other way round, so the
-look stick is only tapped, one to three reads at a time, and once the view is well past a test's threshold it is held until
-the count goes up. Then the move stick is tried, with a turn between two tries that did not move the player."""
+Start with LookTests.answer_tests. ViewAnswer.poll in view.py calls note_counts before answer_tests
+so each decision uses the latest counts. The level keeps separate counts for normal and inverted look.
+
+A test that is still waiting can take a look in the wrong direction as a request to reverse the controls.
+Each tap lasts only one to three reads. Once the view is well past the threshold, the player leaves
+the stick centered and waits for the count to rise. After the four tests, the player tries to walk
+and turns before trying again if the first attempt fails."""
 
 from winplay.geometry import angles, distance, turn
 from winplay.memory import short16
@@ -67,29 +70,33 @@ class LookTests:
 
     def read_counts(self, samples):
         """Globals 17 and 18 as newest read: (second, 17, 18), or None."""
-        a, b = self.counts
-        for second, v in reversed(samples):
-            if v[a] is not None and v[b] is not None:
-                return second, short16(v[a]), short16(v[b])
+        normal_index, inverted_index = self.counts
+        for second, values in reversed(samples):
+            if values[normal_index] is not None and values[inverted_index] is not None:
+                return second, short16(values[normal_index]), short16(values[inverted_index])
         return None
 
     def note_counts(self, samples):
-        """What the counts have gone up by since the last read is so many tests passed."""
+        """Records each new look test pass and advances the number of answers.
+        The first reading sets the starting counts. If a count falls, treat it as
+        reset and count any passes since the reset. Record a reset by itself
+        when the counts change without a new pass."""
         got = self.read_counts(samples)
         if got is None:
             return
-        second, g17, g18 = got
-        now = (g17, g18)
+        second, normal_count, inverted_count = got
+        now = (normal_count, inverted_count)
         before, self.seen_counts = self.seen_counts, now
         if before is None or now == before:
             return
         # (a count that is lower was set back and counted again)
-        normal, inverted = rose = [new - old if new >= old else max(new, 0) for new, old in zip(now, before)]
-        told = {"run second": round(second, 1), "17": g17, "18": g18}
-        for way in ["normal"] * normal + ["inverted"] * inverted:
+        normal_added, inverted_added = (new - old if new >= old else max(new, 0)
+                                        for new, old in zip(now, before))
+        told = {"run second": round(second, 1), "17": normal_count, "18": inverted_count}
+        for way in ["normal"] * normal_added + ["inverted"] * inverted_added:
             self.passes.append(dict(told, way=way, asked="up" if self.asked_way() > 0 else "down"))
             self.answers += 1
-        if not any(rose):
+        if not normal_added and not inverted_added:
             self.passes.append(dict(told, way="set back", asked=None))
 
     def asked_way(self):
@@ -133,31 +140,37 @@ class LookTests:
 
     def take_branch(self, second):
         """The four tests are passed: take the normal, inverted or other branch by the counts."""
-        g17, g18 = self.seen_counts
-        self.branch = "normal" if g17 >= LOOK_NORMAL_AT else "inverted" if g18 >= LOOK_NORMAL_AT else "other"
+        normal_count, inverted_count = self.seen_counts
+        if normal_count >= LOOK_NORMAL_AT:
+            self.branch = "normal"
+        elif inverted_count >= LOOK_NORMAL_AT:
+            self.branch = "inverted"
+        else:
+            self.branch = "other"
         if self.branch != "other":
             self.inverted = self.branch == "inverted"
+        result = {"normal": "the normal path", "inverted": "the look set inverted",
+                  "other": "neither at %d: the other branch (script 67)" % LOOK_NORMAL_AT}
         self.rows.append({"run second": round(second, 1), "phase": "look", "answered": self.branch != "other",
-                          "what": "the four look tests passed (globals 17 and 18 at %d and %d): %s" % (g17, g18, {
-                              "normal": "the normal path", "inverted": "the look set inverted",
-                              "other": "neither at %d: the other branch (script 67)" % LOOK_NORMAL_AT}[self.branch])})
+                          "what": "the four look tests passed (globals 17 and 18 at %d and %d): %s" % (
+                              normal_count, inverted_count, result[self.branch])})
         self.phase = "try"
 
     def tap_look(self, pad, now, second, samples, r):
         """One tap of the look stick the way the test asks, or none when the view is there."""
         want = self.asked_way()
-        there, word = angles(r.direction)[0] * want, "up" if want > 0 else "down"
-        if there >= LOOK_HOLD:
+        pitch_toward_target, word = angles(r.direction)[0] * want, "up" if want > 0 else "down"
+        if pitch_toward_target >= LOOK_HOLD:
             if not self.holding:
                 self.holding = True
                 self.rows.append({"run second": round(second, 1), "phase": "look", "answered": None,
                                   "what": "look test %d: the view %.0f degrees %s, held for the count" % (
-                                      self.answers + 1, there, word)})
+                                      self.answers + 1, pitch_toward_target, word)})
             self.next_at = second + LOOK_TAP_GAP * self.pace
             return
         self.holding = False
-        reads = 1 if there >= LOOK_APPROACH or self.short_tap else \
-            max(1, min(LOOK_TAP_MOST, int((LOOK_APPROACH - there) / max(self.look_rate, PUSH_RATE_MIN))))
+        reads = 1 if pitch_toward_target >= LOOK_APPROACH or self.short_tap else \
+            max(1, min(LOOK_TAP_MOST, int((LOOK_APPROACH - pitch_toward_target) / max(self.look_rate, PUSH_RATE_MIN))))
         y = want * (-1 if self.inverted else 1) * LOOK_DEFLECT
         self.give_tap(pad, now, second, r, "look", held("right", ["0", "%.2f" % y], reads), reads, y,
                       "look test %d: the view %s, a tap of %d reads" % (self.answers + 1, word, reads),
@@ -231,7 +244,9 @@ class LookTests:
             self.look_rate = learn_turn_rate(self.look_rate, change, t["reads"], LOOK_RATE_MAX)
 
     def judge_turn(self, t, after, row):
-        """What a turn between two walk tries did."""
+        """Records the turn between walk attempts and returns the delay in seconds before pace scaling.
+        If the camera shows enough rotation, update the turn rate and reverse the stick
+        direction for the next turn if this one went left."""
         row["what"] = "a turn right of %d reads between two walk tries" % t["reads"]
         if after is not None:
             got = turn(t["before"].direction, after.direction)[1]

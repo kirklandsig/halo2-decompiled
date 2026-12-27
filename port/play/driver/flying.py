@@ -19,8 +19,9 @@ class Flying:
 
     @staticmethod
     def along(line, i, pos, ahead):
-        """The place on a flight's line that lies ahead of the one nearest pos, on the stretch that ends
-        at place i or after it."""
+        """Return the point ahead units along the flight path from the nearest point on segment i - 1 to i.
+        For i equal to zero, start at the first point. Continue onto later segments as needed
+        and stop at the end of the path."""
         a, b = line[max(0, i - 1)], line[i]
         long = math.dist(a, b) or 1.0
         at = max(0.0, min(long, sum((p - q) * (e - q) for p, q, e in zip(pos, a, b)) / long)) + ahead
@@ -55,7 +56,7 @@ class Flying:
         if tick - r["out"] >= OUT_AGAIN:
             r["out"] = tick
             self.log("t%d over the landing at %s: out of the vehicle" % (tick, self.where(pos)))
-            self.press_out()
+            self.press_seat_action()
 
     def steer(self, tick, pos, r, to, speed, ticks, moved):
         """The sticks for a sample: the view toward a place, and the move stick at speed ahead once the way is before
@@ -87,7 +88,9 @@ class Flying:
 
     def fly(self, seconds, tick, pos):
         """Handle one sample of flight on levels six and seven. Return True while the unit occupies seat zero
-        at a board6, fly6, scene7 or fly7 goal. Otherwise clear any previous flight and return False."""
+        at goal board6, fly6, 4053, scene7 or fly7. Otherwise clear any previous flight and return False.
+        If the scene puts the unit in the seat before goal 4053 counts as passed, starting the flight
+        completes both 4053 and scene7."""
         s, goal, seat = self.s, self.goal, self.s.get("seat")
         if not seat or seat["seat"] != 0 or goal not in ("board6", "fly6") + level7.IN_FLIGHT:
             self.flight_over(seconds, tick, pos)
@@ -145,9 +148,10 @@ class Flying:
                    if far > 8.0 else 0.35, ticks, moved)
 
     def fly_line(self, seconds, tick, pos, r, ticks, moved):
-        """The seventh level's flight: the line itself is followed, not only its places, and lower or higher by what
-        the vehicle has been off it for a while, for it does not hold its height; at full speed into the hall, since
-        flown slowly it climbs."""
+        """Follow the seventh level's flight path between its waypoints and into the hall.
+        The vehicle drifts in height. Accumulate the difference from the path's height and aim
+        lower when the vehicle stays too high or higher when it stays too low.
+        Fly at full speed into the hall because the vehicle climbs at low speed."""
         line, last = r["line"], len(r["line"]) - 1
         if pos[0] > 104.5 and abs(pos[1]) < 10.0 and 23.2 < pos[2] < 36.0:
             self.passed(seconds, tick, pos, "in volume 54, the hall: a scene takes the unit out of the vehicle")

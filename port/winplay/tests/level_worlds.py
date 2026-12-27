@@ -8,7 +8,17 @@ of structure, returns to checkpoints, and saving and resuming play."""
 from winplay import geometry
 from winplay.player import common, device, level, saves, scripts_read, structures, view, volume
 from winplay.script_threads import LevelThread
-from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS, VolumeWorld, volume_box
+from winplay.tests.support import put_back
+from winplay.tests.worlds import (
+    DEFAULT_BOXES, DEVICE_COLS, IF, PLAYER_UNITS, VOLUME_COLS, VOLUME_HAS_ALL,
+    DeviceWorld, VolumeWorld, script_call, script_volume_test, structure_comparison, volume_box)
+
+
+def waiting_thread(thread_id, script, condition):
+    """Build a thread evaluating the condition of a sleep-until call, innermost frame first."""
+    function = condition[1]
+    frames = [function, common.LEVEL_SLEEP_UNTIL, scripts_read.LEVEL_BLOCK]
+    return LevelThread(thread_id, script, function, condition, 0, frames)
 
 
 class LevelScripts:
@@ -41,7 +51,6 @@ class LevelWatcher:
 
     def __init__(self, world):
         self.world, self.mem = world, object()
-        self.reads = 0
 
     def objects(self, types=(), most=0):
         return []
@@ -59,7 +68,6 @@ class LevelWatcher:
         return None
 
     def value(self, spec):
-        self.reads += 1
         w = self.world
         for g, v in getattr(w, "script_globals", {}).items():
             # a script global: a byte under three bytes that are not its own
@@ -68,7 +76,7 @@ class LevelWatcher:
         if hasattr(w, "table"):
             # the level's structure index and its table of structure changes
             if spec[0] == structures.STRUCTURE_NOW:
-                return 0xffff if w.now is None else w.now
+                return common.VOLUME_NONE if w.now is None else w.now
             if spec[0] == structures.STRUCTURE_COUNT:
                 return len(w.table)
             for k, row in enumerate(w.table):
@@ -123,23 +131,22 @@ class LevelWorld(VolumeWorld):
     def other_wait(self):
         """Build the thread that waits throughout the run for the volume specified by ALSO."""
         script, volume_index = self.also
-        test = ("call", 33, None, [("value", 5, volume_index), ("call", 28, None, [])])
-        return 0x002a0002, script, 33, test, 0, [33, 21, 0]
+        test = script_volume_test(volume_index, objects=PLAYER_UNITS)
+        return waiting_thread(0x002a0002, script, test)
 
     def threads(self):
-        # script 41 sleeps in its block, whose statements test volume 12 and 9 later on: no wait (no sleep until among its
-        # frames)
-        got = [(0x00290001, 41, 0, ("call", 0, None, [
-            ("call", 19, None, [("value", 6, 900)]),
-            ("call", 21, None, [("call", 34, None, [("value", 5, 12), ("call", 500, None, [])])]),
-            ("call", 21, None, [("call", 33, None, [("value", 5, 9), ("call", 500, None, [])])])]), 5000, [0])]
+        # Script 41 sleeps before either volume test. Neither wait is on its stack yet.
+        sleep = script_call(19, ("value", 6, 900))
+        block = script_call(scripts_read.LEVEL_BLOCK, sleep,
+                            script_call(common.LEVEL_SLEEP_UNTIL, script_volume_test(12, VOLUME_HAS_ALL)),
+                            script_call(common.LEVEL_SLEEP_UNTIL, script_volume_test(9)))
+        got = [(0x00290001, 41, scripts_read.LEVEL_BLOCK, block, 5000, [scripts_read.LEVEL_BLOCK])]
         if self.also:
             got.insert(0, self.other_wait())
         if self.waits:
-            k = self.waits[0]
-            got.insert(0, (0x00280000, 40, 2, ("call", 2, None, [
-                ("call", 34, None, [("value", 5, k), ("call", 500, None, [])]),
-                ("call", 7, None, [])]), 0, [2, 21, 0]))
+            test = script_volume_test(self.waits[0], VOLUME_HAS_ALL)
+            condition = script_call(IF, test, script_call(7))
+            got.insert(0, waiting_thread(0x00280000, 40, condition))
         return got
 
     def values(self):
@@ -155,9 +162,25 @@ def answer_of(w, watcher=LevelWatcher, scripts_every=2.0, **kw):
     return level.LevelAnswer(cols, LevelScripts(w, scripts_every), watcher(w), **kw)
 
 
+def with_planner(stub, go, begun=None):
+    """Run go with stub as the planner for each new LevelAnswer and return the result of go.
+    If supplied, begun receives each answer just after its planner is set.
+    Restore the original initializer when go finishes or raises an exception."""
+    begin = level.LevelAnswer.__init__
+
+    def with_stub(self, *args, **kw):
+        begin(self, *args, **kw)
+        self.planner = stub
+        if begun:
+            begun(self)
+    with put_back():
+        level.LevelAnswer.__init__ = with_stub
+        return go()
+
+
 def still_answer():
     """A level answer of no run, to ask by hand; it keeps no rows."""
-    lv = answer_of(LevelWorld([0.0, 0.0, 1.6], {15: ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, (15,)))
+    lv = answer_of(LevelWorld([0.0, 0.0, 1.6], {15: ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}, (15,)))
     lv._row = lambda *args: None
     return lv
 
@@ -185,10 +208,10 @@ def play(w, lv, limit, read_every=0.5, begins=0.0, over=lambda: False):
 
 def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, also=None, kind=None, cell=None, start=None,
                     fine=None, ways=None, **world):
-    """The level answer played against a LevelWorld (or the world class KIND): (the world, the view answer before it). CELL,
-    FINE: the search's cells (the harness's own when None). WAYS: a way file's lines as read_ways() gives them."""
-    boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
-                      12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    """Run the level answer in a LevelWorld or an instance of KIND. Return the world and the ViewAnswer.
+    Its level attribute holds the level answer once play begins. CELL and FINE set the search cell sizes.
+    None selects the harness defaults. WAYS contains the lines of a way file as read_ways() returns them."""
+    boxes = boxes or DEFAULT_BOXES.copy()
     w = (kind or LevelWorld)(list(start) if start else [0.0, 0.0, 1.6], boxes, waits, scene_end=scene_end, also=also, **world)
     lv = answer_of(w, getattr(w, "watcher_class", LevelWatcher), cell=common.LEVEL_CELL if cell is None else cell,
                    fine=level.LEVEL_FINE_CELL if fine is None else fine, ways=ways)
@@ -196,11 +219,16 @@ def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, also
 
 
 class StandWorld(LevelWorld):
-    """LevelWorld whose script 40 may wait on a far machine between its volume waits (a step "machine" in WAITS): a thread
-    under a sleep until whose condition is function 18 on function 257 of object name 467, the machine's position at 0.1 or
-    under. The machine moves only while the player stays within STAY of where that wait began (the game updates
-    it only while its cluster is active); it gets there after SECONDS of that. MOVES counts the reads the player spent away
-    during the wait."""
+    """Simulate script 40 waiting for a machine, a script global or a change of structure between volume waits.
+    A "machine" step normally waits for the position of object 467 to fall to 0.1 or less.
+    The sleep condition uses function 18 to compare the result of function 257 with 0.1.
+    The game updates the distant machine only while its cluster is active. Here the machine moves
+    only while the player stays within STAY of the starting point of the wait. If FACING is set,
+    the player must also face within 50 degrees of it. The machine takes SECONDS of movement.
+    MOVES counts the reads the player spends too far away.
+
+    With ON_GLOBAL true, a "machine" step waits for a script global instead. That wait and a
+    "structure" step both pass when the player enters the other script's volume, given by ALSO."""
 
     def __init__(self, start, boxes, waits, seconds=6.0, stay=1.0, facing=None, on_global=False, **world):
         LevelWorld.__init__(self, start, boxes, waits, **world)
@@ -234,21 +262,23 @@ class StandWorld(LevelWorld):
 
     def threads(self):
         if self.waits and self.waits[0] == "structure":
-            # script 40: a sleep until function 13 of function 510 and 2
-            return [(0x00280000, 40, 13, ("call", 13, None, [("call", 510, None, []), ("value", 5, 2)]), 0,
-                     [13, 21, 0]),
-                    self.other_wait()]
+            return [waiting_thread(0x00280000, 40, structure_comparison(2)), self.other_wait()]
         if not self.waits or self.waits[0] != "machine":
             return LevelWorld.threads(self)
         got = []
         if self.on_global:
-            # The script waits for a script global only
-            return [(0x00280000, 40, 21, ("call", 21, None, [("global", 45)]), 0, [21, 0]),
+            # The global has no call frame of its own.
+            sleep = common.LEVEL_SLEEP_UNTIL
+            return [(0x00280000, 40, sleep, script_call(sleep, ("global", 45)), 0, [sleep, scripts_read.LEVEL_BLOCK]),
                     self.other_wait()]
         if self.also:
             got.append(self.other_wait())
-        got.insert(0, (0x00280000, 40, 18, ("call", 18, None, [
-            ("call", 257, None, [("value", 6, 0xffff01d3)]), ("value", 7, 0x3dcccccd)]), 0, [18, 21, 0, 0]))
+        # The machine test is nested one block deeper than the other waits.
+        position = script_call(257, ("value", 6, 0xffff01d3))
+        condition = script_call(18, position, ("value", 7, 0x3dcccccd))
+        thread = waiting_thread(0x00280000, 40, condition)
+        thread.functions.append(scripts_read.LEVEL_BLOCK)
+        got.insert(0, thread)
         return got
 
 
@@ -369,7 +399,7 @@ def stair_level(shift=(0.0, 0.0), island=True):
         holes += [block, ramp]
     # the box as the level's: 2.02 by 3.18 by 1.42, its floor 0.63 above the upper floor (the unit's center is 1.0 above
     # the ground it stands on)
-    boxes = {7: ((1.01 + sx, 1.59 + sy, 3.34), 0.0, (2.02, 3.18, 1.42), 0xffff)}
+    boxes = {7: ((1.01 + sx, 1.59 + sy, 3.34), 0.0, (2.02, 3.18, 1.42), common.VOLUME_NONE)}
     return {"boxes": boxes, "walls": tuple(walls), "surfaces": surfaces, "holes": holes,
             "start": [-1.4 + sx, -4.8 + sy, 1.6]}
 
@@ -399,18 +429,18 @@ class StructureWorld(LevelWorld):
 
     def threads(self):
         got = LevelWorld.threads(self)
-        wait = ("call", 13, None, [("call", 510, None, []), ("value", 5, self.wanted)])
+        wait = structure_comparison(self.wanted)
         if self.now < self.wanted:
             if self.early:
-                got.append((0x002c0004, 44, 13, wait, 0, [13, 21, 0]))
+                got.append(waiting_thread(0x002c0004, 44, wait))
             if not self.waits:
-                got.insert(0, (0x00280000, 40, 13, wait, 0, [13, 21, 0]))
+                got.insert(0, waiting_thread(0x00280000, 40, wait))
         else:
             if self.finished:
                 got.insert(0, (0x00280000, 40, None, None, -1, []))
             if self.loop:
-                back = ("call", 13, None, [("call", 510, None, []), ("value", 5, 0)])
-                got.append((0x002c0004, 44, 13, back, 0, [13, 21, 0]))
+                back = structure_comparison(0)
+                got.append(waiting_thread(0x002c0004, 44, back))
         return got
 
 
@@ -445,9 +475,12 @@ class BackWorld(LevelWorld):
 
 
 class SaveWorld(BackWorld):
-    """BackWorld whose level can be saved and quit: the pause screen's presses (saves.SAVE_QUIT) leave the level 5 s after
-    their last (its trigger volumes are then the menu's), the two of saves.SAVE_AGAIN bring it back 10 s after theirs, 300
-    ticks before it was left, the unit where it stood. DEAF: that many quits do nothing (a scene's)."""
+    """Simulate saving a level, quitting to the menu and resuming play.
+    When play receives the full saves.SAVE_QUIT sequence, it schedules the menu for 5 seconds later.
+    The trigger volume count then changes to the menu's count. The two saves.SAVE_AGAIN taps
+    schedule the return for 10 seconds later. The unit stays where it stood and the game clock
+    resumes 300 ticks before the time of departure.
+    DEAF gives the number of initial quit requests to ignore, as during a scene."""
 
     def __init__(self, *args, deaf=0, menu=0.0, **world):
         BackWorld.__init__(self, *args, **world)

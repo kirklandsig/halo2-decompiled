@@ -40,7 +40,7 @@ static void stop(const char *what)
 }
 
 /* the same memory at a second address */
-static void again(uint64_t to, uint64_t from, uint64_t size)
+static void map_second_view(uint64_t to, uint64_t from, uint64_t size)
 {
     mach_vm_address_t target = to;
     vm_prot_t now, most;
@@ -66,14 +66,15 @@ static void another_place(void)
    mapped where those 4 bytes and the window's base lead. It is linked high (build_host.py) to leave them free. */
 static void mirror(void)
 {
-    /* not always the first one: a library that a tool has put in (DYLD_INSERT_LIBRARIES) stands before it */
-    uint32_t own = 0;
-    while (own < _dyld_image_count() && _dyld_get_image_header(own)->filetype != MH_EXECUTE)
-        ++own;
-    if (own == _dyld_image_count())
+    /* The system lists the images it has loaded. The game's program is not always the first: a library that a tool
+       puts in (DYLD_INSERT_LIBRARIES) stands before it. */
+    uint32_t executable_index = 0;
+    while (executable_index < _dyld_image_count() && _dyld_get_image_header(executable_index)->filetype != MH_EXECUTE)
+        ++executable_index;
+    if (executable_index == _dyld_image_count())
         stop("the program does not find itself in memory");
-    const struct mach_header_64 *header = (const void *)_dyld_get_image_header(own);
-    intptr_t slide = _dyld_get_image_vmaddr_slide(own);
+    const struct mach_header_64 *header = (const void *)_dyld_get_image_header(executable_index);
+    intptr_t slide = _dyld_get_image_vmaddr_slide(executable_index);
     const struct load_command *command = (const void *)(header + 1);
     for (uint32_t i = 0; i < header->ncmds; ++i, command = (const void *)((const char *)command + command->cmdsize)) {
         const struct segment_command_64 *segment = (const void *)command;
@@ -86,7 +87,7 @@ static void mirror(void)
            where a null pointer of the game's would no longer be caught */
         if (low < 0x100000u || low + segment->vmsize > SHARED_AT)
             another_place();
-        again(GUEST_BIAS | low, from, segment->vmsize);
+        map_second_view(GUEST_BIAS | low, from, segment->vmsize);
     }
 }
 
@@ -103,7 +104,7 @@ static void reserve(void)
         mmap((void *)(GUEST_BIAS | PHYSICAL), PHYSICAL_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED,
              -1, 0) == MAP_FAILED)
         stop("cannot map the console's memory");
-    again(GUEST_BIAS | VIEW, GUEST_BIAS | PHYSICAL, PHYSICAL_SIZE);
+    map_second_view(GUEST_BIAS | VIEW, GUEST_BIAS | PHYSICAL, PHYSICAL_SIZE);
     mirror();
 }
 
@@ -120,8 +121,8 @@ static struct run runs[RUNS_MOST]; /* what is taken, unordered */
 static int run_count;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
-/* one more than the number of a run that a range meets, 0 for none */
-static int taken(uint64_t at, uint64_t size)
+/* Return the one-based index of an overlapping run, or 0 if the range is free. */
+static int overlapping_run_number(uint64_t at, uint64_t size)
 {
     for (int i = 0; i < run_count; ++i)
         if (at < (uint64_t)runs[i].at + runs[i].size && runs[i].at < at + size)
@@ -156,12 +157,12 @@ void *window_pages(size_t size, uint32_t fixed)
     /* the first gap that is long enough */
     if (!fixed)
         for (at = FIRST; at + length <= END; ) {
-            int hit = taken(at, length);
-            if (!hit)
+            int run_number = overlapping_run_number(at, length);
+            if (!run_number)
                 break;
-            at = (uint64_t)runs[hit - 1].at + runs[hit - 1].size;
+            at = (uint64_t)runs[run_number - 1].at + runs[run_number - 1].size;
         }
-    if (length && run_count < RUNS_MOST && (fixed ? !taken(at, length) : at + length <= END) &&
+    if (length && run_count < RUNS_MOST && (fixed ? !overlapping_run_number(at, length) : at + length <= END) &&
         prepare_pages(at, length)) {
         runs[run_count++] = (struct run){(uint32_t)at, (uint32_t)length};
         result = (void *)(GUEST_BIAS | (fixed ? fixed : at));
@@ -195,12 +196,16 @@ int window_release(void *address)
    included (port_mac_realloc reads it). */
 
 #define HEADER_SIZE 16
+#define HEAP_ALIGNMENT 16ULL
 #define HEAP_GROWS 0x400000 /* the pages taken at a time, in bytes, where one block does not need more */
 #define SMALLEST_REST 64    /* what is left over of a block becomes one of its own from this size on */
 #define HEAP_USED 0x75736564u
 #define HEAP_FREE 0x66726565u
-#define HEAP_EXACT 64                   /* the lists of one size each */
-#define HEAP_BINS (HEAP_EXACT + 22 * 4) /* and those for 1 KB to 4 GB */
+#define HEAP_FIRST_POWER 10 /* sizes below 2^10 have one list per aligned size */
+#define HEAP_EXACT ((1u << HEAP_FIRST_POWER) / HEAP_ALIGNMENT)
+#define HEAP_SUBDIVISION_BITS 2 /* bits below the leading one select a list within each power of two */
+#define HEAP_LISTS_PER_POWER (1u << HEAP_SUBDIVISION_BITS)
+#define HEAP_BINS (HEAP_EXACT + (32 - HEAP_FIRST_POWER) * HEAP_LISTS_PER_POWER)
 struct head { uint64_t size; uint32_t before, state; };
 struct loose { struct head head; struct loose *next, *back; };
 static pthread_mutex_t heap = PTHREAD_MUTEX_INITIALIZER; /* for all of this, and for the older heap */
@@ -210,10 +215,11 @@ static uint64_t bin_bits[(HEAP_BINS + 63) / 64]; /* a bit for each list that has
 /* the list of a size below 4 GB */
 static unsigned bin_of(uint64_t size)
 {
-    if (size < HEAP_EXACT * 16)
-        return (unsigned)(size >> 4);
+    if (size < HEAP_EXACT * HEAP_ALIGNMENT)
+        return (unsigned)(size / HEAP_ALIGNMENT);
     unsigned power = 63 - __builtin_clzll(size);
-    return HEAP_EXACT + (power - 10) * 4 + (unsigned)(size >> (power - 2) & 3);
+    unsigned subdivision = (size >> (power - HEAP_SUBDIVISION_BITS)) & (HEAP_LISTS_PER_POWER - 1);
+    return HEAP_EXACT + (power - HEAP_FIRST_POWER) * HEAP_LISTS_PER_POWER + subdivision;
 }
 
 static struct head *after(struct head *b) { return (struct head *)((char *)b + b->size); }
@@ -239,8 +245,11 @@ static void bin_take(struct head *b)
         l->next->back = l->back;
     if (l->back)
         l->back->next = l->next;
-    else if (!(bins[i] = l->next))
-        bin_bits[i / 64] &= ~(1ULL << (i % 64));
+    else {
+        bins[i] = l->next;
+        if (!bins[i])
+            bin_bits[i / 64] &= ~(1ULL << (i % 64));
+    }
 }
 
 /* a free block of at least NEED bytes, out of its list; NULL for none */
@@ -391,7 +400,25 @@ static int binned(void)
 static uint64_t block_size(size_t size)
 {
     uint64_t payload = size ? size : 1;
-    return HEADER_SIZE + ((payload + 15) & ~15ULL);
+    return HEADER_SIZE + ((payload + HEAP_ALIGNMENT - 1) & ~(HEAP_ALIGNMENT - 1));
+}
+
+/* Find the header from either a host pointer or the game's four-byte payload address. */
+static void *block_header(void *address)
+{
+    return (void *)((GUEST_BIAS | (uint32_t)(uintptr_t)address) - HEADER_SIZE);
+}
+
+/* Return the host pointer to the first byte after either heap's header. */
+static void *block_payload(void *header)
+{
+    return (char *)header + HEADER_SIZE;
+}
+
+/* Both heaps store the total block size first. Only the bytes after the header belong to the caller. */
+static size_t window_block_capacity(const void *header)
+{
+    return *(const uint64_t *)header - HEADER_SIZE;
 }
 
 void *window_alloc(size_t size, int zero)
@@ -402,9 +429,9 @@ void *window_alloc(size_t size, int zero)
     void *block = binned() ? heap_alloc(need) : older_alloc(need);
     if (!block)
         return NULL;
-    void *payload = (char *)block + HEADER_SIZE;
+    void *payload = block_payload(block);
     if (zero)
-        memset(payload, 0, *(uint64_t *)block - HEADER_SIZE); /* both headers start with the actual block size */
+        memset(payload, 0, window_block_capacity(block));
     return payload;
 }
 
@@ -412,9 +439,22 @@ void window_free(void *address)
 {
     if (!address)
         return;
-    void *b = (void *)((GUEST_BIAS | (uint32_t)(uintptr_t)address) - HEADER_SIZE);
+    void *b = block_header(address);
     if (binned())
         heap_free(b);
     else
         older_free(b);
+}
+
+/* Resize a block from either heap, leaving the original block intact if allocation fails. */
+void *port_mac_realloc(void *block, size_t size)
+{
+    void *grown = window_alloc(size, 0);
+    if (grown && block) {
+        void *header = block_header(block);
+        size_t old = window_block_capacity(header);
+        memcpy(grown, block_payload(header), old < size ? old : size);
+        window_free(block);
+    }
+    return grown;
 }

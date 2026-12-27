@@ -10,7 +10,7 @@ work wherever the level lies in the world. See way_files.py for the file format.
 import math
 import os
 
-from winplay.geometry import angles, box_centre, box_parts, flat, frame_to_world, off, world_to_frame
+from winplay.geometry import angles, box_centre, box_parts, flat, frame_to_world, off, volume_centre, world_to_frame
 from winplay.player.common import LEVEL_GO_ON, WAY_HIGH, WAY_JOIN
 from winplay.player.scripts_read import expr_calls, structure_goal
 from winplay.player.way_files import complete, read_ways
@@ -156,10 +156,10 @@ class Goals:
             return {"to": frame_to_world(self.frame, nums)}
         if len(nums) != 1:
             raise ValueError(text)
-        box = self.read_box(int(nums[0]))
-        if box_parts(box) is None:
+        parts = box_parts(self.read_box(int(nums[0])))
+        if parts is None:
             raise ValueError("volume %s cannot be read" % text)
-        return {"box": dict((k, box["volume " + k]) for k in ("position", "forward", "up", "extents"))}
+        return {"box": parts._asdict()}
 
     def plan_start(self, text):
         """Where a way asked for begins: "here", a place, or the middle of a volume's box, over its floor."""
@@ -168,7 +168,7 @@ class Goals:
         at = self.plan_place(text)
         if "to" in at:
             return at["to"]
-        middle = box_centre(dict(("volume " + k, v) for k, v in at["box"].items()))
+        middle = volume_centre(*box_parts(at["box"], ""))
         return [middle[0], middle[1], at["box"]["position"][2] + PLAN_OVER_FLOOR]
 
     def service_plan_file(self):
@@ -294,7 +294,7 @@ class Goals:
             for r in self.structure_rows():
                 if r["from"] == now_at and (now_at < r["to"] <= to if by is None else (r["to"], r["volume"]) == (to, by)):
                     asks = [t.script for t in threads or [] if t.expression and expr_calls(t.expression) & set(LEVEL_GO_ON)]
-                    return k, asks[0] if asks else -1, r["volume"], dict(r, wanted=to, away=0)
+                    return k, asks[0] if asks else -1, r["volume"], dict(r, wanted=to, priority_penalty=0)
             if by is None:
                 return None
         return None
@@ -340,8 +340,10 @@ class Goals:
                 "tests": ["global %d %s %d" % t for t in rule["tests"]]}
 
     def too_early(self, script, vol, second):
-        """Whether the way file says ("after") that a wait for volume VOL is not to be gone for yet, whatever others are. Not
-        for a volume the player has passed, for a second script may ask for it with the globals set back by then."""
+        """Return True while an "after" rule defers this wait and lets the player pursue other waits.
+        The delay ends when the global tests pass or the time limit expires.
+        Ignore the rule for a volume the player has passed. Another script may ask for it after
+        the globals reset."""
         rule = self.ways["afters"].get(vol) if self.ways and not self.ways_off else None
         if rule is None or vol in self.went or vol in [v for _, v in self.passed] or self.past_by_way(vol):
             return False

@@ -1,8 +1,11 @@
 /* Generate the same input for the port and console functions and run either one.
+   Start at make_input to see how a trial is built and at run to see how it is used.
+   find_port_way determines where the port expects its arguments.
    Each pointer argument and global variable gets a block of words. Pointers found
    inside those blocks get blocks of their own (learn.h).
    Part of test.c. */
 
+enum { SMALL_INTEGER_LIMIT = 6 };
 enum { BLOCKS = 60, NUMBERS = 256 };
 enum { PAGE_BYTES = 4096, PAGE_OFFSET_MASK = PAGE_BYTES - 1 };
 enum { BOOL_BYTE_MASK = 0x01010101 };  /* low bit of each byte */
@@ -99,7 +102,7 @@ static void make_numbers(unsigned *block, float scale, int directions)
    so making one word small leaves the others as they were. */
 static unsigned small(unsigned word)
 {
-	return (word * 2654435761u >> 16) % 6;
+	return (word * 2654435761u >> 16) % SMALL_INTEGER_LIMIT;
 }
 
 /* Fill t with the numbered input. Its pointers refer to the working copy that run
@@ -119,7 +122,8 @@ static void make_input(struct function const *f, unsigned number, struct trial *
 	for (i = 0; f->arguments[i]; i++)
 	{
 		const char kind = f->arguments[i];
-		/* Draw once even for non-floats so the rest of the input keeps the same sequence. */
+		/* Draw a fraction for every argument, even when it goes unused.
+		   Pointers and floats take one draw. Integer arguments take a second draw below. */
 		const float share = random_fraction();
 		const float one = number & 1 ? share * 128.0f - 64.0f : share;
 		if (kind == 'P')
@@ -127,7 +131,7 @@ static void make_input(struct function const *f, unsigned number, struct trial *
 		else if (kind == 'f')
 			memcpy(&t->arguments[i], &one, 4);
 		else
-			t->arguments[i] = next() % (kind == 'b' ? 2 : 6);
+			t->arguments[i] = next() % (kind == 'b' ? 2 : SMALL_INTEGER_LIMIT);
 	}
 	for (i = 0; i < shape.blocks; i++)
 		make_numbers(&t->words[i * NUMBERS], scale, directions);
@@ -153,8 +157,10 @@ static int pointer_argument_count(struct function const *f)
 	return count;
 }
 
-/* Global blocks follow the pointer arguments' blocks. Copy them into the selected program
-   before the call and back into the trial afterwards. */
+/* Copy the global variables between the trial and the selected program.
+   Before the call, pass zero for back to copy them into the program.
+   After the call, pass one to copy them back into the trial.
+   The global blocks follow the pointer arguments' blocks. */
 static void copy_globals(struct function const *f, int console, int back)
 {
 	int i, block = pointer_argument_count(f);
@@ -218,9 +224,10 @@ static void find_port_way(struct function const *f)
 	port_way.from_unit = 1;
 }
 
-/* Pass NULL for console to call the port, or a proposed calling convention to call the console.
-   On success, working_trial holds the updated input and *result holds the return word, or zero for pointers and void.
-   Return 0 on a fault or timeout. */
+/* Run one function on a copy of the input. Return 1 if the call finishes normally
+   or 0 on a fault or timeout.
+   Pass NULL for console to call the port, or a proposed calling convention to call the console.
+   On success, working_trial holds the updated input and *result holds the return word, or zero for pointers and void. */
 static int run(struct function const *f, struct way const *console, struct trial const *input, unsigned *result)
 {
 	struct way const *way = console ? console : &port_way;

@@ -20,7 +20,6 @@
 #include <string.h>
 
 ENTRY(DirectSoundCreate, 12);
-ENTRY(DirectSoundCreateBuffer, 8);
 ENTRY(DirectSoundDoWork, 0);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
@@ -29,7 +28,7 @@ ENTRY(IDirectSound_Release, 4);
 
 enum { rate = sound_output_rate, step_ms = 10, most_ms = 6000, click_ms = 1000, returns = 4,
        first_return = 15, first_positional = 6, /* bins */
-       room_effect = 9, early_frames = 336, late_frames = 528, level = 4096, rumble_hz = 35 };
+       early_frames = 336, late_frames = 528, level = 4096, rumble_hz = 35 };
 
 static int16_t sound[most_ms * (rate / 1000)];
 
@@ -51,9 +50,9 @@ static void make(const char *kind, unsigned frames)
 
 static int room_on(int early, int late, unsigned decay_ms)
 {
-    if (!test_load_effects(room_effect))
+    if (!test_load_effects(first_room_effect))
         return 0;
-    test_set_room(room_effect, &(const port_dsi3dl2reverb){
+    test_set_room(first_room_effect, &(const port_dsi3dl2reverb){
         .flDecayTime = (float)decay_ms / 1000, .flDecayHFRatio = 1,
         .lReflections = early ? 0 : -10000, .flReflectionsDelay = (float)early_frames / rate,
         .lReverb = late ? 0 : -10000, .flReverbDelay = (float)(late_frames - early_frames) / rate,
@@ -80,7 +79,8 @@ int main(int argc, char **argv)
         return 2;
     }
     const char *kind = argv[1];
-    int click = !strcmp(kind, "late") || !strcmp(kind, "early");
+    int early = !strcmp(kind, "early");
+    int click = early || !strcmp(kind, "late");
     unsigned lasts_ms = click ? click_ms : most_ms, frames = lasts_ms * (rate / 1000);
     if (click)
         sound[0] = 3 * level;
@@ -89,7 +89,7 @@ int main(int argc, char **argv)
     test_clock(1000);
     LPDIRECTSOUND device = NULL;
     if (DirectSoundCreate(NULL, &device, NULL) != S_OK || !device ||
-        !room_on(!strcmp(kind, "early"), strcmp(kind, "early") != 0, (unsigned)atoi(argv[2]))) {
+        !room_on(early, !early, (unsigned)atoi(argv[2]))) {
         printf("FAIL no device or no room\n");
         return 1;
     }

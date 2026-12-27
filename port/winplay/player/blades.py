@@ -11,8 +11,9 @@ from winplay.geometry import angles, bearing, flat, frame_to_world, off
 from winplay.memory import UNIT_CENTRE
 from winplay.player.arms import rounds_of
 from winplay.player.common import (
-    CUT_BLADE, LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_SEARCH_READS, OBJECT_VITALITY, OBJECT_WEAPON_TYPES, USE_PITCH)
+    CUT_BLADE, LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_SEARCH_READS, OBJECT_WEAPON_TYPES, USE_PITCH)
 from winplay.player.pushes import reads_for
+from winplay.player.vitals import read_vitality
 from winplay.player.weapons import blade_kinds, lies_free, weapon_kind
 
 CUT_FAR, CUT_HIGH = 30.0, 9.0       # one further away than this, flat or in height, is not gone for yet
@@ -20,7 +21,8 @@ CUT_AT, CUT_NEARER = 1.0, 0.4       # struck from this near, flat, and from near
 CUT_SHORT, CUT_LYING = 3.5, 1.0     # a planned way may end this far from a thing, which can hang over a gap, and from a blade
 CUT_LEAST = 5                       # the charge (as rounds) under which another blade is taken
 CUT_EVERY = 0.9                     # seconds between two strokes
-CUT_STROKES = 12                    # strokes that took nothing: it is stepped nearer to; three times as many: let be
+CUT_STROKES = 12                    # Move closer after this many attempts without a drop in health.
+                                    # At three times this count, stop before sending the next strike.
 CUT_PLANS, CUT_PUSHES = 4, 14       # ways asked for, and straight pushes, to one place
 CUT_PICKUP_PUSHES = 3               # cost of one pickup attempt against CUT_PUSHES
 CUT_TILTS = 6                       # the tilts before a stroke at most
@@ -45,12 +47,14 @@ class Blades:
     def thing_health(self, thing):
         """What is left of the object the level names THING; 0.0 when it is gone."""
         obj = self.watcher.named_object(thing)
-        raw = self.watcher.read_at(obj + OBJECT_VITALITY, 16) if obj else None
-        return struct.unpack("<4f", raw)[2] if raw is not None else 0.0
+        vitality = read_vitality(self.watcher, obj) if obj else None
+        return vitality[2] if vitality is not None else 0.0
 
     def cuts_left(self, u):
-        """The things still to be struck down that the unit at U is near to: [{"volume", "object", "place" (in the world),
-        "health", "away"}], the nearest first."""
+        """Return nearby targets still eligible for a blade strike, nearest first.
+        Each cut rule pairs a target with a marker. Read health from the target and
+        world position from the marker. Each result has "volume", "object", "place",
+        "health" and "away". The last field is the horizontal distance from U to the marker."""
         rules, w = self.rules("cuts"), self.watcher
         if not rules:
             return []
@@ -118,7 +122,7 @@ class Blades:
         self.cuts.append(note)
         #   object, health, note        the thing, what was left of it at the last blow that told, and its note in the report
         #   vain, tilts, last           the blows in a row that took nothing, the looks up or down for one, and when the last was
-        #   goes                        {a blade's index, or the thing's: {plans, pushes}}: the ways asked for and the pushes
+        #   goes                        route requests and pushes by blade index, or by "thing" for the target
         #   asked, asked at, to, walk   the question for a way, since when, where that leads, and the way as it is walked
         self.cut = {"object": at["object"], "note": note, "health": at["health"], "vain": 0, "tilts": 0, "last": None,
                     "goes": {}, "walk": None, "asked": None}
@@ -156,6 +160,7 @@ class Blades:
         _, index, place = lying[0]
         if self.cut_walk(*push, index, place, LEVEL_ARMS_AT, "a blade"):
             return True
+        # Only switch with a spare weapon. The swap message names the blade instead of counting rounds.
         held, hand = self.held_arms(), self.in_hand()
         if len(held) > 1 and hand is not None and hand is not self.least_held() and self.may_change(second):
             self.change_weapon(*push, "the level: the other weapon in hand, to give it up for a blade")
@@ -166,7 +171,9 @@ class Blades:
         return True
 
     def strike_down(self, view, pad, now, second, r, at):
-        """With a blade in hand: up to the thing, the view to it, and a stroke."""
+        """Approach the target, aim at it and strike it with the blade.
+        Return True while walking, aiming, waiting between strokes or striking.
+        Return False when repeated attempts do no damage and the player leaves the target alone."""
         c, place, push = self.cut, at["place"], (view, pad, now, second, r)
         if c["health"] > at["health"] + 1e-4:
             c["health"], c["vain"] = at["health"], 0
@@ -174,11 +181,9 @@ class Blades:
             return True
         if c["last"] is not None and second - c["last"] < CUT_EVERY:
             return True
-        turned = self.turns
-        self.turn_view(*push, place, "before what is struck down", "it")
-        if self.turns != turned:
+        tilt = self.turn_and_pitch(push, place, at["away"], "before what is struck down", "it")
+        if tilt is None:
             return True
-        tilt = math.degrees(math.atan2(place[2] - r["point"][2], max(at["away"], 0.3))) - angles(r["direction"])[0]
         if abs(tilt) > USE_PITCH and c["tilts"] < CUT_TILTS:
             c["tilts"] += 1
             self.tilt(*push, tilt)
@@ -194,8 +199,11 @@ class Blades:
         return True
 
     def cut_walk(self, view, pad, now, second, r, key, place, near, words):
-        """A step toward PLACE, of the thing or a blade (KEY), by a planned way and its last steps straight. False once the
-        unit is within NEAR of it, flat, or nothing brings it nearer."""
+        """Approach PLACE along a planned route and walk the last steps straight.
+        KEY identifies the target or a blade. Return True while walking or waiting for a route.
+        Return False when the unit is within NEAR horizontally and CUT_HIGH vertically,
+        when a route ends without another step, when the planner declines a request
+        or when the unit has used all its straight pushes."""
         u, c, push = r["unit centre"], self.cut, (view, pad, now, second, r)
         go = c["goes"].setdefault(key, {"plans": 0, "pushes": 0})
         away, short = flat(u, place), CUT_SHORT if key == "thing" else CUT_LYING

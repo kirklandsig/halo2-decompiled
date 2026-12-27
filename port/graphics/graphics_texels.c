@@ -1,8 +1,9 @@
 /* port/graphics/graphics_texels.c converts a texture level to bytes for the
    images that graphics_vulkan.c fills.
 
-   Start with port_sampler_bytes if the caller supplies the channel divisors,
-   or port_sampler_decode_bytes if it knows them already. Both use
+   Start with port_sampler_bytes to see how the decoder checks the caller's
+   channel divisors. Use port_sampler_decode_bytes when the caller already
+   knows which divisors to use. It skips that check. Both use
    port_bytes_level to choose a decoder. For an image of fours,
    port_texels_fours packs each decoded texel with three neighbors.
 
@@ -137,6 +138,7 @@ static inline __attribute__((always_inline)) void port_bytes_clipped_blocks(stru
 			for (j = 0; j < 4 && y + j < s->height; j++)
 			{
 				uint32_t *to = out + (size_t)(y + j) * s->width + x;
+				/* Keep the full row a constant-size copy so it compiles to a vector load and store. */
 				if (remaining >= 4)
 					memcpy(to, texels + 4 * j, 4 * sizeof(*to));
 				else
@@ -172,9 +174,10 @@ static inline __attribute__((always_inline)) void port_bytes_blocks(struct port_
 	}
 }
 
-/* the check: the level the long way, by its values, and each byte over its
-   divisor against them. The first 20 levels that differ are told, and now and
-   then how many were compared */
+/* Compare each byte divided by its channel's divisor with the value from
+   port_sampler_decode. Print the counts of levels compared and levels that
+   differ after each of the first 20 mismatches. Also print them after a
+   match when the number compared is a power of two. */
 static void port_bytes_checked(struct port_sampler const *sampler, DWORD level, DWORD face, size_t texels,
 	float const divisors[4], BYTE const *got)
 {
@@ -226,11 +229,13 @@ static int port_bytes_level(struct port_sampler *s, DWORD face, uint32_t *out)
 	return 1;
 }
 
-/* one level's face of a texture into OUT, four bytes a texel (red, green,
-   blue, alpha): each byte over its channel's divisor is port_sampler_decode's
-   value. 0, with nothing written, for a texture it does not take: a volume, one
-   with signed parts, a swizzled one whose width is no power of two, or where
-   DIVISORS are not the kind's own */
+/* Write one face of a texture level to OUT in red, green, blue, alpha
+   order. Return 1 on success. Each byte divided by its channel's divisor
+   gives the value from port_sampler_decode.
+   Return 0 without writing if direct decoding is off, the format has no
+   byte decoder, the texture is a volume or has signed channels, or
+   DIVISORS do not match the format. Also refuse a swizzled level with
+   more than one slice or a width that is not a power of two. */
 int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, float const divisors[4], BYTE *out)
 {
 	struct port_sampler s;

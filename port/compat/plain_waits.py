@@ -14,6 +14,9 @@ and inline small functions. Then look for cycles where
 - the exit conditions depend on reads and do not rely on values carried over from the previous iteration,
 - no store can change what those exit conditions read.
 
+Start with file_waits to see how the script prepares one file for the search.
+Follow Code.waits_in to see how it decides whether a cycle is a wait.
+
 Exit with status 1 if a file cannot be read or a wait has neither PORT_WAITS nor an entry in HARMLESS."""
 
 import argparse
@@ -46,7 +49,8 @@ PASSES = "function(sroa,simplifycfg),cgscc(inline,function-attrs),function(sroa,
 
 
 def cycles(nodes, following):
-    """Return the largest groups of nodes in which every node can reach every other.
+    """Return all groups of mutually reachable nodes.
+    Each group includes every node that can reach its members and that its members can reach.
     Follow paths only through the given nodes. Keep a group of one only if it has an edge to itself."""
     index, low, stack, waiting, found = {}, {}, [], set(), []
 
@@ -123,8 +127,10 @@ class Code:
     def waits_in(self, nodes):
         found = []
         for part in cycles(nodes, self.following):
-            # A head has an incoming edge from outside the cycle. A phi there can carry a value
-            # between iterations. A phi inside the cycle may belong to an inner loop.
+            # A head is a block that execution can enter from outside the cycle.
+            # An LLVM phi instruction picks a value according to which block ran just before it.
+            # At a head it can pass a value from one iteration to the next.
+            # Elsewhere in the cycle it may belong to an inner loop.
             heads = [block for block in part
                      if any(block in self.following[other] for other in self.blocks if other not in part)]
             reads = self.reads_of_exits(part, heads)

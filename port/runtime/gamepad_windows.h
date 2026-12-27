@@ -85,7 +85,8 @@ int port_joypad_guessed(unsigned long model);
    result of that first lookup. */
 int port_joypad_open(void *library, unsigned id, const unsigned long *models, int count, struct port_joypad *pad,
 	struct port_winpad_state *state);
-/* its state in the gamepad library's form: 0, or -1 when it is gone */
+/* Reads the pad into *state in the gamepad library's format.
+   Returns 0 on success. If the read fails, clears *state and returns -1. */
 int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *state);
 /* the list of pads is another one than before: the system is told to look
    anew, since the joystick calls keep the pads they found first */

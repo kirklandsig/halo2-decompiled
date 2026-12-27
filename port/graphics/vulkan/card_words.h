@@ -1,12 +1,15 @@
-/* port/graphics/vulkan/card_words.h: compute shaders and a shared buffer for the Vulkan
-   backend's pixel conversions on the card.
-   Part of graphics_vulkan.c.
+/* port/graphics/vulkan/card_words.h prepares the shared buffer and compute pipelines
+   for pixel conversions on the card. It is part of graphics_vulkan.c.
 
-   One shader packs depth and stencil into the game's words or extracts depth as floats.
-   The other converts between rows and swizzled order (pixel_order.h).
+   Start at port_vk_depth_words_ready to see what a depth conversion needs.
+   port_vk_depth_words records the commands that pack depth and stencil into the
+   game's words or extract depth as floats. pixel_order.h uses the same buffer
+   to convert between rows and swizzled order.
+
    Copy the input from an image or the carry buffer to the start of the shared buffer.
    The shader writes its result after the input for a copy to an image or the carry buffer.
-   If the drawing queue cannot run compute shaders, the conversion goes through host memory. */
+   If the drawing queue cannot run compute shaders, the conversion goes through host memory.
+   stencil_bytes.h can still use the buffer to copy stencil bytes between images. */
 
 /* the groups of the shader that a number of pixels takes */
 #define PORT_VK_WORDS_GROUPS(pixels) (((pixels) + PORT_SHADER_WORDS_GROUP - 1) / PORT_SHADER_WORDS_GROUP)
@@ -112,21 +115,16 @@ static int port_vk_words_ready(void)
 /* a buffer of this size in the card's own memory; 0 where there is none to be had */
 static int port_vk_words_make(VkDeviceSize bytes, VkBuffer *buffer, VkDeviceMemory *memory)
 {
-	VkBufferCreateInfo info;
+	VkFlags const usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+		VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	VkMemoryRequirements requirements;
 	*buffer = VK_NULL_HANDLE;
 	*memory = VK_NULL_HANDLE;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	info.size = bytes;
-	info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	if (vkCreateBuffer(port_vk_device, &info, NULL, buffer) != VK_SUCCESS)
+	if (!port_vk_create_buffer(bytes, usage, buffer, &requirements))
 	{
 		*buffer = VK_NULL_HANDLE;
 		return 0;
 	}
-	vkGetBufferMemoryRequirements(port_vk_device, *buffer, &requirements);
 	if (port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, memory) &&
 		vkBindBufferMemory(port_vk_device, *buffer, *memory, 0) == VK_SUCCESS)
 		return 1;
@@ -135,9 +133,12 @@ static int port_vk_words_make(VkDeviceSize bytes, VkBuffer *buffer, VkDeviceMemo
 	return 0;
 }
 
-/* Makes sure that the buffer is at least BYTES long, and that the set names it. 0 where the card has no memory for a
-   larger one: the one there is then stays. So it never gets smaller, and stencils that went through it to an image of
-   their own can always come back (stencil_bytes.h). port_vk_words_ready was asked before, as it makes the set */
+/* Return 1 if the shared buffer has room for BYTES. Call port_vk_words_ready first
+   so it can create the descriptor set. If compute setup succeeds, the set names
+   the buffer. Stencil copies can use the buffer even if setup fails.
+   Return 0 if creating a larger buffer or waiting for earlier commands fails.
+   The old buffer stays in place on failure. The buffer never shrinks, so stencil
+   bytes copied to a separate image can always come back through it (stencil_bytes.h). */
 static int port_vk_words_room(VkDeviceSize bytes)
 {
 	VkDescriptorBufferInfo described;
@@ -188,7 +189,8 @@ static void port_vk_words_begin(void)
 		VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT);
 }
 
-/* an image's pixels to the buffer's start */
+/* Record a copy of the image's pixels into the shared buffer.
+   Each region gives the byte offset where its pixels go. */
 static void port_vk_words_of_image(struct port_vulkan_image *image, VkBufferImageCopy const *regions, uint32_t count)
 {
 	port_time_count(PORT_COUNT_COPIES);

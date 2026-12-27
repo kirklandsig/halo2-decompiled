@@ -34,10 +34,10 @@ static int port_in_lender(uintptr_t start, size_t size)
 	while (file && covered < start + size && fgets(line, sizeof(line), file))
 	{
 		unsigned long low, high;
-		int name = 0;
-		if (sscanf(line, "%lx-%lx %*s %*s %*s %*s %n", &low, &high, &name) != 2 || !name)
+		int name_offset = 0;
+		if (sscanf(line, "%lx-%lx %*s %*s %*s %*s %n", &low, &high, &name_offset) != 2 || !name_offset)
 			continue;
-		if (strcmp(line + name, PORT_LENDER_MAPPING))
+		if (strcmp(line + name_offset, PORT_LENDER_MAPPING))
 			continue;
 		if (!first)
 			first = low;
@@ -169,8 +169,8 @@ int port_app_munmap(void *start, size_t size)
 	struct mapping **link = &maps;
 	while (*link && ((*link)->start != start || (*link)->size != size))
 		link = &(*link)->next;
-	int error = -1;
-	if (*link && !(error = port_unmap(*link)))
+	int error = *link ? port_unmap(*link) : -1;
+	if (error == 0)
 	{
 		struct mapping *mapping = *link;
 		*link = mapping->next;

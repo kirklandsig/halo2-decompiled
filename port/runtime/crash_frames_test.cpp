@@ -131,7 +131,9 @@ static void test_callers()
 	TEST_CHECK("port_crash_callers", "an end at an odd address", found_all(word(0), word(20)));
 }
 
-/* the function of the program that called the library a crash is in */
+/* Checks that the search finds the return address of the call into
+   the library where the crash occurs. It expects zero if the frame
+   chain already includes that call or the stack has no suitable address. */
 static void test_library_caller()
 {
 	uint32_t draws_library, back;

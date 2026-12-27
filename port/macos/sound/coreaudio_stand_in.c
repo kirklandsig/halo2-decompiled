@@ -49,7 +49,7 @@ static void *player(void *argument)
         AudioQueueBufferRef b = q->queued[q->first];
         pthread_mutex_unlock(&q->lock);
         uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-        if (due + reset_after_ns < now) /* the first buffer, or after a time with none */
+        if (due + reset_after_ns < now) /* Start from now for the first buffer or when the deadline is over 20 ms late. */
             due = now;
         due += 1000000000ull * (b->mAudioDataByteSize / q->form.mBytesPerFrame) / (unsigned)q->form.mSampleRate;
         if (due > now)

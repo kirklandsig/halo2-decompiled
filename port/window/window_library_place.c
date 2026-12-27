@@ -12,8 +12,10 @@
 
 #ifndef _WIN32
 
+#define _GNU_SOURCE
 #include <pthread.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include "window_library.h"
 
@@ -82,7 +84,7 @@ void port_library_size(unsigned *width, unsigned *height)
 /* ---- the way back from full screen ---- */
 
 #define PORT_LIBRARY_BACK_FROM 0.15 /* seconds: until then the window may still have its size from before the change */
-#define PORT_LIBRARY_BACK_UNTIL 2.0
+#define PORT_LIBRARY_BACK_UNTIL 2.0 /* seconds to wait for the old window size to return */
 
 /* An X window comes back lower by its title bar, since the library puts its inside
    where its frame had been. Once it has its old size, a shift of at most 100 pixels
@@ -142,17 +144,43 @@ static void port_library_show_anew(void)
 	port_window_on_resize();
 }
 
+/* Notes the small window's size and place, as full screen begins. */
+static void port_library_keep_place(void)
+{
+	port_library.get_place(port_library_window, &port_library_before.x, &port_library_before.y);
+	port_library.get_size(port_library_window, &port_library_before.width, &port_library_before.height);
+	port_library_before.position_valid = !(port_library.window_flags(port_library_window) & PORT_LIBRARY_MAXIMISED);
+}
+
+/* Lets the mouse go before the window changes to full screen or back, on a Wayland desktop's X server: 1 when it is to be
+   taken again afterwards. GNOME moves the pointer that a window there holds as far as the window's corner moves, but the
+   other way. The pointer can then be outside the window, and the game gets no motion and no click. One that is free stays
+   where it is. It is put at the middle of the small window first, which the window covers in both sizes. */
+#define PORT_LIBRARY_PUT 40 /* milliseconds for the desktop to put it there */
+static int port_library_free_pointer(void)
+{
+	const struct timespec wait = {0, PORT_LIBRARY_PUT * 1000000};
+	int x = 0, y = 0;
+	if (!port_library_on_xwayland())
+		return 0;
+	port_library.get_place(port_library_window, &x, &y);
+	if (!port_library_let_go_at(port_library_before.x + port_library_before.width / 2 - x,
+		port_library_before.y + port_library_before.height / 2 - y))
+		return 0;
+	nanosleep(&wait, NULL);
+	return 1;
+}
+
 int port_library_fullscreen(int on)
 {
 	const int places = port_library.get_place && port_library.set_place;
-	int done;
+	int done, held;
 	if (on && places && !port_library_before.check_after) /* else the place kept is still the one to come back to */
-	{
-		port_library.get_place(port_library_window, &port_library_before.x, &port_library_before.y);
-		port_library.get_size(port_library_window, &port_library_before.width, &port_library_before.height);
-		port_library_before.position_valid = !(port_library.window_flags(port_library_window) & PORT_LIBRARY_MAXIMISED);
-	}
+		port_library_keep_place();
+	held = places && port_library_free_pointer();
 	done = port_library.set_fullscreen(port_library_window, on ? PORT_LIBRARY_FULLSCREEN_DESKTOP : 0) == 0;
+	if (held)
+		port_library_hold_again();
 	port_library_before.check_after = 0;
 	if (!on && done && places && port_library_before.position_valid)
 	{
@@ -178,13 +206,13 @@ int port_library_fullscreen(int on)
    of the display before it does so, and lets a program put its own calls in the place
    of the ones that take and give back memory.
 
-   From that event until the next batch of events starts, the window thread
-   saves each block the library tries to free. It ignores a second request
-   for the same block. Other threads free memory as usual.
+   From that event until the next batch of events starts, the thread that
+   receives the event saves each block the library tries to free on that
+   thread. It ignores a second request for a block still on the list.
+   Other threads free memory as usual.
    The next batch stops this collection. The saved blocks stay in memory,
    a few hundred bytes per display. Once the list is full, each new block
    replaces and frees the oldest one. */
-#define PORT_LIBRARY_DISPLAY_EVENT 0x150u /* SDL_DISPLAYEVENT */
 #define PORT_LIBRARY_DISPLAY_GONE 3       /* SDL_DISPLAYEVENT_DISCONNECTED */
 #define PORT_LIBRARY_PIECES 256
 static struct
@@ -228,7 +256,8 @@ static int port_library_display_went(void *data, union port_library_event *event
 }
 
 #ifdef PORT_APP
-/* in an app the library stays loaded when the game's image is gone, so it may keep no call of the image's */
+/* App builds skip both parts of the display guard. The library stays loaded
+   after the game's image is gone, so it must keep no callbacks into that image. */
 void port_library_keep_displays(void)
 {
 }

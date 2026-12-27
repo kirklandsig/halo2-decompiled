@@ -93,11 +93,16 @@ static long player_unit(long player_index, long *parent)
 
 /* where a player's unit is in the world; false when the player slot is free or
    has no unit. The position a riding unit has of its own is its place in the
-   vehicle, so the game is asked for that one */
-static bool player_unit_position(long player_index, real *position)
+   vehicle, so the game is asked for that one. Optional outputs receive the
+   unit and vehicle indices, or NONE when missing. */
+static bool player_unit_position(long player_index, real *position, long *unit_out = NULL, long *parent_out = NULL)
 {
 	long parent = NONE;
 	long unit_index = player_unit(player_index, &parent);
+	if (unit_out)
+		*unit_out = unit_index;
+	if (parent_out)
+		*parent_out = parent;
 	if (unit_index == NONE)
 		return false;
 	if (parent != NONE && object_data(parent))
@@ -220,12 +225,10 @@ static void sample_players(void)
 	}
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
-		long unit_index = NONE;
-		if (player_unit_position(i, sample->position[i]))
+		long unit_index, parent;
+		if (player_unit_position(i, sample->position[i], &unit_index, &parent))
 		{
-			long parent = NONE;
 			sample->unit_mask |= 1 << i;
-			unit_index = player_unit(i, &parent);
 			if (parent != NONE)
 				sample->seat_mask |= 1 << i;
 			if (unit_index != sampled_units[i])
@@ -265,11 +268,13 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
 	return true;
 }
 
-/* Checks that a player who stands still on foot for the last 31 samples
-   has ground within half a unit below it. At 30 frames a second the samples
-   span one second. Call this just after the frames in the map, while the
-   world still matches the last sample. If the sample buffer fills earlier,
-   the check uses the last recorded positions against the world at the end.
+/* Checks that a player who stays still and ends on foot has ground within
+   half a unit below it. All 31 of the last samples must show a unit within
+   0.05 of its final position. Only the last sample decides whether it sits
+   in a vehicle. At 30 frames a second the samples span one second.
+   Call this just after the frames in the map, while the world still matches
+   the last sample. If the sample buffer fills earlier, the check uses the
+   last recorded positions against the world at the end.
    A player can stop just past the top of a jump and stay there. The walking
    checks miss this (docs/system_link_game.md, "What can stop a game or a player").
    The actions include a step after each jump, so a player still hanging here
@@ -350,9 +355,10 @@ static real walked(const s_host_samples *samples, long player_index, bool on_gro
 	return result;
 }
 
-/* how far a player's units fell in all: the drops in z from sample to sample.
-   units gets how many units it seems to have had: one more after each gap and
-   after each step of more than 0.5 */
+/* Returns the total drop in z over consecutive samples whose positions
+   are at most 0.5 apart in three dimensions. Stores an estimate of the
+   number of units in *units. Count the first unit and another after
+   each gap or step longer than 0.5. */
 static real fallen(const s_host_samples *samples, long player_index, long *units)
 {
 	const real *last = NULL;
@@ -404,14 +410,14 @@ static long seated_samples(const s_host_samples *samples, long player_index, rea
 	return count;
 }
 
-/* how well this copy's samples of a player agree with the host's. Each of them
-   is held against the host's samples of the same quarter second, before and
-   after, and the nearest place counts. common: how many of this copy's samples
-   have one of the host's to compare; near: how many of those are within 0.25;
-   worst: the farthest of all */
+/* Compares this copy's positions for one player with the host's.
+   For each sample with a unit, find the closest position the host records
+   for that player's unit within eight ticks before or after the sample.
+   common counts samples with a match. near counts matches at most 0.25
+   apart. worst is the greatest distance among the matches. */
 static void compare_with_host(long player_index, long *common, long *near, real *worst)
 {
-	const long window = 8;	/* ticks: a quarter of a second */
+	const long window = 8;	/* ticks on either side, about 0.27 seconds each way */
 	*common = 0;
 	*near = 0;
 	*worst = 0.0f;
@@ -443,12 +449,13 @@ static void compare_with_host(long player_index, long *common, long *near, real 
 	}
 }
 
-/* one line on the game's world: its time and its objects; the mode (4 a client,
-   5 the host of a networked game); the world's state, and its step, which is 4
-   when it runs (simulation_is_running 0x68250); the blocks of ticks that a
-   client gets from the host: the next one's number, how many wait, the last one
-   that came and how many it has taken; the views, one for each other machine;
-   and where the players are */
+/* Prints one line about the game world and the players' positions.
+   It gives the time, object count, mode (4 for a client, 5 for the host),
+   world state and connection step. Step 4 means the simulation runs
+   (simulation_is_running 0x68250).
+   It also gives the next tick to produce or consume, the number of queued
+   blocks, the last tick added and the next tick to take from the queue.
+   The last of these appears under "taken". Each other machine has a view. */
 static void world_status(const char *label)
 {
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
@@ -460,7 +467,7 @@ static void world_status(const char *label)
 		g_current_game ? (int)g_current_game->simulation_mode : -1,
 		world->state, world->connection_state, world->expected_tick_sequence, world->block_count, world->last_queued_update,
 		world->first_queued_update, world->view_count);
-	for (long i = 0; i < world->view_count && i < 15; i++)
+	for (long i = 0; i < world->view_count && i < k_machine_mask_bits - 1; i++)
 	{
 		c_simulation_view *view = world->views[i];
 		if (view)

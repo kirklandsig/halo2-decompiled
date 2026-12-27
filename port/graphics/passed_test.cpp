@@ -16,8 +16,8 @@
            full disk. The list of an earlier run must stay as it was, with no
            half of a new one beside it
 
-   Every run prints the same three pixels of the scene (the line "note
-   pixel"), which test.py compares: counting changes no pixel. */
+   Every run prints three pixels on the "note pixel" line. test.py checks
+   that counting leaves those three pixels unchanged. */
 
 #include "test_drawing.h"
 
@@ -53,12 +53,13 @@ static D3DPIXELSHADERDEF g_def;
    READS no stage; COMPARE is its compare word */
 static void program(int reads, DWORD compare)
 {
+	DWORD const reg = reads ? 8 : 4;
 	memset(&g_def, 0, sizeof(g_def));
 	g_def.PSTextureModes = reads ? 1 : 0;
 	g_def.PSCombinerCount = 0x11100;
 	g_def.PSCompareMode = compare;
-	g_def.PSFinalCombinerInputsABCD = reads ? 8 : 4;
-	g_def.PSFinalCombinerInputsEFG = (0x10 | (reads ? 8 : 4)) << 8;
+	g_def.PSFinalCombinerInputsABCD = reg;
+	g_def.PSFinalCombinerInputsEFG = (0x10 | reg) << 8;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 }
 
@@ -86,8 +87,11 @@ static DWORD pixel(int x, int y)
    those of the three calls counted apart */
 static unsigned long row[5], totals[6], others[3];
 
-/* whether a state (a render state where STAGE is below 0) has these counts: its
-   sets by their four kinds, and the draws made under a value of the last two */
+/* Return 1 if all five counts for this state match. A negative stage selects
+   a render state. The first four counts cover values the device uses (done),
+   values that match what it does anyway (same), unknown values of states it
+   reads (value), and other settings it ignores (over). The last count covers
+   draws affected by a setting in the value or over group. */
 static int row_is(int stage, DWORD state, unsigned long done, unsigned long same, unsigned long value,
 	unsigned long over, unsigned long draws)
 {
@@ -127,13 +131,13 @@ static void set_scene(void)
 	load_own_program(texture_program, 1);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-	g_texture = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+	g_texture = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DTexture_LockRect(g_texture, 0, &r, NULL, 0);
 	for (int y = 0; y < 16; y++)
 		for (int x = 0; x < 16; x++)
@@ -153,7 +157,7 @@ static void set_scene(void)
 /* Clear the scene and draw its first textured square with three unsupported states or values. */
 static void start_sample_scene(void)
 {
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_FILLMODE, 0x1b01);
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x309);
 	D3DDevice_SetTextureStageState(0, D3DTSS_COLORKEYOP, 1);
@@ -188,7 +192,7 @@ static void nothing_counted(void)
 static void three_kinds(void)
 {
 	TEST_CHECK("passed", "a read state with a value its reader knows: done", row_is(-1, D3DRS_CULLMODE, 1, 0, 0, 0, 0));
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 0);
 	TEST_CHECK("passed", "a clear is counted", totals_are(0, 1, 0, 0, 0, 0));
 	/* lighting off is what a device of vertex programs does anyway */
 	D3DDevice_SetRenderState(D3DRS_LIGHTING, 0);
@@ -244,7 +248,9 @@ static void states_never_set(void)
 	D3DDevice_SetRenderState((D3DRENDERSTATETYPE)0x60, 0);
 }
 
-/* a reader's value, and the reader's switch */
+/* Check that the device counts an unknown blend factor when it is set
+   and counts draws under that factor only while blending is on.
+   Check that a draw reads the blend color only with a constant factor. */
 static void values_and_switches(void)
 {
 	/* 0x309 is just past the recognised range 0x300 to 0x308.
@@ -275,7 +281,10 @@ static void values_and_switches(void)
 	TEST_CHECK("passed", "and read by one with a constant factor", port_passed_unset_of(-1, D3DRS_BLENDCOLOR) == 1);
 }
 
-/* a stage's states */
+/* Check that an ignored color key counts against a draw only when
+   the draw reads that stage's texture. Also check how the device
+   counts coordinate choices, unknown address modes and reads of
+   unset stage states. */
 static void stage_states(void)
 {
 	/* a colour key: the texel's own colour is drawn, not the key's answer */

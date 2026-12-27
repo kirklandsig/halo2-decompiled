@@ -50,7 +50,8 @@ FRAMES_FILE = "frames.tsv"
 
 
 def read_stream(path, began):
-    """Read the full stream one byte per character, returning None for an older or unreadable file."""
+    """Read the full stream as Latin-1 and convert line endings to newlines.
+    Return None for an older or unreadable file."""
     try:
         if path.stat().st_mtime < began:
             return None
@@ -61,7 +62,8 @@ def read_stream(path, began):
 
 def log_text(log, began=0.0):
     """Return (log text, files used to restore truncated streams).
-    Read each byte as one character. Ignore stream files older than began.
+    Read the log and streams as Latin-1 and convert line endings to newlines.
+    Ignore stream files older than began.
 
     For the link's log, the full file's advertised tail must occur exactly
     once in the log. For Windows, the full file must end with the text
@@ -113,7 +115,9 @@ def run_lines(text):
     lines = text.splitlines()
     window = [line for line in lines if line.startswith("port window: ") and not FRAME_RE.match(line)]
     sound = [line for line in lines if line.startswith("sound: ")]
-    return window[:4] + (["..."] if len(window) > 8 else []) + window[4:][-4:], sound
+    if len(window) > 8:
+        window = window[:4] + ["..."] + window[-4:]
+    return window, sound
 
 
 def frame_rows(text):
@@ -153,6 +157,13 @@ def shorten_table(lines, first, last, unit):
     return lines[:first] + ["  ... (%d %s left out)" % (omitted, unit)] + lines[first + omitted:]
 
 
+def format_frame_fields(row, missing_rate):
+    """Format elapsed seconds and frame rate for both tables, keeping pixel counts as numbers."""
+    number, seconds, rate, width, height, lit, checksum = row
+    rate_text = missing_rate if rate is None else "%.2f" % rate
+    return number, "%.2f" % seconds, rate_text, width, height, lit, checksum
+
+
 def frame_table(rows, whole=False):
     """the frames' table for a person: a heading and a row a frame, the
     first FRAME_ROWS_FIRST and the last FRAME_ROWS_LAST of a longer run
@@ -167,10 +178,10 @@ def frame_table(rows, whole=False):
     made = []
     notes = {STRETCH_BLACK: "  black", STRETCH_SAME: "  the same picture as the row before", STRETCH_CHANGING: ""}
     for row in rows:
-        number, seconds, rate, width, height, lit, checksum = row
+        number, seconds, rate, width, height, lit, checksum = format_frame_fields(row, "-")
         note = notes[row_kind(row, before)]
-        made.append("%7d  %9.2f  %9s  %-17s  %s%s" % (
-            number, seconds, "%.2f" % rate if rate is not None else "-", "%d of %d" % (lit, width * height),
+        made.append("%7d  %9s  %9s  %-17s  %s%s" % (
+            number, seconds, rate, "%d of %d" % (lit, width * height),
             checksum, note))
         before = row
     if not whole:
@@ -242,14 +253,13 @@ def frames_file_text(rows):
     without a matching counts line."""
     lines = ["frame\tseconds\ta second\twidth\theight\tnot black\tchecksum\twhat"]
     for i, row in enumerate(rows):
-        number, seconds, rate, width, height, lit, checksum = row
-        lines.append("%d\t%.2f\t%s\t%d\t%d\t%d\t%s\t%s" % (
-            number, seconds, "%.2f" % rate if rate is not None else "", width, height, lit, checksum,
-            row_kind(row, rows[i - 1] if i else None)))
+        fields = format_frame_fields(row, "")
+        kind = row_kind(row, rows[i - 1] if i else None)
+        lines.append("%d\t%s\t%s\t%d\t%d\t%d\t%s\t%s" % (*fields, kind))
     return "\n".join(lines) + "\n"
 
 
-def level_lines(text):
+def physics_startup_lines(text):
     """the lines in a run's log about the physics library's start-up
     values (the loader says when they were not found)"""
     return [line for line in text.splitlines() if "start-up values" in line.lower()]

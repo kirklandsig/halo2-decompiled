@@ -41,6 +41,18 @@ class BuildTools(unittest.TestCase):
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(ROOT)
 
+    def test_shared_link_script(self):
+        """The image and loader both read the PC link's file list, with the loader taking only host C files."""
+        host, game = load("build_host.py"), load("link_game.py")
+        (self.out / "objects.rsp").touch()
+        (self.out / "guest_bias.dylib").touch()
+        with patch.dict(os.environ):
+            tools = game.load_build_tools(self.out, self.out)
+        sources = tools.link.port_link_files()
+        self.assertIn("port/runtime/memory.c", sources)
+        self.assertIn("port/runtime/input.c", sources)
+        self.assertEqual(host.port_files(), [s for s in sources if s.endswith(".c") and not host.LEFT_OUT.search(s)])
+
     def test_loader(self):
         host = load("build_host.py")
         host.ROOT = self.root
@@ -118,7 +130,22 @@ class BuildTools(unittest.TestCase):
         with ThreadPoolExecutor(1) as pool:
             missing, data, places = game.find_missing_symbols(pool, [a], [])
         self.assertEqual((missing, data), (["x"], []))
-        self.assertEqual(places["D3D__RenderState"] - places["D3D__pDevice"], 4096)
+        expected_shared_spacing_bytes = 4096
+        self.assertEqual(places["D3D__RenderState"] - places["D3D__pDevice"], expected_shared_spacing_bytes)
+
+    def test_bundle_libraries(self):
+        """Visit roots in stack order and copy a shared dependency just once."""
+        bundle = load("bundle.py")
+        first, second, shared = [self.root / name for name in ("first", "second", "shared")]
+        for source in (first, second, shared):
+            source.write_text(source.name)
+        bundle.roots = lambda: {"one": first, "two": second}
+        bundle.links = lambda source: ([], []) if source == shared else (["@loader_path/shared"], [])
+        copied = []
+        bundle.run = lambda *cmd: copied.append(cmd[-1].name)
+        files = bundle.copy_libraries(self.root / "Frameworks")
+        self.assertEqual(copied, ["two", "shared", "one"])
+        self.assertEqual([file.read_text() for file in files], ["first", "shared", "second"])
 
     def test_bundle_compilers(self):
         bundle = load("bundle.py")
@@ -145,9 +172,20 @@ class BuildTools(unittest.TestCase):
             (self.root / "port" / name).mkdir(parents=True)
         shutil.copytree(MAC / "pass", self.root / "port/macos/pass")
         (self.root / "port/platform/game_address.h").write_text("#if defined(__aarch64__)\n#endif\n")
-        for name in ("bad", "levels", "merge"):
+        for name in ("merge", "bad", "levels"):
             (self.root / "port/graphics" / (name + "_test.cpp")).touch()
-        gfx.run = lambda cmd: subprocess.CompletedProcess(cmd, 0, "", "")
+        (self.root / "port/graphics/helper.cpp").touch()
+        self.assertEqual(gfx.game_test_sources(), [Path("port/graphics") / (name + "_test.cpp")
+                                                   for name in ("bad", "levels", "merge")])
+
+        def build_pass(cmd):
+            if cmd[0].endswith("clang++"):
+                source = Path(cmd[-3])
+                self.assertEqual(source, self.root / "port/macos/pass/host_bias.cpp")
+                self.assertTrue(source.with_name("shared.h").is_file())
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        gfx.run = build_pass
         gfx.build_device = lambda *args: "device.a"
         gfx.defined = lambda library: ["D3DTest", "unrelated"]
         gfx.write_game_program = lambda: None

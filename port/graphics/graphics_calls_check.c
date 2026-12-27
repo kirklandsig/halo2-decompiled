@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "graphics_calls_internal.h"
+#include "graphics_pixel.h"
 #include "graphics_target.h"
 
 /* a power of two; a heavy picture has some three thousand pieces */
@@ -122,7 +123,6 @@ static void port_keep_physical(unsigned long long from, unsigned long long bytes
 void port_calls_check_draw(UINT start, UINT count, WORD const *indices)
 {
 	struct port_attribute_entry const *table = port_looked_of[PORT_PIECE_TABLE];
-	enum { PORT_CALL_STREAMS = sizeof(port_looked_streams) / sizeof(port_looked_streams[0]) };
 	unsigned streams = 0, i;
 	UINT first = start, last = start + count - 1;
 	if (port_second_mode() != PORT_SECOND_CHECK)
@@ -134,7 +134,7 @@ void port_calls_check_draw(UINT start, UINT count, WORD const *indices)
 		if (texture && texture->Data)
 			port_keep_physical(texture->Data & PORT_PHYSICAL_MASK, port_container_bytes(texture), "a texture");
 		if (palette && palette->Data)
-			port_keep_physical(palette->Data & PORT_PHYSICAL_MASK, 256 * sizeof(D3DCOLOR), "a palette");
+			port_keep_physical(palette->Data & PORT_PHYSICAL_MASK, PORT_PALETTE_ENTRIES * sizeof(D3DCOLOR), "a palette");
 	}
 	if (!count || !table)
 		return;

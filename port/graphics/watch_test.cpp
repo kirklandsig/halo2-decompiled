@@ -80,7 +80,7 @@ static int start(void)
 	D3DDevice_SetRenderTarget(back, depth);
 	load_own_program(two_textures_program, 2);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -92,7 +92,7 @@ static int start(void)
 static void clear_all(DWORD color)
 {
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, color, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, color, 1.0f, 0);
 }
 
 static void read_back(void)
@@ -100,17 +100,17 @@ static void read_back(void)
 	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
 }
 
-enum { K = 1024 };
+enum { K = 1024, LINEAR_XRGB = 0x1e, SECOND_TEXTURE_REGISTER = FIRST_TEXTURE_REGISTER + 1 };
 
-/* the header of a surface or a texture in rows, 32 bits a pixel */
-static void rows_header(void *header, DWORD format, DWORD data, DWORD w, DWORD h, DWORD common)
+/* Fill the five words common to a surface and texture with tightly packed 32-bit rows.
+   A surface's separate Parent field stays untouched. */
+static void rows_header(D3DPixelContainer *t, DWORD format, DWORD data, DWORD w, DWORD h, DWORD common)
 {
-	D3DTexture *t = (D3DTexture *)header;
 	memset(t, 0, sizeof(*t));
 	t->Common = common;
 	t->Data = data;
-	t->Format = 0x10029 | format << 8;
-	t->Size = (w * 4 / 64 - 1) << 24 | (h - 1) << 12 | (w - 1);
+	t->Format = FORMAT_ONE_LEVEL | (format << 8);
+	t->Size = surface_size_word(w, h);
 }
 
 /* Returns the base-2 logarithm of a texture dimension, rounded down. */
@@ -123,14 +123,14 @@ static DWORD log2_of(DWORD n)
 }
 
 /* Builds a surface or texture header for pixels in swizzled order.
-   Set `more` to 4 for a cube map and to 0 otherwise. */
-static void swizzled_header(void *header, DWORD data, DWORD w, DWORD h, DWORD levels, DWORD more, DWORD common)
+   Set `more` to PORT_FORMAT_CUBEMAP for a cube map and to 0 otherwise. */
+static void swizzled_header(D3DPixelContainer *t, DWORD data, DWORD w, DWORD h, DWORD levels, DWORD more, DWORD common)
 {
-	D3DTexture *t = (D3DTexture *)header;
 	memset(t, 0, sizeof(*t));
 	t->Common = common;
 	t->Data = data;
-	t->Format = 0x29 | more | 6 << 8 | levels << 16 | log2_of(w) << 20 | log2_of(h) << 24;
+	t->Format = FORMAT_2D | more | (D3DFMT_A8R8G8B8 << 8) | (levels << 16) |
+		(log2_of(w) << 20) | (log2_of(h) << 24);
 }
 
 /* Submit a screen position in the vertex program's coordinates, with w = 1. */
@@ -148,10 +148,11 @@ static void fill(D3DSurface *s, DWORD size, DWORD color)
 {
 	D3DDevice_SetRenderTarget(s, NULL);
 	set_viewport(0, 0, size, size);
-	D3DDevice_Clear(0, NULL, 0xf0, color, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, color, 1.0f, 0);
 }
 
-/* a texture drawn across a small target; the pixel three quarters down */
+/* Draw the texture across a 64 by 64 target and return the RGB value
+   halfway across and three quarters down, at pixel (32, 48). */
 static DWORD read_at(D3DTexture *t, DWORD mode, float u, float v, float w, DWORD mip)
 {
 	float const xs[4] = { 0, 64, 64, 0 }, ys[4] = { 0, 0, 64, 64 };
@@ -163,9 +164,9 @@ static DWORD read_at(D3DTexture *t, DWORD mode, float u, float v, float w, DWORD
 	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, mip);
 	memset(&g_def, 0, sizeof(g_def));
 	g_def.PSTextureModes = mode;
-	g_def.PSCombinerCount = 0x11100;
-	g_def.PSFinalCombinerInputsABCD = 8;
-	g_def.PSFinalCombinerInputsEFG = 0x14 << 8;
+	g_def.PSCombinerCount = FINAL_COMBINER_ONLY;
+	g_def.PSFinalCombinerInputsABCD = FIRST_TEXTURE_REGISTER;
+	g_def.PSFinalCombinerInputsEFG = (ALPHA_INPUT | VERTEX_COLOR_REGISTER) << 8;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
@@ -192,23 +193,23 @@ static void inside_part(void)
 	DWORD base = port_video_physical(block), face, level, half, again, locked;
 	D3DLOCKED_RECT r;
 	memset(block, 0, 256 * K);
-	rows_header(&out, LINEAR_ARGB, base + 192 * K, 64, 64, 0x50001);
+	rows_header(&out, LINEAR_ARGB, base + 192 * K, 64, 64, SURFACE_ONE_REFERENCE);
 	/* a cube of 64 x 64 faces, its second face drawn */
-	swizzled_header(&target, base + 16 * K, 64, 64, 1, 0, 0x50001);
+	swizzled_header(&target, base + 16 * K, 64, 64, 1, 0, SURFACE_ONE_REFERENCE);
 	fill(&target, 64, 0xff112233);
-	swizzled_header(&t, base, 64, 64, 1, 4, 0x40001);
+	swizzled_header(&t, base, 64, 64, 1, PORT_FORMAT_CUBEMAP, TEXTURE_ONE_REFERENCE);
 	face = read_at(&t, 3, -1.0f, 0.0f, 0.0f, 0);
 	/* a chain of 64 and 32, its second level drawn, read at 2 texels a pixel */
 	memset(block, 0, 192 * K);
-	swizzled_header(&target, base + 16 * K, 32, 32, 1, 0, 0x50001);
+	swizzled_header(&target, base + 16 * K, 32, 32, 1, 0, SURFACE_ONE_REFERENCE);
 	fill(&target, 32, 0xff445566);
-	swizzled_header(&t, base, 64, 64, 2, 0, 0x40001);
+	swizzled_header(&t, base, 64, 64, 2, 0, TEXTURE_ONE_REFERENCE);
 	level = read_at(&t, 1, 2.0f, 2.0f, 0.0f, 1);
 	/* rows of 64 x 128, the lower half drawn; then drawn again, with
 	   nothing written to the memory since the texture was read */
-	rows_header(&target, LINEAR_ARGB, base + 16 * K, 64, 64, 0x50001);
+	rows_header(&target, LINEAR_ARGB, base + 16 * K, 64, 64, SURFACE_ONE_REFERENCE);
 	fill(&target, 64, 0xff778899);
-	rows_header(&t, LINEAR_ARGB, base, 64, 128, 0x40001);
+	rows_header(&t, LINEAR_ARGB, base, 64, 128, TEXTURE_ONE_REFERENCE);
 	half = read_at(&t, 1, 64.0f, 128.0f, 0.0f, 0);
 	fill(&target, 64, 0xff99aabb);
 	again = read_at(&t, 1, 64.0f, 128.0f, 0.0f, 0);
@@ -236,13 +237,13 @@ static void carry_part(void)
 	DWORD base = port_video_physical(block), first, inside, last;
 	D3DLOCKED_RECT r;
 	memset(block, 0, 64 * K);
-	rows_header(&wide, LINEAR_ARGB, base, 64, 128, 0x50001);
-	rows_header(&small, LINEAR_ARGB, base + 8 * K, 64, 64, 0x50001);
+	rows_header(&wide, LINEAR_ARGB, base, 64, 128, SURFACE_ONE_REFERENCE);
+	rows_header(&small, LINEAR_ARGB, base + 8 * K, 64, 64, SURFACE_ONE_REFERENCE);
 	for (int n = 0; n < 3; n++)
 	{
 		D3DDevice_SetRenderTarget(&wide, NULL);
 		set_viewport(0, 0, 64, 128);
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff010203 * (n + 1), 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff010203 * (n + 1), 1.0f, 0);
 		fill(&small, 64, 0xff0a0b0c + n);
 	}
 	D3DSurface_LockRect(&wide, &r, NULL, 0);
@@ -260,11 +261,13 @@ static void carry_part(void)
 /* Read the center word of one of the 128 by 128 surfaces. */
 static DWORD center_pixel(D3DSurface *surface)
 {
-	D3DLOCKED_RECT r;
-	D3DSurface_LockRect(surface, &r, NULL, 0);
-	DWORD const pixel = ((DWORD *)r.pBits)[64 * 128 + 64];
-	D3DSurface_UnlockRect(surface);
-	return pixel;
+	return surface_word_at(surface, 64, 64);
+}
+
+/* Sample the nearest texel at the base level, clamping both coordinates at the edges. */
+static inline __attribute__((always_inline)) void set_point_clamp(DWORD stage)
+{
+	set_sampler_filters(stage, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 }
 
 static void two_part(void)
@@ -274,33 +277,31 @@ static void two_part(void)
 	BYTE *block = (BYTE *)port_video_alloc(3 * 65536, 4096);
 	DWORD base = port_video_physical(block);
 	memset(block, 0, 3 * 65536);
-	rows_header(&colour, LINEAR_ARGB, base + 2 * 65536, 128, 128, 0x50001);
+	rows_header(&colour, LINEAR_ARGB, base + 2 * 65536, 128, 128, SURFACE_ONE_REFERENCE);
 	for (int i = 0; i < 2; i++)
 	{
-		rows_header(&deep[i], D3DFMT_D24S8, base + i * 65536, 128, 128, 0x50001);
-		rows_header(&words[i], LINEAR_ARGB, base + i * 65536, 128, 128, 0x40001);
+		rows_header(&deep[i], D3DFMT_D24S8, base + i * 65536, 128, 128, SURFACE_ONE_REFERENCE);
+		rows_header(&words[i], LINEAR_ARGB, base + i * 65536, 128, 128, TEXTURE_ONE_REFERENCE);
 		D3DDevice_SetRenderTarget(&colour, &deep[i]);
 		set_viewport(0, 0, 128, 128);
 		/* a word's bytes: the stencil is the blue, the depth the rest */
-		D3DDevice_Clear(0, NULL, 3, 0, i ? 0.25f : 0.75f, i ? 0x40 : 0xc0);
+		D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, i ? 0.25f : 0.75f, i ? 0x40 : 0xc0);
 	}
 	D3DDevice_SetRenderTarget(&colour, NULL);
 	set_viewport(0, 0, 128, 128);
-	D3DDevice_Clear(0, NULL, 0xf0, 0, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0, 1.0f, 0);
 	for (int s = 0; s < 2; s++)
 	{
 		D3DDevice_SetTexture(s, &words[s]);
-		D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-		D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-		D3DDevice_SetTextureStageState(s, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-		D3DDevice_SetTextureStageState(s, D3DTSS_MINFILTER, D3DTEXF_POINT);
-		D3DDevice_SetTextureStageState(s, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+		set_point_clamp(s);
 	}
 	memset(&g_def, 0, sizeof(g_def));
 	g_def.PSTextureModes = 1 | 1 << 5;
-	g_def.PSCombinerCount = 0x11100;
-	g_def.PSFinalCombinerInputsABCD = 4u << 24 | 8u << 16 | 9u << 8;   /* v0 picks: t0 where 1, t1 where 0 */
-	g_def.PSFinalCombinerInputsEFG = 0x14 << 8;
+	g_def.PSCombinerCount = FINAL_COMBINER_ONLY;
+	/* The vertex color selects the first texture where 1 and the second where 0. */
+	g_def.PSFinalCombinerInputsABCD = (VERTEX_COLOR_REGISTER << 24) | (FIRST_TEXTURE_REGISTER << 16) |
+		(SECOND_TEXTURE_REGISTER << 8);
+	g_def.PSFinalCombinerInputsEFG = (ALPHA_INPUT | VERTEX_COLOR_REGISTER) << 8;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 	float const xs[4] = { 0, 128, 128, 0 }, ys[4] = { 0, 0, 128, 128 };
 	D3DDevice_Begin(D3DPT_QUADLIST);
@@ -361,7 +362,7 @@ static void hours_part(void)
 		t[i] = make_square_texture(0xff000000 | (i * 7919), 1, 3);
 	clear_all(0xff000000);
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, 1, 8);
+	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
 	int seen_x = 0, seen_y = 0;
 	DWORD seen_want = 0;
 	for (int n = 0; n < OLD + NEW * 20; n++)
@@ -394,7 +395,7 @@ static void room_part(void)
 	for (int i = 0; i < TEXTURES; i++)
 		t[i] = make_square_texture(0xff000000 | (i * 7919));
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, 1, 8);
+	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
 	port_vulkan_texture_room_counts(before);
 	for (int frame = 0; frame < FRAMES; frame++)
 	{
@@ -435,7 +436,7 @@ static void fresh_part(void)
 	D3DTexture *t[FRAMES];
 	long wrong = 0;
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, 1, 8);
+	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
 	for (int frame = 0; frame < FRAMES; frame++)
 	{
 		if (frame)
@@ -455,8 +456,9 @@ static void fresh_part(void)
 
 /* ---- kill ---- */
 
-/* a quad across a texture whose left half has an alpha of 0, but for its
-   upper rows, which have the least there is above it */
+/* Draws a square using the test texture. The left half has an alpha byte of 0
+   except in the top eight rows, where it is 1. The right half has an alpha
+   byte of 255. The second stage swaps the texture coordinates. */
 static void draw_alpha_test_quad(float z)
 {
 	float const xs[4] = { 100, 164, 164, 100 }, ys[4] = { 100, 100, 164, 164 };
@@ -481,7 +483,7 @@ static void kill_part(void)
 			((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] = x >= 32 ? 0xff00ff00u : y < 8 ? 0x01ff0000u : 0x00ff0000u;
 	D3DTexture_UnlockRect(t, 0);
 	D3DDevice_SetTexture(0, t);
-	show_register(&g_def, 1, 8);
+	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
 	for (int on = 0; on < 2; on++)
 	{
 		clear_all(0xff102030);
@@ -500,7 +502,7 @@ static void kill_part(void)
 		D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x201);
 		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 		draw_alpha_test_quad(0.25f);
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 		D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 		draw_alpha_test_quad(0.5f);
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -514,22 +516,18 @@ static void kill_part(void)
 	D3DDevice_SetTexture(1, t);
 	for (int s = 0; s < 2; s++)
 	{
-		D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-		D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-		D3DDevice_SetTextureStageState(s, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-		D3DDevice_SetTextureStageState(s, D3DTSS_MINFILTER, D3DTEXF_POINT);
-		D3DDevice_SetTextureStageState(s, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+		set_point_clamp(s);
 		D3DDevice_SetTextureStageState(s, D3DTSS_ALPHAKILL, 4);
 	}
-	show_register(&g_def, 1 | 1 << 5, 8);
+	show_register(&g_def, 1 | 1 << 5, FIRST_TEXTURE_REGISTER);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 	draw_alpha_test_quad(0.25f);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTextureStageState(1, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTexture(1, NULL);
-	show_register(&g_def, 1, 8);
+	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
 	draw_alpha_test_quad(0.5f);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	read_back();
@@ -572,13 +570,13 @@ static void full_part(void)
 		D3DTexture_UnlockRect(t[i], 0);
 	}
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, 1, 8);
+	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
 	for (int n = 0; n < TARGETS; n++)
 	{
-		rows_header(&targets[n], LINEAR_ARGB, base + n * SIDE * SIDE * 4, SIDE, SIDE, 0x50001);
+		rows_header(&targets[n], LINEAR_ARGB, base + n * SIDE * SIDE * 4, SIDE, SIDE, SURFACE_ONE_REFERENCE);
 		D3DDevice_SetRenderTarget(&targets[n], NULL);
 		set_viewport(0, 0, SIDE, SIDE);
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000, 1.0f, 0);
 		/* eight textures, a strip each, the next target's the next eight */
 		for (int i = 0; i < 8; i++)
 		{
@@ -606,10 +604,11 @@ static void full_part(void)
 
 /* ---- lost ---- */
 
-/* The program ends on a thread that is not the game's (as the window's close
-   ends it) while a lost card is asked for: MS milliseconds after the loss.
-   The game's thread goes on drawing for a second after the backend's own end,
-   and nothing may be asked of the driver any more (the stand-in's report) */
+/* Tests shutdown from another thread during recovery from device loss,
+   as when the window closes. The other thread waits MS milliseconds after
+   the loss, shuts down the backend and exits. The game's thread keeps
+   drawing for another second. The stand-in reports any driver call after
+   the backend shuts down. */
 extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes, void *(__cdecl *start)(void *), void *argument);
 extern "C" int __cdecl atexit(void (__cdecl *last)(void));
 extern "C" void *__cdecl dlopen(char const *name, int flags);
@@ -653,10 +652,10 @@ static void ends_part(int ms)
 	TEST_CHECK("watch", "the program ended", 0);
 }
 
-/* a card that opens when it is asked for, and that the backend cannot use:
-   each try stands in the picture's way, so they become rare. MS
-   milliseconds of frames, MOST tries in them at the most (a busy computer
-   comes to fewer, and gets three times as long for the fifth) */
+/* Checks that the backend keeps trying a card that opens but cannot draw.
+   Each attempt delays drawing, so the backend must space out its retries.
+   At most MOST attempts may fail in the first MS milliseconds. A busy
+   computer has three times that long to reach five failed attempts. */
 static void unusable_part(int ms, int most)
 {
 	enum { TRIES = 5 };
@@ -692,15 +691,16 @@ static void lost_part(void)
 
 /* ---- again ---- */
 
-/* a rectangle at (x, y), 40 x 40, a texture's texels across it (u, v: how
-   many) or, with none, the vertex colour; at a depth */
+/* Draw a 40 by 40 rectangle at (x, y) and depth z.
+   The texture spans u texels across and v texels down.
+   If t is null, use the vertex color instead. */
 static void again_draw(D3DTexture *t, float u, float v, DWORD color, float x, float y, float z)
 {
 	float const xs[4] = { x, x + 40, x + 40, x }, ys[4] = { y, y, y + 40, y + 40 };
 	D3DDevice_SetTexture(0, t);
 	if (t)
 		stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, t ? 1 : 0, t ? 8 : 4);
+	show_register(&g_def, t ? 1 : 0, t ? FIRST_TEXTURE_REGISTER : VERTEX_COLOR_REGISTER);
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
@@ -728,11 +728,11 @@ static void again_begin(void)
 	DWORD const base = port_video_physical(block);
 	for (int i = 0; i < 64 * 64; i++)
 		((DWORD *)block)[i] = 0xff000000 | (i < 64 * 32 ? 0x3366cc : 0xcc6633);
-	rows_header(&again_still, LINEAR_ARGB, base, 64, 64, 0x40001);
-	rows_header(&again_small, LINEAR_ARGB, base + 32 * K, 64, 64, 0x50001);
-	rows_header(&again_small_read, LINEAR_ARGB, base + 32 * K, 64, 64, 0x40001);
-	rows_header(&again_once, LINEAR_ARGB, base + 48 * K, 64, 64, 0x50001);
-	rows_header(&again_once_read, LINEAR_ARGB, base + 48 * K, 64, 64, 0x40001);
+	rows_header(&again_still, LINEAR_ARGB, base, 64, 64, TEXTURE_ONE_REFERENCE);
+	rows_header(&again_small, LINEAR_ARGB, base + 32 * K, 64, 64, SURFACE_ONE_REFERENCE);
+	rows_header(&again_small_read, LINEAR_ARGB, base + 32 * K, 64, 64, TEXTURE_ONE_REFERENCE);
+	rows_header(&again_once, LINEAR_ARGB, base + 48 * K, 64, 64, SURFACE_ONE_REFERENCE);
+	rows_header(&again_once_read, LINEAR_ARGB, base + 48 * K, 64, 64, TEXTURE_ONE_REFERENCE);
 }
 
 static DWORD again_ground(int n) { return 0xff000000 | (n * 0x030201); }
@@ -776,8 +776,10 @@ static bool again_right(int n, int once)
 		again_pixel(300, 300) == (again_ground(n) & 0xffffff) && (once <= 0 || again_pixel(260, 40) == 0x5577aa);
 }
 
-/* the test read two frames after it, as the game reads its own: 1 where the count is wrong. unknown: the first frames a
-   device was lost in, a bit each, whose tests may have no count known */
+/* Returns 1 if frame n has the wrong visibility count, or 0 if the count is
+   acceptable. The caller reads the result two frames later, as the game does.
+   Bit n of unknown marks an early frame that loses its device. A zero count
+   is acceptable there because no previous count may be available. */
 static int again_count_wrong(int n, int unknown)
 {
 	UINT pixels = 0;
@@ -854,13 +856,13 @@ static void __cdecl count_blank(D3DVBLANKDATA *)
 	blanks_given++;
 }
 
-/* a rectangle of its own color, by a program no draw before it had where OTHER
-   is not 0 (a pipeline to make) */
+/* Draw a rectangle in the given color. A nonzero other changes the pixel
+   program so the backend has to create a pipeline for this draw. */
 static void stop_draw(DWORD color, DWORD other)
 {
 	static float const xs[4] = { 10, 60, 60, 10 }, ys[4] = { 10, 10, 60, 60 };
-	show_register(&g_def, 0, 4);
-	g_def.PSFinalCombinerInputsEFG = 0x1400 + other;
+	show_register(&g_def, 0, VERTEX_COLOR_REGISTER);
+	g_def.PSFinalCombinerInputsEFG = ((ALPHA_INPUT | VERTEX_COLOR_REGISTER) << 8) + other;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int k = 0; k < 4; k++)
@@ -955,9 +957,10 @@ static void stop_part(char const *what)
 
 /* ---- slept ---- */
 
-/* the program stopped from outside for some seconds and let go on: the steady
-   clock has gone on, as it does over a PC's sleep on Windows. The words of
-   test.py's stop come between the two lines */
+/* Checks that the game skips missed vertical blanks and resumes at its usual
+   rate. After the program prints "ready", watch_tests.py stops it for several
+   seconds and resumes it. The steady clock keeps running, as it does while
+   a Windows PC sleeps. */
 static void slept_part(void)
 {
 	struct port_stop_counts before, after;
@@ -1075,12 +1078,22 @@ static void days_part(long before)
 
 /* ---- work ---- */
 
-struct place { DWORD at, w, h, kind; char const *name; };     /* kind: 0 rows, 1 swizzled, 2 depth 0x2a, 3 depth 0x2e */
+enum target_kind { COLOR_ROWS, COLOR_SWIZZLED, DEPTH_ROWS, SHADOW_ROWS };
+struct place { DWORD at, w, h; target_kind kind; char const *name; };
 static place const targets[] = {
-	{ 0, 128, 96, 0, "rows0" }, { 48 * K, 128, 96, 0, "rows1" }, { 16 * K, 64, 64, 0, "inside0" }, { 64 * K, 256, 64, 0, "over1" },
-	{ 128 * K, 64, 64, 1, "level0" }, { 144 * K, 32, 32, 1, "level1" }, { 160 * K, 64, 64, 1, "face0" }, { 176 * K, 64, 64, 1, "face1" },
-	{ 224 * K, 64, 64, 1, "face4" }, { 448 * K, 128, 96, 0, "overdepth1" },
-	{ 320 * K, 256, 128, 2, "depth0" }, { 448 * K, 128, 96, 3, "depth1" }, { 496 * K, 128, 96, 3, "depth2" } };
+	{ 0, 128, 96, COLOR_ROWS, "rows0" },
+	{ 48 * K, 128, 96, COLOR_ROWS, "rows1" },
+	{ 16 * K, 64, 64, COLOR_ROWS, "inside0" },
+	{ 64 * K, 256, 64, COLOR_ROWS, "over1" },
+	{ 128 * K, 64, 64, COLOR_SWIZZLED, "level0" },
+	{ 144 * K, 32, 32, COLOR_SWIZZLED, "level1" },
+	{ 160 * K, 64, 64, COLOR_SWIZZLED, "face0" },
+	{ 176 * K, 64, 64, COLOR_SWIZZLED, "face1" },
+	{ 224 * K, 64, 64, COLOR_SWIZZLED, "face4" },
+	{ 448 * K, 128, 96, COLOR_ROWS, "overdepth1" },
+	{ 320 * K, 256, 128, DEPTH_ROWS, "depth0" },
+	{ 448 * K, 128, 96, SHADOW_ROWS, "depth1" },
+	{ 496 * K, 128, 96, SHADOW_ROWS, "depth2" } };
 enum { COLOURS = 10, DEPTHS = 3, SHARED = 560 * K };
 static D3DSurface surfaces[COLOURS + DEPTHS];
 static D3DTexture words[COLOURS + DEPTHS], shadows[DEPTHS], tall, part, chain, cube;
@@ -1103,8 +1116,9 @@ static DWORD hash_target(int i)
 	return checksum(&surfaces[i], targets[i].w, targets[i].h);
 }
 
-/* the memory filled with words of any kind, a surface over each of the places, and the textures the draws read
-   there */
+/* Build the surfaces and textures for the random draws in one block of memory.
+   Fill the block with random words. Some surfaces overlap, and textures can
+   read the same bytes as color or depth. */
 static void make_work(void)
 {
 	BYTE *block = (BYTE *)port_video_alloc(SHARED, 4096);
@@ -1114,24 +1128,26 @@ static void make_work(void)
 	for (int i = 0; i < COLOURS + DEPTHS; i++)
 	{
 		place const *t = &targets[i];
-		if (t->kind == 1)
+		if (t->kind == COLOR_SWIZZLED)
 		{
-			swizzled_header(&surfaces[i], base + t->at, t->w, t->h, 1, 0, 0x50001);
+			swizzled_header(&surfaces[i], base + t->at, t->w, t->h, 1, 0, SURFACE_ONE_REFERENCE);
 			continue;
 		}
-		rows_header(&surfaces[i], t->kind == 0 ? LINEAR_ARGB : t->kind == 2 ? D3DFMT_D24S8 : 0x2e, base + t->at, t->w, t->h, 0x50001);
-		rows_header(&words[i], next() >> 8 & 1 ? LINEAR_ARGB : 0x1e, base + t->at, t->w, t->h, 0x40001);
+		DWORD const format = t->kind == COLOR_ROWS ? LINEAR_ARGB :
+			t->kind == DEPTH_ROWS ? D3DFMT_D24S8 : PORT_SHADOW_FORMAT;
+		rows_header(&surfaces[i], format, base + t->at, t->w, t->h, SURFACE_ONE_REFERENCE);
+		rows_header(&words[i], next() >> 8 & 1 ? LINEAR_ARGB : LINEAR_XRGB, base + t->at, t->w, t->h, TEXTURE_ONE_REFERENCE);
 		add_read(&words[i], t->at, bytes_of(i), 1, (float)t->w, (float)t->h, 0);
-		if (t->kind >= 2)
+		if (t->kind != COLOR_ROWS)
 		{
-			rows_header(&shadows[i - COLOURS], 0x2e, base + t->at, t->w, t->h, 0x40001);
+			rows_header(&shadows[i - COLOURS], PORT_SHADOW_FORMAT, base + t->at, t->w, t->h, TEXTURE_ONE_REFERENCE);
 			add_read(&shadows[i - COLOURS], t->at, bytes_of(i), 2, (float)t->w, (float)t->h, 1);
 		}
 	}
-	rows_header(&tall, LINEAR_ARGB, base, 128, 192, 0x40001);
-	rows_header(&part, LINEAR_ARGB, base + 16 * K, 128, 32, 0x40001);
-	swizzled_header(&chain, base + 128 * K, 64, 64, 4, 0, 0x40001);
-	swizzled_header(&cube, base + 160 * K, 64, 64, 1, 4, 0x40001);
+	rows_header(&tall, LINEAR_ARGB, base, 128, 192, TEXTURE_ONE_REFERENCE);
+	rows_header(&part, LINEAR_ARGB, base + 16 * K, 128, 32, TEXTURE_ONE_REFERENCE);
+	swizzled_header(&chain, base + 128 * K, 64, 64, 4, 0, TEXTURE_ONE_REFERENCE);
+	swizzled_header(&cube, base + 160 * K, 64, 64, 1, PORT_FORMAT_CUBEMAP, TEXTURE_ONE_REFERENCE);
 	add_read(&tall, 0, 96 * K, 1, 128, 192, 0);
 	add_read(&part, 16 * K, 16 * K, 1, 128, 32, 0);
 	add_read(&chain, 128 * K, 22 * K, 1, 1, 1, 0);
@@ -1159,7 +1175,7 @@ static void work_clear(void)
 {
 	DWORD tw = targets[work_colour].w, th = targets[work_colour].h;
 	struct { long x1, y1, x2, y2; } rect;
-	DWORD flags = (work_depth >= 0 ? next() >> 9 & 3 : 0) | ((next() >> 9 & 3) ? 0xf0 : 0);
+	DWORD flags = (work_depth >= 0 ? next() >> 9 & 3 : 0) | ((next() >> 9 & 3) ? CLEAR_COLOR : 0);
 	int part_of = next() >> 9 & 1;
 	set_viewport(0, 0, tw, th);
 	rect.x1 = (next() >> 9) % tw;
@@ -1197,30 +1213,33 @@ static void work_program(int const read[2])
 		D3DDevice_SetTexture(s, r < 0 ? NULL : reads[r].texture);
 		if (r >= 0)
 			modes |= (reads[r].mode == 2 && s == 0 ? 1 : reads[r].mode) << (5 * s);
-		D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-		D3DDevice_SetTextureStageState(s, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-		DWORD filter = 1 + (next() >> 9 & 1);
-		D3DDevice_SetTextureStageState(s, D3DTSS_MAGFILTER, filter);
-		D3DDevice_SetTextureStageState(s, D3DTSS_MINFILTER, filter);
-		D3DDevice_SetTextureStageState(s, D3DTSS_MIPFILTER, r >= 0 && reads[r].texture == &chain ? 1 + (next() >> 9 & 1) : 0);
+		DWORD const filter = D3DTEXF_POINT + (next() >> 9 & 1);
+		DWORD const mip = r >= 0 && reads[r].texture == &chain ? D3DTEXF_POINT + (next() >> 9 & 1) : D3DTEXF_NONE;
+		set_sampler_filters(s, filter, mip, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 	}
 	memset(&g_def, 0, sizeof(g_def));
 	g_def.PSTextureModes = modes;
-	g_def.PSCombinerCount = 0x11100;
-	g_def.PSFinalCombinerInputsABCD = (read[0] >= 0 ? 8u : 4u) << 24 | 4u << 16 | (read[1] >= 0 ? 9 : 0);
-	g_def.PSFinalCombinerInputsEFG = (0x10 | (read[0] >= 0 && (next() >> 9 & 1) ? 8 : 4)) << 8;
+	g_def.PSCombinerCount = FINAL_COMBINER_ONLY;
+	DWORD const first = read[0] >= 0 ? FIRST_TEXTURE_REGISTER : VERTEX_COLOR_REGISTER;
+	DWORD const second = read[1] >= 0 ? SECOND_TEXTURE_REGISTER : 0;
+	DWORD const alpha = read[0] >= 0 && (next() >> 9 & 1) ? FIRST_TEXTURE_REGISTER : VERTEX_COLOR_REGISTER;
+	g_def.PSFinalCombinerInputsABCD = (first << 24) | (VERTEX_COLOR_REGISTER << 16) | second;
+	g_def.PSFinalCombinerInputsEFG = (ALPHA_INPUT | alpha) << 8;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 }
 
 static void work_states(void)
 {
+	enum { WRITE_RGB_CHANNELS = 0x00010101, WRITE_ALPHA_CHANNEL = 0x01000000 };
 	static DWORD const factors[] = { 0, 1, 1, 0x300, 0x302, 0x303, 0x304, 0x306, 0x307, 0x8001 };
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x201 + (next() >> 9) % 6);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, next() >> 9 & 1);
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, factors[(next() >> 9) % 10]);
 	D3DDevice_SetRenderState(D3DRS_DESTBLEND, factors[(next() >> 9) % 10]);
 	D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, next());
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, (next() >> 9 & 3) ? 0x1010101 : (next() >> 9 & 1) ? 0x10101 : 0x1000000);
+	DWORD const channels = (next() >> 9 & 3) ? WRITE_ALL :
+		(next() >> 9 & 1) ? WRITE_RGB_CHANNELS : WRITE_ALPHA_CHANNEL;
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, channels);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, next() >> 9 & 1);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x201 + (next() >> 9) % 7);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, next() >> 9 & 1);
@@ -1304,8 +1323,11 @@ static void work_sums(int op)
 	printf("\n");
 }
 
-/* so many steps in a random order on targets that share memory: targets set, clears, draws that read what others drew,
-   locks that read or write, presents. test.py holds the sums of every path against each other */
+/* Runs a random sequence of operations on targets that share memory.
+   It switches targets, clears them, draws with textures from earlier draws,
+   reads or writes through locks, and presents frames. In watch_tests.py,
+   check_watch_work compares the hash lines with the headless run for the
+   same seed. */
 static void work_part(DWORD first_seed, int ops)
 {
 	seed = first_seed * 2654435761u | 1;

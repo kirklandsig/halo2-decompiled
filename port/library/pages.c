@@ -1,5 +1,7 @@
-/* The console library's allocator for the game's network records.
+/* Allocates memory for the game's network records.
    It divides runs of 4 KB pages (spans) into equal-sized slots.
+   Start at allocate to see how a request gets a slot. If no suitable slot
+   is free, new_span asks the game's heap for more pages.
    release() frees a slot. compact() returns empty spans to the game's heap.
    The method tables match the game's layout. */
 #include <limits.h>

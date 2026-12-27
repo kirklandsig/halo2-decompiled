@@ -66,15 +66,18 @@ static void port_close_call(long column, long row, unsigned bit)
 		port_close_map[(size_t)row * PORT_CLOSE_SIDE + (size_t)column] |= (unsigned char)bit;
 }
 
-/* port_byte's bytes, four parts at once and without the library call
-   (lrintf is one on the 32-bit host), where both units round to the
-   nearest, ties to even (port_pixel_rounds_nearest), as the colour word
-   (alpha, red, green, blue from the top byte). Each part goes through the
-   same single-precision steps in its own lane (less the nudge, times 255,
-   plus 2^23): between 0 and 1 the sum is 2^23 plus the nearest whole
-   number as lrintf gives it, below 2^23 + 256, so the sum's low byte is
-   that number. A part not above 0 (or NaN) is 0, a part of 1 or
-   more 255, as in port_byte (port_ivec: graphics_stages.h). */
+/* Pack four color parts at once into the same word as port_word,
+   with alpha, red, green and blue from the high byte down.
+   Use this only when port_pixel_rounds_nearest confirms that both
+   units round to the nearest whole number with ties to even.
+   This avoids calling lrintf, a library call on the 32-bit host.
+
+   Each lane subtracts the nudge, multiplies by 255 and adds 2^23
+   in single precision. For a value between 0 and 1 after the nudge,
+   the sum is 2^23 plus the whole number that lrintf gives. The sum
+   is below 2^23 + 256, so its low byte holds that number.
+   As in port_byte, a value at or below 0 or a NaN gives 0.
+   A value at or above 1 gives 255. See graphics_stages.h for port_ivec. */
 static inline DWORD port_word_nearest(float const value[4])
 {
 	port_vec v = port_vload(value) - port_vsplat(PORT_RASTER_NUDGE);
@@ -106,9 +109,13 @@ static inline __attribute__((always_inline)) int port_raster_pixel_out(struct po
 		/* with neither the alpha test nor the blend on, and the plan's check
 		   off, the plan's finish keeps the pixel and changes nothing
 		   (port_plan_finish_run), so it is not called */
-		if (!(plan ? (!pixel->alpha_test && !pixel->blend && !checking) ||
-				port_pixel_plan_finish(plan, band, pixel, value, pixels[column]) :
-				port_pixel_finish(pixel, value, pixels[column])))
+		if (plan)
+		{
+			if ((pixel->alpha_test || pixel->blend || checking) &&
+				!port_pixel_plan_finish(plan, band, pixel, value, pixels[column]))
+				return 0;
+		}
+		else if (!port_pixel_finish(pixel, value, pixels[column]))
 			return 0;
 		if (port_close_map && pixel->blend)
 			port_close_call(column, row, PORT_CLOSE_BLEND);
@@ -201,7 +208,9 @@ static __attribute__((noinline)) int port_raster_tests_other(struct port_pixel_s
 	return plain_passed;
 }
 
-/* port_depth_stencil_test, with its counts, in the band's MODE */
+/* Run the stencil and depth tests in the band's MODE and count failures.
+   Return 1 if both tests pass. The inline test returns a failure code,
+   so its zero result means success. */
 static inline __attribute__((always_inline)) int port_raster_tests(struct port_pixel_state const *pixel, DWORD *word,
 	DWORD depth, unsigned bits, int mode)
 {
@@ -462,7 +471,7 @@ static inline int port_raster_plain_tests(struct port_raster_walk const *k, long
 	if (pixel->depth)
 	{
 		float d = w->depth0 + w->dddx * ((float)column - w->fx) + w->dddy * ((float)row - w->fy);
-		if (pixel->depth == 2)
+		if (pixel->depth == D3DZB_USEW)
 		{
 			d = d > 0.0f ? 1.0f / d : 0.0f;
 			if (port_close_map && fabsf(d - pixel->depth_near_test) <= 1.0f)
@@ -485,7 +494,8 @@ static inline int port_raster_plain_tests(struct port_raster_walk const *k, long
 		   as the lane code does (port_whole_of explains why). The depth
 		   test reads those bits as unsigned 0x80000000, above every
 		   24-bit depth in the buffer. */
-		*depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : d == d ? (DWORD)(int)(d + 0.5f) : 0x80000000u;
+		*depth = d <= 0.0f ? 0 : d >= (float)PORT_DEPTH_MAX ? PORT_DEPTH_MAX :
+			d == d ? (DWORD)(int)(d + 0.5f) : 0x80000000u;
 	}
 	*word = (DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) + column;
 	if (port_close_map && pixel->depth && (*depth == (**word >> 8) + 1 || *depth + 1 == (**word >> 8)))
@@ -550,9 +560,12 @@ static unsigned long port_raster_plain_span_out(struct port_raster_walk *k, stru
 		k->span_depth, k->nearest, k->checking);
 }
 
-/* a pixel through the pixel stage: at once, or into the span, where its
-   textures are read now, at its own level of detail, or, waiting, with the
-   span's other pixels'; how many were written */
+/* Draw one pixel immediately or add it to the current span.
+   Return the number of pixels written during this call. A queued pixel
+   returns 0 unless it fills the span. Then the count covers the span.
+   When WAITING is set, the span computes each pixel's level of detail
+   and reads its textures together with the other pixels' textures.
+   Otherwise the pixel's texture reads take place as it joins the span. */
 static inline unsigned long port_raster_plain_pixel(struct port_raster_walk *k, struct port_raster_plain *p, long column,
 	long row, DWORD *pixels, DWORD *depth_word, DWORD depth)
 {

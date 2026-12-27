@@ -173,7 +173,7 @@ static int port_map_parse_input(const char *value, size_t value_length,
 	{
 		const char *mask_end;
 		int mask = port_map_number(after + 1, value + value_length, &mask_end);
-		if (!mask_end || mask_end != value + value_length || mask < 1 || mask > 15)
+		if (mask_end != value + value_length || mask < 1 || mask > 15)
 			return 0;
 		bind->input = PORT_BIND_HAT;
 		bind->code = port_map_hat_number(description, number);
@@ -338,6 +338,7 @@ void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 		port_map_reset(pad, last);
 	if (match && match->output == PORT_BIND_AXIS)
 	{
+		/* A full stick axis usually needs no second division. */
 		if (match->input_start != match->output_start || match->input_end != match->output_end)
 			value = (int)(match->output_start + ((long long)value - match->input_start) *
 				(match->output_end - match->output_start) / (match->input_end - match->input_start));

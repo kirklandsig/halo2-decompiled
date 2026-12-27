@@ -27,10 +27,11 @@ class LobbyRules:
     type and the game options, and then the switch to a campaign (c_squad_setting_list). X is refused wherever the
     lobby's focus is: it can interrupt the session's countdown (session_lobby_interrupt_countdown).
 
-    A gamepad that is not signed in gets its own sign-in by A (c_session_lobby_screen::handle_event), which starts
-    nothing. It is signed in from its first press on a profile's choice or name until its B on the lobby
-    (session_lobby_back_pressed) or the sign-out dialog's first choice. A signed-in one's A or start is refused, and
-    after its move or its B nobody knows the lobby's focus.
+    On another gamepad, A opens sign-in if the pad is signed out (c_session_lobby_screen::handle_event).
+    This starts no game. The rules count the pad as signed in from its first press on the profile list or
+    name keyboard until B on the lobby (session_lobby_back_pressed) or the first choice in the sign-out dialog.
+    The rules refuse A or Start on the lobby from a signed-in pad. A move from that pad makes the lobby
+    focus unknown. B on the lobby from any other pad makes the focus unknown even if the pad is signed out.
 
     MEANT: the script starts a game on purpose, so A on the start entry is no problem."""
 
@@ -278,12 +279,17 @@ def native_network_stays_on_loopback():
 
 
 def later_lobby_press(mine):
-    """What is wrong with the last of MINE (the first pad's presses up to it), an A on a games list or a lobby after the
-    level mark; None when it is one a game-start script may make there: the join of another copy's game (the move down
-    to it just before), the start entry of the lobby that B on the post-game statistics opened afresh, that lobby's
-    second entry (one d-pad right just after that B), or the start entry again (one d-pad left just after a game type's
-    variant was picked, which leaves the second entry focused), or the second entry again just after a map was picked.
-    One d-pad right and one left on the lobby return to the entry that had the focus."""
+    """Return None if a game-start script may make the last press in MINE, or a reason to refuse it.
+    MINE contains the first pad's presses through an A on the games list or lobby after the level mark.
+
+    On the games list, a move down must come just before A to join another copy's game.
+    B on the post-game statistics or A on sign-in opens the lobby with the start entry focused.
+    One move right after that B selects the second entry. Picking a map or variant leaves that
+    entry focused. After a variant, one move left selects the start entry again.
+    Right followed by left on the lobby returns to the entry that had the focus.
+
+    After up and A on the sign-out dialog, a press marked "(not signed in)" asks for a profile
+    wherever the lobby focus is."""
     found = [(expected_screen(s["note"]), s["words"][0]) for s in mine]
     if found[-1] == (0xd, "a-button"):
         return None if found[-2:-1] == [(0xd, "dpad-down")] else "A on the games list with no move to a game"

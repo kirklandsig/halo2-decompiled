@@ -36,14 +36,14 @@ class Things:
             if raw:
                 yield identifier << 16 | i, address, raw
 
-    def about(self, wanted, rule=lambda address, raw: True, floor=2.5):
+    def about(self, wanted, rule=lambda address, raw: True, max_height_difference=2.5):
         """Return uncarried objects of kind WANTED as (distance, handle, position), nearest first.
-        Keep objects less than FLOOR above or below the player for which RULE(address, raw) is true."""
+        Keep objects less than max_height_difference above or below the player for which RULE(address, raw) is true."""
         at, got = Reading(self.game), []
         for handle, address, raw in self.things(wanted):
             place = struct.unpack_from("<3f", raw, PLACE)
             if struct.unpack_from("<i", raw, PARENT)[0] == -1 and rule(address, raw) and \
-                    abs(place[2] - at.place[2]) < floor:
+                    abs(place[2] - at.place[2]) < max_height_difference:
                 got.append((math.dist(place, at.place), handle, place))
         return sorted(got)
 

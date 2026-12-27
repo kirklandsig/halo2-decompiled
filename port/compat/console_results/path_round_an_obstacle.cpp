@@ -66,7 +66,9 @@ static int const port_paths_off[][k_path_results] =
 	{ 0, 0, 1, 1, 2, 2, 0, 0, 0, 0, 0, 0, 0 }
 };
 
-/* point2f_set supplies the tangent directions. The fixed angles decide between corners on the same side. */
+/* point2f_set stores the two tangent directions. For corners on the same side, the angle
+   function always returns 0.25 radians. This gives the right corner the smaller total turn.
+   The angle function ignores its inputs, so normalize2d can leave them unchanged. */
 inline void point2f_set(point2f *point, real x, real y)
 {
 	point->x = x;
@@ -96,8 +98,10 @@ static void port_test(void)
 		path_corner_get_tangent_point(&start, &end, path.tangent_scale * 0.25f, false, &result.left_point);
 		path_corner_get_tangent_point(&start, &end, 4.0f, true, &result.right_point);
 
-		/* Record 1 for right and 2 for left. Try five arbitrary points, then mirror the corners
-		   across the x axis. Only the right path keeps its coordinate differences unrounded. */
+		/* Record 1 for right and 2 for left. First try five arbitrary points.
+		   Then use end and its reflection across the x axis as the two corners.
+		   The other three points lie on that axis, so the paths have equal lengths before
+		   rounding. Only the right path keeps its coordinate differences unrounded. */
 		result.preferred = path_is_right_corner_preferred(&start, &end, &path.center, &path.previous,
 			&path.current) ? 1.0f : 2.0f;
 		point2f origin = { start.x, 0.0f }, endpoint = { start.y, 0.0f };

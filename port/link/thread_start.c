@@ -116,14 +116,31 @@ static unsigned int port_link_thread_open_faults(void)
 	return blocked ? blocked | PORT_LINK_THREAD_OPENED : 0;
 }
 
-/* The main thread's row, which start.cpp's main asks for. The runtime's constructor
-   has run by then, so the row says whether it gave the thread a stack for signals.
-   The signals the thread blocks are left as they are. */
+/* Record the main thread and whether it has an alternate signal stack.
+   The main function in start.cpp calls this after the runtime's constructor
+   runs. The runtime can keep a stack that is already in place.
+   Leave the thread's blocked signals unchanged. */
 void port_link_thread_main(void)
 {
 	stack_t now;
 	int given = sigaltstack(NULL, &now) == 0 && !(now.ss_flags & SS_DISABLE);
 	port_link_thread_write(PORT_LINK_THREAD_MAIN | (given ? PORT_LINK_THREAD_GIVEN : 0));
+}
+
+/* Sends a signal to the main thread and to every thread that the program's own code started, except the caller.
+   A library's threads are left alone, since one may take the interrupted system call for a failure. */
+void port_link_threads_signal(int signal_number);
+void port_link_threads_signal(int signal_number)
+{
+	const int process = (int)getpid(), self = (int)syscall(SYS_gettid);
+	unsigned long row;
+	for (row = 0; row < PORT_LINK_THREAD_ROWS && row < port_link_thread_rows_taken; row++)
+	{
+		const int thread = port_link_thread_rows[row].thread;
+		/* (one that has ended is not there to take it) */
+		if (thread && thread != self && !(port_link_thread_rows[row].flags & PORT_LINK_THREAD_LIBRARY))
+			syscall(SYS_tgkill, process, thread, signal_number);
+	}
 }
 
 /* The C library's own pthread_create: the next one after the program's, or NULL. The
@@ -142,8 +159,9 @@ static port_link_create port_link_real_create(void)
 }
 
 #ifdef PORT_LOW_LINK
-/* 64-bit ARM: port/compat/not_x86/low_memory.c gives a thread a stack below 4 GB, and
-   then starts it by the second of these */
+/* On 64-bit ARM, port_low_thread in port/compat/not_x86/low_memory.c
+   gives the thread a stack below 4 GB. It then calls port_link_real_thread
+   to start the thread through the C library's pthread_create. */
 int port_low_thread(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
 
 int port_link_real_thread(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
@@ -173,8 +191,10 @@ static void *port_link_thread_begin(void *data)
 	return start.routine(start.argument);
 }
 
-/* starts a thread through port_link_thread_begin; library: a library asked for it. The
-   errors are pthread_create's */
+/* Start a thread and return pthread_create's error code or zero on success.
+   A nonzero library means a host library requests the thread.
+   The thread runs port_link_thread_begin first unless the startup record
+   cannot be allocated. In that case it runs the caller's routine directly. */
 static int port_link_thread_create(int library, pthread_t *thread, const pthread_attr_t *attributes,
 	void *(*routine)(void *), void *argument)
 {
