@@ -23,13 +23,13 @@ static bool pcm(unsigned bits, unsigned channels, const BYTE *data, const short 
    the same downwards from -300 and -32,000. */
 static void compressed(unsigned channels)
 {
-    enum { rate = 44100, frames_per_block = 64, bytes_per_channel = 36, blocks_per_second = rate / frames_per_block,
-           blocks = 2, total_frames = blocks * frames_per_block, word_bytes = 4, code_words = 8 };
+    enum { rate = 44100, blocks_per_second = rate / adpcm_frames_per_block,
+           blocks = 2, total_frames = blocks * adpcm_frames_per_block, word_bytes = 4, code_words = 8 };
     unsigned word_stride = word_bytes * channels;
-    WORD align = bytes_per_channel * channels;
+    WORD align = adpcm_bytes_per_channel * channels;
     XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, (WORD)channels, rate,
-                                   (DWORD)(align * blocks_per_second), align, 4, sizeof(WORD)}, frames_per_block};
-    BYTE data[blocks * 2 * bytes_per_channel] = {};
+                                   (DWORD)(align * blocks_per_second), align, 4, sizeof(WORD)}, adpcm_frames_per_block};
+    BYTE data[blocks * 2 * adpcm_bytes_per_channel] = {};
     for (unsigned ch = 0; ch < channels; ++ch) {
         short initial = ch ? -300 : 200, next = ch ? -32000 : 32000;
         memcpy(data + ch * word_bytes, &initial, 2);
@@ -48,16 +48,16 @@ static void compressed(unsigned channels)
     DWORD frames = test_samples(&format.wfx, data, blocks * align, samples[0], total_frames);
     short rise[] = {0, 1, 4, 8, 15, 16, 17, 17, 17, 16, 15};
     bool correct = frames == total_frames;
-    for (int i = 0; i < frames_per_block; ++i) {
+    for (int i = 0; i < adpcm_frames_per_block; ++i) {
         short offset = rise[i < 11 ? i : 10];
         correct = correct && samples[i][0] == 200 + offset &&
                   samples[i][1] == (channels == 1 ? 200 + offset : -300 - offset);
     }
     CHECK(test.block_samples, correct);
-    CHECK(test.block_restart, samples[frames_per_block][0] == 32000 &&
-          samples[frames_per_block + 1][0] == 32767 &&
-          samples[frames_per_block][1] == (channels == 1 ? 32000 : -32000) &&
-          samples[frames_per_block + 1][1] == (channels == 1 ? 32767 : -32768));
+    CHECK(test.block_restart, samples[adpcm_frames_per_block][0] == 32000 &&
+          samples[adpcm_frames_per_block + 1][0] == 32767 &&
+          samples[adpcm_frames_per_block][1] == (channels == 1 ? 32000 : -32000) &&
+          samples[adpcm_frames_per_block + 1][1] == (channels == 1 ? 32767 : -32768));
     /* a block cut short: no whole header, no code of the last channel, and two bytes of them */
     CHECK(test.block_tail, test_samples(&format.wfx, data, word_stride - 1, samples[0], total_frames) == 0 &&
           test_samples(&format.wfx, data, 2 * word_stride - word_bytes, samples[0], total_frames) == 1 &&

@@ -18,6 +18,12 @@ HOST_PATIENCE_MS = 5000
 HOST_GRACE_MS = 3000
 HOST_LATE_MS = 3000
 NAP_MS = 500
+FRAMES_PER_SECOND = 48000
+BEFORE_SECOND_WRITE_FRAMES = FRAMES_PER_SECOND
+MIN_GAP_FRAMES = FRAMES_PER_SECOND
+MIN_RECOVERED_FRAMES = FRAMES_PER_SECOND // 4
+WRITES_BEFORE_HOLD, HOLD_MS = 20, 9000
+HOLD_NEXT_WRITE = f"{WRITES_BEFORE_HOLD}:{HOLD_MS}"
 SIX_SPEAKERS = {"alsa": "6-6/3,4,7,8,5,6", "pulse": "1,2,3,7,5,6", "windows": "6:3f"}
 OPENS_LATE = f"open:{HOST_PATIENCE_MS + 2000}"
 ASKED_LATE = f"ask:{HOST_PATIENCE_MS + 2000},open:4000"
@@ -101,7 +107,7 @@ def opens_late(s):
              ["2" if s.kind == "alsa" else "6", "2"])
     _, past_last, active = s.wrote[0]
     s.plays_to(past_last, whole=True)
-    if not active or len(s.numbers) < 48000:
+    if not active or len(s.numbers) < FRAMES_PER_SECOND:
         s.problems.append(f"{len(s.numbers)} frames, output open: {active}")
     return (f"no answer to the open for a while: silence after {s.opens[0][1]} ms, the sound from {s.numbers[0] // 48} ms "
             f"later, in the channels the game goes by")
@@ -118,7 +124,7 @@ def opens_late_and_is_lost(s):
 def answers_late_with_nothing(s):
     s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind)])
     s.expect_active_writes()
-    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000)
+    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - BEFORE_SECOND_WRITE_FRAMES)
     return "no answer to the open, then that the host has nothing now: waited for, and played on when it has"
 
 
@@ -126,14 +132,14 @@ def nothing_then_a_card(s):
     s.expect("said", s.said, [UNANSWERED_YET, found_line("alsa")])
     s.expect("the card's opens", [call for call in s.run.calls if call.startswith("open ")], ["open default 0 1"])
     s.expect_active_writes()
-    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000, whole=True)
+    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - BEFORE_SECOND_WRITE_FRAMES, whole=True)
     return "auto, no answer to the server's open, then nothing there, then a card: played on it, no frame left out"
 
 
 def answers_at_last(s):
     s.expect("said", s.said, [SERVER_SILENT, "sound: auto output: pulse", lost_line("pulse"), found_line("pulse")])
     s.expect("the server's opens", len([call for call in s.run.calls if call.startswith("play ")]), 1)
-    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000)
+    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - BEFORE_SECOND_WRITE_FRAMES)
     return "auto, a server that says nothing, and no card: opened once it answers, and not before"
 
 
@@ -189,7 +195,7 @@ def host_away(s):
     s.expect("the first frame", s.numbers[:1], [0])
     if not 0 <= missing <= HOST_WRITE_FRAMES:
         s.problems.append(f"{len(s.numbers)} taken + {s.dropped} dropped of {sent}")
-    if not tried or after < 12000 or gap < 48000:
+    if not tried or after < MIN_RECOVERED_FRAMES or gap < MIN_GAP_FRAMES:
         s.problems.append(f"{tried} opens refused, a gap of {gap} frames, {after} after it")
     s.expect("active", [active for _, _, active in s.wrote], [True] * len(s.wrote))
     return (f"a failed write, the host away for a while: opened again at try {tried + 1}, {after} frames played after a gap of "
@@ -239,7 +245,7 @@ def failing_host_runs(kind):
         return ["steps", *steps], dict(settings, SOUND_STAND_IN_APPEND="1"), partial(judged, judge)
     if kind == "windows":       # its steps have no "set"
         return [case(partial(write_held_up, then_plays=False), "open", "write:1000", "close", "open", "close", "sleep:7000",
-                     HOLD="20:9000"),
+                     HOLD=HOLD_NEXT_WRITE),
                 case(opens_late, "open", "write:16000", "close", STALL=f"open:{HOST_PATIENCE_MS + 1000}",
                      SPEAKERS=SIX_SPEAKERS[kind])]
     answers = "set:SOUND_STAND_IN_STALL="
@@ -254,7 +260,7 @@ def failing_host_runs(kind):
         case(replaced_before_the_answer, "open", "close", "set:HALO2_PORT_SOUND_OUTPUT=", "open", "sleep:4500", "close",
              STALL=ASKED_LATE, SPEAKERS=SIX_SPEAKERS[kind]),
         case(write_held_up, "open", "write:1000", "close", "set:SOUND_STAND_IN_HOLD=", "open", "sleep:7000", "open",
-             "write:500", "close", HOLD="20:9000"),
+             "write:500", "close", HOLD=HOLD_NEXT_WRITE),
         case(host_away, "open", "set:SOUND_STAND_IN_FAIL_AFTER=", f"set:SOUND_STAND_IN_REFUSE={kind}", "write:2500",
              "set:SOUND_STAND_IN_REFUSE=", "write:2500", "close", FAIL_AFTER="20"),
         case(takes_no_write, "open", "write:4500", "close", FAIL_AFTER="all"),
@@ -312,7 +318,7 @@ def lost_device(run, kind, how, auto=None):
             "STOPPED" in run.stdout or run.value("ACTIVE") != ["1"]:
         problems.append("said " + " | ".join(run.stderr))
     taken = run.numbers()
-    gaps = [(at + 1, b - a - 1) for at, (a, b) in enumerate(zip(taken, taken[1:])) if b != a + 1]
+    gaps = [(at, step - 1) for at, step in enumerate(frame_steps(taken), 1) if step != 1]
     if how in FROM_THE_START:
         gaps.insert(0, (0, taken[0] if taken else -1))
     else:       # the device's own count of what it had taken when it went

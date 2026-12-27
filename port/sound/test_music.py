@@ -12,6 +12,10 @@ from test_runs import first_difference
 
 BLOCK_BYTES, BYTES_A_SECOND, BLOCK_PAIRS = 743, 16000, 2048
 PACKET_BYTES = {"whole": 790, "several": 2400, "parts": 620, "streams": 790}
+OBJECT_HEADER_BYTES, CONTAINER_HEADER_BYTES, DATA_HEADER_BYTES = 24, 30, 50
+PADDING_FIELD_BYTES = 2
+TIME_FIELDS_BYTES = 6  # four bytes for the send time and two for the duration
+DURATION_MS = 46
 # ASF packet fields read by next_packet and payload in music.c.
 ERROR_CORRECTION = 0x82  # two bytes follow
 PADDING_LENGTH_16 = 0x10
@@ -69,8 +73,8 @@ def music_packets(blocks, layout, size):
         body = b"".join(map(payload, pieces))
         if group:
             body = bytes([len(pieces) | PAYLOAD_LENGTH_16]) + body
-        padding = size - len(head) - 2 - 6 - len(body)
-        packets.append(head + struct.pack("<HIH", padding, i * 46, 46) + body + bytes(padding))
+        padding = size - len(head) - PADDING_FIELD_BYTES - TIME_FIELDS_BYTES - len(body)
+        packets.append(head + struct.pack("<HIH", padding, i * DURATION_MS, DURATION_MS) + body + bytes(padding))
     return b"".join(packets)
 
 
@@ -84,7 +88,7 @@ def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x16
     spread = struct.pack("<BHHHB", span, BLOCK_BYTES, BLOCK_BYTES, 1, 0)
 
     def piece(name, body):
-        return NAMES[name] + struct.pack("<Q", 24 + len(body)) + body
+        return NAMES[name] + struct.pack("<Q", OBJECT_HEADER_BYTES + len(body)) + body
     objects = [piece("file", bytes(16) + struct.pack("<QQQQQQIIII", 0, 0, len(packets) // size,
                                                      (lasts + lead_ms) * 10000 if lasts else 0, 0,
                                                      lead_ms if lasts else 0, 2, size, size, BYTES_A_SECOND * 8)),
@@ -92,8 +96,8 @@ def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x16
                piece("stream", NAMES["audio"] + NAMES["spread"] +
                      struct.pack("<QIIHI", 0, len(wave), len(spread), 1, 0) + wave + spread)]
     body = b"".join(objects)
-    header = NAMES["container"] + struct.pack("<QIBB", 30 + len(body), len(objects), 1, 2) + body
-    return header + NAMES["data"] + struct.pack("<Q", 50 + len(packets)) + bytes(16) + \
+    header = NAMES["container"] + struct.pack("<QIBB", CONTAINER_HEADER_BYTES + len(body), len(objects), 1, 2) + body
+    return header + NAMES["data"] + struct.pack("<Q", DATA_HEADER_BYTES + len(packets)) + bytes(16) + \
         struct.pack("<QH", len(packets) // size, 0x101) + packets
 
 

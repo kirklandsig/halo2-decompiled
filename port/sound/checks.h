@@ -182,11 +182,13 @@ static inline void test_set_room(unsigned effect, const port_dsi3dl2reverb *sett
    tests measure each route from its recorded samples. */
 enum { test_room_delay = 3 * sound_output_rate / 20 };
 
-/* Sample I: none zero, at least 3000 from zero, the odd ones below it. */
-static inline int16_t test_level_sample(unsigned i)
+/* Fill a sound with samples at least 3000 from zero, the odd ones negative. */
+static inline void test_fill_level_samples(int16_t *samples, unsigned count)
 {
-    int value = (int)(3000 + (i * 7919u) % 5000u);
-    return (int16_t)(i % 2 ? -value : value);
+    for (unsigned i = 0; i < count; ++i) {
+        int value = (int)(3000 + (i * 7919u) % 5000u);
+        samples[i] = (int16_t)(i % 2 ? -value : value);
+    }
 }
 
 /* The first room: one reflection of its input at full level, test_room_delay
@@ -217,8 +219,8 @@ ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
    FLT_MAX keeps the sound at full level at every distance. */
 static inline LPDIRECTSOUNDBUFFER test_create_placed_voice(WAVEFORMATEX *format, float farthest)
 {
-    enum { front_left = 6, front_right = 7, rear_left = 8, rear_right = 9 };
-    DSMIXBINVOLUMEPAIR pairs[] = {{front_left, 0}, {rear_left, 0}, {front_right, 0}, {rear_right, 0}, {bin_rooms, 0}};
+    DSMIXBINVOLUMEPAIR pairs[] = {{bin_front_left, 0}, {bin_rear_left, 0}, {bin_front_right, 0},
+                                  {bin_rear_right, 0}, {bin_rooms, 0}};
     DSMIXBINS routes = {sizeof(pairs) / sizeof(pairs[0]), pairs};
     DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, format, NULL, 0};
     LPDIRECTSOUNDBUFFER b = NULL;

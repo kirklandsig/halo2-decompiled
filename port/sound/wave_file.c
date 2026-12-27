@@ -21,6 +21,12 @@ enum {
     wave_six_speakers = 0x3f   /* front pair, centre, low frequency and rear pair */
 };
 
+/* Byte offsets in the file. Stereo ends the format before the extension size. */
+enum {
+    format_tag = 20, channel_count = 22, sample_rate = 24, byte_rate = 28, block_align = 32,
+    bits_per_sample = 34, extension_size = 36, valid_bits_per_sample = 38, speaker_mask = 40, subformat = 44
+};
+
 static unsigned channels;   /* 2 or 6 */
 static int wave_fd = -1;
 static uint32_t bytes;      /* of samples in the file */
@@ -47,7 +53,8 @@ static int write_at(off_t offset, const void *data, size_t size)
 }
 
 /* Writes the wave header with the current sample data size. Stereo uses
-   plain PCM. The extended header also gives the valid bits, the speaker
+   a 16-byte PCM format. The Windows device also needs a two-byte extension
+   size for stereo. The extended header also gives the valid bits, the speaker
    mask and the PCM subformat identifier. */
 static int wave_header(void)
 {
@@ -58,18 +65,18 @@ static int wave_header(void)
     sound_put_le32(header + 4, bytes + size - 8);
     memcpy(header + 8, "WAVEfmt ", 8);
     sound_put_le32(header + 16, size - wave_outside_format);
-    header[20] = (unsigned char)format;
-    header[21] = (unsigned char)(format >> 8);
-    header[22] = (unsigned char)channels;
-    sound_put_le32(header + 24, sound_output_rate);
-    sound_put_le32(header + 28, sound_output_rate * frame);
-    header[32] = (unsigned char)frame;
-    header[34] = 16;
+    header[format_tag] = (unsigned char)format;
+    header[format_tag + 1] = (unsigned char)(format >> 8);
+    header[channel_count] = (unsigned char)channels;
+    sound_put_le32(header + sample_rate, sound_output_rate);
+    sound_put_le32(header + byte_rate, sound_output_rate * frame);
+    header[block_align] = (unsigned char)frame;
+    header[bits_per_sample] = 16;
     if (channels != 2) {
-        header[36] = wave_extension_bytes;
-        header[38] = 16;
-        sound_put_le32(header + 40, wave_six_speakers);
-        memcpy(header + 44, sound_pcm_id, sizeof(sound_pcm_id));
+        header[extension_size] = wave_extension_bytes;
+        header[valid_bits_per_sample] = 16;
+        sound_put_le32(header + speaker_mask, wave_six_speakers);
+        memcpy(header + subformat, sound_pcm_id, sizeof(sound_pcm_id));
     }
     memcpy(header + size - 8, "data", 4);
     sound_put_le32(header + size - 4, bytes);

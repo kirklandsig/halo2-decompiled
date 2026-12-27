@@ -5,6 +5,7 @@ and numbers_part for individual pitches, levels, filters and times. All use the 
 import cmath
 import math
 import operator
+from typing import NamedTuple
 
 from test_speakers import first_nonzero
 
@@ -122,6 +123,10 @@ def late_field_density(speakers, delay):
 # games asked for, their ends and some between. A pitch is 4,096 steps an octave from 48,000 frames a second, whatever the
 # sound's own rate; a level is in hundredths of a decibel, silent from -6,400 on; a level for highs holds at 5,000 Hz.
 NUMBER_MS = 400
+RELEASE_STEP_FRAMES = 512
+OSCILLATOR_TURN_UNITS = 65536
+OSCILLATOR_STEP_FRAMES = 32
+PITCH_DEPTH_PER_OCTAVE = 128
 WITHIN_DB, WITHIN_PITCH, WITHIN_MS, WITHIN_DECAY = .1, .0005, .1, .08
 PITCHES = ((22050, -4597), (32000, -2396)) + tuple(
     (44100, pitch) for pitch in (-5176, -3910, -2207, -1180, -501, 0, 523, 1225, 2011))
@@ -160,8 +165,11 @@ def decay_time(heard, hz):
     turn = [complex(math.cos(2 * math.pi * hz * i / 48000), -math.sin(2 * math.pi * hz * i / 48000)) for i in range(160)]
     parts = [abs(sum(map(operator.mul, heard[i:i + 160], turn))) ** 2 for i in range(4800, len(heard) - 159, 160)]
     steps = [sum(parts[i:i + 15]) for i in range(0, len(parts) - 14, 15)]
-    levels = [10 * math.log10(step) for step in steps[:next((i for i, step in enumerate(steps) if step < steps[0] / 316),
-                                                           len(steps))]]
+    levels = []
+    for step in steps:
+        if step < steps[0] / 316:  # 25 dB below the first measurement
+            break
+        levels.append(10 * math.log10(step))
     middle, mean = (len(levels) - 1) / 2, sum(levels) / len(levels)
     slope = sum((i - middle) * level for i, level in enumerate(levels)) / sum((i - middle) ** 2 for i in range(len(levels)))
     return -60 * .05 / slope if len(levels) > 2 else 0
@@ -217,7 +225,7 @@ def numbers_part(bench, check):
     rows = []
     for release in (9, 23):
         heard = numbers.heard("envelope", 48000, 1000, 0, release, 100, ms=600)
-        rows.append((release, 100 + release * 512 / 48, (max(i for i, v in enumerate(heard) if v) + 1) / 48))
+        rows.append((release, 100 + release * RELEASE_STEP_FRAMES / 48, (max(i for i, v in enumerate(heard) if v) + 1) / 48))
     numbers.compare("an envelope's release, from the flush at 100 ms to silence", "ms", 1, rows)
 
 
@@ -230,7 +238,8 @@ def pitches(numbers):
     rows = []
     for delta, depth in ((8, 25), (4, 25)):
         # the wave's top, a quarter of a turn in, where the pitch stands still for a while
-        quarter, wanted = 65536 // delta // 4 * 32, 1000 * 2 ** (depth / 128)
+        quarter = OSCILLATOR_TURN_UNITS // delta // 4 * OSCILLATOR_STEP_FRAMES
+        wanted = 1000 * 2 ** (depth / PITCH_DEPTH_PER_OCTAVE)
         heard = numbers.heard("vibrato", 48000, 1000, 0, delta, depth, ms=quarter // 48 + 300)
         rows.append((f"{depth} at {delta}", wanted, tone_pitch(heard, wanted, quarter - 4800)))
     numbers.compare("an oscillator's highest pitch, a quarter of its turn in", "Hz", WITHIN_PITCH, rows)
@@ -263,15 +272,28 @@ def filters(numbers):
         numbers.check(name, [] if a == b else ["it does not"])
 
 
+class SourceLevels(NamedTuple):
+    """Source arguments in numbers_test.c order. Levels are in hundredths of a decibel."""
+    direct: int = 0
+    direct_highs: int = 0
+    room: int = 0
+    room_highs: int = 0
+    obstruction: int = 0
+    occlusion: int = 0
+    occlusion_low_ratio_thousandths: int = 250
+
+
 def source_highs(numbers):
     """A 3D buffer's room settings, by which the game dulls a source behind a wall"""
-    nothing = (0, 0, 0, 0, 0, 0, 250)
-    for name, place, low in (("a blocked source's highs", 4, 0), ("a source's highs through a wall", 5, .25)):
+    plain = SourceLevels()
+    for name, field, low in (("a blocked source's highs", "obstruction", 0),
+                             ("a source's highs through a wall", "occlusion", plain.occlusion_low_ratio_thousandths / 1000)):
         rows = []
         for hz in (5000, 100):
-            whole = numbers.tone("source", hz, *nothing)
+            whole = numbers.tone("source", hz, *plain)
             for level in HIGHS if hz == 5000 else [level for level in HIGHS if level >= -889]:
-                got = tone_db(numbers.tone("source", hz, *nothing[:place], level, *nothing[place + 1:]), whole)
+                settings = plain._replace(**{field: level})
+                got = tone_db(numbers.tone("source", hz, *settings), whole)
                 rows.append((level, level / 100, got) if hz == 5000 else (f"{level} at {hz} Hz", low * level / 100, got))
         numbers.compare(name, "dB", WITHIN_DB, rows)
 

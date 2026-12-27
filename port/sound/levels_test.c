@@ -287,8 +287,8 @@ static void impulse_start(LPDIRECTSOUNDBUFFER b, unsigned number, int rewrite, u
         void *data = NULL;
         DWORD size = 0;
         IDirectSoundBuffer_Lock(b, 0, sizeof(impulse_samples[0]), &data, &size, NULL, NULL, 0);
-        for (DWORD i = 0; data && i < size / sizeof(int16_t); ++i)
-            ((int16_t *)data)[i] = test_level_sample(i);
+        if (data)
+            test_fill_level_samples(data, size / sizeof(int16_t));
         IDirectSoundBuffer_Pause(b, DSBPAUSE_RESUME);
     }
     IDirectSoundBuffer_SetCurrentPosition(b, 0);
@@ -490,8 +490,7 @@ int main(int argc, char **argv)
         printf("FAIL the table\n");
         return 1;
     }
-    for (unsigned i = 0; i < sizeof(sound) / sizeof(sound[0]); ++i)
-        sound[i] = test_level_sample(i);
+    test_fill_level_samples(sound, sizeof(sound) / sizeof(sound[0]));
     test_clock(0);
     LPDIRECTSOUND device = NULL;
     if (DirectSoundCreate(NULL, &device, NULL) != S_OK || !device) {

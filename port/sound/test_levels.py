@@ -56,7 +56,7 @@ def voice_routes(row, width):
     return routes, shares
 
 
-def stream_routes(row, width):
+def stream_routes(row):
     """The stream's one send, whose voice plays on both speakers in front"""
     level = level_gain(STREAM_LEVELS[row])
     return [(0, 11, level, {direct_path(0): (level, level)})], [((0, 1.0), (1, 1.0))]
@@ -77,7 +77,7 @@ def level_problems(recording, light, mode):
     sound, at, row = known_sound(count), 0, 0
     for ms, moves_to in PACE:
         row = moves_to or row
-        routes, shares = (voice_routes if mode == "voice" else stream_routes)(row, width)
+        routes, shares = voice_routes(row, width) if mode == "voice" else stream_routes(row)
         voice.commit(at)
         for k, block in blocks(at, ms * 48):
             states = voice.block(k, block, routes)
@@ -129,7 +129,7 @@ def room_level_problems(recording, light):
 # The first two starts rewrite a paused buffer, resume it, seek to the start and set full volume.
 # The second leaves 1 ms of silence after the seek. The third seeks again while playing at -6 dB.
 # Bin 14 sends half the sample to each front speaker.
-IMPULSE_STARTS, IMPULSE_FRAMES = 3, 2400
+IMPULSE_STARTS, IMPULSE_CHECK_MS = 3, 50
 # The first three packets play for RESTART_WORK frames, then move toward row 1 for RESTART_CUT frames.
 # A flush ends each of the first two, so the next packet starts at its own level.
 # The third ends naturally. The fourth finishes its glide within the next RESTART_WORK frames.
@@ -152,7 +152,7 @@ def impulse_problems(recording):
     problems = first_wrong(recording, 0, [(0,) * recording.width] * starts[0][1], "before the first start")
     for number, at, silent in starts:
         wanted = (on_front(0 if k < silent else round(0.5 * x), recording.width)
-                  for k, x in enumerate(known_sound(IMPULSE_FRAMES)))
+                  for k, x in enumerate(known_sound(IMPULSE_CHECK_MS * 48)))
         problems += first_wrong(recording, at, wanted, f"start {number}")
     return problems
 

@@ -113,13 +113,14 @@ unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
         return frames;
     if (s->flushing && s->flush_at > sound_device.frame && s->flush_at - sound_device.frame < frames)
         frames = (unsigned)(s->flush_at - sound_device.frame);
-    uint64_t end = s->first->samples.frames * frame_unit;
     if (!s->pause) {
+        uint64_t end = s->first->samples.frames * frame_unit;
         if (end <= s->player.phase)
             return 0;
-        uint64_t until = 1 + (end - s->player.phase - 1) / s->player.step;
-        if (until < frames)
-            frames = (unsigned)until;
+        /* Round up as sound_mix_span does. Even a fraction of the last sample takes an output frame. */
+        uint64_t remaining = 1 + (end - s->player.phase - 1) / s->player.step;
+        if (remaining < frames)
+            frames = (unsigned)remaining;
     }
     return frames;
 }

@@ -170,10 +170,12 @@ static void queue_checks(LPDIRECTSOUND sound)
     CHECK(stream.Release, test_stream_count() == 0 && q.log.count == 6 && !q.done[0] && q.log.results[5] == q.state[0]);
 }
 
+enum { mono_packet_bytes = 100 * adpcm_bytes_per_channel };
+
 /* The game's packed samples, whose pitch changes in the middle. */
 static void change_pitch(LPDIRECTSOUNDSTREAM s)
 {
-    BYTE samples[3600] = {};
+    BYTE samples[mono_packet_bytes] = {};
     DWORD size = 0, state = 99;
     XMEDIAPACKET p = {samples, sizeof(samples), &size, &state, NULL, NULL};
     s->Process(&p, NULL);
@@ -229,7 +231,7 @@ static void set_voice(LPDIRECTSOUNDSTREAM s)
    stream lets go of it when the buffer is given back. */
 static void play_into_buffer(LPDIRECTSOUND sound, LPDIRECTSOUNDSTREAM s)
 {
-    static BYTE samples[3600];
+    static BYTE samples[mono_packet_bytes];
     DWORD size = 0;
     XMEDIAPACKET p = {samples, sizeof(samples), &size, NULL, NULL, NULL};
     DSBUFFERDESC desc = buffer_desc(NULL, 0);
@@ -256,9 +258,9 @@ static void play_into_buffer(LPDIRECTSOUND sound, LPDIRECTSOUNDSTREAM s)
 
 static void voice_checks(LPDIRECTSOUND sound)
 {
-    enum { rate = 44100, frames_per_block = 64, block_bytes = 36 };
-    XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, 1, rate, block_bytes * (rate / frames_per_block),
-                                   block_bytes, 4, sizeof(WORD)}, frames_per_block};
+    enum { rate = 44100, blocks_per_second = rate / adpcm_frames_per_block };
+    XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, 1, rate, adpcm_bytes_per_channel * blocks_per_second,
+                                   adpcm_bytes_per_channel, 4, sizeof(WORD)}, adpcm_frames_per_block};
     LPDIRECTSOUNDSTREAM s = open_stream(sound, &format.wfx, 2);
     if (!s)
         return;

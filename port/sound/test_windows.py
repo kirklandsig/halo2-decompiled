@@ -6,7 +6,8 @@ import subprocess
 
 import probe            # port/probe.py: how the port builds for Windows
 import test_settings
-from test_build import OUT, ROOT, SOUND, WINDOWS_STAND_IN, WINDOWS_STAND_IN_EXPORTS, fresh_folder
+from test_bench import c_source_names
+from test_build import OUT, ROOT, WINDOWS_STAND_IN, WINDOWS_STAND_IN_EXPORTS, fresh_folder
 from test_runs import NotRun, Started
 
 NO_DRIVER = {"WINEDLLOVERRIDES": "winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv=d",
@@ -70,7 +71,7 @@ class WindowsBench:
         WRAP names the calls to intercept. Build even if Wine is unavailable, then report NotRun."""
         if name not in self.programs:
             if files is None:
-                files = [path.stem for path in sorted(SOUND.glob("*.c")) if "_test" not in path.stem]
+                files = c_source_names()
             objects = [self.compile(f"port/sound/{file}.c") for file in [*files, name] if file not in LINUX_FILES]
             made = self.folder / (name + ".exe")
             self.build([self.tools["lld"]] + probe.WINDOWS_LINK_FLAGS +

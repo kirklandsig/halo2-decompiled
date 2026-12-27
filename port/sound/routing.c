@@ -21,6 +21,12 @@ double sound_level(double volume)
    ones are on the right.) */
 #define no_corner(bin) ((bin) > bin_last_speaker || (bin) == bin_centre || (bin) == bin_low)
 
+/* Given a corner bin, return true for the rear pair in either set of bins. */
+static inline int rear_corner(DWORD bin)
+{
+    return bin == bin_direct_rear_left || bin == bin_direct_rear_right || bin >= bin_rear_left;
+}
+
 /* How a placed source's power is split between the front and the rear. */
 struct front_rear { double front, rear; };
 
@@ -87,11 +93,15 @@ static struct sound_pair fold(DWORD bin)
 {
     const double surround = 0.7071067811865475;
     switch (bin) {
-    case 0: case 6: return (struct sound_pair){1, 0};           /* front left */
-    case 1: case 7: return (struct sound_pair){0, 1};           /* front right */
+    case bin_direct_front_left: case bin_front_left:
+        return (struct sound_pair){1, 0};
+    case bin_direct_front_right: case bin_front_right:
+        return (struct sound_pair){0, 1};
     case bin_centre: return (struct sound_pair){surround, surround};
-    case 4: case 8: return (struct sound_pair){surround, 0};    /* rear left */
-    case 5: case 9: return (struct sound_pair){0, surround};    /* rear right */
+    case bin_direct_rear_left: case bin_rear_left:
+        return (struct sound_pair){surround, 0};
+    case bin_direct_rear_right: case bin_rear_right:
+        return (struct sound_pair){0, surround};
     default: return (struct sound_pair){0.5, 0.5};
     }
 }
@@ -191,12 +201,16 @@ static struct sound_pair *own_speaker(struct sound_mix *mix, DWORD bin, struct s
 {
     double middle = (gain->left + gain->right) / 2;
     switch (bin) {
-    case 0: case 6: *gain = (struct sound_pair){gain->left, 0}; return mix->dry;
-    case 1: case 7: *gain = (struct sound_pair){0, gain->right}; return mix->dry;
+    case bin_direct_front_left: case bin_front_left:
+        *gain = (struct sound_pair){gain->left, 0}; return mix->dry;
+    case bin_direct_front_right: case bin_front_right:
+        *gain = (struct sound_pair){0, gain->right}; return mix->dry;
     case bin_centre: *gain = (struct sound_pair){middle, 0}; return mix->centre_low;
     case bin_low: *gain = (struct sound_pair){0, middle}; return mix->centre_low;
-    case 4: case 8: *gain = (struct sound_pair){gain->left, 0}; return mix->rear;
-    case 5: case 9: *gain = (struct sound_pair){0, gain->right}; return mix->rear;
+    case bin_direct_rear_left: case bin_rear_left:
+        *gain = (struct sound_pair){gain->left, 0}; return mix->rear;
+    case bin_direct_rear_right: case bin_rear_right:
+        *gain = (struct sound_pair){0, gain->right}; return mix->rear;
     }
     return NULL;
 }
@@ -231,7 +245,7 @@ void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const
    the source's whole power. */
 static int positional_bin(DWORD bin)
 {
-    return bin >= 6 && bin <= 9;
+    return bin >= bin_front_left && bin <= bin_rear_right;
 }
 
 /* The rooms' bin. It takes a 3D voice at its distance's gain, the same on both
@@ -375,7 +389,7 @@ static struct sound_pair front_and_rear(const struct voice_settings *v, const st
         DWORD bin = v->pairs[i].dwMixBin;
         if (no_corner(bin))
             continue;
-        unsigned side = bin % 2, behind = bin == 4 || bin == 5 || bin >= 8;
+        unsigned side = bin % 2, behind = rear_corner(bin);
         double level = v->levels[i] * bin_headroom(sound_device.headroom[bin]);
         if (split && positional_bin(bin))
             level *= behind ? split->rear : split->front;
@@ -496,7 +510,7 @@ static void route_one(struct route_block *block, unsigned route, DWORD bin, doub
     block->sounded = 1;
     struct sound_pair gain = {block->pan.left * send, block->pan.right * send};
     if (block->positional && positional_bin(bin)) {
-        double share = bin < 8 ? block->split.front : block->split.rear;
+        double share = rear_corner(bin) ? block->split.rear : block->split.front;
         gain.left *= share;
         gain.right *= share;
     } else if (block->positional && rooms_bin(bin)) {

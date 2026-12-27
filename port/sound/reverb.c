@@ -140,7 +140,7 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     double spacing = 1 - .45 * bound(p->flDensity, 0, 100) / 100;
     double decay = bound(p->flDecayTime, .05, 30);
     double hf_decay = decay * bound(p->flDecayHFRatio, .1, 4);
-    double all = 0;
+    double sum_squared_gains = 0;
     for (unsigned k = 0; k < lines; ++k) {
         struct line *l = &r->line[k];
         l->length = (unsigned)lrint(line_length[k] * spacing);
@@ -150,7 +150,7 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         sound_bands_set(&l->gain, pow(.001, seconds / decay), pow(.001, seconds / hf_decay), reference);
         /* Round the product before adding it, including on hosts with fused multiply-add. */
         double power = l->gain.low * l->gain.low;
-        all += power;
+        sum_squared_gains += power;
     }
     /* Keep the whole late field at the game's level however long it decays.
        Each line receives the input, with power 1 here, and one eighth of
@@ -158,8 +158,8 @@ void sound_room_set(struct sound_image *image, DWORD effect)
        POWER_PER_LINE = 1 + POWER_PER_LINE * SUM_SQUARED_GAINS / 8.
        Each output takes four lines. Reduce its gain to account for their
        combined power. */
-    double through = 1 + all / lines / (1 - all / lines);
-    r->late_normalization = 1 / sqrt(lines / 2 * through);
+    double power_per_line = 1 + sum_squared_gains / lines / (1 - sum_squared_gains / lines);
+    r->late_normalization = 1 / sqrt(lines / 2 * power_per_line);
 }
 
 /* How fast a source fades in the room as it goes away. The room must be there. */

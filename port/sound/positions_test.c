@@ -232,12 +232,9 @@ static int run(int light, int turned, enum play_mode mode)
 {
     int room = mode == room_echo || mode == lost_sources;
     int fixed = mode == fixed_source || room;
-    for (unsigned i = 0; i < frames; ++i)
-        sound[i] = test_level_sample(i);
-    for (unsigned i = 0; i < move_steps * step_frames; ++i)
-        long_sound[i] = test_level_sample(i);
-    for (unsigned i = 0; i < sizeof(pace_sound) / sizeof(pace_sound[0]); ++i)
-        pace_sound[i] = test_level_sample(i);
+    test_fill_level_samples(sound, frames);
+    test_fill_level_samples(long_sound, sizeof(long_sound) / sizeof(long_sound[0]));
+    test_fill_level_samples(pace_sound, sizeof(pace_sound) / sizeof(pace_sound[0]));
     test_clock(0);
     LPDIRECTSOUND device = NULL;
     if (DirectSoundCreate(NULL, &device, NULL) != S_OK || !device) {
@@ -276,7 +273,8 @@ static int run(int light, int turned, enum play_mode mode)
     }
     static const float nowhere[] = {HUGE_VALF, 0, 0}, near[] = {0, 0, 2}, here[] = {0, 0, 0};
     if (mode == lost_sources) {
-        int played = play_at(nowhere, room_gap_ms, FLT_MAX) + play_at(near, room_gap_ms, HUGE_VALF);
+        int played = play_at(nowhere, room_gap_ms, FLT_MAX);
+        played += play_at(near, room_gap_ms, HUGE_VALF);
         test_set_reflection(HUGE_VALF);
         played += play_at(here, room_gap_ms, FLT_MAX);
         test_set_reflection(0);

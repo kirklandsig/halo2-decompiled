@@ -88,7 +88,7 @@ struct sink_answer { int done; unsigned speakers; };
 
 static int has(const struct pa_channel_map *map, int position)
 {
-    for (unsigned i = 0; i < map->channels && i < 32; ++i)
+    for (unsigned i = 0; i < map->channels && i < sizeof(map->map) / sizeof(map->map[0]); ++i)
         if (map->map[i] == position)
             return 1;
     return 0;

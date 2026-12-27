@@ -16,7 +16,7 @@ extern void sound_game_update_waiting(void) __attribute__((weak));
    only the clock thread the last. */
 enum { game_plays, game_waits, clock_updating_sound };
 static int state;
-static unsigned entered;    /* how often the game's thread went into a wait: tells one long wait from many short ones */
+static unsigned wait_count; /* how often the game's thread went into a wait: tells one long wait from many short ones */
 static unsigned depth;      /* how many pairs it is in, one in another; no other thread touches this */
 static unsigned long game;  /* that thread: the one of the last work call outside the clock's routine */
 static int game_known;
@@ -55,7 +55,7 @@ void sound_game_waits(void)
 {
     if (!on_game_thread() || depth++)
         return;
-    __atomic_add_fetch(&entered, 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&wait_count, 1, __ATOMIC_RELAXED);
     __atomic_store_n(&state, game_waits, __ATOMIC_RELEASE);
 }
 
@@ -75,21 +75,21 @@ void sound_game_back(void)
 
 void sound_waits_tick(unsigned ms)
 {
-    static unsigned seen, waited;
+    static unsigned previous_wait_count, waited_ms;
     /* Read the state before the wait count. The game increments the count before it announces a wait.
        Reading the count first could pair the old count with a new wait and give it the previous wait's
        elapsed time. */
     int waiting = __atomic_load_n(&state, __ATOMIC_ACQUIRE) == game_waits;
-    unsigned now = __atomic_load_n(&entered, __ATOMIC_RELAXED);
-    if (!waiting || now != seen) {
-        seen = now;
-        waited = 0;
+    unsigned current_wait_count = __atomic_load_n(&wait_count, __ATOMIC_RELAXED);
+    if (!waiting || current_wait_count != previous_wait_count) {
+        previous_wait_count = current_wait_count;
+        waited_ms = 0;
         return;
     }
-    waited += ms;
-    if (waited < long_wait_ms || !sound_game_update_waiting)
+    waited_ms += ms;
+    if (waited_ms < long_wait_ms || !sound_game_update_waiting)
         return;
-    waited = long_wait_ms;
+    waited_ms = long_wait_ms;
     pthread_mutex_lock(&keeping);
     int waits = game_waits;
     if (__atomic_compare_exchange_n(&state, &waits, clock_updating_sound, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {

@@ -15,6 +15,19 @@ LIBRARY_SETTING = {"alsa": "HALO2_PORT_SOUND_ALSA_LIBRARY", "pulse": "HALO2_PORT
 # the calls of the device that observe_test.c stands in front of: the clock, free and the loader
 OBSERVED = ("sound_now", "free", "dlopen")
 WAVE_HEADER_BYTES = {2: 44, 6: 68}
+WAVE_EXTENSION_BYTES = 22  # valid bits, speaker mask and PCM identifier
+WAVE_OUTSIDE_FORMAT = 28   # RIFF and WAVE plus the fmt and data chunk headers
+
+
+def c_source_names(folder=SOUND, omit=()):
+    """List non-test C files in build order, omitting the requested names. Names exclude the .c suffix."""
+    return [path.stem for path in sorted(folder.glob("*.c")) if "_test" not in path.stem and path.stem not in omit]
+
+
+def linux_link_command(program, objects, wrap):
+    """Build the Linux link command with the wrappers and objects in the caller's order."""
+    wrappers = ["-Wl,--wrap=" + name for name in wrap]
+    return LINK + wrappers + ["-o", program, *objects, "-lpthread", "-lm", "-ldl"]
 
 
 def wave_data(path, channels=2):
@@ -23,8 +36,8 @@ def wave_data(path, channels=2):
     frame, start = 2 * channels, WAVE_HEADER_BYTES[channels]
     form = (1, channels, 48000, 48000 * frame, frame, 16)
     if channels == 6:       # the extended format, the mask of the six speakers and the identifier of plain samples
-        form = (0xfffe, *form[1:], 22, 16, 0x3f, bytes.fromhex("0100000000001000800000aa00389b71"))
-    header = (b"RIFF", len(data) - 8, b"WAVE", b"fmt ", start - 28, *form, b"data", len(data) - start)
+        form = (0xfffe, *form[1:], WAVE_EXTENSION_BYTES, 16, 0x3f, bytes.fromhex("0100000000001000800000aa00389b71"))
+    header = (b"RIFF", len(data) - 8, b"WAVE", b"fmt ", start - WAVE_OUTSIDE_FORMAT, *form, b"data", len(data) - start)
     shape = "<4sI4s4sIHHIIHH" + ("HHI16s" if channels == 6 else "") + "4sI"
     if len(data) < start or (len(data) - start) % frame or struct.unpack_from(shape, data) != header:
         raise RuntimeError(f"{path.name} is no wave file of {channels} channels, or its sizes are wrong")
@@ -97,7 +110,7 @@ class Bench:
         return compile_one(self.host, source, "test_", self.log)
 
     def link(self, program, objects, wrap):
-        self.run(LINK + ["-Wl,--wrap=" + name for name in wrap] + ["-o", program, *objects, "-lpthread", "-lm", "-ldl"])
+        self.run(linux_link_command(program, objects, wrap))
 
     def program(self, name, files=None, wrap=()):
         """Build NAME.c once. FILES selects device objects by stem. WRAP names calls to intercept.

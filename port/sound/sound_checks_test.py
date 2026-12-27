@@ -2,18 +2,21 @@
 
     python3 port/sound/sound_checks_test.py
 """
+import math
 from pathlib import Path
 import struct
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # port/probe.py and port/test_settings.py
-from test_bench import Recording
-from test_clock import threads_match
+from test_bench import Recording, c_source_names, linux_link_command
+from test_build import LINK
+from test_clock import device_problems, sound_problems, split_devices, threads_match
 from test_levels import first_audible_frame
-from test_lost_hosts import Steps
-from test_numbers import count_returns
+from test_lost_hosts import LOST_FRAMES, Steps, found_line, lost_device, lost_line
+from test_numbers import count_returns, decay_time
 from test_outputs import replay_problems
 from test_queue import Drifted, sent_in_order, split_dry_spells
 from test_reference import PHASE_UNIT, check_spans, interpolated_tone
@@ -23,6 +26,34 @@ from test_windows import WindowsBench
 
 
 class SoundChecks(unittest.TestCase):
+    def test_link_order(self):
+        command = linux_link_command("test", ["driver.o", "device.o"], ["sound_now", "free"])
+        self.assertEqual(command, LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-o", "test",
+                                          "driver.o", "device.o", "-lpthread", "-lm", "-ldl"])
+
+    def test_device_sources(self):
+        folder = SimpleNamespace(glob=lambda pattern: map(Path, ("waits.c", "waits_test.c", "outputs_test_wave.c",
+                                                                 "voice_source.c", "buffer.c")))
+        self.assertEqual(c_source_names(folder), ["buffer", "voice_source", "waits"])
+        self.assertEqual(c_source_names(folder, omit=("voice_source",)), ["buffer", "waits"])
+
+    def test_only_incomplete_sounds_count_as_cut(self):
+        a, b, c = (bytes([i]) * 48 for i in range(1, 4))
+        with patch("test_clock.clock_sounds", return_value={"a": a, "b": b, "c": c}):
+            self.assertEqual(sound_problems(b + a + c), (["the sounds out of order"], 0))
+            self.assertEqual(sound_problems(a + a + b + c[:43]), (["a twice", "c not whole (10 of 12 frames)"], 1))
+            self.assertEqual(sound_problems(b"")[1], 3)
+
+    def test_device_cut_stops_at_last_matching_frame(self):
+        minimum = 450 * 48  # 450 ms on the first device
+        first, second, third = b"aaaa" * (minimum + 1), b"aaab", b"cccc"
+        cut = first[:-4]
+        self.assertEqual(device_problems(cut, 1, first), ([], minimum))
+        self.assertTrue(device_problems(cut[:-4], 1, first)[0])
+        self.assertTrue(device_problems(first, 1, first)[0])
+        with patch("test_clock.order_sounds", return_value={1: first, 2: second, 3: third}):
+            self.assertEqual(split_devices(cut + second + third), [cut, second, third])
+
     def test_threads(self):
         for live in (True, False):
             self.assertTrue(threads_match(["none"] * 3, live))
@@ -41,7 +72,7 @@ class SoundChecks(unittest.TestCase):
         self.assertEqual(first_nonzero([0, -1]), 1)
 
     def test_output_lost_during_second_write(self):
-        run = SimpleNamespace(stdout=["OPEN 1 1 0 2", "WROTE 1 0 480 1", "WROTE 2 480 960 0"],
+        run = SimpleNamespace(stdout=["OPEN 1 1 0 2", "WROTE 1 0 480 1", "WROTE 1 480 960 0"],
                               numbers=lambda: [], counts=lambda kind: (0, 0), stderr=[])
         steps = Steps(run, "alsa")
         steps.expect_active_writes()
@@ -50,6 +81,22 @@ class SoundChecks(unittest.TestCase):
     def test_return_threshold(self):
         self.assertEqual(count_returns([], 0), 0)
         self.assertEqual(count_returns([1000, -100, 10, -11, 0], 1), 2)
+
+    def test_decay_stops_at_first_drop(self):
+        # Halve the amplitude every 50 ms. A later loud return must not change the fit.
+        step = 50 * 48
+        heard = [0] * (100 * 48) + [16] * step + [8] * step + [4] * step
+        expected = 60 * .05 / (20 * math.log10(2))
+        self.assertAlmostEqual(decay_time(heard, 0), expected)
+        self.assertAlmostEqual(decay_time(heard + [0] * step + [16] * step, 0), expected)
+
+    def test_device_gap_counts_only_missing_frames(self):
+        run = SimpleNamespace(stderr=[lost_line("alsa"), found_line("alsa")], stdout=[], value=lambda key: ["1"],
+                              calls=["gone 2"], numbers=lambda: [0, 1, 5, 5],
+                              write_problems=lambda: [], write_text=lambda: "")
+        _, problems = lost_device(run, "alsa", "write")
+        self.assertEqual(problems, ["4 frames taken, gaps [(2, 3), (3, -1)]",
+                                    f"the last frame taken is [5], not {LOST_FRAMES - 1}"])
 
     def test_replay_reports_frames_before_calls(self):
         run = SimpleNamespace(data=numbered(1), plain_calls=lambda: ["close 1"])
