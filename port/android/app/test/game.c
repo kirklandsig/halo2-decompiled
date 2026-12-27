@@ -21,7 +21,8 @@ static void check_tilt_settings(const struct port_setting_pair *settings)
 
 int port_start(const struct port_setting_pair *files, size_t count)
 {
-	assert(count == 3 || count == 7);
+	static int starts;
+	assert(count == (starts++ ? 7u : 3u));
 	if (count == 7)
 		check_tilt_settings(files + 3);
 	assert(!strcmp(files[0].name, "HALO2_PORT_DRIVE_D") && !strcmp(files[0].value, "/game/🎮"));

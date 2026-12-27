@@ -408,9 +408,11 @@ public class Test {
         TiltChoice tilt = new TiltChoice();
         assert Arrays.equals(tilt.settings(), new String[] {"HALO2_PORT_TILT_AIM", "off", "HALO2_PORT_TILT_AIM_SPEED", "1.0",
                 "HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0", "HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "0"});
+        assert tilt.words().equals("tilt aiming off");
         tilt.mode = 2;
         tilt.speed = 25;
         tilt.invertVertical = true;
+        assert tilt.words().equals("tilt aiming zoomed, speed 2.5, up and down swapped");
         return tilt.settings();
     }
 

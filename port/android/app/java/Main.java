@@ -328,6 +328,7 @@ public final class Main extends Activity {
             try {
                 build += " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
+            build += "\n" + settings.forReport();
             String log = snapshot.isEmpty() ? new LastRun(getFilesDir()).read() : snapshot;
             String report = Report.make(build, Build.MODEL, Build.VERSION.RELEASE, driver, log);
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report);

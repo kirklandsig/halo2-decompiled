@@ -14,6 +14,14 @@ final class TiltChoice {
         return speed / 10 + "." + speed % 10;
     }
 
+    // The choice in words, for the report that a player shares.
+    String words() {
+        if (mode == 0)
+            return "tilt aiming off";
+        return "tilt aiming " + MODES[mode] + ", speed " + speedText() +
+                (invertHorizontal ? ", left and right swapped" : "") + (invertVertical ? ", up and down swapped" : "");
+    }
+
     // The game's settings for this choice, names and values by turns.
     String[] settings() {
         return new String[] {

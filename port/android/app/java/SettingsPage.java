@@ -24,6 +24,11 @@ final class SettingsPage {
         return preferences.contains("tilt") ? tilt().settings() : new String[0];
     }
 
+    // What the player chose, for the report. The game's own line about it is soon pushed out of the short log.
+    String forReport() {
+        return tilt().words();
+    }
+
     private TiltChoice tilt() {
         TiltChoice choice = new TiltChoice();
         choice.mode = preferences.getInt("tilt", choice.mode);

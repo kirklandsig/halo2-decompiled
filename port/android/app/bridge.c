@@ -27,10 +27,16 @@ METHOD(jint, launch)(CLASS, jbyteArray settings)
 	const char *at = (const char *)text, *end = at + size;
 	while (at < end && count < MOST_SETTINGS)
 	{
+		const char *next = memchr(at, 0, (size_t)(end - at));
+		if (!next || next + 1 >= end)
+			break;
 		pairs[count].name = at;
-		at += strlen(at) + 1;
+		at = next + 1;
+		next = memchr(at, 0, (size_t)(end - at));
+		if (!next)
+			break;
 		pairs[count++].value = at;
-		at += strlen(at) + 1;
+		at = next + 1;
 	}
 	int result = at == end ? port_start(pairs, count) : -1;
 	(*env)->ReleaseByteArrayElements(env, settings, text, JNI_ABORT);

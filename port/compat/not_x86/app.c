@@ -171,6 +171,10 @@ static void forget_tilt(void)
    The game acknowledges a pause at a frame boundary. The host serializes control calls. */
 static int set_paused(int pause)
 {
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	if (!pause)
+		forget_tilt();
+#endif
 	pthread_mutex_lock(&app.lock);
 	if (!started || app.stop || app.progress.state == PORT_ENDED)
 	{
@@ -184,7 +188,8 @@ static int set_paused(int pause)
 	int result = app.stop || app.progress.state == PORT_ENDED ? -1 : 0;
 	pthread_mutex_unlock(&app.lock);
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
-	forget_tilt();
+	if (pause)
+		forget_tilt();
 #endif
 	return result;
 }
