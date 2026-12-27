@@ -47,5 +47,5 @@ void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listen
     g_sound_system_globals = saved;
 
     /* A running channel with current routing only needs its new pitch. */
-    program_pitch(stream, 1, scale * cents);
+    program_pitch(stream, _sound_sample_rate_44100, scale * cents);
 }

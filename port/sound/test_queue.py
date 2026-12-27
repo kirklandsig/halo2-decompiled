@@ -22,6 +22,7 @@ HELD_HOST = (["passes", HELD_HOST_FRAMES, "20"],
              {"HALO2_PORT_SOUND_QUEUE_MS": "3000", "SOUND_STAND_IN_HOLD": f"15:{HELD_HOST_MS}"})
 IN_HAND_SHARE = 0.6
 # The same for less than the reserve, through the default queue, as a PC whose processors all draw does it: never dry.
+RESERVE_SLACK_US = 5000
 SHORT_HOLD_MS = 70
 SHORT_HOLD_FRAMES = 96000
 SHORT_HOLD = (["passes", SHORT_HOLD_FRAMES, "10"], {"SOUND_STAND_IN_HOLD": f"60:{SHORT_HOLD_MS}"})
@@ -78,9 +79,15 @@ SETTING_FRAMES = 48000
 
 def sent_in_order(run, count):
     """Whether the host took the COUNT numbered frames, each once"""
-    if run.data == numbered(count):
+    wanted = numbered(count)
+    if run.data == wanted:
         return []
-    return [f"{len(run.data) // 4} frames taken of {count}, the first wrong one {first_difference(run.data, numbered(count))}"]
+    return [f"{len(run.data) // 4} frames taken of {count}, the first wrong one {first_difference(run.data, wanted)}"]
+
+
+def frame_steps(numbers):
+    """Return differences between consecutive frame numbers, with zero for a repeated frame."""
+    return [b - a for a, b in zip(numbers, numbers[1:])]
 
 
 def newest_kept(run, kind, total):
@@ -128,7 +135,7 @@ def short_hold(run, kind):
     """Check that the default queue delivers every frame in order through a brief stall in a host write.
     Allow a dry spell only if nearly a full reserve or more has passed since the previous write."""
     spells = run.spells(kind)
-    early = [spell for spell in spells if spell[2] < OUTPUT_RESERVE_US - 5000]
+    early = [spell for spell in spells if spell[2] < OUTPUT_RESERVE_US - RESERVE_SLACK_US]
     problems = sent_in_order(run, SHORT_HOLD_FRAMES) + hold_up_problems([spell for spell in spells if spell not in early])
     if sum(call.startswith("hold ") for call in run.calls) != 1:
         problems.append("the host was not held once")
@@ -149,11 +156,21 @@ def small_pieces(run, kind):
             f"than {int(least[0]) // 1000} ms in hand)", problems)
 
 
+def split_dry_spells(spells):
+    """Separate long gaps from shorter ones that a busy host can explain."""
+    long_ones, others = [], []
+    for spell in spells:
+        if spell[0] >= LONGEST_HOLD_UP_US:
+            long_ones.append(spell)
+        else:
+            others.append(spell)
+    return long_ones, others
+
+
 def long_pause(run, kind):
     """LONG_PAUSE: one long dry spell, behind the first pass (give or take what its pass came late or early by)"""
     spells = run.spells(kind)
-    long_ones = [spell for spell in spells if spell[0] >= LONGEST_HOLD_UP_US]
-    others = [spell for spell in spells if spell not in long_ones]
+    long_ones, others = split_dry_spells(spells)
     problems = sent_in_order(run, LONG_PAUSE_FRAMES) + reported(run, kind) + run.write_problems() + hold_up_problems(others)
     if len(long_ones) != 1 or long_ones[0][0] >= LONG_PAUSE_MOST_US or \
             not LONG_PAUSE_FIRST_FRAMES * 9 // 10 <= long_ones[0][1] < 2 * LONG_PAUSE_FIRST_FRAMES:
@@ -185,8 +202,7 @@ def default_queue(run, kind):
     """The same passes through the default queue: an underrun a pass behind the first, as many as the stand-in saw but for a
     busy machine's (which the output may miss while its own thread is held up)"""
     spells, passes = run.spells(kind), run.number("PASSES")
-    long_ones = [spell for spell in spells if spell[0] >= LONGEST_HOLD_UP_US]
-    others = [spell for spell in spells if spell not in long_ones]
+    long_ones, others = split_dry_spells(spells)
     underruns, dropped = run.counts(kind)
     problems = newest_kept(run, kind, DEFAULT_QUEUE_FRAMES) + hold_up_problems(others)
     if len(long_ones) < passes - 2 or not len(long_ones) <= underruns <= len(spells):
@@ -200,10 +216,10 @@ class Drifted:
 
     def __init__(self, run, kind, ppm):
         numbers = run.numbers()
-        steps = list(zip(numbers, numbers[1:]))
-        self.steps = collections.Counter(b - a for a, b in steps)
+        steps = frame_steps(numbers)
+        self.steps = collections.Counter(steps)
         self.repeated, self.left_out = self.steps[0], self.steps[2]
-        self.skips = [(at, a) for at, (a, b) in enumerate(steps) if b - a > 2]      # (its place, the frame before it)
+        self.skips = [(at, numbers[at]) for at, step in enumerate(steps) if step > 2]  # index and frame before each skip
         self.skipped = sum((step - 1) * count for step, count in self.steps.items() if step > 2)
         self.taken, self.drift = len(numbers), abs(ppm) * MINUTE_FRAMES // 1000000
         self.spells = run.spells(kind)

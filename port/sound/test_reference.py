@@ -139,18 +139,27 @@ def tone(i):
     return (phase - 16 if phase < 32 else 48 - phase) * 512
 
 
+# As in state.h, one input sample spans this many units of phase.
+PHASE_UNIT = 48000 * 4096
+
+
+def interpolated_tone(phase):
+    """Interpolate the test tone at an integer phase before any filtering or rounding."""
+    frame, fraction = divmod(phase, PHASE_UNIT)
+    start = tone(frame)
+    return start + (tone(frame + 1) - start) * fraction / PHASE_UNIT
+
+
 def modulation_cases():
     def lfo(age, delay):
         return math.sin(2 * math.pi * max(0, age // 32 - delay) / 128)
 
     phase = 0
-    unit = 48000 * 4096
     pitched = []
     for i in range(4224):
-        frame, frac = divmod(phase, unit)
-        pitched.append(tone(frame) + (tone(frame + 1) - tone(frame)) * frac / unit)
+        pitched.append(interpolated_tone(phase))
         ratio = 2 ** (.5 * lfo(i, 3)) if i < 4160 else 1
-        phase += int(unit * ratio + .5)
+        phase += int(PHASE_UNIT * ratio + .5)
     shifts = [1.5 * lfo(i, 0) for i in range(4096)]
     modulated = filter_reference(pitched[:4096], 1200, 0, shifts=shifts)
     swept = filter_reference([tone(i) for i in range(2048)], 1200, 0, shifts=shifts)
@@ -273,23 +282,23 @@ def diffusion_problems(heard, count):
     return []
 
 
+# sound_playback.cpp uses world units per second and converts the natural log of a speed ratio to cents.
+SPEED_OF_SOUND = single(111.548553)
+CENTS_PER_NATURAL_LOG_UNIT = single(1731.234)
+BASE_PITCH_44100 = -501  # device steps from 48 kHz, as in sound_driver_channel_update
+
+
 def velocity_cases():
     signals = {}
-    unit = 48000 * 4096
-    speed = single(111.548553)
     for name, source, listener, scale in (
         ("stationary", 0, 0, 1), ("approaching", -32, 10, 1), ("receding", 65, -8, .5),
         ("zero_scale", 65, -8, 0), ("upper_doppler", -200, 0, 1), ("lower_doppler", 100, -110, 1),
     ):
-        ratio = single(single(speed + listener) / max(.001, single(speed + source)))
-        cents = single(single(math.log(max(.125, min(4, ratio)))) * single(1731.234))
-        pitch = int(single(single(scale * cents * single(4096 / 1200)) - 501))
-        step = round(unit * 2 ** (pitch / 4096))
-        values = []
-        for i in range(257):
-            frame, fraction = divmod(i * step, unit)
-            values.append(round(tone(frame) + (tone(frame + 1) - tone(frame)) * fraction / unit))
-        signals[name] = stereo(values)
+        ratio = single(single(SPEED_OF_SOUND + listener) / max(.001, single(SPEED_OF_SOUND + source)))
+        cents = single(single(math.log(max(.125, min(4, ratio)))) * CENTS_PER_NATURAL_LOG_UNIT)
+        pitch = int(single(single(scale * cents * single(4096 / 1200)) + BASE_PITCH_44100))
+        step = round(PHASE_UNIT * 2 ** (pitch / 4096))
+        signals[name] = stereo(round(interpolated_tone(i * step)) for i in range(257))
     return signals
 
 
@@ -358,8 +367,9 @@ def check_spans(check, lines, samples, expected, tolerance=0, exact=()):
             problems = [f"{count} frames, not {len(wanted)}"]
         else:
             most = 0 if name in exact else tolerance
-            wrong = [i for i, (a, b) in enumerate(zip(heard, wanted)) if any(abs(x - y) > most for x, y in zip(a, b))]
-            problems = [f"frame {wrong[0]} is {heard[wrong[0]]}, not {wanted[wrong[0]]}"] if wrong else []
+            wrong = next((i for i, (a, b) in enumerate(zip(heard, wanted))
+                          if any(abs(x - y) > most for x, y in zip(a, b))), None)
+            problems = [] if wrong is None else [f"frame {wrong} is {heard[wrong]}, not {wanted[wrong]}"]
         check(name, problems)
         end = start + count
     if end != len(samples):

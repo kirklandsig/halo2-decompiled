@@ -99,8 +99,10 @@ def first_wrong(recording, start, wanted, what):
 
 def capture_places(bench, channels, light, listener, mode=None):
     """One capture of positions_test: the recording and the problems that every one may have"""
-    recording = bench.record("positions_test", ["positions", "light" if light else "plain", listener] + [mode] * bool(mode),
-                             channels)
+    arguments = ["positions", "light" if light else "plain", listener]
+    if mode:
+        arguments.append(mode)
+    recording = bench.record("positions_test", arguments, channels)
     return recording, answer_problems(recording.lines, channels) + ([recording.said] if recording.said else [])
 
 
@@ -189,9 +191,19 @@ def glide_gain(start, end, back):
     return end - (end - start) * back
 
 
+def direct_path(route):
+    """Return the index of the first of three paths per route, the one to the speakers or a bus."""
+    return 3 * route
+
+
+def route_paths(route):
+    """Return the direct path and both room paths in mixer order."""
+    direct = direct_path(route)
+    return direct, direct + 1, direct + 2
+
+
 class GlidingVoice:
     """Model one voice's gains as in struct sound_glide.
-    Route i uses path 3*i for the speakers or a bus and the next two paths for the rooms.
     Each path stores [starting gain pair, target gain pair, glide length in frames, frames rendered].
     """
 
@@ -199,13 +211,13 @@ class GlidingVoice:
         self.light = light
         self.paths, self.bins, self.known = {}, {}, set()       # known: the paths that the last block routed
         self.at = self.moved_at = self.committed_at = 0         # frames: after the last block, of the last move and commit
-        self.pace = 0                   # the frames of the game's last frame
+        self.frames_per_commit = 0      # mixer frames between the last two game commits
         self.glides = []                # each block with a move: [the glide's frames, those rendered before the next]
         self.steepest = 0.0             # the largest change of a gain from one frame to the next
 
     def commit(self, frame):
         """The game's commit of its deferred settings, once a frame of its own"""
-        self.pace, self.committed_at = frame - self.committed_at, frame
+        self.frames_per_commit, self.committed_at = frame - self.committed_at, frame
 
     def start(self):
         """A sound that starts has nothing to glide from"""
@@ -213,8 +225,8 @@ class GlidingVoice:
 
     def glide_length(self, frame):
         since = frame - self.moved_at
-        if since > GLIDE_MOST or self.pace and since > GLIDE_STILL * self.pace:
-            since = self.pace
+        if since > GLIDE_MOST or (self.frames_per_commit and since > GLIDE_STILL * self.frames_per_commit):
+            since = self.frames_per_commit
         return min(max(since, GLIDE_LEAST), GLIDE_MOST)
 
     def reached(self, path):
@@ -226,7 +238,7 @@ class GlidingVoice:
     def sounding(self, route, known):
         """Return True if a known path of this route has a nonzero target gain or an unfinished glide."""
         return any(path in known and (any(self.paths[path][1]) or self.paths[path][3] < self.paths[path][2])
-                   for path in range(3 * route, 3 * route + 3))
+                   for path in route_paths(route))
 
     def block(self, frame, frames, routes):
         """Advance the voice by FRAMES starting at FRAME. Return the starting path states, omitting settled silent routes.
@@ -238,7 +250,7 @@ class GlidingVoice:
         begun, moved, length, routed = {}, not known, self.glide_length(frame), set()
         glides = False
         for route, b, level, pairs in routes:
-            own = set(range(3 * route, 3 * route + 3))
+            own = set(route_paths(route))
             if self.bins.get(route, b) != b:
                 known = known - own
             self.bins[route] = b
@@ -341,10 +353,10 @@ def moving_problems(recording, listener, light, mode):
             voice.commit(at)
         g = played_gains(gains, width)
         # bins 6 and 7 have the front pair of gains, 8 and 9 the rear one
-        routes = [(i, b, 1.0, {3 * i: (g[6], g[7]) if b < 8 else (g[8], g[9])}) for i, b in enumerate(g)]
+        routes = [(i, b, 1.0, {direct_path(i): (g[6], g[7]) if b < 8 else (g[8], g[9])}) for i, b in enumerate(g)]
         for k, block in blocks(at, frames):
             states = voice.block(k, block, routes)
-            rows = [side_gains(states[3 * i], b % 2, block) for i, b in enumerate(g)]
+            rows = [side_gains(states[direct_path(i)], b % 2, block) for i, b in enumerate(g)]
             wanted = (placed_frame(dict(zip(g, now)), sound[k + j - began], width) for j, now in enumerate(zip(*rows)))
             problems = first_wrong(recording, first + k, wanted, f"the block at frame {k}")
             if problems:
