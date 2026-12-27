@@ -78,7 +78,7 @@ class Walk:
     def look(self, tick):
         """A look of the driver; global 8 comes on once the wait for it has lasted more than 200 ticks."""
         d = self.d
-        self.goal = d.goals[d.s["goal"]]
+        self.goal = d.goal
         self.seen.add(self.goal)
         reads = dict(box_reads(BOXES), **{conditions.global_place(n): int(n in self.on) for n in (7, 8)})
         d.later_walk(tick / 30.0, tick, reads, tuple(self.pos), AHEAD, self.goal)
@@ -190,8 +190,9 @@ def later_wide_turn():
     held all the same."""
     with made_up_level(UP):
         one = OneWay()
-        still = next(k for k in range(20) if one.follow(200 + 4 * k, on_a_way(), view=120.0) != STILL)
-        assert still == 12, still
+        first_moving_sample = next(k for k in range(20)
+                                   if one.follow(200 + 4 * k, on_a_way(), view=120.0) != STILL)
+        assert first_moving_sample == 12, first_moving_sample
         one, blocked, w = OneWay(pushes_only=True), [], on_a_way()
         one.d.view_turning = lambda *a: False
         one.d.later_blocked = lambda seconds, tick, *more: blocked.append(tick)
@@ -367,6 +368,7 @@ class AtWait:
 
 FROM, TO = (0.0, 0.0, 0.0), (2.0, 0.0, 1.6)
 LEAP = one_wait(up=(("fall", FROM + (9.0,), ("near", FROM, 0.4)), ("leap", TO, FROM, ("above", 1.4), ("lost", -1.0))))
+RIM = one_wait(rim=(("fall", (1.0, 0.0, 0.0, 14.0), ("ticks", 9000)),))
 OVER, BACK = (TO, "crouched"), (FROM, False)            # a jump over, and a walk back to where it begins
 
 
@@ -411,7 +413,7 @@ def later_leap_ends():
 def later_rim_before_a_fall():
     """A low rim 1.0 before the place, which a step aside does not lead round, holds the unit whatever is pushed: a jump
     over it, and again, with no push while it is in the air. From 5 off it tries a jump only after 300 ticks."""
-    with made_up_level(one_wait(rim=(("fall", (1.0, 0.0, 0.0, 14.0), ("ticks", 9000)),))):
+    with made_up_level(RIM):
         for x, first, last in ((0.0, 220, 300), (-4.0, 400, 500)):
             w = AtWait("rim", (0, 100))
             for tick in range(100, 700, 4):
@@ -426,7 +428,7 @@ def later_rim_before_a_fall():
 def later_fall_begun_again():
     """What a rim has cost a step counts for this try only: begun again later, from as near, it goes straight on for its
     first 60 ticks, and not aside and over the rim as the try before did in the end."""
-    with made_up_level(one_wait(rim=(("fall", (1.0, 0.0, 0.0, 14.0), ("ticks", 9000)),))):
+    with made_up_level(RIM):
         w = AtWait("rim", (0, 100))
         for tick in (*range(100, 700, 4), *range(900, 960, 4)):
             w.step(tick, 0.0, 0.0, 0.0)

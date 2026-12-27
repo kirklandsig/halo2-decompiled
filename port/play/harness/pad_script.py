@@ -60,11 +60,15 @@ def wrong_words(action, words, clock, pad):
             return "a button the game does not name"
         if len(words) == 2:
             try:
-                # A press specifies how long to hold the button. Down specifies how far to push it.
-                amount = read_amount(words[1])[0] if action == "press" else float(words[1])
+                if action == "press":
+                    duration, _ = read_amount(words[1])
+                    out_of_range = duration <= 0
+                else:
+                    pressure = float(words[1])
+                    out_of_range = not 0 <= pressure <= 1
             except ValueError:
                 return "an amount that is not a number"
-            if amount <= 0 if action == "press" else not 0 <= amount <= 1:
+            if out_of_range:
                 return "a hold time or amount out of its range"
     elif action in ("up", "tap"):
         if len(words) != 1 or words[0] not in BUTTONS:

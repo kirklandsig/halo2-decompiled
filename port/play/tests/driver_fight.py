@@ -387,17 +387,21 @@ def fight_target():
     assert d.fight(9.7, 300, ORIGIN, AHEAD) and d.s["fight"]["target"] == 0
     d.s["actors"].append(Actor(6, 62, 3, (-2.5, 0.0, 0.25)))
     assert d.fight(9.8, 310, ORIGIN, AHEAD) and d.s["fight"]["target"] == 6
-    for foes, aim in (([Actor(0, 60, 3, (0.0, 3.0, 0.0), 0, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)], 1),
-                      ([Actor(0, 60, 3, (0.0, 3.0, 0.0), 2, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)], 0),
-                      ([Actor(0, 60, 3, (0.0, 1.5, 0.0), 0, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)], 0),
-                      ([Actor(0, 60, 3, (0.0, 3.0, 0.0), 0, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 0, 2.0)], 0)):
+
+    def make_foes(near_sight, far_sight, distance=3.0):
+        """Place the nearer enemy to the left and the farther one ahead on the right."""
+        return [Actor(0, 60, 3, (0.0, distance, 0.0), near_sight, 2.0),
+                Actor(1, 61, 3, (4.0, -2.0, 0.0), far_sight, 2.0)]
+
+    for foes, aim in ((make_foes(0, 3), 1), (make_foes(2, 3), 0),
+                      (make_foes(0, 3, distance=1.5), 0), (make_foes(0, 0), 0)):
         d, _, _ = fighter(foes)
         d.s["hit_at"] = 1000
         assert d.fight(1.0, 1000, ORIGIN, AHEAD) and d.s["fight"]["target"] == aim, (foes, d.s["fight"])
-    d, _, _ = fighter([Actor(0, 60, 3, (0.0, 3.0, 0.0), 2, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)])
+    d, _, _ = fighter(make_foes(2, 3))
     d.s["hit_at"] = 1000
     assert d.fight(1.0, 1000, ORIGIN, AHEAD) and d.s["fight"]["target"] == 0
-    d.s["actors"] = [Actor(0, 60, 3, (0.0, 3.0, 0.0), 0, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)]
+    d.s["actors"] = make_foes(0, 3)
     assert d.fight(1.6, 1050, ORIGIN, AHEAD) and d.s["fight"]["target"] == 1, d.s["fight"]
 
 
@@ -466,5 +470,6 @@ def fight_changes_weapon():
     d.s["fight"]["at_it"], d.s["actors"] = 11, [Actor(4, 60, 3, (3.0, 0.0, 0.25))]
     for tick in (1190, 1193, 1196):
         assert d.fight(5.0, tick, ORIGIN, AHEAD)
-    assert abs(d.s["fight"]["at_it"] - (14 / 15.0 + 0.4)) < 0.001 and \
+    ticks_per_burst = 15
+    assert abs(d.s["fight"]["at_it"] - (14 + 3 + 3) / ticks_per_burst) < 0.001 and \
             sum("y-button" in l for l in sent) == 1, d.s["fight"]

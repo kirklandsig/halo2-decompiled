@@ -22,8 +22,8 @@ FILM_LINE, FILM_TITLE, FILM_TAPS = "title screen", 30.0, (20.0, 14.0, 8.0)
 MENU_SCRIPTS = {"campaign": "new", "campaign-timed": "new", "campaign-slow": "new", "tutorial": "new",
                 "resume": "saved", "level-list": "levels", "split-campaign": "shared"}
 # the words of those presses' comments that name the screen
-MENU_NOTES = ("title screen", "choose profile", "profile name keyboard", "online sign-in offer", "main menu",
-              "campaign options", "select level", "choose difficulty", "difficulty screen", "spare", "sign-in screen",
+MENU_NOTES = (FILM_LINE, "choose profile", "profile name keyboard", "online sign-in offer", "main menu",
+              "campaign options", "select level", DIFFICULTY_LINE, "difficulty screen", "spare", "sign-in screen",
               "the new profile:", "lobby")
 
 # the lines between these two are the driver's to replace, those after them are held until it gives them back; to a run
@@ -43,9 +43,16 @@ def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
     waiting = [i for i in chooses if lines[i].startswith("screen:")]
     if waiting:
         row, step = str(entry + 1), re.compile(r"^(screen:[^:\s]+)(?::\d+)?(\s+)(focus\s+\d+)?")
+
+        def select_row(match):
+            """Set the row in the focus action or, for a button press, in the screen wait."""
+            screen, space, focus = match.groups()
+            if focus:
+                return screen + space + "focus " + row
+            return screen + ":" + row + space
+
         for i in waiting:
-            lines[i] = step.sub(lambda m: m.group(1) + (m.group(2) + "focus " + row if m.group(3) else ":" + row +
-                                                        m.group(2)), lines[i], count=1)
+            lines[i] = step.sub(select_row, lines[i], count=1)
         return "\n".join(lines)
     moves = entry - opens_on
     if not moves:

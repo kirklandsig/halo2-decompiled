@@ -14,7 +14,7 @@ from driver.levels import level2, level3
 from driver.watches import Vitality
 from harness import script_copy
 from linker.scripts import Thread
-from tests.common import AHEAD, HERE, ORIGIN, box_reads, check, fighter, kept_save_reads, load_drive, scratch
+from tests.common import AHEAD, HERE, ORIGIN, a_driver, box_reads, check, fighter, kept_save_reads, load_drive, scratch
 from tests.worlds import ToyWorld
 
 
@@ -384,22 +384,23 @@ def third_level_begins_on_few_looks():
     """The third level's play begins after its opening scene however seldom the driver looks: by a tick that has gone
     back, or, where the looks are too far apart for that, once the A button was pressed and no scene has played for some
     seconds; never in the scene."""
-    drive = load_drive()
-
-    def begins(looks, way="shared"):
-        """The first look, a second apart each, after which the play is on. looks: (tick, whether a scene plays)."""
-        logs, sent = [], []
-        d = drive.Driver(sent.append, lambda: "", logs.append, opts=drive.parse_opts(["menus=" + way]))
+    def begins(looks):
+        """Return the first sample in play (or None) and the A-button commands sent through that sample.
+        Each (tick, scene playing) pair is one second after the previous pair."""
+        d, sent, _ = a_driver(["menus=shared"])
         d.memory, d.s["menus_done"] = lambda address, size: None, True
         d.play = lambda *more: None
+        first_play_sample = None
         for n, (tick, scene) in enumerate(looks):
             d.sample(100.0 + n, tick, {watches.VOLUMES: level3.VOLUMES,
                                        watches.PLACE: struct.pack("<3f", 60.5, -9.2, 7.0), watches.SCENE: 0x100
                                        if scene else 0, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0),
                                        watches.GAME_STATE: watches.CAMPAIGN_STATE})
             if "play" in d.s:
-                return n, [l for lines in sent for l in lines if "a-button" in l]
-        return None, [l for lines in sent for l in lines if "a-button" in l]
+                first_play_sample = n
+                break
+        return first_play_sample, [line for line in sent if "a-button" in line]
+
     # (seen to go back)
     n, pressed = begins([(10, True), (70, True), (95, True), (130, True), (20, False)])
     assert n == 4 and len(pressed) == 1, (n, pressed)
@@ -419,21 +420,20 @@ def third_level_begins_on_few_looks():
 def third_level_ends():
     """After the level's end the driver watches for the next level's play: its ticks, begun again, are no set back.
     The A button skips the closing scene from 300 ticks on, every 150, unless skip=0."""
-    drive = load_drive()
-    logs, sent = [], []
-    dz = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
-    dz.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
-                 "max_tick": 9000})
+    def at_level_end(opts=()):
+        """Start the driver at the third level's last goal, 9000 ticks into play."""
+        d, sent, logs = a_driver(opts)
+        d.s.update(play=1.0, level_seen_at=0.5, goal=level3.GOALS.index("end"), passed=[("last", 9000)], max_tick=9000)
+        return d, sent, logs
+
+    dz, sent, logs = at_level_end()
     for sec, tick, count in ((10.0, 9100, 52), (11.0, 9200, 52), (12.0, 30, 52), (13.0, 60, 47), (14.0, 90, 47)):
         dz.sample(sec, tick, {watches.VOLUMES: count})
     assert not sent and level3.GOALS[dz.s["goal"]] == "end" and not any("set back" in l for l in logs), logs
     assert len([l for l in logs if "after the third level" in l]) == 3, logs
     # (but for its closing scene, which the A button skips: pressed from 300 ticks on, every 150; not with skip=0)
     for opts, presses in (([], 2), (["skip=0"], 0)):
-        sent = []
-        dz = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts(opts))
-        dz.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
-                     "max_tick": 9000})
+        dz, sent, _ = at_level_end(opts)
         for sec, tick, count in ((10.0, 9200, 52), (11.0, 9310, 52), (12.0, 9400, 52), (13.0, 9470, 52),
                                     (14.0, 30, 132)):
             dz.sample(sec, tick, {watches.VOLUMES: count})
@@ -444,13 +444,11 @@ def third_level_ends():
 def begins_from_a_kept_save():
     """The start's frame taken from two boxes wherever the level lies, the goals before the option's counted as passed,
     and no walk before the ticks run on from the save's."""
-    drive = load_drive()
     rs, turn, shift = kept_save_reads()
     fr_o, fr_a = level3.start_frame(rs)
     assert math.dist(fr_o, shift) < 1e-4 and abs(fr_a - turn) < 1e-6, (fr_o, fr_a)
     assert level3.start_frame({}) is None
-    d, sent, logs = [], [], []
-    d = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts(["resume=2"]))
+    d, sent, logs = a_driver(["resume=2"])
     for sec, tick, place in ((1.0, 0, None), (2.0, 5, None), (3.0, 18700, (31.0, -12.0, 5.0)),
                                 (4.0, 18712, (31.0, -12.0, 5.0))):
         assert "play" not in d.s
@@ -465,10 +463,7 @@ class KeptSave:
     """A run from a kept save of the third level, at a goal, that is to save there: what it sends, and its log."""
 
     def __init__(self, checkpoint=None, goal=2):
-        drive = load_drive()
-        self.sent, self.logs = [], []
-        self.d = drive.Driver(self.sent.extend, lambda: "", self.logs.append, [],
-                              drive.parse_opts(["save_at=%s" % goal, "resume=%s" % goal]))
+        self.d, self.sent, self.logs = a_driver(["save_at=%s" % goal, "resume=%s" % goal])
         self.reads = dict(kept_save_reads()[0], **{watches.PLACE: struct.pack("<3f", 31.0, -12.0, 5.0)})
         self.checkpoint = checkpoint
 
@@ -612,10 +607,8 @@ def quick_lives_counted():
 def set_back_turns_the_view():
     """After the second set back to one save the view turns to where the one stood that hit the unit, then the walk goes
     on; the first set back does not wait for it."""
-    drive = load_drive()
     for n, turns in ((1, False), (2, True)):
-        logs, sent = [], []
-        d = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
+        d, sent, _ = a_driver()
         d.s.update({"origin": (0.0, 0.0, 0.0), "start_facing": 0.0, "vitality": Vitality(1.0, 1.0, 1.0, 1.0), "facing": AHEAD,
                      "hit_by": (0.0, 5.0, 0.0), "restored": {"tick": 5000, "n": n}})
         assert d.restored(1.0, 5400, ORIGIN) == turns, (n, sent)
@@ -678,17 +671,19 @@ class Memory:
 def sights_are_read():
     """How well each actor sees the unit, from the chain of what it knows of: in one read, however long the chains. One
     that ends without the unit knows nothing of it; one that leads on for ever, or out of the list, tells nothing."""
-    drive, known = load_drive(), bytearray(60 * 40)
+    record_size, object_offset = 60, 0x20
+    drive, known = load_drive(), bytearray(record_size * 40)
     d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)
     for n, what, sees, after in [(k, 0xe1000100 + k, 3, k + 1) for k in range(30)] + [
             (30, 0xe1230007, 2, 31), (31, 5, 1, 0xffff), (32, 5, 1, 32), (33, 5, 1, 90), (34, 0xe1230007, 0, 0xffff)]:
-        struct.pack_into("<I3xB4xI", known, 60 * n + 0x20, what, sees, 0xe2000000 | after)
+        struct.pack_into("<I3xB4xI", known, record_size * n + object_offset, what, sees, 0xe2000000 | after)
     d.memory = Memory(at5000=known)
     reads = {watches.UNIT_INDEX: 0xe1230007 - (1 << 32), watches.KNOWN: 0x5000, watches.KNOWN_HIGH_WATER: 40}
     firsts = {0: 0, 1: 31, 2: 0xffff, 3: 32, 4: 33, 5: 34, 6: None}
     reads.update((watches.first_known(i), None if first is None else 0xe2000000 | first)
                  for i, first in firsts.items())
-    assert d.sights(reads) == {0: 2, 1: -1, 2: -1, 5: 0} and d.memory.reads == 1, d.sights(reads)
+    sights = d.sights(reads)
+    assert sights == {0: 2, 1: -1, 2: -1, 5: 0} and d.memory.reads == 1, sights
     assert not d.sights({}) and not d.sights(dict(reads, **{watches.UNIT_INDEX: 0xffffffff}))
     assert all(w in drive.WATCHES for w in reads)
 
@@ -696,10 +691,12 @@ def sights_are_read():
 @check
 def volumes_are_read():
     """Every trigger volume's box and kill number, in one read; the reads as they were where there is no level."""
-    drive, records = load_drive(), bytearray(0x44 * 143)
+    record_size, box_offset, kill_offset = 0x44, 0xc, 0x40
+    drive, records = load_drive(), bytearray(record_size * 143)
     d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)
-    struct.pack_into("<12f", records, 0x44 * 142 + 0xc, 1, 0, 0, 0, 0, 1, 5, 6, 7, 2, 3, 4)
-    struct.pack_into("<H", records, 0x44 * 142 + 0x40, 9)
+    last = record_size * 142
+    struct.pack_into("<12f", records, last + box_offset, 1, 0, 0, 0, 0, 1, 5, 6, 7, 2, 3, 4)
+    struct.pack_into("<H", records, last + kill_offset, 9)
     d.memory = Memory(at7000=records)
     reads = {watches.VOLUMES: 143, watches.VOLUME_RECORDS: 0x7000}
     got = d.with_volumes(reads)

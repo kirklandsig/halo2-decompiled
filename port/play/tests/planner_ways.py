@@ -3,8 +3,10 @@ Start with answers_of_the_process for the planner process on a made-up map.
 Start with grid_of for routes on hand-built floors and region_of_a_structure for the bounds of a grid."""
 import argparse
 import fcntl
+import io
 import math
 import os
+import struct
 import subprocess
 import sys
 import threading
@@ -34,11 +36,26 @@ def made_up_map(name):
     return folder, os.path.join(folder, "grids")
 
 
+def check_tag_references():
+    """Skip a reference with the wrong group in the table and use only the low half of the next index."""
+    group = int.from_bytes(b"hlmt", "big")
+    references = struct.pack("<4I", group, 0, group, 0x80000001)
+    entries = struct.pack("<8I", 0, 0, 123, 0, group, 1, 456, 0)
+    memory = MapFile.__new__(MapFile)
+    memory.instances = len(references)
+    data = references + entries
+    memory.file = io.BytesIO(data)
+    memory.parts = [(0, len(data), 0)]
+    assert memory.tag_of(0, b"hlmt", 8) == 0
+    assert memory.tag_of(0, b"hlmt", len(references)) == 456
+
+
 @check
 def answers_of_the_process():
     """By the planner's own process: a way to a volume and to a place, round a place that held the unit, "near" where
     the floors end, "no floor" in the air, what fails told and the next question answered, the floors kept and used
     again. Then in this process, a machine's arm laid in where a level names it."""
+    check_tag_references()
     folder, kept = made_up_map("planner-asked")
 
     def answers(*questions):
@@ -70,9 +87,10 @@ def answers_of_the_process():
     held = WORLD((1.5, 1.5, 0.0))
     one, = answers({"at": START, "point": WORLD((3.5, -1.5, 0.0)), "held": [held]})
     assert one["end"] == "there" and os.stat(path).st_mtime_ns == before, one
-    with made_up_level(dict(machines={0: (7,)}), 3):
-        assert Floors(folder, 3).answer({"at": START, "point": WORLD((11.5, 0.0, 1.0)),
-                                         "structure": 0})["end"] == "there"
+    for number, end in ((7, "there"), (8, "near")):
+        with made_up_level(dict(machines={0: (number,)}), 3):
+            assert Floors(folder, 3).answer({"at": START, "point": WORLD((11.5, 0.0, 1.0)),
+                                             "structure": 0})["end"] == end
 
 
 @check
@@ -86,7 +104,7 @@ def floors_laid_out_ahead():
         assert client.memory_free() > 0.0
         client.memory_free = lambda: client.AHEAD_FREE - 1.0
         asked.ahead([0])
-        assert asked.laying is None and not asked.before, "laid out ahead with little memory free"
+        assert asked.laying is None and not asked.requested_ahead, "laid out ahead with little memory free"
         client.memory_free = lambda: client.AHEAD_FREE + 1.0
         asked.ahead([0])
         first = asked.laying
@@ -98,8 +116,9 @@ def floors_laid_out_ahead():
             assert a.read() == b.read()
         asked.ahead([1])          # (a structure the level does not have: its process fails)
         assert asked.laying is not first and asked.laying.wait(60) != 0
+        assert asked.requested_ahead == {0, 1}
         nowhere = client.Planner.__new__(client.Planner)
-        nowhere.kept, nowhere.before, nowhere.laying = None, set(), None
+        nowhere.kept, nowhere.requested_ahead, nowhere.laying = None, set(), None
         nowhere.ahead([0])
         assert nowhere.laying is None, "with no folder to keep them in there is nothing to lay out ahead"
     finally:

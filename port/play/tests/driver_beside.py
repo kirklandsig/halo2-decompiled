@@ -155,7 +155,8 @@ def beside_tells_what_was_left_out():
     why = "line 7: a stick's position is two numbers from -1 to 1"
     r.errors = ["port runtime: gamepad script: /a/followed.txt, %s; left out\n" % why]
     r.sample()
-    assert "the runtime left out %s (1 so far)" % why in r.log(), r.log()
+    logged = r.log()
+    assert "the runtime left out %s (1 so far)" % why in logged, logged
 
 
 @check

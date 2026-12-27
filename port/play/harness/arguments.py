@@ -56,8 +56,8 @@ def parser(about):
                       "when this is first given; the map copies stay (save them after a run that started a game)")
     kept.add_argument("--keep-saves", metavar="NAME", help="when the run ends, copy its saved games to "
                       "build/play/saves/NAME")
-    kept.add_argument("--saves-from", metavar="NAME", help="begin with a copy of the saved games kept as NAME; with "
-                      "--cache, as if --forget-preferences were given too")
+    kept.add_argument("--saves-from", metavar="NAME", help="begin with a copy of the saved games kept as NAME. With "
+                      "--cache this implies --forget-preferences unless you give --freeze-preferences")
 
     frames = ap.add_argument_group("frames")
     frames.add_argument("--frames", default="", help="frame numbers to keep, a comma list (each: the first frame file "

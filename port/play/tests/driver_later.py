@@ -22,17 +22,14 @@ CONDITIONS = {"global": (1,), "clear": (1,), "device": (2, 3), "structure": (1,)
               "lost": (1,), "again": (1,), "seated": (0,), "afoot": (0,), "dropped": (0,), "at": (1,)}
 
 
-def begun(count, goal, pos=ORIGIN, tick=100, opts=()):
-    """A driver at a goal of one of these levels, what it sends, and its log."""
+def begun(count, goal, pos=ORIGIN, tick=100):
+    """Return a driver at the given goal, the command batches it sends and its log.
+    Keep each batch together so the checkpoint test can check its last commands."""
     drive, sent, logs = load_drive(), [], []
-    d = drive.Driver(sent.append, lambda: "", logs.append, opts=drive.parse_opts(list(opts)))
+    d = drive.Driver(sent.append, lambda: "", logs.append)
     d.later_begin(1.0, tick, count, pos, goal)
     del sent[:]
     return d, sent, logs
-
-
-def goal_of(d):
-    return d.goals[d.s["goal"]]
 
 
 @check
@@ -195,7 +192,7 @@ def volumes_that_count_at_once():
     for goal, ticks in ((8017, 0), (8015, 0), (8014, later_play.INSIDE)):
         d, _, _ = begun(79, goal)
         reads, tick = box_reads({goal % 1000: ((-1.0, -1.0, -1.0), (2.0, 2.0, 2.0))}), 200
-        while goal_of(d) == goal and tick < 270:
+        while d.goal == goal and tick < 270:
             d.later_walk(5.0, tick, reads, ORIGIN, AHEAD, goal)
             tick += 1
         assert tick - 201 == ticks, (goal, tick)
@@ -212,7 +209,7 @@ def volume_whose_scene_was_missed():
         reads = box_reads({goal % 1000: ((10.0, -8.0, -1.0), (25.0, 16.0, 8.0))})
         d.later_walk(40.0, 1200, reads, (8.0, 0.0, 0.0), AHEAD, goal)
         d.later_walk(40.3, 1210 - back, reads, (8.0 - away, 0.0, 0.0), AHEAD, goal)
-        assert (goal_of(d) != goal) == counts, (goal, back, away)
+        assert (d.goal != goal) == counts, (goal, back, away)
 
 
 @check
@@ -220,15 +217,16 @@ def volumes_in_a_scene():
     """In a scene nothing is pressed toward a volume; a volume just before the level's end counts when its scene plays,
     though the unit is not seen in there."""
     assert watches.SCENE in load_drive().WATCHES
+    scene_flag, adjacent_byte = 0x100, 0x10000
     for goal, over in ((8015, True), (8014, False)):
         d, sent, logs = begun(79, goal)
         d.later_go = lambda *a: sent.append("a walk")
         d.s["later_way"] = {}
         reads = box_reads({goal % 1000: ((50.0, 0.0, 0.0), (2.0, 2.0, 2.0))})
-        for k, scene in enumerate((0x10000, 0x10100, 0x100, 0x100)):
-            d.later_walk(5.0, 200 + k, dict(reads, **{watches.SCENE: scene}), ORIGIN, AHEAD, goal_of(d))
+        for k, scene in enumerate((adjacent_byte, adjacent_byte | scene_flag, scene_flag, scene_flag)):
+            d.later_walk(5.0, 200 + k, dict(reads, **{watches.SCENE: scene}), ORIGIN, AHEAD, d.goal)
         assert sent.count("a walk") == 1 and not any("a-button" in str(l) for l in sent), sent
-        assert (goal_of(d) == "over11") == over == any("its scene plays" in l for l in logs), (goal, logs)
+        assert (d.goal == "over11") == over == any("its scene plays" in l for l in logs), (goal, logs)
 
 
 # ---- waits
@@ -256,7 +254,12 @@ def control_that_never_answers():
     d, sent, logs = begun(121, "bridge8")
     at, presses = [4.5, 0.0, 29.3], [0]
     d.look_to = d.step_before = lambda *a: False
-    d.later_go = lambda *a: at.__setitem__(slice(2), a[-1]["point"][:2])            # (it is there at once)
+
+    def move_unit(*args):
+        """Reach the requested point immediately, keeping the unit on its floor."""
+        at[:2] = args[-1]["point"][:2]
+
+    d.later_go = move_unit
     reads = {watches.middle_specs(106).middle: struct.pack("<3f", 5.0, 0.0, 29.7)}
     for tick in range(200, 200 + 60 * 6 * NO_ANSWER, 60):
         del sent[:]
@@ -328,9 +331,9 @@ def down_the_shaft(looks):
     d.scene_plays, d.later_go, d.push = lambda reads: False, lambda *a: None, lambda *a, **k: True
     d.s.update(passed=[("first", 100)], later_step={"shaft": (2, 190)})
     d.later_walk(7.0, 200, reads, (10.2, 0.0, 2.62), AHEAD, "shaft")
-    assert goal_of(d) == 90000 and d.s["later_shaft"] == ("shaft", HOLE, 200), logs
+    assert d.goal == 90000 and d.s["later_shaft"] == ("shaft", HOLE, 200), logs
     for tick, z in looks:
-        d.later_walk(tick / 30.0, tick, reads, (10.4, 0.0, z), AHEAD, goal_of(d))
+        d.later_walk(tick / 30.0, tick, reads, (10.4, 0.0, z), AHEAD, d.goal)
     return d, logs
 
 
@@ -340,11 +343,11 @@ def shaft_gone_down_again():
     more. One still on its way up, one that has been on the shaft's floor and one that is long past do not."""
     with made_up_level(SHAFTS):
         d, logs = down_the_shaft([(204, 2.62), (230, 3.4), (260, 5.01), (264, 5.01)])
-        assert goal_of(d) == "shaft" and [g for g, _ in d.s["passed"]] == ["first"], logs
+        assert d.goal == "shaft" and [g for g, _ in d.s["passed"]] == ["first"], logs
         assert "later_shaft" not in d.s and "shaft" not in d.s["later_step"], d.s
         assert any("carried the unit up again" in l for l in logs), logs
         for looks, kept in (([(204, 2.62), (230, 3.4), (260, 4.6), (264, 5.01)], True),
                             ([(204, 2.62), (240, 1.5), (300, 5.01), (304, 5.01)], False),
                             ([(204, 2.62), (2100, 5.01), (2104, 5.01)], False)):
             d, _ = down_the_shaft(looks)
-            assert goal_of(d) == 90000 and ("later_shaft" in d.s) == kept, looks
+            assert d.goal == 90000 and ("later_shaft" in d.s) == kept, looks

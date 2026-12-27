@@ -170,10 +170,18 @@ def frames_counts_and_png():
         assert (width, height) == (4, 3) and rows[0][:4] == bytes((0, 0, 255, 255)), "the top row comes first"
         pictures.bmp_to_png(path, path + ".png")
         data = open(path + ".png", "rb").read()
+        assert struct.unpack_from(">IIBBBBB", data, data.index(b"IHDR") + 4) == (4, 3, 8, 2, 0, 0, 0)
         # The four bytes before IDAT give the compressed length. Each decoded row begins with a filter byte.
         idat = data[data.index(b"IDAT") + 4:]
         raw = zlib.decompress(idat[:struct.unpack(">I", data[data.index(b"IDAT") - 4:data.index(b"IDAT")])[0]])
         assert raw[:4] == bytes((0, 255, 0, 0)), "the PNG's first pixel is the top left, red"
+        note = path + ".txt"
+        assert pictures.frame_note_number(note) is None
+        for first, expected in (("7", 7), ("-1", -1), ("bad", None), ("", None)):
+            with open(note, "w") as f:
+                f.write("frame\t%s\nframe\t8\n" % first)
+            assert pictures.frame_note_number(note) == expected, first
+            assert frame_time.note_counts(note) == (8, {})
         same = os.path.join(work, "g.bmp")
         shutil.copyfile(path, same)
         assert pictures.frame_numbers(same)["crc"] == n["crc"]
@@ -256,7 +264,7 @@ def map_letters_side_by_side():
 
         old = os.path.join(work, "old.tsv")
         with open(old, "w") as f:
-            f.write("A\tone.map\nB\ttwo.map\nC\tone.map\n")
+            f.write("A\tone.map\nB\ttwo.map\nC\tone.map\nD\t\nE\textra\ttab\nbad\tthree.map\n")
         letters = map_letters.MapLetters(old)
         assert letters.letter("ONE.MAP") == "map A"
         assert letters.letter("three.map") == "map D", "the next letter follows the last one in the file"

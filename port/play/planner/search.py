@@ -9,6 +9,9 @@ from driver.geometry import local
 MOST = 900000           # the places one search looks at
 STEEP = 1.0             # rise per horizontal unit above which a climb of more than 0.5 costs extra
 HELD = 30.0             # what a place that held the unit costs more
+JUMP_PENALTY, STEEP_PENALTY = 3.0, 15.0
+EDGE_WEIGHT, FALL_WEIGHT = 0.15, 0.8       # extra cost per unit of travel
+INITIAL_COST_LIMIT = 1e9                   # a first route to a place must cost less than this
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
@@ -182,17 +185,18 @@ class Search:
                 if how != "carried" and base[2] - point[2] > 1.0 and any(math.dist(point[:2], foot[:2]) < 1.0
                                                                          for foot in self.lifts):
                     continue
-                more = self.worse.get(other, 0.0) + (3.0 if how == "jump" else 0.0)
-                c = cost[place] + length * (1.0 + 0.15 * grid.edge(other) + 0.8 * grid.deep(other)) + more
+                extra_cost = self.worse.get(other, 0.0) + (JUMP_PENALTY if how == "jump" else 0.0)
+                cost_per_unit = 1.0 + EDGE_WEIGHT * grid.edge(other) + FALL_WEIGHT * grid.deep(other)
+                candidate_cost = cost[place] + length * cost_per_unit + extra_cost
                 if how == "walk" and point[2] - base[2] > max(0.5, STEEP * math.dist(point[:2], base[:2])):
-                    c += 15.0
-                if c < cost.get(other, 1e9):
+                    candidate_cost += STEEP_PENALTY
+                if candidate_cost < cost.get(other, INITIAL_COST_LIMIT):
                     if within(point, self.barred, 0.4):
                         done.add(other)
                         continue
-                    cost[other], came[other] = c, (place, how)
+                    cost[other], came[other] = candidate_cost, (place, how)
                     to_go, _ = left(point)
-                    heapq.heappush(heap, (c + to_go, other))
+                    heapq.heappush(heap, (candidate_cost + to_go, other))
         return self.trail(came, closest), False, nearest
 
     @staticmethod

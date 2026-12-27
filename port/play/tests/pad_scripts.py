@@ -369,6 +369,11 @@ def reader_refusals():
         assert steps[0]["note"] == "title" and steps[1]["note"] == "ten seconds later"
         assert runtime_steps(steps) == 10
         assert [n for n, _ in problems] == [10, 11, 12, 13], problems
+        # A hold rejects zero and negative values. NaN passes that comparison but fails the pressure range.
+        for action, value, valid in (("press", "0", False), ("press", "1t", True), ("press", "nan", True),
+                                     ("down", "0", True), ("down", "1", True), ("down", "nan", False)):
+            steps, problems = pad_script.script_steps(["0 %s a-button %s" % (action, value)])
+            assert bool(steps) == valid and bool(problems) != valid, (action, value, problems)
         assert pad_script.find_script("campaign") == os.path.join(pad_script.SCRIPTS, "campaign.txt")
         try:
             pad_script.find_script("no-such-script")

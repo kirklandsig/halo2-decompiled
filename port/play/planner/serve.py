@@ -48,9 +48,9 @@ def main():
         threading.Thread(target=end_with_parent, args=(a.run or os.getppid(), a.grids), daemon=True).start()
     floors = Floors(a.data, a.volumes, a.grids or None)
     if not a.lay:
-        serve(floors)
+        return serve(floors)
     try:
-        for st in map(int, a.lay.split(",") if a.lay else ()):
+        for st in map(int, a.lay.split(",")):
             floors.keep(st)
     except ValueError as e:
         raise SystemExit("planner: %s" % e)
