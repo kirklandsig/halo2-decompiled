@@ -12,6 +12,7 @@ It needs clang, lld, nm, readelf, c++filt and llvm-undname, and none of the game
 
 import contextlib
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -236,6 +237,21 @@ def check_links_lines(folder, program):
               ("the game crashed" in got[1][1]) == (words in text), got)
 
 
+def check_named_from_elsewhere(folder, linux, windows):
+    """The program by a name that counts from the folder the helper is in, which is not the repository's."""
+    before = os.getcwd()
+    os.chdir(folder)
+    try:
+        for program, text in ((linux, "port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at %s; callers %s\n" % (
+                place("made_crashes", 1, LINUX_CODE), place("made_middle", 5, LINUX_CODE))),
+                              (windows, crash_line(INSIDE, [place("made_middle", 5)]))):
+            got = ask(folder, program.name, text)
+            check("%s named from its own folder" % program.name, got[0] == 0 and functions(got[1][-2:]) == [
+                "in made_crashes", "called from made_middle"], got)
+    finally:
+        os.chdir(before)
+
+
 def check_refused(folder, linux, windows):
     """Check the exit status and explanation for each unusable input and for a report without a crash.
     Deletes the Windows program's map."""
@@ -252,6 +268,9 @@ def check_refused(folder, linux, windows):
     check("a Windows program without its names", got[0] == 2 and "image.map" in got[1][0], got)
     got = ask(folder, folder / "report.txt", line)
     check("no program", got[0] == 2 and "no 32-bit program" in got[1][0], got)
+    run("strip", "-o", folder / "stripped.elf", linux)
+    got = ask(folder, folder / "stripped.elf", BUILD)
+    check("a Linux program without its names", got[0] == 2 and "has no names" in got[1][0], got)
 
 
 def main():
@@ -264,6 +283,7 @@ def main():
         check_threads(folder, windows)
         check_linux(folder, linux)
         check_links_lines(folder, linux)
+        check_named_from_elsewhere(folder, linux, windows)
         check_refused(folder, linux, windows)
     return check.finish()
 

@@ -123,7 +123,10 @@ class Program:
                 raise Unusable("%s has no %s beside it, which has the names" % (path, path.with_suffix(".map").name))
             self.code = WindowsCode(rows, 0, path, owner)
         elif kind == b"\x7fELF\x01":
-            self.code = ImageCode(path, {name: name.replace("~", "@") for _, name in text_symbols(path)})
+            names = {name: name.replace("~", "@") for _, name in text_symbols(path)}
+            if not names:
+                raise Unusable("%s has no names in it: link.py's image-run.elf of the same build has them" % path)
+            self.code = ImageCode(path, names)
         else:
             raise Unusable("%s is no 32-bit program" % path)
 
@@ -200,7 +203,8 @@ def main(argv=None):
             text = args.report.read_bytes().decode("utf-8", "replace").replace("\r", "")
         except OSError as e:
             raise Unusable("%s cannot be read (%s)" % (args.report, e.strerror))
-        lines, crashed = report_lines(text, Program(args.program))
+        # (the tools that read the program run in the repository's root, not in this folder)
+        lines, crashed = report_lines(text, Program(args.program.resolve()))
     except Unusable as e:
         print("name_report.py: %s" % e)
         return 2
