@@ -40,7 +40,7 @@ static int number(FILE *file)
     return 0;
 }
 /* NULL for a number that no open file has */
-static FILE *file_of(int n) { return n > 0 && n <= FILES && files[n - 1] ? files[n - 1] : NULL; }
+static FILE *file_of(int n) { return n > 0 && n <= FILES ? files[n - 1] : NULL; }
 
 /* port/compat/msvc_runtime.c's */
 FILE *port_fopen(const char *name, const char *mode);
@@ -48,10 +48,15 @@ int port_fseek(FILE *file, int offset, int from);
 int port_values_fscanf(FILE *file, const char *format, unsigned values);
 
 int host_port_fopen(const char *name, const char *mode) { return number(port_fopen(name, mode)); }
-int host_port_fseek(int n, int offset, int from) { return file_of(n) ? port_fseek(file_of(n), offset, from) : -1; }
+int host_port_fseek(int n, int offset, int from)
+{
+    FILE *file = file_of(n);
+    return file ? port_fseek(file, offset, from) : -1;
+}
 int host_port_values_fscanf(int n, const char *format, unsigned values)
 {
-    return file_of(n) ? port_values_fscanf(file_of(n), format, values) : -1;
+    FILE *file = file_of(n);
+    return file ? port_values_fscanf(file, format, values) : -1;
 }
 int host_fclose(int n)
 {
@@ -61,14 +66,30 @@ int host_fclose(int n)
     files[n - 1] = NULL;
     return fclose(file);
 }
-int host_fflush(int n) { return !n ? fflush(NULL) : file_of(n) ? fflush(file_of(n)) : -1; }
-char *host_fgets(char *to, int size, int n) { return file_of(n) && fgets(to, size, file_of(n)) ? to : NULL; }
+int host_fflush(int n)
+{
+    if (!n)
+        return fflush(NULL); /* flush every open output stream */
+    FILE *file = file_of(n);
+    return file ? fflush(file) : -1;
+}
+char *host_fgets(char *to, int size, int n)
+{
+    FILE *file = file_of(n);
+    return file && fgets(to, size, file) ? to : NULL;
+}
 unsigned host_fread(void *to, unsigned size, unsigned count, int n)
 {
-    return file_of(n) ? (unsigned)fread(to, size, count, file_of(n)) : 0;
+    FILE *file = file_of(n);
+    return file ? (unsigned)fread(to, size, count, file) : 0;
 }
 unsigned host_fwrite(const void *from, unsigned size, unsigned count, int n)
 {
-    return file_of(n) ? (unsigned)fwrite(from, size, count, file_of(n)) : 0;
+    FILE *file = file_of(n);
+    return file ? (unsigned)fwrite(from, size, count, file) : 0;
 }
-int host_ftell(int n) { return file_of(n) ? (int)ftell(file_of(n)) : -1; }
+int host_ftell(int n)
+{
+    FILE *file = file_of(n);
+    return file ? (int)ftell(file) : -1;
+}

@@ -6,8 +6,9 @@
 Start at main() for the list of checks. The Python checks compile small C programs from the strings below
 and files in port/macos/app and port/macos/host. HEADERS and CALLS stand in for Apple's headers and functions.
 
-The programs test disc copying, the application launcher, the heap, thread stacks, shutdown, language selection
-and the answers the game gets without a network. The sound check examines the file lists in port/macos/sound/build.py.
+The programs test disc copying, the application launcher, pages, heap blocks, streams, player messages,
+thread stacks, shutdown, language selection and the answers the game gets without a network.
+The sound check examines the file lists in port/macos/sound/build.py.
 The keyboard check tests which lines of a key mapping apply to the Mac.
 
 These checks cover the port's own code. They cannot test Apple's implementation.
@@ -307,16 +308,25 @@ int port_gamepad_claim_port(int port) { return port; }
 int port_gamepad_claim(void) { return 0; }
 void port_gamepad_device(int port) {}
 void port_gamepad_disconnect(int port) {}
-void port_gamepad_rumble(int port, unsigned short *left, unsigned short *right) { *left = *right = 9; }
+static unsigned short speed = 9;
+static void (*send_motors)(void);
+void port_gamepad_rumble(int port, unsigned short *left, unsigned short *right) { *left = *right = speed; }
 void port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8], short a, short b, short c,
     short d) {}
-void port_gamepad_backend_calls(void (*before_read)(int port), void (*send_rumble)(void)) {}
+void port_gamepad_backend_calls(void (*before_read)(int port), void (*send_rumble)(void)) { send_motors = send_rumble; }
 int main(int count, char **words)
 {
     signal(SIGINT, SIG_DFL); /* (a shell starts what runs in the background with it ignored) */
     if (!strcmp(words[1], "window"))
         port_host_interrupt();
     port_evdev_start();
+    if (!strcmp(words[1], "stop")) {
+        if (!send_motors)
+            return 1;
+        speed = 0;
+        send_motors();
+        return 0;
+    }
     write(1, "ready\n", 6);
     for (;;)
         pause();
@@ -348,7 +358,7 @@ uint8_t SDL_GameControllerGetButton(void *of, int which) { return 0; }
 int16_t SDL_GameControllerGetAxis(void *of, int which) { return 0; }
 int SDL_GameControllerRumble(void *of, uint16_t low, uint16_t high, uint32_t ms) { return dprintf(1, "motors %d\n", low), 0; }
 void SDL_FlushEvents(uint32_t from, uint32_t to) {}
-void SDL_Delay(uint32_t ms) {}
+void SDL_Delay(uint32_t ms) { dprintf(1, "delay %u\n", ms); }
 """
 
 # window_map.c for a Mac, with the lines of a player's keys as the program's words
@@ -497,6 +507,121 @@ def heap():
     return bad
 
 
+HOST_CALLS = r"""
+#include <assert.h>
+#include <stdio.h>
+#include "../../../port/macos/host/window.h"
+
+void *port_mac_realloc(void *block, size_t size);
+void port_host_player_say(const char *, const char *);
+void port_host_player_note(const char *, const char *);
+void port_player_say_end(const char *, const char *);
+void port_files_finish(void) {}
+
+static int fail_mapping;
+void *__real_mmap(void *, size_t, int, int, int, off_t);
+void *__wrap_mmap(void *at, size_t size, int prot, int flags, int fd, off_t offset)
+{
+    return fail_mapping ? MAP_FAILED : __real_mmap(at, size, prot, flags, fd, offset);
+}
+
+/* Refused mappings must leave the address free. Overlapping requests must leave the first user's bytes alone. */
+static void pages(void)
+{
+    unsigned physical = 0x80000001;
+    assert(!window_pages(0, 0));
+    fail_mapping = 1;
+    assert(!window_pages(1, 0));
+    unsigned char *p = window_pages(16384, physical);
+    assert(p && (uint32_t)(uintptr_t)p == physical);
+    p[0] = p[16383] = 42;
+    assert(!window_pages(1, physical + 16383) && p[16383] == 42);
+    assert(window_release(p));
+    assert(window_pages(16384, physical) == p && !p[0] && !p[16383]);
+    assert(window_release(p));
+    fail_mapping = 0;
+    p = window_pages(1, 0);
+    assert(p && (uint32_t)(uintptr_t)p == 0x30000000 && !*p);
+    assert(window_release(p) && !window_release(p));
+}
+
+/* Resize through both a four-byte game address and a host pointer. Failure must preserve the original block. */
+static void blocks(void)
+{
+    unsigned char *p = window_alloc(0, 1);
+    assert(p && !((uintptr_t)p & 15));
+    window_free(p);
+    p = port_mac_realloc(NULL, 17);
+    assert(p);
+    memset(p, 42, 17);
+    p = port_mac_realloc((void *)(uintptr_t)(uint32_t)(uintptr_t)p, 64);
+    assert(p && p[0] == 42 && p[16] == 42);
+    assert(!port_mac_realloc(p, SIZE_MAX) && p[16] == 42);
+    p = port_mac_realloc(p, 1);
+    assert(p && p[0] == 42);
+    window_free(p);
+}
+
+/* Use real streams and stand in for the three port calls that wrap them. */
+FILE *port_fopen(const char *name, const char *mode) { return fopen(name, mode); }
+int port_fseek(FILE *file, int offset, int from) { return fseek(file, offset, from); }
+int port_values_fscanf(FILE *file, const char *format, unsigned values) { return fgetc(file); }
+int host_port_fopen(const char *, const char *);
+int host_port_fseek(int, int, int);
+int host_port_values_fscanf(int, const char *, unsigned);
+int host_fclose(int);
+int host_fflush(int);
+int host_ftell(int);
+char *host_fgets(char *, int, int);
+unsigned host_fread(void *, unsigned, unsigned, int);
+unsigned host_fwrite(const void *, unsigned, unsigned, int);
+
+static void streams(void)
+{
+    char line[8];
+    int n = host_port_fopen("stream.bin", "w+b");
+    assert(n && host_fwrite("a\nbc", 1, 4, n) == 4);
+    assert(!host_fflush(n) && !host_fflush(0) && host_ftell(n) == 4);
+    assert(!host_port_fseek(n, 0, SEEK_SET));
+    assert(host_fgets(line, sizeof line, n) == line && !strcmp(line, "a\n"));
+    assert(host_port_values_fscanf(n, "", 0) == 'b');
+    assert(host_fread(line, 1, 1, n) == 1 && line[0] == 'c');
+    assert(!host_fgets(line, sizeof line, n) && !host_fclose(n));
+    int invalid[] = {-1, 0, n, 64, 65};
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+        int bad = invalid[i];
+        assert(host_fflush(bad) == (bad ? -1 : 0) && host_ftell(bad) == -1);
+        assert(host_port_fseek(bad, 0, SEEK_SET) == -1 && host_port_values_fscanf(bad, "", 0) == -1);
+        assert(!host_fread(line, 1, 1, bad) && !host_fwrite(line, 1, 1, bad));
+        assert(!host_fgets(line, sizeof line, bad) && host_fclose(bad) == -1);
+    }
+}
+
+int main(void)
+{
+    pages();
+    blocks();
+    streams();
+    port_host_player_say("one ", "line");
+    port_host_player_note("two ", "lines");
+    port_player_say_end("end", "");
+    return 0;
+}
+"""
+
+
+def host_calls():
+    """Check page and block lifetimes, numbered streams and messages through the Mac wrappers."""
+    program = build("host_calls", (HOST_CALLS, CALLS), ["host/" + f for f in ("window.c", "compat.c", "crt.c", "stubs.c")],
+                    ["-Wl,--wrap=mmap"])
+    bad = 0
+    for setting in ("1", "0"):
+        done = run(program, cwd=OUT, env=dict(os.environ, HALO2_PORT_MACOS_HEAP=setting))
+        bad += check((done.returncode, done.stderr) == (0, "one line\ntwo lines\nend\n"),
+                     "pages, realloc, streams and player messages with HALO2_PORT_MACOS_HEAP=" + setting, done.stderr)
+    return bad
+
+
 def threads():
     # threads.c alone has compat.h in front, as the port's files have
     ported = OUT / "threads_ported.o"
@@ -543,7 +668,11 @@ def ends():
     subprocess.run(["clang", "-shared", "-fPIC", "-w", str(OUT / "sdl.c"), "-o", str(library)], check=True)
     done = run(program, "window")
     bad = check((done.returncode, done.stdout) == (0, "saved\n"), "the window's close waits for a save", str(done))
-    cases = (("with a gamepad", {"HALO2_PORT_WINDOW_LIBRARY": str(library)}, "motors 9\nready\nsaved\nmotors 0\n"),
+    with_pad = {"HALO2_PORT_WINDOW_LIBRARY": str(library)}
+    done = run(program, "stop", env=with_pad)
+    bad += check((done.returncode, done.stdout) == (0, "motors 9\nmotors 0\ndelay 50\n"),
+                 "stopping the motors allows 50 ms for the command to reach the pad", str(done))
+    cases = (("with a gamepad", with_pad, "motors 9\nready\nsaved\nmotors 0\ndelay 50\n"),
              ("with the gamepads off", {"HALO2_PORT_GAMEPADS": "0"}, "ready\nsaved\n"),
              ("without the gamepads' library", {"HALO2_PORT_WINDOW_LIBRARY": "/none"}, "ready\nsaved\n"))
     for name, settings, want in cases:
@@ -615,7 +744,7 @@ def main():
         path = OUT / "apple" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#pragma once\n" + text)
-    parts = disc_images, application, heap, threads, network, language, ends, keyboard_lines, sound_lists
+    parts = disc_images, application, heap, host_calls, threads, network, language, ends, keyboard_lines, sound_lists
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
         bad = sum(pool.map(lambda part: part(), parts))
     print("%d failed" % bad)

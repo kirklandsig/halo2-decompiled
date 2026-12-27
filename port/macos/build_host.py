@@ -24,7 +24,14 @@ LEFT_OUT = re.compile(r"windows|alsa\.c|pulse\.c|evdev|older_linux|arm_faults|ss
                       r"library/(blocks|checksum|encode|pages)|online/(online_host|voice_)")
 # libm: the same rules on both sides, and no addresses
 MATH = "acos asin atan atan2 cos exp fmod log log10 pow sin sqrt tan".split()
+
+# llvm-nm reports local and global names in the image, but only exported code and data for the host table.
+IMAGE_DEFINITIONS = "BbDdRrGgSsTtWwVv"
+HOST_DEFINITIONS = "TDS"
+
+
 def port_files():
+    """Select the shared C files that run in the Mac loader."""
     spec = importlib.util.spec_from_file_location("port_link", ROOT / "port/link.py")
     link = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(link)
@@ -32,6 +39,7 @@ def port_files():
 
 
 def flags_for(source):
+    """Return the extra compiler flags a port source needs."""
     more = []
     if source.startswith("port/online/"):
         more.append("-DPORT_ONLINE_NATIVE")
@@ -45,51 +53,62 @@ def flags_for(source):
 
 
 def run(command):
+    """Return standard output or stop with the end of the command's diagnostics."""
     done = subprocess.run([str(c) for c in command], capture_output=True, text=True)
     if done.returncode:
         sys.exit("build_host.py: %s failed:\n%s" % (command[0], done.stderr[-4000:]))
     return done.stdout
 
 
-def main():
-    os.chdir(ROOT)
-    out = ROOT / "build/port/macos"
-    silent = "--silent" in sys.argv[1:]
-    obj = out / ("host-silent" if silent else "host")
-    obj.mkdir(parents=True, exist_ok=True)
+def build_host_pass(out):
+    """Build the LLVM pass that moves game addresses into the loader's window."""
     plugin = out / "host_bias.dylib"
     flags = run([LLVM + "llvm-config", "--cxxflags"]).split()
     run([LLVM + "clang++"] + flags + ["-shared", "-fPIC", "-undefined", "dynamic_lookup",
                                       "port/macos/pass/host_bias.cpp", "-o", plugin])
+    return "-fpass-plugin=" + str(plugin)
+
+
+def compiler_command():
+    """Return the compiler and flags common to every loader source."""
     sdk = run(["xcrun", "--show-sdk-path"]).strip()
-    base = [LLVM + "clang", "-isysroot", sdk, "-std=gnu11", "-O3", "-g", "-w", "-D_DARWIN_C_SOURCE",
+    return [LLVM + "clang", "-isysroot", sdk, "-std=gnu11", "-O3", "-g", "-w", "-D_DARWIN_C_SOURCE",
             "-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-strict-return"]
-    ported = base + ["-DPORT_LOW_LINK", "-ffp-contract=off", "-fsigned-char", "-Iport/platform", "-Iport/runtime",
-                     "-Iport/compat/not_x86", "-Iport/macos/host", "-include", "port/compat/not_x86/x86_names.h",
-                     "-include", "port/macos/host/compat.h", "-fpass-plugin=" + str(plugin)]
-    many = []
-    # the image's C++ names, for the port's C that reads or calls them by name (pass/host_bias.cpp). Not the stand-ins:
-    # those lead back to the Mac's own
+
+
+def write_image_variables(out, stand_ins):
+    """Tell the pass where to find the image's C++ symbols, excluding calls back into the loader."""
     variables = out / "image_variables.txt"
-    stand_ins = set((out / "stand_ins.txt").read_text().split())
-    variables.write_text("".join("%s %d\n" % (w[0], int(w[2], 16)) for w in
-                                 (line.split() for line in run([LLVM + "llvm-nm", "-P", "--no-demangle",
-                                                                out / "game.elf"]).splitlines())
-                                 if len(w) > 2 and w[0].startswith("?") and w[1] in "BbDdRrGgSsTtWwVv" and
-                                 w[0] not in stand_ins))
+    symbols = run([LLVM + "llvm-nm", "-P", "--no-demangle", out / "game.elf"])
+    addresses = []
+    for line in symbols.splitlines():
+        words = line.split()
+        if len(words) < 3:
+            continue
+        name, kind, address = words[:3]
+        if name.startswith("?") and kind in IMAGE_DEFINITIONS and name not in stand_ins:
+            addresses.append("%s %d\n" % (name, int(address, 16)))
+    variables.write_text("".join(addresses))
     os.environ["HALO2_HOST_IMAGE_VARIABLES"] = str(variables)
 
+
+def compile_sources(out, obj, base, plugin, silent):
+    """Compile the loader and return its objects, audio link flags and names reported by the pass."""
+    ported = base + ["-DPORT_LOW_LINK", "-ffp-contract=off", "-fsigned-char", "-Iport/platform", "-Iport/runtime",
+                     "-Iport/compat/not_x86", "-Iport/macos/host", "-include", "port/compat/not_x86/x86_names.h",
+                     "-include", "port/macos/host/compat.h", plugin]
+
     def compile_one(job):
+        """Compile one source and collect warnings about calls with stack arguments."""
         source, name, command = job
         done = subprocess.run([str(c) for c in command + ["-c", source, "-o", obj / name]], capture_output=True, text=True)
         if done.returncode:
             sys.exit("build_host.py: %s:\n%s" % (source, done.stderr[-3000:]))
-        many.extend(re.findall(r"^many-arguments (\S+)", done.stderr, re.M))
-        return obj / name
+        return obj / name, re.findall(r"^many-arguments (\S+)", done.stderr, re.M)
 
     jobs = [(f, f.replace("/", "__")[:-2] + ".o", ported + flags_for(f)) for f in port_files()]
-    # compat.c carries the game's addresses to the system, so the pass, without the header that would rename it into itself
-    plugged = base + ["-fpass-plugin=" + str(plugin), "-Iport/macos/host"]
+    # The host wrappers need the pass but must call the system functions that compat.h renames.
+    plugged = base + [plugin, "-Iport/macos/host"]
     for source in sorted(Path("port/macos/host").glob("*.c")) + [Path("port/macos/loader/loader.c")]:
         if source.name != "table.c":
             jobs.append((str(source), source.stem + ".o",
@@ -101,18 +120,24 @@ def main():
         run(base + ["-dynamiclib", "port/macos/sound/coreaudio_stand_in.c", "-o", stand_in])
         output, audio = ['-DPORT_COREAUDIO_STAND_IN="%s"' % stand_in], []
     jobs.append(("port/macos/sound/coreaudio.c", "coreaudio.o", base + output))
+    objects, many = [], set()
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
-        objects = list(pool.map(compile_one, jobs))
+        for path, names in pool.map(compile_one, jobs):
+            objects.append(path)
+            many.update(names)
+    return objects, audio, many
 
-    # try host_ first, then the game's name as it is, then with the Mac's leading underscore
+
+def resolve_names(objects, stand_ins):
+    """Match names in image order, preferring host_ wrappers to direct and underscored names."""
     defined = {}
     for line in run([LLVM + "llvm-nm", "-g", "--defined-only", "--no-demangle", "-P"] + objects).splitlines():
         words = line.split()
-        if len(words) > 1 and words[1] in "TDS":
+        if len(words) > 1 and words[1] in HOST_DEFINITIONS:
             # the image has ~ where the symbols have @
             defined[words[0].replace("@", "~")] = words[0]
     table = []
-    for name in (out / "stand_ins.txt").read_text().split():
+    for name in stand_ins:
         for raw in ("_host_" + name, name, "_" + name):
             if raw in defined:
                 table.append((name, defined[raw]))
@@ -120,26 +145,59 @@ def main():
         else:
             if name in MATH:
                 table.append((name, "_" + name))
-    text = ['#include "table.h"'] + ['extern void f%d(void) __asm__("%s");' % (i, raw) for i, (_, raw) in enumerate(table)]
-    text += ["const struct host_function host_functions[] = {"] + \
-        ['    {"%s", (void *)f%d},' % (name, i) for i, (name, _) in enumerate(table)] + ["    {0, 0},", "};"]
+    return table
+
+
+def build_host_table(obj, base, table):
+    """Write and compile the loader's table of names and Mac function addresses."""
+    text = ['#include "table.h"']
+    for i, (_, raw) in enumerate(table):
+        text.append('extern void f%d(void) __asm__("%s");' % (i, raw))
+    text.append("const struct host_function host_functions[] = {")
+    for i, (name, _) in enumerate(table):
+        text.append('    {"%s", (void *)f%d},' % (name, i))
+    text += ["    {0, 0},", "};"]
     (obj / "table.c").write_text("\n".join(text) + "\n")
     run(base + ["-Iport/macos/host", "-c", obj / "table.c", "-o", obj / "table.o"])
-    done = subprocess.run([str(c) for c in base + objects + [obj / "table.o", "-Wl,-U,_port_host_fopen", "-Wl,-U,_port_startup_values_missing",
-                                                  # the game's own side (waits_game.cpp): off until the host can
-                                                  # call it there
-                                                  "-Wl,-U,_sound_game_update_waiting",
-                                                  "-framework", "CoreFoundation", *audio, "-o", out / ("loader-silent" if silent else "loader")]],
-                          capture_output=True, text=True)
+    return obj / "table.o"
+
+
+def link_loader(loader, base, objects, audio):
+    """Link the loader or report the unresolved names in linker order."""
+    # The game side of waits_game.cpp stays off until the host can call it in the image.
+    command = base + objects + ["-Wl,-U,_port_host_fopen", "-Wl,-U,_port_startup_values_missing",
+                                "-Wl,-U,_sound_game_update_waiting", "-framework", "CoreFoundation",
+                                *audio, "-o", loader]
+    done = subprocess.run([str(c) for c in command], capture_output=True, text=True)
     if done.returncode:
         print("the program does not link; names it lacks:")
         print(" ".join(re.findall(r'"(\S+)", referenced from', done.stderr)) or done.stderr[-3000:])
         sys.exit(1)
-    lacking = sorted(set((out / "stand_ins.txt").read_text().split()) - {name for name, _ in table})
+
+
+def main():
+    """Build the loader and report which requested names and calling conventions need attention."""
+    os.chdir(ROOT)
+    out = ROOT / "build/port/macos"
+    silent = "--silent" in sys.argv[1:]
+    obj = out / ("host-silent" if silent else "host")
+    obj.mkdir(parents=True, exist_ok=True)
+
+    plugin = build_host_pass(out)
+    base = compiler_command()
+    stand_ins = (out / "stand_ins.txt").read_text().split()
+    requested = set(stand_ins)
+    write_image_variables(out, requested)
+    objects, audio, many = compile_sources(out, obj, base, plugin, silent)
+    table = resolve_names(objects, stand_ins)
+    objects.append(build_host_table(obj, base, table))
+    link_loader(out / ("loader-silent" if silent else "loader"), base, objects, audio)
+
+    lacking = sorted(requested - {name for name, _ in table})
     (out / "lacking.txt").write_text("\n".join(lacking) + "\n")
     handed = {raw.lstrip("_") for _, raw in table}
     print("%d Mac functions handed to the image, %d names still lacking" % (len(table), len(lacking)))
-    print("with more than eight arguments:", " ".join(sorted(n for n in set(many) if n.lstrip("\1_") in handed)) or "none")
+    print("with more than eight arguments:", " ".join(sorted(n for n in many if n.lstrip("\1_") in handed)) or "none")
 
 
 if __name__ == "__main__":

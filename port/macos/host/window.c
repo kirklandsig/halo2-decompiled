@@ -21,10 +21,9 @@
 #include "window.h"
 
 #define PAGE 0x4000ULL
-/* What lies where: above the first megabyte the program's second mapping (mirror); at 0x1f000000 the shared variables
-   (pass/shared.h); at
-   0x20000000 the image (link_game.py); from FIRST to END the pages handed out; at 0x70000000 the stack of the first thread
-   (loader/loader.c); then the console's physical memory */
+/* The program's second mapping (mirror) lies above the first megabyte, followed by the shared variables
+   at SHARED_AT (pass/shared.h) and the image at 0x20000000 (link_game.py). Allocations run from FIRST up to END,
+   where the first thread's stack begins (loader/loader.c). The console's physical memory follows. */
 #define FIRST 0x30000000u
 #define END 0x70000000u
 /* the console's physical memory, all there from the start, and the second view the video code writes through */
@@ -124,13 +123,29 @@ static int taken(uint64_t at, uint64_t size)
     return 0;
 }
 
+/* Round a byte count up to whole Mac pages for mappings and thread stacks (compat.c). */
+uint64_t window_round_up(uint64_t size)
+{
+    return (size + PAGE - 1) & ~(PAGE - 1);
+}
+
+/* Clear physical memory already mapped by reserve, or map fresh pages elsewhere. Return 1 on success. */
+static int prepare_pages(uint64_t at, uint64_t length)
+{
+    void *start = (void *)(GUEST_BIAS | at);
+    if (physical(at)) {
+        memset(start, 0, length);
+        return 1;
+    }
+    return mmap(start, length, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) != MAP_FAILED;
+}
+
 void *window_pages(size_t size, uint32_t fixed)
 {
-    uint64_t length = (size + PAGE - 1) & ~(PAGE - 1), at = fixed & ~(PAGE - 1);
-    if (fixed)
-        length = ((uint64_t)fixed + size + PAGE - 1 & ~(PAGE - 1)) - at;
+    uint64_t at = fixed & ~(PAGE - 1);
+    uint64_t length = window_round_up((uint64_t)fixed + size) - at;
     void *result = NULL;
-    pthread_once(&reserved, reserve);
+    port_mac_window_ready();
     pthread_mutex_lock(&lock);
     /* the first gap that is long enough */
     if (!fixed)
@@ -140,11 +155,8 @@ void *window_pages(size_t size, uint32_t fixed)
                 break;
             at = (uint64_t)runs[hit - 1].at + runs[hit - 1].size;
         }
-    /* (the console's physical memory has its access already, and is only cleared) */
     if (length && run_count < RUNS_MOST && (fixed ? !taken(at, length) : at + length <= END) &&
-        (physical(at) ? memset((void *)(GUEST_BIAS | at), 0, length) != NULL
-                      : mmap((void *)(GUEST_BIAS | at), length, PROT_READ | PROT_WRITE,
-                             MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) != MAP_FAILED)) {
+        prepare_pages(at, length)) {
         runs[run_count++] = (struct run){(uint32_t)at, (uint32_t)length};
         result = (void *)(GUEST_BIAS | (fixed ? fixed : at));
     }
@@ -176,6 +188,7 @@ int window_release(void *address)
    What the caller gets begins behind the block's header of 16 bytes, whose first 8 are the block's size, header
    included (port_mac_realloc reads it). */
 
+#define HEADER_SIZE 16
 #define HEAP_GROWS 0x400000 /* the pages taken at a time, in bytes, where one block does not need more */
 #define SMALLEST_REST 64    /* what is left over of a block becomes one of its own from this size on */
 #define HEAP_USED 0x75736564u
@@ -249,17 +262,17 @@ found:
     return &l->head;
 }
 
-static void *heap_alloc(size_t size, int zero)
+/* Take a block from the size bins, splitting it if there is room for another block. */
+static void *heap_alloc(uint64_t need)
 {
-    uint64_t need = ((size ? size : 1) + 15 & ~15ULL) + 16;
     pthread_mutex_lock(&heap);
     struct head *b = bin_find(need);
     if (!b) {
         /* a new run of pages, closed by a head no block joins past */
-        uint64_t grow = need + 16 < HEAP_GROWS ? HEAP_GROWS : need + 16 + PAGE - 1 & ~(PAGE - 1);
+        uint64_t grow = need + HEADER_SIZE < HEAP_GROWS ? HEAP_GROWS : window_round_up(need + HEADER_SIZE);
         b = window_pages(grow, 0);
         if (b) {
-            b->size = grow - 16;
+            b->size = grow - HEADER_SIZE;
             b->before = 0;
             *after(b) = (struct head){0, (uint32_t)b->size, HEAP_USED};
         }
@@ -276,11 +289,7 @@ static void *heap_alloc(size_t size, int zero)
         b->state = HEAP_USED;
     }
     pthread_mutex_unlock(&heap);
-    if (!b)
-        return NULL;
-    if (zero)
-        memset((char *)b + 16, 0, b->size - 16);
-    return (char *)b + 16;
+    return b;
 }
 
 static void heap_free(struct head *b)
@@ -316,9 +325,8 @@ static void heap_free(struct head *b)
 struct block { uint64_t size; struct block *next; };
 static struct block *unused;
 
-static void *older_alloc(size_t size, int zero)
+static void *older_alloc(uint64_t need)
 {
-    uint64_t need = ((size ? size : 1) + 15 & ~15ULL) + 16;
     pthread_mutex_lock(&heap);
     struct block **link = &unused, *b = NULL;
     for (; *link; link = &(*link)->next)
@@ -327,7 +335,7 @@ static void *older_alloc(size_t size, int zero)
             break;
         }
     if (!b) {
-        uint64_t grow = need < HEAP_GROWS ? HEAP_GROWS : need + PAGE - 1 & ~(PAGE - 1);
+        uint64_t grow = need < HEAP_GROWS ? HEAP_GROWS : window_round_up(need);
         b = window_pages(grow, 0);
         if (b) {
             b->size = grow;
@@ -346,11 +354,7 @@ static void *older_alloc(size_t size, int zero)
             *link = b->next;
     }
     pthread_mutex_unlock(&heap);
-    if (!b)
-        return NULL;
-    if (zero)
-        memset((char *)b + 16, 0, b->size - 16);
-    return (char *)b + 16;
+    return b;
 }
 
 static void older_free(struct block *b)
@@ -377,18 +381,32 @@ static int binned(void)
     return now;
 }
 
+/* Both heaps need a header and at least one 16-byte unit, even for a zero-byte request. */
+static uint64_t block_size(size_t size)
+{
+    uint64_t payload = size ? size : 1;
+    return HEADER_SIZE + ((payload + 15) & ~15ULL);
+}
+
 void *window_alloc(size_t size, int zero)
 {
     if (size > END - FIRST) /* more than there is; the heaps' own sums and lists end not far above it */
         return NULL;
-    return binned() ? heap_alloc(size, zero) : older_alloc(size, zero);
+    uint64_t need = block_size(size);
+    void *block = binned() ? heap_alloc(need) : older_alloc(need);
+    if (!block)
+        return NULL;
+    void *payload = (char *)block + HEADER_SIZE;
+    if (zero)
+        memset(payload, 0, *(uint64_t *)block - HEADER_SIZE); /* both headers start with the actual block size */
+    return payload;
 }
 
 void window_free(void *address)
 {
     if (!address)
         return;
-    void *b = (void *)((GUEST_BIAS | (uint32_t)(uintptr_t)address) - 16);
+    void *b = (void *)((GUEST_BIAS | (uint32_t)(uintptr_t)address) - HEADER_SIZE);
     if (binned())
         heap_free(b);
     else

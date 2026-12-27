@@ -10,6 +10,7 @@ for tool in readelf objcopy nm ar objdump strip; do
     ln -sf "$LLVM/llvm-$tool" "$tools/$tool"
 done
 ln -sf "$LLVM/llvm-cxxfilt" "$tools/c++filt"
+# linker/reuse.py asks ldd for each tool's shared libraries. This Mac build returns an empty list.
 printf '#!/bin/sh\nexit 0\n' > "$tools/ldd"
 chmod +x "$tools/ldd"
 
