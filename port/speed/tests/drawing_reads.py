@@ -111,21 +111,23 @@ def several_reads():
 
 
 def water():
-    """Check water texture mode 6 and byte-pair textures against a double-precision calculation.
-    Each queued draw must retain its original stage settings."""
+    """Check water texture mode 6 and byte-pair textures, also as a color, against a double-precision calculation, on every
+    way that a processor draws. Each queued draw must retain its original stage settings."""
     what = "the water"
     runs = host_test(what, "water_test.c", [(300, form) for form in (
-        "eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "one thread", "no queue")])
+        "eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "one thread", "no queue",
+        ("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}))])
     if not runs:
         return
-    check(what + ": texture mode 6 and the pairs of bytes, every pixel by the rule, in seven forms",
+    check(what + ": texture mode 6 and the pairs of bytes, every pixel by the rule, in eight forms",
           *right(runs, "300 draws, "))
     # The parser also counts the 6 in "mode 6" as a separate number.
-    # In order the fields are draws, pixels, skipped pixels, pixels from signed pairs,
+    # In order the fields are draws, pixels, skipped pixels, pixels of signed pairs, pixels that give one's own parts,
     # pixels fed by a mode 6 stage, the literal 6, pixels left out and wrong pixels.
     numbers = runs[0].numbers
-    check(what + ": signed pairs, stages fed by one of the same mode, and pixels left out by an alpha of 0, all many",
-          len(numbers) == 8 and min(numbers[3:5]) > 300000 and numbers[6] > 100000, runs[0].line)
+    check(what + ": signed pairs, their own parts as a color, stages fed by one of the same mode, and pixels left out by "
+          "an alpha of 0, all many", len(numbers) == 9 and numbers[3] > 300000 and min(numbers[4:6]) > 150000 and
+          numbers[7] > 50000, runs[0].line)
 
 
 def shadow_maps():

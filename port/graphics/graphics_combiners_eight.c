@@ -6,7 +6,8 @@
    It shares identical calculations across parts and stages and drops
    unused results. It also:
    - tracks each value's range to omit redundant bounds. Texture parts,
-     vertex colours and fog start in [0, 1]. Bounds pass NaNs through.
+     vertex colors and fog start in [0, 1], a pair's signed parts in
+     [PORT_MIX_LEAST_SIGNED, 1]. Bounds pass NaNs through.
    - evaluates constant expressions, drops additions of 0 and products
      with 1, and turns addition of a negated value into subtraction.
 
@@ -42,6 +43,7 @@ enum
 #define PORT_MIX_TABLE 1024
 #define PORT_MIX_NEVER 0x7fffffff
 #define PORT_MIX_NUMBERS 60
+#define PORT_MIX_LEAST_SIGNED (-256.0f / 255.0f)   /* the byte 0x80 of a pair's signed part (port_pair_part) */
 
 /* A value records its operation, operands and range. Operand a holds
    the bound for LEAST and MOST. need estimates the registers required
@@ -1155,7 +1157,8 @@ enum
 
 /* the registers before the first stage, as port_wide8_span sets them. A
    stage's parts are weighed from bytes or shadow comparisons by weights
-   of 0 to 1, or are the coordinates bounded so, or 0 off a cube map */
+   of 0 to 1 (a pair's signed parts reach below 0), or are the coordinates
+   bounded so, or 0 off a cube map */
 static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 {
 	struct port_mix *m = p->m;
@@ -1179,7 +1182,9 @@ static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 			continue;
 		for (part = 0; part < 4; part++)
 		{
-			int read = modes[stage] != PORT_MIX_COORDINATES && part && part < t->grey ? 0 : part;
+			int const texel = modes[stage] != PORT_MIX_COORDINATES;
+			int read = texel && part && part < t->grey ? 0 : part;
+			float const low = texel && (t->signs >> read & 1) ? PORT_MIX_LEAST_SIGNED : 0.0f;
 			slot = PORT_REG_T0 + (int)stage;
 			if (plan->alike & (1u << stage))
 				p->s[slot][part] = port_mix_number(m, plan->alike_value[stage][part]);
@@ -1187,7 +1192,7 @@ static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 				modes[stage] == PORT_MIX_VOLUME || modes[stage] == PORT_MIX_DOT_2D))
 				p->s[slot][part] = port_mix_number(m, 1.0f);
 			else
-				p->s[slot][part] = port_mix_value_of(m, PORT_MIX_INPUT, 4 * slot + read, 0, 0, 0.0f, 0.0f, 1.0f);
+				p->s[slot][part] = port_mix_value_of(m, PORT_MIX_INPUT, 4 * slot + read, 0, 0, 0.0f, low, 1.0f);
 		}
 	}
 	/* R0 starts with stage 0's alpha */
@@ -1358,7 +1363,8 @@ static void port_mix_key_of(struct port_mix_key *k, struct port_pixel_plan const
 		if (!(plan->wide_zero & (1u << (PORT_REG_T0 + i))))
 		{
 			port_mix_key_word(k, modes[i] | (plan->alike & (1u << i) ? 0x100u : 0));
-			port_mix_key_word(k, (uint32_t)plan->textures[i].grey << 1 | (uint32_t)!!plan->textures[i].alpha_one);
+			port_mix_key_word(k, (uint32_t)plan->textures[i].grey << 1 | (uint32_t)!!plan->textures[i].alpha_one |
+				(uint32_t)plan->textures[i].signs << 4);
 			for (part = 0; part < 4 && (plan->alike & (1u << i)); part++)
 				port_mix_key_number(k, plan->alike_value[i][part]);
 		}

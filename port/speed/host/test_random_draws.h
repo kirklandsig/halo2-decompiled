@@ -12,8 +12,8 @@
 
 #include "test_twice.h"
 
-#define TEST_TEXTURES 39
-#define TEST_KINDS 13
+#define TEST_TEXTURES 42
+#define TEST_KINDS 14
 #define TEST_ROOM (70u * 1024u)
 
 static BYTE __attribute__((aligned(64))) test_bytes[TEST_TEXTURES][TEST_ROOM];
@@ -21,7 +21,8 @@ static DWORD test_palettes[TEST_TEXTURES][256];
 static struct port_sampler test_textures[TEST_TEXTURES];
 
 /* Fills texture WHICH in the format its number selects. The formats include
-   words and half words, gray values, palette indices and compressed blocks.
+   words and half words, gray values, palette indices, compressed blocks and
+   pairs, any of whose four parts may be signed.
    The layout is in rows, in swizzled order or in blocks.
    One texture in five repeats its first texel or compressed block. A block
    can contain several colors. The others use random bytes or zeros. For
@@ -31,15 +32,15 @@ static void test_texture(unsigned which, int dark)
 {
 	static int const kinds[TEST_KINDS] = { PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB4444, PORT_TEXEL_ARGB1555,
 		PORT_TEXEL_AY8, PORT_TEXEL_A8, PORT_TEXEL_A8Y8, PORT_TEXEL_P8, PORT_TEXEL_DXT1, PORT_TEXEL_DXT3, PORT_TEXEL_DXT5,
-		PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8 };
-	static unsigned const bytes[TEST_KINDS] = { 4, 4, 2, 2, 1, 1, 2, 1, 0, 0, 0, 4, 1 };
+		PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8, PORT_TEXEL_PAIR };
+	static unsigned const bytes[TEST_KINDS] = { 4, 4, 2, 2, 1, 1, 2, 1, 0, 0, 0, 4, 1, 2 };
 	struct port_sampler *s = &test_textures[which];
 	unsigned kind = which % TEST_KINDS, blocks = !bytes[kind], unit = blocks ? kinds[kind] == PORT_TEXEL_DXT1 ? 8 : 16 : bytes[kind];
 	unsigned i, one_colour = test_next(5) == 0, zeros = dark && test_next(4);
 	DWORD past;
 	memset(s, 0, sizeof(*s));
 	s->on = 1;
-	s->kind = kinds[kind];
+	s->kind = kinds[kind] + (kinds[kind] == PORT_TEXEL_PAIR ? (int)test_next(16) : 0);
 	s->bits = test_bytes[which];
 	s->palette = test_palettes[which];
 	s->linear = kind == 0;
@@ -69,7 +70,7 @@ static void test_texture(unsigned which, int dark)
 		if (like == 1 && kinds[kind] == PORT_TEXEL_ARGB8888)
 			to[3] = 0;
 		else if (like == 1 && unit == 2)
-			to[1] &= kinds[kind] == PORT_TEXEL_ARGB1555 ? 0x7f : kinds[kind] == PORT_TEXEL_A8Y8 ? 0 : 0x0f;
+			to[1] &= kinds[kind] == PORT_TEXEL_ARGB1555 ? 0x7f : kinds[kind] == PORT_TEXEL_A8Y8 || kinds[kind] == PORT_TEXEL_PAIR ? 0 : 0x0f;
 		else if (like == 1 && kinds[kind] == PORT_TEXEL_DXT1)
 		{
 			/* the second colour the larger, and four texels of the last

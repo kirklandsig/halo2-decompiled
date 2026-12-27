@@ -5,12 +5,15 @@
    (port_span_combine). It takes graphics_combiners_eight.c in whole. The programs
    are those of test_random_draws.h, but most also choose between two products, by
    the highest or the lowest bit of R0's alpha, which the drawn tests have
-   seldom. The registers get random numbers, now and then 0, 1 or a half, and
-   hold NaN where the program is said to read nothing.
+   seldom. The registers get random numbers, now and then 0, 1 or a half, those
+   of a pair's signed parts from -256/255 on, and hold NaN where the program is
+   said to read nothing. A program that reads a pair is made once more with other
+   parts of it signed: the one kept from before must not serve there.
 
    Prints "colour_program: <programs> programs, <high> that choose by the
-   highest bit, <low> by the lowest, <lanes> lanes compared, <wrong> wrong". A
-   second number adds to where the random ones begin. */
+   highest bit, <low> by the lowest, <signed> that read a signed part, <lanes>
+   lanes compared, <wrong> wrong". A second number adds to where the random ones
+   begin. */
 
 #include "test_random_draws.h"
 #include "../../graphics/graphics_combiners_eight.c"
@@ -19,6 +22,19 @@ static float test_number(void)
 {
 	static float const plain[] = { 0.0f, 1.0f, 0.5f, 1.0f / 255.0f, 254.0f / 255.0f };
 	return test_next(5) ? (float)test_next(256) / 255.0f : plain[test_next(5)];
+}
+
+/* a part of a texel: a signed one is twice a signed byte over 255, now and then the lowest */
+static float test_texel_part(int is_signed)
+{
+	int const byte = test_next(8) ? (int)test_next(256) - 128 : -128;
+	return is_signed ? 2.0f * (float)byte / 255.0f : test_number();
+}
+
+/* the signed parts of what stage reads: a texel's, for the coordinates themselves have none */
+static int test_signs_of(struct port_pixel_plan const *plan, unsigned stage)
+{
+	return test_pixel.texture_modes[stage] == 1 ? plan->textures[stage].signs : 0;
 }
 
 /* the registers as a span's textures and colours fill them: what the plan
@@ -53,7 +69,7 @@ static void test_fill(struct port_pixel_plan const *plan, port_wideh_vec (*s)[4]
 				else if (part && part < t->grey)
 					((float *)&s[slot][part])[lane] = ((float *)&s[slot][0])[lane];
 				else if (t->held >> part & 1)
-					((float *)&s[slot][part])[lane] = test_number();
+					((float *)&s[slot][part])[lane] = test_texel_part(test_signs_of(plan, stage) >> part & 1);
 	}
 }
 
@@ -64,54 +80,102 @@ static inline __attribute__((always_inline)) DWORD test_select_product(DWORD out
 	return (output & ~0xf00u) | (destination << 8) | TEST_SELECT_PRODUCT;
 }
 
+/* a random draw whose program mostly chooses between two products by R0's alpha; whether it does */
+static unsigned test_choosing_draw(unsigned by_highest)
+{
+	D3DPIXELSHADERDEF *p = &test_pixel.definition;
+	unsigned i, chooses = 0;
+	test_random_draw();
+	p->PSCombinerCount |= by_highest << 8;
+	for (i = 0; i < (p->PSCombinerCount & 15); i++)
+	{
+		if (test_next(2))
+			p->PSRGBOutputs[i] = test_select_product(p->PSRGBOutputs[i]);
+		if (test_next(2))
+			p->PSAlphaOutputs[i] = test_select_product(p->PSAlphaOutputs[i]);
+		chooses |= (p->PSRGBOutputs[i] | p->PSAlphaOutputs[i]) & TEST_SELECT_PRODUCT;
+	}
+	return chooses != 0;
+}
+
+/* gives the draw's pairs other signed parts; whether it reads a pair */
+static int test_other_signs(void)
+{
+	unsigned stage, pairs = 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (test_pixel.texture_modes[stage] && port_wide_kind(test_pixel.samplers[stage].kind) == PORT_TEXEL_PAIR)
+		{
+			test_pixel.samplers[stage].kind = PORT_TEXEL_PAIR + (int)test_next(16);
+			pairs++;
+		}
+	return pairs != 0;
+}
+
+/* whether the draw's program reads a signed part of a texel */
+static int test_reads_signed(struct port_pixel_plan const *plan)
+{
+	unsigned stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (!(plan->wide_zero >> (PORT_REG_T0 + stage) & 1) && (test_signs_of(plan, stage) & plan->textures[stage].parts))
+			return 1;
+	return 0;
+}
+
 PORT_BUILT_FOR("sse4.1")
+/* the draw's program run on random registers, eight lanes at once and by the plan's own steps: the lanes that
+   differ; -1 where the draw has no such program */
+static int test_program_of_draw(struct port_pixel_plan *plan)
+{
+	static struct port_wide_register __attribute__((aligned(64))) registers;
+	port_wideh_vec (*s)[4] = (port_wideh_vec (*)[4])(void *)registers.s;
+	float __attribute__((aligned(32))) got[4][8], right[4][8];
+	int part, lane, wrong = 0;
+	plan->busy = 0;
+	if (!port_plan_begin_in(plan, &test_pixel) || !(plan->code_eight || plan->steps))
+		return -1;
+	test_fill(plan, s);
+	if (plan->steps)
+		PORT_FORM_OF_EIGHT(steps)(plan->steps, (void *)s, (void *)got);
+	else
+	{
+		plan->code_eight(s, got);
+		if (port_form() == PORT_FORM_HALVES)   /* (it does four) */
+			plan->code_eight((port_vec *)(void *)s + 1, (port_vec *)(void *)got + 1);
+	}
+	/* (the plain steps read the draw's constants from the band's registers) */
+	port_pixel_plan_band(plan, 0, &test_pixel);
+	plan->code = NULL;
+	port_wideh_combine(plan, 0, (port_wideh_vec (*)[4])(void *)s, (port_wideh_vec *)(void *)right);
+	for (part = 0; part < 4; part++)
+		for (lane = 0; lane < 8; lane++)
+			wrong += !(got[part][lane] == right[part][lane] || (got[part][lane] != got[part][lane] && right[part][lane] != right[part][lane]));
+	return wrong;
+}
+
 int main(int argc, char **argv)
 {
 	static struct port_pixel_plan plan;
-	static struct port_wide_register __attribute__((aligned(64))) registers;
-	port_wideh_vec (*s)[4] = (port_wideh_vec (*)[4])(void *)registers.s;
-	unsigned long programs = test_count_of(argc, argv, 20000), d, made = 0, high = 0, low = 0, lanes = 0, wrong = 0;
+	unsigned long draws = test_count_of(argc, argv, 20000), d, made = 0, high = 0, low = 0, of_signed = 0, wrong = 0;
 	test_other_row(argc, argv);
 	test_textures_made(1);
-	for (d = 0; d < programs; d++)
+	for (d = 0; d < draws; d++)
 	{
-		float __attribute__((aligned(32))) got[4][8], right[4][8];
-		unsigned i, sign = test_next(2), chooses = 0, part, lane;
-		test_random_draw();
-		test_pixel.definition.PSCombinerCount |= sign << 8;
-		for (i = 0; i < (test_pixel.definition.PSCombinerCount & 15); i++)
+		unsigned const by_highest = test_next(2), chooses = test_choosing_draw(by_highest);
+		int turn;
+		for (turn = 0; turn < 2 && (!turn || test_other_signs()); turn++)
 		{
-			if (test_next(2))
-				test_pixel.definition.PSRGBOutputs[i] = test_select_product(test_pixel.definition.PSRGBOutputs[i]);
-			if (test_next(2))
-				test_pixel.definition.PSAlphaOutputs[i] = test_select_product(test_pixel.definition.PSAlphaOutputs[i]);
-			chooses |= (test_pixel.definition.PSRGBOutputs[i] | test_pixel.definition.PSAlphaOutputs[i]) & TEST_SELECT_PRODUCT;
+			int const differ = test_program_of_draw(&plan);
+			if (differ < 0)
+				break;
+			made++;
+			high += chooses && by_highest;
+			low += chooses && !by_highest;
+			of_signed += test_reads_signed(&plan);
+			wrong += differ;
 		}
-		plan.busy = 0;
-		if (!port_plan_begin_in(&plan, &test_pixel) || !(plan.code_eight || plan.steps))
-			continue;
-		made++;
-		high += chooses && sign;
-		low += chooses && !sign;
-		test_fill(&plan, s);
-		if (plan.steps)
-			PORT_FORM_OF_EIGHT(steps)(plan.steps, (void *)s, (void *)got);
-		else
-		{
-			plan.code_eight(s, got);
-			if (port_form() == PORT_FORM_HALVES)   /* (it does four) */
-				plan.code_eight((port_vec *)(void *)s + 1, (port_vec *)(void *)got + 1);
-		}
-		/* (the plain steps read the draw's constants from the band's registers) */
-		port_pixel_plan_band(&plan, 0, &test_pixel);
-		plan.code = NULL;
-		port_wideh_combine(&plan, 0, (port_wideh_vec (*)[4])(void *)s, (port_wideh_vec *)(void *)right);
-		for (part = 0; part < 4; part++)
-			for (lane = 0; lane < 8; lane++, lanes++)
-				wrong += !(got[part][lane] == right[part][lane] || (got[part][lane] != got[part][lane] && right[part][lane] != right[part][lane]));
 	}
-	printf("colour_program: %lu programs, %lu that choose by the highest bit, %lu by the lowest, %lu lanes compared, "
-		"%lu wrong\n", made, high, low, lanes, wrong);
+	printf("colour_program: %lu programs, %lu that choose by the highest bit, %lu by the lowest, %lu that read a signed part, "
+		"%lu lanes compared, %lu wrong\n", made, high, low, of_signed, 32 * made, wrong);
 	return wrong != 0;
 }
 PORT_BUILT_END
