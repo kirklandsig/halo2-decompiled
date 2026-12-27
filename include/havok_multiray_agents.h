@@ -1,4 +1,6 @@
-/* Collision agents for a multiray shape and a convex shape track one contact per ray in either body order. */
+/* A multiray shape is a set of line segments. Its collision agent tracks one contact per ray
+   against a convex shape, in either body order. Queries report hits through a collector.
+   The simulation instead appends contacts to the collision output. */
 
 #ifndef HAVOK_MULTIRAY_AGENTS_H
 #define HAVOK_MULTIRAY_AGENTS_H
@@ -54,7 +56,9 @@ public:
 	long contact_manager;
 };
 
-/* The multiray agent keeps a contact slot for each ray, including rays that missed. */
+/* The multiray agent keeps a contact slot for each ray, including rays that missed.
+   Both constructors receive the collision input through its first field, the dispatcher pointer.
+   The query, update and cleanup views give the same agent different operations on its stored contacts. */
 class c_havok_multiray_convex_agent : public c_ray_pair_storage
 {
 public:
@@ -62,7 +66,7 @@ public:
 
 	c_havok_multiray_convex_agent(
 		s_havok_multiray_body const *multiray_body, c_havok_transform_type_view **convex_body,
-		s_havok_transform_factory_table **dispatcher, long manager);
+		s_havok_transform_factory_table **collision_input, long manager);
 
 	/* Neither order reports penetrations. */
 	virtual void get_penetrations(
@@ -90,10 +94,10 @@ public:
 	/* Reuse each ray's contact ID until a miss releases it. Drop a new hit if the manager refuses an ID. */
 	virtual void process_contacts(
 		void const *multiray_body, void const *convex_body, void const *input,
-		s_havok_collision_output *collector)
+		s_havok_collision_output *collision_output)
 	{
 		((c_havok_multiray_update_view *)this)->havok_multiray_convex_agent_update(
-			multiray_body, convex_body, input, collector);
+			multiray_body, convex_body, input, collision_output);
 	}
 
 	/* Return active contact IDs to the manager and delete the agent. */
@@ -121,8 +125,8 @@ class c_havok_convex_multiray_agent : public c_havok_multiray_convex_agent
 public:
 	c_havok_convex_multiray_agent(
 		c_havok_transform_type_view **convex_body, s_havok_multiray_body const *multiray_body,
-		s_havok_transform_factory_table **dispatcher, long manager) :
-		c_havok_multiray_convex_agent(multiray_body, convex_body, dispatcher, manager)
+		s_havok_transform_factory_table **collision_input, long manager) :
+		c_havok_multiray_convex_agent(multiray_body, convex_body, collision_input, manager)
 	{
 	}
 
@@ -142,10 +146,10 @@ public:
 	   appended by this call. */
 	virtual void process_contacts(
 		void const *convex_body, void const *multiray_body, void const *input,
-		s_havok_collision_output *collector)
+		s_havok_collision_output *collision_output)
 	{
 		((c_havok_multiray_update_view *)this)->havok_convex_multiray_agent_update(
-			convex_body, multiray_body, input, collector);
+			convex_body, multiray_body, input, collision_output);
 	}
 	virtual void is_swapped(bool *result) { c_havok_pair_order_query::havok_pair_agent_is_swapped(result); }
 };

@@ -1906,7 +1906,7 @@ void havok_component_scale_joint_limits(s_havok_component *component, long const
 			joint->plane_low = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_maximum : angles->plane_minimum) * scale * k_radians_per_degree);
 			joint->plane_high = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * scale * k_radians_per_degree);
 			joint->cone_limit = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * scale * k_radians_per_degree);
-			joint->set_strength((override_strength != 0.0f ? override_strength : angles->strength) * scale);
+			joint->set_friction((override_strength != 0.0f ? override_strength : angles->strength) * scale);
 		}
 		break;
 	case _havok_constraint_limited_hinge:

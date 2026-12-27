@@ -1,10 +1,11 @@
 // @flags /O2 /GL- /GX
-// The collision dispatcher needs a MOPP handler for either body order. A MOPP stores a collision tree as a
-// sequence of commands. When both shapes have trees, the agent searches the one with more bytes of commands.
+// A MOPP stores a collision tree as a sequence of commands. The dispatcher selects an agent to test a pair
+// of shapes in either order. For two MOPPs the agent searches the tree with more command bytes.
 #include "bounded_pair_queries.h"
 #include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
 #include "havok_counted_tree.h"
+#include "havok_tree_shape.h"
 #include "havok_mopp_registration.h"
 #include "havok_tree_agent.h"
 #include "havok_mopp_swapped_overlap.h"
@@ -18,13 +19,6 @@ enum
 	k_havok_tree_header_size = 0x30 // The commands of a tree follow its header.
 };
 
-// The part of c_havok_tree_shape that leads to the tree.
-struct s_havok_mopp_shape_view
-{
-	char unknown0[0x10];
-	c_havok_counted_tree *tree;
-};
-
 class c_havok_mopp_pair_agent : public c_bounded_pair_queries
 {
 public:
@@ -32,14 +26,15 @@ public:
 };
 
 // Creates an agent that searches the MOPP tree with more command bytes. The size of a tree includes its header.
-// The ordinary agent searches the second tree. The swapped agent searches the first, including on a tie.
+// Each body starts with its shape pointer. The ordinary agent searches the second tree.
+// The swapped agent searches the first, including on a tie.
 // @retail 0x2ebaf0
-c_havok_bounded_pair_agent *__cdecl havok_mopp_pair_agent_create(s_havok_mopp_shape_view **first_body, s_havok_mopp_shape_view **second_body, long input, long contact_manager)
+c_havok_bounded_pair_agent *__cdecl havok_mopp_pair_agent_create(c_havok_tree_shape **first_body, c_havok_tree_shape **second_body, long input, long contact_manager)
 {
-	s_havok_mopp_shape_view *first_shape = *first_body;
-	s_havok_mopp_shape_view *second_shape = *second_body;
-	c_havok_counted_tree *second_tree = second_shape->tree;
-	c_havok_counted_tree *first_tree = first_shape->tree;
+	c_havok_tree_shape *first_shape = *first_body;
+	c_havok_tree_shape *second_shape = *second_body;
+	c_havok_counted_tree *second_tree = second_shape->tree_reference;
+	c_havok_counted_tree *first_tree = first_shape->tree_reference;
 	long first_command_bytes = first_tree->size - k_havok_tree_header_size;
 	long second_command_bytes = second_tree->size - k_havok_tree_header_size;
 	if (first_command_bytes < second_command_bytes)
@@ -54,6 +49,7 @@ c_havok_bounded_pair_agent *__cdecl havok_mopp_pair_agent_create(s_havok_mopp_sh
 // @retail 0x2ebbb0
 void __cdecl havok_mopp_agent_register(s_havok_collision_dispatcher *dispatcher)
 {
+	// The table stores each callback without its argument types.
 	s_havok_agent_callbacks handlers;
 	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_tree_agent_create_swapped;
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_mopp_query_penetrations_swapped;

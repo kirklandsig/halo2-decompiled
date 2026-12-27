@@ -92,9 +92,9 @@ public:
 };
 
 /* The page pool keeps one counter per size class. A failed refill still counts as an allocation, as in the original. */
-struct s_havok_pool_list
+struct s_havok_pool_in_use_count
 {
-	s_havok_pool_list()
+	s_havok_pool_in_use_count()
 	{
 		count = 0;
 	}
@@ -151,7 +151,7 @@ public:
 	long pool_statistics[k_havok_pool_statistics_count]; /* Refills increment the page count in slot zero. */
 	long page_size; /* Bytes per page. */
 	long page_overhead; /* Extra bytes per page in the statistics report. */
-	s_havok_pool_list in_use_counts[k_havok_page_class_count];
+	s_havok_pool_in_use_count in_use_counts[k_havok_page_class_count];
 	long unknown32c;
 
 	/* The initial scratch stack occupies the first 16 KiB. The pool takes pages after it. */

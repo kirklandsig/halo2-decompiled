@@ -37,7 +37,7 @@ class pair_collection_filter
 public:
 	virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds,
 		s_havok_filtered_shape_chain const *chain, long other_body,
-		c_havok_filtered_collection const *other, long index) = 0;
+		c_havok_filtered_collection const *other, long child_shape_key) = 0;
 	virtual ~pair_collection_filter() {}
 };
 
@@ -45,7 +45,7 @@ public:
 class pair_ray_collection_filter
 {
 public:
-	virtual hkBool havok_filter_test_ray_child(void const *ray, void const *collection, long child_index) = 0;
+	virtual hkBool havok_filter_test_ray_child(void const *ray, void const *collection, long child_shape_key) = 0;
 	virtual ~pair_ray_collection_filter() {}
 };
 
@@ -76,8 +76,8 @@ public:
 	virtual hkBool havok_mask_filter_test_bodies(void const *body_a, void const *body_b) = 0;
 	virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds,
 		s_havok_filtered_shape_chain const *chain, long other_body,
-		c_havok_filtered_collection const *other, long index) = 0;
-	virtual hkBool havok_filter_test_ray_child(void const *ray, void const *collection, long child_index) = 0;
+		c_havok_filtered_collection const *other, long child_shape_key) = 0;
+	virtual hkBool havok_filter_test_ray_child(void const *ray, void const *collection, long child_shape_key) = 0;
 	virtual hkBool havok_mask_filter_test_ray(void const *ray, void const *body) = 0;
 	static void __cdecl operator delete(void *block)
 	{
@@ -112,15 +112,15 @@ public:
 	void havok_mask_filter_disable_pair(long group, long other_group);
 	virtual void *get_type_descriptor() { return &g_havok_mask_filter_type; }
 	virtual hkBool havok_mask_filter_test_bodies(void const *body_a, void const *body_b);
-	virtual hkBool havok_filter_test_ray_child(void const *ray, void const *collection, long child_index);
+	virtual hkBool havok_filter_test_ray_child(void const *ray, void const *collection, long child_shape_key);
 	virtual hkBool havok_mask_filter_test_ray(void const *ray, void const *body);
-	/* Returns true if the shape or its part may collide with child index in other.
+	/* Returns true if the shape or its part may collide with the child named by child_shape_key in other.
 	   Compares the child's filter key with the root key when chain->part is NONE.
 	   For a part, asks the first ancestor collection for that part's key, using zero if there
 	   is no such collection. This filter ignores other_body. */
 	virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds,
 		s_havok_filtered_shape_chain const *chain, long other_body,
-		c_havok_filtered_collection const *other, long index);
+		c_havok_filtered_collection const *other, long child_shape_key);
 
 	/* Returns true if the two filter keys allow a collision. Matching nonzero upper halves
 	   rule out a collision. The group table decides all other cases. */

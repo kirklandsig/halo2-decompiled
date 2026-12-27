@@ -95,20 +95,20 @@ class c_havok_flip_cast_collector : public c_havok_collision_point_collector
 {
 public:
 	c_havok_flip_cast_collector(__m128 const &displacement, c_havok_collision_point_collector *destination)
-		: direction(displacement), collector(destination)
+		: displacement(displacement), collector(destination)
 	{
 	}
 	c_havok_flip_cast_collector(__m128 const &displacement, void *destination)
-		: direction(displacement), collector((c_havok_collision_point_collector *)destination)
+		: displacement(displacement), collector((c_havok_collision_point_collector *)destination)
 	{
 	}
 	c_havok_flip_cast_collector(__m128 const &displacement, long destination)
-		: direction(displacement), collector((c_havok_collision_point_collector *)destination)
+		: displacement(displacement), collector((c_havok_collision_point_collector *)destination)
 	{
 	}
 	virtual void add(s_havok_collision_point const *hit);
 
-	__m128 direction; /* Full displacement in the original query. */
+	__m128 displacement; /* Full displacement in the original query. */
 	c_havok_collision_point_collector *collector;
 };
 

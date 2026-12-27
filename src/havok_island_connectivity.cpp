@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Actions, constraints and overlapping pairs link movable bodies in a simulation island. Fixed
-// bodies never contribute links.
+// A simulation island groups bodies that advance together. An action updates one or more bodies each step.
+// Actions, constraints such as joints and overlapping pairs link movable bodies. Fixed bodies never contribute links.
 #include "havok_growable_array.h"
 #include "havok_island_groups.h"
 
@@ -56,7 +56,8 @@ struct s_havok_action_body_buffer
 	}
 };
 
-// An action supplies its bodies through the seventh virtual slot.
+// The first five slots are unused here. Integration applies the action through slot 5.
+// The split check asks for the bodies through the next slot.
 class c_havok_action_body_source
 {
 public:
@@ -65,7 +66,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void apply_action_slot() {}
 	virtual void list_bodies(s_havok_action_body_buffer *bodies) {}
 };
 

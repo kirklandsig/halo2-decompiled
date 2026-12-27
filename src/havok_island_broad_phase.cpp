@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // The broad phase finds pairs of bodies whose bounding boxes overlap.
+// An island groups bodies that the simulation advances together.
 // havok_broad_phase_sweep_island collects overlaps that begin or end. havok_island_update_pairs
 // uses these two lists of 8-byte pairs to rebuild the island's 16-byte overlap records.
 #include "havok_stack_arrays.h"
@@ -179,15 +180,16 @@ struct s_havok_sweep_body_motion
 	char transform[0x40];
 };
 
+// Only get_bounds is called through this view of c_shape_query_base.
 class c_havok_broad_phase_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void shape_kind_slot() {}
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_axis_sweep_box *bounds) {}
 };
 
@@ -215,15 +217,15 @@ struct s_havok_sweep_island_member
 	s_havok_sweep_collidable collidable;
 };
 
-// The sixth virtual slot reports the pairs that start or stop overlapping.
+// The sixth slot is havok_sweep_move_boxes in c_havok_axis_sweep. It reports overlaps that start or end.
 class c_havok_broad_phase_sweep
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void add_box_slot() {}
+	virtual void insert_boxes_slot() {}
+	virtual void remove_box_slot() {}
+	virtual void remove_boxes_slot() {}
 	virtual void sweep(s_havok_broad_phase_key **handles, s_havok_axis_sweep_box *bounds, long count, s_havok_stack_pair_array *added, s_havok_stack_pair_array *removed) {}
 };
 

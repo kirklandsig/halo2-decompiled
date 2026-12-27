@@ -274,7 +274,7 @@ public:
 	s_havok_multiray_contact_entry inline_entries[k_havok_inline_ray_contacts];
 
 	void havok_multiray_convex_agent_update(
-		void const *multiray_body, void const *convex_body, void const *input, void *collector);
+		void const *multiray_body, void const *convex_body, void const *input, s_havok_collision_output *collision_output);
 	void havok_convex_multiray_agent_update(
 		void const *convex_body, void const *multiray_body, void const *input,
 		s_havok_collision_output *collector);

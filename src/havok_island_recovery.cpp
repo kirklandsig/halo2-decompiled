@@ -2,7 +2,8 @@
 // Recovery gives selected client copies fixed motion and requests deletion of other selected objects.
 // Bipeds and machines are set aside for reinsertion if a movable body on the island
 // belongs to another kind of object.
-// A change in overflow memory use during collision detection or an island merge marks an island for recovery.
+// An island groups bodies that the solver processes together. A change in overflow memory use
+// during collision detection or an island merge marks an island for recovery.
 // Cleanup checks both island lists and counts each object with movable bodies once per island.
 #include "object_kinds.h"
 #include "havok_components.h"
@@ -80,9 +81,9 @@ void havok_recover_pending_islands()
 		{
 			s_havok_island_array *island_list;
 			if (list_index == _island_list_active)
-				island_list = (s_havok_island_array *)&((c_havok_world *)g_physics_simulation_world)->active_islands;
+				island_list = (s_havok_island_array *)&g_physics_simulation_world->active_islands;
 			else
-				island_list = (s_havok_island_array *)&((c_havok_world *)g_physics_simulation_world)->inactive_islands;
+				island_list = (s_havok_island_array *)&g_physics_simulation_world->inactive_islands;
 			for (long island_index = 0; island_index < island_list->island_count; island_index++)
 			{
 				s_havok_pending_island *island = island_list->islands[island_index];

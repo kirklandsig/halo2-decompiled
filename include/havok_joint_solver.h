@@ -19,11 +19,10 @@ struct s_havok_joint_body_view
 	unsigned char unknown00[8];
 	void *world;
 	unsigned char unknown0c[0x3c - 0xc];
-	unsigned char *motion;
+	c_havok_body_motion_state *motion;
 	__forceinline s_havok_joint_body_transform const *transform() const
 	{
-		return (s_havok_joint_body_transform const *)(
-			motion + (long)offsetof(c_havok_body_motion_state, m_transform));
+		return (s_havok_joint_body_transform const *)&motion->m_transform;
 	}
 };
 
@@ -48,6 +47,7 @@ static __forceinline void rotate_joint_vectors(__m128 *out, __m128 const *in,
 	}
 }
 
+/* Returns the cross product. The shuffles cycle the three coordinates in opposite directions. */
 static __forceinline __m128 joint_cross(__m128 const &left, __m128 const &right)
 {
 	__m128 reverse = _mm_mul_ps(_mm_shuffle_ps(left, left, k_joint_shuffle_zxy),

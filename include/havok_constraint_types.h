@@ -205,7 +205,7 @@ public:
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	void export_description(s_havok_ragdoll_description *description) const;
 	/* Sets friction and reports the change in solver space to the owner. */
-	void set_strength(float strength);
+	void set_friction(float friction_strength);
 	/* Copies pivots, axes, limits and friction. import_description also copies priority. */
 	void import_fields(s_havok_ragdoll_description const *description);
 	/* Builds solver rows for the cone and plane limits on the joint's swing.
