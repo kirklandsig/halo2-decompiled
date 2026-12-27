@@ -63,7 +63,7 @@ static bool counts_with_clock(__int64 before, __int64 count, __int64 after)
 /* ---- the registers around a reading ---- */
 
 static __declspec(align(16)) float g_vectors[8][4], g_vectors_after[8][4];
-static unsigned long g_after[6];
+static unsigned long g_after[5];
 static double g_stack_after[2];
 
 /* Check that reading the counter on x86 preserves the saved integer

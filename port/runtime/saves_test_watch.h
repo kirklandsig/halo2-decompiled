@@ -8,6 +8,7 @@
    power_goes() simulates the loss of unflushed data and, when requested,
    name changes. The record mode logs disk operations for power_cut.py. */
 
+enum { HOST_SEEK_SET = 0, HOST_SEEK_CUR = 1, HOST_SEEK_END = 2 };
 enum { DESCRIPTOR_LIMIT = 4096, LAST_STANDARD_DESCRIPTOR = 2 };
 /* The campaign reserve and the size of a full write to it in save_full_disk.c. */
 enum { RESERVE_BYTES = 0x3ff000, RESERVE_WRITE_BYTES = 0x10000 };
@@ -16,7 +17,9 @@ enum { RESERVE_BYTES = 0x3ff000, RESERVE_WRITE_BYTES = 0x10000 };
 static bool g_watch;
 static int g_calls, g_last_call;          /* counted, and the one the program ends at (0: none) */
 static bool g_end_in_the_save;            /* it ends in the first write into the save itself, whatever its number */
-static int g_renames, g_writes_not_flushed, g_renamed_not_flushed;
+static int g_renames;
+static int g_writes_since_flush;          /* write attempts across all watched files since the last simulated flush */
+static int g_renamed_not_flushed;
 static int g_refuse_name, g_refuse_whole; /* refusals left for the final name and .port-whole, or -1 for all */
 static bool g_refused, g_refuse_open;     /* a rename has been refused, and whether to block writes to the old file */
 static const char *g_held;                /* another program holds the files whose paths end so against every open */
@@ -75,7 +78,7 @@ static void unwatch()
 static void watch()
 {
 	unwatch();
-	g_calls = g_renames = g_writes_not_flushed = g_renamed_not_flushed = 0;
+	g_calls = g_renames = g_writes_since_flush = g_renamed_not_flushed = 0;
 	g_watch = true;
 }
 
@@ -196,7 +199,7 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 		if (g_power && path_of(file))
 			behind(path_of(file), true);
 		if (g_watch)
-			g_writes_not_flushed++;
+			g_writes_since_flush++;
 		if (g_empty_write)
 		{
 			g_empty_write = false;
@@ -208,7 +211,7 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 			host_error(HOST_FAILS);
 			return -1;
 		}
-		const long end = (long)HOST_PLACE(file, 0, 1) + (long)size;
+		const long end = (long)HOST_PLACE(file, 0, HOST_SEEK_CUR) + (long)size;
 		const long more = end - g_has[file];
 		if (g_second_file[file] && ((g_fail_write && !--g_fail_write) || (g_room >= 0 && more > g_room)))
 		{
@@ -235,7 +238,7 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 		}
 		return done;
 	}
-	const long long place = HOST_PLACE(file, 0, 1);
+	const long long place = HOST_PLACE(file, 0, HOST_SEEK_CUR);
 	const host_write_result done = HOST_WRITE(__real_)(file, bytes, size);
 	if (done > 0)
 	{
@@ -256,7 +259,7 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 			host_error(g_server ? HOST_NO_CALL : HOST_FAILS);
 			return -1;
 		}
-		g_writes_not_flushed = 0;
+		g_writes_since_flush = 0;
 		if (g_power && path_of(file))
 			behind(path_of(file), false);
 	}
@@ -293,7 +296,7 @@ int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 		g_renames++;
 		if (g_let_renames > 0)
 			g_let_renames--;
-		g_renamed_not_flushed += g_writes_not_flushed;
+		g_renamed_not_flushed += g_writes_since_flush;
 		gives_room(to);
 		if (g_power)
 		{
@@ -424,8 +427,8 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 		g_second_file[file] = second;
 		if (g_saves_file[file])
 		{
-			g_has[file] = (long)HOST_PLACE(file, 0, 2);
-			HOST_PLACE(file, 0, 0);
+			g_has[file] = (long)HOST_PLACE(file, 0, HOST_SEEK_END);
+			HOST_PLACE(file, 0, HOST_SEEK_SET);
 		}
 		g_recorded[file] = below_root(path) != NULL;
 		if (g_recorded[file])
@@ -434,36 +437,45 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 	return file;
 }
 
-/* what is at a path, and what is in a folder, where the disk does not tell */
+/* Refuse both kinds of status request for paths with the selected suffix. */
+static bool refuse_status(const char *path)
+{
+	if (!g_untold || !ends_so(path, g_untold))
+		return false;
+	host_error(HOST_REFUSED);
+	return true;
+}
+
 int __cdecl HOST_STATUS(__real_)(const char *path, void *status);
 int __cdecl HOST_STATUS(__wrap_)(const char *path, void *status)
 {
-	if (!g_untold || !ends_so(path, g_untold))
-		return HOST_STATUS(__real_)(path, status);
-	host_error(HOST_REFUSED);
-	return -1;
+	return refuse_status(path) ? -1 : HOST_STATUS(__real_)(path, status);
 }
 
 int __cdecl HOST_LINK_STATUS(__real_)(const char *path, void *status);
 int __cdecl HOST_LINK_STATUS(__wrap_)(const char *path, void *status)
 {
-	if (!g_untold || !ends_so(path, g_untold))
-		return HOST_LINK_STATUS(__real_)(path, status);
-	host_error(HOST_REFUSED);
-	return -1;
+	return refuse_status(path) ? -1 : HOST_LINK_STATUS(__real_)(path, status);
 }
 
 void *__cdecl HOST_LIST(__real_)(const char *folder);
 void *__cdecl HOST_LIST(__wrap_)(const char *folder)
 {
-	const bool ends = g_unlisted && ends_so(folder, g_unlisted) && !(g_lists_left && g_lists_left--);
-	if (ends && g_list_ends < 0)
+	bool truncate_list = false;
+	if (g_unlisted && ends_so(folder, g_unlisted))
 	{
-		host_error(HOST_REFUSED);
-		return NULL;
+		if (g_lists_left)
+			g_lists_left--;
+		else if (g_list_ends < 0)
+		{
+			host_error(HOST_REFUSED);
+			return NULL;
+		}
+		else
+			truncate_list = true;
 	}
 	void *list = HOST_LIST(__real_)(folder);
-	if (ends)
+	if (truncate_list)
 	{
 		g_ending_list = list;
 		g_names_left = g_list_ends;
@@ -559,7 +571,7 @@ static void gives_room(const char *path)
 	int file;
 	if (!g_filled || (file = HOST_OPEN(__real_)(path, HOST_READ_ONLY, 0)) < 0)
 		return;
-	g_filled_room += (long)HOST_PLACE(file, 0, 2);
+	g_filled_room += (long)HOST_PLACE(file, 0, HOST_SEEK_END);
 	HOST_CLOSE(__real_)(file);
 }
 
@@ -595,7 +607,7 @@ static void name_changes(const char *from, const char *to)
 	if (from[0] && host_there(gone))
 	{
 		port_host_path("z:\\kept0.bin", change->kept, sizeof(change->kept));
-		change->kept[test_length(change->kept) - 5] = (char)('a' + g_name_count);
+		change->kept[test_length(change->kept) - (sizeof("0.bin") - 1)] = (char)('a' + g_name_count);
 		file_goes_to(gone, change->kept);
 	}
 }
@@ -608,7 +620,7 @@ static void power_goes()
 		const int file = g_behind[i][0] ? HOST_OPEN(__real_)(g_behind[i], HOST_WRITE_ONLY, 0) : -1;
 		if (file < 0)
 			continue;
-		for (long length = (long)HOST_PLACE(file, 0, 2), at = (long)HOST_PLACE(file, 0, 0);
+		for (long length = (long)HOST_PLACE(file, 0, HOST_SEEK_END), at = (long)HOST_PLACE(file, 0, HOST_SEEK_SET);
 			at < length; at += sizeof(nothing))
 			HOST_WRITE(__real_)(file, nothing,
 				length - at < (long)sizeof(nothing) ? (unsigned int)(length - at) : sizeof(nothing));

@@ -37,6 +37,8 @@
 #include "new_process.h"
 #include "report.h"
 
+#define UTF_8 65001u
+
 /* ---- the list of parts ---- */
 
 struct part
@@ -67,12 +69,13 @@ static const struct part parts[] = {
 	{"keyboards", NULL, "", 30, part_keyboards},
 	{"network", "Network", "14, 15, 16", 60, part_network},
 	{"displays", "Displays", "17, 21", 30, part_displays},
-	/* parts of a part */
+	/* Helpers run only when another part starts them. Keep these last. */
 	{"lock-holder", "", "", 10, part_lock_holder},
 	{"break-self", "", "", 10, part_break_self},
 };
 #define PARTS (sizeof(parts) / sizeof(parts[0]))
-#define SHOWN_PARTS (PARTS - 2)
+#define HELPER_PARTS 2
+#define SHOWN_PARTS (PARTS - HELPER_PARTS)
 
 static int part_seconds(const struct part *part)
 {
@@ -105,70 +108,109 @@ static int do_part(const char *name)
 	return 2;
 }
 
-/* runs a part in a process of its own, with what it prints in text (its
-   errors go nowhere: they may name folders): 0 with its status, 1 when it
-   had not ended after seconds and 10 more, -1 when it could not be
-   started. text grows while the part runs */
+enum { PROGRAM_ROOM = 1024 };
+
+/* Build the command for a named part, quoting the program path in case it contains spaces. */
+static void build_part_command(port_wide *line, const port_wide *program, size_t length, const char *name)
+{
+	static const char option[] = "\" --part ";
+	size_t i;
+	line[0] = '"';
+	memcpy(line + 1, program, length * sizeof(port_wide));
+	length++;
+	for (i = 0; option[i]; i++)
+		line[length++] = (unsigned char)option[i];
+	while (*name)
+		line[length++] = (unsigned char)*name++;
+	line[length] = 0;
+}
+
+/* Let the child inherit the output pipe and send errors to NUL because they may name folders. */
+static void prepare_handles(struct port_start_up *start, int output, int errors)
+{
+	memset(start, 0, sizeof(*start));
+	start->size = sizeof(*start);
+	start->flags = START_USES_HANDLES;
+	start->output = (void *)_get_osfhandle(output);
+	start->errors = errors >= 0 ? (void *)_get_osfhandle(errors) : NULL;
+	SetHandleInformation(start->output, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
+	if (start->errors)
+		SetHandleInformation(start->errors, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
+}
+
+struct part_output
+{
+	char *text;
+	size_t size, used;
+};
+
+/* Drain all available bytes even when the text buffer is full, so the child can finish writing. */
+static void drain_pipe(int pipe, struct part_output *out)
+{
+	unsigned long there = 0;
+	while (PeekNamedPipe((void *)_get_osfhandle(pipe), NULL, 0, NULL, &there, NULL) && there)
+	{
+		char more[512];
+		int got = _read(pipe, more, there < sizeof(more) ? there : sizeof(more));
+		if (got <= 0)
+			break;
+		if ((size_t)got > out->size - 1 - out->used)
+			got = (int)(out->size - 1 - out->used);
+		memcpy(out->text + out->used, more, (size_t)got);
+		out->used += (size_t)got;
+		out->text[out->used] = 0;
+	}
+}
+
+/* Collect the part's output and return 0 on exit or 1 if its own timer is ten seconds overdue. */
+static int collect_output(void *process, int pipe, struct part_output *out, unsigned long *status, int seconds)
+{
+	struct timespec began;
+	clock_gettime(CLOCK_MONOTONIC, &began);
+	while (milliseconds_since(&began) < (seconds + 10) * 1000L)
+	{
+		/* Check for exit first so the last read includes everything the child wrote. */
+		int exited = GetExitCodeProcess(process, status) && *status != STILL_RUNNING;
+		drain_pipe(pipe, out);
+		if (exited)
+			return 0;
+		pause_ms(5);
+	}
+	return 1;
+}
+
+/* Remove carriage returns in place before the report adds its own line endings. */
+static void remove_carriage_returns(char *text, size_t used)
+{
+	size_t i, plain = 0;
+	for (i = 0; i < used; i++)
+		if (text[i] != '\r')
+			text[plain++] = text[i];
+	text[plain] = 0;
+}
+
+/* Run one part and return 0 with its status, 1 on timeout or -1 if it could not start.
+   The lock check reads text while its helper is still running. */
 int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds)
 {
 	enum { PORT_O_BINARY = 0x8000 };
-	static const char option[] = "\" --part ";
-	port_wide program[1024], line[1200];
+	port_wide program[PROGRAM_ROOM], line[1200];
 	struct port_start_up start;
 	struct port_process process;
-	struct timespec began;
-	unsigned long there;
-	size_t length, used = 0, i, plain = 0;
-	int ends[2], errors, answer = -1, last = 0;
+	struct part_output out = {text, size, 0};
+	int ends[2], errors, answer = -1;
+	size_t length;
 	text[0] = 0;
 	*status = 0;
-	length = GetModuleFileNameW(NULL, program, 1024);
-	if (!length || length >= 1024 || _pipe(ends, 0x10000, PORT_O_BINARY | O_CLOEXEC) != 0)
+	length = GetModuleFileNameW(NULL, program, PROGRAM_ROOM);
+	if (!length || length >= PROGRAM_ROOM || _pipe(ends, 0x10000, PORT_O_BINARY | O_CLOEXEC) != 0)
 		return -1;
 	errors = open("NUL", O_WRONLY);
-	line[0] = '"';
-	memcpy(line + 1, program, length * sizeof(port_wide));
-	for (i = 0; option[i]; i++)
-		line[1 + length + i] = (unsigned char)option[i];
-	length += 1 + i;
-	for (i = 0; name[i]; i++)
-		line[length + i] = (unsigned char)name[i];
-	line[length + i] = 0;
-	memset(&start, 0, sizeof(start));
-	start.size = sizeof(start);
-	start.flags = START_USES_HANDLES;
-	start.output = (void *)_get_osfhandle(ends[1]);
-	start.errors = errors >= 0 ? (void *)_get_osfhandle(errors) : NULL;
-	SetHandleInformation(start.output, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
-	if (start.errors)
-		SetHandleInformation(start.errors, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
+	build_part_command(line, program, length, name);
+	prepare_handles(&start, ends[1], errors);
 	if (CreateProcessW(program, line, NULL, NULL, 1, strcmp(name, "break-self") ? 0 : NO_WINDOW, NULL, NULL, &start, &process))
 	{
-		answer = 1;
-		clock_gettime(CLOCK_MONOTONIC, &began);
-		while (milliseconds_since(&began) < (seconds + 10) * 1000L)
-		{
-			/* the status first, so what it printed last is still read */
-			last = GetExitCodeProcess(process.process, status) && *status != STILL_RUNNING;
-			for (there = 0; PeekNamedPipe((void *)_get_osfhandle(ends[0]), NULL, 0, NULL, &there, NULL) && there;)
-			{
-				char more[512];
-				int got = _read(ends[0], more, there < sizeof(more) ? there : sizeof(more));
-				if (got <= 0)
-					break;
-				if ((size_t)got > size - 1 - used)
-					got = (int)(size - 1 - used);
-				memcpy(text + used, more, (size_t)got);
-				used += (size_t)got;
-				text[used] = 0;
-			}
-			if (last)
-			{
-				answer = 0;
-				break;
-			}
-			pause_ms(5);
-		}
+		answer = collect_output(process.process, ends[0], &out, status, seconds);
 		NtClose(process.process);
 		NtClose(process.thread);
 	}
@@ -176,11 +218,7 @@ int run_part(const char *name, char *text, size_t size, unsigned long *status, i
 	close(ends[1]);
 	if (errors >= 0)
 		close(errors);
-	/* the part's lines end in Windows's way; the report has its own */
-	for (i = 0; i < used; i++)
-		if (text[i] != '\r')
-			text[plain++] = text[i];
-	text[plain] = 0;
+	remove_carriage_returns(text, out.used);
 	return answer;
 }
 
@@ -188,7 +226,8 @@ int run_part(const char *name, char *text, size_t size, unsigned long *status, i
 
 static char report[65536], wrong[32768], aloud[16384];
 static size_t report_used, wrong_used, aloud_used;
-static unsigned long counts[4]; /* passed, not passed, to know, not checked */
+enum { COUNT_PASSED, COUNT_FAILED, COUNT_TO_KNOW, COUNT_NOT_CHECKED, RESULT_KINDS };
+static unsigned long counts[RESULT_KINDS];
 /* the items of the list for a person this PC does not need, a bit each */
 static unsigned long spared;
 
@@ -249,7 +288,7 @@ static void add_aloud(const char *text)
 		char part[2400];
 		while (*text == ' ')
 			text++;
-		word = up_to(text, " ");
+		word = strcspn(text, " ");
 		if (word >= sizeof(part))
 			word = sizeof(part) - 1;
 		snprintf(part, sizeof(part), "%s%.*s", !at ? "  " : at + 1 + word > 96 ? "\n  " : " ", (int)word, text);
@@ -261,11 +300,14 @@ static void add_aloud(const char *text)
 
 static void tell(char kind, const char *text)
 {
-	static const char *const labels[] = {"passed", "DID NOT PASS", "to know", "not checked"};
-	static const char codes[] = {PASSED, FAILED, TO_KNOW, NOT_CHECKED};
+	static const char *const labels[RESULT_KINDS] = {
+		[COUNT_PASSED] = "passed", [COUNT_FAILED] = "DID NOT PASS",
+		[COUNT_TO_KNOW] = "to know", [COUNT_NOT_CHECKED] = "not checked"};
+	static const char codes[RESULT_KINDS] = {
+		[COUNT_PASSED] = PASSED, [COUNT_FAILED] = FAILED, [COUNT_TO_KNOW] = TO_KNOW, [COUNT_NOT_CHECKED] = NOT_CHECKED};
 	const char *place = memchr(codes, kind, sizeof(codes));
 	size_t before = report_used;
-	int which = place ? (int)(place - codes) : 2;
+	int which = place ? (int)(place - codes) : COUNT_TO_KNOW;
 	counts[which]++;
 	add_wrapped(report, sizeof(report), &report_used, labels[which], text);
 	if (kind == FAILED)
@@ -279,7 +321,7 @@ static void tell(char kind, const char *text)
 static void tell_part(const struct part *part, char *text, int answer, unsigned long status)
 {
 	char line[256], *at = text, *end;
-	int own_status = strcmp(part->name, "memory") == 0 && status == 1;
+	const int memory_failure_already_reported = strcmp(part->name, "memory") == 0 && status == 1;
 	while (at && *at)
 	{
 		end = strchr(at, '\n');
@@ -307,7 +349,7 @@ static void tell_part(const struct part *part, char *text, int answer, unsigned 
 			part_seconds(part));
 		tell(FAILED, line);
 	}
-	else if (status && !own_status)
+	else if (status && !memory_failure_already_reported)
 	{
 		snprintf(line, sizeof(line), "This part ended at a fault (status %lx) in what it asked of Windows or of a driver.", status);
 		tell(FAILED, line);
@@ -361,17 +403,18 @@ static void *start_once(void *argument)
    Only the first failure of the ten gets a full report. */
 static void ten_starts(const struct part *part, int first)
 {
-	static struct one_start starts[9];
+	enum { TOTAL_STARTS = 10, EXTRA_STARTS = TOTAL_STARTS - 1 };
+	static struct one_start starts[EXTRA_STARTS];
 	char line[500];
-	pthread_t threads[9];
+	pthread_t threads[EXTRA_STARTS];
 	int good = first, told = !first, i;
-	for (i = 0; i < 9; i++)
+	for (i = 0; i < EXTRA_STARTS; i++)
 	{
 		starts[i].answer = -1;
 		if (pthread_create(&threads[i], NULL, start_once, &starts[i]) != 0)
 			threads[i] = 0;
 	}
-	for (i = 0; i < 9; i++)
+	for (i = 0; i < EXTRA_STARTS; i++)
 	{
 		if (threads[i])
 			pthread_join(threads[i], NULL);
@@ -384,10 +427,10 @@ static void ten_starts(const struct part *part, int first)
 			tell_part(part, starts[i].text, starts[i].answer, starts[i].status);
 		}
 	}
-	snprintf(line, sizeof(line), good == 10 ? "%d of 10 starts got the game's memory and the graphics memory where they must be." :
+	snprintf(line, sizeof(line), good == TOTAL_STARTS ? "%d of 10 starts got the game's memory and the graphics memory where they must be." :
 		"Only %d of 10 starts got the game's memory and the graphics memory where they must be: the game may need several "
 		"starts.", good);
-	tell(good == 10 ? PASSED : FAILED, line);
+	tell(good == TOTAL_STARTS ? PASSED : FAILED, line);
 	if (!taken_at_first.starts)
 		return;
 	snprintf(line, sizeof(line), "In %d of the 10 something was in one of these places first (%s), and the program started again "
@@ -516,10 +559,10 @@ static void run_parts(void)
 static void say_in_short(void)
 {
 	char line[300];
-	snprintf(line, sizeof(line), "\nIn short: %lu passed, %lu did not pass, %lu to know, %lu not checked.\n", counts[0], counts[1],
-		counts[2], counts[3]);
+	snprintf(line, sizeof(line), "\nIn short: %lu passed, %lu did not pass, %lu to know, %lu not checked.\n",
+		counts[COUNT_PASSED], counts[COUNT_FAILED], counts[COUNT_TO_KNOW], counts[COUNT_NOT_CHECKED]);
 	say(line);
-	if (counts[1])
+	if (counts[COUNT_FAILED])
 	{
 		say("What did not pass:\n");
 		say(wrong);
@@ -577,16 +620,16 @@ static void say_what_comes_next(void)
 	printf("What only a person can see is listed in by-hand.txt, a line for each.\n");
 	if (own_folder(folder, sizeof(folder)) == 0 && find_image(path, sizeof(path)) > 0)
 		printf("\n%s\ndouble-click halo2-port.exe, beside this program. The first time it asks for your copy of the game.\n%s",
-			counts[1] ? "To play, first put right what did not pass, where you can. Then" : "To play,",
+			counts[COUNT_FAILED] ? "To play, first put right what did not pass, where you can. Then" : "To play,",
 			"At the game's title press Escape (the gamepad's start button). Then the arrow keys move,\n"
 			"Enter chooses (A) and Backspace goes back (B). A new profile's name is picked on the\n"
 			"screen's own keyboard; Escape there takes the name offered.\n");
 	fflush(stdout);
 	if (aloud_used)
 	{
-		/* (the names in it are in the program's own letters, UTF-8 when GetACP gives 65001) */
-		if (GetACP() == 65001)
-			SetConsoleOutputCP(65001);
+		/* The folder names use the program's code page. */
+		if (GetACP() == UTF_8)
+			SetConsoleOutputCP(UTF_8);
 		printf("\nWhat is wrong with your game's files (this part is not in pc-check.txt):\n%s", aloud);
 		fflush(stdout);
 	}
@@ -616,5 +659,5 @@ int __cdecl main(int count, char **words)
 	if (!whole)
 		say_what_comes_next();
 	wait_for_enter();
-	return !written ? 2 : counts[1] && !whole ? 1 : 0;
+	return !written ? 2 : counts[COUNT_FAILED] && !whole ? 1 : 0;
 }

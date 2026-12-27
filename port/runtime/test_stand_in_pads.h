@@ -80,10 +80,10 @@ struct kind
 /* one that is plugged in */
 struct stand_in
 {
-	const kind *is;
+	const kind *model;
 	int device, other;        /* the backend's end of a socket, and the test's */
 	char file[64];            /* or the pty that stands in the searched folder */
-	long said[ABS_COUNT];     /* what the kernel has of each axis */
+	long axis_values[ABS_COUNT];
 	unsigned short speeds[2]; /* its motors', the strong one's first */
 };
 
@@ -106,7 +106,7 @@ static stand_in *stand_in_of(int fd)
 	const long length = readlink(path, file, sizeof(file) - 1);
 	file[length > 0 ? length : 0] = 0;
 	for (stand_in *pad = g_stand_ins; pad < g_stand_ins + MAX_STAND_INS; pad++)
-		if (pad->is && (pad->file[0] ? test_same(pad->file, file) : fd >= 0 && fd == pad->device))
+		if (pad->model && (pad->file[0] ? test_same(pad->file, file) : fd >= 0 && fd == pad->device))
 			return pad;
 	return 0;
 }
@@ -152,11 +152,11 @@ enum
 /* Give the current position and range of an axis, or zeros for an absent axis. */
 static int answer_axis(const stand_in *pad, int code, host_absinfo *info)
 {
-	const axis *one = axis_of(pad->is, code);
+	const axis *one = axis_of(pad->model, code);
 	test_fill(info, 0, sizeof(*info));
 	if (one)
 	{
-		info->value = pad->said[code];
+		info->value = pad->axis_values[code];
 		info->minimum = one->least;
 		info->maximum = one->most;
 		info->fuzz = one->fuzz;
@@ -169,23 +169,31 @@ static int answer_axis(const stand_in *pad, int code, host_absinfo *info)
 
 static int answer(stand_in *pad, unsigned long number, void *argument, unsigned long size)
 {
-	unsigned short *words = (unsigned short *)argument;
 	if (number >= HOST_IOCTL_GET_ABS && number < HOST_IOCTL_GET_ABS + ABS_COUNT)
 		return answer_axis(pad, (int)number - HOST_IOCTL_GET_ABS, (host_absinfo *)argument);
 	switch (number)
 	{
 	case HOST_IOCTL_GET_ID:
-		words[0] = HOST_BUS_USB, words[1] = pad->is->vendor, words[2] = pad->is->product, words[3] = pad->is->version;
+	{
+		const host_input_id id = {HOST_BUS_USB, pad->model->vendor, pad->model->product, pad->model->version};
+		*(host_input_id *)argument = id;
 		return 0;
+	}
 	case HOST_IOCTL_GET_NAME:
 		snprintf((char *)argument, size, DEVICE_NAME);
 		return sizeof(DEVICE_NAME);
 	case HOST_IOCTL_GET_UNIQUE_ID:
 		return g_numbered ? snprintf((char *)argument, size, "pad %d", (int)(pad - g_stand_ins)) + 1 : -1;
-	case HOST_IOCTL_SET_FF: /* an effect for its motors, whose speeds are the ninth word and the tenth */
-		pad->speeds[0] = words[8], pad->speeds[1] = words[9];
-		words[1] = 1; /* the effect's number */
+	case HOST_IOCTL_SET_FF:
+	{
+		/* Linux ff_effect, in 16-bit words. The rumble data starts at byte 16. */
+		enum { EFFECT_ID = 1, STRONG_MAGNITUDE = 8, WEAK_MAGNITUDE = 9 };
+		unsigned short *effect = (unsigned short *)argument;
+		pad->speeds[0] = effect[STRONG_MAGNITUDE];
+		pad->speeds[1] = effect[WEAK_MAGNITUDE];
+		effect[EFFECT_ID] = 1;
 		return 0;
+	}
 	}
 	if (number != HOST_IOCTL_GET_KEYS_DOWN && number != HOST_IOCTL_GET_KEY_BITS &&
 		number != HOST_IOCTL_GET_ABS_BITS && number != HOST_IOCTL_GET_FF_BITS)
@@ -194,9 +202,9 @@ static int answer(stand_in *pad, unsigned long number, void *argument, unsigned 
 	unsigned char *bits = (unsigned char *)argument;
 	test_fill(bits, 0, size);
 	if (number == HOST_IOCTL_GET_KEY_BITS)
-		return answer_keys(pad->is, bits, size);
+		return answer_keys(pad->model, bits, size);
 	if (number == HOST_IOCTL_GET_ABS_BITS)
-		return answer_axes(pad->is, bits, size);
+		return answer_axes(pad->model, bits, size);
 	if (number == HOST_IOCTL_GET_FF_BITS)
 		set_bit(bits, size, FF_RUMBLE);
 	return (int)size;
@@ -217,17 +225,14 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 
 static void event(stand_in *pad, int type, int code, long value)
 {
-	host_input_event one;
-	test_fill(&one, 0, sizeof(one));
-	one.type = (unsigned short)type;
-	one.code = (unsigned short)code;
-	one.value = value;
-	/* (the kernel tells of no axis that has not moved) */
-	if (type == EV_ABS && pad->said[code] == value)
-		return;
+	/* The kernel reports an axis only when it moves. */
 	if (type == EV_ABS)
-		pad->said[code] = value;
-	write(pad->other, &one, sizeof(one));
+	{
+		if (pad->axis_values[code] == value)
+			return;
+		pad->axis_values[code] = value;
+	}
+	send_event(pad->other, (unsigned short)type, (unsigned short)code, value);
 }
 
 /* Send one input event and end the report with EV_SYN.
@@ -240,16 +245,13 @@ static void report(stand_in *pad, int type, int code, long value)
 
 /* Connect a pad through a socket and return its port number.
    A return of -2 means the backend accepts the stream but has no port
-   for it yet. Only -1 leaves the backend's end for the caller to close. */
+   for it yet. On -1, the caller closes the backend end if it was opened. */
 static int plug_in(stand_in *pad, const kind *k)
 {
-	int pair[2];
-	socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, pair);
 	test_fill(pad, 0, sizeof(*pad));
-	pad->is = k;
-	pad->device = pair[0];
-	pad->other = pair[1];
-	return port_evdev_attach(pair[0]);
+	pad->model = k;
+	pad->device = open_event_stream(&pad->other);
+	return port_evdev_attach(pad->device);
 }
 
 /* Disconnect the pad by closing the test's end of the socket.
@@ -258,7 +260,7 @@ static int plug_in(stand_in *pad, const kind *k)
 static void pull_out(stand_in *pad)
 {
 	close(pad->other);
-	pad->is = 0;
+	pad->model = 0;
 }
 
 /* Open a pseudoterminal for the pad and link it into the folder the
@@ -267,7 +269,7 @@ static void lay_down(stand_in *pad, const kind *k, const char *folder, int index
 {
 	char path[300];
 	test_fill(pad, 0, sizeof(*pad));
-	pad->is = k;
+	pad->model = k;
 	pad->other = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
 	unlockpt(pad->other);
 	ptsname_r(pad->other, pad->file, sizeof(pad->file));
@@ -279,17 +281,18 @@ static void lay_down(stand_in *pad, const kind *k, const char *folder, int index
 
 static XINPUT_STATE g_state;
 
-/* whether the game's state is one act's, and nothing else. ONE NULL: all at
-   rest */
+/* Return true if only the expected control is active, or all are at rest for a null act. */
 static bool is_act(const act *one)
 {
+	const int stick_rest_limit = 400;
 	const int what = one && one->what != NOTHING ? one->what : -1;
 	const short *stick = &g_state.Gamepad.sThumbLX;
 	bool right = g_state.Gamepad.wButtons == (what >= UP && what < STICKS ? 1 << (what - UP) : 0);
 	for (int i = 0; i < 8; i++)
 		right = right && g_state.Gamepad.bAnalogButtons[i] == (i == what ? 255 : 0);
 	for (int i = 0; i < 4; i++)
-		right = right && (what == STICKS + i ? stick[i] == (one->way > 0 ? 32767 : -32768) : stick[i] > -400 && stick[i] < 400);
+		right = right && (what == STICKS + i ? stick[i] == (one->way > 0 ? 32767 : -32768) :
+			stick[i] > -stick_rest_limit && stick[i] < stick_rest_limit);
 	return right;
 }
 
@@ -322,9 +325,9 @@ static int wrong_acts(stand_in *pad, HANDLE game, int *count)
 {
 	int wrong = 0;
 	*count = 0;
-	for (const act *one = pad->is->acts; one < pad->is->acts + MAX_ACTS && one->type; one++, ++*count)
+	for (const act *one = pad->model->acts; one < pad->model->acts + MAX_ACTS && one->type; one++, ++*count)
 	{
-		const axis *moved = one->type == EV_ABS ? axis_of(pad->is, one->code) : 0;
+		const axis *moved = one->type == EV_ABS ? axis_of(pad->model, one->code) : 0;
 		report(pad, one->type, one->code, one->value);
 		if (!has(game, one, 300) || !stays(game, one))
 		{
@@ -332,13 +335,13 @@ static int wrong_acts(stand_in *pad, HANDLE game, int *count)
 			const short *stick = &g_state.Gamepad.sThumbLX;
 			wrong++;
 			printf("NOTE  %s: act %d (event %d, code 0x%x) gives buttons %04x, a %d b %d x %d y %d black %d white %d, triggers %d %d, "
-				"sticks %d %d, %d %d\n", pad->is->name, *count, one->type, one->code, g_state.Gamepad.wButtons, analog[0], analog[1], analog[2],
+				"sticks %d %d, %d %d\n", pad->model->name, *count, one->type, one->code, g_state.Gamepad.wButtons, analog[0], analog[1], analog[2],
 				analog[3], analog[4], analog[5], analog[6], analog[7], stick[0], stick[1], stick[2], stick[3]);
 		}
 		report(pad, one->type, one->code, moved ? moved->rest : 0);
 		has(game, 0, 300);
 	}
-	printf("NOTE  %s: %d of %d acts right\n", pad->is->name, *count - wrong, *count);
+	printf("NOTE  %s: %d of %d acts right\n", pad->model->name, *count - wrong, *count);
 	return wrong;
 }
 

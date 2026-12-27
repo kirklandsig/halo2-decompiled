@@ -26,6 +26,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import build_version
 PROGRAM, SCRIPTS, TEXT = "halo2-port", ("play.sh", "check-pc.sh", "make-report.sh"), "READ ME FIRST.txt"
+ELF_CLASS, ELF_MACHINE = slice(4, 5), slice(18, 20)
+ELF_CLASS_32, ELF_MACHINE_386 = b"\x01", b"\x03\x00"
 WORDS = """\
 Halo 2 (native port) for Linux
 
@@ -136,10 +138,8 @@ def main():
     except OSError as e:
         print("folder.py: %s: %s" % (program, e.strerror), file=sys.stderr)
         return 1
-    # Check the ELF signature and the two fields that identify this build.
-    # Byte 4 gives the class (1 for 32 bits). Bytes 18 and 19 give the
-    # machine (3 for x86) in little-endian order.
-    if image[:5] != b"\x7fELF\x01" or image[18:20] != b"\x03\x00":
+    # Slices also reject a header cut short in either field.
+    if image[:4] != b"\x7fELF" or image[ELF_CLASS] != ELF_CLASS_32 or image[ELF_MACHINE] != ELF_MACHINE_386:
         print("folder.py: %s is no 32-bit x86 program for Linux" % program, file=sys.stderr)
         return 1
     try:

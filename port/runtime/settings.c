@@ -676,9 +676,10 @@ int port_setting_shown(const char *name, const char *value)
 	/* a name that the table lacks: a test's own setting, or one with a slip in it, whose value may be any text */
 	static const struct port_setting_row test = {PORT_ROW_SETTING, NULL, "", ""}, unknown = {PORT_ROW_SETTING, NULL, "*", ""};
 	int in_file;
+	static const char test_prefix[] = "HALO2_PORT_TEST_";
 	const struct port_setting_row *row = port_setting_row(name, &in_file);
 	if (!row)
-		row = strncmp(name, "HALO2_PORT_TEST_", 16) == 0 ? &test : &unknown;
+		row = strncmp(name, test_prefix, sizeof(test_prefix) - 1) == 0 ? &test : &unknown;
 	return port_value_shown(row, value) == value;
 }
 
@@ -721,10 +722,19 @@ static int port_whole_path(const char *path)
 #endif
 }
 
+/* Return the last slash or backslash, or NULL for a bare file name. */
+static char *port_last_separator(char *path)
+{
+	char *last = NULL;
+	for (; *path; path++)
+		if (*path == '/' || *path == '\\')
+			last = path;
+	return last;
+}
+
 /* a file's or folder's name from the file, relative to that file where needed */
 static void port_path_put(struct port_text *text, const char *value)
 {
-	const char *end = port_settings_path + strlen(port_settings_path);
 #ifndef _WIN32
 	if (value[0] == '~' && (value[1] == '/' || !value[1]))
 	{
@@ -739,9 +749,8 @@ static void port_path_put(struct port_text *text, const char *value)
 #endif
 	if (!port_whole_path(value))
 	{
-		while (end > port_settings_path && end[-1] != '/' && end[-1] != '\\')
-			end--;
-		port_text_add(text, port_settings_path, (size_t)(end - port_settings_path));
+		const char *slash = port_last_separator(port_settings_path);
+		port_text_add(text, port_settings_path, slash ? (size_t)(slash + 1 - port_settings_path) : 0);
 	}
 	port_text_put(text, value);
 }
@@ -1103,7 +1112,8 @@ static int port_settings_write(int file, const struct port_text *text, off_t bef
 static void port_settings_new(void)
 {
 	struct port_text text = {NULL, 0, 0, 0};
-	char folder[sizeof(port_settings_path)], part[sizeof(port_settings_path) + 8], *slash = NULL, *at;
+	char folder[sizeof(port_settings_path)], part[sizeof(port_settings_path) + 8];
+	char *slash;
 	size_t i;
 	int file, e = 0;
 	for (i = 0; i < sizeof(port_settings_head) / sizeof(port_settings_head[0]); i++)
@@ -1117,9 +1127,7 @@ static void port_settings_new(void)
 	if (text.failed)
 		return;
 	strcpy(folder, port_settings_path);
-	for (at = folder; *at; at++)
-		if (*at == '/' || *at == '\\')
-			slash = at;
+	slash = port_last_separator(folder);
 	if (slash && slash > folder)
 	{
 		*slash = 0;

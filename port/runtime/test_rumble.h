@@ -50,10 +50,10 @@ static struct
 	int readonly_uploads;    /* EVIOCSFF on that one */
 	bool forgotten;          /* the next update of a known effect fails (the kernel erased it) */
 	bool refusing;           /* every upload fails (a device that cannot take the speeds) */
-	int refusals;            /* uploads refused that way */
+	int rejected_uploads;    /* uploads rejected while refusing */
 	short next_id;           /* the number the next new effect gets */
 	int uploads;             /* EVIOCSFF calls that worked */
-	int refused;             /* EVIOCSFF calls refused because the effect was forgotten */
+	int forgotten_effect_updates; /* updates refused because the kernel erased the effect */
 	int other_uploads;       /* EVIOCSFF on any other stream (none may take rumble) */
 	host_ff_effect last;     /* the last effect uploaded, as the backend gave it */
 } g_device = {-1, -1, -1, 0, false, false, 0, 3, 0, 0, 0};
@@ -96,13 +96,13 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 		host_ff_effect *effect = (host_ff_effect *)argument;
 		if (g_device.refusing)
 		{
-			g_device.refusals++;
+			g_device.rejected_uploads++;
 			return -1;
 		}
 		if (effect->id >= 0 && g_device.forgotten)
 		{
 			g_device.forgotten = false;
-			g_device.refused++;
+			g_device.forgotten_effect_updates++;
 			return -1;
 		}
 		g_device.last = *effect;

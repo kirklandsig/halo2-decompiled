@@ -31,13 +31,14 @@
    standard error, assume somebody reads it and show no message window. */
 void port_start_beside(int argc, char **argv, char **envp)
 {
+	static const char prefix[] = "HALO2_PORT_DRIVE_D=";
 	char place[4096], *name;
 	char **words;
 	ssize_t length;
 	int i;
 	/* (an empty name is no folder: play.sh reads it so too) */
 	for (; *envp; envp++)
-		if (!strncmp(*envp, "HALO2_PORT_DRIVE_D=", 19) && (*envp)[19])
+		if (!strncmp(*envp, prefix, sizeof(prefix) - 1) && (*envp)[sizeof(prefix) - 1])
 			return;
 	length = readlink("/proc/self/exe", place, sizeof(place) - sizeof("play.sh"));
 	if (argc < 1 || length <= 0 || (size_t)length >= sizeof(place) - sizeof("play.sh"))

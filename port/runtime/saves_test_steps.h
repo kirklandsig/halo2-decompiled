@@ -35,12 +35,12 @@ static void two_saves()
 	watch();
 	bool good = save_campaign(g_number);
 	TEST_CHECK("CloseHandle", "a first save is whole", good && campaign_is(g_number));
-	TEST_CHECK("CloseHandle", "a first save is on the disk when its close is done", !g_writes_not_flushed);
+	TEST_CHECK("CloseHandle", "a first save is on the disk when its close is done", !g_writes_since_flush);
 	watch();
 	good = save_campaign(++g_number) && campaign_is(g_number);
 	TEST_CHECK("CloseHandle", "a second save is whole", good);
 	TEST_CHECK("CloseHandle", "it is on the disk before it is renamed, and then takes the first one's name",
-		!g_writes_not_flushed && g_renames == 2 && !g_renamed_not_flushed && !left_over());
+		!g_writes_since_flush && g_renames == 2 && !g_renamed_not_flushed && !left_over());
 }
 
 /* Four writes copy the old save and one writes the blank header before the campaign body. */

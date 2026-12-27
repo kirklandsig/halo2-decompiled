@@ -77,7 +77,8 @@ def processes(mark):
         name = re.split(r"[\\/]", words[0].decode(errors="replace"))[-1] if words[0] else ""
         if not name or name.lower() in SERVICES:
             continue
-        files = {row.split(None, 5)[5] for row in maps.splitlines() if len(row.split(None, 5)) == 6}
+        rows = (row.split(None, 5) for row in maps.splitlines())
+        files = {fields[5] for fields in rows if len(fields) == 6}
         found.append(Process(int(entry), name, files))
     return found
 

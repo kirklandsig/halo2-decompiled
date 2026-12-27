@@ -538,6 +538,11 @@ def wanted(case, root):
 def python_faults():
     """settings.py on every case, and its answer for one setting"""
     found = []
+    # Only a two-range setting permits a comma, and the second value is optional.
+    for form, accepted in (("1..2", {"1"}), ("1..2,3..4", {"1", "1,3", "2,4"})):
+        for value in ("1", "1,3", "2,4", "3,3", "1,2", ",3", "1,", "1,3,4"):
+            if settings.takes(form, value) != (value in accepted):
+                found.append("settings.takes(%r, %r) disagrees with the range" % (form, value))
     for case in cases():
         with tempfile.TemporaryDirectory(prefix="settings-") as root:
             path = make_file(case, root)

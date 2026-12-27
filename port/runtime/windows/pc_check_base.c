@@ -5,6 +5,8 @@
 
 #include "pc_check.h"
 
+#define UTF_8 65001u
+
 /* ---- results ---- */
 
 /* a part's result, on its pipe */
@@ -89,10 +91,7 @@ int holds(const char *text, const char *name)
 /* the letters before the first of some marks, or before the text's end */
 size_t up_to(const char *text, const char *marks)
 {
-	size_t length = 0;
-	while (text[length] && !strchr(marks, text[length]))
-		length++;
-	return length;
+	return strcspn(text, marks);
 }
 
 /* four numbers with dots between them */
@@ -178,7 +177,7 @@ int own_folder(char *folder, size_t size)
 	char *end;
 	int lost = 0;
 	if (!length || length >= 1024 ||
-		!WideCharToMultiByte(0, 0, wide, -1, folder, (int)size, NULL, GetACP() == 65001 ? NULL : &lost) || lost)
+		!WideCharToMultiByte(0, 0, wide, -1, folder, (int)size, NULL, GetACP() == UTF_8 ? NULL : &lost) || lost)
 		return -1;
 	for (end = folder + strlen(folder); end > folder && *end != '\\' && *end != '/'; end--)
 		;
@@ -401,13 +400,13 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 		while (file && !found && fgets(line, sizeof(line), file))
 		{
 			char *at = line + strlen(start), *end;
-			line[up_to(line, "\r\n")] = 0;
+			line[strcspn(line, "\r\n")] = 0;
 			if (strncmp(line, start, strlen(start)) != 0 || !(end = strchr(at, '|')))
 				continue;
 			*end = 0;
 			if (name ? strcmp(at, name) != 0 : index-- != 0)
 				continue;
-			bytes = (unsigned long)MultiByteToWideChar(65001, 0, end + 1, -1, letters_of_line, SETTING_ROOM) * sizeof(port_wide);
+			bytes = (unsigned long)MultiByteToWideChar(UTF_8, 0, end + 1, -1, letters_of_line, SETTING_ROOM) * sizeof(port_wide);
 			value_text(text, size, REG_SZ, letters_of_line, bytes);
 			found = 1;
 		}

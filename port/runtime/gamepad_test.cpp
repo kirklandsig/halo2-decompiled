@@ -468,7 +468,7 @@ static int check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 	XInputSetState(rumbler, feedback);
 	sent = device_event(true, &code, &value);
 	TEST_CHECK("XInputSetState", "an effect the device no longer has is uploaded anew and played",
-		sent && g_device.refused == 1 && g_device.uploads == 3 && g_device.last.id == -1 && code == replacement_id && value == 1);
+		sent && g_device.forgotten_effect_updates == 1 && g_device.uploads == 3 && g_device.last.id == -1 && code == replacement_id && value == 1);
 	return replacement_id;
 }
 
@@ -489,10 +489,10 @@ static void check_stop_and_refusals(HANDLE rumbler, XINPUT_FEEDBACK *feedback, i
 	feedback->Rumble.wLeftMotorSpeed = 0x1111;
 	XInputSetState(rumbler, feedback);
 	Sleep(300);
-	int refusals = g_device.refusals;
+	int rejected_uploads = g_device.rejected_uploads;
 	Sleep(100);
 	TEST_CHECK("XInputSetState", "a device that refuses the speeds three times in a row is not asked again",
-		refusals == 6 && g_device.refusals == 6 && !device_event(false, &code, &value));
+		rejected_uploads == 6 && g_device.rejected_uploads == 6 && !device_event(false, &code, &value));
 	DWORD rumbler_counter;
 	XInputGetState(rumbler, &g_state);
 	rumbler_counter = g_state.port_change_count;
