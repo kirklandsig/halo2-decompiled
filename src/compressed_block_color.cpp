@@ -1,4 +1,5 @@
 // @flags /O2 /Ob1 /Gr
+/* Expands endpoint colors of S3TC compressed texture blocks. */
 
 #include "compressed_block_color.h"
 

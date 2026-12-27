@@ -31,7 +31,8 @@ void __fastcall camera_effects_clear_flash(long local_index);
    the fraction of the three seconds before damage that has passed. Does nothing for NONE. */
 void __fastcall camera_effects_warn_of_damage(long local_index, real scale);
 
-/* Stops steady rumble for the given player datum. Does nothing if the player's user_index is NONE. */
+/* Stops steady rumble for the player at player_index, a player pool handle rather than a local slot.
+   Does nothing if the player's local slot (user_index) is NONE. */
 void __fastcall rumble_reset_motor_levels(long player_index);
 
 /* Fades from a color over the given number of thirtieths of a second. */
@@ -42,9 +43,10 @@ void __fastcall screen_fade_from_color(real red, short duration_in_thirtieths, r
    is written, as zero. */
 void __fastcall screen_fade_evaluate(long local_index, s_screen_fade_result *result);
 
-/* Starts a screen flash of type 1 through 6 in a local player's slot, converting seconds to ticks
-   and multiplying strength by scale. Ignores type 0 and any request shorter than the time left
-   on a flash of higher priority. */
+/* Starts a screen flash in a local player's slot, converting seconds to ticks and multiplying strength
+   by scale. Types 1 through 6 select _screen_flash_alpha through _screen_flash_tint of
+   e_screen_flash_blend (frame_storage.h). Ignores type 0 (_screen_flash_off) and any request shorter
+   than the time left on a flash of higher priority. */
 void __fastcall camera_effects_request_flash(
 	s_screen_flash_request *request, s_player_camera_effects *slot, real scale);
 

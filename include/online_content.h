@@ -1,5 +1,6 @@
-/* The check for new content to download. multiplayer_map_packages.h declares the walk through what is on the
-   hard disk. */
+/* The check for new content to download. online_content.cpp also defines content_find_first and
+   content_find_next to walk downloaded packages on the hard disk. multiplayer_map_packages.h defines
+   s_content_item and loads each package. */
 
 #ifndef ONLINE_CONTENT_H
 #define ONLINE_CONTENT_H

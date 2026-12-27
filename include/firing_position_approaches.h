@@ -19,7 +19,8 @@ enum e_flight_point_access
 
 enum { k_flight_group_mask_words = 2 };
 
-/* The structure holds ordered groups of points. Each firing area links to points in those groups. */
+/* One ordered group of flight points (waypoints in the air) in the loaded part of the level
+   (the structure BSP). Each firing area links to points in these groups. */
 struct s_flight_group_descriptor
 {
 	long point_count;
@@ -36,7 +37,7 @@ struct s_flight_group_directory
 CHECK_SIZE(s_flight_group_descriptor, 8);
 CHECK_OFFSET(s_flight_group_directory, groups, 0x44);
 
-/* The structure's pathfinding data holds a single directory of flight groups. */
+/* The structure BSP's pathfinding data holds a single directory of flight groups. */
 struct s_firing_position_flight_tables
 {
 	byte unknown00[0x6c];

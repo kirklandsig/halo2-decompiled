@@ -1,4 +1,5 @@
-/* Scale a direction for projection onto a face of the direction grid or for the axes of a melee box. */
+/* Scales a direction vector for projecting onto an icosahedron face (src/direction_quantization.cpp)
+   or sizing the axes of a melee box. */
 
 #ifndef DIRECTION_QUANTIZATION_H
 #define DIRECTION_QUANTIZATION_H

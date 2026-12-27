@@ -13,15 +13,17 @@ enum
 	_device_draw_flags = 2
 };
 
-/* Bits of the word at _device_draw_flags. The end of a primitive clears both. If the first was set, it also asks
-   for a fence, a number that grows by one each time and marks a place in the device's work. */
+/* Bits of the word at _device_draw_flags. k_device_primitive_flags combines k_device_fence_wanted_flag
+   (0x1000) with bit 0x800, and the end of a primitive clears both bits. If k_device_fence_wanted_flag is
+   set, it also asks for a fence, a number that grows by one each time and marks a place in the device's work. */
 enum
 {
 	k_device_fence_wanted_flag = 0x1000,
 	k_device_primitive_flags = 0x1800
 };
 
-/* The commands that set a vertex input, for input 0. Those of the others follow. */
+/* The commands that set a vertex input, for input 0. Each following input adds the value's size in bytes:
+   8 for k_push_two_reals, 4 for k_push_four_bytes and 16 for k_push_four_reals. */
 enum
 {
 	k_push_two_reals = 0x1880,

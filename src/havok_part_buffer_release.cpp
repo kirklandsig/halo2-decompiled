@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// This array owns the buffers used to build child shapes unless the high capacity bit is set.
+// Releases the array of buffers used to build child shapes unless the high bit of capacity_and_flags
+// (k_havok_array_unowned_flag) marks borrowed storage.
 #ifndef HAVOK_PART_BUFFER_RELEASE_INLINE
 #define HAVOK_PART_BUFFER_RELEASE_INLINE
 #include "havok_weld_shape_arrays.h"

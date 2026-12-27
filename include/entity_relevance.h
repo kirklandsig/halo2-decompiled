@@ -1,5 +1,6 @@
-/* How relevant an update of a simulation entity is to its observers, and the period of its updates
-   (src/simulation_relevance.cpp). The entity definitions print both. */
+/* Computes the send priority of a simulation entity update, along with its relevance to observers
+   and update period (src/simulation_relevance.cpp). The entity definitions format the relevance and
+   period as text. */
 
 #ifndef ENTITY_RELEVANCE_H
 #define ENTITY_RELEVANCE_H

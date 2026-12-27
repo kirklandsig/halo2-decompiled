@@ -49,7 +49,8 @@ extern bool g_breakable_surface_effects_enabled;
 
 /* Scatters particles across a shattered surface and plays its optional sound at the center of its bounds.
    Starts at collision face surface_index and follows shared edges to faces with the same material
-   and breakable_index. Pass instance_index NONE for the structure. The event needs a damage effect tag.
+   and breakable_index (the bit index that identifies the breakable surface). instance_index selects a placed
+   geometry instance, or NONE for the level structure itself. The event needs a damage effect tag.
    Does nothing with effects disabled or without a breakable surface tag. */
 void __stdcall breakable_surface_play_effects(
 	long instance_index, long breakable_index, s_surface_shatter_event const *event, long surface_index);

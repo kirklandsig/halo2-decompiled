@@ -1,4 +1,4 @@
-/* The tree shape type uses this callback to export the user value, child collection and tree code. */
+/* The tree shape type uses this callback to export the user value, child collection and search tree. */
 
 #ifndef HAVOK_TREE_SHAPE_EXPORT_H
 #define HAVOK_TREE_SHAPE_EXPORT_H

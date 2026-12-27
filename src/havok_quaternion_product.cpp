@@ -22,8 +22,9 @@ inline __m128 havok_quaternion_broadcast_scalar(float value)
 	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
-// The product left * right applies right first. The destination must be separate from both inputs
-// because the vector part is written before the scalar part is calculated.
+// Stores the quaternion product left * right in this quaternion. The product applies right first.
+// The destination must be separate from both inputs because the vector part is written before
+// the scalar part is calculated.
 // @retail 0x319300
 void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &left, c_havok_rotation_quaternion const &right)
 {

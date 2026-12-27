@@ -1,4 +1,5 @@
-/* Havok keeps the endpoints of collision boxes sorted along each axis during a sweep. */
+/* Shifts the sorted endpoint slots of collision boxes when a box is inserted or removed. Havok, the
+   physics library, keeps box endpoints sorted along each axis during a sweep. */
 
 #ifndef SWEEP_INDEX_UPDATER_H
 #define SWEEP_INDEX_UPDATER_H

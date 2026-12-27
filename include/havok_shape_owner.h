@@ -76,8 +76,9 @@ struct s_havok_world_collidable
 	}
 };
 
-/* c_havok_world_object separates the handle and property list. This constructor groups
-   them in the collidable and takes the broad phase type from the description. */
+/* A world object view that groups the broad-phase handle and property list inside collidable.
+   c_havok_world_object in havok_world_object.h separates them instead. The description constructor
+   takes the broad-phase type from the description. */
 class c_havok_world_shape_owner : public c_reference_object
 {
 public:
@@ -85,7 +86,8 @@ public:
 	   It then calls havok_world_object_apply_properties for the remaining settings. */
 	c_havok_world_shape_owner(s_havok_world_object_description const *description);
 
-	/* A query volume starts without a shape and uses broad-phase type 2. */
+	/* Initializes a shape owner outside any world with no shape, as used by a query volume.
+	   Sets the broad-phase type to k_havok_broadphase_volume_kind (2). */
 	__forceinline c_havok_world_shape_owner() : world(0) {}
 
 	long world; /* Zero until the object joins a world. */

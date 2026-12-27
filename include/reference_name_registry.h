@@ -40,7 +40,8 @@ public:
 			((c_reference_name_registry *)object)->size_and_flags, _havok_memory_class_service);
 	}
 
-	/* Returns the full name length even if the copy fills the buffer and leaves no room for a terminator.
+	/* Copies up to size bytes of the object's name into buffer and returns its full length.
+	   If the copy fills the buffer, there is no room for a terminator.
 	   If the object has no name, the buffer stays untouched and the result is zero. */
 	unsigned int copy_name(c_havok_object_base const *object, char *buffer, unsigned int size);
 

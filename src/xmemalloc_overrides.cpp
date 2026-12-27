@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
-/* The game routes voice allocations to voice pools and type 1 sound driver requests to a static
-   block. */
+/* Overrides XMemAlloc and XMemFree to route voice allocations to voice pools and sound driver requests
+   with dwObjectType 1 to a static block. sound_driver_static_block.cpp reserves and hands out that block. */
 
 #include "base_definitions.h"
 #include <xtl.h>
 #include "xmemalloc_overrides.h"
 
-/* Allocator IDs intercepted by XMemAlloc and XMemFree. */
+/* Allocator IDs intercepted by XMemAlloc and XMemFree. The game routes both voice IDs to the same voice
+   pool and does not distinguish them, so they go by their numbers. */
 enum
 {
 	_xmem_allocator_sound_driver = 0x82,

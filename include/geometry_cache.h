@@ -37,14 +37,16 @@ struct s_geometry_block_info
 	};
 	short owner_tag_section_offset;  /* From this record to the section pointer in the tag. */
 	bool runtime_linked;  /* The loader has fixed the pointers in memory. */
-	byte flags;  /* Bit 2 prevents another prediction. Unloading the tag can leave it set. */
+	byte flags;  /* Bit 2 marks a queued preload request and prevents queuing another. Unloading the tag can leave it set. */
 	long cache_block_index;  /* NONE until pages are reserved. */
 };
 
-/* Returns true once the block is linked and protects it for this frame. Zero flags check an existing
-   read. The read flag can start one if section_data_size is positive and resource_data_size is nonnegative.
-   Explicit waits are disabled by default. The last wait frame can still block for required reads.
-   Only required reads signal the need for recovery when the cache runs out of space. */
+/* Starts or checks a cache read for the block, links its pointers once the read finishes, protects
+   its pages from eviction this frame and returns true when the block is linked. Zero flags check an
+   existing read. The read flag can start one if section_data_size is positive and resource_data_size
+   is nonnegative. Explicit waits are disabled by default. On the last frame of a cache loading wait,
+   required reads can still block. Only required reads signal the need for recovery when the cache
+   runs out of space. */
 bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags);
 
 #endif

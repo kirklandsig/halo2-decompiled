@@ -11,9 +11,9 @@ enum
 
 #pragma warning(disable: 4035)
 
-/* The exclusive-or of a buffer's 8-byte words, whose two halves are then combined to 32 bits. If the number
-   of words is odd, the seed is mixed in too. Bytes after the last whole word do not count. The result is left
-   in eax, so there is no return statement. */
+/* Returns the exclusive-or of a buffer's 8-byte words, with its two 32-bit halves exclusive-ored together.
+   If the number of words is odd, the seed is mixed in too. Bytes after the last whole word do not count.
+   The result is left in eax, so there is no return statement. */
 // @retail 0x123110
 dword __stdcall checksum_buffer_mmx(void const *buffer, dword buffer_size)
 {

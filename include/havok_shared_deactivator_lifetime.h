@@ -1,5 +1,6 @@
-/* The shared deactivator and individually allocated instances both start with one reference and use the
-   same cleanup when destroyed. */
+/* Declares the factory for a standalone physics deactivator that keeps bodies from sleeping. The shared
+   deactivator and individually allocated instances both start with one reference and use the same cleanup
+   when destroyed. */
 
 #ifndef HAVOK_SHARED_DEACTIVATOR_LIFETIME_H
 #define HAVOK_SHARED_DEACTIVATOR_LIFETIME_H

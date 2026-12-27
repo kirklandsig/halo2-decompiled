@@ -16,6 +16,8 @@ enum
 
 // Reports the solver space needed for the contact constraint. Counts one normal row per point,
 // two shared friction rows and, for two or more points, one turning friction row.
+// maximum_term_bytes always includes the turning friction row, giving a base of 0x80 bytes
+// (two 0x30 linear friction rows plus one 0x20 turning friction row).
 // havok_contact_build can leave the friction space unused.
 // @retail 0x31bd90
 void c_havok_default_contact_constraint::info(s_havok_constraint_info *output) const

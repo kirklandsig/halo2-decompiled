@@ -1,5 +1,6 @@
 /* Each particle system owns locations. Each location has emitters in g_particle_emitter_pool,
-   each with a list of particles in g_particle_pool. The emitter tag sets their initial properties. */
+   each with a list of particles in g_particle_pool. An emitter definition in the system's tag
+   sets emission, initial properties, motion rules and drawn properties. */
 
 #ifndef PARTICLE_RECORDS_H
 #define PARTICLE_RECORDS_H

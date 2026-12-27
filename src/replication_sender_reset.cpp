@@ -1,4 +1,5 @@
 // @flags /O2 /Ob1 /Gr
+// Resets the events waiting to reach other machines on every sender attached to a queue.
 
 #include "base_definitions.h"
 #include "replication_sender_reset.h"

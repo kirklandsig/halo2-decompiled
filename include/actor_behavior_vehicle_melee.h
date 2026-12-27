@@ -12,8 +12,8 @@ extern s_slot_action_handler g_actor_behavior_vehicle_melee;
 /* Records the current tick for the cooldown shared with ordinary melee attacks. */
 void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot);
 
-/* Clears the saved reference if it matches index. In vehicle melee, index is the removed prop reference.
-   In retreat it is the removed threat actor's index. */
+/* Clears the saved reference if it matches index. In vehicle melee, index is the removed prop reference
+   (the actor's record of a known object or swarm). In retreat it is the removed threat actor's index. */
 void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, long index);
 
 #endif

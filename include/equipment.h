@@ -53,7 +53,9 @@ struct s_equipment_type_definition_view;
 
 extern s_equipment_type_definition_view g_object_type_equipment;
 
-/* Both calls play a nonspatial sound at full volume unless the pickup sound is NONE. */
+/* Play the equipment's pickup sound at full volume without a world position, unless the pickup sound
+   is NONE. The first looks up the tag from an equipment object index; the second takes the equipment
+   tag index directly. */
 void __fastcall equipment_play_object_pickup_sound(long equipment_index);
 void __fastcall equipment_play_tag_pickup_sound(long equipment_definition_index);
 

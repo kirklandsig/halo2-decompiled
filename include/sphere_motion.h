@@ -76,7 +76,7 @@ public:
 	virtual void inverse_inertia_local(__m128 *columns) const;
 	virtual void inverse_inertia_world(__m128 *out) const;
 
-	/* Impulses change velocity immediately. The point is in world space. */
+	/* Change velocity immediately with a linear impulse at a world point or an angular impulse. */
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point);
 	virtual void push_angular_change(__m128 const &angular_impulse);
 

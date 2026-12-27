@@ -1,4 +1,5 @@
-/* When leaving a map or structure, the AI detaches flock members before requesting their deletion. */
+/* When leaving a map or a section of the level (a structure BSP), the AI detaches flock members
+   before requesting their deletion. */
 
 #ifndef FLOCK_CLEANUP_H
 #define FLOCK_CLEANUP_H

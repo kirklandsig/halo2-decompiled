@@ -19,7 +19,7 @@ struct s_bloom_overrides
 	real blur_scale; /* Gives brighter samples more weight. */
 	bool source_blending_enabled; /* Reduces the added glow over bright areas. */
 	bool discards_destination; /* Replaces the view with the glow. */
-	bool unused_script_flag; /* Script 898 sets it. The bloom pass only clears it. */
+	bool unused_script_flag; /* Built-in script function 898 (hs_bloom_set_unused_flag) sets it. The bloom pass never reads it and clears it only on reset. */
 	byte unknown1b;
 	real composite_alpha; /* Scales the glow mask. Defaults to 1. */
 	real blur_offset; /* Multiplies mean alpha in the blur by 1 + blur_offset. Defaults to 0.4. */

@@ -9,7 +9,8 @@ enum
 	k_destroy_free_memory_flag = 1
 };
 
-// Cleanup and contact processing share the ID offset in each of the four manifold entries.
+// Cleanup and contact processing share the ID offset in each entry of the contact manifold
+// (the set of up to four saved contacts).
 CHECK_SIZE(s_havok_contact_manifold_point, 0x30);
 CHECK_OFFSET(s_havok_contact_manifold_point, id, 0x1c);
 CHECK_OFFSET(c_havok_convex_pair_agent, entries, 0x30);

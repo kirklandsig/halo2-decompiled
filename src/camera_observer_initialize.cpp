@@ -5,9 +5,9 @@
 #include "globals.h"
 #include "camera_observer_initialize.h"
 
-// Reserves space for the loaded structure index followed by four local camera cluster indices.
-// After a load in the same structure, a player who has spawned but has no unit can request
-// resources near the cluster saved by local_cameras_store_clusters.
+// Reserves saved game state for the loaded structure (level part) index followed by four local camera
+// cluster (room-sized visibility region) indices. After a load in the same structure, a player who has
+// spawned but has no unit can request resources near the cluster saved by local_cameras_store_clusters.
 // @retail 0x16efb0
 void camera_observer_initialize(void)
 {

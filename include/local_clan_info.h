@@ -8,6 +8,7 @@
 #include <xonline.h>
 #include "layout_checks.h"
 
+/* Bytes between xuid and member_count at offset 0x69e. */
 enum { k_local_clan_data_size = 0x69e - sizeof(XUID) };
 
 /* player_slot_get_clan copies this record from the controller slot. Invitations use the name at the start

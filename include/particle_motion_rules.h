@@ -12,8 +12,9 @@ union point3f;
 union vector3f;
 struct s_particle_motion_rules;
 
-/* Passed as an object to match the original's code. Unlike c_surface_material_index in impacts.h,
-   this accepts the birth material by implicit conversion. */
+/* A 16-bit global surface material index, passed as an object to match the original's code. Unlike
+   c_surface_material_index in impacts.h, this accepts a short index (such as the birth material in
+   particle_spawning.cpp) by implicit conversion. */
 class c_particle_surface_material
 {
 public:

@@ -35,9 +35,10 @@ PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterat
 	return actor;
 }
 
-// Removes a squad's actors, or all actors when squad_index is -1. With free_immediately set, units are
-// freed immediately. Otherwise they are marked for deletion. Swarms are deleted in either case.
-// Clumps and eligible actors' assaults count the losses.
+// Removes a squad's actors, or all actors when squad_index is NONE, while AI is active. With
+// free_immediately set, units are freed immediately. Otherwise they are marked for deletion. Swarms
+// are deleted in either case. Each actor's clump (a group of nearby teammates) and, for eligible
+// actors, the group assault count the loss.
 // @retail 0x1c84a0
 void ai_remove_squad_actors(long squad_index, bool free_immediately)
 {

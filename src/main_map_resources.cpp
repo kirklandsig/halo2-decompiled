@@ -196,7 +196,7 @@ void main_map_unload_caches(void)
 
 // Selects the game memory stage from the game options and online connection.
 // Campaigns have separate online and offline stages for solo and cooperative play.
-// Distributed games use the shared stage even in a campaign.
+// Distributed games (where the host decides and clients predict) use the shared stage even in a campaign.
 // @retail 0x18eeb0
 long game_memory_select_stage(s_game_options const *options)
 {

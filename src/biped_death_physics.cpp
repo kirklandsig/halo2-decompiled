@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 
-// Switch a dying or knocked-down biped to fallen-body physics.
-// The full ragdoll can start later, once the body has settled.
+// Switches a dying or knocked-down biped to fallen-body physics.
+// The full ragdoll, a limp body of jointed parts, can start later once the body has settled.
 
 #include "unit_record.h"
 #include "globals.h"

@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// The collision dispatcher handles transform shapes on either side of a shape pair.
+// Registers collision handlers for transform shapes on either side of a shape pair
+// and creates the swapped transform agent.
 
 #include "havok_shape_type_names.h"
 #include "havok_transform_agent.h"

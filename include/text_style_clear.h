@@ -1,4 +1,5 @@
-/* Drawing a player name restores the default text style afterward. text_style_reset uses the same defaults. */
+/* Resets the text drawing style in g_text_draw_state to its defaults. Drawing a player name restores the
+   default text style afterward, and text_style_reset uses the same defaults. */
 
 #ifndef TEXT_STYLE_CLEAR_H
 #define TEXT_STYLE_CLEAR_H

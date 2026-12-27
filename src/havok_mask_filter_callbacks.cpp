@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// These callbacks transfer the filter setting and all 32 group masks between a live filter
+// These callbacks transfer the leading word and all 32 group masks between a live filter
 // and its saved settings.
 
 #include "havok_mask_filter_callbacks.h"

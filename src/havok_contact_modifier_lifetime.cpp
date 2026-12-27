@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /GL- /GX
-// The mass and velocity modifiers share the contact constraint's storage.
-// The constraint releases its arrays in reverse declaration order.
+// Constructors and destructors for the contact constraint and its mass-scaled and velocity-bias subclasses.
+// Both modifiers share the contact constraint's storage. The constraint releases its arrays in reverse
+// declaration order.
 
 #include "havok_contact_constraints.h"
 #include "layout_checks.h"

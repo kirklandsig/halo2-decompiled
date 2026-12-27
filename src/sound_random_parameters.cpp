@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* sound_driver_apply_channel_effects varies filter and modulation settings for each channel.
+/* Evaluates a sound parameter by interpolating between bounds and adding a fixed offset and a random variation.
+   sound_driver_apply_channel_effects uses this to vary filter and modulation settings for each channel.
    The interpolation can extend past either bound before the fixed and random offsets are added. */
 
 #include "base_definitions.h"

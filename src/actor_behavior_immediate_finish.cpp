@@ -1,4 +1,5 @@
 // @flags /O2 /Gr
+// The immediate finish behavior ends as soon as it is evaluated. The rally group shares its evaluator.
 #include "actor_behavior.h"
 #include "actor_behavior_immediate_finish.h"
 

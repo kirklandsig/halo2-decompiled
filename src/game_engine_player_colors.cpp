@@ -12,9 +12,11 @@ enum
 	k_use_player_colors_flag = 8
 };
 
-// Always fill the palette. The return value tells the caller whether to apply it to the unit.
-// An incoming team_index of NONE makes the first two colors white. With use_default false,
-// a color_team of NONE keeps all four colors from the player's appearance.
+// Fills the player's four colors and returns true if the caller should apply them to the unit.
+// Always fills colors, even when returning false. Outside a match, k_use_player_colors_flag
+// decides whether to apply them. A team_index of NONE makes the first two colors white.
+// Otherwise, a valid team_index in a team game puts the team color first and the player's
+// first color second. All other cases keep all four colors from the player's appearance.
 // @retail 0x15f330
 bool game_engine_get_player_colors(s_player_appearance const *appearance, short team_index, color3f *colors)
 {

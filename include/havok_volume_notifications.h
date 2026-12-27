@@ -1,5 +1,7 @@
-/* Each query volume (type 2) in a pair receives the other body in its overlap callbacks. The broad phase
-   filters new pairs but reports removals without checking the filter. */
+/* Notifies query volumes (regions that track overlapping bodies) when broad phase pairs start or end,
+   and rechecks a volume's overlaps after a collision filter change. The broad phase (the rough search
+   for overlapping bounding boxes) filters new pairs but reports removals without checking the filter.
+   Broad phase type 2 identifies a query volume. */
 
 #ifndef HAVOK_VOLUME_NOTIFICATIONS_H
 #define HAVOK_VOLUME_NOTIFICATIONS_H
@@ -54,7 +56,8 @@ public:
 	virtual void pair_removed(c_havok_volume_pair_body *other) {}
 };
 
-/* The collidable starts with the shape, key, placement and parent before the sweep handle. */
+/* A body's collidable (its collision record in the world) starts with the shape, key, placement and
+   parent before the broad phase sweep handle. */
 struct s_havok_overlap_body_header
 {
 	long shape;

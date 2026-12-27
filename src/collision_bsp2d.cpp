@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+/* Finds the surface under a point projected onto a collision plane. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"

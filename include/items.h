@@ -4,8 +4,9 @@
 #ifndef ITEMS_H
 #define ITEMS_H
 
-/* Pickup and drop change the low byte. The campaign cleanup bit allows a player's dropped weapon to be
-   cleaned up even with ammunition left. The last two constants test the same bit in the word and high byte. */
+/* Flags in an item's flags word (s_item_data in items.cpp). Pickup and drop change the low byte.
+   The campaign cleanup bit allows a player's dropped weapon to be cleaned up even with ammunition left.
+   The last two constants test the same bit in the word and high byte. */
 enum
 {
 	k_item_carried_flag = 1,
@@ -41,7 +42,7 @@ void __fastcall item_start_detonation(long item_index);
    is loaded. Relinks lights when the hidden item returns to view in a cluster. */
 void __fastcall item_take_out_of_inventory(long object_index);
 
-/* Stowing detaches and hides the item and removes it from the level's clusters. The unit keeps ownership
+/* Stows, detaches and hides the item and removes it from the level's clusters. The unit keeps ownership
    while the item is out of the world. */
 void __fastcall item_put_in_inventory(long item_index);
 

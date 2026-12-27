@@ -11,8 +11,9 @@ struct s_reference;
 struct s_flight_point_list;
 struct s_flight_path_result;
 
-/* Returns true for a usable route, even if the remaining steps need another search. A perch or landing
-   can lead to the animation start. A final perch approach can also set the facing in request.
+/* Builds a direct flight route in route, or searches for a detour through the area's flight points,
+   and returns true for a usable route. The result is still true when the remaining steps need another search.
+   A perch or landing can lead to the animation start. A final perch approach can also set the facing in request.
    Both searches ignore the flying unit's root. The direct test also ignores the supplied target
    object, either the tracked object's root or an explicit target.
    Only fixed firing positions allow a detour. Pass NULL for reachability to collect the area's points here. */

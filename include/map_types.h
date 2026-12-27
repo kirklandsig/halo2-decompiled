@@ -1,4 +1,4 @@
-/* What a map is for, and how the game asks for its copy on the utility drive. */
+/* What a map is for, and how the game asks for its copy on the utility drive (a part of the hard disk). */
 
 #ifndef MAP_TYPES_H
 #define MAP_TYPES_H

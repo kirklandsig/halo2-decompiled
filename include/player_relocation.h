@@ -11,9 +11,10 @@
 /* The late player update consumes this request after a successful move. */
 enum { k_player_teleport_effect = 0x2000 };
 
-/* A volume in the scenario that switches from one BSP to another when a player enters it. The first pair
-   of cutscene flags moves the group together. The other two give optional destinations for players
-   who need to regroup. */
+/* A volume in the scenario that switches from one BSP to another when a player enters it. A cutscene flag
+   is a placed point in the scenario with a world position and facing direction (s_cutscene_flag in
+   cutscene_points.h). The first pair moves the group together. The other two give optional destinations
+   for players who need to regroup. */
 struct s_bsp_switch_trigger
 {
 	short trigger_volume_index;

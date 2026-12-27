@@ -26,9 +26,11 @@ static inline void hs_frame_reserve_bytes(long thread_index, short byte_count, v
 	frame->size += byte_count;
 }
 
-// Start one matching argument and return NULL, even if its value is available immediately.
-// Return the array on the next visit after the last argument. A type mismatch returns it
-// early, with only the preceding slots filled by this call.
+// Collects a built-in function's arguments into an array in its call frame, one per visit.
+// The caller sets initialize on the first visit only. Starts evaluating the next matching
+// argument and returns NULL, even if its value is available immediately. Returns the argument
+// array on the next visit after the last argument, or early on a type mismatch with only the
+// preceding slots filled.
 // @retail 0x209d50
 script_value *__stdcall hs_evaluate_frame_collect_parameters(
 	long thread_index, short parameter_count, short const *parameter_types, bool initialize)

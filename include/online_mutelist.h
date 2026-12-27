@@ -26,8 +26,8 @@ void __fastcall online_mutelist_reset(long controller_index);
    leaving the new task allocated. */
 void __fastcall online_mutelist_startup(long controller_index);
 
-/* Clears the cached list only if the controller has a stored read task index. Closes the shared startup
-   task when no mute list read task remains on any controller. */
+/* Closes this controller's read task, forgets its index and clears its cached list when a read task index
+   is stored. Closes the shared startup task when no mute list read task remains on any controller. */
 void __fastcall online_mutelist_dispose(long controller_index);
 
 /* Starts a read unless the previous task still exists. On failure it closes the old index and leaves

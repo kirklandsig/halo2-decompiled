@@ -56,8 +56,8 @@ enum
 	k_combiner_result_halved = 0x30000
 };
 
-/* PSCombinerCount: the number of stages with these flags. Without the last two, every stage reads the constants
-   of the first. */
+/* PSCombinerCount: the number of stages with these flags. Without a constant's per-stage flag, every stage
+   reads that constant from the first stage. */
 enum
 {
 	k_combiner_choose_by_high_bit = 0x100, /* A stage can choose one of its products by a bit of temporary 0's alpha. */

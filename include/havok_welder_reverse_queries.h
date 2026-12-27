@@ -1,4 +1,5 @@
-/* The contact welder handles distance and sweep queries with the wrapped tree first. */
+/* Distance and sweep queries for the contact welder when the wrapped tree comes first.
+   A contact welder filters out contacts hidden by neighboring parts of a wrapped tree. */
 
 #ifndef HAVOK_WELDER_REVERSE_QUERIES_H
 #define HAVOK_WELDER_REVERSE_QUERIES_H

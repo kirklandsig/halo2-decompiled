@@ -20,9 +20,9 @@ enum
 
 struct s_ai_unit_event;
 
-/* Ask the actor to look at the unit and set both detection levels to high. This requires
-   a prop reference, the actor's link to the clump's record of the unit.
-   A stronger recent event keeps its timer. */
+/* Ask the actor to look at the unit and set overall and visual detection (and event detection
+   if tracked) to high. This requires a prop reference, the actor's link to the clump's record
+   of the unit. A stronger recent event keeps its timer. */
 void __stdcall ai_event_on_unit_contact(long object_index, long actor_index);
 
 /* Deliver the event to the actors selected by dispatch_mode.

@@ -25,7 +25,8 @@ long __stdcall hs_cast_name_to_list(script_value object_name)
 		if (object_index != NONE)
 		{
 			list_index = object_list_create();
-			// After a failed retry, prepend gets NONE. The console indexes slot 0xffff. The port skips it.
+			// If object_list_create still returns NONE after freeing unreferenced lists, prepend gets NONE.
+			// The console indexes slot 0xffff. The port skips it.
 			object_list_prepend(list_index, object_index);
 		}
 	}
@@ -42,7 +43,8 @@ long __stdcall hs_cast_create_singleton_list(long object_index)
 	if (object_index != NONE)
 	{
 		list_index = object_list_create();
-		// After a failed retry, prepend gets NONE. The console indexes slot 0xffff. The port skips it.
+		// If object_list_create still returns NONE after freeing unreferenced lists, prepend gets NONE.
+		// The console indexes slot 0xffff. The port skips it.
 		object_list_prepend(list_index, object_index);
 	}
 	return list_index;

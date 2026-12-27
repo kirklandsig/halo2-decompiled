@@ -18,7 +18,8 @@ struct s_havok_sweep_index_array
 	~s_havok_sweep_index_array();
 };
 
-/* Return the original stack block first. The base destructor frees any replacement block. */
+/* Index array backed initially by storage from the allocator's scratch stack.
+   Its destructor releases the original stack block first, and the base destructor frees any replacement block. */
 struct s_havok_sweep_index_stack : s_havok_sweep_index_array
 {
 	short *stack_block;

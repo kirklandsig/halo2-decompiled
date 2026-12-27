@@ -19,7 +19,8 @@ class c_havok_rotation_quaternion
 public:
 	__m128 vector;
 
-	/* The result turns by right first, then by left. The destination must be separate from both inputs. */
+	/* Stores the quaternion product left * right here. The result turns by right first, then by left.
+	   The destination must be separate from both inputs. */
 	void havok_quaternion_multiply(
 		c_havok_rotation_quaternion const &left, c_havok_rotation_quaternion const &right);
 };

@@ -43,6 +43,7 @@ enum e_render_target
 	_render_target_small_second = 17,
 	/* A copy of the screen in memory borrowed from the texture cache, or the near layer of depth of field */
 	_render_target_screen_copy = 18,
+	/* 320 by 240, in the memory of _render_target_shadow_map, for blending drifting fog sheets */
 	_render_target_fog_sheets = 19,
 	/* Preferred to _render_target_screen_copy when it has memory, which nothing here gives it */
 	_render_target_second_screen_copy = 20,

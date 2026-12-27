@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The party host collects levels and ratings for the selected hopper and checks that every machine
-   has its maps. The search uses the lowest, highest and average levels of the party. */
+/* The party host collects levels and ratings for the selected hopper (matchmaking playlist) and checks that every
+   machine has its maps. The search uses the lowest, highest and average levels of the party. */
 
 #include "base_definitions.h"
 #include "session_states.h"

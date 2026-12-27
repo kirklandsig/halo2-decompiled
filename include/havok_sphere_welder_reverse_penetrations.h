@@ -1,4 +1,6 @@
-/* The sphere welder tests the sphere against the wrapped collection's child tree. */
+/* Overlap test when a wrapped shape collection comes before a sphere. The sphere welder is the collision
+   agent for this pair that filters redundant contacts between neighboring shapes. This query tests the
+   sphere against the wrapped collection's child tree. */
 
 #ifndef HAVOK_SPHERE_WELDER_REVERSE_PENETRATIONS_H
 #define HAVOK_SPHERE_WELDER_REVERSE_PENETRATIONS_H

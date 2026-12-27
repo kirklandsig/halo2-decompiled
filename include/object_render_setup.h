@@ -101,6 +101,8 @@ struct s_object_render_request
 	byte distance_opacity; /* 0 skips submission, 255 is fully opaque. */
 	byte unknown1bd;
 	short cluster_mask_index; /* NONE skips the per-part cluster test. */
+	/* A depth group sorts an object's transparent overlay or camouflage surfaces together.
+	   Overlays allocate a group index from depth_group_counter. */
 	long depth_group_index;
 	long depth_group_type;
 	long *depth_group_counter;

@@ -1,5 +1,5 @@
-/* The party host collects levels and ratings for the selected hopper and checks that every machine has its
-   maps. */
+/* The party host collects levels and ratings for the selected hopper (matchmaking playlist) and checks that every
+   machine has its maps. */
 
 #ifndef MATCHMAKING_PLAYER_LEVELS_H
 #define MATCHMAKING_PLAYER_LEVELS_H

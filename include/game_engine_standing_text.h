@@ -6,8 +6,8 @@
 #include "base_definitions.h"
 
 /* Writes the localized place into a buffer of 256 wide characters. Index 0 is first and 15 is sixteenth.
-   Other indices use string handle 0. A missing string gives empty text. Without the tag, its string list
-   or a loaded language table, the buffer stays as it is. */
+   Other indices use string handle 0. A missing string gives empty text. Without the multiplayer globals
+   tag, its string list or a loaded language table, the buffer stays as it is. */
 void __fastcall game_engine_get_standing_text(long index, word *buffer);
 
 #endif

@@ -9,9 +9,9 @@
 struct s_tag_data;
 
 /* What sound_driver_trigger_impulse plays. The index selects buffer 0 or 1. The driver accepts mixbin values
-   from 0 to 31 but both buffers feed _mixbin_impulse. The data pointer and identifier both refer to the curve's
-   tag data. The driver refills the buffer only when the identifier changes. It ignores trailing_word, the word
-   after the curve. */
+   from 0 to 31 (the sound device's 32 mixing buses) but both buffers feed _mixbin_impulse. The data pointer
+   and identifier both refer to the curve's tag data. The driver refills the buffer only when the identifier
+   changes. It ignores trailing_word, the word after the curve. */
 struct s_looping_impulse_parameters
 {
 	short index;

@@ -1,4 +1,5 @@
 // @flags /O2 /Gr
+// Takes a deleted machine out of the table that binds pathfinding data to object nodes.
 #include "object_kinds.h"
 #include "layout_checks.h"
 #include "object_datum.h"

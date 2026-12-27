@@ -61,8 +61,9 @@ CHECK_OFFSET(s_shader_cache, wanted, 0x8c);
 CHECK_OFFSET(s_shader_cache, current, 0xcc);
 CHECK_OFFSET(s_shader_cache, streams, 0x210);
 
-/* Immediate draws clear the previous streams and apply one layout without a vertex buffer.
-   Select a vertex program first. layout indexes g_vertex_stream_descriptor_table from 0 to k_vertex_layout_count - 1. */
+/* Clears the previous streams and applies one layout without a vertex buffer, for draws that send vertices
+   one by one. Select a vertex program first. layout indexes g_vertex_stream_descriptor_table from 0 to
+   k_vertex_layout_count - 1. */
 PRIVATE __forceinline void select_immediate_descriptor(long layout)
 {
 	byte const *descriptor = g_vertex_stream_descriptor_table[layout];

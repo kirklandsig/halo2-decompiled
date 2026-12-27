@@ -1,6 +1,7 @@
 /* Six volumes surround the physics world. A body entering one marks its component (the record that links an object
-   to its bodies) outside and requests deletion of the owning object. On a distributed client, objects linked to
-   simulation entities are only marked. */
+   to its bodies) outside and requests deletion of the owning object. On a distributed client (a client in a
+   networked game whose host runs the simulation), objects linked to simulation entities (records that the host
+   keeps alike on all machines) are only marked. */
 
 #ifndef BOUNDARY_OVERLAP_LISTENER_H
 #define BOUNDARY_OVERLAP_LISTENER_H

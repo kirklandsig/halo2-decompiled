@@ -8,7 +8,7 @@
 #include "sound_definition_bounds.h"
 #include "sound_animation_data.h"
 
-// Gives the stored duration of a permutation, which cooperative play uses, in milliseconds.
+// Gives the stored duration of a permutation (a variation of a sound), which cooperative play uses, in milliseconds.
 // @retail 0x218c60
 real sound_permutation_get_duration(long definition_index, long pitch_range_index, long permutation_index)
 {

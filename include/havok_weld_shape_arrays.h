@@ -1,4 +1,5 @@
-/* Havok borrows space on the allocator's stack to build child shapes while welding contacts. */
+/* Havok borrows space on the allocator's stack to build child shapes while welding contacts.
+   Welding discards contacts hidden by neighboring parts. */
 
 #ifndef HAVOK_WELD_SHAPE_ARRAYS_H
 #define HAVOK_WELD_SHAPE_ARRAYS_H
@@ -24,7 +25,8 @@ struct s_havok_part_buffer_array
 	~s_havok_part_buffer_array();
 };
 
-/* Return the original stack block first. The base destructor frees any replacement block. */
+/* An array that borrows its initial part buffers from the allocator's stack.
+   Its destructor returns the original stack block first. The base destructor frees any replacement block. */
 struct s_havok_part_buffer_stack : s_havok_part_buffer_array
 {
 	s_havok_part_buffer *stack_block;

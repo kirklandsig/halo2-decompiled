@@ -35,7 +35,8 @@ extern char const g_map_introduction_path_literal[] = "scenarios\\solo\\00a_intr
 extern char const g_map_campaign_shared_path_literal[] = "scenarios\\shared\\shared\\single_player_shared";
 extern char const g_map_shared_path_literal[] = "scenarios\\shared\\shared\\shared";
 
-/* Constants that other files copy into globals of their own when the game starts. */
+/* Shared real constants: scales, distances in world units and angles in radians. Other files read
+   them directly or copy them into globals of their own when the game starts. */
 extern real const g_real_math_two_pi = 6.2831855f;
 extern real const g_camera_secondary_axis_scale = 0.075f;
 extern real const g_real_math_lowest_float = -3.402823466e+38f;

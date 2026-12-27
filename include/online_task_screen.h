@@ -27,7 +27,8 @@ public:
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	/* The first pair uses screen strings. The second selects a string from a separate block. */
+	/* Sets the title or description label. The first pair takes a handle from the screen's string list.
+	   The second looks up a string handle in a value block of the screen definition. */
 	void set_title(long string_handle);
 	void set_description(long string_handle);
 	void set_title_from_block(long block_index, long string_index);

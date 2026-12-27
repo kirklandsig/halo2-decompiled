@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // For one contact, the solver scales each body's three inverse inertia terms and inverse mass,
-// then restores them. These four values start at offset 0x30 in each accumulator.
+// then restores them. These four values start at offset 0x30 in each body's solver accumulator,
+// the record that holds its velocities and mass terms during a solver step.
 
 #include "havok_contact_modifiers.h"
 

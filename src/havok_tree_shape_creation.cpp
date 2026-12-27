@@ -53,8 +53,8 @@ struct s_havok_empty_tree_description : s_havok_empty_shape_pair
 };
 
 // Initializes an empty tree shape description in the caller's storage.
-// The caller must supply the child collection and tree code before creating the shape,
-// since its constructor takes a reference to each.
+// The caller must supply the child collection and the search tree in handle before creating
+// the shape, since its constructor takes a reference to each.
 // @retail 0x2fe050
 void __cdecl havok_tree_type_init_description(void *memory)
 {

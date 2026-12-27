@@ -53,8 +53,8 @@ void online_mutelist_startup(long controller_index)
 	}
 }
 
-// Clears the cached list only if the controller has a stored read task index. Closes the shared startup
-// task when no controller has a read task any more.
+// Closes this controller's read task, forgets its index and clears its cached list when a read task index
+// is stored. Closes the shared startup task when no controller has a read task any more.
 // @retail 0x58b00
 void online_mutelist_dispose(long controller_index)
 {

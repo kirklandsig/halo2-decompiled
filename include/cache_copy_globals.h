@@ -56,6 +56,7 @@ enum e_cache_copy_request
 
 enum
 {
+	/* k_cache_map_path_capacity plus three padding bytes to align requests. */
 	k_cache_copy_path_bytes = 0x103
 };
 

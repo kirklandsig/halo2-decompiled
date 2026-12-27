@@ -101,14 +101,15 @@ public:
 	c_havok_shape_list(s_vehicle_sphere_set_child *list, long count);
 
 	virtual void *get_type_descriptor();
-	/* The shape kind distinguishes a list from the other collections. */
+	/* Returns the list shape kind, which distinguishes a list from the other collections. */
 	virtual long shape_kind() const { return _havok_shape_type_list; }
 
 	/* Writes one box around the transformed boxes of all children, each grown by tolerance.
 	   The list must contain at least one child, since the first child's box is the starting value. */
 	virtual void get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 
-	/* The keys are the child indices from zero. next_key returns NONE after the last child. */
+	/* Return the first and next child keys, which are child indices from zero. next_key returns NONE after the last
+	   child. */
 	virtual long first_key() const { return 0; }
 	virtual dword next_key(dword index) const { return next((int)index); }
 
@@ -121,7 +122,7 @@ public:
 	/* Returns the child shape at an index, like make_shape but without storage. */
 	virtual void const *havok_shape_list_get_child(long index) const;
 
-	/* An empty method. Nothing in the game shows what its argument is. */
+	/* Does nothing. Nothing in the game shows what its argument is. */
 	virtual void slot_16(long unused) {}
 
 	/* Returns the next child index, or NONE after the last child. */

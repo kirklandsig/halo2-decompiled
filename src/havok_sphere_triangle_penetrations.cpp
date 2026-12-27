@@ -18,7 +18,7 @@ public:
 };
 
 // Reports the pair if the sphere overlaps the rounded triangle.
-// The agent reuses the projection terms it computed when the pair formed.
+// The agent reuses the barycentric edge terms it computes when the pair forms to locate a point on the triangle.
 // @retail 0x2f1560
 void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {
@@ -50,7 +50,7 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, vo
 }
 
 // Reports the pair on strict overlap.
-// Without an agent, each query computes the projection terms from the triangle corners.
+// Without an agent, each query computes those barycentric terms from the triangle corners.
 // @retail 0x2f1690
 void __cdecl havok_sphere_triangle_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {

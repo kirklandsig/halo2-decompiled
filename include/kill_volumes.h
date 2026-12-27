@@ -1,4 +1,5 @@
-/* Kill volumes start enabled on each map. Scripts can disable individual volumes and turn them back on. */
+/* Tracks which kill volumes on a map are switched on and tests whether an object is inside one.
+   Kill volumes start enabled on each map, and scripts can disable individual volumes and turn them back on. */
 
 #ifndef KILL_VOLUMES_H
 #define KILL_VOLUMES_H
@@ -31,7 +32,7 @@ void kill_volumes_initialize(void);
 /* Drops the game state pointer. */
 void kill_volumes_dispose(void);
 
-/* Every kill volume of a new map starts switched on. */
+/* Clears all disable bits so every kill volume of a new map starts switched on, and sets the map's enabled flag. */
 void kill_volumes_begin_map(void);
 
 /* Clears the map's enabled flag. The containment test ignores this flag and checks the individual disable bits. */

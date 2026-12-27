@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// These agents track a single contact between a sphere and a capsule in either body order.
-// The fourth argument supplies the contact owner. The 16-bit contact index starts at -1.
+// Creates collision agents that track a single contact between a sphere and a capsule in either body order.
+// The fourth argument supplies the contact owner. Each agent starts without a contact (16-bit ID -1).
 #include "havok_referenced_objects.h"
 
 #include "sphere_capsule_pair.h"

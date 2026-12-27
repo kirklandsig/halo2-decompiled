@@ -1,6 +1,8 @@
 /* The records of a level's geometry, both the triangles to draw and the surfaces to collide with.
-   s_level_cluster is one region of the level, connected to its neighbors by portals. A piece of geometry that
-   repeats is an s_structure_instance_definition, placed by each s_structure_geometry_instance.
+   Start at s_level_cluster for a region of the level, connected to its neighbors by portals, at s_bsp3d for
+   the collision BSP (a tree of planes that divides space into leaves), and at s_structure_instance_definition
+   for repeating geometry placed by each s_structure_geometry_instance. s_structure_bsp_tag in globals.h holds
+   the level's arrays of these records.
    Render models use the same summary and cache block for their sections.
    The collision BSP links surface hits to triangles in the visible geometry. */
 
@@ -62,6 +64,8 @@ struct s_geometry_part_summary
 	byte node_count;      /* Without a node map, use this many model nodes. Zero takes up to the first 40. */
 	byte own_node_count;  /* Number of matrices to reserve for the section's node map. */
 	byte unknown22[2];
+	/* Subparts are runs of indices within a material part that visibility tests select (s_draw_geometry in
+	   render_geometry.h). */
 	word subpart_count;
 	byte unknown26[2];
 };

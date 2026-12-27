@@ -20,7 +20,8 @@ real __fastcall sound_decibels_to_gain(real decibels);
 /* Return the bits of a real level from -64 to 0 dB. Nonpositive gain gives silence, gain above 1 gives 0 dB. */
 long __fastcall sound_gain_to_decibels(real gain);
 
-/* Clamp scale to [0, 1] and blend from -64 dB to gain in decibels. Return the bits of the real result. */
+/* Blends from silence (-64 dB) to gain in decibels along curve (e_sound_gain_curve) as scale goes from 0 to 1,
+   and returns the bits of the real result. Clamps scale to [0, 1]. */
 long __stdcall sound_gain_from_silence(long curve, real gain, real scale);
 
 #endif

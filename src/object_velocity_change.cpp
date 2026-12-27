@@ -12,7 +12,8 @@
 
 // Sets the supplied velocities on the object and its movable bodies. Vehicles use only the main body.
 // A rotation lock blocks angular changes to bodies. Physics activates bodies in the world even at zero speed.
-// Above 0.01 in either speed, the game wakes the object and its parents and requests a late update on the active root.
+// Above 0.01 in either speed, the game wakes the object and its parents and requests a post-physics update on the
+// active root.
 // @retail 0xb77d0
 void __stdcall object_change_velocities_and_wake(
 	long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)

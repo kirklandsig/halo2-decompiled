@@ -28,7 +28,7 @@ struct s_transition_state
 			word unknown02;
 		};
 	};
-	long progress_address; /* Zero uses the duration. The renderer clamps external progress to 0 through 1. */
+	long progress_address; /* Address of a real giving external progress, clamped to 0 through 1. Zero uses the duration. */
 	long unknown08;
 	s_transition_scalar start; /* Game time in seconds at the start. */
 	/* Game time in seconds when smoothed progress first exceeds 0.15, zero until then. The turning layers of the

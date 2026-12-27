@@ -11,8 +11,9 @@ bool __fastcall program_initialize();
 /* Closes the devices, caches and job handles and releases the static memory pool. */
 void __fastcall program_dispose();
 
-/* Reserves physical memory. If startup succeeds, runs the main loop and calls program_dispose.
-   Releases the physical memory even if startup fails. Never returns. */
+/* Reserves physical memory, starts the game, runs the main loop and shuts down through program_dispose.
+   If startup fails, skips the main loop and program_dispose but still releases the physical memory.
+   Never returns. */
 void __fastcall program_run();
 
 #endif

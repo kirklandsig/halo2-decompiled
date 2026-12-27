@@ -1,4 +1,5 @@
-/* Each collision BSP surface can provide a child shape. The collection builds its polygon in the caller's storage. */
+/* Shape collections with a fixed local bounding box, including surfaces of a collision BSP (binary space
+   partition tree). The collection builds each surface polygon in the caller's storage. */
 
 #ifndef COUNTED_SHAPE_COLLECTION_H
 #define COUNTED_SHAPE_COLLECTION_H
@@ -57,8 +58,8 @@ struct c_bsp_surface_collection : bounded_shape_collection
 {
 	enum { k_tag_shape_reference_count = 0x80 };
 
-	/* The model tag whose materials the surfaces use, or NONE for those of the structure BSP. The constructor
-	   leaves the value that is there already. */
+	/* The model tag whose materials the surfaces use, or NONE for the loaded level section (structure BSP).
+	   The constructor leaves the value that is there already. */
 	long material_model_index;
 
 	c_bsp_surface_collection(s_bsp3d *block) : bounded_shape_collection(block)
@@ -68,7 +69,8 @@ struct c_bsp_surface_collection : bounded_shape_collection
 
 	virtual long child_count();
 	long get_count() const { return const_cast<c_bsp_surface_collection *>(this)->child_count(); }
-	/* The first key is zero for a nonempty collection. NONE marks the end of the walk. */
+	/* Returns 0 for a nonempty collection, or NONE. next_key returns the next surface index, or NONE
+	   at the end of the walk or for NONE. */
 	virtual long first_key() const;
 	virtual dword next_key(dword index) const;
 	/* Both builders return the polygon constructed in storage. The second also sets its user value

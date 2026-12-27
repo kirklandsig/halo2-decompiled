@@ -1,4 +1,4 @@
-/* Behavior 3 finishes as soon as it is evaluated. */
+/* The immediate finish behavior (_behavior_immediate_finish) finishes as soon as it is evaluated. */
 
 #ifndef ACTOR_BEHAVIOR_IMMEDIATE_FINISH_H
 #define ACTOR_BEHAVIOR_IMMEDIATE_FINISH_H

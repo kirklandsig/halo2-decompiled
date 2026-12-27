@@ -8,6 +8,7 @@ enum
 	k_havok_response_type_count = 8
 };
 
+// Releases all response objects in the dispatcher's table and deletes any whose reference count reaches zero.
 // Each occupied slot releases one reference, even when several slots share an object.
 // @retail 0x2e6160 deleting
 // @retail 0x2e6080

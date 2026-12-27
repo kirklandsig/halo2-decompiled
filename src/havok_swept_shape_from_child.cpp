@@ -3,7 +3,8 @@
 // The speed reduction starts at 5.
 #include "havok_swept_shape.h"
 
-// The default convex radius is 0.05 until the constructor copies the child radius.
+// Default convex radius (0.05). The base class initializes radius to this value until the
+// constructor copies the child radius.
 extern float g_havok_default_convex_radius;
 
 // @retail 0x2dbfc0

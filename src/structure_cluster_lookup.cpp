@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* Two lookups in the loaded structure bsp, the level's geometry, which is divided into clusters: the cluster
-   that a leaf belongs to, and whether one cluster can be seen from another. */
+/* Two lookups in the loaded structure BSP, the level's geometry. Its tree of planes divides space into leaves
+   grouped into clusters, regions of the level. Finds the cluster a leaf belongs to and tests whether one
+   cluster can be seen from another. */
 
 #include "base_definitions.h"
 #include "globals.h"

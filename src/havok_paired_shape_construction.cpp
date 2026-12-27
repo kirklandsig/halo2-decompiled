@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// In a paired shape the first child supplies the bounds and the second handles ray queries.
+// Constructs a paired shape from a description. The first child supplies the bounds and screens
+// contacts and casts for the second child, which also handles ray queries directly.
 
 #include "allocated_shape_queries.h"
 #include "paired_shape.h"

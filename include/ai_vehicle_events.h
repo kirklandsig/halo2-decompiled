@@ -1,4 +1,5 @@
-/* While AI is active, track seats, squads and turret crews as riders enter and leave vehicles. */
+/* Tracks seats, squads and turret crews as riders enter and leave vehicles. Every function here
+   does nothing while AI is inactive. */
 
 #ifndef AI_VEHICLE_EVENTS_H
 #define AI_VEHICLE_EVENTS_H
@@ -19,7 +20,8 @@ void __fastcall ai_player_vehicle_exited(long player_index, long vehicle_index, 
    stay with the vehicle's squad or wait ten seconds for reassignment. */
 void __fastcall ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index);
 
-/* Keeps the actors of mounted turrets on the driver's team. Releases them when there is no driver. */
+/* Creates and activates actors on the driver's team for mounted turrets with a turret character,
+   replacing any on another team. Releases them when there is no driver. */
 void __fastcall ai_vehicle_driver_changed(long object_index);
 
 #endif

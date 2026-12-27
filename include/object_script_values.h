@@ -1,5 +1,5 @@
-/* Scripts blend named object functions in a shared table. A separate fade on the object itself
-   controls its recent shield damage. */
+/* Scripts blend named object functions (values that drive tints, sounds and effects) in a shared table.
+   A separate fade on the object itself controls its recent shield damage. */
 
 #ifndef OBJECT_SCRIPT_VALUES_H
 #define OBJECT_SCRIPT_VALUES_H

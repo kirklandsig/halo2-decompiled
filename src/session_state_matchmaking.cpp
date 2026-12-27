@@ -55,6 +55,8 @@ bool c_session_state_matchmaking::update()
 		}
 		if (status == _matchmaking_status_running)
 		{
+			/* A hopper is a matchmaking playlist. The eligibility check returns zero if the party
+			   qualifies and a nonzero refusal code otherwise. */
 			long hopper_index = NONE;
 			if (SESSION_STATE_IS_LIVE(party->state))
 				hopper_index = party->matchmaking_list_index;

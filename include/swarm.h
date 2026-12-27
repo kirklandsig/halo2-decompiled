@@ -1,6 +1,7 @@
 /* A swarm is a chain of creatures that one actor drives. s_swarm in ai_object_iterators.h holds the head of the
-   chain. Each creature keeps its next link, its orders and its next movement in s_object_ai_data here, at
-   ai_offset in its object.
+   chain. Start at s_object_ai_data here for each creature's next link, orders and next movement, kept at
+   ai_offset in its object. The functions from swarm_storage_initialize on manage swarms, leaders, spawn slots,
+   targets and creature state; start at swarm_leader_attach for how an actor controls a swarm.
    The game keeps up to 32 swarms and reserves five slots for effects that launch creatures. */
 
 #ifndef SWARM_H
@@ -110,11 +111,11 @@ struct s_object_ai_data
 	long bsp_location_index;
 	short steering_order;            /* e_swarm_order that the creature followed last */
 	short steering_order_ticks;      /* ticks since that order changed */
-	s_cs_state order;
+	s_cs_state order;                /* command script order (actor_datum.h) */
 	short countdown;                  /* ticks until the creature may leap again */
 	byte unknown4e[2];
 	long goal_prop_ref;               /* the dead body that the creature goes to take over, or NONE */
-	short body_marker_side;           /* also selects the revival animation */
+	short body_marker_side;           /* 0 or 1 for the body's first or second revival marker; also selects the revival animation */
 	bool is_gathering;                /* on its way back to the swarm's gather_position */
 	bool velocity_pending;
 	point3f pending_velocity;         /* launch velocity in world units per second, consumed once */

@@ -1,4 +1,4 @@
-/* The interface through which the particle code reads a tag. */
+/* Looks up the c_particle_tag_interface (effects.h) through which the particle code reads a tag. */
 
 #ifndef PARTICLE_TAG_INTERFACE_H
 #define PARTICLE_TAG_INTERFACE_H

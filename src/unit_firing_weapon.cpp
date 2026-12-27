@@ -1,9 +1,10 @@
 // @flags /O2 /Gr
+// Finds the weapon a unit controls, checking the parent unit first for a gunner.
 #include "object_kinds.h"
 #include "unit_weapon_views.h"
 #include "unit_object_type.h"
 
-// Finds the weapon a rider controls so firing position scoring can use its range.
+// Finds the weapon a unit controls so firing position scoring can use its range.
 // For a gunner, searches the parent and its weapon-sharing children first.
 // Falls back to the weapon in the unit's first hand, or NONE if that hand is empty.
 // @retail 0xe5280

@@ -19,7 +19,8 @@
 #include "unit_record.h"
 #include "props.h"
 
-// A clump sets this when it creates a prop for the object. The flag stays when the prop goes.
+// A clump (a group of nearby teammates) sets this when it creates a prop (its shared record of a known
+// object) for the object. The flag stays when the prop goes.
 enum { k_object_had_prop_flag = 2 };
 
 // The unit count and list lie inside s_ai_globals::unit_list_storage.

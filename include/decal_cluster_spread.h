@@ -8,10 +8,11 @@
 struct s_collision_test_result;
 union vector3f;
 
-/* Floods through portals from the hit cluster. radius_squared is the greatest squared distance from
-   the hit to a decal vertex before the instance transform. Links copies in the other clusters reached,
-   up to k_decal_cluster_limit clusters in all. Stops if allocation fails. A missing cluster or zero
-   radius leaves the original alone. */
+/* Links copies of the decal into the other clusters reached through portals from the hit cluster,
+   up to k_decal_cluster_limit clusters in all. The flood searches a sphere around the hit, where
+   radius_squared is the greatest squared distance from the hit to a decal vertex before the
+   instance transform. Stops if allocation fails. A missing cluster or zero radius leaves the
+   original alone. */
 void __stdcall decal_spread_to_clusters(
 	s_collision_test_result const *placement, real radius_squared, long decal_index);
 

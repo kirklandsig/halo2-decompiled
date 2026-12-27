@@ -11,7 +11,8 @@ class c_havok_sphere_box_overlap_collector;
 void __cdecl havok_sphere_box_closest_points(void const *sphere_body, void const *box_body, void const *input,
 	void *collector);
 
-/* Report the pair if the centre is closer to the box than the sum of both radii. Ignore the input tolerance. */
+/* Reports the pair if the sphere center is closer to the box than the sum of the sphere radius and the
+   box rounding radius. Ignores the input tolerance. */
 void __cdecl havok_sphere_box_penetrations(
 	s_havok_sphere_box_body const *sphere_body, s_havok_sphere_box_body const *box_body, void const *input,
 	c_havok_sphere_box_overlap_collector *collector);

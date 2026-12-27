@@ -1,3 +1,5 @@
+/* Raw byte blocks stored inside loaded map tags. */
+
 #ifndef TAG_DATA_H
 #define TAG_DATA_H
 

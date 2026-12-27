@@ -48,7 +48,7 @@ enum
 struct s_camera_update_input
 {
 	long local_player_index;
-	byte is_active; /* Look input controls the director. */
+	byte is_active; /* Look input turns the following, free or orbit camera, and overrides scripting in the camera director. */
 	byte unknown05[3];
 	real elapsed_seconds;
 	real yaw; /* Changes in yaw, pitch and roll are in radians. */

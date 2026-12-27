@@ -1,4 +1,5 @@
 // @flags /O2 /Ob1 /Gr
+/* Creates a saved game variant file on the hard disk with the defaults of its game type. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"

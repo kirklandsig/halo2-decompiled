@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
+// Releases owned storage for sweep index arrays and initializes empty sweep axes.
 // Sweep arrays use the high bit of capacity to mark storage they do not own.
 // An empty axis starts with this bit set and no endpoint storage.
+// This file also emits the destructor of c_contact_id_storage (contact_array_storage.h), which uses the same flag.
 
 // havok_sweep_index_arrays.h includes this file again to supply the inline destructor.
 #ifdef HAVOK_SWEEP_INDEX_ARRAYS_H

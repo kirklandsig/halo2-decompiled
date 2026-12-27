@@ -10,7 +10,8 @@ enum
 	k_game_x87_control_mask = 0xfffff
 };
 
-/* Reserve the game globals in the saved state before starting the subsystems. */
+/* Starts the game's subsystems in table order. First allocates the saved state, reserves the game globals
+   in it and sets the x87 floating-point control word. */
 void __fastcall game_start_subsystems(void);
 
 #endif

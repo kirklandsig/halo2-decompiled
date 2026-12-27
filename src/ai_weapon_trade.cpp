@@ -1,4 +1,5 @@
 // @flags /O2 /Gr
+// Lets an actor comment on a weapon trade with a player while AI is active.
 
 #include "base_definitions.h"
 #include "globals.h"
