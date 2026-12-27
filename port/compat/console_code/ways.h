@@ -113,6 +113,16 @@ static void score(struct function const *f, struct trial const *tests, struct wa
 	}
 }
 
+/* Whether an argument is left out behind the last one on the stack. A function that takes nothing off the stack itself
+   cannot tell this from the same argument on the stack. */
+static int leaves_out_the_end(struct way const *way, int count)
+{
+	while (count && way->where[count - 1] != 'S')
+		if (way->where[--count] == 'N')
+			return 1;
+	return 0;
+}
+
 /* Ways of passing the arguments from i onward in registers or on the stack. The bits of taken mark the integer and
    vector registers already in use, on_stack counts what is on the stack. Only registers of the mask FREE are tried, each
    of them has to be in use at the end, and SPARE arguments may be left out. */
@@ -133,7 +143,8 @@ static void try_ways(struct search const *s, struct way *console, int i, unsigne
 		return;
 	if (!kind)
 	{
-		if ((on_stack == f->on_stack || f->convention == 'A') && (!s->all_used || taken == s->free))
+		if ((f->convention == 'A' ? !leaves_out_the_end(console, i) : on_stack == f->on_stack) &&
+			(!s->all_used || taken == s->free))
 			score(f, s->tests, console);
 		return;
 	}

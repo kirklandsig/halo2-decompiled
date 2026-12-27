@@ -19,6 +19,14 @@ ADDRESS = re.compile(r"0x([0-9a-f]{6,8})\b")
 NOT_ALONE = re.compile(r"rdtsc|int|in|out|hlt|cli|sti|wbinvd|(?:rd|wr)msr")
 
 
+def instructions(program):
+    """Yields (address, instruction, operands) for each line of a program's code."""
+    lines = subprocess.run(["objdump", "-d", "-M", "intel", "--no-show-raw-insn", str(program)], capture_output=True,
+                           text=True).stdout.splitlines()
+    for m in filter(None, map(INSTRUCTION.match, lines)):
+        yield int(m.group(1), 16), m.group(2), m.group(3).strip()
+
+
 class Console:
     """The console's program: its functions by address, their code, and its variables."""
 
@@ -50,13 +58,7 @@ class Console:
     def read_code(self, program):
         """{function: [(address, instruction, operands)]}, without the tables of a switch, which lie behind its function's code"""
         code, tables = collections.defaultdict(list), {}
-        text = subprocess.run(["objdump", "-d", "-M", "intel", "--no-show-raw-insn", str(program)], capture_output=True,
-                              text=True).stdout
-        for line in text.splitlines():
-            m = INSTRUCTION.match(line)
-            if not m:
-                continue
-            address, word, operands = int(m.group(1), 16), m.group(2), m.group(3).strip()
+        for address, word, operands in instructions(program):
             function = self.function_at(address)
             if address >= tables.get(function, address + 1):
                 continue

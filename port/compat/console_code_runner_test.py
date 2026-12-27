@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Test the comparison runner in console_code/test.c. One pair of functions agrees and
-the other differs on a packed color. Without time for a single input neither counts as
-compared. Invalid input counts and simulated system call failures must make the runner
-report an error.
+the others differ on a packed color, however the console's one takes its arguments.
+Without time for a single input none counts as compared. Invalid input counts and
+simulated system call failures must make the runner report an error.
 Needs clang with a 32-bit host C library."""
 
 import re
@@ -29,9 +29,35 @@ static unsigned __attribute__((stdcall, used)) other_pixel(unsigned red, unsigne
 	return pixel(red, green, blue) + (red + green + blue == 0);
 }
 
+/* The same color if a number is not far below zero. The console's function takes that number in xmm0, and the list below
+   says eax, so every way is tried. Those that leave xmm0 alone have to fail, whatever an earlier call had there. */
+static unsigned __attribute__((stdcall, used)) guarded_pixel(float guard, unsigned red, unsigned green, unsigned blue)
+{
+	return guard > -1000.0f ? pixel(red, green, blue) : 0;
+}
+
+static unsigned __attribute__((naked, used)) other_guarded_pixel(void)
+{
+	__asm__("comiss 1f, %xmm0\n ja other_pixel\n xor %eax, %eax\n ret $12\n .p2align 2\n 1: .float -1000.0");
+}
+
+/* The same color again, by functions that leave their arguments on the stack. Neither looks at the last one, so it makes
+   no difference whether the console's function is given it. */
+static unsigned __attribute__((cdecl, used)) left_pixel(unsigned red, unsigned green, unsigned blue, unsigned unused)
+{
+	return pixel(red, green, blue);
+}
+
+static unsigned __attribute__((cdecl, used)) other_left_pixel(unsigned red, unsigned green, unsigned blue, unsigned unused)
+{
+	return other_pixel(red, green, blue);
+}
+
 static struct function const functions[] = {
 	{"identity", identity, (unsigned)identity, "i", 'i', 'G', 1, 0, NULL, 0},
-	{"pixel", pixel, (unsigned)other_pixel, "iii", 'i', 'G', 3, 0, NULL, 0}
+	{"pixel", pixel, (unsigned)other_pixel, "iii", 'i', 'G', 3, 0, NULL, 0},
+	{"guarded", guarded_pixel, (unsigned)other_guarded_pixel, "fiii", 'i', 'G', 3, 1, NULL, 0},
+	{"left", left_pixel, (unsigned)other_left_pixel, "iiii", 'i', 'A', 0, 0, NULL, 0}
 };
 
 /* (the comparison runs ahead of this, and ends the program) */
@@ -98,15 +124,17 @@ def main():
             result = subprocess.run(command, env={fault: "1"} if fault else {}, capture_output=True,
                                     text=True, timeout=30)
             if fault == "NO_TIME":
-                good = result.returncode == 0 and re.fullmatch(r"(?:\w+\t[1-9]\d*\t-4\t0\n){2}", result.stdout)
+                good = result.returncode == 0 and re.fullmatch(r"(?:\w+\t[1-9]\d*\t-4\t0\n){4}", result.stdout)
             elif fault or count != "500":
                 good = result.returncode == 2 and bool(result.stderr)
             else:
                 rows = sorted(result.stdout.splitlines())
-                good = (result.returncode == 0 and len(rows) == 2 and
-                        re.fullmatch(r"identity\t[1-9]\d*\t0\t500", rows[0]) and
-                        re.fullmatch(r"pixel\t[1-9]\d*\t[1-9]\d*\t500", rows[1]))
+                counts = ("guarded", "[1-9]\\d*"), ("identity", "0"), ("left", "[1-9]\\d*"), ("pixel", "[1-9]\\d*")
+                good = result.returncode == 0 and len(rows) == len(counts) and all(
+                    re.fullmatch(rf"{name}\t[1-9]\d*\t{count}\t500", row) for (name, count), row in zip(counts, rows))
             print(f"{fault or count or 'missing count'}: {'ok' if good else 'FAIL'}")
+            if not good:
+                print(result.stdout + result.stderr, end="")
             failed += not good
         return int(bool(failed))
 
