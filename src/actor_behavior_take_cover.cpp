@@ -846,9 +846,9 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 						dynamic_firing_points_can_attach(actor_index, object_index, false))
 					{
 						vector3f offset;
-						offset.i = object->position.x - unit->bounds_center.x;
-						offset.j = object->position.y - unit->bounds_center.y;
-						offset.k = object->position.z - unit->bounds_center.z;
+						offset.i = object->bounds_center.x - unit->bounds_center.x;
+						offset.j = object->bounds_center.y - unit->bounds_center.y;
+						offset.k = object->bounds_center.z - unit->bounds_center.z;
 						real distance_squared = offset.k * offset.k;
 						distance_squared += offset.j * offset.j;
 						distance_squared += offset.i * offset.i;

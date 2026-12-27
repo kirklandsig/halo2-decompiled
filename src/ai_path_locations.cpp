@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Pathfinding stores a ground point and sector for each actor and each observation of a prop.
+// Pathfinding stores a ground point and sector for each actor and each observation of a prop,
+// an object or swarm known to the group. A sector is a walkable region of the map.
 // Start at actor_update_path_location for an actor or prop_update_path_location for
 // an observation. Both can use path_find_root_ground_point to find the ground under
 // an object or its outermost parent. A point bound to a node moves with the object beneath it.
@@ -100,6 +101,7 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 
 				probe_point = object->bounds_center;
 				contact.collision.material_type = NONE;
+				// The probe takes a long pointer to the path point at the start of location.
 				sector = path_probe_ground_along_axis(g_real_math_up3d, &probe_point, (long *)location, &contact.collision);
 			}
 		}
@@ -195,7 +197,7 @@ void path_get_target_location(long object_index, s_actor_object_observation *tar
 void __stdcall prop_update_path_location(long prop_ref_index)
 {
 	s_prop_datum *node = (s_prop_datum *)(g_prop_references->data +
-		(prop_ref_index & 0xffff) * (long)sizeof(s_prop_datum));
+		(prop_ref_index & k_record_pool_index_mask) * (long)sizeof(s_prop_datum));
 	s_actor_object_observation *observation = prop_state_get_from_ref(node);
 	// The prop's perception state is read with a two-byte load to match the original's code.
 	// A direct field read also loads the detection levels.
@@ -223,6 +225,7 @@ void __stdcall prop_update_path_location(long prop_ref_index)
 		if (structure->pathfinding_count > 0)
 			request.pathfinding = structure->pathfinding;
 		request.collision.material_type = NONE;
+		// The probe writes a path point through its long pointer.
 		observation->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &observation->position,
 			(long *)&observation->path_position, &request.collision);
 		observation->is_path_location_valid = true;

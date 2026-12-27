@@ -3,6 +3,7 @@
 
 #include "ai_assault.h"
 #include "character_tag_accessors.h"
+#include "tag_links.h"
 #include "props.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
@@ -167,7 +168,7 @@ __forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_inde
 	long index = actor_get(actor_index)->character_index;
 	while (index != NONE)
 	{
-		s_character_definition *definition = (s_character_definition *)g_tag_instances[index & 0xffff].bytes;
+		s_character_definition *definition = (s_character_definition *)g_tag_instances[index & k_tag_index_mask].bytes;
 		if (definition->general_settings.count > 0)
 			return (s_ai_assault_flags *)definition->general_settings.address;
 		index = definition->parent_index;
@@ -175,6 +176,7 @@ __forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_inde
 	return NULL;
 }
 
+// Returns the first speaker slot tied at the cutoff, or NONE if no score matches.
 __forceinline short ai_assault_find_score(real const *scores, real cutoff)
 {
 	for (short speaker = 0; speaker < k_assault_speaker_count; speaker++)
@@ -216,6 +218,7 @@ void ai_assault_schedule_dialogue(bool ending_assault)
 			long prop_ref_index = actor->prop_ref_index;
 			if (prop_ref_index != NONE)
 			{
+				// The prop reference holds this actor's distance to the target and its current awareness of it.
 				s_prop_node_view *prop = prop_node_get(prop_ref_index);
 				if (prop->distance < k_assault_callout_range)
 				{

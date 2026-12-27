@@ -2,10 +2,13 @@
 /* Samples an animation at a frame: decodes the rotation, translation and scale of its nodes, and writes,
    blends or overlays them onto a set of node transforms. Start at animation_graph_sample_frame.
    animation_sample_clip_nodes fills g_sampling_settings, and animation_dispatch_node_sampler runs the
-   sampler those settings call for. The table of the animation codecs, the formats in which animations
+   sampler those settings call for. Each node is a joint in the skeleton. For aiming,
+   animation_sample_aiming_screen mixes poses from a grid of yaw and pitch angles.
+   The table of the animation codecs, the formats in which animations
    are stored, and the combining of node masks are here too. */
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include "animation_graph_lookups.h"
 #include "animation_node_decoders.h"
 #include "real_math_types.h"
@@ -88,21 +91,25 @@ bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animat
 
 void node_mask_and(dword *mask, dword const *other);
 
+// Returns the total byte count of the clip data blocks.
 PRIVATE inline long animation_data_size(s_animation_data_sizes const *sizes)
 {
 	return sizes->static_node_flags_size + sizes->animated_node_flags_size + sizes->movement_data_size +
 		sizes->position_data_size + sizes->static_data_size + sizes->additional_data_size + sizes->animated_data_size;
 }
 
+// Deselects every node.
 PRIVATE inline void node_mask_clear(dword *mask)
 {
 	memset(mask, 0, k_animation_node_mask_words * sizeof(dword));
 }
 
-#define BIT_VECTOR_TEST(vector, bit) ((((dword const *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
+#define BIT_VECTOR_TEST(vector, bit) \
+	((((dword const *)(vector))[(bit) >> k_bit_vector_dword_shift] & (1 << ((bit) & k_bit_vector_dword_mask))) != 0)
 
-/* The bytes of a bit vector with a bit for each node, in whole dwords */
-#define NODE_FLAGS_SIZE(node_count) ((((node_count) + 31) >> 3) & ~3)
+/* One bit per node. Adding room for a partial word before shifting by 3 converts the
+   bit count to bytes. Clearing the low two bits rounds down to a whole number of dwords. */
+#define NODE_FLAGS_SIZE(node_count) ((((node_count) + k_bit_vector_dword_mask) >> 3) & ~((long)sizeof(dword) - 1))
 
 /* Larger pose weights count as one, as do frame fractions unless blending two samples. */
 #define k_animation_nearly_one 0.9999f
@@ -432,6 +439,7 @@ struct s_object_space_parent_node
 };
 
 /* Unpacks the transform and normalizes its rotation with an approximate inverse square root.
+   The arithmetic shifts by 0x10 recover the four signed 16-bit components.
    The first shuffle (0x4e) exchanges the two pairs of squared components. After the first
    addition, 0x11 selects lanes 1, 0, 1, 0. The next addition gives the squared length
    in every lane. */
@@ -481,11 +489,11 @@ __declspec(align(16)) real_quaternion_transform g_animation_parent_corrections[k
 #define NODE_MASK_SET(mask, index, value) \
 	if (value) \
 	{ \
-		(mask)[(index) >> 5] |= 1 << ((index) & 31); \
+		(mask)[(index) >> k_bit_vector_dword_shift] |= 1 << ((index) & k_bit_vector_dword_mask); \
 	} \
 	else \
 	{ \
-		(mask)[(index) >> 5] &= ~(1 << ((index) & 31)); \
+		(mask)[(index) >> k_bit_vector_dword_shift] &= ~(1 << ((index) & k_bit_vector_dword_mask)); \
 	}
 
 // Prepares parent corrections and returns true if any child of a selected parent is in range.
@@ -508,7 +516,7 @@ bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animat
 
 		if (inheritance)
 		{
-			if (!(((dword *)inheritance->node_map_flags)[node_index >> 5] & (1 << (node_index & 31))))
+			if (!(((dword *)inheritance->node_map_flags)[node_index >> k_bit_vector_dword_shift] & (1 << (node_index & k_bit_vector_dword_mask))))
 			{
 				continue;
 			}
@@ -553,6 +561,7 @@ done:
 	return result;
 }
 
+// Intersects the two sets of nodes in place, leaving the common nodes in mask.
 // @retail 0x27a380
 inline void node_mask_and(dword *mask, dword const *other)
 {
@@ -1125,7 +1134,7 @@ PRIVATE __declspec(align(16)) s_animation_output g_animation_first_frame_output;
 #define k_real_sign_mask 0x80000000
 
 /* the sign bit of the first lane */
-static __declspec(align(16)) dword const g_animation_quaternion_sign_mask[4] = { k_real_sign_mask, 0, 0, 0 };
+static __declspec(align(16)) dword const g_animation_quaternion_sign_mask[k_animation_quaternion_component_count] = { k_real_sign_mask, 0, 0, 0 };
 
 /* Moves destination toward source by fraction along the shorter arc and normalizes it with an
    approximate inverse square root. The 0x55 shuffles copy lane 1 into every lane to finish the
@@ -1175,13 +1184,13 @@ __forceinline void quaternion_blend(quaternionf *destination, quaternionf const 
 
 /* Multiplies left by right and stores the product in result. As a rotation it applies right first, then
    left. All three addresses must be aligned to 16 bytes. Either input can also hold the product.
-   Read the lanes from low to high as i, j, k, w. The shuffles of left give ijki (0x24) and
-   wwww (0xff). Each 0x49 rotates the first three lanes and repeats the new first lane in the
-   fourth. The shuffles of right give wwwi (0x3f), kijk (0x52 selects lanes 2, 0, 1, 1)
-   and jki k (0x89 selects lanes 1, 2, 0, 2). */
+   From low to high the lanes are i, j, k, w. On the left, 0x24 gives (i,j,k,i) and 0xff
+   gives (w,w,w,w). The two 0x49 shuffles turn (i,j,k,i) into (j,k,i,j) and then (k,i,j,k).
+   On the right, 0x3f gives (w,w,w,i), 0x52 gives (k,i,j,j) and 0x89 gives (j,k,i,k).
+   Each xor reverses the sign of the product in the w lane. */
 __forceinline void quaternion_multiply(quaternionf const *left, quaternionf const *right, quaternionf *result)
 {
-	__declspec(align(16)) dword sign[4] = { 0, 0, 0, k_real_sign_mask };
+	__declspec(align(16)) dword sign[k_animation_quaternion_component_count] = { 0, 0, 0, k_real_sign_mask };
 
 	__asm
 	{
@@ -1242,7 +1251,7 @@ __forceinline bool node_destination_get(s_graph_inheritance const *inheritance, 
 		*destination_index = node_index;
 		return true;
 	}
-	if (((dword const *)inheritance->node_map_flags)[node_index >> 5] & (1 << (node_index & 31)))
+	if (((dword const *)inheritance->node_map_flags)[node_index >> k_bit_vector_dword_shift] & (1 << (node_index & k_bit_vector_dword_mask)))
 	{
 		long index = ((short const *)inheritance->node_map)[node_index];
 
@@ -1255,9 +1264,10 @@ __forceinline bool node_destination_get(s_graph_inheritance const *inheritance, 
 	return false;
 }
 
+// Returns true if the mask includes the node at index.
 __forceinline bool node_flags_test(dword const *flags, long index)
 {
-	bool result = (flags[index >> 5] & (1 << (index & 31))) != 0;
+	bool result = (flags[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask))) != 0;
 
 	return result;
 }
@@ -2526,7 +2536,7 @@ __forceinline bool node_destination_mapping_get(s_graph_inheritance const *inher
 	}
 	dword const *flags = (dword const *)inheritance->node_map_flags;
 	short const *mapping = (short const *)inheritance->node_map;
-	if (flags[node_index >> 5] & (1 << (node_index & 31)))
+	if (flags[node_index >> k_bit_vector_dword_shift] & (1 << (node_index & k_bit_vector_dword_mask)))
 	{
 		long index = mapping[node_index];
 

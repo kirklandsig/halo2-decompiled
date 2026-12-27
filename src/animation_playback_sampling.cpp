@@ -2,8 +2,9 @@
 /* The animation channels. A channel plays one animation of a graph at 30 frames per second times its rate.
    Start with update, which runs one tick of playback. c_animation_channel_advance moves the current frame on
    and reports the sounds, effects and other events the animation passes. sample applies the pose of the
-   current frame to a set of node transforms. The volatile reads and some locals here are written that way to
-   match the original's code. */
+   current frame to a set of node transforms. sample_aiming blends poses for the direction of aim.
+   velocity_get and movement_rate_get report motion from the clip. The volatile reads and some
+   locals here are written that way to match the original's code. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -22,8 +23,11 @@
 enum
 {
 	k_channel_normal_ticks_per_second = 30,
+	k_channel_start_delay_shift = 14, /* moves k_channel_starts_late_flag from bit 15 to bit 1 */
+	k_channel_start_delay_ticks = 2,
 };
 
+// Starts with an empty channel at normal speed.
 // @retail 0x1c62f0
 c_animation_channel::c_animation_channel()
 {
@@ -53,7 +57,7 @@ void c_animation_channel::reset()
 	animation_index = NONE;
 }
 
-// Copies the animation and the state of another channel.
+// Copies the animation and the state of another channel and returns this channel.
 // @retail 0x1c6390
 c_animation_channel *c_animation_channel::copy_from(c_animation_channel const *other)
 {
@@ -101,6 +105,7 @@ void c_animation_channel::clear()
 // Without a graph or an animation it returns false and leaves the channel as it was.
 // The two short stores clear animation_id.graph_index and animation_id.index before the copy.
 // The two byte stores clear delay_ticks and status_flags before the start delay is set.
+// The pointer stores preserve the original compiler's access order and widths.
 // @retail 0x1c6470
 bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long set_id,
 	char item_index, char animation_index, char source_kind)
@@ -124,7 +129,7 @@ bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_g
 		this->frame_position = 0.0f;
 		this->rate = 1.0f;
 		this->source_kind = source_kind;
-		this->delay_ticks = (flags >> 14) & 2; /* two ticks with k_channel_starts_late_flag */
+		this->delay_ticks = (flags >> (long)k_channel_start_delay_shift) & (long)k_channel_start_delay_ticks;
 		return true;
 	}
 	return false;

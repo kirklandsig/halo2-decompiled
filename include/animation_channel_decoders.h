@@ -1,6 +1,7 @@
 /* Decoders read one node's rotation, translation or scale from g_sampling_settings.codec_data
    into *g_animation_decode_output. Each channel index counts earlier nodes that store that component,
-   even those skipped by the node mask. The first byte selects the codec. Offsets are in bytes from it. */
+   even those skipped by the node mask. The first byte selects the codec (the storage format).
+   Offsets are in bytes from it. */
 
 #ifndef ANIMATION_CHANNEL_DECODERS_H
 #define ANIMATION_CHANNEL_DECODERS_H
@@ -8,8 +9,8 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-/* The low 12 bits of a run give the key count. The upper bits give the starting index in both
-   the key array and the frame number array. */
+/* A key stores a value at a particular frame. The low 12 bits of a run give the key count.
+   The upper bits give the starting index in both the key array and the frame number array. */
 enum
 {
 	k_animation_key_run_count_bits = 12,

@@ -2,8 +2,10 @@
 /* These decoders read one rotation, translation or scale channel from g_sampling_settings.codec_data
    into *g_animation_decode_output. Start at g_animation_codec_table in animation_node_sampling.cpp
    to see which functions each format uses for a single frame and for interpolation.
-   Each channel index counts preceding nodes that store that component, including nodes skipped
-   by the destination mask. The format determines how to read the arrays at the table's byte offsets.
+   A channel holds one component of a skeleton node. Quantized rotations store four signed
+   16-bit components. Each channel index counts preceding nodes that store that component,
+   including nodes skipped by the destination mask. The format determines how to read the
+   arrays at the table's byte offsets.
    Static channels ignore the frame. Other channels use frame_index and may blend toward
    next_frame_index by frame_fraction. Byte keyframe decoders blend between surrounding keys
    instead. The other keyframe decoders are in animation_keyframe_decoders.cpp. */
@@ -24,6 +26,7 @@ void animation_codec_static_rotation_sample()
 	QUANTIZED_ROTATION_LOAD(source, result);
 }
 
+// Copies a single translation per channel from the array at the table's byte offset.
 PRIVATE __forceinline void animation_static_translation_copy(long channel_index, s_animation_frame_table *table,
 	s_animation_output *output)
 {
@@ -268,6 +271,7 @@ void animation_codec_byte_keyframe_rotation_interpolate()
 	}
 }
 
+// Blends the translation already in result toward the next key in place.
 PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *next, real fraction, vector3f *result)
 {
 	vector3f target = *next;

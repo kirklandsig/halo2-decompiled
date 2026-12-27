@@ -82,6 +82,7 @@ void ai_relocate_disabled_units(long ai_index)
 				// A unit cannot activate if its root is hidden or outside the structure.
 				s_squad_actor_iterator member_iterator;
 				squad_actors_begin(&member_iterator, squad_iterator.squad_index);
+				// Both candidate walks and the move use s_actor_view to match the original's code.
 				s_actor_view *candidate_actor;
 				while ((candidate_actor = (s_actor_view *)squad_actors_next(&member_iterator)) != NULL)
 				{
@@ -178,6 +179,7 @@ void ai_relocate_disabled_units(long ai_index)
 							squad_remove_actor(actor_index, false);
 							if (g_ai_shared_state->active)
 							{
+								// Only the wider view names last_active_cluster_time.
 								s_actor_view *unassigned_actor = (s_actor_view *)actor_datum_get(actor_index);
 								unassigned_actor->next_actor_index = g_ai_shared_state->first_unassigned_actor_index;
 								g_ai_shared_state->first_unassigned_actor_index = actor_index;
