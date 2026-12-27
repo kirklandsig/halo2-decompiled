@@ -91,6 +91,8 @@ struct s_player_datum
 		k_appearance_size = 0x10,
 		k_key_words = 3,
 		k_active_camouflage_effect = 0,
+		/* Equipment kind 4 starts this timer. It counts down like camouflage,
+		   but the game applies no camouflage effect when it starts or expires. */
 		k_second_timed_effect = 1,
 		k_timed_effect_count = 2,
 		k_shot_log_capacity = 8

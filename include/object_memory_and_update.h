@@ -54,7 +54,8 @@ void __fastcall objects_collect_garbage();
 /* Lets an object's type change its finished node matrices, when it has an animated model. */
 void __fastcall object_adjust_node_matrices(long object_index);
 
-/* Reports readiness including lightmaps. Ordinary textures are requested without waiting.
+/* Requests the definition's resources and returns true if all required resources, including
+   lightmap bitmaps, are ready. Ordinary textures can finish loading later.
    A definition of NONE is ready. */
 bool __fastcall object_definition_request_with_bitmaps(long definition_index);
 

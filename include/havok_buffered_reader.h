@@ -50,10 +50,11 @@ public:
 	/* Returns 0 on rewind or 1 if the mark is absent. Only a refill checks the limit. */
 	virtual long rewind_mark();
 
-	/* Seeking requires a source that supports it. */
+	/* Returns true if the reader has a source and that source supports seeking. */
 	virtual s_havok_stream_status seek_supported();
 
-	/* Discards the buffer and mark even on failure. A relative seek starts at the source position. */
+	/* Seeks the source and returns 0 on success or 1 on failure.
+	   Discards the buffer and mark even on failure. A relative seek starts at the source position. */
 	virtual long seek(long offset, long origin);
 
 	/* Position of the next unread byte, or -1 if the source cannot tell. */

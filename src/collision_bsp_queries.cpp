@@ -242,7 +242,8 @@ PRIVATE __forceinline real vector3f_dot_product(vector3f const *a, vector3f cons
 // Visits the near side first and stops at the first accepted hit.
 // A child index of NONE represents solid space. Bit 0 tests entry into solid space from a leaf.
 // Bit 1 tests the reverse crossing. Bit 2 skips crossings between two leaves marked for two-sided
-// surfaces. Bit 3 skips surfaces with flag bit 1. Bit 4 skips breakable surfaces.
+// surfaces. Bit 3 skips surfaces with flag bit 1, as shot and sight queries do. These surfaces
+// also reject decals. Bit 4 skips breakable surfaces.
 // @retail 0x1de6d0
 bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction)
 {
@@ -564,7 +565,8 @@ bool collision_bsp_trace_segment(dword test_flags, s_collision_surface_list *bsp
 	return collision_bsp_trace_node(&context, 0, 0.0f, end_fraction);
 }
 
-/* Checks both the plane cut by the sphere and the side taken on the way to this leaf. */
+/* Returns true if the sphere cuts this plane and the walk takes the side named by
+   packed_plane_index on the way to this leaf. The index includes the side in bit 15. */
 PRIVATE __forceinline bool collision_bsp_query_has_plane(s_bsp_sphere_query const *query, long packed_plane_index)
 {
 	for (short i = 0; i < query->straddled_plane_count; ++i)
@@ -667,8 +669,9 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 	}
 }
 
-// Returns true if the sphere touches a BSP surface, edge or vertex.
-// Lists the surfaces, edges and vertices it touches and the leaves it reaches, at most 256 of each.
+// Returns true if the sphere query records a surface, edge or vertex.
+// The sphere must cross a splitting plane for the walk to test its surfaces. A tangent alone does not count.
+// Lists the surfaces, edges and vertices it hits and the leaves it reaches, at most 256 of each.
 // A clear bit in the mask marks a broken surface. Pass zero for breakable_count with a null mask.
 // @retail 0x1dde10
 bool collision_bsp_sphere_gather_hits(s_bsp3d const *bsp, short breakable_count, dword const *intact_surface_mask,

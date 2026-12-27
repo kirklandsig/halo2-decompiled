@@ -37,7 +37,7 @@
 /* The gateway as startup finds it: its memory is there, but nothing is connected. */
 struct s_network_gateway_setup : public s_network_message_gateway
 {
-	// Connects the gateway to the link for packets sent outside a connection.
+	// Connect the gateway to the link for packets sent outside a connection and always return true.
 	bool initialize(c_packet_link *link_to_use, c_network_message_type_table *messages)
 	{
 		link = link_to_use;
@@ -79,7 +79,8 @@ static bool network_memory_base_initialize(
 	return true;
 }
 
-// Connects the dispatcher to the gateway. The observer and session list join it later.
+// Connect the dispatcher to the gateway and always return true.
+// Startup connects the observer and session list to the dispatcher later.
 static bool network_message_handler_initialize(
 	c_session_message_dispatcher *handler,
 	c_packet_link *link,
@@ -96,7 +97,7 @@ static bool network_message_handler_initialize(
 	return true;
 }
 
-// Clears the list before the three sessions register.
+// Clear the session list and always return true. The three sessions register later.
 static bool network_session_list_initialize(s_network_session_list *session_list)
 {
 	memset(session_list->sessions, 0, sizeof(session_list->sessions));

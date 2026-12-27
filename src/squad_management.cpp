@@ -181,8 +181,12 @@ long squad_find_placed_vehicle(short placement_index)
 	return result;
 }
 
-// The team of each type of character (s_actor_creation_definition::type), or -1 for none. It counts when neither the
-// squad nor its unit or creature specifies a team. actor_initialize_unit_controller uses the same table.
+// Gives the default team for each character type (s_actor_creation_definition::type), or -1 for none.
+// The squad uses it when neither the squad nor its unit or creature specifies a team.
+// actor_initialize_unit_controller uses the same table.
+// The character types follow g_hs_actor_type_names in hs_evaluation.cpp. The team numbers follow
+// g_hs_team_names there. They are 1 for player, 2 for human, 3 for Covenant, 4 for Flood,
+// 5 for Sentinel and 7 for Prophet.
 extern __declspec(align(8)) short const g_actor_default_team_table[k_character_default_team_count] =
 {
 	3, 7, 3, 3, 3, 3, 1, 2, 2, 4, 4, 4, 5, 5, -1, 3, 7, 7, 7, 4
@@ -1687,10 +1691,11 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 	}
 }
 
-/* Chooses the areas around the squad's target, from those of the order or, without any, of the starting zone. Takes the
-   first ten whose center is closer to the target than the radius plus the order's reach. If none
-   qualify, takes the one with the nearest center. Actors give up firing positions outside the
-   selected areas. An order that follows a player makes that player's unit the target first. */
+/* Chooses areas around the squad's target from the order's active list or, if it is empty, the starting zone.
+   Takes the first ten whose center is closer to the target than the radius plus the order's reach.
+   If none qualify, takes the one with the nearest center. Actors keep only fixed firing positions
+   in the selected areas. They give up all dynamic positions.
+   An order that follows a player makes that player's unit the target first. */
 // @retail 0x204450
 void squad_select_target_areas(long order_index, long squad_index)
 {
@@ -2334,9 +2339,10 @@ void squad_spawn_on_map_start(void)
 	}
 }
 
-// Gives a group its first order from the scenario, after its parents have theirs. handled_groups has one bit for each
-// group that is done.
-// A parent can pass its order down during initialization. Only groups already holding an order inherit again here.
+// Sets up a group's first order and marks the group complete in handled_groups, one bit per group.
+// Marks the group initialized before visiting its parent so the parent can pass an order down to it.
+// The group's own valid scenario order then takes precedence. Without one, the group takes the
+// parent's order here only if the group already has an order.
 // @retail 0x201100
 void __stdcall squad_group_initialize_orders(long group_index, dword *handled_groups)
 {

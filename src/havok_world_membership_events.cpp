@@ -5,7 +5,8 @@
 #include "havok_world_membership_events.h"
 
 // Notifies the world's listeners that an action has joined the world.
-// The action's island merges may still be pending.
+// An island is a group of bodies simulated together. If the action works on bodies
+// in different movable islands, the world may still have to merge those islands.
 // @retail 0x318010
 void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *world, void *action)
 {

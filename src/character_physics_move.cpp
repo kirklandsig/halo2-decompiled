@@ -78,7 +78,8 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	move->placement = *g_real_math_origin3d;
 	move->ground_velocity = *zero;
 
-	// A lunge refreshes the countdown. It keeps running after the mode changes.
+	// A lunge refreshes the countdown. While it runs, the biped skips impacts when the opposing
+	// component index differs from NONE. The countdown continues after the mode changes.
 	if (state->lunge_countdown > 0)
 		--state->lunge_countdown;
 

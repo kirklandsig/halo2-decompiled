@@ -180,7 +180,8 @@ public:
 		void const *capsule_body, void const *triangle_body, void const *input, void *collector);
 };
 
-/* The two capsule axes must be closer than the sum of their radii. */
+/* Reports the pair to the collector if the capsules overlap.
+   The distance between their axes must be less than the sum of their radii. */
 class c_havok_capsule_capsule_overlap_view
 {
 public:

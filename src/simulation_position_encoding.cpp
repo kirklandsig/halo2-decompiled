@@ -166,8 +166,9 @@ void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list co
 	}
 }
 
-/* Reads the game's machine mask and puts the address of each machine in it at the slot of its bit. Clears the addresses of
-   absent machines and returns false if the stream runs out. */
+/* Reads the machine list and returns true if the stream has no error or overflow.
+   Each address goes in the slot selected by its mask bit. Clears the addresses of absent machines.
+   Returns false if the stream runs out. */
 // @retail 0x87c80
 bool simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines)
 {

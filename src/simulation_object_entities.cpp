@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* How objects are created, updated and removed over the network. The host keeps an entity for each object that the other
-   machines must know: its creation data, which is sent once, and its state, of which only the changes are sent. The entity's
+   machines must know. Its creation data is sent once. Later updates usually send only the fields that change. The entity's
    type tells how both are filled from the object, written, read and applied.
    The file has these methods for the common base of the types (c_object_type_definition in simulation_objects.h) and for
    turrets, generic objects, items, projectiles, weapons and devices. For creation, start at capture_creation_data on the
@@ -285,8 +285,8 @@ bool c_turret_entity_definition::read_creation_data(long data_size, s_entity_inf
 	return false;
 }
 
-// Writes the requested common fields. Returns false if the ten presence bits and the reserved bits do not fit. Individual
-// fields may be omitted for lack of space even on success.
+// Writes the requested common fields and returns true if the ten presence bits and the reserved bits fit.
+// Individual fields may be omitted for lack of space even on success.
 // @retail 0xa3cd0
 bool c_object_type_definition::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -300,7 +300,7 @@ bool c_object_type_definition::write_update(long is_creation, long requested_fla
 	return result;
 }
 
-// Decodes the common fields and rejects a read past the end of the packet.
+// Decodes the common fields and returns true if they are valid and the whole read fits in the packet.
 // Even a failed read can change the state and flags.
 // @retail 0xa0960
 bool c_object_type_definition::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
@@ -313,8 +313,8 @@ bool c_object_type_definition::read_update(long is_creation, dword *read_flags, 
 	return false;
 }
 
-// Compares motion, scale and vitality at transmission precision. Clears those fields and the smoothing block in both
-// states, even on failure.
+// Returns true if motion, scale and vitality agree at transmission precision.
+// Clears those fields and the smoothing block in both states, even on failure.
 // @retail 0xa3d10
 bool c_object_type_definition::compare_states(long first_state, long second_state, long unused)
 {
@@ -387,8 +387,9 @@ void c_turret_entity_definition::on_identifier_changed(s_simulation_entity *enti
 	}
 }
 
-// Creates or finds the object of an entity and links the two. place_object clears the flags of the parts of the
-// state that it has used, and the rest is applied as an update.
+// Creates or finds the entity's object and returns true if it links the two.
+// An object pending deletion cannot be linked. place_object clears the flags of the fields it uses.
+// After linking, the remaining fields are applied as an update.
 // @retail 0xa5a60
 bool c_object_type_definition::create_in_game(s_simulation_entity *entity, long data_size, s_entity_info *info, long flags, long state_size, long state)
 {
@@ -416,7 +417,7 @@ bool c_object_type_definition::create_in_game(s_simulation_entity *entity, long 
 	return result;
 }
 
-// Applies a received update to the entity's object. Returns false if the entity no longer has one here.
+// Applies a received update and returns true if the entity still has an object here to receive it.
 // @retail 0xa5b10
 bool c_object_type_definition::apply_update(s_simulation_entity *entity, long flags, long state_size, long state)
 {
@@ -572,7 +573,7 @@ bool c_object_type_definition::get_smoothing(long state_size, s_entity_data *sou
 	return true;
 }
 
-// Copies the smoothed motion into the state, where it stays until the next update.
+// Copies the smoothed motion into the entity's state. Each smoothing step can replace the saved pose.
 // @retail 0x9dcd0
 void c_object_type_definition::set_smoothing(long state_size, s_entity_data *state, long *block)
 {
@@ -897,8 +898,8 @@ void device_apply_network_values(long device_index, bool immediate, bool set_pos
 	}
 }
 
-// Plays the effects of a projectile hitting the world. Ignores invalid projectile tags and
-// out-of-range scales, but still returns true.
+// Plays the effects of a projectile hitting the world and always returns true.
+// Invalid projectile tags and out-of-range scales suppress the effects.
 // @retail 0xa1a80
 bool c_projectile_impact_effect_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -912,8 +913,9 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 	return true;
 }
 
-// Collects the requested changes to a weapon's state. Objective weapons also report their multiplayer
-// flags and slot. Empty weapons repeat their ammunition update even when the counts and battery use are unchanged.
+// Updates the saved weapon state and returns a mask of the requested fields to send.
+// Objective weapons also report their multiplayer flags and slot.
+// Empty weapons repeat their ammunition update even when the counts and battery use are unchanged.
 // @retail 0xa1f70
 long c_weapon_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
@@ -984,6 +986,7 @@ long c_weapon_type::collect_object_changes(long object_index, long requested_fla
 	return result;
 }
 
+// Reads an item update and returns true if the common fields are valid and the whole read fits.
 // Weapons call the item reader out of line before reading their own fields to match the original's code.
 __declspec(noinline) bool item_type_read_update(c_object_type_definition *definition, long is_creation, dword *flags, long state, s_bitstream *stream);
 
@@ -1296,7 +1299,7 @@ void c_projectile_type::apply_fields_to_object(long object_index, long flags, lo
 		object_set_physics_at_rest(object_index, update->at_rest);
 }
 
-// Compares motion, scale, vitality and battery use of two weapon states at transmission precision.
+// Returns true if two weapon states agree on motion, scale, vitality and battery use at transmission precision.
 // Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa27f0
 bool c_weapon_type::compare_states(long first_state, long second_state, long unused)
@@ -1324,7 +1327,7 @@ void c_device_type::apply_fields_to_object(long object_index, long flags, long s
 			(bool)(((dword)flags >> k_device_group_field) & 1), update->group_position);
 }
 
-// Compares motion, scale, vitality, device position and group value of two device states at transmission precision.
+// Returns true if motion, scale, vitality, device position and group value agree at transmission precision.
 // Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa4410
 bool c_device_type::compare_states(long first_state, long second_state, long unused)

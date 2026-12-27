@@ -11,8 +11,9 @@
 // low half. The ray cast keeps the overlaps of the shared origin there and those of the current ray in the
 // high half. The x bit is 0x11 in both halves together and 0x10 in the ray half alone. Shifting left
 // selects y and then z. Both casts reserve 16 extra bytes because the clear writes a full final block.
-// Box zero owns the sentinels at the ends of the axes. Its bit lies above the axis bits, so that
-// reaching a sentinel passes the test for a full overlap and the cast can stop on that axis.
+// Box zero owns the sentinels at the ends of the axes. Its bit lies above the axis bits,
+// so a sentinel passes the test for a full overlap. A ray stops scanning that axis.
+// A moving box stops scanning that axis for the face that reaches the sentinel.
 enum
 {
 	k_havok_sweep_flag_block_bytes = 1 << k_havok_sweep_block_shift,

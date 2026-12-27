@@ -43,10 +43,11 @@ enum e_object_looping_sound_bit
 		(1 << _object_looping_sound_timed_fade_bit) | (1 << _object_looping_sound_fast_fade_bit)
 };
 
-/* Takes a slot for a sound that plays once and records its start tick. Also chooses one of the sound's
-   permutations, variations of the same sound, if it has a single pitch range. With several ranges playback
-   chooses later. Reuses a matching tag's slot and fades its old sound unless the slot holds a unit for
-   animation. Otherwise returns the first free or expired slot, or NONE when all are busy. */
+/* Reserves a slot for a sound that plays once and returns its index or NONE. Records the start tick.
+   Reuses a matching tag's slot. It fades the old sound unless the slot holds a unit for animation.
+   With no matching tag, it takes the first free or expired slot, or returns NONE when all are busy.
+   If the sound has a single pitch range, it also chooses a permutation (a variation of the sound).
+   With several ranges playback chooses later. */
 long __fastcall sound_impulse_slot_acquire(long tag_index);
 
 /* Returns the time left in thirtieths of a second, or zero if the slot is missing or the time is over.

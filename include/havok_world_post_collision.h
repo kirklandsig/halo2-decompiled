@@ -1,5 +1,5 @@
-/* The world reports the end of collision detection after it processes pending merges and removals of
-   islands, the groups of bodies that it simulates together. */
+/* The world reports the end of collision detection after it processes pending island merges
+   and removes queued entities and constraints. An island is a group of bodies simulated together. */
 
 #ifndef HAVOK_WORLD_POST_COLLISION_H
 #define HAVOK_WORLD_POST_COLLISION_H

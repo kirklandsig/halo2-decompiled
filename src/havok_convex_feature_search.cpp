@@ -214,7 +214,8 @@ inline bool search_same_position(__m128 const &first, __m128 const &second, __m1
 
 // Rebuilds the two features and their separating normal in the workspace and returns the penetration status.
 // The current features seed the query. The returned support pairs supply the new vertices.
-// The normal points opposite the penetration direction, or along positive x for a single pair.
+// A single pair gives a normal along positive x. Otherwise the search reverses the penetration direction.
+// If the simplex fails to grow, the query can leave that direction unset. The search still reads it.
 // The state argument is unused.
 // @retail 0x303dd0
 int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state)

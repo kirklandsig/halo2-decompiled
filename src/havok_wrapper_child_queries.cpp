@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok tests overlaps and finds closest points against the tree inside the second body.
-// A welder is the collision agent for this wrapped tree. It filters contacts between neighboring shapes.
+// A welder is the collision agent for this wrapped tree. It discards contacts with the other body
+// that neighboring shapes in the tree hide.
 // The tree inherits the wrapper's placement and key, and keeps the wrapper as its parent.
 // Agent queries reuse child agents. The direct penetration query dispatches a test for each accepted key.
 

@@ -298,7 +298,8 @@ void object_attach_simulation_entity(long object_index, long entity_index)
 
 __declspec(noinline) void object_detach_simulation_entity(long object_index);
 
-// Tells an object's type that its network entity goes away, then clears the link and the smoothing.
+// Tells the object's type that it loses its network entity. Clears the link and the flags that let
+// the game smooth the object's position and orientation between network updates.
 // @retail 0xbb7b0
 void object_detach_simulation_entity(long object_index)
 {
@@ -308,7 +309,8 @@ void object_detach_simulation_entity(long object_index)
 	object->smoothing_flags = 0;
 }
 
-// Tells the object's type that its network entity goes away, then clears the link and the smoothing.
+// Tells the object's type that it loses its network entity. Clears the link and the flags that let
+// the game smooth the object's position and orientation between network updates.
 // This repeats object_detach_simulation_entity to match the original's code.
 PRIVATE __forceinline void object_detach_simulation_entity_inline(long object_index)
 {

@@ -566,7 +566,8 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	return index;
 }
 
-// Links slot_index to linked_index, whose visible fraction then multiplies its own. NONE clears the link.
+// Links slot_index to linked_index. When visibility_slot_get_fraction reads slot_index with the link
+// enabled, it multiplies that slot's fraction by the fraction of linked_index. NONE clears the link.
 // @retail 0x20b40
 void visibility_slot_set_link(long linked_index, long slot_index)
 {
@@ -1108,7 +1109,7 @@ void shader_state_apply_samplers(s_render_reset_state const *state, word const *
 #define k_texture3_mode_shift 15
 
 // Selects the pixel shader for weather particles and always returns true.
-// It draws plain lines when lines is set and textured points otherwise.
+// Lines use the vertex color alone. Points multiply it by the color of the texture.
 // @retail 0x39780
 bool weather_particles_set_shader(bool lines)
 {
@@ -1675,9 +1676,10 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 
 bool g_bloom_mask_drawn;
 
-// Blurs color above the brightness threshold and adds it back at the given strength. The glow mask
-// in the view's alpha is scaled by composite_alpha when enabled. Cutscene scripts can override the settings.
-// Blending reduces bloom over bright colors.
+// Blurs color above the brightness threshold to make a glow at the given strength.
+// Adds the glow to the view or replaces the view with it if discard_destination is set.
+// Blending reduces bloom over bright colors. When enabled, the glow mask in the view's alpha
+// is scaled by composite_alpha. Cutscene scripts can override the settings.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,
 	real scale, bool blend, bool discard_destination)

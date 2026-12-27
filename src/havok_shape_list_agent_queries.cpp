@@ -180,6 +180,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_penetrations(s_havok_shape
 }
 
 // Checks each child against the current collision filter and updates its agent.
+// The argument other points to the partner body's shape pointer.
 // Newly accepted children get an agent chosen by the two shape types.
 // Newly rejected children release their agents and take the shared empty agent.
 // Children that remain accepted update their agents in place.

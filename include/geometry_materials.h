@@ -25,7 +25,8 @@ enum { k_material_template_reads_screen_flag = 1 };  /* its transparent passes r
 enum e_geometry_part_type
 {
 	_geometry_part_not_drawn = 0,
-	/* 1 to 3 take their light from the lightmap */
+	/* Types 1 to 3 take their light from the lightmap. The transparent pass in
+	   render_model_draw_with_nodes skips type 1 but accepts types 2 and 3 at the part type test. */
 	_geometry_part_lightmapped_first = 1,
 	_geometry_part_lightmapped_second = 2,
 	_geometry_part_lightmapped_third = 3,

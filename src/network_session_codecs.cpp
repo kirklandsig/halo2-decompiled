@@ -103,10 +103,11 @@ bool transport_title_address_update(void)
 	return g_transport_and_bandwidth_globals.is_title_address_resolved;
 }
 
-// Turns the address a packet came from back into the sender's full XNADDR and returns whether that worked.
-// For a secure address it also finds the session ID, and the key and index of that ID in the key registry.
-// A local address converts directly. A secure address can resolve even when the session
-// has no matching registry entry. In that case the returned index is NONE.
+// Returns true if the packet's source address can be converted to an XNADDR.
+// For a local address, it fills only the IPv4 field and clears the rest.
+// For a secure address, XNet supplies the full address and session ID.
+// The registry supplies the key and its index. If no entry matches, the conversion still
+// succeeds, the key stays zero and the index is NONE.
 // @retail 0x7ab60
 bool transport_security_resolve_address(const s_network_address_and_port *address, long uses_local_addresses,
 	long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out)
@@ -646,8 +647,9 @@ bool matchmaking_session_decode_buffer(const byte *reply, long reply_size, s_ses
 #define ASSIGNED_CLAN_ID(block, index) \
 	(((const s_player_message_properties *)(block)->players[index].assigned_properties)->clan_id)
 
-// Returns true if the party's players share a clan and copies its ID to common. That takes at least one player
-// and the same nonzero clan ID for all. The two optional flags report missing and conflicting IDs independently.
+// Returns true if the party has at least one player and all players have the same nonzero clan ID.
+// On success, it copies the ID to common if supplied. On failure, it leaves common unchanged.
+// The two optional flags report missing and conflicting IDs independently.
 // @retail 0x7ed20
 bool session_players_share_group(const s_network_session_membership *membership, s_message_identity *common,
 	bool *missing_out, bool *different_out)
@@ -1183,8 +1185,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					result = false;
 			}
 
-			// Once a party fills a team, admit only whole parties that can fill the remaining teams.
-			// A nonzero group_mask keeps matchmaking_update_gathering from starting the match.
+// When parties fill some but not all teams, advertise only party sizes that can fill a remaining team.
+// A nonzero group_mask keeps matchmaking_update_gathering from starting the match.
 			out->add_mask = out->group_mask = 0;
 			if (matchmaking_hopper_has_party_teams(hopper) && party_team_count > 0 &&
 				party_team_count < matchmaking_hopper_get_team_count(hopper))

@@ -179,7 +179,8 @@ void __fastcall animation_codec_blend_screen_rotation_interpolate();
 void __fastcall animation_codec_blend_screen_translation_interpolate();
 void __fastcall animation_codec_scale_interpolate();
 
-/* Copy the current frame. The quantized rotation codec also uses this translation reader. */
+/* Copy the node's rotation or translation from the current frame.
+   The quantized rotation codec also uses this translation reader. */
 void __fastcall animation_codec_blend_screen_rotation_sample();
 void __fastcall animation_codec_translation_sample();
 

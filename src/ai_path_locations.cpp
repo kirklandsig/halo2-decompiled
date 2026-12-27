@@ -225,7 +225,7 @@ void __stdcall prop_update_path_location(long prop_ref_index)
 		if (structure->pathfinding_count > 0)
 			request.pathfinding = structure->pathfinding;
 		request.collision.material_type = NONE;
-		// The probe writes a path point through its long pointer.
+		// The probe writes the ground point to path_position and returns the sector separately.
 		observation->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &observation->position,
 			&observation->path_position, &request.collision);
 		observation->is_path_location_valid = true;

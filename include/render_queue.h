@@ -69,8 +69,9 @@ struct s_sort_record
 };
 CHECK_SIZE(s_sort_record, 0x18);
 
-/* Builds the draw record of one queued material (tag) for a stage and returns false to omit it. The template of a
-   material has a group of shader passes for each level of detail and, within a group, a list of passes for each stage.
+/* Builds the draw record of one queued material (tag) for a stage and returns true to keep the record.
+   Returns false to omit it. A material's template has a group of shader passes for each level of detail.
+   Within each group it has a list of passes for each stage.
    pass selects the group, stage the list (e_render_mode) and entry the shader pass in it. The callback chooses that
    pass's variant, which is its program for one kind of geometry or light.
    context holds the number of the render mode's queue (e_render_queue) in place of a pointer. handle is what the

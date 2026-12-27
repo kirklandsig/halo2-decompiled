@@ -82,7 +82,9 @@ CHECK_OFFSET(s_sound_effect, scale, 0xc);
    is missing or empty or the effect pool is full. */
 long __fastcall sound_effect_start_standalone(long platform_playback, real scale, short sound_flags);
 
-/* Tells the entries of an effect to end. The next sound_effects_update deletes the effect. */
+/* Starts the end sounds and sends the final requests to companion loops.
+   Loops that follow their parent use its playback state. Other loops get an end request.
+   The next sound_effects_update deletes the effect. */
 void __fastcall sound_effect_stop(long effect_index);
 
 /* Deletes effects marked for removal and continues the others. An effect attached to a sound asks the original

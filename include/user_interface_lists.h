@@ -773,7 +773,8 @@ public:
 
 	c_custom_game_maps_list(word user_flags);
 
-	/* Restores the previous map unless the player just chose a variant. */
+	/* Tries to restore the previous map even after a variant choice. The screen sets
+	   follows_variant_choice later in on_loaded. */
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }

@@ -15,8 +15,8 @@ enum
 // @retail 0x311570 deleting c_havok_rigid_body
 
 // Fills the description with the body's entity settings, pose and motion settings.
-// Zero inverse mass gives zero mass. A body without a deactivator gets the shared deactivator type
-// in the description.
+// Zero inverse mass gives zero mass. For a body without a deactivator, the description selects
+// the shared deactivator, which keeps the body awake.
 // @retail 0x3115a0
 void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_description *description) const
 {

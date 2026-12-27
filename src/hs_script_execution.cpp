@@ -1748,8 +1748,8 @@ extern s_hs_builtin_signature const g_hs_wake_script_signature =
 	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_wake_named_script, g_hs_usage_script_name, 0, { 0 }
 };
 
-// Puts the named script to sleep until it is woken. Without a script argument the caller sleeps.
-// The named script goes dormant even if it had finished.
+// Makes the named script dormant. Without a script argument the caller goes dormant.
+// A wake or a timed delay can end the suspension. Even a finished script can go dormant.
 // The script argument must be a constant or global.
 // @retail 0x208750
 void __stdcall hs_evaluate_suspend_script_until_woken(short function_index, long thread_index, bool initialize)

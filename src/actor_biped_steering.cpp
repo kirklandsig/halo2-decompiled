@@ -1137,7 +1137,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						approached = true;
 						if (dot3f(&travel_direction, &actor->input.forward) > k_transition_facing_cosine)
 						{
-							// Object size sets the jump mask. The forced jump keeps the character's speed.
+							// Object size sets the jump mask. The forced jump starts at the character's
+							// launch speed and retries just above the minimum speed needed to reach the target.
 							short jump_bit = k_minimum_obstacle_jump_bit;
 							s_object_definition const *definition =
 								(s_object_definition const *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;

@@ -190,8 +190,9 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 	unit_clamp_aim_direction(object_index, direction, false);
 }
 
-// Gives the firing pattern for the current weapon. With two or more patterns the first two are blended,
-// from the first at blend 0 to the second at 1. False when the character has no pattern for the weapon.
+// Returns true if it writes the current weapon's firing pattern to pattern_out.
+// Copies a lone pattern or blends the first two, from the first at blend 0 to the second at 1.
+// Without an active weapon or a matching pattern, returns false and leaves pattern_out alone.
 // @retail 0x1fe1e0
 bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out)
 {

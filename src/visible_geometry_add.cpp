@@ -126,8 +126,8 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			weight = real_floored_to_long(scaled_diameter);
 		g_visible_geometry.list.weights[index] = (byte)weight;
 
-		// The first pointer in draw_context is the object's shader input context. An override updates
-		// either its camouflage strength or its overlay opacity.
+		// The first pointer in draw_context is VISIBLE_ENTRY_OBJECT(entry), the object's shader inputs.
+		// An override updates the camouflage or overlay_opacity member of s_shader_input_context.
 		// Both fields are addressed by byte offset to match the original's code.
 		byte *shader_inputs = *(byte **)entry->draw_context;
 		if (shader_inputs && override_material_index != NONE)

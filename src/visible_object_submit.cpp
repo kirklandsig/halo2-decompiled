@@ -58,9 +58,10 @@ void visibility_submit_objects(s_visibility_query *query, bool includes_children
 }
 #pragma inline_depth(255)
 
-// Prepares one object of the query and submits it with what is attached to it. Returns whether it was prepared
-// with first-person models, even if none are submitted. Lights and shadows skip a camouflaged object.
-// group_counter counts the depth groups allocated for overlays.
+// Prepares one object for drawing and returns true if it selects first-person models.
+// The result holds even if no models are submitted. The function submits the object
+// and its requested attachments unless it has faded out or a light or shadow pass
+// skips it because of camouflage. group_counter counts the depth groups allocated for overlays.
 // @retail 0x133790
 bool visibility_submit_object(s_visibility_query *query, short list_index, bool only_casts_shadow,
 	long *group_counter, long group_index, bool includes_children)
@@ -210,8 +211,9 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 				camouflage_overlay.group_depth = forward_distance;
 				submit_object_with_children(&camouflage_overlay, true, true, ignores_first_person);
 			}
-			// The flash of a shield that is hit, and the glow of a shield above its full strength. Each clears its
-			// flag, as the request goes on to the attached objects.
+			// Draw the flash of a shield hit and the glow of an overcharged shield.
+			// Each overlay gets a copy of the request before its flag is cleared on the parent.
+			// The shield overlays skip attachments. Attached objects inherit the parent's cleared flags.
 			dword batch_flags = entry->batch.flags;
 			if (batch_flags & k_render_batch_shield_hit_flag)
 			{

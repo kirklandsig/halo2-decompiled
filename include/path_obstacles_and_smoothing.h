@@ -66,8 +66,8 @@ struct s_obstacle_hit
 	short group;
 };
 
-/* Return the first circle containing point after expansion by radius, including the rim.
-   Skip ignore_index and return NONE if no circle qualifies. */
+/* Returns the list index of the first circle that contains point after expansion by radius.
+   The rim counts. Skips ignore_index and returns NONE if no circle qualifies. */
 short obstacle_list_find_containing(
 	s_obstacle_list const *list, short ignore_index, point2f const *point, real radius);
 
@@ -78,14 +78,16 @@ void __fastcall obstacle_tangent_directions(
 	point2f const *point, s_obstacle_list const *list, short index, real radius, point2f *right_direction,
 	point2f *left_direction, real *tangent_length);
 
-/* Adds an ungrouped obstacle and counts flags at insertion. Returns false if the list is full. */
+/* Returns true if it adds an ungrouped obstacle and counts its flags at insertion.
+   Returns false if the list is full. */
 bool __fastcall obstacle_list_add(
 	s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius);
 
-/* Fills the two lists with the objects near the position that are in the actor's way, as circles on the ground plane.
-   Objects that the actor can act on go to blocking_obstacles or are skipped if it is NULL. So do friendly vehicles
-   driving ahead when the actor is in a vehicle. The other objects in the way go to obstacles. unit_index and
-   ignore_index name two objects to leave out. settings must not be NULL.
+/* Appends circles on the ground plane for nearby objects in the actor's way.
+   Initialize the lists before calling. Objects that the actor can act on go to blocking_obstacles
+   or are skipped if it is NULL. So do friendly vehicles driving ahead when the actor is in a vehicle.
+   The other objects in the way go to obstacles. unit_index and ignore_index name two objects
+   to leave out. settings must not be NULL.
    flags holds k_obstacle_collect_ flags. Bits 0 to 2 enable the priority limits for ignoring, jumping over and smashing
    objects. Bits 3 to 5 check for vault, leap and climb markers. Bit 6 marks destructible obstacles. */
 void __stdcall obstacle_list_collect_nearby(
@@ -93,9 +95,10 @@ void __stdcall obstacle_list_collect_nearby(
 	s_obstacle_list *blocking_obstacles, point3f const *position, real radius, vector3f const *direction,
 	vector3f const *previous_direction, long unit_index, long ignore_index);
 
-/* Expand each circle by radius and find the nearest hit strictly before maximum_distance.
-   Skip ignore_index, centers that are not ahead and, if ignore_flagged, circles with bit 0 set.
-   On a miss return false with index and group NONE and distance set to maximum_distance. */
+/* Returns true if the ray hits an expanded circle strictly before maximum_distance and writes
+   the nearest hit. Supply a unit direction. Each circle grows by radius.
+   Skips ignore_index, centers that are not ahead and, if ignore_flagged, circles with bit 0 set.
+   On a miss returns false with index and group NONE and distance set to maximum_distance. */
 bool __fastcall obstacle_list_cast_ray(
 	s_obstacle_list const *list, short ignore_index, point2f const *origin, point2f const *direction,
 	real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit);
@@ -103,10 +106,11 @@ bool __fastcall obstacle_list_cast_ray(
 /* Numbers the groups of obstacles that overlap when each is grown by the radius. */
 void __fastcall obstacle_list_group(s_obstacle_list *list, real radius);
 
-/* Skips intermediate walking steps where a straight path is clear and preserves special links. Accepts a
-   corner waypoint if both legs trace clear. Stops at four steps or after emitting a step more than 20
-   units from the start. Supply at least one input step. Clears complete unless the last step is
-   copied directly. Without pathfinding data it returns no steps and clears complete. */
+/* Skips intermediate walking steps where a straight path is clear and keeps jumps, climbs
+   and vertical moves. Tries a waypoint around a blocking edge only if it finds both corners.
+   Accepts the waypoint if both legs trace clear. Stops at four steps or after emitting a step
+   more than 20 units from the start. Supply at least one input step. Clears complete unless
+   the last step is copied directly. Without pathfinding data it returns no steps and clears complete. */
 void __stdcall path_smooth_steps(
 	s_path_search_state *query, short count, s_actor_point_entry const *points, short *result_count,
 	s_actor_point_entry *result, bool *complete);

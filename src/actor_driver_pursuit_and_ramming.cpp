@@ -104,7 +104,7 @@ PRIVATE __forceinline vector3f *actor_target_lead_vector(vector3f const *target_
 	return direction_out;
 }
 
-// Starts a ground driver's ram by saving a fixed horizontal heading and drive time.
+// Starts a ground driver's ram and returns true when it saves a fixed horizontal heading and drive time.
 // Returns false for a flying driver, a missing target, a target neither perceived nor just lost,
 // or a heading with no usable horizontal component.
 // Aim half a second ahead. If that points backward, use the target's current position.
@@ -241,7 +241,7 @@ void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot
 	actor_get(actor_index)->last_vehicle_charge_time = g_game_time_globals->game_time;
 }
 
-// Sets the charge's movement goal to the target when path updates are allowed.
+// Returns true if the driver has a target and either sets the charge goal or cannot update the path this tick.
 // Returns false without a target or if setting the goal fails. In the latter case the driver
 // tries to hold position and disables further path updates for this tick.
 // @retail 0x1abfa0
@@ -387,12 +387,14 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 	return result;
 }
 
-// Continue the charge, switch to a ram or reposition, or end without a replacement.
-// End without a replacement if the settings, target, tracking view or vehicle are missing,
-// or if the range, threat or facing test fails. Otherwise continue while there is room to close.
-// Below twice the clearance radius even a positive gap counts as no room.
-// With no room left, ram if allowed, otherwise seek another firing position.
-// Only a player on foot requires a difficulty roll.
+// Decides whether to continue the charge, ram, seek another firing position or end without a replacement.
+// The caller must supply a live vehicle. The settings lookup reads its definition before the vehicle check.
+// End without a replacement if the settings, target or tracking view are missing, if the vehicle index
+// is NONE at the check or if the range, threat or facing test fails.
+// Continue while there is room to close. Below twice the clearance radius even a positive gap counts as no room.
+// With no room left, the ram must be enabled for this decision, fit the driver's current state and be
+// allowed by the driver's behavior settings. The target must also give the ram positive priority.
+// Only a player on foot requires a difficulty roll. Seek another firing position if any ram test fails.
 // @retail 0x1abda0
 short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -469,7 +471,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 			path_node_vector_from_world(actor->path_location.point.binding_index, &actor->forward, &direction);
 			path_trace_sectors(pathfinding, &actor->path_location.point.point, actor->path_location.sector_index,
 				NONE, &direction, k_ram_trace_distance, NULL, &trace);
-			// The sector view names the edge in the path trace.
+			// Check the blocking edge for a forced stop or a jump within the arrival radius.
 			s_sector_trace_result *result = (s_sector_trace_result *)&trace;
 			if (result->blocked && result->edge_index != k_pathfinding_invalid_index)
 			{

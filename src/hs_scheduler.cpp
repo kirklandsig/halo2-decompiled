@@ -35,7 +35,8 @@ void hs_scheduler_map_end(void)
 	g_hs_scheduler_active = false;
 }
 
-/* A call from the AI resumes a thread waiting on a command, but respects a timed sleep.
+/* Runs an AI command thread if it is due and returns its status.
+   The AI can resume a command wait immediately. A timed sleep must expire first.
    The result is 0 if the script finishes, 1 if it yields to the AI again, or 2 if the
    thread is not due or goes to sleep. */
 // @retail 0x209580

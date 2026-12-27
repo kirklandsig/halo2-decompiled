@@ -1225,8 +1225,8 @@ bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 	return result;
 }
 
-// Loads up to five requested bitmaps ahead, unless the asynchronous task count is high. Drops each request
-// even if the texture is already available or the load cannot start.
+// Processes up to five requests for bitmaps needed later. Skips the whole batch if the asynchronous task
+// count is high. Drops each request even if the texture is already available or the load cannot start.
 // @retail 0x12c450
 void texture_cache_load_predicted_bitmaps(void)
 {
@@ -1321,8 +1321,9 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
 	if (!(bitmap->flags & k_bitmap_is_cached_flag))
 		return bitmap->texture;
 
-	// A shared texture cancels the wait unless k_bitmap_waits_despite_shared_texture_flag is set;
-	// an active resource wait countdown overrides wait for matching loads.
+	// For fetches that allow reduced sizes, a shared texture cancels the wait unless
+	// k_bitmap_waits_despite_shared_texture_flag is set. An active resource wait countdown
+	// overrides the wait for matching loads.
 	if (!unscaled)
 	{
 		result = texture_cache_bitmap_get_shared_texture(bitmap);

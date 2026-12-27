@@ -33,10 +33,10 @@ enum
 // The cooldown start tick travels with the saved game. NONE means there is no cooldown.
 long *g_checkpoint_cooldown_start_time;
 
-/* Each tells whether something holds back a checkpoint; where it takes a pointer, it gives the object
-   responsible. */
+/* Returns true if a projectile exists and writes the first projectile's object index. */
 bool __stdcall projectile_find_first(long *projectile_index);
-long ai_find_actor_threatening_player(bool is_respawn_check); /* ai.cpp; gives an actor, or -1 */
+/* Returns the index of the first awake actor that threatens a player, or NONE. See ai.cpp. */
+long ai_find_actor_threatening_player(bool is_respawn_check);
 
 // Converts seconds to game ticks, rounded to the nearest whole tick.
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
@@ -52,7 +52,8 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
-// Tells whether more than ten seconds have passed since the last checkpoint, or there has been none.
+// Returns true if the cooldown has never started or more than ten seconds have passed since it started.
+// A save during a playing cutscene leaves the cooldown unchanged.
 PRIVATE inline bool checkpoint_cooldown_is_over(void)
 {
 	if (*g_checkpoint_cooldown_start_time == NONE ||

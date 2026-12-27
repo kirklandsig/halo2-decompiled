@@ -60,7 +60,8 @@ enum
 #define RESULT_DAMAGE_COUNTER(category) \
 	((long)s_game_results_snapshot::k_damage_counter_offset + (category) * (long)s_game_results_snapshot::k_damage_counter_stride)
 
-// Byte addressing keeps the original indexed load when the connection check is inlined.
+// Reads observer->channels[index].state. Byte addressing keeps the original indexed load
+// when the connection check is inlined.
 #define RESULTS_CHANNEL_STATE(observer, index) \
 	(*(long *)((byte *)(observer) + (index) * (long)sizeof(s_network_observer_channel) \
 		+ (long)offsetof(s_network_observer, channels) + (long)offsetof(s_network_observer_channel, state)))
@@ -1383,7 +1384,7 @@ static inline s_player_datum *record_player_try_get(long index)
 	return result;
 }
 
-// Compares the player keys so the same player can be recognized in a different roster slot.
+// Returns true if the player keys match. This identifies a player who moves to another roster slot.
 static inline bool record_identifier_equal(void const *first, void const *second)
 {
 	return memcmp(first, second, sizeof(t_player_key)) == 0;
@@ -1498,6 +1499,7 @@ void game_results_rearrange_players(void)
 		}
 
 		// Remap player indices in recorded events and clear unmatched indices.
+// The recorder copies each event as whole words. Here s_result_event exposes the two player slots.
 		for (i = 0; i < (long)k_results_event_capacity; i++, sample++)
 		{
 			char *player = sample->players;
@@ -1606,8 +1608,9 @@ static inline bool results_machine_is_connected(byte const *address)
 	return result;
 }
 
-/* Starts the results when a map begins: clears them and, in a multiplayer game, fills in the hopper (the settings
-   of a matchmaking playlist), the rules, the players, the teams and the machines from the options of the game.
+/* Initializes the results when a map begins. Clears the results block even if no multiplayer engine is active.
+   With an active engine, fills in the hopper (the settings of a matchmaking playlist), the rules, the players,
+   the teams and the machines from the game options.
    Recording starts too, except on distributed clients, which receive results from the host. */
 // @retail 0x195a40
 void game_results_start(void)

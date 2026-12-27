@@ -355,28 +355,31 @@ c_ui_screen *__stdcall y_menu_load_postgame_actions(s_screen_parameters *paramet
 	return y_menu_player_load_mode(parameters, _selected_player_postgame);
 }
 
-// Checks for a message from the chosen friend before opening the friend action screen.
+// Opens a message from the chosen friend or, if none qualifies, the friend's actions.
+// The friends list ignores clan invitations.
 // @retail 0x2b71f0
 c_ui_screen *__stdcall y_menu_select_friend(s_screen_parameters *parameters)
 {
 	return y_menu_load_with_messages(parameters, _selected_player_friend);
 }
 
-// Checks for a message from the chosen clan member before opening the member action screen.
+// Opens a message from the chosen clan member or, if none qualifies, the member's actions.
+// The clan members list ignores friend requests.
 // @retail 0x2b7201
 c_ui_screen *__stdcall y_menu_select_clan_member(s_screen_parameters *parameters)
 {
 	return y_menu_load_with_messages(parameters, _selected_player_clan_member);
 }
 
-// Checks for a message from the chosen recent player before opening the player action screen.
+// Opens a game invitation from the chosen recent player or, if there is none, the player's actions.
 // @retail 0x2b7212
 c_ui_screen *__stdcall y_menu_select_recent_player(s_screen_parameters *parameters)
 {
 	return y_menu_load_with_messages(parameters, _selected_player_recent);
 }
 
-// Checks for a message from the player chosen in postgame statistics before opening player actions.
+// Opens a game invitation from the player chosen in postgame statistics or, if there is none,
+// the player's actions.
 // @retail 0x2b7223
 c_ui_screen *__stdcall y_menu_select_postgame_player(s_screen_parameters *parameters)
 {

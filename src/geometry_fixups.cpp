@@ -18,7 +18,7 @@ enum
 
 #define k_fixup_block_header_size 8
 
-// A fixup writes the stream description used by the renderer and a resource header just after it.
+// A vertex stream fixup writes the stream description used by the renderer and a resource header just after it.
 CHECK_SIZE(s_fixup_entry, 0x10);
 CHECK_SIZE(s_fixup_pointer, 8);
 CHECK_SIZE(s_fixup_trailer, sizeof(D3DResource));

@@ -45,7 +45,7 @@ static inline s_player_datum *simulation_player_at_index(s_record_pool *pool, lo
 	return result;
 }
 
-// Frees the slot of a departed player. Returns true if the key matched and the slot was freed.
+// Frees a departed player's slot and returns true if the key matches and the slot is freed.
 // @retail 0x850c0
 bool simulation_player_remove_if_left(const s_simulation_player_identity *identity)
 {
@@ -255,7 +255,7 @@ dword simulation_player_collection_get_active_mask(const s_simulation_player_col
 	return mask;
 }
 
-// Marks a player as having left the game. Returns true if the key matched a player still in the game.
+// Returns true if the key matches an active player and marks that player as having left the game.
 // @retail 0x84f30
 bool simulation_player_leave_if_present(const s_simulation_player_identity *identity)
 {
@@ -274,8 +274,8 @@ bool simulation_player_leave_if_present(const s_simulation_player_identity *iden
 	return result;
 }
 
-// Swaps two player slots whose players have left or that are empty, if both keys match the update. The key
-// of an empty slot is all zeros. False if both are empty.
+// Returns true if it swaps the two player slots. Each slot must be empty or hold a player who has left.
+// Both keys must match the update. An empty slot has an all-zero key. Two empty slots return false.
 // @retail 0x84fb0
 bool simulation_player_swap_slots(const s_simulation_player_update *update)
 {
@@ -378,9 +378,10 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
 	*team = team_index;
 }
 
-// Adds a player to an empty slot or readmits the player who left it, and returns false if the update is not allowed. No other
-// slot may have the same key. An active player needs a known machine, and a user slot and a controller from 0 to 3.
-// Departed players need none of the three.
+// Returns true if it adds a player to an empty slot or readmits the player who left it.
+// An occupied slot must hold a departed player with the same key. No other slot may have that key.
+// An active player needs a known machine, a user slot from 0 to 3 and a controller from 0 to 3.
+// Departed players need none of the three. A rejected update returns false.
 // @retail 0x85140
 bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update)
 {

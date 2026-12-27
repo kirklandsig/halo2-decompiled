@@ -57,7 +57,8 @@ extern t_runtime_cast g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 #define SCRIPT_VALUE_CONVERSION(destination, source) g_hs_type_cast_table[(destination) * k_hs_type_count + (source)]
 
 // Fills the script type conversion table for void, boolean, numeric and object list results.
-// Only the listed pairs have a conversion.
+// Only the listed pairs have entries in this table. The interpreter converts a scenario name
+// to an object directly when the caller requests an object.
 // @retail 0x20a1a0
 void hs_cast_table_initialize(void)
 {

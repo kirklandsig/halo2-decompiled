@@ -42,7 +42,8 @@ public:
 	/* Takes a reference to an existing writer. */
 	c_havok_text_stream(c_havok_referenced_object *object);
 	/* Creates a text stream that writes into the caller's buffer.
-	   If zero is set, clears all size bytes and reserves the last for a terminating zero. */
+	   If zero is set, clears all size bytes and reserves the last for a terminating zero.
+	   Leave at least one writable byte. A nonempty write loops forever with zero writable bytes. */
 	c_havok_text_stream(char *buffer, long size, s_havok_boolean_flag zero);
 
 	/* Sends one byte and returns this stream. All text writes ignore short writes from the destination. */

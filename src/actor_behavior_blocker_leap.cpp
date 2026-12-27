@@ -123,9 +123,11 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Chooses a landing point on the object from the nearest upward-facing leap marker. A long enough span
-// leaves room for the character's radius at both ends. Without a suitable marker the landing point is
-// the top of the bounding sphere. Always returns true.
+// Writes a landing point on the object and always returns true.
+// Chooses the upward-facing leap marker whose origin is nearest to the actor.
+// The marker defines a line segment. The actor lands at the nearest point on that segment,
+// leaving room for the character's radius at both ends if the segment is long enough.
+// Without a suitable marker, the landing point is the top of the bounding sphere.
 // @retail 0x1be410
 bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 {
@@ -145,8 +147,9 @@ bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 	return true;
 }
 
-// Saves the blocker and its ground location, then clears the movement goal. A missing ground sector
-// prevents the leap from starting.
+// Returns true if the leap starts. The actor needs a target, an object blocking its view
+// and a ground sector for that object. On success, saves the blocker and its ground
+// location and clears the movement goal.
 // @retail 0x1be630
 bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 {

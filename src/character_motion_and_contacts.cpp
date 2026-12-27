@@ -282,8 +282,8 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 		input->acceleration = k_unlimited_walking_acceleration;
 }
 
-// Chooses the direction of the movement animation for the current mode. Once a turn has snapped to the facing
-// goal, the character idles instead, and the idle animation may interrupt the turn.
+// Chooses the direction to request for the movement animation in the current mode. When a turn snaps to
+// the facing goal, this function requests idle and allows it to interrupt the turn.
 // The caller passes byte pointers to the component and the movement input for all modes.
 // @retail 0x1e5b50
 void character_physics_select_animation_direction(const byte *state, s_biped_physics_move *output,

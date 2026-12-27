@@ -9,7 +9,7 @@
 #include "havok_mopp_swapped_overlap.h"
 #include "havok_tree_overlap.h"
 
-// Search the first body's tree and return each overlapping pair in the caller's order.
+// Search the first body's tree and report each overlapping pair to the collector in the caller's order.
 // The reversing collector ignores the caller's stop flag.
 // @retail 0x2eb5b0
 void __cdecl havok_mopp_query_penetrations_swapped(void const *mopp_body, void const *other_body, void const *input, void *collector)

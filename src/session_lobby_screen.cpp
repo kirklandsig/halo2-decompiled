@@ -121,9 +121,10 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 /* The Xbox Live menu sets this flag when the player chooses the last playlist again. */
 extern bool g_session_lobby_countdown_requested;
 
-/* Checks the game settings when the player enters the lobby. In matchmaking, the leader tries to start
-   the countdown if the player chose the last playlist again and the party qualifies. A failed start plays
-   the error sound. Outside matchmaking, the lobby marks invalid settings for the next update. */
+/* Tries to start the matchmaking countdown or checks the game settings when the player enters the lobby.
+   In matchmaking, the leader tries to start the countdown if the player chose the last playlist again
+   and the party qualifies. A failed start plays the error sound. Outside matchmaking, the lobby marks
+   invalid settings for the next update. */
 // @retail 0x24fbea
 void session_lobby_screen_enter(c_session_lobby_screen *screen)
 {

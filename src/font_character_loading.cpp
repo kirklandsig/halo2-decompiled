@@ -29,6 +29,7 @@
 
 CHECK_OFFSET(hash_table, allocator, 0x34);
 
+// Allocates an empty hash table for up to maximum_count entries and returns NULL if allocation fails.
 // Keep the allocation call out of line as in fixed_hash_table.cpp.
 __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	dword (__stdcall *hash_proc)(const void *key), bool (__stdcall *compare_proc)(const void *key_a, const void *key_b),
@@ -269,7 +270,8 @@ bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags
 	return result;
 }
 
-// Gets a character's header once both the header and the pixels are loaded, or else NULL.
+// Returns the checked character header once the pixel read finishes, or NULL until then.
+// A short pixel read also counts as finished.
 // @retail 0x140900
 s_font_character_header *font_cache_get_character_header(long font_slot, long character, s_font_cache_flags flags)
 {
@@ -372,8 +374,9 @@ PRIVATE long font_cache_find_character(long file_index, long character)
 	return datum_index;
 }
 
-// Adds a character to the cache. When the cache is full, it takes the place of the least recently used
-// character that can give up its slot, keeping its datum index. Returns NONE if all of them are in use.
+// Returns the character's cache index, adding the character if it is missing.
+// When the cache is full, it reuses the datum index of the least recently used character
+// that can give up its slot. Returns NONE if every slot is in use.
 // @retail 0x140b80
 PRIVATE long font_cache_new_character(long file_index, long character)
 {
@@ -687,7 +690,7 @@ PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index)
 	record_pool_release(g_font_cache_pixel_records, pixels_index);
 }
 
-// Tells the allocator that a block has to stay because its pixels are still being read.
+// Returns true while the pixel read is unfinished. The allocator must keep the block until then.
 // @retail 0x141290
 PRIVATE bool __stdcall font_cache_pixels_locked(long pixels_index)
 {

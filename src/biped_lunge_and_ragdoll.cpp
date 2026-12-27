@@ -61,7 +61,9 @@ enum
 	k_lunge_extra_ticks = 1
 };
 
-/* Speeds are in world units per second and distances in world units. */
+/* Speed limits are in world units per second and distances in world units.
+   The lunge converts speeds to distances per tick for acceleration and braking.
+   It saves braking_speed in world units per tick. */
 #define k_lunge_lead_speed_scale 1.5f
 #define k_lunge_lead_fraction_per_speed 0.4f
 #define k_lunge_residual_speed_scale 1.5
@@ -818,8 +820,9 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 	return last_clear_index;
 }
 
-/* Returns true if it stores the main body's index in slot as a long. The main body stands for the whole
-   object. Returns false for NONE and leaves slot unchanged. */
+/* Converts the supplied body index from short to long and returns true if it stores the result in slot.
+   Returns false for NONE and leaves slot unchanged. The caller supplies the index of the main body,
+   which represents the whole object. */
 static inline bool movement_body_slot(short index, long *slot)
 {
 	if (index == NONE)

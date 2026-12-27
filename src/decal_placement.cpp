@@ -490,7 +490,8 @@ PRIVATE __forceinline real decal_angle_between_normals(vector3f const *a, vector
 }
 
 // Rotates a vector without translating it. To pivot about the edge, the caller rotates the offset
-// from its first endpoint to the rectangle's center, then adds the endpoint back.
+// from its first endpoint to the projection origin, then adds the endpoint back.
+// The projection origin is the hit point. A sprite can have its pivot away from its center.
 PRIVATE __forceinline void decal_vector_rotate(transform4x3f const *m,
 	vector3f const *v, vector3f *out)
 {
@@ -811,8 +812,8 @@ PRIVATE __forceinline void decal_vector_to_local(transform4x3f const *matrix,
 	out->k = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 }
 
-/* The list of the latest placements, by its offset to match the original's code. A placement counts toward the nearby
-   limit even if clipping or creation fails later. */
+/* Accesses g_decal_globals->recent_placements by its offset to match the original's code.
+   A placement counts toward the nearby limit even if clipping or creation fails later. */
 #define DECAL_RECENT_PLACEMENTS \
 	((s_decal_recent_placement *)((byte *)g_decal_globals + offsetof(s_decal_globals, recent_placements)))
 

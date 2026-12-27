@@ -4,6 +4,8 @@
 // Change masks track which inputs need a fresh value and which constants to send to the graphics device.
 // Start at shader_pass_apply, whose calls give the order of the work.
 // The renderer also sets its clip distances, screen rectangle, safe area and split-screen view bounds here.
+// render_is_widescreen and frame_mode_omits_screen_effects answer display and frame-mode questions.
+// real_floored_to_long rounds a real down to an integer.
 
 #include "tag_groups.h"
 #include "angles.h"
@@ -198,10 +200,10 @@ PRIVATE inline s_material_shader_data const *material_get_data(long tag)
 	return ((s_material_shader *)g_tag_instances[tag & k_tag_index_mask].bytes)->data;
 }
 
-// Prepares a draw: brings the shader's values, textures and device states up to date and sends them to the device.
-// The four indices select a detail group of the material, a stage, a pass and a variant in that order. A new material
-// tag or a different pass record reloads the fixed values. A switch can change the pixel program
-// within the same pass.
+// Prepares a draw by updating the shader's values, textures and device states and sending them to the device.
+// The four indices select a detail group of the material, a stage, a pass and a variant in that order.
+// A change of material tag, pass definition or variant reloads the fixed values.
+// A switch can change the pixel program within the same pass.
 // @retail 0x16b90
 void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long group, long stage,
 	long pass_index, long variant, real scale)
@@ -234,7 +236,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	shader->program_changed = false;
 	shader->changed_constants0 = 0;
 	shader->changed_constants1 = 0;
-	// Load what stays the same as long as the material and the pass do.
+	// Reload the fixed values when the material tag, pass definition or variant changes.
 	if (changed || different_tag)
 	{
 		material = material_get_data(tag);
@@ -565,8 +567,9 @@ void shader_inputs_mark_light_changed(void)
 	g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.light_switch_mask;
 }
 
-// Selects the object that is drawn. Its context supplies the function values and lighting of the shader inputs, and a
-// change marks both for refresh. Clearing it always marks them, even when the context was already empty.
+// Selects the context that supplies function values and lighting to the shader.
+// The HUD and particles can supply their own contexts. Changing the context marks both sets of inputs
+// for refresh. Clearing it always marks them, even when the context was already empty.
 // @retail 0x1bd50
 void shader_inputs_set_context(void *context)
 {
@@ -587,8 +590,9 @@ void shader_inputs_set_context(void *context)
 }
 
 // Evaluates a shader animation curve using an input from the context or frame time divided by the period.
-// For curves with two ranges, the context supplies the blend between them. Time inputs need a curve header.
-// Only periodic curves keep the whole cycles of the time input.
+// The two input names are string handles. The first selects the curve input. Zero selects frame time.
+// The second selects the blend between the two ranges of a curve that has both.
+// Time inputs need a curve header. Only periodic curves keep the whole cycles of the time input.
 // @retail 0x1b230
 real shader_function_evaluate(s_function_data const *definition, long input_index, long range_index, real period)
 {

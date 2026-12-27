@@ -42,7 +42,8 @@ struct c_pair_shape : c_shape_query_base
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
-	/* Pass the parent body, placement and shape key on to the ray target. */
+	/* Report ray hits on the child shape through the collector. The child query keeps
+	   the parent body, its placement and its shape key. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
 	REFERENCED_NEW_WITH_RELEASE(k_havok_shape_memory_tag, void, havok_shape_block_free)

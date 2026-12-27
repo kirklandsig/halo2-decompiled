@@ -104,8 +104,9 @@ inline c_havok_output_stream_source *havok_tree_get_output_streams()
 	return g_havok_output_streams;
 }
 
-// Follow the children that overlap the range and add each leaf offset to the subtree's
-// key base to obtain a child key. When both children qualify, visit the first recursively.
+// Appends candidate child keys for the box by following branches that overlap its range.
+// Each key is the subtree's key base plus the leaf offset. When both children qualify,
+// the walk visits the first recursively.
 // @retail 0x2ff8b0
 void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range const *range, unsigned char const *node)
 {
@@ -615,8 +616,9 @@ public:
 	void havok_tree_walk_sphere_cells(s_havok_sphere_walk const *sphere_state, unsigned char const *node);
 };
 
-// Test the sphere against split planes and slabs in each cell. Descending to a finer level
-// recomputes the centre and radius from the full grid. Each leaf adds its key to the results.
+// Appends candidate child keys for the sphere. The walk tests the sphere against split
+// planes and slabs in each cell. A slab is the space between two parallel planes.
+// At each finer level the walk recomputes the center and radius from the full grid.
 // @retail 0x300290
 void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk const *sphere_state, unsigned char const *node)
 {

@@ -190,6 +190,7 @@ __forceinline short ai_assault_find_score(real const *scores, real cutoff)
 // Picks eligible actors to announce the start or end of the assault and staggers their calls.
 // Favors nearby targets. At the end of the assault, targets within range that are outside the
 // perceived and just-lost states earn a bonus.
+// Filling the actor indices with 0xff gives every unassigned speaker slot the index NONE.
 // @retail 0x295bd0
 void ai_assault_schedule_dialogue(bool ending_assault)
 {

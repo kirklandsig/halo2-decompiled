@@ -67,7 +67,8 @@
 
 #include "screen_ids.h"
 
-// Only the leader sees Start and Settings. They regain focus when the party is in the lobby,
+// Show Start and Settings to the leader and the waiting message to everyone else.
+// Restore focus to the leader's last button when the party is in the lobby,
 // no local player is choosing a team and the game is not starting.
 // @retail 0x250dae
 void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
@@ -894,8 +895,8 @@ void session_lobby_clear_leader_in_settings(void)
 	}
 }
 
-/* Tells whether the lobby has a game to start. It needs both a map and variant data. Without a campaign ID, the game
-   type check accepts unused slots too. */
+/* Return true if the lobby has a map, variant data and either a campaign ID or a game type
+   from 1 through 9. The game type check also accepts the unused slots 5 and 6. */
 // @retail 0x2510e1
 bool session_lobby_has_valid_game(void)
 {
@@ -1024,7 +1025,7 @@ void __stdcall session_lobby_sign_out_done(long controller, bool completed_immed
 	session_lobby_stop_or_restart_countdown(controller);
 }
 
-// Interrupts the countdown and starts leaving the party. Returns true to close the dialog.
+// Interrupt the countdown, start leaving the party and return true to close the dialog.
 // @retail 0x25132e
 bool __stdcall session_lobby_leave_confirmed(long controller)
 {
@@ -1347,7 +1348,9 @@ void matchmaking_append_team_names(c_ui_screen *screen, word *buffer)
 	}
 }
 
-/* Players appear in team order, those with the highest level first within each team. */
+/* Compare two match player indices by team, then by displayed level within the team.
+   Return a negative value if the first player comes earlier, zero for a tie or a positive value
+   if the second comes earlier. Lower team numbers and higher levels come first. */
 // @retail 0x251384
 int __cdecl matchmaking_compare_team_and_level(void const *first, void const *second)
 {
@@ -1387,7 +1390,9 @@ int __cdecl matchmaking_compare_team(void const *first, void const *second)
 	return first_player->team < second_player->team ? -1 : 0;
 }
 
-/* The highest levels appear first. */
+/* Compare two match player indices by displayed level, highest first.
+   Return a negative value if the first player has a higher level, zero for equal levels
+   or a positive value if the second player has a higher level. */
 // @retail 0x2513fc
 int __cdecl matchmaking_compare_level(void const *first, void const *second)
 {
@@ -1691,7 +1696,8 @@ enum
 	_text_matchmaking_title_match_found = 0x16000441
 };
 
-// Return the string ID for the title of the current matchmaking stage, or _string_id_none for an unknown stage.
+// Return the title string ID for the stage stored on the screen, or _string_id_none for an unknown stage.
+// The screen reads the stage when it changes panes and can also mark it inactive.
 // @retail 0x251bff
 long c_matchmaking_screen::get_title()
 {
@@ -1873,8 +1879,9 @@ void c_session_lobby_screen::close_settings_screens()
 	}
 }
 
-// Opening the team selector copies the player's current team. Confirming sends the choice to the party.
-// Cancelling bypasses this function and discards the choice.
+// Open the team selector or confirm the player's team choice.
+// In a team game, true copies the player's current team and false sends the choice to the party.
+// Canceling bypasses this function and discards the choice.
 // @retail 0x250cda
 void c_session_lobby_screen::set_team_choice_open(long controller, bool open)
 {
@@ -2025,8 +2032,9 @@ void c_session_lobby_screen::show_session_state()
 	}
 }
 
-/* The countdown sounds at each of its last seconds. If the game cannot start any more, the first local player on
-   the party leader's machine tries to stop it. */
+/* Update the countdown and play a sound as each of the last three seconds passes, including zero.
+   The party leader tries to stop the countdown through the first local controller with a session user
+   unless the lobby is loading the map, ready to start or counting down. */
 // @retail 0x250a8b
 void c_session_lobby_screen::update_countdown(bool leads_party)
 {
@@ -3228,10 +3236,11 @@ void matchmaking_screen_update_game_info(c_matchmaking_screen *screen)
 	matchmaking_screen_update_map_image(screen);
 }
 
-// Shows the pane for the current stage of matchmaking and updates what is on it.
+// Show the pane for the current stage of matchmaking and update its contents.
 // A pane change restarts the timer for leaving. The screen closes the online menu as the search
-// advances and plays a sound when the game details appear. When the online connection is lost or no local
-// player is active any more, it asks whether to leave.
+// advances and plays a sound when the game details appear. If the online connection drops or no local
+// player remains active, the screen tries to open the leave prompt. The waiting and game panes
+// block the prompt for their first minute.
 // @retail 0x251b39
 void c_matchmaking_screen::update_tree()
 {

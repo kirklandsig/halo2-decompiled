@@ -6,6 +6,8 @@
 #include "real_math_types.h"
 #include "orthonormal_vectors.h"
 
+// vector3f_is_unit_length returns true if the squared length differs from one by less than 0.001.
+// real_is_nearly_equal returns true if the two numbers differ by less than 0.001.
 // The length checks are inlined and the tolerance comparison stays out of line to match the original's code.
 inline bool vector3f_is_unit_length(vector3f const *vector);
 __declspec(noinline) bool real_is_nearly_equal(real first, real second);

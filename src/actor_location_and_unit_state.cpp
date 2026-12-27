@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* When the loaded section of the level (BSP) changes, actors relocate themselves and their
-   props, the objects and swarms they know about.
+/* Update location records for actors and their props when the loaded section of the level
+   (BSP) changes. Props represent the objects and swarms an actor knows about.
    The script commands in ai_script_commands.cpp also use this file to test for combat,
    request an actor's death and control camouflage. */
 

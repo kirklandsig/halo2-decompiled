@@ -34,7 +34,8 @@ struct point2f;
 /* Write a localized string into a 256-word buffer. NONE or unavailable text gives an empty string. */
 void __fastcall ui_definition_get_string(long string_handle, word *buffer);
 
-/* Request all images in the bitmap tag without waiting. Ignore NONE. */
+/* Request all images in the bitmap tag without asking the cache to wait.
+   The cache can still force a wait. Ignore NONE. */
 void __fastcall ui_preload_bitmap_group(long tag_index);
 
 /* Plays a menu sound, a nonnegative e_ui_sound index. Ignores indices at or above k_ui_sound_count and missing

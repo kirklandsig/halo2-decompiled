@@ -81,7 +81,8 @@ short __stdcall actor_behavior_inspect_priority(long actor_index)
 	return result;
 }
 
-// Start only when the actor lacks clear visual contact.
+// Start inspection and return true if the actor has a target reference but lacks
+// clear visual contact with that target. Otherwise return false.
 // @retail 0x1b8540
 bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 {

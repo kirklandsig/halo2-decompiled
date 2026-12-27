@@ -419,7 +419,8 @@ struct s_light_transfer_entry g_light_transfer_objects[k_light_transfer_object_l
 long g_light_transfer_entry_count;
 real g_light_samples_update_time, g_light_samples_phase;
 
-/* Checks that the baked lighting matches the loaded structure. The sample count is checked separately. */
+/* Returns true if the loaded structure has baked lighting with a bitmap and a matching checksum.
+   The caller checks the sample count separately. */
 static inline bool structure_has_matching_samples(void)
 {
 	s_lightmap_tag_view const *structure = g_level_baked_lighting;
@@ -726,10 +727,10 @@ __inline void clip_depth_terms(
 	out[3] = linear_depth;
 }
 
-// Maps the view onto a 64 by 48 brightness image. Both components of t run from 0 to 1
-// within bounds (left, right, top, bottom).
+// Maps the view onto a 64 by 48 brightness image and returns true for position or the first texture.
+// Both components of t run from 0 to 1 within bounds (left, right, top, bottom).
 // In screen_quad_draw callbacks, mode 0 asks for position and modes 1 to 4 for texture
-// coordinates. This one uses only modes 0 and 1 and returns false for unused attributes.
+// coordinates. This callback returns false for every other request.
 // @retail 0x24860
 bool __stdcall exposure_sample_vertex(
 	long mode,
@@ -756,7 +757,8 @@ bool __stdcall exposure_sample_vertex(
 	}
 }
 
-// Gives the position and one texture coordinate of a point in the rectangle; used when no other is given.
+// Returns true when it supplies the position or first texture coordinate of a point in the rectangle.
+// The rectangle and grid draws use this callback when the caller supplies none.
 // @retail 0x254c0
 bool __stdcall screen_quad_default_vertex(
 	long mode,
@@ -788,7 +790,8 @@ extern real g_render_far_depth;
 
 #include "layered_fog.h"
 
-// Gives the position, texture coordinates and depth mapping of a corner of the fog layer quad.
+// Returns true when it supplies a corner's position or one of the four fog layer texture attributes.
+// The second and third texture attributes map depth to the two fog layers.
 // @retail 0x26710
 bool __stdcall fog_layers_vertex(long mode, real const *bounds, real const *t, real *out, long unused)
 {
@@ -845,7 +848,8 @@ enum
 	k_fog_sheet_v_row = k_fog_sheet_u_row + 4
 };
 
-// Gives the half size position and the moved, scaled coordinates of the four fog sheets for a corner.
+// Returns true when it supplies a corner's half-size position or the coordinates of one of four fog sheets.
+// Each sheet moves and scales its texture independently.
 // @retail 0x26ca0
 bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const *corner, real *attribute, long unused)
 {
@@ -884,7 +888,7 @@ bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const
 	return false;
 }
 
-// Gives the position and texture coordinate of a corner when the saved fog sheets go on the screen.
+// Returns true when it supplies a corner's position or first texture coordinate for drawing the saved fog sheets.
 // @retail 0x27960
 bool __stdcall fog_sheets_composite_vertex(
 	long mode, real const *bounds, real const *corner, real *attribute, long unused)
@@ -1117,7 +1121,7 @@ bool light_transfer_sample_triangle(
 	return false;
 }
 
-/* The dot product of two rows of nine numbers. The 0x55 shuffle copies lane 1 into all four lanes
+/* Returns the dot product of two rows of nine numbers. The 0x55 shuffle copies lane 1 into all four lanes
    for the last addition. The port recognizes the assembly by its text. */
 PRIVATE __forceinline real block_dot_product9(real const *a, real const *b)
 {
@@ -1280,7 +1284,9 @@ void __cdecl exposure_histogram_read_back(s_histogram_state *state)
 	XRestoreFloatingPointStateForDpc();
 }
 
-// Gives the position, coordinates and depth mapping of a corner when fog sheets are cut by depth.
+// Returns true when it supplies a corner's position or one of the four texture attributes for cutting fog by depth.
+// The second texture attribute maps depth when the sheets are cut separately.
+// Otherwise it locates the combined sheets in the half-size texture.
 // @retail 0x27520
 bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const *corner, real *attribute, long unused)
 {
@@ -1341,7 +1347,9 @@ bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const
 	}
 }
 
-// Gives the position and coordinates of a corner in the screen transition, with its warp and zoom.
+// Returns true when it supplies a corner's position or a texture attribute for the screen transition.
+// Position and the first texture coordinate are always available. Warp supplies the second and third
+// attributes. Zoom supplies the remaining texture coordinates. Unused requests return false.
 // @retail 0x298f0 standard
 bool __stdcall screen_transition_vertex(long mode, real const *bounds, real const *corner, real *attribute, long unused)
 {
@@ -1371,7 +1379,8 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 			attribute[3] = 0.0f;
 			break;
 		}
-		/* Falls through to zoom when zoom_strength is nonzero, else returns false. */
+			/* Falls through to zoom when zoom_strength is nonzero, else returns false.
+			   Texture stages 1 through 4 use the full zoom, three quarters, half and one quarter. */
 	case _screen_quad_first_texture:
 	case _screen_quad_fourth_texture:
 		{
@@ -1916,7 +1925,8 @@ void screen_quad_draw(t_screen_quad_begin begin, real const *bounds,
 
 point2f g_crosshair_capture_scale;
 
-// Gives the position and the coordinate around the crosshair for a corner of the crosshair texture.
+// Returns true when it supplies a corner's position in the capture texture or its first texture coordinate.
+// The texture coordinate selects a point on the screen around the crosshair.
 // @retail 0x2b220
 bool __stdcall crosshair_capture_vertex(long mode, real const *bounds,
 	real const *t, real *out, long unused)
@@ -2361,6 +2371,7 @@ static __forceinline void histogram_callback_insert(s_exposure_state *state)
 	D3DDevice_InsertCallback(D3DCALLBACK_WRITE, (D3DCALLBACK)exposure_histogram_read_back, (dword)state);
 }
 
+// Updates the exposure curve and schedules brightness measurements.
 // This declaration keeps exposure_update out of line for the original compiler.
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
 // Updates the exposure curve and schedules brightness measurements. The frame renderer resets the range
@@ -2440,8 +2451,9 @@ void __stdcall render_target_copy(long texture, long target)
 	screen_quad_draw_textures(target, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 }
 
-// Copies the camera rectangle of the current screen target to another, plainly or as the average of four
-// samples. Leaves stipple opacity at full strength.
+// Copies the camera rectangle of the current screen target to another and leaves stipple opacity at full strength.
+// With multiple set, the shader averages the first two samples and the last two, then averages those
+// results for both color and alpha. Otherwise it copies one sample.
 // @retail 0x352e0
 void __stdcall render_target_copy_screen(long target, bool multiple)
 {
@@ -2497,6 +2509,8 @@ void __stdcall render_target_copy_screen(long target, bool multiple)
 
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // Draws a bitmap on the screen or a transition target. Either simple or preserve_alpha skips the tint.
+// The simple shader scales the bitmap's alpha by strength. With preserve_alpha it sends zero alpha
+// to the blender, so the usual inverse source alpha factor leaves the destination color at full strength.
 // Without rectangles it draws the whole bitmap in the middle of the 640 by 480 screen, moved down by
 // center_shift_y.
 // @retail 0x2a8d0
@@ -2560,7 +2574,9 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
 #pragma inline_depth(255)
 	texture_stages_apply();
 
-	/* Build the pixel shader for tinted fade or simple alpha scaling and bind the quad vertex shader. */
+	/* Build the pixel shader for tinted fade or simple alpha scaling and bind the quad vertex shader.
+	   In the tinted shader, inverse sends the first stage's sum back to texture register 0.
+	   The next stage reads that register. */
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 	g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 	if (!simple && !preserve_alpha)
@@ -3109,7 +3125,8 @@ __declspec(noinline) double __stdcall real_whole_part_below(real value);
 
 #define FILTER_PIN(x) ((x) < 0.0f ? 0.0f : (x) > 1.0f ? 1.0f : (x))
 
-/* The output word of a combiner stage that multiplies its result by 1, 2 or 4, as exponent asks for. */
+/* Returns the combiner output word for one part of the slope.
+   The stage multiplies its result by 1 at or below threshold, by 2 one step above it and by 4 beyond that. */
 PRIVATE __forceinline dword filter_output_shift(long exponent, long threshold)
 {
 	return ((exponent > threshold + 1 ? 0x20 : exponent > threshold ? 0x10 : 0) << 12) | 0xd00;
@@ -3787,7 +3804,9 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	maximum_amount.green = FILTER_PIN(g_frame_storage.maximum_sheet_amount);
 	maximum_amount.blue = FILTER_PIN(g_frame_storage.maximum_sheet_amount);
 
-	/* Build the six-stage combiner program and choose either saved coverage or direct color output. */
+	/* Compare the depth lookup with the four sheet depths and weight the sheets by the result.
+	   Combine their coverage and apply the minimum and maximum amounts.
+	   Save the coverage in blue or use it to blend the fog color directly onto the screen. */
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 	D3DPIXELSHADERDEF *fields = &g_render_pixel_shader_definition;
 	fields->PSTextureModes = 0xa621;
@@ -3839,6 +3858,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache_missing_structure_count, g_effect_beam_queue_count;
 
 // Sets the state of a view, puts its frame on the view stack and draws the world and the player's interface.
+// clip_bounds points to four reals that form a box2f. Both camera projections use that rectangle.
 // Object camera views skip screen effects and the HUD. While a movie plays, only the movie is drawn.
 // @retail 0x2ba10
 void render_world_view(s_render_camera_viewport const *view, long cluster, long view_index,

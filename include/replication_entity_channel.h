@@ -1,7 +1,8 @@
 /* Tracks which entities one other machine knows about and which changes still need delivery.
    An entity is a thing the machines share, such as a unit. Start at c_replication_entity_channel
    for one machine's state and at c_replication_entity_owner for the calls to the simulation database.
-   The channels share a handle table and keep separate records for packets awaiting acknowledgement. */
+   The channels share a handle table and keep separate records for packets awaiting acknowledgment.
+   This header also defines heap allocation helpers and declares the event channel cleanup function. */
 
 #ifndef REPLICATION_ENTITY_CHANNEL_H
 #define REPLICATION_ENTITY_CHANNEL_H
@@ -148,7 +149,8 @@ public:
 	/* Estimates the priority and bit cost of a creation, both zero if the view cannot receive it. */
 	virtual void creation_relevance(long handle, dword mask, long observers, real *priority, long *bits) = 0;
 
-	/* The database's description slot is unused by the channel. */
+	/* Describes the priority of creating an entity for this view in a text buffer.
+	   The channel never calls this database method. */
 	virtual void describe_creation() = 0;
 
 	/* Writes fields selected by mask and returns true if the writer succeeds and writes at least one field.

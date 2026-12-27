@@ -109,8 +109,10 @@ void main_menu_music_update_playing(s_main_menu_music *music)
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-/* The campaign screen requests silence when the remaining copy time falls within
-   the silence interval or the map is cached. A longer copy leaves the previous choice intact. */
+/* Sets the campaign screen's music preference from the map's copy status.
+   A missing or failed copy or no selected map enables music. A cached map or a copy
+   with no more than the silence interval left disables it. A longer copy leaves
+   the previous choice intact. */
 // @retail 0x235c4a
 void main_menu_music_check_campaign(s_main_menu_music *music)
 {

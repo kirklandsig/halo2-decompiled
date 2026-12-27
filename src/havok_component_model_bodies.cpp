@@ -74,7 +74,8 @@ struct s_havok_model_body_tables
 
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *owner);
 
-/* Lists bodies by node for the object's active region permutations only. */
+/* Lists bodies by node for the version of each model region that the object currently uses.
+   These versions are called the active region permutations. */
 static inline void havok_component_list_active_model_bodies(s_physics_node_body_lists *lists, long object_index)
 {
 	physics_model_build_node_body_lists(lists, object_index, false);

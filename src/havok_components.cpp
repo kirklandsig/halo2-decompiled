@@ -205,8 +205,8 @@ struct s_component_transform_render_model
 
 void havok_component_body_to_object(s_havok_component *component, transform4x3f const *matrix, transform4x3f *result);
 
-// Uses the main body's matrix when available and the object's world matrix otherwise.
-// Both pass through havok_component_body_to_object.
+// Writes the object's world matrix. Uses the main body's matrix when available and the object's
+// world matrix otherwise. Both pass through havok_component_body_to_object.
 // @retail 0x1d4360
 void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result)
 {
@@ -1038,10 +1038,10 @@ void hkRigidBody::motion_transform_set(hkTransform const &transform)
 	}
 }
 
-/* Moves a body so that it has the given transform once the component's own is applied. To move a fixed body,
-   the component leaves the world and enters it again, clearing its contacts, impacts and phantom overlaps.
-   The callers use the member form in
-   include/havok_components.h to match the original's code. */
+/* Moves a body so that it has the given transform once the component's own is applied.
+   To move a fixed body in the world, the component leaves the world and enters it again.
+   Removal clears phantom overlaps. It also clears contacts and impacts if the component tracks contacts.
+   The callers use the member form in include/havok_components.h to match the original's code. */
 // @retail 0x1d0cf0
 void havok_component_rigid_body_transform_set(long rigid_body_index, s_havok_component *component, hkTransform const *transform)
 {
@@ -1157,7 +1157,9 @@ void havok_component_node_states_get(s_havok_component *component, s_havok_node_
 	}
 }
 
-// Applies valid states to their bodies. Restoring a fixed body in the world resets the other bodies' velocities.
+// Applies valid states to their bodies. Restoring a fixed body in the world reinserts the component.
+// Reinsertion copies the object's velocities to nonfixed bodies, including any already restored.
+// A rotation lock prevents the angular velocity change.
 // @retail 0x1d1b60
 void havok_component_node_states_set(s_havok_component *component, s_havok_node_states const *states)
 {
@@ -1478,8 +1480,8 @@ PRIVATE __forceinline real component_acceleration_scale(real current_distance_or
 
 /* Returns one tick's change in linear or angular velocity, limited to the magnitude of the step.
    Also writes the absolute speed ratio, or zero for a near-zero limit. A power of the distance
-   or angle scales acceleration, with optional division by mass. Without allow_reverse
-   the current velocity also serves as a bound. */
+   or angle scales acceleration, with optional division by mass. When allow_reverse is false,
+   the current velocity is the lower bound for a step above 0.001 and the upper bound otherwise. */
 // @retail 0x1d2280
 real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mass, real mass, real current_distance_or_angle,
 	real acceleration, real velocity, real limit, real desired_distance_or_angle, real exponent, bool force_acceleration, real *ratio)
@@ -3099,7 +3101,8 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
 			reach_info.minimum(2) = root_point->z - k_havok_bounds_margin;
 		if (root_point->z > reach_info.maximum(2) - k_havok_bounds_margin)
 			reach_info.maximum(2) = root_point->z + k_havok_bounds_margin;
-		// Both query filters put the object slot plus one above the 16-bit collision layer.
+		// Both query filters put the object slot plus one in the upper 16 bits.
+		// The low five bits select the collision layer.
 		reach_info.collision_filter = ((object_index + 1) << k_collision_filter_group_shift) | collision_layer;
 		reach_volume = new c_contact_query_bounds_volume(&reach_info);
 		((c_contact_query_world *)g_physics_simulation_world)->add(reach_volume);

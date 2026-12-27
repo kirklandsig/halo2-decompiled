@@ -442,7 +442,8 @@ struct s_ai_scale_source
 };
 CHECK_OFFSET(s_ai_scale_source, flags, 4);
 
-// Applies a positive outgoing_damage_scale only when the source allows actor scaling. Returns whether it applied.
+// Returns true if it multiplies the damage by the actor's outgoing_damage_scale.
+// The scale must be positive and the damage source must allow actor scaling.
 // @retail 0x1c8440
 bool ai_scale_outgoing_damage(long actor_index, real *damage, s_ai_scale_source const *source)
 {
@@ -683,7 +684,8 @@ void ai_scratch_buffer_release(byte *address)
 }
 
 
-// Sorts older times first and, for equal times, actors before squads. True means that first goes after second.
+// Returns true if first belongs after second in the removal list.
+// Older times come first. Actors precede squads when the times are equal.
 // @retail 0x1c86d0
 bool __stdcall ai_importance_compare(void const *first, void const *second, void const *context)
 {
@@ -870,8 +872,8 @@ void ai_spawn_swarm_from_effect(long character_index, long event_duration_ticks,
 	}
 }
 
-// Advances to the next occupied slot and records its address and indices. Returns false at the end.
-// Like the step in data_iterator.h, this walk tests one bitmap bit at a time.
+// Returns true if it finds the next occupied slot and records its address and indices.
+// Returns false at the end. Like the step in data_iterator.h, this walk tests one bitmap bit at a time.
 static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -1303,6 +1305,8 @@ long __stdcall actor_create(long definition_index)
 			while (memory_index < (long)NUMBEROF(actor->joint_invitations));
 
 			// Start on foot with no script, vehicle or planned route.
+// The bulk clear resets threat levels, firing-line flags and timers, broken-surface
+// crossing permissions and the vehicle charge time. The charge time then gets NONE.
 			actor->first_command_script_index = NONE;
 			actor->active_command_script_index = NONE;
 			actor->path_location.sector_index = NONE;

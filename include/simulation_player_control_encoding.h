@@ -38,8 +38,9 @@ struct s_scenario_definition_list
    definition is absent or missing from the list. */
 void __fastcall scenario_definition_index_encode(long definition_index, s_bitstream *stream);
 
-/* Reads the entity identifier, world pose and velocities. Returns false for NONE, nonfinite position
-   or velocities, or axes that fail the unit length and perpendicularity checks. */
+/* Reads the motion and returns true if the entity identifier differs from NONE, the world position
+   and velocities are finite, and the axes are perpendicular unit vectors.
+   The reader does not check whether the stream ran out. */
 bool __fastcall simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *state);
 
 /* Reads the optional aim target and returns true if it is absent or its identifier differs from NONE.

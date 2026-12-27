@@ -40,8 +40,8 @@ enum e_session_clock_kind
 
 struct s_bitstream;
 
-/* The browser's XUID list starts at 0xbe, so each ID has word alignment.
-   Matchmaking uses dwords in s_message_identity. */
+/* An XUID identifies an online player. The browser's list of these IDs starts at 0xbe,
+   so each ID has word alignment. Matchmaking uses dwords in s_message_identity. */
 struct s_session_player_identifier
 {
 	word words[sizeof(XUID) / sizeof(word)];
@@ -145,7 +145,7 @@ bool session_description_valid(const s_session_description *description);
 void __stdcall session_description_encode(s_bitstream *stream, void *session);
 
 /* Unpack a listing and return true if the counts and settings are valid and the stream does not overflow.
-   The second player count must cover the first. Only scores in both team masks are stored.
+   The second player count must cover the first. Store a team score only if both masks include that team.
    Ignore appearance errors. */
 bool __stdcall session_description_decode(s_bitstream *stream, void *session);
 

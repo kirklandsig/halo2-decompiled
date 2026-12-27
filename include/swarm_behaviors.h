@@ -27,8 +27,9 @@ extern s_slot_action_handler g_actor_behavior_swarm_hold_distance;
    no parent and no body assignment. Do this only with AI active and at most 13 actors awake. */
 extern s_slot_trigger_handler g_actor_behavior_swarm_claim_body;
 
-/* The group that a swarm actor runs. It chooses among the four behaviors above, a command script and holding
-   position, in order of priority. */
+/* Chooses whether the swarm actor follows a command script, scatters, holds its distance, attacks or holds
+   position, in order of priority. The body claim trigger can give one creature an assignment without
+   changing the actor's behavior. */
 extern s_slot_group_handler g_actor_behavior_swarm_root;
 
 #endif

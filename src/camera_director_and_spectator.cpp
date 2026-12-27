@@ -428,8 +428,9 @@ PRIVATE inline bool camera_spectator_is_team_game(s_current_game *options)
 	return result;
 }
 
-// Goes on to the next player and restarts the time for this target. Only teammates are watched in a team game and,
-// outside multiplayer, when the player has any. The camera blends to a new target.
+// Searches for the next player to watch and restarts the timer even if the search fails.
+// The search admits only teammates in a team game and, outside multiplayer, when the watcher has any.
+// The camera blends to a different unit if it finds one. Otherwise it keeps the current target.
 // @retail 0x23dda0
 void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 {

@@ -69,7 +69,8 @@ public:
 	   body can appear more than once. A placed shape ignores bodies without a shape here and in remove_body. */
 	virtual void add_body(void *body, bool check_duplicates) = 0;
 
-	/* Takes a leaving body off the list and tells the overlap listeners, even if the list did not have it. */
+	/* Tells the overlap listeners whether the body is present, then removes one occurrence if present.
+	   A box removes the first occurrence. A placed shape removes the last and ignores bodies without a shape. */
 	virtual void remove_body(void *body) = 0;
 
 	/* Does nothing in any volume. What the physics world means by this call is unknown. */

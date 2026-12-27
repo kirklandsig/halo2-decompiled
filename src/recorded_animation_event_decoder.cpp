@@ -211,9 +211,9 @@ PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_dir
 typedef void (__stdcall *animation_event_handler)(s_recorded_animation_directions *,
 	s_playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
 
-// Indexed by event type. Type 0 consumes a header and delay only. Type 1 ends playback and stays under the
-// cursor. Types 7 to 14 and 15 to 22 are the turns. Counted from the first of its group, the type is the mask of
-// the directions that turn.
+// Indexed by event type. Type 0 consumes a header and delay only. Type 1 stays under the cursor and ends
+// playback only when the remaining ticks equal its delay. Types 7 to 14 and 15 to 22 are the turns.
+// Subtract the first type in each group to get the mask of the directions that turn.
 animation_event_handler const g_recorded_animation_event_handlers_table[k_recorded_animation_event_type_count] =
 {
 	NULL,

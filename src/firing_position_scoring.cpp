@@ -1827,8 +1827,9 @@ bool firing_position_finalize_candidate(
 	return result;
 }
 
-// The order for sorting: true when the first candidate comes after the second. Valid ones come first, then
-// those without a flag, then those with the higher score. Both indices refer to g_firing_position_candidate_table.
+// Returns true if the first candidate ranks below the second. Valid candidates come first.
+// Among candidates of equal validity, unflagged ones come first. A higher score breaks a tie.
+// Both indices refer to g_firing_position_candidate_table.
 // @retail 0x2600e0
 bool __stdcall firing_position_is_ranked_lower(
 	long first_index,

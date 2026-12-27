@@ -619,7 +619,7 @@ struct s_havok_component_phantom_overlap_array
 			k_havok_array_block_tag);
 	}
 
-	/* The last element takes the removed one's place. */
+	/* Removes the entry at index and fills its place with the last entry. */
 	void remove_at(long index)
 	{
 		size--;
@@ -756,8 +756,8 @@ inline hkRigidBody *havok_component_rigid_body_get(long rigid_body_index, s_havo
 	return component->rigid_bodies[rigid_body_index].rigid_body;
 }
 
-/* Applies the inverse component transform. Moving a fixed body in the world requires removing and
-   reinserting the component. */
+/* Sets the body's world pose. Applies the inverse component transform when transformed is set.
+   Moving a fixed body in the world requires removing and reinserting the component. */
 void havok_component_rigid_body_transform_set(long rigid_body_index, s_havok_component *component,
 	hkTransform const *transform);
 
@@ -811,8 +811,8 @@ void __fastcall havok_component_add_constraint(
 	s_havok_component *component, s_havok_constraint_entities *constraint, short constraint_type,
 	short definition_index);
 
-/* Uses the main body's matrix when available and the object's world matrix otherwise. Both pass through
-   havok_component_body_to_object. */
+/* Writes the object's world matrix. Uses the main body's matrix when available and the object's
+   world matrix otherwise. Both pass through havok_component_body_to_object. */
 void __fastcall havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
 
 /* Returns the sum of live contact bytes, reserved joint, body and overlap storage and external lists
@@ -847,7 +847,8 @@ void __fastcall havok_components_dispose(void);
 /* Frees a component and takes its object out of g_havok_object_count. */
 void __fastcall havok_component_delete(long component_index);
 
-/* Moves the vehicle's friction point volume to the supplied pose if it has one. */
+/* Moves the vehicle's friction point volume to the supplied pose if the vehicle has one.
+   The volume must already belong to a world. */
 void __fastcall havok_component_transform_set(s_havok_component *component, transform4x3f const *matrix);
 
 /* Builds the bodies that the type of the object asks for (0 biped, 1 vehicle, 7 machine, 11 crate, 12
@@ -918,8 +919,9 @@ void __fastcall havok_component_keyframe_body(
 
 /* Returns one tick's velocity change, bounded by the acceleration step. The exponent applies to the full
    distance or angle before subtracting the desired value. scale_by_mass divides acceleration by mass
-   when mass exceeds 0.001. force_acceleration bypasses the stopping test. Writes the magnitude of
-   velocity / limit to ratio, or zero when the magnitude of limit is at most 0.001. */
+   when mass exceeds 0.001. force_acceleration bypasses the stopping test. When allow_reverse is false,
+   the current velocity is the lower bound for a step above 0.001 and the upper bound otherwise.
+   Writes the magnitude of velocity / limit to ratio, or zero when the magnitude of limit is at most 0.001. */
 real __fastcall havok_phantom_compute_velocity_change(
 	bool allow_reverse, bool scale_by_mass, real mass, real current_distance_or_angle, real acceleration,
 	real velocity, real limit, real desired_distance_or_angle, real exponent, bool force_acceleration, real *ratio);
@@ -964,12 +966,15 @@ long __stdcall havok_component_contact_add(
 	long object_index, char contact_surface_flags, hkEntity *entity_a, hkEntity *entity_b, real friction,
 	real restitution, short material_a, short material_b);
 
-/* Returns the last body with model entries, or NONE, regardless of node_index. The preliminary search
-   can loop if the node has a parent and neither has a model body. */
+/* Returns the last rigid body index with model entries, or NONE, regardless of node_index.
+   When GAME_BUILD is false, a preliminary search can loop forever if the node has a parent
+   and neither has a model body. */
 long __fastcall havok_component_last_mapped_body(s_havok_component *component, long node_index);
 
-/* Copies body poses to unmarked model nodes, adds height_offset in world units and marks the nodes
-   in updated. Skips single-root components and keyframed bodies. Restores missing ancestors below
+/* Copies body poses to eligible unmarked model nodes, adds height_offset in world units and marks
+   the nodes in updated. Skips single-root components and keyframed bodies. Each body's first model
+   node supplies its reference pose. The copy skips descendants of that node and applies the child
+   shape's transform to nodes outside its subtree. A second pass restores missing ancestors below
    the root. */
 void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword *updated, real height_offset);
 

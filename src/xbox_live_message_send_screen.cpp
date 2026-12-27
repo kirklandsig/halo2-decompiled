@@ -431,9 +431,9 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 }
 
 /* Prepares the draft and tries to start a task that sends it. A typed gamertag takes priority over the
-   recipient list and the selected player. The send routine passes the block to the task or frees it if no
-   task starts. Even a missing block or a task that does not start counts as a send attempt, after which the
-   screen closes. An empty plain message leaves the editor open. */
+   recipient list and the selected player. If the block exists, an empty plain message leaves the editor
+   open without a send attempt. The send routine passes the block to the task or frees it if no task starts.
+   A missing block or a task that does not start still counts as a send attempt. The screen then closes. */
 // @retail 0x2b7e69
 void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 {

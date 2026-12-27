@@ -43,7 +43,7 @@ public:
 
 #include "havok_stream_services.h"
 
-// Every stream ID opens a new debug writer.
+// Returns a new debug writer. The factory ignores the stream ID.
 // @retail 0x2d76f0
 c_havok_debug_writer *c_havok_file_stream_factory::open(long stream_id)
 {

@@ -311,8 +311,9 @@ void actor_record_impulse(long actor_index, const vector3f *direction, real magn
 	}
 }
 
-// Writes a unit vector along the actor's movement or, if stationary, toward its movement goal's destination.
-// Returns false for a swarm or when there is no direction to give.
+// Return true if the actor supplies a nonzero direction and write it as a unit vector.
+// Use the steering direction while moving or the direction to the path destination at rest.
+// Return false for a swarm or when there is no direction to give.
 // @retail 0x1e3370
 bool actor_get_movement_direction(long actor_index, void *direction_out)
 {
@@ -366,9 +367,11 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 }
 #pragma inline_depth()
 
-// Decide whether this actor may update its path and tracking this tick.
-// Each tick grants at most one update of each kind across all actors.
-// The first eligible actor past both the time limit and last tick's longest unserved wait gets the update.
+// Decide whether this actor may update its path and its tracking this tick.
+// Across all actors, grant at most one path update and one tracking update per tick.
+// For each kind, choose the first eligible actor that has waited more than half a second
+// and longer than any eligible actor that missed that update last tick.
+// Only path updates require actor_can_update_path_location.
 // @retail 0x1e3790
 void actor_schedule_periodic_updates(long actor_index)
 {

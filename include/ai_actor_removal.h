@@ -7,7 +7,8 @@
 /* Removes one squad's actors or all actors if squad_index is NONE.
    Does nothing while AI is inactive. free_immediately frees units now instead of marking
    them for deletion. Swarms are deleted in either case.
-   Removal counts as a casualty for the actor's clump and, if eligible, the assault. */
+   The actor's clump, a group of nearby teammates, counts the removal as a casualty.
+   The group assault also counts it if the actor's character has the assault bit set. */
 void __fastcall ai_remove_squad_actors(long squad_index, bool free_immediately);
 
 /* Consume one entry from the importance list in buffer. Return 1 for an actor, the stored unit

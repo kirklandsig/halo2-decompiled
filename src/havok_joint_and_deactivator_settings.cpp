@@ -114,7 +114,7 @@ s_havok_solver_result *c_havok_spring::runtime()
 	return results;
 }
 
-// Requires a strictly positive spring rest length.
+// Returns true if the spring's rest length is strictly positive.
 // @retail 0x314960
 s_havok_bool_result c_havok_spring::valid() const
 {
@@ -317,7 +317,7 @@ static __forceinline float havok_vector_length_squared(__m128 delta)
 	return length_squared;
 }
 
-// Tests whether the body's translation and rotation are small enough to pass the strict sleep test.
+// Returns true if the body's translation and rotation both fall below the strict sleep limits.
 // Both sleep tests scale the squared quaternion difference by the squared shape radius.
 // Each test updates its own reference pose only when the body fails it.
 // @retail 0x3144b0

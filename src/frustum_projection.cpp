@@ -382,9 +382,11 @@ PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const
 // Returns true if at least two frustum edges survive clipping and their projected bounds touch or overlap
 // the clip rectangle. Writes those bounds and trims only x and y to the rectangle.
 // The optional convex hull is the smallest convex outline around the projected points before trimming.
-// Usually the projection uses the eight edges of the source pyramid. A portal is an opening between
-// two rooms of the level. If its plane cuts the pyramid, the four rays from the eye meet that plane
-// at four new corners. The projection then uses the two four-sided outlines and the four edges joining them.
+// The projection uses the eight edges of the source pyramid when plane_index is NONE.
+// Otherwise plane_index names the plane of a portal, an opening between two rooms of the level.
+// The four rays from the eye give four new corners on that plane. The projection uses the two
+// four-sided outlines and the four edges joining them. It does not check whether the intersections
+// lie between the eye and the far corners.
 // @retail 0x1648d0
 bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_view *view,
 	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)

@@ -1062,6 +1062,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 			view->last_detection_time = now;
 		if (reference->visual_detection_level > _detection_none)
 		{
+			// The ground lookup writes only the path point. The sector has a separate output,
+			// so last_seen_position needs no room for the rest of s_location_view.
 			path_find_root_ground_point(reference->object_index, NULL, (s_location_view *)view->last_seen_position);
 			view->last_seen_time = now;
 		}
@@ -1071,8 +1073,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	prop_state_get_from_ref(reference)->has_perception_update = 1;
 }
 
-// Considers a unit that has just died or is making a melee attack as the actor's hazard.
-// Returns true if it becomes the hazard. The danger radius comes from the observer's vitality settings.
+// Returns true if the actor selects a unit that has just died or is making a melee attack as its hazard.
+// The danger radius comes from the observer's vitality settings.
 // The original never stores the prop reference here. It stays zero, so the actor cannot dive and the
 // next update drops the hazard.
 // @retail 0x265550
@@ -1107,9 +1109,8 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 	return result;
 }
 
-// Considers a vehicle as the actor's hazard, for its pending damage or for its motion.
-// Returns true if it becomes the hazard. A driverless vehicle with pending damage takes precedence
-// over a moving vehicle.
+// Returns true if the actor selects the vehicle as its hazard because of pending damage or motion.
+// A driverless vehicle with pending damage takes precedence over a moving vehicle.
 // @retail 0x265290
 bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_index)
 {

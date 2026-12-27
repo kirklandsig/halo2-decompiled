@@ -47,7 +47,7 @@ extern bool g_immediate_draw_active;
 
 /* Shader passes and device state */
 
-/* Copies each material bitmap's tag, frame and detail bias into the shader state.
+/* Copies the tag, frame and detail bias of each material bitmap selected by the range into the shader state.
    A missing bitmap selects the default from the render globals. */
 void __fastcall shader_state_load_bitmaps(s_render_reset_state *state, word const *range);
 
@@ -130,8 +130,9 @@ void __fastcall visibility_slots_read_results(void);
    without a match, disabled tests, no current view, a scaled frame or a depth layer. */
 long __fastcall visibility_slot_find_or_add(s_slot_key *key, const void *data, long size);
 
-/* Multiplies this slot's visibility by the linked slot's fraction when read. NONE clears the link.
-   Ignores invalid indices and requests outside an active player view. */
+/* Stores linked_index as the link of slot_index. Passing NONE for linked_index clears the link.
+   When the link is used, visibility_slot_get_fraction multiplies the fraction of slot_index
+   by the fraction of linked_index. Ignores invalid indices and requests outside an active player view. */
 void __fastcall visibility_slot_set_link(long linked_index, long slot_index);
 
 /* Returns a fraction in [0, 1], or 1 for an invalid or unused slot. Unless skip_link is set,
@@ -139,8 +140,9 @@ void __fastcall visibility_slot_set_link(long linked_index, long slot_index);
 real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link);
 
 /* Requests a visibility test and returns true if the renderer should draw this view's water.
-   The draw callback gets the address of the water state. The result is false without a slot
-   or when the test bit from two frames ago is set and the slot's stored visible fraction is zero. */
+   water_state holds the address of the water plane. The draw callback gets a pointer to the slot's
+   copy of that address. The result is false without a slot or when the test bit from two frames ago
+   is set and the slot's stored visible fraction is zero. */
 bool __stdcall water_test_visibility(dword water_state);
 
 /* Immediate drawing and weather */
@@ -153,7 +155,7 @@ void __fastcall immediate_draw_line_strip(color4f const *color, short_point2d co
 void __fastcall immediate_draw_finish(void);
 
 /* Selects the weather pixel shader and always returns true.
-   It draws plain lines when lines is set and textured points otherwise. */
+   Lines use the vertex color alone. Points multiply it by the color of the texture. */
 bool __fastcall weather_particles_set_shader(bool lines);
 
 /* Timed effects and screen filters */
@@ -166,8 +168,8 @@ real __fastcall timed_effect_get_value(long index);
    means that a value is not set. */
 void __fastcall bloom_overrides_allocate(void);
 
-/* Sets up a brightness measurement using 30 percent red, 59 percent green and 11 percent blue.
-   Ignores context and returns true. */
+/* Sets up the brightness measurement and always returns true so the screen quad draws.
+   Uses 30 percent red, 59 percent green and 11 percent blue. Ignores context. */
 bool __stdcall luminance_filter_set_states(void *context);
 
 /* Draws the saved screen with opacity equal to strength capped at 1 raised to a nonnegative exponent.
@@ -185,8 +187,9 @@ long __fastcall render_filter_radial_blur(
 /* Blurs the image by combining four samples around each pixel. Distortion sets their spread, which grows
    by a factor of 1 + falloff each pass. A fractional last pass narrows it.
    Targets and return value follow render_filter_radial_blur.
-   For both blurs full_surface selects the entire target. Configure sets the shader's brightness
-   weight from scale and its alpha boost from offset (zero for radial blur), each clamped to [0, 1]. */
+   For both blurs full_surface selects the entire target. When configure is set, the shader favors
+   brighter samples according to brightness_weight and multiplies mean alpha by 1 + alpha_boost.
+   Both values are clamped to [0, 1]. Radial blur uses an alpha boost of zero. */
 long __fastcall render_filter_blur(
 	long source, real passes, real distortion, real falloff, long target, long alternate, long output,
 	long configure, long full_surface, real scale, real offset);

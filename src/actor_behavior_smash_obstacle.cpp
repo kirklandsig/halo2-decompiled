@@ -73,8 +73,9 @@ s_slot_trigger_handler g_actor_behavior_smash_obstacle =
 	_behavior_smash_obstacle, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_smash_obstacle_trigger
 };
 
-// Time a blow against the blocking object without interrupting the movement behavior.
-// The trigger shares the no-replacement result with the projectile dodge.
+// Requests a blow when the actor is close enough to strike the obstacle without stopping.
+// Always returns NONE so the movement behavior continues, even when the actor strikes.
+// The projectile dodge trigger uses the same return value.
 // @retail 0x255740
 short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot)
 {

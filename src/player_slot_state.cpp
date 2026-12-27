@@ -737,7 +737,8 @@ void player_slot_open_profile_screen(long controller, bool online)
 }
 
 /* Loads the saved profile and opens the account picker if already logged on or if the network
-   is running and no slot is signed in. Otherwise the slot signs in locally. */
+   is running and no slot is signed in. Otherwise it tries to sign in locally. Local sign-in
+   requires a successful profile load and a file index. */
 // @retail 0x19060a
 void player_slot_sign_in_profile(long controller, long profile_index)
 {
@@ -771,7 +772,8 @@ void player_slot_sign_in_profile(long controller, long profile_index)
 	}
 }
 
-/* Whether the account that a controller logged on with may talk. */
+/* Returns true if the controller's logged-on user has a nonzero user ID, is not a guest
+   and has no voice restriction. */
 __forceinline bool logon_user_voice_allowed(long index)
 {
 	XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
@@ -1475,7 +1477,7 @@ char const *player_slots_campaign_level_path(void)
 	return "";
 }
 
-// Requests status updates for friends of logged-on players who are not guests.
+// Sends the player's changed status to friends if the player is logged on and is not a guest.
 // Sets the playing and joinable flags only with a session. The playing flag requires a multiplayer mode.
 // @retail 0x190f9b
 void player_slot_update_friends_status(long index)

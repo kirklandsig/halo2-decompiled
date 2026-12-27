@@ -130,8 +130,8 @@ void __fastcall squad_assign_vehicle(long squad_index, long object_index);
    Update both balances after the roll. */
 bool __fastcall squad_roll_character_substitution(short squad_index, real probability);
 
-/* Puts the squad and its active actors to sleep. Each actor notes the time, and the count of active actors
-   goes down. */
+/* Puts the squad and its active actors to sleep. Each actor put to sleep records the time and
+   reduces the count of active actors by one. */
 void __fastcall squad_suspend_members(long squad_index);
 
 /* Tells how to decide whether a substitute takes the character's place. If enabled is set, roll with
@@ -186,9 +186,11 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 /* Spawns the squads that are there from the start of the map. */
 void __fastcall squad_spawn_on_map_start(void);
 
-/* Give a group its first order from the scenario, after its parents have theirs. Mark completed groups in
-   handled_groups, one bit per group. Skip initialized or marked groups. With no valid scenario order, only
-   a group already holding an order can inherit here. */
+/* Set up a group's first order. Skip initialized or marked groups. Mark completed groups in
+   handled_groups, one bit per group. Mark the group initialized before visiting its parent so
+   the parent can pass an order down to it. The group's own valid scenario order then takes
+   precedence. Without one, the group takes the parent's order at this last step only if the
+   group already has an order. */
 void __stdcall squad_group_initialize_orders(long group_index, dword *handled_groups);
 
 /* Set the group's order and pass it down to initialized groups and squads as inherited. A group's own

@@ -13,8 +13,9 @@ void __cdecl havok_multiray_convex_closest_points(
 void __cdecl havok_convex_multiray_closest_points(
 	void const *convex_body, void const *multiray_body, void const *input, void *collector);
 
-/* Reverse the cast direction and return hits in the caller's body order. The main collector receives
-   a path fraction. The optional start collector receives the nearest initial contact with its signed
+/* Cast the convex body against the multiray shape by moving the rays along the reverse path.
+   Report hits to the collectors in the caller's body order. The main collector receives a path
+   fraction. The optional start collector receives the nearest initial contact with its signed
    distance if that distance is below the requested tolerance. */
 void __cdecl havok_convex_multiray_linear_cast(
 	void const *convex_body, void const *multiray_body, void const *input, void *collector, void *start_collector);

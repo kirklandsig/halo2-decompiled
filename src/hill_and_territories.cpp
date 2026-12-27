@@ -657,7 +657,8 @@ static inline bool hill_is_team_game()
 	return result;
 }
 
-// This inlined marker lookup uses the viewing player's model to select the HUD style.
+// Set the HUD marker color for the viewing player's model.
+// This inline lookup uses the default style when there is no viewing player.
 static __forceinline void local_marker_color_inline(s_color_bits *color)
 {
 	color3f *marker = &g_hud_marker_style_colors[_hud_marker_style_default].rgb;
@@ -982,7 +983,8 @@ bool c_territories_game_engine::prepare_round()
 	return true;
 }
 
-/* A player who changes teams loses every territory they hold. Distributed clients leave this to the host. */
+/* Release every territory the player holds and remove its flag when the player changes teams.
+   Distributed clients leave this to the host. */
 // @retail 0x2bf4e0
 void c_territories_game_engine::on_player_team_changed(long player_index)
 {
@@ -1767,7 +1769,8 @@ void c_hill_game_engine::add_spawn_influences(long player_index, long list_point
 	}
 }
 
-// A newly registered flag takes the colors of the current holder.
+// Apply the current holder's colors to a newly registered flag.
+// Leave the colors unchanged if the territory has no holder with a valid player record.
 // @retail 0x2c0400
 void c_territories_game_engine::on_objective_registered(long object_index)
 {

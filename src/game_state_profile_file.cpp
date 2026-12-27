@@ -34,9 +34,9 @@ bool game_state_profile_read_header(long profile_index, void *header, long heade
 	return succeeded;
 }
 
-// Reads the whole saved game state and waits for completion. The port returns true only if the read
-// succeeds and the signature matches. The console returns no status. A signature mismatch leaves
-// the bytes already read in the destination.
+// Reads the whole saved game state and, on the port, returns true only if the read succeeds
+// and the signature matches. Both builds wait for completion. The console returns no status.
+// A signature mismatch leaves the bytes already read in the destination.
 #if GAME_BUILD
 bool game_state_profile_read(long profile_index, void *state, long size)
 #else
@@ -76,7 +76,8 @@ bool game_state_profile_write(long profile_index, void const *state, long header
 	return succeeded;
 }
 
-// Makes sure that a profile has the file for its game state at full size, so that a later save fits.
+// Reserves space in the profile for a later save and returns true if the file already has
+// enough space or the reservation succeeds. The space includes the state and its signature.
 // @retail 0x124770
 bool game_state_profile_reserve_file(long profile_index)
 {

@@ -92,8 +92,8 @@ void clump_update_prop_list(long clump_index);
 void clump_refresh_prop_states(long clump_index);
 __declspec(noinline) void clump_regroup_all();
 
-// Declare the member walk here so the original compiler can inline it before its definition.
 // Returns the next member or NULL at the end, saving the link to its successor.
+// Declare the member walk here so the original compiler can inline it before its definition.
 PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator);
 
 /* All three steps return the next clump, or NULL at the end or while the AI is inactive. The same step stands here
@@ -448,7 +448,9 @@ short __stdcall clump_idle_update(long clump_index, real *at_level, real *at_or_
 	return NONE;
 }
 
-// Returns to idle after 30 seconds. The next enemy the clump has never seen counts as its first again.
+// Returns to idle after 30 seconds and clears the clump's first enemy flag.
+// Each prop keeps its own record of whether it has been seen as an enemy.
+// The next hostile prop without a recorded sighting counts as the clump's first enemy.
 // @retail 0x26b660
 short __stdcall clump_postcombat_update(long clump_index, real *at_level, real *at_or_above)
 {
@@ -776,6 +778,7 @@ void clump_unlink_prop_reference(s_prop_datum *node)
 	node->next_for_prop = NONE;
 }
 
+// Returns the next prop reference on an actor's list, or NULL at the end.
 // These declarations let the compiler inline both walks before their definitions to match the original's code.
 PRIVATE __forceinline s_prop_node_view *clump_member_prop_next(s_iterator *iterator);
 // Returns the next shared prop or NULL at the end, saving the link to its successor.
@@ -2234,7 +2237,7 @@ void clump_update_prop_list(long clump_index)
 		}
 	}
 
-	// Rescore known props first and free those below the current threshold.
+	// Rescore all existing props first and free those below the current threshold.
 	s_prop_candidate_view candidates[k_clump_candidate_limit];
 	s_iterator props;
 	props.next = clump_get(clump_index)->first_prop;

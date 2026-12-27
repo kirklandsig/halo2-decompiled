@@ -368,8 +368,9 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 	return result;
 }
 
-// Asks for the geometry of the chosen sections of a model and tells whether all of it is loaded. The geometry
-// cache is asked to wait for missing sections but skips such waits (g_geometry_cache_wait_disabled).
+// Requests the chosen model sections and returns true if all are loaded.
+// The cache normally skips the requested wait because g_geometry_cache_wait_disabled is set.
+// It still waits for urgent reads on the last frame of the loading countdown.
 // @retail 0x3e320
 bool render_model_sections_are_loaded(long tag, byte const *section_indices)
 {
@@ -409,7 +410,8 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
 			s_decal_datum *group = (s_decal_datum *)(g_decals->data + (entry->first_index & k_record_pool_index_mask) * (long)sizeof(s_decal_datum));
 			if (group->last_view_index != (short)g_render_world_view_count)
 			{
-				// A pointer into the middle of s_decal_tag_settings, to match the original's code
+				// Reads s_decal_tag_settings::bitmap_index through a pointer into the middle of the tag
+				// to match the original's code.
 				s_decal_texture_settings *definition = (s_decal_texture_settings *)(g_tag_instances[entry->tag_index & k_tag_index_mask].bytes + k_decal_texture_settings_offset);
 				group->last_view_index = (short)g_render_world_view_count;
 				if (g_decal_current_bitmap_tag_index != definition->bitmap_index || g_decal_current_bitmap_index != entry->signed_bitmap_index)
@@ -487,7 +489,8 @@ bool camera_find_cluster(point3f *point, long *cluster, long *leaf)
 	return result;
 }
 
-// Checks whether the root object belongs to the local player in first-person view.
+// Returns true if the camera is in first person and the local player controls the biped
+// at the root of the object's attachment chain.
 // @retail 0x3e9c0
 bool object_is_in_first_person_view(long object_index)
 {
@@ -619,7 +622,8 @@ void visible_geometry_reset(void)
 		g_visible_geometry.list.current = g_visible_geometry.list.previous;
 }
 
-// Locates the section for a model, a cluster or an instance of level geometry.
+// Returns a pointer to the section's s_geometry_part_summary for a model, a cluster
+// or an instance of level geometry.
 // @retail 0x44940
 void *visible_geometry_get_section_info(short index, bool instance)
 {
@@ -770,7 +774,8 @@ void __stdcall visible_geometry_collect(bool includes_children)
 void visible_clusters_mark_seen(void);
 
 // Builds visibility for the current camera and records the clusters it sees.
-// In first person the query includes the viewer's unit.
+// In first person the query adds the viewer's unit if the search misses it and
+// the object list has room before its last slot.
 // Placed objects have a separate visibility test when enabled.
 // @retail 0x2b990
 void render_view_build_visibility(long local_player_index)
@@ -943,8 +948,10 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 	return result;
 }
 
-// Prepares the shape of a light and tells whether to draw it: if it is bright enough, may be seen in this view
-// and lies in a cluster or follows the camera in first person. A light for small views is left out of all others.
+// Returns true if the light should be drawn and its shape is ready.
+// A light bright enough and allowed in this view must pass shape preparation.
+// It must also lie in a cluster or follow the camera in first person.
+// A light for small views is left out of all others.
 // @retail 0x31590
 bool light_should_draw(long index, s_light_shape *shape)
 {
@@ -1007,10 +1014,12 @@ byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 
 __declspec(noinline) void object_render_state_set_detail_level(long object_index, signed char detail_level);
 
-// Picks loaded sections for the regions of an object's model and leaves their detail level in level.
-// At the requested level a region can keep its previous permutation while the requested one loads. If that fails,
-// the function tries the level shown last without starting another read. First-person models use the first
-// permutation of every region. Returns false if neither level can be drawn.
+// Selects loaded sections for the model's regions and returns true if it finds a usable detail level.
+// On success, level holds that detail level.
+// At the requested level a region can keep its previous permutation while the requested one loads.
+// If that fails, the function tries the level shown last without starting another read.
+// First-person models use the first permutation of every region.
+// Returns false if neither level can be drawn.
 // @retail 0x4c190
 bool object_choose_loaded_detail_level(long *region_count, long object_index, bool uses_first_person_models, long tag,
 	short *level, signed char previous_level, signed char *sections, bool *fallback)
@@ -1181,7 +1190,8 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 			else
 				success = false;
 		}
-		// Its light transfer for each region, the packed tint colors and the lighting record
+		// When the model uses light transfer, sample the light for each region and store it
+		// in node coordinates. Then update the packed tint colors and the lighting record.
 		if (!reuse && success)
 		{
 			if (batch->flags & k_render_batch_light_transfer_flag)
@@ -1224,7 +1234,7 @@ void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc 
 void decals_draw_layer(long layer)
 {
 	decal_layer_set_render_state(layer);
-	masked_list_iterate(g_visibility_camera_query.legacy_lists.clusters, 0xffff, decals_draw_cluster);  // with any mask
+	masked_list_iterate(g_visibility_camera_query.legacy_lists.clusters, 0xffff, decals_draw_cluster);  // All 16 bits set includes even clusters with no flags.
 	g_render_state_cache[_render_state_solid_offset_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 }

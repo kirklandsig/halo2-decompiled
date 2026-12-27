@@ -50,7 +50,7 @@ void game_results_get_player_appearance(long index, s_game_results_appearance *a
 }
 
 // Gets the player's adjusted skill level from the final results, or -1.
-// The hopper skill level occupies the following short.
+// The following short holds the player's skill level for the matchmaking playlist (the hopper).
 // @retail 0x196da0
 long game_results_get_player_level(long index)
 {

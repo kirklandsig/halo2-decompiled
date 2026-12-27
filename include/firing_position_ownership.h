@@ -87,8 +87,9 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	byte *scratch, bool has_valid_search_path, bool set_movement_goal);
 
 /* Adds a position to the four that the actor remembers. A new one replaces the oldest.
-   actor_adopt_firing_position marks the old position when the actor changes claims.
-   A repeat can clear the mark but cannot set it. The history test counts either kind of entry.
+   When the actor switches to a different position, actor_adopt_firing_position asks to mark the old one.
+   A new entry gets the requested mark. A repeat can clear the mark but cannot set it.
+   Giving up a claim without taking another skips history. The history test counts either kind of entry.
    Ignores g_firing_position_none. */
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked);
 

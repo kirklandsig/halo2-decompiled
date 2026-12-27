@@ -398,9 +398,10 @@ void device_play_effect(long object_index, long tag_index)
 	}
 }
 
-// Returns true if the group accepts a new target between 0 and 1. Resetting the group or setting its
-// single-change limit restores the change. Power changes play effects. The distributed authority marks
-// locally owned devices for synchronization on position changes.
+// Returns true if the group accepts a new target after clamping it to [0, 1].
+// Resetting the group or setting its single-change limit restores the change.
+// Power changes play effects. In a distributed game, the host marks locally owned devices
+// for synchronization on position changes.
 // @retail 0x1071e0
 bool __stdcall device_group_request_value(long group_index, real value)
 {
@@ -1488,7 +1489,8 @@ bool __stdcall device_advance_tick(long device_index)
 		}
 	}
 
-	// Snap machine rigid bodies when a forced update is pending, clearing the flag once settled.
+	// Snap the machine's rigid bodies on a forced update. Clear the flag when the object's
+	// initial awake countdown runs out or the device index is NONE.
 	if (((device->flags & k_device_scripted_position_flag) || device->position_group_index != NONE) &&
 		(device->flags & k_device_force_update_flag))
 	{

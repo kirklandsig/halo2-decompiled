@@ -108,7 +108,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(
 	description.collision_shape = shape;
 	description.dynamics_kind = (byte)*motion_override;
 	description.orientation = orientation;
-	// The high half selects the group and the low half the collision layer.
+	// The high 16 bits select the filter group. The low five bits select the collision layer.
 	description.collision_filter = (filter_group << 16) | (override_layer ? k_havok_model_override_layer : collision_layer);
 	description.linear_damping = linear_drag;
 	description.angular_damping = angular_drag;

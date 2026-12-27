@@ -16,7 +16,8 @@ enum
 
 /* Object shadows use s_light_settings for the cone. These defaults group the colors and
    intensities for initialization and include the shader reference after the settings.
-   index78, value84 and valueac have no name in s_light_settings either. */
+   The shadow light starts with index78 set to NONE and both value84 and valueac set to 1.0f.
+   Their purposes are unknown. s_light_settings leaves the same bytes unnamed. */
 struct s_light_definition_defaults
 {
 	dword flags;

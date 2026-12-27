@@ -730,7 +730,7 @@ CHECK_OFFSET(s_havok_contact_added_event, rejected, 0x20);
 
 void __cdecl havok_contact_set_mass_scales(void *contact_manager, hkEntity *body_a, hkEntity *body_b, real scale_a, real scale_b);
 
-// The rigid body that a side of a contact belongs to, null when it belongs to something else.
+// Follows the shape's parent links and returns the rigid body at the root, or null if the root is not a rigid body.
 PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_body_link *side)
 {
 	while (side->parent)

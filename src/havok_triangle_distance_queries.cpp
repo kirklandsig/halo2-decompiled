@@ -14,9 +14,12 @@
 #include "sphere_box_contact.h" // Float sign and magnitude masks.
 #include "havok_box_manifold_entry.h"
 
-// The closest point is the projection onto the line, clamped to the segment. The return value is
-// 8 at the start, 4 at the end and 0 between them. A segment of zero length always selects the start.
+// Writes the closest point on the segment to out and returns 8 at the start, 4 at the end
+// or 0 between them. The function clamps the projection onto the line to the segment.
+// A segment of zero length always selects the start.
 // These are the endpoint flags for the second segment in havok_segments_find_closest_points.
+// The cross products below use _MM_SHUFFLE(3, 0, 2, 1) for y, z, x and
+// _MM_SHUFFLE(3, 1, 0, 2) for z, x, y. Both leave the fourth component in place.
 // @retail 0x308830
 long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
 {
@@ -248,7 +251,8 @@ const s_triangle_corner_tables g_triangle_corner_tables =
 	{2, 0, 1, 2, 0, 0, 0, 0, 0, 0}
 };
 
-// One Newton step refines the reciprocal square root of the first component for use in all four.
+// Returns the reciprocal square root of the first component in all four lanes.
+// One Newton step refines the initial estimate.
 __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);

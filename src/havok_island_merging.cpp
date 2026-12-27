@@ -178,7 +178,8 @@ HAVOK_GROWABLE_ARRAY(s_havok_deferred_pairs, s_havok_deferred_pair);
 class c_havok_body_group_merge_view
 {
 public:
-	// The deleting destructor runs without a null check.
+	// Destroy the island and free its storage if the caller sets the free flag.
+	// The caller invokes the deleting destructor without a null check.
 	virtual void destroy(unsigned int flags) {}
 
 	long unknown4;

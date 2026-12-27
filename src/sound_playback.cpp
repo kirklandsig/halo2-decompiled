@@ -141,7 +141,8 @@ struct s_sound_location_overrides
 };
 CHECK_OFFSET(s_sound_location_overrides, minimum_distance, 0x34);
 
-/* The attenuation, random gain and pitch limits that a sound tag selects. */
+/* Returns the playback bounds at the index selected by a sound tag.
+   They set the attenuation, random gain and pitch limits. */
 static inline s_sound_playback_bounds *sound_playback_bounds_by_index(short playback_bounds_index)
 {
 	return &g_sound_globals_definition->playback_bounds[playback_bounds_index];
@@ -314,8 +315,9 @@ struct s_sound_listener
 /* The sound system's state, as these functions read it. s_sound_system_channels_view below shows what lies in its
    first bytes. voice_buffer_bits marks the sound driver's voice buffers in use.
    s_sound_system_clock_view resets the clock and ambiences on load.
-   The clock starts at zero for each map. blocks_waiting_update keeps sound_system_update_while_waiting out until the
-   update ends or paused streams resume. master_fade_delay is in milliseconds, or NONE while no fade out is due. */
+   The clock starts at zero for each map. blocks_waiting_update guards against another update while the system
+   updates sounds or changes the pause state. A pause alone does not block sound_system_update_while_waiting.
+   master_fade_delay is in milliseconds, or NONE while no fade out is due. */
 struct s_sound_system_view
 {
 	byte unknown00[0x70];
@@ -1103,8 +1105,9 @@ long sound_definition_rate_limited(long definition_index, long *stage_index)
 			limit->active_stage_index = NONE;
 			limit->end_time = 0;
 		}
-		/* Counters lose one per millisecond. A stage with a positive count resets its counter at
-		   the threshold and passes the attempt to the next stage if there is one. */
+		/* Counters lose one per millisecond. A stage with a positive count passes the attempt
+		   to the next stage when its counter reaches the threshold. Only a stage that passes
+		   the attempt on resets its counter. The last stage keeps its count. */
 		elapsed = sound_system->clock_milliseconds - limit->previous_check_time;
 		for (i = 0; i < limit->counter_count; i++)
 		{
@@ -1448,7 +1451,7 @@ void __stdcall sound_playback_stop(long sound_index, long reason)
 	sound_playback_delete(sound_index);
 }
 
-/* The priority of the sound's class. */
+/* Returns the class priority used to rank this sound for a voice. */
 static inline short sound_definition_priority(s_sound_definition const *definition)
 {
 	return sound_class_definition_get(definition->sound_class_index)->priority;
@@ -1750,8 +1753,9 @@ short sound_playback_choose_preempted_voice(long sound_index, short voice_count,
 	return best;
 }
 
-/* Counts the other voices that play a sound's definition, and those of them from the same source, and gets
-   the limits of its class. started_this_tick is set if one from the same source has only just started. */
+/* Counts the other voices playing the same definition and the subset from the same source.
+   Gets both limits from the sound's class. Sets definition.started_this_tick if a voice in the
+   subset started at the current sound clock time. Leaves source.started_this_tick untouched. */
 // @retail 0x128500
 void sound_playback_count_matching_voices(long sound_index, s_looping_voice_counts *counts)
 {
@@ -2479,8 +2483,9 @@ real sound_listener_get_doppler_pitch(long listener_index, s_sound_position cons
 }
 
 #pragma inline_depth(0)
-// Pauses the sound system, resumes it or forgets the pause (e_sound_pause_request). Pause and resume affect the
-// impulses and the streams of sounds whose class allows a pause. Clearing pause after a load only changes the flag.
+// Pauses the sound system, resumes it or forgets the pause (e_sound_pause_request).
+// Pause and resume affect streams whose sound class allows a pause. They also affect both impulse buffers,
+// which repeat sound effect curves. Clearing pause after a load only changes the pause flag.
 // A request that leaves the flag unchanged does nothing.
 // @retail 0x125a90
 void sound_system_pause_or_resume(long request)
@@ -3513,14 +3518,15 @@ struct s_listener_object_header
 	s_listener_unit *object;
 };
 
-/* The object at an index, read as a unit. */
+/* Returns the unit at the given object index. */
 PRIVATE inline s_listener_unit *listener_unit_get(long index)
 {
 	return ((s_listener_object_header *)g_object_headers->data)[index & k_record_pool_index_mask].object;
 }
 
-/* The view of a local player, or NULL when no structure bsp is loaded. The same as
-   camera_observer_player_get_view_state, inline here to match the original's code. */
+/* Returns the camera view for a local player slot. Returns NULL for NONE or when no structure BSP
+   is loaded. This is the same as camera_observer_player_get_view_state, inline here to match the
+   original's code. */
 static inline s_camera_observer_view *local_player_state(long local_index)
 {
 	s_camera_observer_view *result = NULL;

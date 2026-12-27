@@ -58,7 +58,8 @@ enum
 	k_camera_shake_active_flag = 1 << 0,
 	k_camera_shake_fading_out_flag = 1 << 1,
 
-	/* A new flash can show even with zero ticks left. A new kick or shake starts at full strength. */
+	/* A new flash can show even with zero ticks left. A new kick or shake skips the fade and priority
+	   scaling. The wave still scales a new shake. */
 	k_camera_new_flash_flag = 1 << 0,
 	k_camera_new_kick_flag = 1 << 1,
 	k_camera_new_shake_flag = 1 << 2
@@ -206,7 +207,7 @@ void camera_effects_update(void)
 				{
 					g_rumble_state->entries[index].base_left_motor = 0.0f;
 					g_rumble_state->entries[index].base_right_motor = 0.0f;
-					memset(&slot->fading_left_motor, 0, 4 * sizeof(real)); /* to fading_angle */
+					memset(&slot->fading_left_motor, 0, 4 * sizeof(real)); /* Clear both motor levels, the distance and the angle. */
 				}
 			}
 		}
@@ -837,9 +838,9 @@ static __forceinline void matrix4x3_from_axis_angle(transform4x3f *matrix, vecto
 	matrix->position.x = 0.0f;
 }
 
-// Moves the camera of a local player by its effects. While a script shakes the camera, the player's kick and
-// shake are left out. New kicks and shakes have their full strength. The script's distances for x
-// and y change places, as in the original.
+// Moves the local player's camera for a scripted shake or a hit. A scripted shake takes the place of
+// the player's kick and shake. New kicks and shakes skip the fade and priority scaling. The wave still
+// scales a new shake. The script's distances for x and y change places, as in the original.
 // @retail 0x1546f0
 void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matrix)
 {

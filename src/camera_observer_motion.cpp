@@ -515,7 +515,8 @@ PRIVATE __forceinline void visibility_list_mark_used(dword *valid, long index)
 	valid[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
-/* The original calls this helper even when a window starts a new list. */
+/* Adds a window to the head of a cluster's list.
+   The original calls this helper even when a window starts a new list. */
 __declspec(noinline) void short_list_table_push(s_visibility_window_lists *table, short list_index, short value);
 
 // Puts a value at the head of one list in a table of short lists.
@@ -559,7 +560,8 @@ void visibility_window_queue_push(s_visibility_window_queue *buffer, short value
 /* how camera_observer_is_near_point measures: 0 leaves the distance as it is */
 enum { _camera_distance_with_zoom = 1 };
 
-/* Returns the next local player after index, or the first for NONE.
+/* Returns the next assigned local user index after index, or NONE if none remains.
+   Pass NONE to start with the first assigned user.
    This file keeps its own loop to match the original's code. */
 static inline long local_player_next(long index)
 {
@@ -720,7 +722,8 @@ static inline short list_head(s_visibility_window_lists const *lists, short list
 		lists->heads[list] : NONE;
 }
 
-/* The window after index. The walk along the list has no effect on the result. */
+/* Returns the index of the next window, or NONE at the end of the list.
+   The walk along the list has no effect on the result. */
 static inline short list_next(s_visibility_window_lists const *lists, short list, short index)
 {
 	short current = lists->heads[list];
@@ -1449,8 +1452,9 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 	}
 }
 
-// Tests the line from start to end for an obstruction to the camera. Writes the clear fraction on a hit
-// and leaves it unchanged on a miss. The two masks differ only in whether fog planes count.
+// Returns true if an obstruction blocks the camera's path from start to end.
+// A hit writes the fraction of the line clear before impact. A miss leaves it unchanged.
+// The two masks differ only in whether fog planes count.
 // @retail 0x171d00
 bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool exclude_fog_planes)
 {

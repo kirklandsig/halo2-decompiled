@@ -139,7 +139,8 @@ PRIVATE __forceinline void actor_cover_set_rounded_ticks(real ticks, short *time
 
 // Peeking
 
-// Starts a peek of two to four seconds.
+// Starts a peek of two to four seconds and always returns true.
+// The move callback asks the unit to lean out.
 // @retail 0x1ac090
 bool __stdcall actor_behavior_peek_start(long actor_index, s_slot *slot)
 {
@@ -214,7 +215,8 @@ void __stdcall actor_behavior_peek_stop(long actor_index, s_slot *slot)
 	}
 }
 
-// Asks a unit in cover to lean out. Succeeds at once when it already does, and fails in any other pose.
+// Returns true if the unit already leans out or accepts a request to lean out from cover.
+// Returns false in any other pose.
 // @retail 0x1ac300
 bool __stdcall actor_behavior_peek_move(long actor_index, s_slot *slot)
 {
@@ -271,7 +273,8 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 	return result;
 }
 
-// Choose the cover duration and delay the first call by one to three seconds.
+// Starts or resumes cover and always returns true.
+// A fresh start chooses the cover duration and delays the first call by one to three seconds.
 // Returning after a hit keeps the remaining peek time plus the hit delay. Losing the pose starts fresh.
 // @retail 0x1ac430
 bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
@@ -583,7 +586,8 @@ short __stdcall actor_behavior_target_priority(long actor_index)
 	return result;
 }
 
-// Clears the old destination and restarts the timer for a target beyond the preferred range.
+// Starts vehicle repositioning and always returns true.
+// Clears the old destination and resets the timer that measures how long the target stays beyond the preferred range.
 // @retail 0x1ad590
 bool __stdcall actor_behavior_vehicle_reposition_start(long actor_index, s_slot *slot)
 {
@@ -624,8 +628,9 @@ short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_s
 	return result;
 }
 
-// Allows fire and asks for a boost when the next point of the route lies almost straight ahead and farther
-// away than the settings' minimum, 4 units by default.
+// Aims at the target and requests fire.
+// Requests a boost if the next point on the route lies almost straight ahead and farther away
+// than the minimum boost distance, 4 units by default.
 // @retail 0x1ada70
 void __stdcall actor_behavior_vehicle_reposition_control(long actor_index, s_slot *slot)
 {
@@ -829,7 +834,6 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 		if (object_count > 0)
 		{
 			// Distance to cover is measured between the centers of the bounding spheres.
-			// The AI view calls this center position. The common object view calls it bounds_center.
 			long closest_object_index = NONE;
 			real closest_distance_squared = k_initial_cover_distance_squared;
 			for (short list_index = 0; list_index < object_count; ++list_index)
@@ -1013,9 +1017,10 @@ union s_cover_search_workspace
 	s_firing_position_candidate_view candidate;
 };
 
-// Looks for cover, with the markers of a nearby object among the choices, and sets out for it. A unit in a
-// cover pose leaves it first and adds its old position to the recent ones; one that leans out of cover keeps
-// its pose.
+// Searches for cover and returns true if the actor sets a goal for a pose or adopts a firing position.
+// The search can include markers on a nearby object.
+// A peeking unit keeps its pose and skips the history update. Otherwise the unit leaves its cover
+// pose if it has one and remembers any firing position it claims.
 // @retail 0x1acb50
 bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state *state)
 {
@@ -1111,7 +1116,8 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 		state->is_in_cover = false;
 	}
 
-	// Wait for the pose to finish before announcing arrival and reloading.
+	// If the actor needs a pose, wait until the unit accepts it and its animation allows another action
+	// before announcing arrival and reloading.
 	if (!state->needs_position)
 	{
 		bool has_arrived = actor_get(actor_index)->route_status == k_route_arrived;

@@ -65,7 +65,8 @@ public:
 };
 
 // An action lists the entities that it acts on through its seventh virtual function.
-// Only the slots for applying the action and listing its bodies are identified here.
+// The first five slots handle destruction, names, the type descriptor and referenced objects.
+// The sixth applies the action at each simulation step.
 class c_havok_transferable_action
 {
 public:

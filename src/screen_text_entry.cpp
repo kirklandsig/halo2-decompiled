@@ -367,8 +367,9 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	keyboard->is_all_selected = true;
 }
 
-/* Opens the shared keyboard window for one controller. The caller's buffer stays in use until
-   the keyboard closes. */
+/* Opens the shared keyboard window for one controller. The caller must keep the buffer alive
+   until the keyboard closes. Clan entries switch to fields in the keyboard's own clan record
+   when the screen builds its prompt. */
 // @retail 0x238c21
 void virtual_keyboard_open(long controller, long type, word *name, long maximum_count)
 {
@@ -1063,7 +1064,7 @@ bool finish_variant_save(c_virtual_keyboard_screen *keyboard);
 bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard);
 bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard);
 
-/* These entries need no further action on Done. Their text is already in the edit buffer. */
+/* Leaves the finished text in the edit buffer. These entries need no further action on Done. */
 PRIVATE inline void finish_nothing(c_virtual_keyboard_screen *keyboard)
 {
 }
@@ -1230,7 +1231,7 @@ void c_virtual_keyboard_screen::move_cursor(long direction)
 	ui_play_sound(_ui_sound_keyboard_cursor);
 }
 
-// Turns Shift on or off and leaves the Accents and Extra layouts. Symbols stays on.
+// Turns Shift on or off. It turns off Accents and Extra and keeps the current Symbols setting.
 // @retail 0x238aa6
 void c_virtual_keyboard_screen::toggle_shift()
 {
@@ -1242,7 +1243,7 @@ void c_virtual_keyboard_screen::toggle_shift()
 	update_keys();
 }
 
-// Turns the layout of accented letters on or off and leaves the others.
+// Turns Accents on or off. It turns off Shift, Symbols and Extra.
 // @retail 0x238acf
 void c_virtual_keyboard_screen::toggle_accents()
 {
@@ -1254,7 +1255,7 @@ void c_virtual_keyboard_screen::toggle_accents()
 	update_keys();
 }
 
-// Turns the layout of symbols on or off and leaves Accents and Extra. Shift stays on.
+// Turns Symbols on or off. It turns off Accents and Extra and keeps the current Shift setting.
 // @retail 0x238af8
 void c_virtual_keyboard_screen::toggle_symbols()
 {
@@ -1266,7 +1267,7 @@ void c_virtual_keyboard_screen::toggle_symbols()
 	update_keys();
 }
 
-// Turns the extra layout on or off and leaves the others.
+// Turns Extra on or off. It turns off Shift, Accents and Symbols.
 // @retail 0x238b21
 void c_virtual_keyboard_screen::toggle_extra()
 {
@@ -1690,7 +1691,8 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 	{
 		if (is_all_selected && string[0])
 		{
-			// a white rectangle behind the text, from the second image of the default bitmap
+			// Draw a white rectangle behind the text with the second image of the default bitmap.
+			// Both draws use alpha blending. Only the selection clamps sampling to the image edges.
 			byte *settings = g_globals_tag->render_globals_count ? g_globals_tag->render_globals : 0;
 			long tag_index = ((s_render_globals_definition *)settings)->default_bitmap.tag_index;
 			s_sprite_element *sprite =

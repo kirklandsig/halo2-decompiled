@@ -18,6 +18,8 @@ enum
 #define k_seat_reservation_distance 3.0f
 #define k_landing_up_cosine 0.70710677f
 
+// Returns the distance between two points. The local distance_squared first holds
+// the difference in x, then accumulates the squares of all three differences.
 PRIVATE inline real ai_point_distance(point3f const *first_point, point3f const *second_point)
 {
 	real distance_squared = first_point->x - second_point->x;

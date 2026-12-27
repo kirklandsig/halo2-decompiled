@@ -747,7 +747,7 @@ void __stdcall hs_objects_delete_by_type(long type_mask);
 /* Return a new list of objective items, empty without a game engine, or NONE if allocation fails. */
 long game_engine_get_objective_list(void);
 
-/* Stop the current actor's scripted animation if one is playing. */
+/* Stop the current actor's scripted base animation if one is playing. */
 void command_script_stop_animation(void);
 
 /* Beginning a cutscene disables player control and AI vocalizations. Except on a distributed
@@ -763,8 +763,9 @@ void game_finish(void);
 void interpolators_stop_all(void);
 void interpolators_resume_all(void);
 
-/* Tries to move only units that start outside the volume to a spot near the flag.
-   They take the flag's facing. A failed placement reserves the unit for respawn. */
+/* Tries to move players' units that start outside the volume to a spot near the flag.
+   Units inside stay put. The moved units take the flag's facing.
+   A failed placement reserves the unit for respawn. */
 void players_teleport_outside_volume(short trigger_volume_index, short cutscene_flag_index);
 
 /* Return a new script list of objects of the requested types whose centers lie inside the volume.
@@ -775,14 +776,18 @@ long trigger_volume_list_objects(long trigger_volume_index, long type_mask);
 /* Request deletion before recreating the named object. Player objects keep their names and survive. */
 void __stdcall object_recreate_by_name(short name_index);
 
-/* Apply the scale to the whole attachment tree over ticks of 1/30 second. Ignore NONE. */
+/* Apply a positive scale to the whole attachment tree immediately. Ignore NONE.
+   Objects that store node orientations can blend their poses from the old size.
+   The blend duration uses ticks of 1/30 second. */
 void __stdcall object_scale_with_children(long object_index, real scale, short ticks);
 
 /* Count named damage markers missing from the object and the children supplied by its variant. */
 short __stdcall damage_count_missing_markers(long object_index, long marker_name);
 
-/* Moving detaches the object and requests the flag's position. Turning applies its facing
-   and turns a local player's view with the unit. Either change resets motion. Ignore NONE. */
+/* Move the object to a cutscene flag, turn it to face the flag's direction or do both.
+   An object index of NONE does nothing. Otherwise the caller must supply a valid flag index.
+   Moving detaches the object and requests the flag's position.
+   Turning also turns a local player's view with the unit. Either change resets motion. */
 void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_flag_index, bool move, bool turn);
 
 /* Return the new object index or NONE without a placement or when the name is in use.
@@ -793,8 +798,9 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force);
    A region index of NONE selects every region. With force set, a region can go back to a lower damage state. */
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force);
 
-/* Request resources for the entire attachment tree, optionally skipping bitmaps. Return true
-   for NONE or if every definition reports ready, checking children even after a failure. */
+/* Request resources for the entire attachment tree and return true for NONE
+   or if every definition reports ready. The caller can skip bitmaps.
+   Check children even after a failure. */
 bool __stdcall object_request_resources(long object_index, bool skip_bitmaps);
 
 /* Select the visible permutation of a named model region.
@@ -836,7 +842,9 @@ void command_script_look_at_player(bool enable);
 void command_script_wait_seconds(real seconds);
 
 /* Start a scripted animation on the current actor's unit and wait for a multiple
-   of the time left in the animation. Interpolation blends from the current pose.
+   of the time left in the scripted base animation.
+   An animation playing on top of the base animation contributes no time of its own.
+   Interpolation blends from the current pose.
    If the animation fails to start, the script continues at once. */
 void __stdcall command_script_play_animation(
 	long animation_graph_index, long animation_name, real scale, bool interpolate);
@@ -857,8 +865,8 @@ void __stdcall cutscene_title_show(short title_index, real delay_seconds);
    of the object. */
 void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, real scale);
 
-/* The first argument sets the target opacity for the whole HUD. The second gives the fade time
-   in seconds. Zero seconds changes the opacity immediately. */
+/* Fade the whole HUD to the target opacity over the given number of seconds.
+   Zero seconds changes the opacity immediately. */
 void __stdcall new_hud_fade_start(real target_opacity, real seconds);
 
 /* Report whether any player's flashlight has reached full brightness

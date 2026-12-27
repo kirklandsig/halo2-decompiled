@@ -143,7 +143,7 @@ PRIVATE inline real decibels_change(real requested, real previous)
 	return (real)fabs(difference);
 }
 
-/* a gain held between silence (-64 decibels) and full (0) */
+/* Returns the gain clamped to the range from silence (-64 decibels) to full gain (0 decibels). */
 PRIVATE inline s_decibels decibels_pin(s_decibels decibels)
 {
 	if (decibels.value < k_sound_silence_db)
@@ -178,11 +178,13 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
 	return decibels_pin(decibels);
 }
 
-/* Passes a sound's gain, routing, pitch and effects on to its channel. Extra voices are those after the
-   standard ones, which the driver adds for the effects image (sound_driver_voice_new). A sound on an extra
-   voice takes its gain through the voice's input mix bin, any other sound through the volume of its stream.
-   Unless initialization forces an update, gain changes need at least 0.1 dB and pitch changes at least
-   1.5 device steps. The keep_pitch flag skips pitch updates even during initialization. */
+/* Passes a sound's gain, routing, pitch and effects on to its channel. The effects image is the
+   program that runs on the sound processor. The driver adds extra voices after the standard ones
+   for this program (sound_driver_voice_new). A sound on an extra voice takes its gain through
+   the voice's input mix bin. Other sounds use the volume of their streams.
+   Unless initialization forces an update, gain changes need at least 0.1 dB and pitch changes
+   need at least 1.5 device steps. An octave is 4096 steps. The keep_pitch flag skips pitch
+   updates even during initialization. */
 // @retail 0x21fa80
 void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch)

@@ -39,8 +39,9 @@ static c_shader_cache_initializer g_shader_cache_initializer;
 #endif
 
 // A color combiner is a pixel shader stage that multiplies two pairs of inputs and can add
-// the products. The second stage blends the bitmap with one of these constant inputs.
-// See pixel_shader_words.h for the registers and the layout of the packed shader words.
+// the products. For the two multiply layers, the second stage blends the bitmap with
+// white or half gray. See pixel_shader_words.h for the registers and the layout of the
+// packed shader words.
 enum
 {
 	_decal_second_vertex_color = 5,
@@ -70,7 +71,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
-	// Start with the default bitmap until a decal supplies its own.
+	// Use the second image in the default bitmap tag until a decal supplies its own.
 	long tag = render_globals_get()->default_bitmap.tag_index;
 	if (tag != NONE)
 	{
@@ -113,7 +114,9 @@ void __stdcall decal_layer_set_render_state(long layer)
 	{
 	case _decal_layer_before_lights:
 	case _decal_layer_after_lights:
-		// The bitmap times the color of the decal, over the picture by the alpha
+		// Multiply the bitmap by the decal color, including alpha. Multiply the resulting
+		// RGB by that alpha and the second vertex color's alpha. Only the first of
+		// these two alpha factors determines how much of the picture underneath remains.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
@@ -181,7 +184,10 @@ void __stdcall decal_layer_set_render_state(long layer)
 		device_state_write_cached(D3DRS_BLENDOP, k_blend_operation_maximum);
 		break;
 	case _decal_layer_inverse_alpha:
-		// The bitmap times the color and the alpha, over the picture by one minus the alpha of the bitmap
+		// Multiply the bitmap color by the first vertex color. For opacity, multiply
+		// one minus the bitmap alpha by the first vertex alpha and the blue component
+		// of the second vertex color. The second stage also mixes the bitmap alpha
+		// with texture 3 to scale the outgoing color.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 		g_render_pixel_shader_definition.PSCombinerCount = 2 | k_combiner_constants_per_stage;

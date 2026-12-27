@@ -28,7 +28,9 @@ CHECK_SIZE(s_model_node_name_view, 0x5c);
 CHECK_OFFSET(s_model_node_name_view, name, 0x0);
 CHECK_OFFSET(s_model_node_name_view, parent_node_index, 0x4);
 
-/* The permutations a variant allows for one region and the order for drawing its transparent parts. */
+/* Lists the permutations a variant allows for one region and sets the drawing order of its transparent parts.
+   Each entry names a permutation by its index in the model region and supplies a weight and alternatives.
+   See s_model_variant_permutation in render_model_nodes_and_permutations.cpp. */
 struct s_variant_region_choices
 {
 	byte unknown00[8];

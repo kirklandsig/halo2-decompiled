@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// A pair of bodies keeps up to four contact points between steps, its manifold.
-// As the bodies move, saved points can separate or slide past each other. The refresh drops such points,
-// returns their IDs to the owner and fills each gap with the last contact.
+// Refreshes a pair's saved contacts and reports the surviving points in world space.
+// The pair keeps up to four points between steps, its manifold. The refresh drops points outside
+// the separation or slide limits, returns their IDs to the owner and fills each gap with the last contact.
 
 #include <xmmintrin.h>
 #include "havok_growable_array.h"

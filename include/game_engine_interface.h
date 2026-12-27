@@ -12,7 +12,8 @@ struct s_engine_settings;
 struct s_player_update;
 struct s_replicated_player_state;
 
-/* What a player who carries an objective, or who is it, can have. */
+/* Bonuses that the game variant can give every player. A game mode can give different
+   bonuses to an objective carrier, a hill occupant or the juggernaut. */
 enum e_player_bonus
 {
 	_player_bonus_camouflage = 1,
@@ -30,11 +31,13 @@ public:
 	virtual bool initialize_for_map() { return false; }
 	virtual void dispose_from_map() {}
 	virtual bool prepare_round() { return false; }
-	/* Tests a map designator (a base number) before teams are assigned to bases. */
+	/* Returns true if the game mode can use this base on the map.
+	   The game checks each designator (base number) before it assigns teams to bases. */
 	virtual bool can_use_base(long base_index) { return false; }
 
 	virtual void on_player_joined(long player_index) {}
-	/* The player's machine is ready to receive the game type's announcements. */
+	/* Gives the game mode a chance to send its opening announcements to the player
+	   whose machine is ready to receive them. */
 	virtual void on_player_ready(long player_index) {}
 	virtual void on_player_left(long player_index) {}
 	virtual void on_player_returned(long player_index) {}
@@ -43,7 +46,8 @@ public:
 	/* Slot 11. No game type overrides it and nothing calls it, so its purpose is unknown. */
 	virtual void callback_11() {}
 
-	/* Called after the round becomes active and the host has tried to create the match entities. */
+	/* Sets up the game mode's objectives for play, such as flags or territory boundaries.
+	   The round is active and the host has already tried to create the match entities. */
 	virtual void on_game_started() {}
 	virtual void draw_objective_markers(long player_index) {}
 	/* Game modes draw their markers on the heads-up display for one local user slot here.
@@ -54,7 +58,8 @@ public:
 	virtual void on_player_at_objective(long player_index, long object_index) {}
 	/* Runs once per tick after all player updates. */
 	virtual void update() {}
-	/* A multiplier of 1 gives normal movement speed. */
+	/* Returns the player's target movement speed as a multiple of normal speed.
+	   A multiplier of 1 gives normal movement speed. */
 	virtual real get_player_speed_multiplier(long player_index) { return 0.0f; }
 
 	virtual long get_objective_top_scorer(long object_index) { return NONE; }
@@ -71,7 +76,8 @@ public:
 	virtual bool teams_are_hostile(short team, short other_team) { return false; }
 	virtual void format_score_column_label(long buffer) {}
 	virtual void on_player_hit(long attacker_index, long player_index, bool nonhostile) {}
-	/* killer can be NONE. kill_uncredited includes suicides and friendly kills.
+	/* Applies the game mode's rules for a player's death, including any score changes or medals.
+	   killer can be NONE. kill_uncredited includes suicides and friendly kills.
 	   award is the kill bonus code (0 to 14), or NONE. */
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award) {}
 	/* Returns the announcement for this kill or NONE to use the shared rules. */
@@ -81,7 +87,8 @@ public:
 	/* Returns true if the game mode accepts the selector. Capture the Flag and Assault accept 0.
 	   Slayer and Juggernaut accept 1. What the selector represents is unknown. */
 	virtual bool accepts_selector(long selector) { return false; }
-	/* Bonuses are camouflage (1), extra damage (2) and damage resistance (3). */
+	/* Returns true if the player has the requested bonus.
+	   Bonuses are camouflage (1), extra damage (2) and damage resistance (3). */
 	virtual bool player_has_bonus(long player_index, long bonus_type) { return false; }
 	virtual void on_round_state_changed(long round_state) {}
 	/* Returns a status message or NONE. The output lets a shared message take precedence. */
@@ -91,12 +98,15 @@ public:
 	virtual long get_simulation_entity_type() { return _simulation_entity_slayer_globals; }
 	virtual void on_authority_transfer() {}
 
-	/* Each group initializes a baseline, collects requested changes and applies them on a client.
-	   The groups cover shared settings, the whole game mode and one player. Sizes are in bytes.
+	/* Each group sets the initial state for comparison, collects requested changes and applies them
+	   on a client. The groups cover shared settings, the whole game mode and one player. Sizes are in bytes.
 	   initialize_mode_state receives the full mode update through s_game_type_state_prefix *. Each mode treats
 	   its first bytes as s_engine_settings. initialize_player_state receives an s_player_update
 	   through real *. build_shared_settings adds bits to *changed. The mode and player builds
-	   replace the requested mask in *flags or *mask with the fields written. */
+	   replace the requested mask in *flags or *mask with the fields written.
+	   apply_shared_settings returns a nonzero byte when it accepts the settings. The shared rules
+	   always accept them. apply_mode_update returns true when the mode accepts the update.
+	   apply_player_update returns true if the player slot is occupied. An empty slot rejects the update. */
 	virtual void initialize_shared_settings(s_engine_settings *settings) {}
 	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings) {}
 	virtual byte apply_shared_settings(byte mask, s_engine_settings *settings) { return 0; }

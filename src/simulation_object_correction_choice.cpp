@@ -30,9 +30,10 @@ enum
 	k_reference_size_mask = 0x7fff
 };
 
-// Distances in world units between where an object is here and where it is said to be. An error up to the small limit is
-// left to the physics. Beyond the large limit, a unit that is controlled here takes the host's position, and the host
-// refuses the position that a player's machine reports.
+// These limits measure the difference between the current and reported positions in world units.
+// An error up to the small limit can select steering for a biped, vehicle or crate.
+// A locally controlled unit accepts the host's position only beyond its large limit.
+// The host rejects a player's reported position beyond the large limit for that object.
 #define k_small_error 0.2f
 #define k_nonsteering_biped_small_error 0.8f
 #define k_lethal_hit_small_error 1.5f

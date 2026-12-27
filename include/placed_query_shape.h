@@ -142,7 +142,8 @@ public:
 	   shape removes the last. The last entry fills the gap. */
 	virtual void remove_body(void *entry) = 0;
 	virtual void empty_overlap_callback();
-	/* The world passes a bounds record, which begins with the two corners. */
+	/* Writes the minimum and maximum corners, in that order, into the bounds record
+	   that the world supplies. */
 	void get_bounds(s_havok_query_volume_bounds *out) { get_bounds(&out->minimum); }
 #endif
 
@@ -176,14 +177,19 @@ public:
 	virtual ~c_havok_placed_query_shape();
 	virtual void *get_type_descriptor();
 #if GAME_BUILD
-	/* The PC game calls these methods through the placed shape. Derived classes supply all but get_bounds. */
+	/* Computes the shape's bounds at its current transform using the world's tolerance.
+	   The volume must belong to a world. The PC game calls these methods through the
+	   placed shape. Derived classes supply all but get_bounds. */
 	virtual void get_bounds(__m128 *out) const;
-	/* Places the volume at start and updates its overlaps for the whole path to cast->end
-	   in world space. The volume stays at start. The optional start collector gets initial contacts. */
+	/* Tests the shape along the path from start to cast->end in world space and sends hits
+	   to the collector. The volume must belong to a world. It stays at start with its overlaps
+	   updated for the whole path. The optional start collector gets initial contacts. */
 	virtual void cast_bodies(
 		__m128 const *start, s_havok_volume_cast_request const *cast,
 		void *collector, void *start_collector) = 0;
-	/* Both queries test overlapping bodies in reverse order and report to the supplied collector. */
+	/* Finds the closest points between the shape and each overlapping body.
+	   query_penetrations reports the pairs that penetrate each other. Both queries require
+	   a world and visit the overlap list in reverse order. They send results to the collector. */
 	virtual void query_closest_points(long collector) = 0;
 	virtual void query_penetrations(long collector) = 0;
 	virtual void set_shape(c_havok_query_volume_shape *shape) = 0;

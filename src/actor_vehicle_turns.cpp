@@ -337,9 +337,10 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 	result->y = distance * direction->y + point->y;
 }
 
-// Checks whether the vehicle has room to make the turn and reduces its score for obstructions.
-// Without a known sector the turn counts as clear. One blocked side costs part of the score.
-// A blocked center or two blocked sides limit the arc to the blocked step without changing its exit direction.
+ // Return true if the turn counts as clear, even when one side is blocked.
+ // Without a known sector the turn counts as clear. Each blocked side reduces the score.
+ // A blocked center or two blocked sides return false and limit the arc to the blocked step
+ // without changing its exit direction. An obstacle overlap can also reduce the score and return false.
 // @retail 0x299460
 bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_character_vehicle_entry const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
@@ -360,7 +361,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	real clearance = settings->clearance_radius;
 
 	// Sector traces use path coordinates. Obstacle tests use world coordinates.
-	// A byte displacement keeps the point address calculation after the node lookup.
+	// Read actor->path_location.sector_index by byte displacement to keep the point
+	// address calculation after the node lookup.
 	short node_index = path_get_sector_node_index(
 		*(long *)((byte *)actor + (long)offsetof(s_actor_view, path_location.sector_index)));
 	point3f *path_position = &actor->path_location.point.point;
@@ -390,7 +392,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	if (middle_sector != NONE)
 	{
 		// Trace sideways first to find the starting sector and available clearance on each side.
-		// The sector view names the two indices packed into each trace result.
+		// Both trace records have the same sector_index field. The casts below read
+		// the sector where each trace ends so the next step can start there.
 		s_path_trace_result left_trace, right_trace, middle_trace;
 		path_trace_sectors(pathfinding_get_active_table(), path_position, middle_sector, NONE,
 			&trace_direction, clearance, NULL, &left_trace);

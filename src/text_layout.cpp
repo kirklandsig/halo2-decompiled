@@ -349,7 +349,8 @@ void text_iterator_next(s_text_iterator *iterator)
 		}
 	} while (token == NONE);
 
-	// The token two steps back determines whether kerning uses the preceding character.
+	// Kerning adjusts the spacing between a pair of characters. The token two steps back
+// determines whether the preceding character can serve as the first of the pair.
 	if (iterator->previous_token != _text_token_character)
 	{
 		iterator->previous_character = 0;
@@ -439,8 +440,8 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 	}
 }
 
-// Requests missing glyphs and checks whether the string's glyphs are ready to draw.
-// Checks up to 2047 decoded characters. Returns true if font_get returns no header.
+// Requests missing glyphs and returns true if all glyphs checked are ready or the font has no header.
+// Checks up to 2047 decoded characters. Each glyph needs both its header and its pixels.
 // @retail 0x13ee20
 bool text_string_is_ready(word const *string, long font)
 {
@@ -523,10 +524,13 @@ struct s_text_line_measurement
 	long resume_index;
 };
 
-// Measures one line and finds where the next one begins. A control token (a tab, a carriage return, a change of
-// justification or the end) or a wrap ends the line. After the first glyph, a glyph whose advance, bearing and
-// kerning take the pen to or past the right edge adds no width. A wrap goes back to the last usable break.
-// Without a break, the glyph stays in the span to draw and the next line begins just after it.
+// Measures one line and finds where the next one begins. A tab, a carriage return, a change of
+// justification, the end of the text or a wrap ends the line.
+// The pen moves by the glyph's advance plus the offset from the pen to the left edge of the image
+// (the bearing) and the spacing adjustment for the character pair (kerning).
+// After the first glyph, a move to or past the right edge adds no width. With wrapping off, the
+// search continues. With wrapping on, the line ends at the last usable break. If there is none,
+// the glyph stays in the span to draw and the next line begins just after it.
 // Drawing clips only the part of the glyph image that falls outside the bounds.
 // @retail 0x13ef40
 s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f const *position, box2f const *bounds,
@@ -735,7 +739,8 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 		long first = iterator.index;
 		long justification = iterator.justification;
 
-		// Apply the indent only in the first column. Tab stops bound the others.
+		// Indent only the first column. The first row keeps the first-line indent through every wrap.
+// A carriage return starts a new row with the hanging indent. Tab stops bound the other columns.
 		box2f line_bounds = { (real)bounds->left, (real)bounds->right, (real)bounds->top, (real)bounds->bottom };
 		if (g_text_draw_state.tab_stop_count > 0)
 		{

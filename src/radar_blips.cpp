@@ -435,9 +435,11 @@ done:
 	return result;
 }
 
-// Tells whether an object shows on the sensor. Units holding the primary or offhand fire control or throwing
-// a grenade before release always show.
-// Otherwise units need movement or reported motion and active camouflage hides them outside multiplayer.
+// Tells whether an object passes the sensor's visibility test. Units holding the primary or offhand fire
+// control or throwing a grenade before release always pass.
+// Otherwise a unit must move fast enough here or have a report from the player's control input that it
+// moves fast enough. The report comes from the same speed test in motion_sensor_object_moving.
+// Active camouflage hides these units outside multiplayer.
 // Creatures need movement. The script flag g_motion_sensor_shows_all_objects overrides these restrictions.
 // @retail 0x1a20e6
 long __stdcall motion_sensor_object_visible(long object_index)

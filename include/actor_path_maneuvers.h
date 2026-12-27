@@ -70,16 +70,18 @@ bool __fastcall actor_can_evade_along_direction(
 	long actor_index, point2f const *direction, real distance, real vertical_distance, bool *vertical_out,
 	s_path_trace_result *trace);
 
-/* Try the requested mode relative to heading. _evade_either_side tries a random side at rest,
-   or the steering side when moving. It tries neither if the moving actor's lateral component
-   has magnitude at most 0.5. Only this mode retries on the opposite side.
+/* Choose an evasion direction relative to heading and return true if the actor can evade.
+   _evade_either_side tries a random side at rest or the steering side when moving.
+   It tries neither if the moving actor's lateral component has magnitude at most 0.5.
+   Only this mode retries on the opposite side.
    Write the chosen direction to mode on success or NONE on failure. */
 bool __fastcall actor_choose_evasion_direction(
 	point2f const *heading, long actor_index, real distance, short *mode, real vertical_distance,
 	bool *vertical_out, s_path_trace_result *trace);
 
-/* Consume any pending jump and write its velocity only on foot. The current jump animation
-   does not affect the result. Always returns true. */
+/* Consume the saved launch velocity and always return true to allow takeoff.
+   On foot, copy the saved velocity to velocity_out. In a vehicle or without a saved
+   velocity, leave velocity_out unchanged. The current jump animation does not affect the result. */
 bool __fastcall actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool preparing_jump_or_rising);
 
 /* Pass the last attempted obstacle to path searches for five seconds. */
@@ -100,15 +102,17 @@ bool __fastcall actor_request_cover_pose(
 	long actor_index, short cover_mode, s_path_node_position const *point, bool face_prop,
 	vector3f const *facing);
 
-/* Steer toward the perch and request the pose within half a unit. Return true while the target
-   is current and the unit is free to act, even before it reaches the perch. */
+/* Return true while the perch target is current and the unit is free to approach it.
+   Steer toward the perch and request the pose within half a unit.
+   The function can return true before the unit reaches the perch or if it refuses the pose. */
 bool __fastcall actor_approach_perch(long actor_index, vector3f *facing, short *movement_axis);
 
 /* Checks whether an actor outside a vehicle can play the named animation. */
 bool __fastcall actor_can_play_animation(long actor_index, long name);
 
-/* Prefer the mode requested by the behavior. Otherwise use the unit flags,
-   aggressive pursuit and the actor's activity to choose a mode. */
+/* Return the unit's animation mode. Prefer the mode requested by the behavior.
+   Otherwise use the actor's flags, aggressive pursuit and activity.
+   A stationary enemy of the player team uses the default stance in place of retreat. */
 long __fastcall actor_choose_animation_mode(long actor_index);
 
 /* Writes a one-step perch route beginning at s_actor_view::has_valid_path.
@@ -147,15 +151,16 @@ void __stdcall actor_update_vertical_movement(
 	long actor_index, vector3f const *input, vector3f *facing_out, short *movement_axis_out, vector3f *movement_out,
 	bool *has_reached_waypoint);
 
-/* Multiplies the goal and velocity scales by the smallest limit from facing, turning, approach and
-   following. ignore_facing skips both facing and velocity adjustments. */
+/* Return the vehicle's speed multiplier along the path.
+   Multiply the goal and velocity scales by the smallest limit from facing, turning,
+   approach and following. ignore_facing skips both facing and velocity adjustments. */
 real __fastcall actor_get_path_speed_scale(
 	long actor_index, long object_index, point2f const *position, vector2f const *path_direction,
 	vector2f const *requested_facing, vector2f const *current_facing, vector2f const *next_direction,
 	real waypoint_distance, bool ignore_facing);
 
-/* Turn toward a climb or vault marker, then try the move and optionally a jump.
-   Returns true once the actor turns in place or attempts the move, even if the move fails.
+/* Return true once the actor turns in place toward a climb or vault marker or attempts
+   the move, even if the move fails. If the move fails, the actor can try a jump.
    An unusable marker or one out of reach returns false. */
 bool __stdcall actor_try_obstacle_transition(
 	long actor_index, short obstacle_action, bool allow_jump, vector3f *direction_out, short *movement_axis_out,

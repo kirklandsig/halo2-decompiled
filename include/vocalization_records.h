@@ -159,7 +159,7 @@ struct s_vocalization_rule
 		word flags;
 		byte low_flags;
 	};
-	short subject;  /* event target or source */
+	short subject;  /* Selects the event target or source as the subject. Other values leave the line without a subject. */
 	byte unknown0e[0x6];
 	short relation;  /* required team relation, zero for any */
 	short detail;  /* event detail, zero for any */
@@ -300,7 +300,8 @@ CHECK_OFFSET(s_vocalization_table, rule_groups, 0x20);
 CHECK_OFFSET(s_vocalization_table, fallback_count, 0x24);
 CHECK_OFFSET(s_vocalization_table, fallback_entries, 0x28);
 
-/* These reads need byte addressing to keep the compiler's register allocation in the speaker and reply loops. */
+/* Reads a named field of a dialogue line definition as the supplied type.
+   Byte addressing keeps the compiler's register allocation in the speaker and reply loops. */
 #define VOCALIZATION_FIELD(line, type, member) (*(type *)((byte *)(line) + offsetof(s_vocalization_definition, member)))
 
 /* Returns the record of a live index without checking the salt. */

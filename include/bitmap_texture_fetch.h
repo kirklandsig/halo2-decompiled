@@ -41,11 +41,12 @@ struct s_bitmap_predict_view
 
 extern long g_texture_cache_frame_index;
 
-/* Returns a loaded texture or a shared texture (permanently loaded map pixels that stand in for unloaded
-   levels), or null, without starting a read. bias is the number of times to halve each dimension. With
-   dynamic scaling, the bitmap and cache biases are added to it, and scales of 1 and 2 select half and
-   quarter size. k_bitmap_fetch_full_size_flag forces scale zero. A full-size texture still valid this
-   frame takes precedence at any scale. */
+/* Returns a loaded texture or a shared texture, or null, without starting a read. A shared texture uses
+   permanently loaded map pixels to stand in for unloaded levels. bias sets the scale for choosing a
+   cache level. Dynamic scaling adds the bitmap and cache biases. Scales below 1 select the full-size
+   level, scales from 1 up to 2 select half size, and scales of 2 or more select quarter size.
+   k_bitmap_fetch_full_size_flag forces scale zero. A full-size texture still valid this frame takes
+   precedence at any scale. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 /* Asks the texture cache to fetch a bitmap that will be drawn soon, if its texture is not in the cache yet.

@@ -48,10 +48,11 @@ PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f
 	return (real)sqrt(offset.k * offset.k + offset.j * offset.j + offset.i * offset.i);
 }
 
-// Returns true if the ally is less than 4 units away and ready to regroup or has less than
-// 4 seconds left in cover or peeking. Both cases require the ally to be within range.
-// Always report the actual distance when requested. Report k_cover_no_timer outside that range,
-// or when no initialized timer is found. A nearby ally ready to regroup reports zero ticks instead.
+// Returns true if the ally is less than 4 units away and its reported cover or peek timer is below
+// 4 seconds. An ally ready to regroup reports zero ticks. Indefinite cover can leave an old timer
+// value in place, and that value still counts.
+// Always report the actual distance when requested. Report k_cover_no_timer outside that range
+// or when the nearby ally is neither ready to regroup nor using an initialized timer.
 // @retail 0x1be9e0
 bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *distance, short *ticks)
 {
@@ -114,8 +115,11 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 	return result;
 }
 
-/* Stops if the target is missing, visible or a recent attacker.
-   When no replies are pending the actor starts a final 1.5-second wait. */
+/* Returns continue while the actor waits for replies or finishes its final wait, and NONE to stop.
+   A missing target, a target seen even faintly or a recent attacker ends the wait.
+   Drop invitations to allies no longer about to leave cover. While replies are pending, stop if
+   even accepting them all would leave too few participants. When no replies are pending, start
+   a final 1.5-second wait, even if the leader is alone. */
 // @retail 0x1beb70
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

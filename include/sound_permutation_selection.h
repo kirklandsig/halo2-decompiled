@@ -13,9 +13,11 @@ struct s_sound_definition;
 struct s_sound_pitch_range;
 struct s_sound_permutation;
 
-/* Return an index within a nonempty range. Each draw advances the seed. Repeats cost only a draw.
-   A new choice counts toward used_mask even if rejected. Mirroring replaces skip chances of at least
-   half with one minus the chance. The last draw wins after twice as many rejections as choices.
+/* Choose a random permutation that used_mask does not mark and return its index within the pitch range.
+   The range must be nonempty. Each draw advances the seed. Repeats cost only a draw.
+   A new choice counts toward used_mask even if its skip chance rejects it. Mirroring replaces skip
+   chances of at least half with one minus the chance. The last draw wins after twice as many
+   rejections as choices.
 
    Reset a full mask before testing a draw. The first reset keeps previous marked if another choice
    exists and previous isn't NONE. Optional all_used reports whether any draw filled the mask.

@@ -142,8 +142,8 @@ void __stdcall liquid_noise_advance(s_liquid_arc_noise *arc_noise, const s_liqui
 	if (!arc_noise)
 	{
 		arc_noise = &g_liquid_shared_noise;
-		// The shared state gets new seeds only when the flag is already set. Nothing else sets it, so the shared
-		// noise starts with seeds of zero.
+		// The shared state gets random starting seeds only if the flag is already set. Nothing else sets it,
+		// so the seeds start at zero. They still advance when their phases wrap.
 		if (g_liquid_shared_noise_randomized)
 		{
 			liquid_noise_randomize(arc_noise);

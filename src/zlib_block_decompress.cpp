@@ -9,6 +9,7 @@
 
 enum { k_zlib_decompression_pool_size = 0x10000 };
 
+// Reads the unpacked byte count from the block header. Returns zero if the header is incomplete.
 // Keep zlib_block_get_unpacked_size out of line to match the original's code.
 __declspec(noinline) dword zlib_block_get_unpacked_size(void *block, dword size);
 

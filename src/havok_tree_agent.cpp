@@ -142,7 +142,8 @@ __forceinline s_havok_tree_child_agent *havok_tree_create_child_agent(
 	return (s_havok_tree_child_agent *)havok_get_empty_pair_agent();
 }
 
-// Closing the gap preserves the order of the remaining keys.
+// Removes the entry at the supplied position and shifts later entries down one slot.
+// This preserves the order of the remaining keys. The caller releases the agent separately.
 __forceinline void havok_child_agents_remove(s_havok_child_agent_array *elements, s_havok_child_agent_entry const *at)
 {
 	s_havok_child_agent_entry *const data = elements->data;
@@ -165,7 +166,8 @@ __forceinline void havok_child_agents_reserve(s_havok_child_agent_array *element
 	}
 }
 
-// Copying from the end allows the source and destination to overlap when a gap opens.
+// Copies count child agent entries from the last entry to the first.
+// This lets the source and destination overlap when a gap opens.
 __forceinline void havok_child_agents_copy_backward(s_havok_child_agent_entry *to, s_havok_child_agent_entry const *from, int count)
 {
 	for (int i = count - 1; i >= 0; i--)
@@ -245,6 +247,7 @@ __forceinline void havok_child_keys_sort(unsigned long *data, int size)
 	havok_child_keys_sort_with_order(data, size, s_havok_child_key_order());
 }
 
+// Updates the child agent array in place to match the latest tree search.
 // The first pass releases agents whose keys have disappeared and keeps the rest in their old order.
 // If the counts still differ, the second pass inserts new agents at their positions in the query
 // result. It assumes the retained keys appear in the same relative order.
@@ -514,8 +517,11 @@ c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long tre
 	return new c_havok_reversed_bounded_agent(contact_manager);
 }
 
-// The dispatcher pairs tree type 3 with every shape type in both orders. The wildcard -1 covers
-// types 1 through 31. The second registration gives two trees the ordinary handlers.
+// Registers the agent factory and the penetration, closest point and linear cast queries
+// for a tree paired with every shape type in both orders.
+// Tree type 3 gets the swapped handlers when it comes first and the ordinary handlers
+// when it comes second. The wildcard -1 covers types 1 through 31.
+// Both registrations cover a pair of trees, so the second gives that pair the ordinary handlers.
 // @retail 0x2eb540
 void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 {
@@ -536,8 +542,10 @@ void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 // @retail 0x2ebae0 destructor c_havok_reversed_bounded_agent
 
 #if GAME_BUILD
-// The PC game calls these seven methods through the agent's virtual table. They follow the
-// destructor in the same order as in the original table at 0x412a98.
+// These seven methods handle collision queries, cleanup, body order and filter changes
+// for an agent that receives the tree second.
+// The PC game calls them through the agent's virtual table. They follow the destructor
+// in the same order as in the original table at 0x412a98.
 void c_havok_bounded_pair_agent::get_penetrations(
 	void const *other_body, void const *tree_body, void const *input, void *collector)
 {

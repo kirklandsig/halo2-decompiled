@@ -236,7 +236,8 @@ void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *li
 	}
 }
 
-/* Adds an ungrouped obstacle and counts flags at insertion. Returns false if the list is full. */
+/* Returns true if it adds an ungrouped obstacle and counts its flags at insertion.
+   Returns false if the list is full. */
 // @retail 0x2c0d00
 bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius)
 {
@@ -316,11 +317,13 @@ static inline s_obstacle_object_view *obstacle_object_get(long object_index)
 	return (s_obstacle_object_view *)ai_object_get(object_index);
 }
 
-/* Fills the two lists with the objects near the position that are in the actor's way, as circles on the ground plane.
-   The circles come from the obstacle spheres in the collision models of the objects. Objects that the actor can act
-   on, for example smash or vault, go into blocking_obstacles or are skipped if it is NULL. So do friendly vehicles
-   driving ahead when the actor is in a vehicle. The other objects in the way go into obstacles. Each list holds up to
-   64 circles. Requires non-NULL settings. */
+/* Appends circles for nearby objects in the actor's way to the caller's obstacle lists.
+   Initialize the lists before calling. Each holds up to 64 circles on the ground plane.
+   The circles come from the obstacle spheres in the objects' collision models.
+   Objects the actor can smash, vault or otherwise act on go into blocking_obstacles.
+   So do friendly vehicles driving ahead when the actor is in a vehicle.
+   If blocking_obstacles is NULL, the function skips these objects.
+   The other objects in the way go into obstacles. Requires non-NULL settings. */
 // @retail 0x2c0d60
 void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
     s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
@@ -339,7 +342,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     {
         actor = actor_get(actor_index);
         s_obstacle_object_view *unit = obstacle_object_get(actor->unit_index);
-        /* With a previous direction, smashing, leaping and climbing require a turn under 30 degrees.
+        /* When the caller supplies the actor's facing direction, smashing, leaping and climbing
+           require the proposed direction to be less than 30 degrees from it.
            Vaulting allows about 18 degrees. */
         if (previous_direction)
         {
@@ -687,8 +691,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     }
 }
 
-/* Returns the first circle containing the point after expansion by radius, including the rim.
-   Skips ignore_index and returns NONE if no circle qualifies. */
+/* Returns the list index of the first circle that contains the point after expansion by radius.
+   The rim counts. Skips ignore_index and returns NONE if no circle qualifies. */
 // @retail 0x2c1c00
 short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_index, point2f const *point, real radius)
 {
@@ -715,9 +719,10 @@ short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_in
 	return NONE;
 }
 
-/* Finds the nearest hit strictly before maximum_distance after expanding each circle by radius.
-   Only centers strictly ahead count, even for a circle containing the origin, which gives a hit at
-   distance zero. ignore_flagged skips obstacles with bit 0 set. */
+/* Returns true if the ray hits an expanded circle strictly before maximum_distance and writes
+   the nearest hit. Supply a unit direction. Each circle grows by radius.
+   Only centers strictly ahead count, even for a circle containing the origin, which gives a hit
+   at distance zero. ignore_flagged skips obstacles with bit 0 set. */
 // @retail 0x2c1c70
 bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, point2f const *origin, point2f const *direction,
 	real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit)
@@ -1010,7 +1015,8 @@ PRIVATE __forceinline bool path_sector_is_open(s_pathfinding_data const *pathfin
 			!pathfinding_sector_has_broken_surface(pathfinding, &pathfinding->nodes[index]));
 }
 
-/* Applies the same walkability test to the sector on one side of an edge. */
+/* Returns true if the sector on the given side of the edge exists, is walkable
+   and does not lie on a broken surface. */
 PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *pathfinding, s_pathfinding_edge const *edge,
 	long side)
 {
@@ -1024,12 +1030,14 @@ PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *pa
 		(!(node->flags & k_pathfinding_sector_breakable_flag) || !pathfinding_sector_has_broken_surface(pathfinding, node));
 }
 
-/* Finds the corner around which an actor can pass the closed sector behind edge_index: the right corner of the closed
-   area as one looks at it from the open side of the edge, or the left one if right_side is false. Follows the boundary
-   to that side until it turns away from the path of the given radius around origin. Sector edge records (surface
-   records of type 0, which join two edges) can lead to another edge and restart the loop check. Fails if neither side
-   of the edge is open, the walk returns to its first vertex or circles a vertex, an edge is missing or it takes over 50
-   advances at one vertex. The second parameter is unused. */
+/* Returns true if it finds a corner around the closed area behind edge_index and writes it to result.
+   Look from the open side of the edge. right_side selects the right corner, false the left.
+   The walk follows the boundary on that side until it turns away from the path of the given radius
+   around origin. A portal is a type 0 surface record that joins two edges. It can lead the walk
+   to another edge and restart the loop check.
+   The search fails if neither side of the edge is open, the walk returns to its first vertex
+   or circles a vertex, an edge is missing or the walk takes over 50 advances at one vertex.
+   The second parameter is unused. */
 // @retail 0x2c3030
 bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const *unused_can_cross_broken_surfaces, point2f const *origin, real radius,
 	long edge_index, bool right_side, point2f *result)

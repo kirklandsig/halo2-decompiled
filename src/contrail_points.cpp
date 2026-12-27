@@ -450,8 +450,9 @@ static inline real contrail_scale_if_enabled(word flags, word mask, real scale, 
 	return setting;
 }
 
-// Adds count points at each marker of a contrail, spread evenly from the last point to the marker, or one if
-// there is no last point. Unless forced, a marker at the newest point's position gets none.
+// Requests count points per marker at evenly spaced positions from the newest point to the marker.
+// A ribbon with no points starts with one. Unless forced, a marker at the newest point's position
+// gets none. Each failed allocation leaves that position out of the ribbon.
 // @retail 0x17c0e0
 void contrail_emit_at_markers(long contrail_index, short count, bool force_emission)
 {

@@ -248,7 +248,9 @@ s_slot_action_handler g_actor_behavior_vehicle_board =
 static c_slot_mask_initializer actor_vehicle_board_initialize_mask(g_actor_behavior_vehicle_board.head.mask,
 	g_actor_behavior_vehicle_board_mask);
 
-// Choose a boarding seat that targets the rider's seat or has no designated target.
+// Returns true if the actor finds a boarding seat and saves the rider, vehicle and both seats.
+// The boarding seat must target the rider's seat or have no designated target.
+// The move callback handles entry.
 // @retail 0x1bfb10
 bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot)
 {

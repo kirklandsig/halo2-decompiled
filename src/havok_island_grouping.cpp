@@ -111,7 +111,8 @@ inline long *havok_island_indices_end(s_havok_growable_array const &array)
 	return (long *)array.data + array.size;
 }
 
-// Each nonroot body and each pair gets its final root index. Roots keep their negative sizes.
+// Point each nonroot body in parents directly at its final root.
+// Update the root index for each pair in scratch. Roots keep their negative sizes.
 // @retail 0x372180
 void c_havok_island_union_find::compress_paths()
 {

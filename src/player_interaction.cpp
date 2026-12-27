@@ -990,7 +990,8 @@ bool player_interaction_flip_vehicle(long player_index, s_target_candidate *cand
 	return result;
 }
 
-// Returns true if the unit accepts the request to drop the weapon or a client asks the host.
+// Returns true if the unit accepts the drop request or a client tries to send it to the host.
+// The client returns true even if the unit is not under local control and no request goes out.
 // Returns false if the player has no unit or the chosen hand is empty.
 // @retail 0x151b80
 bool player_drop_hand_weapon(long player_index, bool primary)
@@ -1042,7 +1043,8 @@ void players_add_visible_clusters(dword *bits, bool local_only)
 	}
 }
 
-// Returns true if the unit puts the weapon away or a client asks the host to do so.
+// Returns true if the unit puts the weapon away or a client tries to ask the host to do so.
+// The client returns true even if the unit is not under local control and no request goes out.
 // The pickup options must allow this hand to add the weapon to the inventory without
 // giving up another. If they do not, player_perform_action_requests tries to drop
 // the weapon instead.
@@ -1072,7 +1074,8 @@ bool player_put_away_hand_weapon(long player_index, bool primary)
 	return result;
 }
 
-// Returns true if the unit takes the target weapon or a client asks the host to do so.
+// Returns true if the unit takes the target weapon or a client tries to request the pickup.
+// The client returns true even if the unit is not under local control and no request goes out.
 // Nobody may hold the weapon. Checks the pickup options again for the chosen hand.
 // The hand adds the weapon if it can. Otherwise it swaps its own weapon for it if
 // allowed. A failed swap can still drop the old weapon.
@@ -1124,9 +1127,11 @@ done:
 	return result;
 }
 
-// Returns true if the player requests control use or seat entry, identifies a seat
-// blocker or gets the unit to accept a weapon trade.
+// Returns true if the player tries to use a control or enter a seat, finds a seat
+// blocker or takes the other unit's weapon in a trade.
+// A client can return true even if the unit is not under local control and no request goes out.
 // An identified blocker counts even though the player does not enter the seat.
+// A trade succeeds here even if the other unit cannot take the player's weapon.
 // Distributed clients skip trades and return false for them.
 // @retail 0x151c90
 bool player_interaction_use_target(long player_index, s_target_candidate *candidate)
@@ -1802,8 +1807,9 @@ void __stdcall player_touch_item(long player_index, long object_index)
 	game_engine_on_player_at_weapon(object_index, player_index);
 }
 
-// Checks up to 16 nearby objects for weapons and equipment to touch. Children of crates and machines
-// share that limit with the initial search results.
+// Lets a player on foot collect nearby weapons, ammunition and equipment by touch.
+// The search checks up to 16 objects. Children of crates and machines share that limit
+// with the initial search results.
 // @retail 0x1508e0
 void __stdcall player_touch_nearby_items(long player_index)
 {

@@ -1,5 +1,8 @@
-/* Objects use string handles to select a model variant or a permutation of a single region.
-   Each lookup returns an index in the corresponding list, or NONE if the lookup fails. */
+/* These functions look up parts of a model and their alternatives by name.
+   A region is a named part. A permutation is one choice for that part.
+   A variant determines which choices can appear together across regions.
+   Objects supply names as string handles. Each lookup returns an index in the
+   corresponding list, or NONE if the lookup fails. */
 
 #ifndef MODEL_NAME_LOOKUP_H
 #define MODEL_NAME_LOOKUP_H

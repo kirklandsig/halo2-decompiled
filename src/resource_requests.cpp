@@ -3,6 +3,8 @@
 // Cluster visibility and tag references guide requests for geometry, lighting and textures and checks for cached
 // sounds. A cluster is a part of the level, such as a room, and portals lead from one to the next.
 // Start at camera_observer_update_all, at the end.
+// geometry_part_list_find_index finds the geometry part that contains a strip index.
+// structure_bsp_build_instance_shapes builds collision shapes for instances of level geometry.
 
 #include "base_definitions.h"
 #include "bitmap_sequences.h"
@@ -364,8 +366,9 @@ __forceinline s_level_cluster *prediction_cluster_get(s_structure_bsp_tag *struc
 	return result;
 }
 
-// Tells whether a cluster has the fog of a tag, or any fog for NONE. A reference can name the palette entry directly or
-// through a plane.
+// Returns true if the cluster has the requested fog or the global override accepts the cluster.
+// A fog tag of NONE accepts any fog. A reference can name the palette entry directly or through a plane.
+// A missing scenario, structure or cluster always fails.
 // @retail 0x16e210
 bool cluster_contains_fog(long cluster_index, long fog_tag_index)
 {
@@ -714,7 +717,8 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 		{
 		// The bitmap lookup is written out here to match the original's code.
 		// Lightmap requests use bitmap_group_bitmap.
-		// A texture can be predicted, requested immediately or skipped altogether.
+		// The mode selects a full-size fetch at raised priority, an ordinary cache request or no request.
+		// Neither request waits for the texture to load.
 		case _predicted_resource_bitmap:
 			if (mode != _predicted_resources_without_bitmaps)
 			{
@@ -1289,7 +1293,8 @@ void camera_observer_apply_effects(long user_index)
 		}
 	}
 
-	// Inside fog, the camera uses a narrower trace that ignores fog planes.
+	// The obstruction test ignores fog planes when the fog entry has a material and the fog
+	// fills the cluster or the adjusted camera lies behind the fog plane.
 	if (!(OBSERVER_FIELD(dword, target.flags) & k_camera_command_ignores_walls_flag))
 	{
 		s_location location;

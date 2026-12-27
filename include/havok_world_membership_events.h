@@ -7,7 +7,8 @@
 struct s_havok_event_listener_groups;
 
 /* Notify the world's listeners that an action has joined the world.
-   The action's island merges may still be pending. */
+   An island is a group of bodies simulated together. If the action works on bodies
+   in different movable islands, the world may still have to merge those islands. */
 void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *world, void *action);
 
 /* Notify the world's listeners that an entity has joined the world.

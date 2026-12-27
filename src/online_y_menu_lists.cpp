@@ -132,8 +132,9 @@ void *c_y_menu_friends_list::get_items(long *count)
 	return screen->messages;
 }
 
-/* Selecting a friend opens a matching message if one exists, otherwise the friend's actions.
-   The empty row asks for a gamertag for a new friend request. */
+/* Opens a message from the selected friend or, if none qualifies, the friend's actions.
+   The friends tab skips clan invitations. The empty row asks for a gamertag for a new
+   friend request. */
 // @retail 0x2b386f
 void c_y_menu_friends_list::handle_item(s_controller_reference **controller, long *datum_index)
 {

@@ -65,7 +65,7 @@ void __stdcall swarm_update(long actor_index)
 }
 
 /* Revives the dead biped that a creature rides and tries to give it an actor in the swarm leader's squad.
-   Consumes the creature even if actor creation fails.
+   If the creature belongs to a swarm, removes it from the swarm and requests its deletion even if actor creation fails.
    If the leader belongs to a clump, a group of nearby actors of one team who share what they observe, the new
    actor joins it and learns of the leader's target if known. With or without a clump, if the leader is eligible
    for cleanup, the game may also remove the new actor when no player is near it or sees it. */
@@ -112,7 +112,7 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 							swarm_leader_get(created_actor_index)->is_cleanup_eligible = true;
 					}
 
-					// Taking over the body consumes the creature even if the actor could not be created.
+					// Remove the creature from its swarm even if the actor could not be created.
 					if (creature->swarm_handle != NONE)
 						swarm_remove_creature(creature->swarm_handle, object_index, true, true);
 				}

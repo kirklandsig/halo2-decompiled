@@ -857,7 +857,7 @@ short unit_find_empty_weapon_slot(long unit_index)
 	return result;
 }
 
-/* how many grenades of a type the unit has; 0 for the type NONE */
+/* Returns the number of grenades of the given type that the unit carries. Returns zero for NONE. */
 // @retail 0xcdff0
 short unit_grenades_left_of_type(long unit_index, short grenade_type)
 {
@@ -1164,7 +1164,7 @@ real vehicle_get_open_fraction(long vehicle_index)
 	return result;
 }
 
-/* the definition of the seat the unit rides in, or 0 */
+/* Returns a pointer to the definition of the seat the unit occupies, or null if it has no seat on a parent unit. */
 // @retail 0xc8fc0
 s_unit_seat_definition *unit_get_seat_definition(long unit_index)
 {
@@ -1703,8 +1703,9 @@ void unit_empty_weapon_slots(long unit_index)
 	}
 }
 
-/* Counts down stun, the delay before the AI receives the peak damage report (ai_on_unit_damaged)
-   and the delay before death. Returns true if any timer advances. */
+/* Advances the unit's damage timers and returns true if any timer counts down.
+   The timers govern stun, the delay before the AI receives the peak damage report
+   (ai_on_unit_damaged) and the delay before death. */
 // @retail 0xc6740
 bool unit_update_damage_timers(long unit_index)
 {
@@ -2318,8 +2319,9 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement)
 	}
 }
 
-/* Picks up a grenade if the unit has room for one more of its type, and deletes the object. A distributed
-   client only shows the player the hint and returns false. */
+/* Tries to pick up a grenade and returns true if the unit adds it to its inventory.
+   The unit needs room for one more of that type. A successful pickup requests deletion of the object.
+   A distributed client only shows the player the hint and returns false. */
 // @retail 0xccba0
 bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 {
@@ -2364,8 +2366,9 @@ struct s_unit_list_iterator
 	s_object_table_cursor iterator;
 };
 
-/* Finds a unit that throws a grenade, attacks in melee or still plays its death animation, on the ground or in the
-   air. Checkpoints and respawns can wait for that. Returns the first such unit through unit_index_out. */
+/* Returns true if an active unit throws a grenade, attacks in melee or still plays its death animation.
+   Death animations on the ground and in the air both count. Checkpoints and respawns can wait for these actions.
+   On success, writes the first matching unit's index to unit_index_out. On failure, leaves it unchanged. */
 // @retail 0xcc170
 bool __stdcall units_find_attacking_or_dying(long *unit_index_out)
 {
@@ -2685,8 +2688,9 @@ void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, 
 	}
 }
 
-/* Tries to synchronize two turns by shortening the faster turn's acceleration and braking phases and
-   recalculating its coast time. If almost no speed remains, the turn ends. Both use acceleration scale. */
+/* Tries to make the yaw and pitch turns finish together. Both use the same angular acceleration.
+   Shortens the acceleration and braking phases of the turn that would finish first and recalculates
+   how long it moves at constant speed. If almost no speed remains, that turn ends. */
 // @retail 0xc75d0
 void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real scale)
 {
@@ -2870,9 +2874,10 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
 
 #pragma inline_depth()
 
-// Gets the frame, scales and limits for measuring the unit's acceleration. A rider uses the seat marker's
-// axes at the parent's position. Returns false if a named marker is missing. A zero marker name allows
-// the parent's first node as a fallback. An unseated unit supplies its own position, forward and up.
+// Returns true if it supplies the frame, scales and limits for measuring the unit's acceleration.
+// A rider uses the seat marker's axes at the parent's position. A missing named marker gives false.
+// A zero marker name allows the parent's first node as a fallback. An unseated unit supplies its own
+// position, forward and up.
 // @retail 0xd1080
 bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_seat_acceleration *acceleration_settings)
 {
@@ -3661,7 +3666,8 @@ bool unit_update_seats(long unit_index)
 	return result;
 }
 
-// Transforms a seated player's look direction into world space unless the seat uses a third-person camera.
+// Returns true if it transforms a seated player's look direction into world space in place.
+// Without a player or seat, or with a third-person camera, it leaves the vector alone and returns false.
 // Uses the parent's up axis with a heading derived from the world axes.
 // The transform uses a pointer to the forward axis to match the original's code.
 // @retail 0xcb810
@@ -4167,8 +4173,9 @@ void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 	}
 }
 
-/* Plans a turn that brings an offset (distance) to 0 at rest: it speeds up, coasts at speed_limit (0 for no
-   limit) and brakes. A turn that has to go the other way is planned mirrored. */
+/* Plans a turn that ends at the target angle with zero speed. The offset is the current angle minus
+   the target angle in radians. The turn speeds up, coasts at speed_limit if needed and brakes.
+   A speed_limit of zero means no limit. A turn in the other direction uses a mirrored plan. */
 // @retail 0xc7300
 void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_limit, real acceleration, s_unit_motion *motion)
 {
@@ -4393,8 +4400,8 @@ static __forceinline real unit_vector_pitch(vector3f const *vector)
 	return (real)atan2(vector->k, sqrt(vector->j * vector->j + vector->i * vector->i));
 }
 
-/* Holds a direction within the yaw and pitch limits that the unit's animation sets for its aim or, with
-   looking, for its look relative to the aim. True if it changed the direction. */
+/* Clamps a direction to the animation's yaw and pitch limits and returns true if it changes the direction.
+   Aim is relative to the unit's facing. With looking set, look is relative to the unit's aim. */
 // @retail 0xcba50
 bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bool looking)
 {
@@ -5227,8 +5234,9 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	return result;
 }
 
-// Initializes a new unit's fields, animation, dialogue, actions, grenades and eye nodes.
-// Creation needs an animation state. Only failure to append the unit blocks sets out_of_memory.
+// Sets up a new unit and returns true if it has an animation state and all three unit blocks.
+// The base object must already have an animation state. Only failure to allocate the animation control,
+// dialogue or action block sets out_of_memory. On success, also sets up grenades and eye nodes.
 // @retail 0xc4410
 bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out_of_memory)
 {
@@ -5560,9 +5568,10 @@ done:
 	return given;
 }
 
-// Plays a flinch or death animation for the direction of the hit. An unattached biped can turn to fit
-// only if its pose mode is NONE. Death sets the weapon drop delay even without an animation.
-// A missing death animation can also trigger deletion. Always returns false.
+// Tries to play a flinch or death animation for the direction of the hit and always returns false.
+// An unattached biped can turn to fit only if its pose mode is NONE.
+// Death sets the weapon drop delay even without an animation.
+// A missing death animation can also trigger deletion.
 // @retail 0xc98a0
 bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, short variant, point2f const *direction)
 {
@@ -6468,7 +6477,7 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 	return moved;
 }
 
-/* a direction from a yaw and a pitch */
+/* Writes a unit direction vector from yaw and pitch in radians. */
 #if GAME_BUILD
 // Only the three final direction components are rounded to float to match the original's code.
 static void unit_direction_from_angles(vector3f *direction, double yaw, double pitch)

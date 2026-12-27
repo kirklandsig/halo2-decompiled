@@ -449,7 +449,9 @@ PRIVATE inline void vector3f_assign_from(vector3f *result, vector3f const *vecto
 }
 
 /* Keeps the nearest eligible rigid body contact for each sphere. The sphere radius
-   converts the signed separation into a distance from the center. */
+   converts the signed separation into a distance from the center.
+   A closer candidate can change the material, surface velocity or plane normal even
+   if it fails the plane or slope test. An accepted contact supplies its own normal. */
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

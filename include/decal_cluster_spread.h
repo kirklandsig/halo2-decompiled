@@ -8,8 +8,9 @@
 struct s_collision_test_result;
 union vector3f;
 
-/* Links copies of the decal into the other clusters reached through portals from the hit cluster,
-   up to k_decal_cluster_limit clusters in all. The flood searches a sphere around the hit, where
+/* Links copies of the decal into other regions of the level, up to k_decal_cluster_limit
+   regions in all. These regions are called clusters. Starting in the hit cluster, the search
+   follows openings called portals that a sphere around the hit reaches.
    radius_squared is the greatest squared distance from the hit to a decal vertex before the
    instance transform. Stops if allocation fails. A missing cluster or zero radius leaves the
    original alone. */

@@ -281,9 +281,9 @@ s_slot_joint_action_handler g_actor_behavior_stalk =
 };
 static c_slot_mask_initializer actor_stalk_initialize_mask(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
 
-// Accepts an invitation to stalk or starts a joint about the actor's target, with ten seconds to reach it,
-// and returns the index of the joint. An invited actor makes the joint's target its own; when it does not
-// know that object, it leaves the joint again.
+// Joins a stalk or starts one against the actor's target. Returns the joint index on success or NONE on failure.
+// The actor has ten seconds to reach the target. An invited actor adopts the joint's target.
+// If it does not know that object, it leaves the joint and returns NONE.
 // @retail 0x1b8070
 long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 {

@@ -83,7 +83,9 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   translation.set(node_matrix->position.x, node_matrix->position.y, node_matrix->position.z);
   transform.m_translation = translation;
   word definition_flags = first_definition->flags_word;
-  // This value is never read. It is written this way to match the original's code.
+  // This tests bit 0 of the first model body's flags or whether the object is a vehicle.
+  // The meaning of bit 0 is unknown. The result is never read.
+  // It is written this way to match the original's code.
   volatile bool is_flagged_or_vehicle;
   if ((definition_flags & 1) ||
       ((1 << OBJECT_HEADER_BYTE(component->object_index, type)) & k_object_vehicle_flag))
@@ -169,7 +171,8 @@ PRIVATE __forceinline s_character_shape_reference character_physics_get_living_s
  return reference;
 }
 
-// Whether an animation moves the character, so that its body follows a point of the animation.
+// Returns true when the body follows a point supplied by the animation.
+// Both the animation and vertical animation modes use that point.
 PRIVATE __forceinline bool character_physics_is_point_tracked(long physics_mode)
 {
  return physics_mode == _biped_physics_animation || physics_mode == _biped_physics_vertical_animation;

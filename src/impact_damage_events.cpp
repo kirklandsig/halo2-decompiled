@@ -85,7 +85,8 @@ PRIVATE __forceinline void collision_damage_location(dword key, long *instance, 
 	}
 }
 
-/* The material index of a contact, copied into the damage entry as a record of its own. */
+/* The record copy below transfers the contact's material_b to the damage entry's material_index.
+   Both fields are shorts. */
 struct s_collision_damage_material
 {
 	short index;
@@ -129,8 +130,9 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	return result;
 }
 
-/* True while the peak speed of the component's last impact still counts, which is for up to 0.35 seconds,
-   rounded to whole ticks. */
+/* Returns true if the time since the component's last impact is less than 0.35 seconds,
+   rounded to whole ticks. While impacts follow each other within that interval, the component
+   keeps the highest impact speed. Even a weaker impact restarts the interval. */
 // @retail 0x1cfdf0
 bool havok_component_last_impact_is_recent(s_havok_component const *component)
 {
@@ -291,7 +293,8 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 					scale = (component->recent_impact_speed + maximum_impulse) / maximum_impulse;
 			}
 
-			// The caller passes zero here for a hit against a fixed or keyframed object.
+			// The caller passes zero for target_speed when the target is fixed or follows prescribed
+// motion (keyframed). In that case only the striker's speed contributes to maximum_speed.
 			real maximum_speed = target_speed > striker_speed ? target_speed : striker_speed;
 			if (!(k_transferred_damage_minimum_speed > target_speed && k_transferred_damage_minimum_speed > striker_speed))
 			{

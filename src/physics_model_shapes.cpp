@@ -136,8 +136,10 @@ c_shape_reference::~c_shape_reference()
 
 #include "shape_bounds_projection.h"
 
-// The next functions pass a tree's queries on to the classes that hold the code for them. All of these classes
-// describe the same object.
+// Both reach functions return an upper bound on how far the shape extends along direction.
+// They project the farthest corner of its local bounding box onto direction.
+// The three tree searches append candidate child keys for a sphere, a transformed box or
+// an axis-aligned box. Each function passes the query to another view of the same object.
 float c_shape_reference::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);

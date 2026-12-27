@@ -172,8 +172,10 @@ void sound_cache_initialize(void)
 	g_sound_cache_memory = (dword)physical_memory_malloc_fixed(k_sound_cache_page_count << k_sound_cache_page_shift, PAGE_READWRITE);
 }
 
-/* Finds the next occupied slot through iterator->data and reads its entry through pool_reference. The volatile accesses
-   and the second pointer to the pool match the original's code. */
+/* Advances to the next occupied slot and returns true if it finds one. It finds the slot through
+   iterator->data and reads its entry through pool_reference. It saves the entry in iterator->datum
+   or sets it to NULL at the end. The volatile accesses and the second pointer to the pool match
+   the original's code. */
 PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *iterator, s_record_pool *volatile *pool_reference)
 {
 	long absolute_index = *(long volatile *)&iterator->index + 1;

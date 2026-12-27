@@ -57,7 +57,7 @@ void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *g
 	angular_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - delta_time * angular_damping)));
 }
 
-// A point force adds its moment directly to the sphere's torque accumulator.
+// Add the torque that push_at calculates from the force and its point of application.
 inline void c_havok_sphere_motion::add_point_torque(__m128 const &added_torque)
 {
 	c_havok_sphere_motion::add_torque(added_torque);

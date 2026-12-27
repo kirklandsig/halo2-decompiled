@@ -453,9 +453,9 @@ void session_search_mark_seen(s_session_search *search, s_search_result *result)
 	}
 }
 
-// Takes the new replies to one kind of probe (e_search_probe) and saves each host's description and measurements.
+// Reads the replies to one kind of probe (e_search_probe) and saves each host's description and measurements.
 // A failed probe or unreadable reply marks the session as seen. When the batch finishes,
-// the search clears any outstanding target indices so those candidates can be probed again.
+// the search clears the outstanding target indices of remaining candidates so it can probe them again.
 // @retail 0x905a0
 void __stdcall session_search_read_probes(s_session_search *search, long probe_kind)
 {

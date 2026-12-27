@@ -584,7 +584,8 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	}
 }
 
-// Signed turn from the reference heading to the requested heading, wrapping by at most one turn.
+// Returns the signed turn from the reference heading to the requested heading.
+// Adjusts the difference by at most one full turn.
 PRIVATE inline real control_turn_difference(real heading, real reference)
 {
 	real difference = heading - reference;

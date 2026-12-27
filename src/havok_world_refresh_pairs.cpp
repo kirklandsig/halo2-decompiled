@@ -25,7 +25,9 @@ struct s_havok_refiltered_island
 // Rebuilds collision pairs and rechecks every query volume against the filter.
 // The broad phase finds bodies whose bounding boxes overlap. The world removes and
 // reinserts the bodies of active and inactive islands there to rebuild their pairs.
-// It marks those islands for a connectivity check and skips the fixed island.
+// An island is a group of bodies simulated together. Setting changed asks the world
+// to check whether the bodies still form one connected group or the island should split.
+// The fixed island skips this work.
 // @retail 0x30f710
 void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 {

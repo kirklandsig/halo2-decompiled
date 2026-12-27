@@ -1,4 +1,5 @@
-/* Physics uses the live object's pose and region permutations to place the bodies in its model. */
+/* Physics uses the live object's pose and the selected version of each model part to place its bodies.
+   A model part is a region. A version of that part is a permutation. */
 
 #ifndef OBJECT_MODEL_TRANSFORMS_H
 #define OBJECT_MODEL_TRANSFORMS_H

@@ -62,8 +62,10 @@ bool __fastcall player_interaction_target_has_type(s_target_candidate *candidate
 /* Makes the controls of a local player take their weapon choice from the unit again. */
 void __fastcall player_reset_weapon_selection(long player_index);
 
-/* Recounts deaths for the revert timer. Players awaiting their first spawn count as alive.
-   In the port a player with only a kept unit counts as neither alive nor dead. */
+/* Records whether any or all players are dead for the revert timer.
+   Players awaiting their first spawn count as alive. The port can keep a unit for a later
+   spawn. After the first spawn, a player with only that kept unit counts as neither alive
+   nor dead. */
 void __fastcall players_update_dead_flags(void);
 
 /* Returns the player's saved loadout from the game options, or NULL if the player's
@@ -98,7 +100,8 @@ void __fastcall player_restrict_weapon_pickup_options(long player_index, long we
    is not under local control. */
 bool __fastcall player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate);
 
-/* Returns true if the unit accepts the drop request or a client asks the host.
+/* Returns true if the unit accepts the drop request or a client tries to send it to the host.
+   The client returns true even if the unit is not under local control and no request goes out.
    Returns false for no unit or an empty hand. For hand actions, primary selects
    the main hand when true and the offhand when false. */
 bool __fastcall player_drop_hand_weapon(long player_index, bool primary);
@@ -107,18 +110,23 @@ bool __fastcall player_drop_hand_weapon(long player_index, bool primary);
    known cluster. With local_only, includes only players assigned to a local user. */
 void __fastcall players_add_visible_clusters(dword *bits, bool local_only);
 
-/* Returns true if the unit puts the weapon away or the client asks the host. Requires an occupied
-   hand and permission to keep the weapon in inventory. */
+/* Returns true if the unit puts the weapon away or the client tries to ask the host to do so.
+   The client returns true even if the unit is not under local control and no request goes out.
+   Requires an occupied hand and permission to keep the weapon in inventory. */
 bool __fastcall player_put_away_hand_weapon(long player_index, bool primary);
 
-/* Returns true if the unit accepts the pickup request or the client asks the host.
+/* Returns true if the unit accepts the pickup request or the client tries to send it to the host.
+   The client returns true even if the unit is not under local control and no request goes out.
    Rechecks that the weapon is unclaimed and that the chosen hand can take it.
    Prefers adding the weapon to swapping. */
 bool __fastcall player_interaction_pick_up_weapon(
 	long player_index, bool primary, s_target_candidate *candidate);
 
-/* Returns true on requesting control use or seat entry, identifying a seat blocker
-   or getting the unit to accept a weapon trade. For a trade, returns the unit's answer.
+/* Returns true if the player tries to use a control or enter a seat, finds a seat
+   blocker or takes the other unit's weapon in a trade.
+   A client can return true even if the unit is not under local control and no request goes out.
+   For a trade, returns the unit's answer. The player taking the offered weapon counts
+   as success even if the other unit cannot take the player's weapon.
    Distributed clients skip trades and return false for them. */
 bool __fastcall player_interaction_use_target(long player_index, s_target_candidate *candidate);
 

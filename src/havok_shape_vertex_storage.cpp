@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A sphere set exposes all its centres and radii as one block of vertex data.
+// Capsules and sphere sets expose their vertex data as one block.
+// A capsule stores its two endpoints there. A sphere set stores its centers and radii.
 // The block starts at offset 0x10 regardless of the requested index.
 
 #include "sphere_set_shape.h"

@@ -19,8 +19,8 @@ c_entry_list::c_entry_list(long maximum_count)
 	cluster_mask_indices = new short[maximum_count];
 }
 
-// Adds an item to the visibility query's list. Returns false if only the reserved last slot remains or the list is
-// full.
+// Returns true if it adds the item to the visibility query's list.
+// Returns false if only the reserved last slot remains or the list is full.
 // @retail 0x163c80
 bool c_entry_list::add(long item_index, short flags, long unused_value, short cluster_mask_index)
 {

@@ -135,8 +135,9 @@ bool __fastcall prop_ref_can_test_perception(s_prop_datum *datum);
    belongs to, or NONE. */
 long __fastcall actor_find_known_prop(long actor_index, long object_index);
 
-/* Look up the reference even for an unnoticed object or swarm. With create, an actor able
-   to update perception in its clump may add it. Return NONE for the actor's own objects or on failure. */
+/* Return the actor's reference to an object or swarm even if the actor has yet to notice it.
+   With create set, an awake actor that belongs to a clump can add a missing prop.
+   Return NONE for the actor's own objects or on failure. */
 long __fastcall actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
 /* Try to start tracking a prop and return its tracking index or NONE.
@@ -176,10 +177,10 @@ void __fastcall actor_set_dive_eligibility(long actor_index, long prop_ref_index
 bool __fastcall prop_state_update_from_object(
 	s_actor_object_observation *state, long object_index, short event_type, s_prop_motion_sample *motion);
 
-/* Marks the prop as perceived and uses the highest of the old, shared and supplied tracking priorities.
-   Tries to track enemies. The actor samples the prop and reacts on first notice or on finding
-   a remembered prop again. Regaining contact while the prop is just lost skips both steps.
-   Always returns true. */
+/* Mark the prop as perceived and return true even if the actor cannot allocate a tracking record.
+   Use the highest of the old, shared and supplied tracking priorities. Try to track enemies.
+   The actor samples the prop and reacts on first notice or on finding a remembered prop again.
+   Regaining contact while the prop is just lost skips both steps. */
 bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short priority);
 
 /* Update what the listener knows about the shooter or the shooter's target and end close approach.

@@ -2,7 +2,9 @@
    Start with e_session_manager_state for the ten states and c_session_state for what they share.
    session_owner_update in session_state_machine.cpp runs the states.
    The joining state moves this machine or its party to another session.
-   The owner's c_session_client handles requests from other parties to join a match. */
+   The owner's c_session_client handles requests from other parties to join a match.
+   For matchmaking, start with c_session_state_matchmaking for the search and its timers.
+   s_matchmaking_setup holds the roster and playlist settings used to find or host a match. */
 
 #ifndef SESSION_STATES_H
 #define SESSION_STATES_H
@@ -109,7 +111,9 @@ struct s_matchmaking_ratings;
 struct s_game_variant_type_view;
 
 /* The session manager owns three sessions. A successful join swaps party_session and joining_session.
-   s_session_owner_view in party_and_match_sessions.h also shows the state table and update flags. */
+   s_session_owner_view in party_and_match_sessions.h names the fields in two blocks here.
+   unknown00 holds the current state, the state table and the session list.
+   unknown40 holds the sender, the channel monitor and the flags for changing and updating states. */
 struct s_session_owner
 {
 	/* Start without a session. Each state registers itself in the empty table. */
@@ -344,7 +348,9 @@ struct s_matchmaking_setup
 	byte unknown00[0x18];
 	long hopper_index;
 	byte hopper_definition[sizeof(s_matchmaking_hopper)];
-	/* The s_session_summary starts at its parties and ends just before player_limit.
+	/* The s_session_summary starts at machines and ends just before player_limit.
+	   Despite its name, machines holds the party count, session IDs, clan IDs and join times.
+	   A party can include several machines.
 	   The player fields stay separate to match the original's code for hosting a match. */
 	byte machines[offsetof(s_session_summary, player_count)];
 	long player_count;
@@ -429,7 +435,10 @@ public:
 	void session_state_joining_begin_with_description(const struct s_session_description *description,
 		long user_count, const void *users);
 
-	/* s_session_state_joining_view names the rest of this block. */
+	/* s_session_state_joining_view in party_and_match_sessions.h names the rest of this block.
+	   unknown11 holds the private slot permission, target, destination, local users,
+	   last send time and the flag that says the party has started to join.
+	   unknownea includes the last cancellation time and the handles for the lookup and host probe. */
 	byte needs_target_lookup;
 	byte unknown11[0xe9 - 0x11];
 	bool is_cancel_requested;
@@ -502,7 +511,8 @@ static inline bool session_state_is_live(c_network_game_session *session)
 	return result;
 }
 
-/* The host's roster is available only in a live session with a summary. Otherwise this returns null.
+/* Return a pointer to the host's published roster summary, or null if the session is not live
+   or has no summary. The summary includes players with reservations who have yet to arrive.
    matchmaking_update_gathering calls c_network_game_session::get_roster_summary for the same lookup. */
 static inline byte *session_get_roster_summary(c_network_game_session *session)
 {
@@ -529,8 +539,8 @@ void simulation_halt();
 /* True if every machine in the match has registered for the online round. */
 bool __fastcall matchmaking_is_round_registered(c_session_state_matchmaking *state);
 
-/* This machine registers for the round the match host announces. If the host clears the round ID, the
-   current round ends early without statistics. */
+/* Start registration on this machine for the round the match host announces.
+   If the host clears the round ID, request an early end to any active round without statistics. */
 void __fastcall matchmaking_update_round_registration(c_session_state_matchmaking *state);
 
 /* The party host copies the roster and hopper settings for the search. */
@@ -579,8 +589,9 @@ bool __fastcall matchmaking_update_hosting(c_session_state_matchmaking *state);
    and hosting when possible. */
 bool __fastcall matchmaking_update_role_choice(c_session_state_matchmaking *state);
 
-/* The host matches players by identity because the team list and the session can use different slots. Each
-   player gets the hopper index. Players absent from the list get NONE for the team, levels and rating. */
+/* Assign teams, levels and ratings to the players in the match.
+   The host matches players by identity because the team list and the session can use different slots.
+   Each player gets the hopper index. Players absent from the list get NONE for the team, levels and rating. */
 void __fastcall matchmaking_assign_teams(
 	c_session_state_matchmaking *state, long hopper_index, const s_matchmaking_ratings *list,
 	const long *team_indices);

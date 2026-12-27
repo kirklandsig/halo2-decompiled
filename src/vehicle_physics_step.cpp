@@ -1,6 +1,6 @@
 // @flags /O2 /Oi /arch:SSE /Gr
-/* The last part of a vehicle's physics step: turns the forces of the ground, of the drive and of the parking
-   brake into new velocities, and notes which contacts do not grip. */
+/* Turns ground forces, drive forces and parking brake forces into new velocities at the end of a vehicle's
+   physics step. It records which contacts slide or miss the ground. */
 
 #include "base_definitions.h"
 #include "globals.h"

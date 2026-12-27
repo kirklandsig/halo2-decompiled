@@ -54,7 +54,9 @@ void object_looping_sounds_initialize(void)
 		"object looping sounds", NULL, sizeof(s_looping_sound_globals));
 }
 
-// Empties the looping sounds for a new map and resets the portal scales, impulse slots, gains and filter.
+// Empties the looping sound pool for a new map and resets door obstruction, gains and the filter.
+// Clears each listener's ambient sound indices and the impulse slots that track sounds played once.
+// Filling both arrays with 0xff sets the indices to NONE. A slot with tag_index equal to NONE is free.
 // @retail 0x188870
 void object_looping_sounds_initialize_for_new_map(void)
 {
@@ -88,7 +90,8 @@ void object_looping_sounds_initialize_for_new_map(void)
 	sound_classes_fade_in_map();
 }
 
-// Marks the pool of looping sounds as not valid when a map ends and clears the sound end and ducking timers.
+// Invalidates the looping sound pool when a map ends and clears the sound end and ducking timers.
+// The ducking timer tells the game how long to lower the volume of other sounds.
 // @retail 0x188940
 void object_looping_sounds_dispose_from_old_map(void)
 {

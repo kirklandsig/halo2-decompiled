@@ -12,8 +12,9 @@ struct s_bitstream;
    though the block holds 64 changes. */
 void __fastcall simulation_update_encode(s_bitstream *stream, void *message);
 
-/* Decodes into an s_simulation_block_data. Returns false for invalid actions or changes, a negative
-   time or sequence, or a stream error. Discard the partially filled block on failure. */
+/* Decodes a tick into an s_simulation_block_data and returns true if the actions and changes are valid,
+   the time and sequence are nonnegative and the stream has no error. Discard the partially filled
+   block on failure. */
 bool __fastcall simulation_update_decode(s_bitstream *stream, void *message);
 
 #endif

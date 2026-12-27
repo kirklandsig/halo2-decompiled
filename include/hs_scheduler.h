@@ -109,6 +109,7 @@ CHECK_SIZE(s_hs_frame, 0x10);
 CHECK_OFFSET(s_hs_frame, data, 0xe);
 
 /* Each thread in g_hs_threads holds its own stack. New frames grow from stack into stack_bytes.
+   The thread occupies 0x418 bytes. The bottom frame ends where stack_bytes begins at offset 0x28.
    The type and flags fields use e_hs_thread_kind and e_hs_thread_flags. */
 struct s_hs_thread
 {

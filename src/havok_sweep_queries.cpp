@@ -127,7 +127,8 @@ struct s_havok_overlap_endpoints
 	s_havok_sweep_endpoint storage[1];
 };
 
-// Rounds lower endpoints down to even values and upper endpoints up to odd values.
+// Converts the query bounds to six sweep endpoints. After quantization, clearing the low bit
+// makes lower endpoints even and setting it makes upper endpoints odd.
 __forceinline void havok_sweep_quantize_query_bounds(c_havok_axis_sweep const *sweep, s_havok_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;

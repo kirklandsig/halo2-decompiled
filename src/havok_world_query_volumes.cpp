@@ -53,7 +53,9 @@ public:
 // Adds a query volume to the world, reports its initial overlaps and returns the volume.
 // The world assigns an ID before ordering pairs and takes a reference after overlap callbacks,
 // before insertion listeners run.
-// The broad phase uses the handle immediately after the shape header.
+// The broad phase uses object->handle immediately after the shape header.
+// In both add and remove, the cast starts at the shape pointer. Conversion to
+// the second base of s_havok_volume_collidable advances to that handle.
 // @retail 0x30e4b0
 void *c_contact_query_world::add(void *volume)
 {

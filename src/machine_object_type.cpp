@@ -341,7 +341,7 @@ PRIVATE inline void machine_set_dynamic_lighting(dword *object_flags)
 	*object_flags |= k_object_dynamic_lighting_flag;
 }
 
-// Sets up a new machine's lighting flags and gives it an empty range of portals. Always succeeds.
+// Sets up a new machine's lighting flags, gives it an empty range of portals and always returns true.
 // Every machine uses dynamic lighting. One tag bit enables both static lighting flags.
 // The repeated test matches the original's code.
 // @retail 0x115190
@@ -668,7 +668,8 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 		{
 			byte *physics = matrices.physics_model_data;
 			// The component can combine several model bodies. The first supplies the driving node.
-			// Byte offsets preserve the load order to match the original's code.
+			// This reads rigid_bodies[model_body_indices[0]].node_index from the physics model's
+			// s_shape_block_table. Byte offsets preserve the load order to match the original's code.
 			short const *node_index_address = (short const *)(*(byte **)(physics +
 				(long)offsetof(s_shape_block_table, rigid_bodies)) +
 				component->rigid_bodies[i].model_body_indices[0] * (long)sizeof(s_physics_rigid_body) +

@@ -141,8 +141,8 @@ enum
 	_text_lobby_level_too_low = 0x1a000207
 };
 
-// Gets the active session's selected map. A multiplayer map has no campaign ID (NONE).
-// On failure both IDs stay untouched.
+// Returns true if it writes the active session's selected campaign and map IDs.
+// A multiplayer map has no campaign ID (NONE). On failure both IDs stay untouched.
 // @retail 0x19a84e
 bool session_lobby_get_map(long *campaign_id, long *map_id)
 {
@@ -1128,8 +1128,9 @@ byte *session_search_menu_get_description(long index)
 	return result;
 }
 
-// Sets the names that this machine and its session show to others. The session name is required and can hold
-// 31 characters. The machine name can hold 15 and defaults to an empty string when the caller passes a null pointer.
+// Returns true if networking is running and it sets the names that this machine and its session show to others.
+// The session name is required and can hold 31 characters. The machine name can hold 15 and defaults to
+// an empty string when the caller passes a null pointer.
 // @retail 0x199bef
 bool session_lobby_set_names(const word *machine_name, const word *session_name)
 {
@@ -1251,8 +1252,10 @@ long session_matchmaking_get_stage(void)
 	return result;
 }
 
-// Tells how many players have gathered while the match gathers or registers players.
+// Returns true if the live match can report player counts while it gathers or registers players.
+// Each argument is the address of a long or zero. The outputs give the current count, maximum and minimum.
 // Without a playlist, requesting the maximum also writes the minimum. Supply both addresses then.
+// Requesting only the minimum without a playlist leaves it unchanged.
 // @retail 0x199dc9
 bool session_matchmaking_get_counts(long player_count_out, long maximum_players_out, long minimum_players_out)
 {
@@ -1981,9 +1984,10 @@ long session_lobby_status_string(long status)
 
 long session_lobby_hopper_status(long eligibility);
 
-/* Returns what keeps the party from starting, an e_lobby_status. Matchmaking checks whether the playlist admits
-   the party. Other games check reported map status and the number of players or teams. If asked for, progress
-   gives the slowest reported copy from 0 to 1. Machines without a map status do not count. */
+/* Returns an e_lobby_status that tells whether the party is ready, is counting down or has to wait and why.
+   Matchmaking checks whether the playlist admits the party. Other games check reported map status and the
+   number of players or teams. If asked for, progress gives the slowest reported copy from 0 to 1.
+   Machines without a map status do not count. */
 // @retail 0x19a2ce
 long session_lobby_get_status(real *progress)
 {
@@ -2480,9 +2484,9 @@ void session_party_return_to_lobby(void)
 		network_session_manager_return_to_lobby();
 }
 
-// Selects the last chosen campaign level or the default if no choice is saved.
-// A level below the first playable level or missing from the catalog gives way to the first playable level.
-// If that level is available, the leader selects the map for the party and sets Normal difficulty.
+// Selects the last chosen campaign level if the party can play it.
+// The first campaign level available to a party replaces a missing choice, a lower level or a level
+// absent from the catalog. If the selected level exists, the leader sets the party's map and Normal difficulty.
 // @retail 0x199a92
 void session_lobby_select_campaign(void)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The penetration search updates the caller's simplex and point differences in place.
-// Each shape supplies points in its own frame. The differences are in the first shape's frame.
+// The simplex holds up to four pairs of points, one point from each shape in its own frame.
+// Each difference subtracts the second point from the first after placing both in the first shape's frame.
 
 #include <xmmintrin.h>
 #include "havok_timer_marks.h"

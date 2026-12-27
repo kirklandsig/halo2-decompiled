@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The world reports the end of collision detection after it processes pending island merges
-// and removals. An island is a group of bodies simulated together.
+// and removes queued entities and constraints. An island is a group of bodies simulated together.
 // Listeners receive the world and the timing of the current step.
 
 #include "havok_world_post_collision.h"

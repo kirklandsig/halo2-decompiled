@@ -1,4 +1,5 @@
-/* Clipping polygons and projecting points onto a plane. */
+/* Clips polygons against a plane, projects points by dropping one coordinate and restores
+   the omitted coordinate from the plane. */
 
 #ifndef POLYGON_CLIP_AND_PROJECTION_H
 #define POLYGON_CLIP_AND_PROJECTION_H

@@ -203,8 +203,10 @@ static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_outp
 // tolerance at the earlier time, or the interval ends without contacts, the search moves both bodies together
 // between the start of the step and the earlier time.
 // A listener rejection counts as a sample below tolerance. If the last trial falls below tolerance,
-// the pair bypasses later searches and uses the fallback tolerance.
-// A final miss leaves the bodies at their last trial poses.
+// the pair bypasses later searches and collects another sample at the fallback tolerance.
+// After a search that moves only the later body, both bodies return to the earlier time.
+// After a search that moves both bodies, each returns to its own original time.
+// An empty final sample without rejection leaves the bodies at their last trial poses.
 // @retail 0x316460
 void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact_search_input *input, s_havok_timed_collision_pair *pair, s_havok_contact_search_output *output, float tolerance)
 {
@@ -300,7 +302,7 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	}
 	if (step <= world->smallest_step)
 	{
-		// The fallback returns both bodies to their original times.
+		// If the search that moves both bodies fails, restore each body's own original time.
 		if (classify(output, tolerance) == _contact_search_result_below_tolerance)
 		{
 			pair->search_step = _contact_search_step_failed;

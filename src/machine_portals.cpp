@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Each section of the map (BSP) lists the portals that machines control and which start closed.
-   A portal is an opening between two regions of the level. */
+/* Assigns portals to machines and sets their initial open bits when a section of the map (BSP) loads.
+   A portal is an opening between two regions of the level. The BSP lists which machines control
+   the portals and which portals start closed. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -58,7 +59,9 @@ struct s_object_mapping_key
 	byte source;
 };
 
-/* Each placed machine controls a range of portal references. */
+/* Each placed machine controls a range of portal references. Its key is the placement identifier
+   described in placement_identifier.h. On the live object it spans identifier and identifier_info
+   in s_object_common_datum. */
 struct s_object_mapping_entry
 {
 	s_object_mapping_key key;

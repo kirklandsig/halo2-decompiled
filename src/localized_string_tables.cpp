@@ -15,6 +15,7 @@
 #include "cache_file_reads.h"
 #include "value_limits.h"
 
+// Returns the UTF-8 text for a handle in the list's range, or an empty string if the handle is missing.
 // The UTF-16 conversion calls string_table_find out of line to match the original's code.
 __declspec(noinline) const char *string_table_find(s_string_table *table, long first, long count, long string_handle);
 

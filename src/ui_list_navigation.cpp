@@ -344,6 +344,7 @@ void c_ui_item_list::render(long screen_rect_address)
 	}
 	long tag_index = placement->tag_index;
 	// The tag lookup precedes the check for NONE, as in the original.
+	// This view of the bitmap tag calls bitmaps[0] main and bitmaps[1] second.
 	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	real depth = get_depth();
 	// The address of the first field preserves the stack layout to match the original's code.

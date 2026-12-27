@@ -37,8 +37,9 @@ enum
 	k_text_property_count = 2      /* text and language */
 };
 
-// Copies all of the user's received messages into entries, which must have room for k_maximum_messages.
+// Copies the user's inbox summaries into entries, which must have room for k_maximum_messages.
 // The count is output only. It stays zero if the service is unavailable.
+// online_message_details starts reading the contents of an individual message.
 // @retail 0x8e750 standard
 void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count)
 {
@@ -374,7 +375,8 @@ static inline void user_interface_free_inline(void *pointer)
 	loop_free_inline(g_ui_heap, &pointer);
 }
 
-/* Resets a message block and returns it to the user interface's heap, where it was allocated. */
+/* Returns a message block to the user interface's heap, where it was allocated.
+   Resets the block first if it is active. */
 // @retail 0x8fa30
 void online_message_block_free(s_online_message_block *block)
 {
@@ -390,7 +392,8 @@ static inline void local_clan_clear(void)
 	memset(&g_online_player_data.local_clan.info, 0, sizeof(g_online_player_data.local_clan.info));
 }
 
-/* Ends the wait screen. This is online_task_screen_finish, written out too. */
+/* Stops polling and releases the task so the wait screen closes on its next update.
+   This is online_task_screen_finish, written out too. */
 static inline void online_task_screen_finish_inline(c_online_task_screen *screen)
 {
 	screen->poll_task = 0;
@@ -733,7 +736,8 @@ HRESULT online_message_block_send_message(long controller_index, s_online_messag
 	return result;
 }
 
-// Follows the send task for the wait screen. When the task ends, frees the draft and closes the screen.
+// Checks the send task for the wait screen. When the task ends, frees the draft and stops polling
+// so the screen closes on its next update.
 // A failed send shows an error dialog unless the error maps to _dialog_not_shown_after_send.
 // A clan invitation invalidates the cached clan details even if the send fails.
 // @retail 0x8f960

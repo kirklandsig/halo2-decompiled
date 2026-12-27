@@ -82,10 +82,10 @@ static inline long sound_impulse_slot_find(long tag_index)
 	return NONE;
 }
 
-// Takes one of the 16 slots for a sound about to play once and records its start tick. Also chooses one of the
-// sound's permutations (variations of the same sound) if it has a single pitch range. Reuses the same tag's slot and
-// fades its old sound, unless the slot holds a unit for animation. Otherwise takes the first free or expired slot,
-// or returns NONE.
+// Reserves a slot for a sound that plays once and returns its index or NONE. Records the start tick.
+// Reuses the same tag's slot. It fades the old sound unless the slot holds a unit for animation.
+// With no matching tag, it takes the first free or expired slot among the 16.
+// If the sound has a single pitch range, it also chooses a permutation (a variation of the sound).
 // @retail 0x189ee0
 long sound_impulse_slot_acquire(long tag_index)
 {

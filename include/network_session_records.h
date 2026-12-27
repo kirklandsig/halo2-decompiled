@@ -894,11 +894,13 @@ public:
 	bool clear_end_requested();
 	bool write_initial_random_seed(long seed);
 
-	/* Copies both parts of the starting roster. Passing NULL for roster_machines clears both. */
+	/* Set or clear the starting roster and return true if this machine hosts a live session.
+	   A machine list requires a player list. Passing NULL for roster_machines clears both. */
 	bool set_game_roster(
 		const s_game_roster_machines *roster_machines, const s_game_roster_players *roster_players);
 
-	/* Set the ID under which the online service lists the session.
+	/* Set or clear the online listing ID and return true if this machine hosts a live session.
+	   The online service lists the session under this ID.
 	   NULL clears has_listing_id but leaves the stored ID intact. */
 	bool set_listing_id(const s_session_id *new_listing_id);
 
@@ -910,9 +912,11 @@ public:
 	   This includes disbanding, handoff and the new host's transition. */
 	bool is_session_host();
 
-	/* A peer cancels a join or asks to leave. A host seeks a successor or disbands if immediately
-	   is set. During a transition the new host waits for it to finish. During an election an immediate
-	   departure sends a refusal. Closed sessions, pending departures and membership errors do nothing. */
+	/* Begin this machine's departure from the session.
+	   A peer cancels a join or asks to leave. A host seeks a successor or disbands if immediately
+	   is set. During a transition the new host waits for it to finish. During an election the machine
+	   sends a refusal if immediately is set and closes the session otherwise.
+	   Closed sessions, pending departures and membership errors do nothing. */
 	void leave(bool immediately);
 };
 #pragma pack(pop)
@@ -949,9 +953,9 @@ bool __stdcall network_session_delegate_leader(
 bool __stdcall network_session_boot_machine(
 	c_network_game_session *session, const s_session_member_identity *identity);
 
-/* Only the leader of a live session can change these settings. Other calls return false.
-   A leader who hosts the session applies the change directly. On a peer, true means the leader
-   requested the change, even if the host channel is missing. */
+/* These six functions request changes to session settings and return true if this machine
+   leads a live session. Other calls return false. A leader who hosts the session applies
+   the change directly. A peer returns true even if it has no channel to send the request. */
 
 /* Choose between a campaign or custom game and matchmaking (e_party_purpose). */
 bool network_session_parameters_set_lobby_mode(c_network_game_session *session, long lobby_mode);
@@ -977,15 +981,17 @@ bool network_session_parameters_set_privacy(c_network_game_session *session, lon
 /* Stops the countdown. Returns true on a live host, even if it had already stopped. */
 bool network_session_stop_countdown(c_network_game_session *session);
 
-/* Asks for a change to the countdown before a game. A peer sends the request to the host.
-   Returns false only outside a live session. True does not mean that the countdown changed.
-   Only the leader can start or stop the countdown. Other members can delay it. Supply seconds
-   remaining, an e_countdown_delay and, for a player delay, a pointer to that player's XUID. */
+/* Request a change to the countdown before a game and return true if the session is live.
+   A peer sends the request only if it has a channel to the host. True does not mean that
+   the countdown changed. Only the leader can start or stop the countdown. Other members
+   can delay it. Supply seconds remaining, an e_countdown_delay and, for a player delay,
+   a pointer to that player's XUID. */
 bool network_session_request_countdown_change(
 	c_network_game_session *session, bool start, long countdown, long mode, const long *delaying_player_id);
 
-/* Copies the session ID, XNKEY, registry slot and local address flag. All outputs are optional.
-   A closed session or one without a key returns false and leaves the outputs alone. */
+/* Copy the session ID, XNKEY, registry slot and local address flag and return true if the
+   session is open and has a key. All outputs are optional. A closed session or one without
+   a key returns false and leaves the outputs alone. */
 bool network_session_get_key(
 	c_network_game_session *session, s_session_id *id, byte *key, long *key_index, long *uses_local_addresses);
 

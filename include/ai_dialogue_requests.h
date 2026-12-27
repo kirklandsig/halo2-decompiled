@@ -46,7 +46,7 @@ enum
 struct s_ai_event_payload
 {
 	long message_type;
-	long stalk_prop_ref_index; /* The stalking invitation supplies the actor's prop reference here. */
+	long stalk_prop_ref_index; /* The stalking leader's link to the group's record of the target. */
 	union
 	{
 		long target_index;

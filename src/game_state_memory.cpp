@@ -203,7 +203,8 @@ static inline void file_ref_set_name(s_file_location *reference, char const *nam
 	reference->flags |= (long)_file_reference_flag_is_file;
 }
 
-// Appends .bin to the name. Only a drive letter followed by a colon and a backslash bypasses d:\core.
+// Builds the file reference for a core file. Appends .bin to the name and uses d:\core unless
+// the name starts with a drive letter followed by a colon and a backslash.
 // @retail 0x124490
 void game_state_core_get_file(char const *name, s_file_location *reference)
 {

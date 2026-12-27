@@ -33,7 +33,9 @@ enum
 	k_light_ignores_camouflage_flag = 0x80,
 	k_light_is_always_enabled_flag = 0x100,  /* even in a game that turns the others off */
 	k_light_in_small_views_flag = 0x400,  /* only where a view is a _view_mode_small */
-	/* The next two flags exclude the carrier from lighting or shadows only with k_light_treats_carrier_apart_flag.
+	/* The carrier includes the object the light hangs on and that object's topmost parent.
+	   If either object index is NONE, the rule applies to all objects.
+	   The next two flags exclude the carrier from lighting or shadows only with k_light_treats_carrier_apart_flag.
 	   Without it, either flag restores both lighting and shadow casting for the carrier. */
 	k_light_spares_carrier_flag = 1 << _light_spares_carrier_bit,
 	k_light_without_carrier_shadow_flag = 1 << _light_without_carrier_shadow_bit,
@@ -111,7 +113,7 @@ struct s_light_cone_shape
 {
 	byte unknown00[4];
 	vector3f direction;
-	real distance;  /* forward distance to the endpoint, or 1 for a short or backward direction */
+	real distance;  /* forward distance to the endpoint, or 1 if that distance is too small or negative */
 	real slope_x;
 	real slope_y;
 	real aspect;  /* includes the proportions of the projected bitmap */
@@ -271,8 +273,9 @@ extern dword g_render_cull_mode;
 extern real g_shadow_map_vertex_constants[k_shadow_row_count * k_shadow_row_width];
 extern real g_material_detail_scales[k_material_detail_level_count];
 
-/* Selects the main render target and turns stippling on before the depth sorted records are drawn. It also
-   has the processor's cache written back if that was asked for. */
+/* Selects the main render target and turns on stippling before drawing the records sorted by depth.
+   Stippling represents opacity by drawing a pattern of pixels. The processor also writes back its
+   cache if requested. */
 void __fastcall sorted_records_draw_begin(void);
 
 /* Sets source, destination and operation of alpha blending for a blend mode, or turns it off. */

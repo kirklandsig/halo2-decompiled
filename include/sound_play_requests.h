@@ -19,7 +19,9 @@ struct s_location;
 
 /* A sound to play with the platform playback settings (filters, oscillators and effects) that a label names.
    On a node, a non-null variant points to the two bytes of s_sound_permutation_choice, pitch range first.
-   Fixed-position and nonspatial playback ignore it. sound_play_at_marker_position uses only the tag and scale. */
+   The choice still applies if the local player's view makes the node sound nonspatial.
+   sound_play_position_with_label and sound_play_nonspatial_with_label ignore the variant.
+   sound_play_at_marker_position uses only the tag and scale. */
 struct s_sound_label_play
 {
 	long label;

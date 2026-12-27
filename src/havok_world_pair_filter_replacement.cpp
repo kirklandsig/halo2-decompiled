@@ -8,7 +8,7 @@
 class c_havok_counted_world_filter
 {
 public:
-	// Slot 0 calls the deleting destructor.
+	// Slot 0 calls the deleting destructor. A flag of 1 tells it to free the storage too.
 	virtual void destroy(unsigned int flags) = 0;
 
 	unsigned short size_and_flags;

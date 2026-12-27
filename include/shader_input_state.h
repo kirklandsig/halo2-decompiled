@@ -22,7 +22,7 @@ enum
 /* The two colors light_begin_rendering prepares for the light passes. */
 struct s_light_color_pair
 {
-	/* For a light from the game, the first color uses the distance fade times the render scale.
+	/* For a light from the game, the first color uses the distance fade times the light strength.
 	   The second uses the smaller of the fade and its limit. */
 	vector3f first;
 	/* Black skips passes that require a second color. */
@@ -89,7 +89,9 @@ struct s_shader_input_state
 		struct
 		{
 			byte pass_selection_and_scale[0x30];  /* index to scale_bias in s_render_reset_state */
-			dword input_masks[k_changed_input_mask_words];  /* changed scalars, vectors and switches */
+			/* A set bit means the next pass that uses the input must read it again.
+		   Words 0 and 1 cover scalars, 2 and 3 cover vectors, and 4 covers switches. */
+		dword input_masks[k_changed_input_mask_words];
 			/* scalar_mask to changed_constants there, and eight bytes more */
 			byte inputs_and_program_state[0x1740 - 0x44];
 			/* Stipple patterns from empty to fully opaque. Each word holds one row of pixels. */

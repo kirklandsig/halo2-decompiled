@@ -159,9 +159,11 @@ public:
 	}
 	virtual ~c_havok_island_solver_usage() {}
 
-	/* The most that one constraint has needed so far. Removing a constraint leaves it unchanged. */
+	/* A term is a vector in a solver row. maximum_term_bytes keeps the largest byte count
+	   that any one addition reports as its maximum or its actual row storage.
+	   Removing a constraint leaves this maximum unchanged. */
 	long maximum_term_bytes;
-	long term_bytes;
+	long term_bytes; /* Total bytes for the rows of the current constraints. */
 	long operation_bytes;
 	long motion_state_bytes;
 	long result_count;
@@ -187,7 +189,8 @@ public:
 	virtual void add_motion_state_bytes(long amount);
 	virtual void remove_motion_state_bytes(long amount);
 
-	/* Merge a new overlap in key order or defer it to the chosen island. */
+	/* Merge a new overlap in key order. If the bodies belong to different islands
+	   and the other island cannot accept pairs directly, queue the pair there. */
 	virtual void pair_added(void const *pair);
 
 	/* End the cached agent or cancel a pending addition. */
@@ -201,7 +204,8 @@ public:
 	/* The sixth unanimous strict vote permits sleep and resets the count. A failed vote leaves it intact. */
 	char successful_strict_check_count;
 	char unknown2d[3];
-	/* Other islands queue new overlaps here after integration or waking, until this island finishes its sweep. */
+	/* While this flag is false, other islands put new overlaps in this island's deferred_pairs.
+	   Integration or waking clears the flag. The island sets it when it finishes its sweep. */
 	s_havok_island_state_flag can_add_pairs_directly;
 	char unknown31[3];
 	/* Reset both as words to match the original code. c_havok_island_deactivation_timers

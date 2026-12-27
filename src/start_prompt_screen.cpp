@@ -232,9 +232,8 @@ bool __stdcall press_start_join_invite_confirmed(void *unused)
 	return true;
 }
 
-/* Opens the profile screen or warns that online play requires a network, and always returns true.
-   As the second choice of the full drive dialog, it lets the player continue without making room.
-   The true result tells the dialog to close. */
+/* Opens the profile screen or warns that online play requires a network, and always returns true to close the dialog.
+   As the second choice of the full drive dialog, it lets the player continue without making room. */
 // @retail 0x22f3a1
 bool __stdcall press_start_sign_in(long controller_index)
 {

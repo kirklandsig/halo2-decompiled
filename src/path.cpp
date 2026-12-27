@@ -4,7 +4,7 @@
    from, raises the cost of nearby segments.
    Start at path_search_run for the search and path_finalize_actor_route for the steps.
    A finished search also answers questions about distances (path_estimate_distance).
-   A sector can have several search nodes when the entry point matters. A point's output_index
+   A sector can have several search nodes when the entry point matters. A point's binding_index
    selects a binding to the object node it follows, or NONE for world coordinates. */
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -248,6 +248,7 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 
 PRIVATE void path_heap_sift_up(s_path_search_state *state, short index);
 PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost);
+// Picks the point on a segment where the search measures distance to the repeller.
 // Sampling stays out of line in path_estimate_distance to match the original's code.
 PRIVATE __declspec(noinline) void path_repeller_sample_segment(point3f const *repeller,
 	point3f const *start, point3f const *end, point3f *out);
@@ -609,7 +610,8 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 // Builds the actor's steps and returns true for a usable route, even a partial one.
 // The route aims for the goal or the closest point strictly inside its radius.
 // Smooths the route, leads it around obstacles unless the actor ignores them and keeps up to four steps.
-// When the way around the obstacles fails, the exclusion mask advances so the next attempt leaves out other links.
+// If avoidance fails, the exclusion mask advances by one and wraps to zero after 32.
+// Its low bits select saved links to leave out. The next bit changes how avoidance handles destructible obstacles.
 // @retail 0x270930
 bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_path_result_view *result)
 {
@@ -1460,6 +1462,7 @@ short path_find_search_node(s_path_search_state *state, long sector_index)
 	return result;
 }
 
+// Returns the squared length of a vector.
 // The sums of squares use i, j, k order for sampling and k, i, j order for cost to match the original's code.
 static inline real squared_length_ijk(vector3f const *vector)
 {

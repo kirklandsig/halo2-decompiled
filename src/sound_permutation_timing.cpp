@@ -119,7 +119,9 @@ real sound_definition_permutation_duration(long definition_index, long pitch_ran
 			k_sound_cents_to_exponent);
 }
 
-/* The pitch range that a stage of the sound's rate limit plays from, or 0 if it names none. */
+/* Returns the index within the sound of the pitch range that the rate limit stage selects.
+   Zero selects the first range. The function returns zero if the sound has no rate limit or the
+   stage names no range. If the sound has a rate limit, stage_index must name a valid stage. */
 // @retail 0x218f10
 short sound_definition_rate_limit_pitch_range(long stage_index, s_sound_definition const *definition)
 {

@@ -258,7 +258,7 @@ bool device_palette_new(
 	return created;
 }
 
-/* The graphics library's function that describes colors already in memory as a palette of the device. */
+/* Build a device palette header that points to colors already in memory. */
 extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
 
 // Puts the default palette on the four texture stages and prepares the palettes of the lightmap that belongs to

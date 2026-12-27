@@ -14,8 +14,10 @@ struct s_first_person_marker;
 long __fastcall render_model_marker_group_index(long render_model_index, long marker_name);
 
 /* Places up to count visible markers in the space of node_matrices. Returns the number written,
-   zero for group NONE. A null permutation table shows all markers. Optional node_remapping maps
-   model nodes to matrix indices. Mirroring reverses the placed marker's left axis. */
+   zero for group NONE. Each region shows one version of itself, called a permutation.
+   A marker appears if it belongs to that permutation or has no region. A null permutation table
+   shows all markers. Optional node_remapping maps model nodes to matrix indices.
+   Mirroring reverses the placed marker's left axis. */
 long __fastcall render_model_get_group_markers(
 	long marker_group_index, long render_model_index, byte const *region_permutations,
 	long const *node_remapping, transform4x3f const *node_matrices, bool mirrored, s_object_marker *markers,

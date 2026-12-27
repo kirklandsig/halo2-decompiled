@@ -216,7 +216,8 @@ public:
 	c_havok_shape_list_agent(s_havok_list_parent_body const *list_body, c_havok_child_dispatch_shape **other,
 		s_havok_list_agent_context const *context, long pair_contact_manager);
 
-	/* With the list second, swap the pair for the child query and return hits in the original order.
+	/* Test for overlap, find closest points or cast the pair when the list comes second.
+	   Swap the bodies for the child query and return hits in the caller's original order.
 	   A cast reverses the displacement and converts both moving and initial hits back. */
 	void havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *list_body,
 		long input, long output_collector);

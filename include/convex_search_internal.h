@@ -1,8 +1,10 @@
-/* The closest points of two convex shapes can lie on vertices, edges or faces. The search keeps a feature of
-   each shape: a point, an edge, a triangle or a tetrahedron made of its vertices. search_reduce_features, at the end
-   of this file, discards vertices until the features give a separating direction or show an overlap. Its caller in
-   havok_convex_feature_search.cpp then looks for vertices farther along that direction and adds them.
-   That file also supplies the shuffle masks and triangle corner cycle. */
+/* The closest points of two convex shapes can lie on vertices, edges or faces. The search keeps a feature
+   of each shape. A feature is a point, an edge, a triangle or a tetrahedron made of the shape's vertices.
+   Start at search_reduce_features at the end of this file. It discards vertices until the features give
+   a separating direction or show an overlap. Its caller in havok_convex_feature_search.cpp looks for
+   a farther vertex on the first shape along that direction and on the second in the opposite direction.
+   It repeats the reduction when it adds a vertex. That file also supplies the shuffle masks and
+   triangle corner cycle. */
 
 #ifndef CONVEX_SEARCH_INTERNAL_H
 #define CONVEX_SEARCH_INTERNAL_H
@@ -59,9 +61,9 @@ static __declspec(align(16)) const unsigned long search_magnitude[k_search_vecto
    All three bits: the search keeps the triangle without consulting this table. */
 static const signed char search_corner[k_triangle_edge_mask_count] = { -1, 0, 1, -6, 2, -7, -8, -1 };
 
-/* Tests faces containing the newest vertex. orientation is 1 for a tetrahedron on the first shape,
-   -1 on the second. Returns the corner opposite the selected face or -1 if none qualifies.
-   The definition precedes this header in havok_convex_feature_search.cpp. */
+/* Returns the corner opposite a face that separates the point from the tetrahedron, or -1 if none qualifies.
+   Only faces containing the newest vertex compete. orientation is 1 for a tetrahedron on the first shape
+   and -1 for one on the second. The definition precedes this header in havok_convex_feature_search.cpp. */
 int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation);
 
 /* Adds x, y and z and puts the sum in the first lane. */
@@ -181,7 +183,11 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 		switch ((features.first_vertex_count << k_search_count_shift) | features.second_vertex_count)
 		{
 		{
-		/* Dropping a triangle corner leaves two edges. Both orders continue at the edge pair below. */
+		/* Test whether the edge crosses the triangle. If the second shape was an edge after the last
+		   reduction, compute the triangle plane again. Otherwise reuse the saved normal and the first
+		   endpoint's edge tests. The last argument is 1 for an edge on the first shape and -1 for
+		   an edge on the second. Dropping a triangle corner leaves two edges. Both orders continue
+		   at the edge pair below. */
 		case _search_edge_triangle:
 			switch (helper->havok_convex_reduce_segment_triangle(
 				(s_havok_search_segment *)features.a, (s_havok_triangle_with_sources *)features.b,
@@ -266,7 +272,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				__m128 delta = _mm_sub_ps(features.a[0], features.b[index]);
 				__m128 before = _mm_sub_ps(features.b[previous], features.b[index]);
 				__m128 after = _mm_sub_ps(features.b[next], features.b[index]);
-				// A negative dot product means that the point lies behind the corner along that edge.
+				// A set sign bit on the dot product puts the point behind the corner along that edge.
+				// Negative zero counts as behind.
 				int const behind = search_negative_dot(delta, before);
 				features.second_vertex_count = 2;
 				if (behind)

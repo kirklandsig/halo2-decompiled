@@ -341,8 +341,9 @@ void command_script_unlink(long actor_index, long cs_index);
 void joint_command_script_remove_actor(long joint_index, long actor_index);
 void joint_command_script_destroy(long joint_index);
 
-/* These lookups take a live index. Its low word selects the slot and its high word
-   distinguishes successive occupants (the salt). The script code skips the salt check. */
+/* Return the command script, joint script or actor at a live pool index.
+   The low word selects the slot. The high word distinguishes successive occupants
+   of that slot (the salt). The script code skips the salt check. */
 inline s_command_script_runtime_view *cs_get(long cs_index)
 {
 	return (s_command_script_runtime_view *)(g_command_scripts->data +
@@ -2019,7 +2020,8 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 	return _script_order_failed;
 }
 
-// Clears the pending impulse, counts down the three behavior request timers and clears each request that expires.
+// Clears the flag for a pending reaction to a physical impulse and counts down the three behavior requests.
+// The caller advances these timers after a behavior decision succeeds. Each expired request is cleared.
 // @retail 0x25aba0
 void actor_behavior_tick_requests(long actor_index)
 {
@@ -2030,8 +2032,9 @@ void actor_behavior_tick_requests(long actor_index)
 	long requests_left = k_slot_request_count;
 	do
 	{
-		/* Indexed offsets from remaining_ticks (+8) clear type (+0), group_type (+4),
-		   reference_behavior_type (+6) and priority (+10) to match the original's code. */
+		/* The indexed accesses from s_slot_entry::remaining_ticks (+8) match the original's code.
+		   request_timer[-4] is type (+0), [-2] is group_type (+4), [-1] is reference_behavior_type (+6)
+		   and [1] is priority (+10). */
 		if (request_timer[-4] != NONE)
 		{
 			(*request_timer)--;
@@ -2048,8 +2051,9 @@ void actor_behavior_tick_requests(long actor_index)
 	while (--requests_left);
 }
 
-/* Follows the same creature links as swarm_creature_iterator_next. Written this way to match the
-   original's code. */
+/* Advances the iterator and returns the next creature, or NULL at the end of the swarm.
+   It follows the same links as swarm_creature_iterator_next. Written this way to match
+   the original's code. */
 __forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;
@@ -2258,7 +2262,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 					vector2f facing;
 
 					facing.xy = actor->goal_facing.xy;
-					// Only the horizontal components of forward enter the turn test.
+					// The turn test reads actor->forward.xy as a vector2f for the dot product.
 					turning = normalize2d(&facing.xy) > 0.f && dot_product2d((vector2f *)&actor->forward, &facing) < k_goal_facing_alignment_cosine;
 				}
 				if (turning)
@@ -2545,7 +2549,8 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						actor->uses_preparation_animation = state->direction.i * k_jump_preparation_slope_ratio > state->direction.j;
 						actor->has_jump_direction = true;
 						actor->jump_parameters.jump_direction = facing;
-						// Copies both speeds at once: direction.i is the horizontal one, direction.j the vertical.
+						// Copy state->direction.xy into horizontal_jump_speed and vertical_jump_speed together.
+						// For a jump, direction.i holds horizontal speed and direction.j holds vertical speed.
 						*(vector2f *)&actor->jump_parameters.horizontal_jump_speed = *(vector2f *)&state->direction;
 						state->action_flags |= k_cs_action_jump_requested;
 						if (!(state->action_flags & k_cs_action_jump_no_post_run))

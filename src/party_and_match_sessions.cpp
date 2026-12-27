@@ -133,7 +133,8 @@ bool network_session_manager_get_match(c_network_game_session **session)
 	return session_manager_find_match(session);
 }
 
-/* src/session_local_users.cpp */
+/* Returns the index of the party's selected playlist, or NONE without a selection.
+   See src/session_local_users.cpp. */
 long network_session_interface_get_hopper_index(void);
 
 /* Makes the online round, if there is one, end early and without statistics. A round is a match that this console has

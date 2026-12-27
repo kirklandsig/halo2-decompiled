@@ -188,9 +188,10 @@ struct s_garbage_object_list
 	long indices[k_object_capacity];
 };
 
-// Tells whether garbage collection should continue and whether the memory shortage is critical.
-// Script requests run to completion. Automatic collection checks the active garbage count or the space
-// beyond the last block and the header high water mark, according to what started collection.
+// Returns true if garbage collection should continue. Writes whether the shortage is critical to critical_out.
+// Script requests run to completion. Automatic collection checks what started it, either the active
+// garbage count or the remaining space. The space check counts bytes beyond the last block and header
+// slots beyond the last occupied slot. It ignores gaps in both.
 // @retail 0xbf1c0
 bool garbage_collection_must_go_on(long level, bool *critical_out)
 {

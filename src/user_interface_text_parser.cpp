@@ -1507,8 +1507,9 @@ extern wchar_t const g_parse_new_content_token[] = L"new-content";
 extern wchar_t const g_parse_map_load_percent_token[] = L"map_load_percent";
 extern wchar_t const g_parse_dual_fire_binding_token[] = L"button_dual_fire";
 
-/* Every special character with its name and the procedure that supplies its text.
-   Characters without a procedure stay in the text as glyphs. */
+/* Lists the names and character codes for tokens and fixed glyphs.
+   The parser calls the procedure for a token and leaves characters without a procedure unchanged.
+   Emoticons and stick animations supply their own glyphs. */
 s_text_parse_entry g_ui_text_substitutions_table[] =
 {
 	{ g_parse_ampersand_name, '&', 0 },

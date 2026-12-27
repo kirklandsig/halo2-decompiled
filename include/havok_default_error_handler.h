@@ -105,8 +105,9 @@ public:
 	s_havok_silenced_locations counts;
 	s_havok_silenced_report_ids silenced;
 
-	/* These methods report at levels 2, 0 and 3 respectively.
-	   All three check the disabled IDs and silenced locations before calling show. */
+	/* Report a message unless its ID or source location is silenced.
+	   The three methods call show at levels 2, 0 and 3 respectively.
+	   Level 0 reports an error. The difference between levels 2 and 3 is unknown. */
 	virtual void havok_error_handler_report_level2(
 		char const *title, long id, char const *message, char const *file, long line);
 	virtual void havok_error_handler_report_error(
@@ -126,9 +127,10 @@ public:
 	virtual void count_location_7(char const *file, long line);
 	virtual void count_location_8(char const *file, long line);
 
-	/* Slots 9 through 11 decrement the shared suppression count for a source location.
+	/* Decrement the shared suppression count for a source location.
 	   An absent location is ignored. A location stays silenced at zero.
-	   Only a decrement that starts at zero removes the entry. */
+	   Only a decrement that starts at zero removes the entry.
+	   Virtual table slots 9 through 11 share this operation. */
 	virtual void uncount_location(char const *file, long line);
 	virtual void uncount_location_10(char const *file, long line);
 	virtual void uncount_location_11(char const *file, long line);
@@ -150,7 +152,8 @@ public:
 		s_havok_boolean_flag unused_flag);
 };
 
-/* The sign gives the string order after folding ASCII case. Equal strings return zero. */
+/* Compare two strings without regard to ASCII letter case.
+   Return -1 if left comes first, 0 if the strings match and 1 if right comes first. */
 int __cdecl havok_string_compare_ignore_case(char const *left, char const *right);
 
 /* Write the formatted text and return its length without the terminator, or a negative value on failure.

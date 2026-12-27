@@ -184,7 +184,8 @@ point3f *object_get_world_position(long object_index, point3f *result)
 }
 
 // Returns the simulation entity type for an object definition or NONE if the object gets no entity.
-// A vehicle attached as a variant child becomes a turret. A weapon attached that way gets no entity.
+// A variant child is an object that its parent's model variant attaches to the parent.
+// For these children is_root is false. A vehicle becomes a turret and a weapon gets no entity.
 // Scenery needs a model with damage regions or joints.
 // @retail 0xb5990
 long simulation_entity_type_from_definition(long tag_index, bool is_root)

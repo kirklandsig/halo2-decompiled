@@ -41,8 +41,9 @@ struct s_geometry_block_info
 	long cache_block_index;  /* NONE until pages are reserved. */
 };
 
-/* Starts or checks a cache read for the block, links its pointers once the read finishes, protects
-   its pages from eviction this frame and returns true when the block is linked. Zero flags check an
+/* Starts or checks a cache read and returns true when the block is in memory and its pointers
+   are ready to use. Once the read finishes, the loader sets the pointers to the section and its
+   resources. The block's pages stay protected from eviction this frame. Zero flags check an
    existing read. The read flag can start one if section_data_size is positive and resource_data_size
    is nonnegative. Explicit waits are disabled by default. On the last frame of a cache loading wait,
    required reads can still block. Only required reads signal the need for recovery when the cache

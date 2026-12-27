@@ -335,7 +335,8 @@ void c_hill_game_engine::draw_objective_markers(long player_index)
 		hill_queue_ring(&((s_hill_move_state *)g_hill_game_state)->polygon);
 }
 
-// The host tracks control, awards points and moves the hill on the variant's schedule.
+// Update hill control and scoring on the host. Try to move the hill when the variant's timer expires.
+// If no other hill is available, restart the timer and request an update without moving the hill.
 // @retail 0x2bd680
 void c_hill_game_engine::update()
 {

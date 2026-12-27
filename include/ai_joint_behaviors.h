@@ -116,8 +116,9 @@ bool __stdcall joint_group_initiate(long actor_index, s_slot *slot);
    g_ai_joint_behavior_done when the actor must stop. */
 short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument candidate_slot);
 
-/* Returns a new joint led by the actor, or NONE if the pool is full or the actor has no clump, the group
-   of nearby teammates from which guests come. */
+/* Returns the index of a new joint led by the actor, or NONE if the pool is full
+   or the actor has no clump, a group of nearby teammates.
+   The behavior chooses where to look for guests. */
 long joint_create(long actor_index);
 
 /* Clears the invitation, withdraws the actor from the joint and always returns true. */

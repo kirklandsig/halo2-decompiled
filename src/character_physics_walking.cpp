@@ -799,7 +799,8 @@ PRIVATE __forceinline real contact_dot(vector3f const *a, vector3f const *b)
 	return projection_sum(i, j, k);
 }
 
-/* The desired direction less amount times the normal; amount is their dot product. */
+/* Projects the desired direction onto the plane perpendicular to the normal.
+   The caller supplies their dot product in amount. */
 PRIVATE __forceinline void project_on_plane(vector3f const *desired, vector3f const *normal,
 	real amount, vector3f *direction)
 {
@@ -808,7 +809,8 @@ PRIVATE __forceinline void project_on_plane(vector3f const *desired, vector3f co
 	vector3d_from_points3d((point3f const *)&along, (point3f const *)desired, direction);
 }
 
-/* The part of the desired direction along the crease between two planes, given by their normals. */
+/* Projects the desired direction onto the line where two planes meet.
+   The vectors a and b are the normals of the two planes. */
 PRIVATE __forceinline void project_on_tangent(vector3f const *desired, vector3f const *a,
 	vector3f const *b, vector3f *direction)
 {

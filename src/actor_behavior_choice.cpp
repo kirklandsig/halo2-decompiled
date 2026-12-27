@@ -611,8 +611,9 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 }
 
 // Starts at the actor root (1) or swarm root (0x72) and follows each group's choice until an action
-// accepts or the search backs out of the root. A failed choice disables that behavior for this step
-// so its parent can try again. Blocking retreat disables group 0x38 from the start.
+// accepts or the search backs out of the root. A group that chooses no child or an unavailable child
+// is disabled for this step. A child that fails to start is disabled so its parent can try again.
+// Blocking retreat disables group 0x38 from the start.
 // @retail 0x1a7cc0
 void __stdcall actor_behavior_run_decision_step(long actor_index)
 {

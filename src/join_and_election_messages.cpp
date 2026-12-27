@@ -85,9 +85,9 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_net
 	}
 }
 
-// Unpacks a request to join a session and checks for overflow and a negative player count.
+// Unpacks a join request and returns true if the stream does not overflow and the player count passes its checks.
+// Both builds reject a negative count. Only GAME_BUILD checks that the players fit in the arrays before reading them.
 // A matchmaking request without a common group clears the group ID. Other join types leave it untouched.
-// Only GAME_BUILD checks that the players fit in the arrays before reading them.
 // @retail 0x000acfa0
 bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_network_message_join_request *message)
 {
@@ -139,7 +139,7 @@ void __stdcall message_join_abort_encode(s_bitstream *stream, long size, s_netwo
 	bitstream_write_buffer(stream, &message->nonce, sizeof(message->nonce) * k_stream_bits_per_byte);
 }
 
-// Unpacks the cancellation of a join request.
+// Unpacks a join cancellation and returns true if the session ID and nonce fit in the stream.
 // @retail 0x000ad1e0
 bool __stdcall message_join_abort_decode(s_bitstream *stream, long size, s_network_message_join_abort *message)
 {
@@ -158,7 +158,8 @@ void __stdcall message_join_refuse_encode(s_bitstream *stream, long size, s_netw
 	stream_write_checked(stream, message->reason, k_join_refusal_bits);
 }
 
-// Unpacks the host's refusal of a join request. The reason is not checked.
+// Unpacks the host's refusal of a join request and returns true if both fields fit in the stream.
+// The reason is not checked.
 // @retail 0x000ad290
 bool __stdcall message_join_refuse_decode(s_bitstream *stream, long size, s_network_message_join_refuse *message)
 {
@@ -167,7 +168,7 @@ bool __stdcall message_join_refuse_decode(s_bitstream *stream, long size, s_netw
 	return stream_overflowed(stream) ? false : true;
 }
 
-// Unpacks a request to leave the session, which carries just the session ID.
+// Unpacks a request to leave the session and returns true if its only field, the session ID, fits in the stream.
 // @retail 0xad2e0
 bool __stdcall leave_session_decode(s_bitstream *stream, long size, s_session_id *message)
 {
@@ -186,7 +187,7 @@ void __stdcall handoff_encode(s_bitstream *stream, long size, s_network_message_
 	bitstream_write_buffer(stream, &message->identity, k_member_identity_bits);
 }
 
-// Unpacks the proposal or confirmation of a new host.
+// Unpacks the proposal or confirmation of a new host and returns true if all three fields fit in the stream.
 // @retail 0xad390
 bool __stdcall handoff_decode(s_bitstream *stream, long size, s_network_message_handoff *message)
 {
@@ -198,7 +199,8 @@ bool __stdcall handoff_decode(s_bitstream *stream, long size, s_network_message_
 	return false;
 }
 
-// Unpacks the notice that the session is disbanded, which carries just the session ID.
+// Unpacks a notice that the session is disbanded and returns true if its only field, the session ID, fits in the
+// stream.
 // @retail 0xad3f0
 bool __stdcall session_disband_decode(s_bitstream *stream, long size, s_session_id *message)
 {
@@ -225,7 +227,8 @@ void __stdcall host_decline_encode(s_bitstream *stream, long size, s_network_mes
 	}
 }
 
-// Unpacks the answer of a machine that declines to act as the host. Fields that were not sent stay untouched.
+// Unpacks a machine's refusal to act as host and returns true if all fields sent fit in the stream.
+// Fields that were not sent stay untouched.
 // @retail 0xad530
 bool __stdcall host_decline_decode(s_bitstream *stream, long size, s_network_message_host_decline *message)
 {
@@ -268,8 +271,8 @@ void __stdcall election_encode(s_bitstream *stream, long size, s_network_message
 	stream_write_checked(stream, message->map.agreement_mask, k_session_mask_bits);
 }
 
-// Unpacks a machine's choice of a new host. A proposal can list up to 16 machines, and both masks
-// must refer only to machines in that list.
+// Unpacks a machine's choice of a new host and returns true if the message fits in the stream,
+// the machine count is from 0 through 16 and both masks refer only to machines in the list.
 // @retail 0xad710
 bool __stdcall election_decode(s_bitstream *stream, long size, s_network_message_election *message)
 {
@@ -310,7 +313,7 @@ void __stdcall election_refuse_encode(s_bitstream *stream, long size, s_network_
 		bitstream_write_buffer(stream, &message->identity, k_member_identity_bits);
 }
 
-// Unpacks an election refusal and checks that the reason is valid.
+// Unpacks an election refusal and returns true if the message fits in the stream and its reason is valid.
 // The refusal can also identify the host that the sender recognizes.
 // @retail 0xad8d0
 bool __stdcall election_refuse_decode(s_bitstream *stream, long size, s_network_message_election_refuse *message)

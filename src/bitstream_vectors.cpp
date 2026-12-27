@@ -95,9 +95,9 @@ void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *v
 		bitstream_write_flag(stream, true);
 }
 
-/* Turns a direction index into a point in the plane of an icosahedron face. The high bits of the index select
-   the face, and the low bits hold two places on a 64 by 64 grid. Both coordinates run from 0 to 2, the length
-   of an edge. The caller normalizes the result. */
+/* Turns a direction index into a point in the plane of an icosahedron face. The high bits select the face.
+   The low bits give the two coordinates of one point on a 64 by 64 grid. Both coordinates run from 0 to 2,
+   the length of an edge. The caller normalizes the result. */
 static __forceinline void decode_direction(long index, vector3f *direction)
 {
 	direction->k = 0.f;

@@ -96,8 +96,8 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 }
 
 // Creates an object from its placement and returns its index, or NONE on failure.
-// Creation can change the placement and fill in its location. It can return the object's index
-// even if placement already marked it for deletion.
+// Creation can change the placement and fill in its location. If the object stays inactive,
+// the placement rules can cause this function to request deletion before returning its index.
 // @retail 0xb7b40
 long __stdcall object_new_from_placement(void *creation)
 {

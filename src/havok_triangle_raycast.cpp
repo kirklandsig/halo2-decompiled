@@ -27,7 +27,8 @@ __forceinline __m128 havok_triangle_raycast_cross3(__m128 const &a, __m128 const
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
 
-// One Newton step refines the reciprocal square root of the first component for use in all four.
+// Returns the reciprocal square root of the first component in all four lanes.
+// One Newton step refines the initial estimate.
 __forceinline __m128 havok_triangle_raycast_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
@@ -40,6 +41,8 @@ struct s_havok_triangle_hit_normal
 {
 	__m128 value;
 
+	// Scales the normal to unit length. The shuffles repeat the squared z and y components
+	// from lanes 2 and 1 so the first lane can sum all three squares.
 	__forceinline void scale_to_unit_length()
 	{
 		__m128 const squares = _mm_mul_ps(value, value);

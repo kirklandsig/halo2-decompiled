@@ -13,7 +13,8 @@ struct s_unit_player_settings
 {
 	byte unknown00[0x2c];
 	real melee_reference_speed; /* Forward speed in world units per second. Above 90% of a positive
-	                              reference speed, a melee attack starts at half damage scale. */
+	                              reference speed, a melee attack starts at half damage scale.
+	                              A biped airborne for more than 15 ticks starts at full scale instead. */
 	byte unknown30[0x3c - 0x30];
 	real crouched_forward; /* Speed of a player who crouches forward, in world units per second. */
 	byte unknown40[0x60 - 0x40];

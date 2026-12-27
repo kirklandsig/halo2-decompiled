@@ -447,9 +447,9 @@ bool firing_position_evaluate_fallback(long actor_index, s_firing_position_searc
 	return position->is_valid;
 }
 
-// Tells whether the areas of the actor's squad hold a firing position within radius of the point. If
-// path_distance is above 0, the path there must be shorter than that. For a flying actor there must be a
-// clear flight instead, from 0.1 units above the point.
+// Returns true if a firing position in the squad's areas lies strictly inside the radius and passes
+// the route test. Ground actors need a valid starting sector. If path_distance is positive, the
+// ground route must be shorter than that. Flyers need clear flight from 0.1 units above the point.
 // @retail 0x2601f0
 bool squad_has_nearby_firing_position(long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance)
 {

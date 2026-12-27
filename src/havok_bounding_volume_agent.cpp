@@ -317,7 +317,8 @@ void c_havok_bounding_volume_agent_swapped::get_closest_points(s_havok_child_que
 	c_havok_bounding_volume_agent::get_closest_points((s_havok_child_query_body const *)bounded_body, other_body, input, &flipped);
 }
 
-// Turns back the normals of the contacts this call adds, and leaves those that were in the output before.
+// Processes the collision with the second body's bounded shape first. Reverses the normals
+// of the contacts this call adds and leaves all earlier contacts unchanged.
 // @retail 0x2e79d0
 void c_havok_bounding_volume_agent_swapped::process_collision(s_havok_child_query_body const *other_body, void const *bounded_body, void const *input, void *collision_output)
 {
@@ -331,7 +332,8 @@ void c_havok_bounding_volume_agent_swapped::process_collision(s_havok_child_quer
 	}
 }
 
-// Updates the filters with the bounded body first.
+// Updates the filters for a pair whose bounded body comes second.
+// It exchanges the bodies before calling the base agent.
 // @retail 0x2e7a30
 void c_havok_bounding_volume_agent_swapped::update_filter(s_havok_child_query_body const *other_body, void const *bounded_body, void const *input)
 {

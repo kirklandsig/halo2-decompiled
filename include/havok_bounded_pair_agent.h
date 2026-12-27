@@ -109,7 +109,9 @@ public:
 		void const *other_body, void const *tree_body, void const *input, void *collector);
 	virtual void get_closest_points(
 		void const *other_body, void const *tree_body, void const *input, void *collector);
-	/* The optional start collector receives contacts at the initial position. */
+	/* Sweep the other shape along the path against candidate children of the tree.
+	   The first collector receives hits along the path. The optional start collector
+	   receives contacts within the query tolerance at the initial position. */
 	virtual void linear_cast(
 		void const *other_body, void const *tree_body, void const *input, void *collector,
 		void *start_collector);

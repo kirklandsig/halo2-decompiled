@@ -62,7 +62,8 @@ long flock_new(short definition_index)
 	return flock_index;
 }
 
-/* Adds an object at the head of the flock's list of members. Returns false if it has no flock controller. */
+/* Returns true if it adds the object at the head of the flock's list of members.
+   Returns false if the object has no flock controller. */
 // @retail 0x2936b0
 bool flock_add_member(long flock_index, long object_index)
 {
@@ -81,7 +82,8 @@ bool flock_add_member(long flock_index, long object_index)
 	return result;
 }
 
-// Unlinks an object from the flock's list of members. Returns false if the list does not hold it.
+// Returns true if it finds and unlinks the object from the flock's list of members.
+// Returns false if the list does not hold it.
 // @retail 0x293710
 bool flock_remove_member(long flock_index, long object_index)
 {
@@ -180,8 +182,8 @@ void flock_destroy_with_members(long flock_index)
 	record_pool_release(g_ai_flock_pool, flock_index);
 }
 
-// Creates a flock from a definition in the scenario. Returns false for a bad index, a definition without
-// a creature tag or a full pool.
+// Returns true if it creates a flock from the scenario definition, even if spawning is disabled.
+// Returns false for a bad index, a definition without a creature tag or a full pool.
 // @retail 0x2930c0
 bool flock_create_from_definition(long definition_index)
 {
@@ -217,8 +219,8 @@ void flock_create_for_current_bsp(void)
 	}
 }
 
-/* Tests whether a point lies in the flock's trigger volume or within radius of its faces.
-   The test runs along the volume's axes and ignores their scale. */
+/* Returns true if the point lies inside the box formed by extending each face of the flock's
+   trigger volume outward by radius. The test runs along the volume's axes and ignores their scale. */
 // @retail 0x295490
 bool flock_point_is_in_volume(long flock_index, point3f const *point, real radius)
 {
@@ -273,7 +275,8 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 }
 
 // Gives the direction and strength of the push away from nearby faces of the flock's volume.
-// If the definition asks for it, a point outside the volume is moved back inside.
+// If the definition asks for it, the function moves the point back within bounds on each axis
+// it tests. horizontal_only skips the volume's up axis.
 // @retail 0x293d30
 void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point, real *strength,
 	vector3f *direction, bool horizontal_only, bool *moved)
@@ -527,14 +530,17 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 		result->k = state->previous.k + fraction * (state->current.k - state->previous.k);
 }
 
-// The spawn loop uses byte offsets for the mask and the definition's sources to match the original's code.
-// Each source starts with sources[spawn_index].position. The loop finds the cluster above that point
-// and tests its bit in g_current_game->active_clusters.
+// The spawn loop builds flock->active_spawn_mask from the active clusters above the spawn points.
+// It uses byte offsets to match the original's code. The loop visits definition->source_count sources.
+// Each source starts with definition->sources[spawn_index].position. The loop finds the cluster above
+// that point and tests its bit in g_current_game->active_clusters.
 #define FLOCK_FIELD(type, base, record, field) (*(type *)((byte *)(base) + (long)offsetof(record, field)))
 
-// Returns true if a member is active or the flock can spawn at a point in an active cluster.
-// Sets each member's can_steer flag and, if the flock can spawn, updates its mask of active spawn points.
-// Active clusters are parts of the level in a player's sight or with characters in them.
+// Returns true if a member is active or spawning is enabled and a spawn point lies in an active cluster.
+// Sets each member's can_steer flag and updates the spawn point mask when spawning is enabled.
+// flock_update checks the signed mask, member limit and delay before spawning.
+// Active clusters include those visible to players, those with awake actors and those visible
+// from the scripted focus.
 // @retail 0x2938c0
 bool flock_update_activity(long flock_index)
 {

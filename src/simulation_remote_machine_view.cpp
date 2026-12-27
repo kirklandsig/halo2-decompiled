@@ -686,8 +686,9 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 	}
 }
 
-// Returns true if the view is established and updates its player mask.
-// Keeps slots in both incoming masks whose keys match the world and watcher.
+// Updates the view's player mask and returns true if the view is established.
+// The first incoming mask includes occupied slots, even those reserved for players who left.
+// The second selects players still in the game. Keep slots in both masks whose keys match the world and watcher.
 // Every confirmed player is required from the start of transfer, or from synchronization for a synchronous client.
 // Missing confirmed players fail the view but still return true.
 // @retail 0x85d00

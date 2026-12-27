@@ -76,7 +76,8 @@ void interpolators_resume_all(void);
 /* Move the last ramp found to one if below half, otherwise to zero, over two seconds. */
 void interpolators_toggle_last_used(void);
 
-/* Look up a string ID and remember it for the next toggle. On failure return NULL and write NONE
+/* Return the state of the ramp named by the string ID and remember its name for the next toggle.
+   Write its scenario index to index_out if supplied. On failure return NULL and write NONE
    to index_out if supplied. */
 s_interpolator_state *interpolator_get(long name, long *index_out);
 
@@ -91,8 +92,10 @@ long interpolator_start_eased(long name, real target, real seconds);
 /* Resume a stopped ramp without losing progress. Return its index even if active, or NONE if absent. */
 long interpolator_resume(long name);
 
-/* Given a scenario index, add accumulated input and apply the tag function to the supplied or current
-   value. A scale ramp multiplies the fraction before mapping to scalar bounds. Nested scaling gives zero. */
+/* Return the tag function's output for the ramp at the given scenario index.
+   interpolator_evaluate uses the supplied raw value. interpolator_evaluate_current uses the ramp's
+   current raw value. Both add accumulated input first. A scale ramp multiplies the fraction before
+   mapping to scalar bounds. If the scale ramp has its own scale, the outer ramp gives zero. */
 real __stdcall interpolator_evaluate(long index, real input);
 real interpolator_evaluate_current(long index);
 
@@ -102,11 +105,13 @@ real interpolator_evaluate_current(long index);
 real interpolator_current_value(long name, bool evaluate);
 real interpolator_accumulated_input(long name);
 
-/* Return the fraction of the transition that has elapsed. Linear progress can exceed one.
-   Eased progress stays between zero and one. No duration gives zero. */
+/* Return the ramp's progress from its start toward its target. Linear progress is the fraction of
+   time elapsed and can exceed one. Eased progress follows a cosine curve and stays between zero
+   and one. No duration gives zero. */
 real interpolator_progress(long name);
 
-/* Transition endpoints in game seconds. */
+/* Return the ramp's scheduled start and end times in game seconds.
+   Resuming shifts both times forward by the time the ramp spent stopped. */
 real interpolator_start_time(long name);
 real interpolator_get_end_time(long name);
 
@@ -114,8 +119,9 @@ real interpolator_get_end_time(long name);
    This works even for a ramp with no duration. */
 real interpolator_value_at_fraction(long name, real fraction, bool evaluate);
 
-/* Sample at absolute game time in seconds or relative to the last update, even while stopped.
-   Both return zero for a nonpositive duration. */
+/* Sample at an absolute game time or a number of seconds after the ramp's current_time.
+   Starting, updating and resuming the ramp set current_time. It stays fixed while stopped.
+   Both functions can sample a stopped ramp. Both return zero for a nonpositive duration. */
 real interpolator_value_at_time(long name, real time, bool evaluate);
 real interpolator_value_after(long name, real seconds, bool evaluate);
 

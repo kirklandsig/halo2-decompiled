@@ -108,7 +108,7 @@ struct s_unit_dialogue_state
 	byte sound_finished; /* set on the first update that begins with no sound ticks left */
 	byte unknown4b[0x1];
 	short sound_ticks; /* ticks left in the line, even for a silent line */
-	short notification_ticks; /* ticks until listeners hear of the line */
+	short notification_ticks; /* Ticks until listeners hear of the line, unless the line and its pause end sooner. */
 	short pause_ticks; /* counts down after playback */
 	byte unknown52[0x2];
 	long playing_sound_index; /* NONE before playback and cleared when sound_ticks reaches zero */

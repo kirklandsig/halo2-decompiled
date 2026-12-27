@@ -27,8 +27,9 @@ struct s_havok_model_body_result
 	bool can_record_impacts;
 };
 
-/* Returns true when it builds one rigid body for a node and its eligible linked nodes and fills result.
-   Marks those nodes in the visited_nodes bit vector. NONE selects bodies without a node.
+/* Returns true when it builds one rigid body for a group of model bodies and fills result.
+   The group starts at node_index and follows links that still hold bodies together after damage.
+   Marks the visited nodes in the visited_nodes bit vector. NONE selects bodies without a node.
    motion_kinds is indexed by model body. The first body sets the motion unless a world link fixes
    the group. Writes the group's highest body level to highest_level, which helps select the collision
    layer for crates. Returns false without filling result for an empty group. */

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The Oddball rules for spawning and returning balls, scoring possession and giving carriers bonuses.
+// Handles spawning and returning Oddballs, scoring possession and giving carriers bonuses.
+// Also counts kills by and of carriers and lets balls influence where players spawn.
 // oddball_update_ball is one tick of a ball's life. c_ball_possession_engine::update in game_engine_defaults.cpp
 // calls it for each ball with a home marker, or oddball_spawn_ball if the ball is missing. That file also starts a
 // ball's scoring timer on pickup and stops it on drop. Each ball has its own objective slot.
@@ -55,7 +56,8 @@ c_ball_possession_engine g_ball_possession_engine_object;
 // The game engine table uses this pointer at startup.
 c_game_engine *g_ball_possession_mode_engine = &g_ball_possession_engine_object;
 
-// The home marker lookup stays out of line for both spawning and returning the ball to match the original's code.
+// Returns true if the ball has a home marker and copies its position if requested.
+// The lookup stays out of line for both spawning and returning the ball to match the original's code.
 __declspec(noinline) bool oddball_get_home_position(point3f *position, long ball_index);
 
 // Tells whether a ball has a home marker, and copies the marker's position if position is given.
@@ -95,8 +97,8 @@ void c_ball_possession_engine::on_player_kill(long killer, long victim, bool kil
 	}
 }
 
-// Checks whether a ball carrier gets the requested bonus from the game options.
-// Other players use the general rules.
+// Returns true if the player gets the requested bonus.
+// Ball carriers use the Oddball options. Other players use the general rules.
 // @retail 0x2bcc90
 bool c_ball_possession_engine::player_has_bonus(long player_index, long bonus_type)
 {
@@ -224,7 +226,7 @@ void __stdcall oddball_update_ball(long ball_index)
 		}
 
 		// Return a loose ball when the timeout expires or it falls below the kill plane.
-		// It must have no parent and still belong to a cluster of the map.
+		// It must have no parent and still belong to a cluster, a region of the level.
 		/* The object is read a second time to match the original's code. */
 		s_object_common_datum *current = OBJECT_DATUM_AT(entry->object_index);
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[current->definition_index & k_tag_index_mask].bytes;

@@ -1,5 +1,5 @@
-/* A sound reaches the speakers and the reverberation through sends. The effects set their levels and choose
-   the mixing bins of each. */
+/* Routes a sound to the speakers and the reverb. Each route, called a send, feeds a mixing bin
+   at a chosen level. The device collects the sounds sent to each bin. */
 
 #ifndef SOUND_EFFECT_SENDS_H
 #define SOUND_EFFECT_SENDS_H
@@ -12,7 +12,8 @@ struct s_sound_i3dl2_parameters;
 struct s_sound_send_parameters;
 struct s_sound_mixbin_source;
 
-/* The levels of the sends, in decibels. */
+/* The levels of the sends, in decibels. The driver adds gain to both channels when add_send
+   sends stereo to one bin. It copies unknown18 from the mix but never uses it in the sends. */
 struct s_sound_effect_settings
 {
 	s_decibels direct_front_level;

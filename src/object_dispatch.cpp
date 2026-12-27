@@ -49,6 +49,8 @@ void object_dispatch_adjust_node_orientations(long object_index, long node_mask,
 	}
 }
 
+// Lets each type adjust the root matrix before the game builds the other node matrices.
+// matrices is the address of the array. The root is its first entry.
 // @retail 0x1090d0
 void object_dispatch_adjust_root_matrix(long object_index, long matrices)
 {
@@ -67,6 +69,8 @@ void object_dispatch_adjust_root_matrix(long object_index, long matrices)
 	}
 }
 
+// Lets each type adjust the finished node matrices. nodes is the address of an array
+// of node_count transforms.
 // @retail 0x109140
 void object_dispatch_adjust_node_matrices(long object_index, long node_count, long nodes)
 {

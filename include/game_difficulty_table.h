@@ -15,8 +15,10 @@ real __fastcall game_lookup_difficulty_modifier(short column, short row);
 real __fastcall game_get_campaign_modifier(short row);
 
 /* Returns the difficulty factor for the requested row and team.
-   Campaign enemies use the campaign modifier. For teams at peace with the player, rows 0 through 3
-   use rows 4 through 7 at the selected difficulty. Rows 4 through 34 use the original row at Normal.
+   Campaign enemies use the campaign modifier.
+   Rows 0 through 3 cover damage, body capacity, shield capacity and recharge.
+   For teams at peace with the player, these requests use rows 4 through 7 in the same order
+   at the selected difficulty. Requests for rows 4 through 34 use the original row at Normal.
    Outside the campaign all teams use Normal. */
 real __fastcall game_get_allegiance_modifier(short row, short team);
 

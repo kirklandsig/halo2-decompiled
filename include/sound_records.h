@@ -13,8 +13,8 @@
 /* Find the owner's controller. Return NONE for no match, owner NONE or unavailable sound. */
 long looping_sound_controller_index_of_owner(long owner_handle);
 
-/* Take a reference to the controller, creating it if needed. Return NONE for owner NONE,
-   unavailable sound or a full pool when a new controller is needed. */
+/* Take a reference to the owner's controller and return its index. Create the controller if needed.
+   Return NONE for owner NONE, unavailable sound or a full pool when a new controller is needed. */
 long looping_sound_controller_find_or_new(long owner_handle);
 
 /* Start the sound even if no companion effect is available. Attaching an effect changes the

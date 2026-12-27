@@ -1,9 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* A connection exchanges sequence numbers with another machine and shares packets among its clients. These are
-   the acknowledgement stream, which tracks what became of each packet, the message stream, which carries messages in
-   fragments, and the clients of an established simulation view. The owner, the session observer, controls when to
-   send and how much data fits. A timeout or a client request can close the connection.
-   Start at link_connection_update, at the end. */
+/* A connection exchanges sequence numbers with another machine and shares packets among its clients.
+   Start at link_connection_update, at the end.
+   The acknowledgement stream tracks packet delivery. The message stream carries messages in fragments.
+   The connection's own client checks whether both ends expect all clients to take part in the packet.
+   An established simulation view can add its own packet clients.
+   The session observer owns the connection and controls when to send and how much data fits.
+   A timeout or a client request can close the connection. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -269,8 +271,9 @@ long link_connection_get_reliable_window(s_link_connection *connection)
 	return result;
 }
 
-/* Returns how many bytes of messages can still be queued. Each free slot in the message stream's 512-slot window
-   contributes 32 bytes. */
+/* Returns the free space in the outgoing fragment window in bytes.
+   Each free slot in the message stream's 512-slot window contributes 32 bytes.
+   The checksum and message header also take up space in these slots. */
 // @retail 0x89070
 long link_connection_send_capacity(s_link_connection *connection)
 {
@@ -438,8 +441,9 @@ static inline void connection_client_iterator_new(s_connection_client_iterator *
 	iterator->client = NULL;
 }
 
-/* Moves the walk to the next client and returns false at its end. A client must match every requested bit.
-   A mask of zero includes all clients. */
+/* Returns true if the iterator finds the next client with all the requested flags.
+   The iterator then holds that client and its flags. A mask of zero includes all clients.
+   Returns false at the end of the walk. */
 // @retail 0x891e0
 bool link_connection_next_client(s_link_connection *connection, s_connection_client_iterator *iterator)
 {

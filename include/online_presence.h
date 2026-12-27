@@ -52,7 +52,7 @@ struct s_online_presence_source
 	short session_minutes;  /* used only if positive and state_minutes is not */
 };
 
-/* The player slot saves this word for friends. The low four bits of the state byte hold
+/* The player slot saves this four-byte record for friends. The low four bits of the state byte hold
    the activity, followed by lobby privacy and multiplayer mode. */
 union s_online_presence
 {

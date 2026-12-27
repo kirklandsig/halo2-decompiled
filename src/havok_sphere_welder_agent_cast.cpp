@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// The welding agent casts the sphere against the wrapped collection's child tree.
-// The caller supplies the bodies in the opposite order.
+// This cast tests a sphere against a wrapped collection when the caller supplies the collection first.
+// The sphere welder is the agent that filters out duplicate contacts between neighboring shapes.
+// It runs the cast against the collection's child tree with the sphere first.
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"

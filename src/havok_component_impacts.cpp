@@ -51,8 +51,10 @@ long havok_component_impact_find(s_havok_component *component, s_impact_data con
 // @retail 0x1d5500
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared)
 {
-	// The threshold is squared camera distance. Joint binding and impacts_assign_component_contacts
-	// multiply it by 1.1.
+	// Priority starts as the squared distance to the nearest local camera. The impact update
+	// multiplies it by 1.5 for an impact with sounds or effects. A larger value makes it easier to drop.
+	// The threshold is the new impact's squared camera distance. Joint binding and
+	// impacts_assign_component_contacts multiply that distance squared by 1.1.
 	long evict_slot_index = NONE;
 	bool has_room = false;
 

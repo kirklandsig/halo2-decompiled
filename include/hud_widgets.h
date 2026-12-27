@@ -81,6 +81,8 @@ enum e_hud_condition_mask
 	k_hud_condition_mask_count
 };
 
+/* The player's model selects the HUD style. The alternate style uses a second set of images,
+   colors and sounds. See new_hud_is_alternate_style. */
 enum e_hud_unit_conditions
 {
 	k_hud_unit_always_flag = 1 << 0,

@@ -1,12 +1,16 @@
 // @flags /O2 /GL-
-// Sphere motion uses the solver's velocities to advance the body and saves them
-// so it can return to an intermediate point in the step.
+// Both sphere motions advance the body with the solver's mean velocities and save them
+// so they can return to an intermediate point in the step. Ordinary sphere motion then
+// adopts the solver's final velocities. Scaled sphere motion keeps the means.
 #include "sphere_motion.h"
 
 // Moves and turns the body by its saved velocities, forward or backward in time.
 // The product of the two arguments is the signed time to replay. The rewind passes
 // the negated step duration first and the forward pass gives the fraction first.
-// The quaternion rotates the local centre of mass to recover the body's origin from its world centre.
+// The quaternion rotates the local center of mass to recover the body's origin from its world center.
+// The fourth components of the previous and current centers hold angular_sweep_distance and
+// sweep_fraction. The vector accesses match the original's code. Each replay sets sweep_fraction
+// to one. The caller then records the requested fraction.
 __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float first_time_factor, float second_time_factor)
 {
 #if GAME_BUILD

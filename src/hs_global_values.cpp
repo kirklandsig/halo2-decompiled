@@ -216,6 +216,7 @@ done:
 	}
 }
 
+// HS_OBJECT_FLAGS(index) gives the address of OBJECT_DATUM_AT(index)->object_flags.
 // The list walk uses byte offsets for both the object pointer and the object flags to match the original's code.
 #define HS_OBJECT_FLAGS(index) \
 	((dword *)(*(byte **)(g_object_headers->data + ((index) & k_record_pool_index_mask) * \

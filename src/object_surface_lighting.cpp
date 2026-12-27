@@ -661,8 +661,8 @@ PRIVATE __forceinline bool light_sample_failed(long result)
 
 // Samples the light at the center of the object's bounds and returns 1 on success or 0 on failure.
 // Without matching baked lighting it returns 1 and leaves the sample untouched. A surface that skips
-// lightmapping can do the same when hits_objects is false. After the five rays fail, only a successful
-// sky sample restores success, even if the single ray tried next finds light.
+// lightmapping can do the same when hits_objects is false. If the five-ray pass fails, only a successful
+// sky sample restores success, even if the single ray tried next finds light. The pass can stop early.
 // @retail 0xd1850
 long object_lighting_sample_environment(long object_index, bool hits_objects, s_light_sample *sample)
 {
@@ -1144,8 +1144,10 @@ bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *
 }
 
 // Returns true when a structure triangle gives a lightmap sample with status _light_sample_taken.
-// It limits each color component to 0 through 1. An object's triangle, missing geometry or a sample
-// from a smaller bitmap gives false. On success the value written to weight is indeterminate.
+// It limits each color component to 0 through 1. An object's triangle, failure to acquire the geometry
+// block or a sample from a smaller bitmap gives false. It assumes that a successful mesh lookup gives
+// a valid geometry pointer, although the cluster lookup can give null. On success the value written
+// to weight is indeterminate.
 // @retail 0xd16d0
 bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, color3f *out, real *weight)
 {
@@ -1200,8 +1202,8 @@ bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, col
 	return result;
 }
 
-// Gives the lightmap color at a collision, or black. It always returns false, so its caller, the creation of
-// decals, never uses the color.
+// Writes the lightmap color at a collision or black and always returns false.
+// The decal creation code therefore never uses the color.
 // @retail 0xd47d0
 bool __stdcall lightmap_get_collision_color(s_collision_test_result const *hit, color3f *out)
 {

@@ -187,7 +187,9 @@ s_replication_event_node *replication_node_free(s_replication_event_node *node, 
 	return node;
 }
 
-/* Adds an empty event at the end of the queue. Returns null if there is no memory. */
+/* Adds an empty event at the end of the queue. Returns null if there is no memory.
+   Here and in simulation_event_send_to_machines, indexing from first_entity_handle
+   reaches second_entity_handle at index 1. */
 // @retail 0x89df0
 s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 {

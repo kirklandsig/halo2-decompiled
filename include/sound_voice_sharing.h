@@ -9,7 +9,8 @@ struct s_voice_playing_sound;
 /* Return true when the empty voice pool is ready for the requested maximum. Return false if allocation fails. */
 bool __fastcall sound_voices_initialize(s_sound_voice_settings const *settings);
 
-/* Find each voice's BSP, leaf and cluster again from its stored world position. */
+/* Record the currently loaded level section for each voice. Find its leaf and cluster again
+   from its stored position. Both are NONE outside the section or when no section is loaded. */
 void __fastcall sound_voices_update_locations(void);
 
 /* Copy the sound's position, facing, velocity and location and return true only on the first update

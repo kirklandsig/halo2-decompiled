@@ -21,7 +21,8 @@ static __forceinline float havok_dot3(__m128 first, __m128 second)
 	return dot;
 }
 
-// Checks that all four axes have unit length, the cone cosine is within 1 and the limits are ordered.
+// Returns true if all four axes have unit length, the cone cosine is in [-1, 1]
+// and neither the plane limits nor the twist limits are reversed.
 // @retail 0x312bf0
 s_havok_bool_result c_havok_ragdoll::valid() const
 {
@@ -56,7 +57,8 @@ s_havok_bool_result c_havok_ragdoll::valid() const
 	return true;
 }
 
-// Checks that body A's axes are perpendicular and that all three hinge axes have unit length.
+// Returns true if the two directions on A are perpendicular and both directions
+// and the axle on B have unit length.
 // @retail 0x313cc0
 s_havok_bool_result c_havok_hinge::valid() const
 {

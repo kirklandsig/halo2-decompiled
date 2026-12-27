@@ -21,11 +21,12 @@ struct s_player_iterator
 CHECK_SIZE(s_player_iterator, 0x10);
 CHECK_OFFSET(s_player_iterator, data, 0x4);
 
-/* Steps to the next player who has not left the game. Returns false when there are no more. */
+/* Returns true if the iterator advances to a player who has not left the game.
+   Returns false when there are no more. */
 bool __fastcall player_iterator_next(long *iterator_storage);
 
-/* Steps to the next player who has a unit, even if the player has left the game. Returns false when there
-   are no more. */
+/* Returns true if the iterator advances to a player who has a unit.
+   A player who has left the game still counts. Returns false when there are no more. */
 bool __fastcall player_iterator_next_with_unit(long *iterator_storage);
 
 /* Returns the object index of the first weapon with this objective type, or NONE. */

@@ -4,6 +4,8 @@
 #define PLAYER_UPDATE_FIELDS_H
 
 // The player update has one presence bit per field, in this order.
+// Speed is a multiplier. Waypoint gives the marker's action.
+// Teleporter tells whether the player has a warning for blocking a teleporter.
 enum
 {
 	k_player_death_marker_field,

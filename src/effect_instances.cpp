@@ -595,9 +595,9 @@ void effect_parameters_set_markers(
 		parameters->flags = k_force_effect_creation;
 }
 
-// Pause an effect driven by object functions. When active again it restarts at the first event or,
-// with finishes_on_resume set, begins finishing. Other effects begin finishing immediately. The pointer
-// to finishes_on_resume matches the original's code.
+// Pauses an effect driven by object functions and begins to finish any other effect immediately.
+// When a paused effect becomes active again, it restarts at the first event or begins to finish
+// if finishes_on_resume is set. The pointer to finishes_on_resume matches the original's code.
 // @retail 0x177260
 void effect_pause_or_finish(long effect_index, bool finishes_on_resume)
 {
@@ -1833,8 +1833,10 @@ void effect_marker_get_node_transform(s_object_marker *out, s_effect_marker_sour
 	*out_position = position;
 }
 
-// Return the stored matrix for a free marker. For an attachment, compose it with the node
-// and apply the sky transform if needed. First person markers can stay in view space.
+// Returns a pointer to the marker's transform in world or view space.
+// For a free marker, the pointer refers to the stored matrix. For an attached marker, the function
+// combines the marker and node transforms in the caller's matrix and returns its address.
+// It applies the sky transform if needed. First person markers can stay in view space.
 // @retail 0x178bc0
 transform4x3f *effect_location_get_matrix(
 	s_effect_location_datum *location, s_effect_datum *effect, transform4x3f *matrix, bool keeps_view_coordinates)
@@ -2346,7 +2348,7 @@ bool effect_hide_or_end_unseen(long effect_index)
 	return effect == 0;
 }
 
-// Deletes a finishing effect once its last particle system is gone. Returns true if it did.
+// Deletes a finishing effect once its last particle system is gone and returns true if it deletes the effect.
 // @retail 0x179810
 bool effect_delete_if_finished(long effect_index)
 {
@@ -2539,7 +2541,8 @@ void effect_create_part(
 	switch (part->base_group_tag)
 	{
 	case _tag_code_character:
-		// Swarms skip first person weapon markers. The slot records the event's active duration in ticks.
+		// Swarms skip first person weapon markers. The swarm spawn request slot records the event's active duration in
+		// ticks.
 		if (part->tag_index != NONE && !(location->node_index != NONE &&
 			(location->node_index & k_effect_node_is_first_person_flag)))
 		{
@@ -3301,8 +3304,9 @@ static __forceinline s_effect_location_datum *effect_detach_location_next(
 	return location;
 }
 
-// Returns true if the effect is gone. If particle systems remain, detaches the effect and fixes the
-// locations selected by the tag's location flags in world space, skipping first person weapon markers.
+// Ends an effect on an object being deleted and returns true if the effect is gone.
+// If particle systems remain, it detaches the effect and returns false. It fixes the locations
+// selected by the tag's location flags in world space, skipping first person weapon markers.
 // @retail 0x17b490
 bool effect_leave_object(long effect_index)
 {

@@ -146,7 +146,9 @@ struct c_shape_reference : c_shape_reference_base
 	   The direction need not have unit length. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* A ray cast keeps the closest hit. The callback form reports hits as the tree visits them. */
+	/* Casts the ray against the children and returns a true hit flag if a child supplies a closer hit.
+	   The caller sets the initial hit fraction in output. The cast keeps the closest hit and its key.
+	   The callback form reports hits as the tree visits them. */
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output) = 0;
 	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback) = 0;
 

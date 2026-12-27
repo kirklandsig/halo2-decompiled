@@ -286,7 +286,8 @@ void particle_systems_update_locations(void)
 	}
 }
 
-// Deletes a system with its particles and child systems and gives back its slot in the effect.
+// Deletes a system with its particles and child systems. If an effect tag defines the system
+// and the system still belongs to an effect, this also frees its event slot.
 // The caller unlinks the system first.
 // @retail 0x174180
 void __stdcall particle_system_destroy_tree(long particle_system_index)
@@ -1126,7 +1127,8 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
 	}
 }
 
-/* The flags of a definition read as a byte, to match the original's code */
+/* Reads s_effect_particle_system_definition::recycles_particles from the low byte of the flags.
+   The definition declares the same field in a word. The byte read matches the original's code. */
 struct s_particle_system_tag_flags
 {
 	byte unknown00[offsetof(s_effect_particle_system_definition, flags_low)];

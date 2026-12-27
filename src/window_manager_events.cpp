@@ -1,8 +1,9 @@
 // @flags /O1 /Oi /Gr
-/* The part of the window manager that reacts to events outside the screens: one handler for each game mode
-   opens the pause screen or the online menu. It also tells which windows and dialogs are in use, resets the
-   windows, reads the selected player's clan and starts a pending join. The rest is in window_manager.cpp.
-   Start at window_manager_handle_event, at the end. */
+/* Handles Start and Y outside the screens. Each game mode has its own handler for opening the pause
+   screen or the online menu. Start at window_manager_handle_event, at the end.
+   This file also checks and resets windows, tracks main menu focus, checks whether the menu music
+   has been silent long enough, reports logon failures, looks up the selected player's clan and starts
+   a pending join. The rest of the window manager is in window_manager.cpp. */
 
 #include "screen_transition.h"
 #include "base_definitions.h"
@@ -626,7 +627,8 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 	}
 }
 
-/* Passes an event that no screen took to the handler for the kind of map: campaign, multiplayer or main menu. */
+/* Routes an event to the campaign, multiplayer or main menu handler. The window manager sends
+   unhandled events here. While a movie plays, it sends events here without asking the screens first. */
 // @retail 0x14954a
 void window_manager_handle_event(s_widget_event const *event)
 {

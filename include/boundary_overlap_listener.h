@@ -15,8 +15,11 @@ class hkEntity;
 enum { _havok_collidable_kind_rigid_body = 1 };
 #define k_havok_component_outside_world_flag 1
 
-// What a physics body or a query volume shows to collision detection. It starts with the shape. An island, a group
-// of bodies that are simulated together, points 0x10 bytes into this record from each of its pairs.
+// Describes a physics body or query volume for collision detection. The first 0x10 bytes hold the shape,
+// key, placement and parent. The sweep box index and object ID follow. See s_havok_overlap_body_header
+// and s_havok_overlap_pair_endpoint in havok_volume_notifications.h.
+// An island is a group of bodies simulated together. Each of its pairs points to the sweep box index
+// at offset 0x10 in this record.
 struct s_havok_overlap_body
 {
 	byte unknown00[0x18];

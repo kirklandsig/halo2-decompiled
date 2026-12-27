@@ -66,8 +66,9 @@ enum { k_maximum_obstruction_tests = 72 };	/* per frame */
 
 /* Records what lies between one listener and one sound. The caller supplies the listener, the sound's place
    and the test flags. For a fresh test, clear has_obstruction_hits and all three components of result.
-   sound_listener_test_voice_obstruction adds to obstruction and sets portal attenuation and occlusion only
-   between different known clusters. It leaves entries in the listener's leaf unchanged.
+   sound_listener_test_voice_obstruction leaves entries in the listener's leaf unchanged.
+   In another leaf it can add to obstruction even within the same cluster. It sets portal attenuation
+   and occlusion only between different known clusters.
    The hit points and fractions, one from each end of the path, are valid only if has_obstruction_hits is set.
    sound_voice_update_position reads obstruction, portal attenuation and occlusion as the three components
    of the vector result. */

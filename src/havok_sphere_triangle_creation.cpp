@@ -53,7 +53,8 @@ struct s_havok_sphere_triangle_test_contact
 
 // Finds the point on the rounded triangle and classifies the hit.
 // The test returns 0 when separation reaches or exceeds the tolerance.
-// A contact returns 1 for a projection within the face tolerance or 2 for an edge or corner.
+// A contact returns 1 if all three corner weights of the projected point exceed -0.001.
+// This lets a point just beyond an edge count as a face hit. Other contacts return 2 for an edge or corner.
 // The normal faces the sphere's centre. At zero face distance the corner order sets its direction.
 // @retail 0x2f0f70
 int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body const *sphere_body, s_havok_sphere_triangle_test_body const *triangle_body, s_havok_contact_query_input const *input, float const *terms, s_havok_sphere_triangle_test_contact *contact)

@@ -18,7 +18,8 @@ enum
 };
 
 /* The compressed saved game for a joining client has to fit k_join_buffer_size. Host and client each borrow a buffer
-   of that size from the texture cache. The cache makes room k_join_cache_pumps times before the time limit counts. */
+   of that size from the texture cache. The first k_join_cache_pumps failures each trigger a cache update and a retry.
+   The first timeout check comes after those retries. The elapsed time includes the cache updates. */
 enum
 {
 	k_join_buffer_size = 0x40000,
@@ -56,8 +57,9 @@ CHECK_SIZE(s_view_iterator, 8);
 /* Set while replication is reset and the current map restarts. */
 extern byte g_simulation_restarting;
 
-/* Writes the worst of four ratings of a player's connection, from 1 to quality_level_count, in every case.
-   Returns true to show it only in an online session with a current membership and more than one machine. */
+/* Writes the player's connection rating and returns true if the scoreboard should show it.
+   It always writes the worst of four ratings, from 1 to quality_level_count.
+   Only an online session with a current membership and more than one machine shows it. */
 bool __fastcall simulation_connection_get_quality(s_player_connection_statistics *entry, long *quality);
 
 /* Gets the e_connection_stage for the joining screen, or none without a simulation. */
@@ -71,7 +73,8 @@ void __fastcall simulation_world_add_player(c_simulation_world_state *world, lon
    requests the first free slot and returns NONE when all 16 are taken. */
 long __fastcall simulation_world_add_actor(long actor_index, c_simulation_world_state *world, long unit_index);
 
-/* Stores the next matching view in out and advances past it. At the end returns false and leaves out alone. */
+/* Returns true if it stores the next matching view in out and advances past it.
+   At the end it returns false and leaves out alone. */
 bool __fastcall world_next_view(
 	c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **out);
 
@@ -134,8 +137,8 @@ void __fastcall simulation_world_suspend_client(c_simulation_world_state *world)
 /* Detaches and frees every view of the world. */
 void __stdcall simulation_world_dispose_views(c_simulation_world_state *world);
 
-/* Puts a tick from the host into the queue of a synchronous client. Returns true only if the queue took it,
-   which can also run catch-up ticks. If it cannot for want of memory, requests a halt.
+/* Returns true if the synchronous client's queue accepts this tick from the host.
+   Accepting a tick can also run catch-up ticks. Allocation failure requests a halt.
    Any tick received during a save transfer marks the world out of sync. Otherwise old ticks are
    ignored, and a gap or a new tick outside running or catch-up marks the world out of sync. */
 bool __fastcall simulation_world_queue_block(
@@ -155,11 +158,12 @@ bool __fastcall simulation_update_player_connection_statistics(
 /* Fails a view whose connection has closed and closes its channel. An earlier failure reason stays. */
 void __stdcall simulation_view_connection_closed(c_simulation_view *view);
 
-/* Encodes one tick into destination, after clearing capacity bytes, and writes the rounded-up byte count to
-   size. Always returns true, even if the stream overflowed. */
+/* Encodes one tick into destination and always returns true, even if the stream overflows.
+   It clears capacity bytes before encoding and writes the rounded-up byte count to size. */
 bool __fastcall simulation_update_write_to_buffer(long capacity, byte *destination, void *block, long *size);
 
-/* Clears the tick block and decodes size bytes. Returns false for a debug marker or an invalid update. */
+/* Clears the tick block and returns true if it decodes a valid tick from the supplied buffer.
+   The buffer holds size bytes. A leading debug marker or an invalid update returns false. */
 bool __fastcall simulation_update_read_from_buffer(void *block, byte *source, long size);
 
 /* Hands over the actions of this machine's players. A synchronous client sends them to the authority once
@@ -177,11 +181,11 @@ void __fastcall simulation_distribute_tick_update(byte *block);
    reset the entity table and detach the event and entity records before the world becomes unused. */
 void __stdcall simulation_world_dispose(c_simulation_world_state *world);
 
-/* Rebuilds the world as that of a client, with the same local address and players, when this machine is no
-   longer the host. Disables results collection and returns true. */
+/* Rebuilds the world as a client's when this machine loses host status and always returns true.
+   It keeps the local address, restores the players and disables results collection. */
 bool __fastcall simulation_world_become_client(c_simulation_world_state *world);
 
-/* Makes the world of a client that of the host, when this machine hosts from now on. Returns true on takeover.
+/* Returns true if this client takes over as host.
    A synchronous client cannot take over while receiving join data. Otherwise it rebuilds as host.
    A distributed client takes ownership of the entities in place. */
 bool __fastcall simulation_world_become_authority(c_simulation_world_state *world);

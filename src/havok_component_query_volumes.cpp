@@ -68,8 +68,9 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 				if (shape->sphere_set_count > 0)
 				{
 					// Map loading places the list at the start of the record. A lone sphere set
-					// follows the record and serves as the shape by itself. The byte step
-					// matches the original calculation. Incrementing the typed pointer changes the code.
+					// serves as the shape by itself. It follows the record, where children[0].sphere_set
+					// points. The byte step matches the original calculation. Incrementing the typed
+					// pointer changes the code.
 					if (((c_havok_vehicle_shape_list *)shape)->child_count() <= 1)
 						shape = (s_vehicle_contact_geometry *)((byte *)shape + (long)sizeof(s_vehicle_contact_geometry));
 					if (shape)

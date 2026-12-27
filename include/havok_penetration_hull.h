@@ -69,7 +69,8 @@ CHECK_OFFSET(s_havok_penetration_hull_face, edges, 0x14);
 CHECK_OFFSET(s_havok_penetration_hull_face, mark, 0x44);
 CHECK_SIZE(s_havok_hull_fan_faces, 8);
 
-// The clipping plane reads the face normal and the position of the first edge's vertex.
+// The clipping plane tests the new point against a face. It reads the face normal
+// and the position of the first edge's vertex.
 class c_havok_hull_clipping_plane
 {
 public:
@@ -77,6 +78,10 @@ public:
 	long unused_face_distance;
 	__m128 const *origin;
 
+	// Returns the face mark for the point's signed distance from the plane.
+	// A distance above low can lower high. Otherwise the distance plus the
+	// plane margin can raise low. If low reaches or exceeds high, the result
+	// is empty_interval.
 	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
 };
 
@@ -118,6 +123,8 @@ public:
 	float high;
 
 	// The high bit of each capacity marks storage the array must leave in place.
+	// The two byte arrays below include the embedded storage and alignment space.
+	// unknown14 holds 100 free face pointers. unknown1bc holds 100 faces.
 	s_havok_penetration_hull_face **free_records;
 	int free_count;
 	int free_capacity_and_flags;
@@ -166,8 +173,9 @@ public:
 
 	// Finds the horizon around the faces to replace when adding the new point.
 	// On success it returns zero and writes the edge count and a starting edge of the loop.
-	// The point must lie beyond the starting face's plane margin. The recursive search
-	// in havok_hull_collect_horizon_edges can discard faces even on failure.
+	// The point's signed distance from the starting face must exceed 0.00001.
+	// The recursive search in havok_hull_collect_horizon_edges can discard
+	// faces even on failure.
 	int havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found,
 		s_havok_penetration_hull_face *face, __m128 const *point);
 	int havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found,

@@ -1614,8 +1614,9 @@ PRIVATE inline long saved_game_next_controller(long index)
 	return result;
 }
 
-// Tries to delete a saved file. Even if that fails, it lowers the profile index of each signed-in player whose profile
-// comes later on the same storage unit.
+// Tries to delete a saved file and updates the profile indices of signed-in players even if deletion fails.
+// With a storage cache, each custom profile that comes later on the same storage unit moves down one slot
+// and takes the cache's current generation. Built-in indices and indices without a cache stay unchanged.
 // The profile index is read twice to match the original's code.
 // @retail 0x148b27
 void __stdcall saved_game_delete_and_reindex(long index)

@@ -25,7 +25,8 @@ enum e_combiner_register
 	_combiner_product_ef = 15 /* E * F, in the final stage only */
 };
 
-/* Added to an input's register. An input runs from 0 to 1 unless it is signed. */
+/* These bits select a register component and tell the combiner how to change its value.
+   The unsigned forms read a value from 0 to 1. The result can be negative. */
 enum
 {
 	/* the alpha of the register in place of its color. The calculation for alpha reads the blue without it. */

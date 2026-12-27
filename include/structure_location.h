@@ -6,8 +6,9 @@
 #define STRUCTURE_LOCATION_H
 
 /* Flags for s_level_cluster::fog_reference (structure_geometry.h). A fog reference names a scenario planar
-   fog filling the cluster or, with the high bit set, a BSP plane with fog on its negative side. Test for
-   k_cluster_without_fog before masking the byte. */
+   fog filling the cluster or, with the high bit set, a BSP plane with fog on its negative side.
+   Cast fog_reference to byte before comparing it with k_cluster_without_fog. Test for that value
+   before masking off the high bit. */
 #define k_fog_reference_plane_flag 0x80
 #define k_fog_reference_index_mask 0x7f
 enum { k_cluster_without_fog = 0xff };

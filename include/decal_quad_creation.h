@@ -75,7 +75,10 @@ CHECK_OFFSET(s_decal_preparation, projection.orientation_bounds, 0x8c);
 CHECK_OFFSET(s_decal_preparation, texture_bounds, 0xec);
 CHECK_OFFSET(s_decal_preparation, bitmap_index, 0x100);
 
-/* With reuse set, the next decal in the chain uses the same fractions, angle and sequence choice.
+/* With reuse set, the next decal in the chain keeps the four random fractions and uses the
+   saved angle and sequence choice when it needs them. The hit direction can determine the
+   orientation. An explicit sequence takes precedence. A saved sequence choice is limited
+   to the sequences available in the new bitmap.
    The four fractions run from 0 to 1, including both ends. */
 struct s_decal_chain_state
 {

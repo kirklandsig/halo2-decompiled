@@ -35,7 +35,7 @@ void kill_volumes_dispose(void)
 	g_kill_volume_globals = 0;
 }
 
-// Every kill volume of a new map starts switched on.
+// Clears the disable bits and marks the new map active. Every kill volume starts switched on.
 // @retail 0x1ec480
 void kill_volumes_begin_map(void)
 {
@@ -66,8 +66,9 @@ void kill_volume_clear_disable_flag(long trigger_volume_index)
 	}
 }
 
-// Tests an object against one kill volume per tick, so a result of false says nothing about the others. The
-// tick and the object's pool slot choose the volume. Volumes that are switched off are skipped.
+// Returns true if the object's center is inside the enabled kill volume selected for this tick.
+// The tick and the object's pool slot choose one volume. A disabled volume is skipped.
+// A false result says nothing about the other volumes.
 // @retail 0x1ec500
 bool kill_volume_is_object_inside(long object_index)
 {

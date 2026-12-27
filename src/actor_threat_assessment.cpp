@@ -1041,7 +1041,8 @@ short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direct
 		*distance = 0.0f;
 	if (offset)
 		*offset = *g_real_math_zero_vector3d;
-	// Optional outputs give horizontal distance from point and, inside the cone, offset toward the line.
+	// The optional outputs give horizontal distance from point and, inside the cone, the offset toward the line.
+	// Both stay zero if the firing direction has no appreciable horizontal component.
 	point2f planar = direction->xy;
 	real magnitude = (real)sqrt(planar.x * planar.x + planar.y * planar.y);
 	if (fabs(magnitude) < k_real_epsilon)
@@ -1517,7 +1518,8 @@ void prop_ref_tick_timers(s_prop_datum *node)
 	}
 }
 
-// Checks for a pending region response on a destroyed object and optionally gives the first one's remaining ticks.
+// Return true if a destroyed object has a body part waiting to enter its next damage stage.
+// If requested, give the ticks remaining for the first such part, or NONE if there is none.
 // @retail 0x2651e0
 bool object_has_pending_region_damage(long object_index, short *remaining_ticks_out)
 {

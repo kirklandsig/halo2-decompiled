@@ -171,6 +171,8 @@ long online_team_member_set_rank(long controller_index, XUID const *team, XONLIN
 	return task_index;
 }
 
+/* Requests removal of a clan member and returns the task index or NONE.
+   Supply the user's own ID to leave the clan or a recruit's ID to cancel an invitation. */
 // @retail 0xac050
 long online_team_member_remove(long controller_index, XUID const *team, XUID const *member)
 {

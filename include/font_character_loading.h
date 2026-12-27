@@ -30,7 +30,8 @@ long __fastcall font_cache_get_character(long font_slot, long character, s_font_
    unavailable pixels. */
 bool __fastcall font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags);
 
-/* Gets a character's header once both the header and the pixels are loaded, or else NULL. */
+/* Returns the checked character header once the pixel read finishes, or NULL until then.
+   A short pixel read also counts as finished. */
 s_font_character_header *__fastcall font_cache_get_character_header(
 	long font_slot, long character, s_font_cache_flags flags);
 

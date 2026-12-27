@@ -198,8 +198,8 @@ void __stdcall network_message_end_refused_join(c_session_message_dispatcher *ha
 	}
 }
 
-// Removes a machine that says it leaves from a session this machine hosts. The sender's address identifies it.
-// The host ignores its own address.
+// Handles a machine's request to leave a session this machine hosts. The sender's address identifies it.
+// The host ignores its own address. During a host handoff the machine can stay on the roster.
 // @retail 0x94270
 void c_session_message_dispatcher::remove_leaving_member(const s_session_id *message, const s_network_address_and_port *address)
 {
@@ -267,7 +267,8 @@ void c_session_message_dispatcher::handle_host_reestablish(const s_session_id *m
 		network_session_handle_host_reestablish(session, address);
 }
 
-// Passes on the answer of a machine that turns down a channel for the session.
+// Tells the session that the sender declines to act as host.
+// A machine can decline a request to establish a channel. An outgoing host can also name its successor.
 // @retail 0x94440
 void c_session_message_dispatcher::handle_host_decline(const s_session_id *message, long connection_index)
 {
@@ -401,7 +402,8 @@ void c_session_message_dispatcher::handle_player_refuse(const s_network_message_
 		network_session_handle_player_refuse(session, message, connection_index);
 }
 
-// The host receives requests to remove a player or change a player's settings.
+// Passes a request to remove a player to the host's session.
+// The next handler passes on changes to a player's settings.
 // @retail 0x94780
 void c_session_message_dispatcher::handle_player_remove(const s_network_message_player_remove *message, long connection_index)
 {
@@ -427,7 +429,8 @@ void c_session_message_dispatcher::handle_parameters_update(const s_session_id *
 		network_session_handle_parameters_update(session, message);
 }
 
-// The host receives requests to change session settings or the countdown.
+// Passes a request to change session settings to the host's session.
+// The next handler passes on requests to change the countdown.
 // @retail 0x94830
 void c_session_message_dispatcher::handle_parameters_request(const s_network_message_parameters_request *message, long connection_index)
 {

@@ -34,8 +34,9 @@ long object_type_find_by_tag(long tag_index)
 	return result;
 }
 
-// Appends each table entry and any handlers whose next pointer is still NULL, then runs setup in list order.
-// A handler at the tail can link to itself when it appears in its own hierarchy.
+// Builds the list of object types and runs their setup in list order.
+// Appends each table entry, then each type in its hierarchy whose next pointer is still NULL.
+// A type at the tail can link to itself when it appears in its own hierarchy.
 // The next link or the final NULL overwrites that link.
 // @retail 0x1088e0
 void object_type_list_link(void)

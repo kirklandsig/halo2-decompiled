@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
 // Havok tests a wrapper for collisions by substituting its child at the same placement and shape key.
 // Start at havok_wrapped_child_agent_register at the end. It selects the functions for each body order.
-// A pair agent reuses the child's agent across queries. A single query goes straight to the dispatcher.
+// An agent handles collision tests for a pair of shapes. The wrapper's agent keeps the child's agent
+// for later tests. A single query asks the dispatcher to select a test from the two shape types.
 // If the wrapper comes second, the query swaps the bodies and reports hits in the caller's order.
 
 #include "havok_shape_type_names.h"

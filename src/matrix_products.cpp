@@ -96,6 +96,7 @@ matrix3x3 *matrix3x3_concatenate(
 	return out;
 }
 
+// Rotates a vector by the supplied matrix.
 // Keep the vector transform out of line for the original compiler.
 __declspec(noinline) vector3f *matrix3x3_apply_to_vector(
 	matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
@@ -353,8 +354,10 @@ __declspec(naked) int __fastcall matrix4x3_concatenate(
 	}
 }
 
-// Takes a world plane into the local frame. Decals and visibility tests do so in place.
-// Both the normal and distance take the inverse scale.
+// Transforms a world plane's normal and distance for decals and visibility tests.
+// Both callers do this in place. Supply a nonzero scale.
+// The function divides both the rotated normal and the translated distance by the scale.
+// At scales other than 1 this does not undo matrix_transform_plane, which scales only the distance.
 // @retail 0x1428b0
 plane3f *matrix4x3_unapply_plane(
 	transform4x3f const *matrix,

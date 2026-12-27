@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The vehicle object type creates and places vehicles and updates their controls, physics and animations.
-// It also supplies model inputs and answers questions about a vehicle: the ground below it, its brakes, the seats
-// that actors have reserved, how gravity acts on it and whether it blocks a checkpoint.
+// It also supplies model inputs, sets and clears actors' seat reservations and scales the effect of gravity.
+// It finds the ground below a vehicle, checks its brakes and identifies vehicles that block a checkpoint.
 // Start at vehicle_on_simulation_tick for the drive and suspension, or g_object_type_vehicle at the end for the
 // callbacks. The tag holds the settings shared by vehicles of one kind. A marker is a named
 // position and orientation on the model.
@@ -770,8 +770,9 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	}
 }
 
-// Sets up a new vehicle and returns false if it lacks a physics model. If the vehicle has an animation
-// state, it starts at the end of its opening animation, or idle if it cannot play that animation.
+// Sets up a new vehicle and returns true if it has a physics model. Without one it returns false.
+// If the vehicle has an animation state, it starts at the end of its opening animation or tries
+// the idle animation if it cannot play the opening animation.
 // @retail 0xeeb80
 bool __stdcall vehicle_create(long vehicle_index, void const *placement, long out_of_memory_address)
 {
@@ -1584,8 +1585,9 @@ struct s_render_model_tag_view;
 typedef void (__stdcall *vehicle_animation_value_callback)(long vehicle_index, s_render_model_tag_view *render_model,
 	c_animation_channel *channel, real ratio, real pitch, real weight, void *user);
 
-/* Samples one of the vehicle's value-driven animations: an aiming screen with the value as its yaw, any other
-   animation at the frame that the value, 0 to 1, stands for. */
+/* Samples a vehicle animation at the pose selected by ratio. An aiming screen is a grid of poses
+   selected by yaw and pitch in radians. For a screen, ratio supplies the yaw. For other animations,
+   ratio runs from 0 at the first frame to 1 at the last. */
 // @retail 0xf06e0
 void __stdcall vehicle_sample_animation_value(long vehicle_index, s_render_model_tag_view *render_model,
 	c_animation_channel *channel, real ratio, real pitch, real weight, void *user)
@@ -1936,7 +1938,7 @@ void vehicle_get_ground_location(
 	}
 }
 
-// Returns whether the vehicle goes along when the game moves its player elsewhere. Only the no-drive type stays behind.
+// Returns true if the game can try to move the vehicle along with its player. Only the no-drive type is excluded.
 // @retail 0xf12e0
 bool vehicle_can_relocate_with_player(long vehicle_index)
 {
@@ -4073,9 +4075,9 @@ PRIVATE inline void vehicle_iterator_new(s_object_table_cursor *iterator)
 	iterator->object_index = NONE;
 }
 
-/* Returns true and writes the first vehicle index it finds within ten units of a player on foot
-   at a speed of at least 1 unit per second. The distance must be less than ten units.
-   Such a vehicle blocks checkpoint_can_save. On failure the index stays unchanged. */
+/* Returns true if a vehicle moving at least 1 unit per second is less than ten units from a player on foot.
+   Such a vehicle blocks checkpoint_can_save. Writes the first matching vehicle index on success.
+   On failure the index stays unchanged. */
 // @retail 0xf7a60
 bool __stdcall vehicle_find_moving_near_player(long *vehicle_index)
 {

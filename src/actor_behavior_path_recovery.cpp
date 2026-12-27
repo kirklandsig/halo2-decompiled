@@ -153,7 +153,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		{
 			break;
 		}
-		// The probe writes a path point through its long pointer.
+		// The probe writes the ground point to location and returns the sector index or NONE.
 		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, &location, &collision.result);
 		// Measure rise from the actor's height or the last probe, and drop from the fixed origin.
 		if (!(height + k_maximum_probe_rise > collision.result.point.z) ||
@@ -305,7 +305,7 @@ short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Clears the flags that track which escape moves the actor has tried.
+// Starts recovery and always returns true. Clears the flags that track which escape moves the actor has tried.
 // @retail 0x1c2120
 bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot)
 {

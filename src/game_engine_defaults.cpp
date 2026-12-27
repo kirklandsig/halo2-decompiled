@@ -151,8 +151,8 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 	return result;
 }
 
-// Append a ball icon if there is room and keep the whole marker from fading.
-// A full list still counts as success.
+// Adds a ball icon if there is room and always returns true.
+// Adding the icon keeps the whole marker from fading. A full list stays unchanged.
 // @retail 0x2bcf10
 bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 {
@@ -309,7 +309,9 @@ void c_game_engine::on_authority_transfer()
 {
 }
 
-// Writes the text for a token in the message of an event and returns its length; the default knows no tokens.
+// Returns zero because the default rules recognize no event message tokens.
+// The caller then copies the token itself. A game mode that supplies replacement text
+// writes it to the destination and returns its length.
 // @retail 0x241510
 long c_game_engine::get_event_token_text(long token, long token_length, long event, long destination, long remaining)
 {
@@ -491,7 +493,8 @@ bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings
 	return true;
 }
 
-// Apply the fields sent by the host. An empty player slot rejects the update.
+// Applies the selected fields from the host and returns true if the player slot is occupied.
+// An empty or invalid slot rejects the update.
 // @retail 0x24e0e0
 bool c_game_engine::apply_player_update(short player_slot, dword mask, long state_size, s_player_update *update)
 {

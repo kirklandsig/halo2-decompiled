@@ -560,8 +560,9 @@ void object_placement_hide_or_delete(long object_index)
 	}
 }
 
-/* Unhide an object that a BSP switch hid and assign it to the loaded structure.
-   Rejoining inactive clusters can mark it for deletion. */
+/* Show an object that a BSP switch hid and assign it to the loaded structure.
+   Putting it back into the map can request deletion if it lies outside all active clusters,
+   has the flag for deletion on deactivation and is not a client copy. */
 // @retail 0xd4ff0
 void object_placement_restore_hidden(long object_index)
 {
@@ -725,7 +726,8 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	return result;
 }
 
-// Creates the objects that the map load places. Distributed clients leave replicated objects to the host.
+// Creates automatic placements that have a name, can persist or can appear outside their origin BSP.
+// Distributed clients leave replicated objects to the host.
 // With skip_existing set, a placement whose object already exists is skipped.
 // @retail 0xd5560
 void object_placement_spawn_map_objects(bool skip_existing)

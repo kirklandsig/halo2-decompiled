@@ -128,8 +128,9 @@ void c_session_state::enter(long previous_state, long data_size, long data)
 	}
 }
 
-// The manager enters pre-game when a party forms. Without a party it leaves any remaining match.
-// The owner records the transition now and enters the requested state in the same update.
+// Requests pre-game when a party forms and always returns false.
+// Without a party it leaves any remaining match. The pending request makes the owner enter
+// pre-game in the same update even though this function returns false.
 // @retail 0x6e130
 bool c_session_state_none::update()
 {
@@ -283,7 +284,9 @@ bool c_session_state_start_game::update()
 	return result;
 }
 
-// The host prepares a fresh game ID and seed before the roster is built.
+// Clears the record of the last host handoff attempt and leaves any remaining match.
+// In start-game mode the host also prepares a fresh game ID and seed before it builds the roster.
+// A machine joining a game already in progress keeps the existing ID and seed.
 // @retail 0x6e5d0
 void c_session_state_start_game::enter(long previous_state, long data_size, long data)
 {
@@ -478,8 +481,8 @@ void c_session_state_in_match::enter(long previous_state, long data_size, long d
 	}
 }
 
-// The state halts the simulation with the saved game ID and records the departure time in milliseconds
-// even if the game has already stopped.
+// Records the departure time in milliseconds, even if the game has already stopped.
+// First it halts the simulation if the game is still running and has the saved game ID.
 // @retail 0x72b00
 void c_session_state_in_match::leave(long next_state)
 {
@@ -666,9 +669,10 @@ finish_update:
 	return result;
 }
 
-// Moves this machine, or its whole party, to another session (the target).
-// On success the target becomes the party before the old session leaves. On failure the
-// target leaves instead. Both paths request pre-game once the join has a result.
+// Advances the attempt to move this machine or its whole party to another session (the target)
+// and always returns false. On success the target becomes the party before the old session leaves.
+// On failure the target leaves instead. Once the join has a result, both paths request pre-game.
+// That pending request makes the owner continue with the state change.
 // @retail 0x6fd10
 bool c_session_state_joining::update()
 {
@@ -960,7 +964,7 @@ static inline long session_get_countdown(c_network_game_session *session)
 	return result;
 }
 
-// Counts the lobby countdown down on the party leader's machine.
+// Requests the next countdown value on the party leader's machine and always returns false.
 // The leader waits a full second after each change and takes at most one second off per update.
 // @retail 0x6e360
 bool c_session_state_pre_game::tick_start_countdown()
@@ -1145,8 +1149,9 @@ PRIVATE __forceinline bool matchmaking_round_keys_differ(s_session_id old_key, s
 	return *(__int64 *)&old_key != *(__int64 *)&new_key;
 }
 
-// This machine registers for the round the match host announces. If the host clears the round ID,
-// the current round ends early without statistics.
+// Starts registration on this machine for the round the match host announces.
+// If the host clears the round ID, this function asks to end any active round early
+// and skip its statistics.
 // @retail 0x72170
 void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 {
@@ -1407,7 +1412,9 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 			c_network_game_session *match = state->owner->match_session;
 			if (match && session_state_is_live(match) && !network_session_has_begun_leaving(match))
 			{
-				// The original goes through this pointer and tests it, though it is never null.
+				// membership->player_count is match->player_count. The membership record starts
+				// at membership_version. The original goes through this pointer and tests it,
+				// though it is never null.
 				const s_network_session_membership *membership = (const s_network_session_membership *)
 					((byte *)match + offsetof(c_network_game_session, membership_version));
 				s_matchmaking_hopper *hopper = matchmaking_hopper_get(match->get_hopper_index());
@@ -1906,7 +1913,8 @@ bool c_session_state_pre_game::start_when_countdown_ends()
 	return false;
 }
 
-/* The session code passes the start of the variant header. */
+/* Read the game type from the start of the variant header. The type field here is
+   s_game_variant::engine_type in game_variant_validation.h. */
 struct s_game_variant_type_view
 {
 	byte unknown00[k_game_variant_engine_offset];

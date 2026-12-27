@@ -15,8 +15,9 @@
 #include "visible_geometry_add.h"
 
 // Submits the selected model sections to the visible geometry list. first_object_only limits the batch
-// to the first model's object. In a camouflage depth group, an objective weapon gets a copy of the request
-// with camouflage and the material override cleared. Material overrides also update cached shader inputs.
+// to the first model's object. A depth group keeps transparent surfaces together in the draw order.
+// An objective weapon in a camouflage group gets a copy of the request with the group, camouflage
+// and material override cleared. Material overrides also update cached shader inputs.
 // @retail 0x133f70
 void object_render_request_submit(s_object_render_request const *record, bool first_object_only)
 {

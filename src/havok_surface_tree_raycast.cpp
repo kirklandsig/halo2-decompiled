@@ -204,9 +204,10 @@ __forceinline __m128 havok_tree_ray_lerp(__m128 from, __m128 to, float fraction)
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, t), from), _mm_mul_ps(t, to));
 }
 
-// Clip the segment against axis and diagonal splits and visit the near child recursively.
-// A hit there can shorten the segment before the far child is tested. Each accepted leaf
-// receives the original ray.
+// Tests candidate shapes against the ray and records the closest hit or reports hits
+// through the callback. The walk clips the segment at axis and diagonal splits.
+// It visits the near child recursively. A hit there can shorten the segment before
+// the walk tests the far child. Each accepted leaf receives the original ray.
 // @retail 0x3009e0
 void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *position, void const *root, s_havok_grid_ray *const segment)
 {
@@ -680,9 +681,10 @@ inline __m128 havok_tree_ray_splat_scale(float value)
 	return _mm_shuffle_ps(single, single, _MM_SHUFFLE(0, 0, 0, 0));
 }
 
-// Casts a ray through the surface tree and returns whether any leaf reported a hit.
-// The walk starts with the full ray and leaves the caller's hit fraction intact for the first test.
-// Each reported hit updates the walk's cutoff and the output leaf key.
+// Casts a ray through the surface tree and returns a true hit flag if a leaf supplies
+// a closer hit than the caller's current limit. The caller sets that limit in the output
+// hit fraction before the cast. The walk starts with the full ray and leaves that fraction
+// intact for the first test. Each reported hit updates the walk's cutoff and the output leaf key.
 // @retail 0x301720
 s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *shape_, void const *tree_, void const *ray_, void *output_)
 {

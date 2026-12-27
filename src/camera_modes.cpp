@@ -259,7 +259,8 @@ void __stdcall camera_scripting_set_enabled(byte is_enabled)
 	}
 }
 
-// Gives a local player the camera of the camera director. Sets it up if it was not in use, or with force.
+// Gives a local player control through the camera director. The director can run the free, orbit or
+// scripted camera. This function initializes the director if it was not in use or if force is true.
 // @retail 0x155d80
 void camera_activate_free_view(long local_index, bool force)
 {
@@ -489,10 +490,10 @@ __declspec(noinline) void camera_observer_submit_command(long user_index, s_obse
 // camera_modes_update calls camera_activate_free_view in the original, so it must not be expanded there.
 __declspec(noinline) void camera_activate_free_view(long local_index, bool force);
 
-// Runs the camera of each assigned local player and passes its command to the observer. Each update routine gets only
-// the index of the local player and the elapsed seconds: its movement, look and zoom input is always zero. Only the
-// first assigned slot sees a pending reset or runs the scripted callback directly. A camera that sets no view sends
-// its last command again, without the flag for a view.
+// Runs the camera of each assigned local player and passes its command to the observer. Each update routine gets
+// the camera state, the input and a command to fill in. Only the local player index and elapsed seconds are filled
+// in on the input. Movement, look and zoom stay at zero. Only the first assigned slot sees a pending reset or runs
+// the scripted callback directly. A camera that sets no view sends its last command again with the view flag cleared.
 // @retail 0x1554b0
 void camera_modes_update(real elapsed)
 {

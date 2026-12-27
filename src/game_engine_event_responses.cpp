@@ -1,9 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The messages and sounds with which a multiplayer game answers its events. An event can name a cause (a player
+/* Chooses and presents messages and sounds for multiplayer events. An event can name a cause (a player
    and a team) and an effect (a player and a team). For each recipient the game looks for a response in the
    multiplayer globals (the map's match settings) based on the event's type and subtype and the player's role.
    The player can be the cause, the one affected, a teammate of either or anyone else.
-   Start at game_engine_event_dispatch, near the end. */
+   Start at game_engine_event_dispatch, near the end. For text substitutions, start at
+   game_engine_event_format_text. It also formats player status messages that have no event. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -324,7 +325,9 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 }
 
 // Expands one token and returns the number of characters written. The first eligible name that starts
-// with the token wins. Local tokens use the current view. The game mode gets the last try.
+// with the token wins. Local tokens use the current view. A recognized token can produce no text.
+// If no shared rule matches, the game mode gets the last try. If it returns zero, the token stays
+// in the text as written, up to the space available.
 // Status text passes no event. On the console the opponent score needs one in team games.
 // @retail 0x19e1c0
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count)

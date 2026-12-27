@@ -77,7 +77,9 @@ struct s_tag_block_view
 	void *address;
 };
 
-/* the damage effect tag; camera_effects.cpp reads the rest of it */
+/* Reads the screen responses of a damage effect tag. The count and address in entries are
+   s_damage_definition::response_count and responses in damage.h.
+   camera_effects.cpp reads the rest of the tag. */
 struct s_sound_track_definition
 {
 	byte unknown00[0x6c];
@@ -179,8 +181,8 @@ static inline real sound_track_function_evaluate(s_function_data const *function
 	return scale;
 }
 
-/* Starts the damage track with a screen response of a damage effect, in place of what it plays. Does nothing if the
-   effect's name is not found. */
+/* Replaces the damage track with the screen response at entry_index in the damage effect tag.
+   If the response's playback label is unknown, the current track continues unchanged. */
 // @retail 0x225df0
 void sound_effect_start_damage_track(long tag_index, long entry_index)
 {

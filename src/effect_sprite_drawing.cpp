@@ -97,7 +97,8 @@ void effect_sprite_upload_shader_constants(void)
 	}
 }
 
-/* The original calls this function and does not put it in line. */
+/* Assigns each sprite attribute to a vertex input slot.
+   The original calls this function and does not put it in line. */
 __declspec(noinline) void effect_sprite_set_attribute_slots(void);
 
 // Sets the vertex inputs that the attributes of sprites and beams go to.

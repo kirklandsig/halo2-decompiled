@@ -16,7 +16,8 @@ enum { k_height_component = 2 };
 #define k_tested_flight_fraction 0.9f
 #define k_projectile_step_seconds 0.2f
 
-// Where a projectile is after the given time. gravity is added to the height, so it is negative for a fall.
+// Writes the projectile's predicted position after the given time.
+// Negative gravity bends the flight downward.
 PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin, vector3f const *velocity,
 	real elapsed_time, real gravity, point3f *predicted_position)
 {

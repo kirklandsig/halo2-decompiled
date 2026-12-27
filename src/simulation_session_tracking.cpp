@@ -619,6 +619,7 @@ bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
 			long channel = NONE;
 			if (member >= 0 && member < session->member_count)
 			{
+				// Read has_channel and channel_index from session->member_states[member].
 				// The host lookup uses byte addressing to match the original's code.
 				byte *entry = (byte *)session + (long)offsetof(c_network_game_session, member_states) +
 					member * (long)sizeof(s_network_session_member_state);
@@ -1005,7 +1006,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 			}
 		}
 
-		// The next tick and player acknowledgment use the new list.
+		// Save the new machine list for the next tick and request a player acknowledgment.
 		watcher->machine_update_number = change_count;
 		watcher->membership_version = membership_version;
 		watcher->machine_mask = mask;

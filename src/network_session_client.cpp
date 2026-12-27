@@ -510,7 +510,7 @@ void c_session_state_joining::session_state_joining_begin_with_description(const
 	}
 }
 
-// The network clock in milliseconds.
+// Returns the network time in milliseconds. It uses the fixed time when the network clock is fixed.
 static inline long session_time_get(void)
 {
 	long time;

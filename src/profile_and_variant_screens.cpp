@@ -392,7 +392,8 @@ public:
 	/* Shows the standard message text until the message details supply text of their own. */
 	void update_details();
 	void read_details();
-	/* checks the voice attachment once its download is done */
+	/* Plays the voice recording when the download finishes with all its bytes.
+	   Clears the recording length, format and duration if the finished download is incomplete or unreadable. */
 	void update_attachment();
 	void play_voice_mail(long controller_index);
 	/* shows the next message the screen's mode lists, or marks the screen to
@@ -601,7 +602,8 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 	focus_first_child(child);
 }
 
-/* Opens the composer for a reply. The message is deleted at once, before the reply is written. */
+/* Opens the composer for a reply and immediately requests deletion of the original message.
+   If connected, the game sends the deletion request before the player writes the reply. */
 // @retail 0x2c6ea7
 void __stdcall message_list_reply(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
@@ -758,8 +760,9 @@ bool online_message_download_get_results(long task_index, DWORD *received_size, 
 /* the local time at which the shown message was sent; config/globals.csv has its address under this name */
 #define g_online_message_local_time g_window_manager.message_local_time
 
-/* The texts of the message screen: the kind of the message, a standard text for one without its own, the time it was
-   sent, and whether there is a voice mail. The service's kinds 5 to 7 have a title each and no more. */
+/* The message screen shows the message type, the text or a standard substitute, the time sent
+   and whether there is voice mail. The meanings of service types 5 through 7 are unknown.
+   Each has its own title. All three use the general substitute text and offer no reply. */
 enum
 {
 	_text_message_title_friend_request = 0x1d0002cc,
@@ -3756,8 +3759,9 @@ void c_game_engine_variant_category_list::initialize()
 	}
 }
 
-/* Matches a menu row to its game engine. The saved file types follow the row order, starting at 1
-   instead of 0. The engines have a different order. */
+/* Returns true if the row represents the given game engine.
+   The default branch treats the row as Territories. Saved file types follow the row order,
+   starting at 1 instead of 0. The engines have a different order. */
 static __forceinline bool variant_category_is_game_engine(short row, long engine_type)
 {
 	bool result;

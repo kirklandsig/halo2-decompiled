@@ -97,7 +97,7 @@ void __fastcall effect_start_at_named_marker(
 
 /* Starts an effect at caller-supplied world markers and makes them follow node_index.
    NONE selects node zero. With follows_functions, the effect ignores the supplied scales, tint
-   and direction and uses the object function settings, whose names start at zero. */
+   and direction and uses the object function settings. Both function names are empty. */
 void __fastcall effect_new_on_object_node(
 	s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short node_index,
 	short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color,
@@ -133,8 +133,8 @@ bool __fastcall effect_sustain_with_motion(
 	long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix,
 	real const *spawn_extents);
 
-/* Rebuilds marker locations after a model change for the first effect slot only. An empty slot ends the
-   search even if later slots have effects. */
+/* Rebuilds marker locations after a model change for the first effect slot only. An empty effect slot
+   ends the search even if later slots have effects. */
 void __fastcall object_update_effect_locations(long object_index);
 
 /* Returns true if it finds the first sound location and writes its world position, direction and

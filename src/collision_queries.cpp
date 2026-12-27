@@ -1028,9 +1028,10 @@ bool collision_trace_single_instance(dword flags, s_collision_test_result *colli
 	return found;
 }
 
-/* Moves a point toward the destination and stops 0.01 units before a hit. A miss copies the destination
-   and returns true. A hit with no cluster in the trace's end location returns false and leaves result
-   untouched. The query skips bipeds whose body is depleted and surfaces with flag bit 1 set. */
+/* Returns true when it writes the destination or a point 0.01 units back from a hit.
+   A miss copies the destination. A hit with no cluster in the trace's end location returns false
+   and leaves result untouched. The query skips bipeds whose body is depleted and surfaces with
+   flag bit 1 set. */
 // @retail 0x16a7c0
 bool collision_move_point_until_blocked(point3f const *from, point3f const *to, long ignore_object_index,
 	long other_ignored_object_index, point3f *result)
@@ -1300,10 +1301,11 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 	return result;
 }
 
-// Collects the shapes of the level (k_collision_level_flag), the instances (k_collision_instances_flag)
-// and the objects (k_collision_with_objects_flag) that lie within a sphere around position; extent is its
-// radius, to which 1/16 is added. height separates the end centers of the upright capsule and radius
-// is its radius. Returns false if there are no shapes.
+// Collects nearby collision shapes and returns true if the collection contains any shapes.
+// The search sphere has center position and radius extent plus 1/16 world unit.
+// The flags select the level (k_collision_level_flag), instances (k_collision_instances_flag)
+// and objects (k_collision_with_objects_flag). The shapes allow for an upright capsule.
+// Its radius is radius, and height separates the centers of its ends.
 // @retail 0x16a440
 bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *position, real extent, real height,
 	real radius, long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes)
@@ -1578,9 +1580,9 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 
 s_object_search_marks g_object_search_marks;
 
-// Tests a sphere against each selected BSP of an object's collision model, in the frame of the node that the BSP
-// hangs on, and adds shapes for the surfaces, edges and vertices it touches to the collection. True on a hit
-// even if the collection is full.
+// Returns true if the sphere touches a surface, edge or vertex in any selected BSP of the object's
+// collision model, even if the collection is full. Tests the sphere in each BSP's node coordinates
+// and adds shapes for the features it touches to the collection.
 // @retail 0x1f0230
 bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *lookup, point3f const *point, real radius,
 	real height, real thickness, s_collision_shape_collection *collection)

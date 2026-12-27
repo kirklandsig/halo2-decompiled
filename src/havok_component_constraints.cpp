@@ -90,7 +90,8 @@ struct s_physics_model_joint_owner_view
 };
 #undef s_physics_model_joint_owner_view
 
-/* The component body that a node belongs to. NONE asks for the bodies of the model that have no node. */
+/* Returns the component body index for a node, or NONE if no body maps to it.
+   A node of NONE selects the shared slot for model bodies without a node. */
 static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies, long node)
 {
 	return node == NONE ? bodies->unlisted : bodies->bodies[node];

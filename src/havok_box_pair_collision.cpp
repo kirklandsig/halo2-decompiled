@@ -1,10 +1,11 @@
 // @flags /O2 /GL-
-// Havok tests two boxes for overlap and finds their contacts. havok_box_find_contact writes
-// one contact if found. havok_box_update_contact_manifold updates the pair's saved contacts,
-// called the manifold. havok_vector_threshold_mask reports which components exceed a limit.
-// Both compute the relative transform and use havok_box_pair_is_overlapping to check up to
-// fifteen directions of separation. The transform, overlap test and contact builders each
-// see the same query through the fields they need.
+// Havok tests two boxes for overlap and finds their contacts.
+// Start with havok_box_find_contact for one contact or havok_box_update_contact_manifold
+// to update the pair's saved contacts, called the manifold. Both compute the relative
+// transform and use havok_box_pair_is_overlapping to check up to fifteen directions
+// of separation. havok_vector_threshold_mask reports which components exceed a limit.
+// The transform, overlap test and contact builders each see the same query through
+// the fields they need.
 #include "havok_matrix_compare.h"
 #include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
@@ -95,9 +96,11 @@ __forceinline void havok_box_overlap_store_xyz(__m128 const *vector, float *out)
 	out[2] = vector->m128_f32[2];
 }
 
-// This view starts at second_extents in the same query. Its first_faces receives the separations
-// along the first box's axes, and its second_frame_center_offset is used for the next three tests.
-// It is used to match the original's code.
+// This view starts at second_extents in c_havok_box_box_overlap_view.
+// Its three named fields are the same fields of that class with the same names.
+// first_faces receives the separations along the first box's axes.
+// second_frame_center_offset supplies the offset for the next three tests.
+// The view is used to match the original's code.
 struct s_havok_box_face_projections
 {
 	__m128 second_extents;
@@ -106,9 +109,10 @@ struct s_havok_box_face_projections
 	float first_faces[k_havok_box_pair_axis_count];
 };
 
-// Returns true when no axis separates the boxes by more than the tolerance, and stores the separation along
-// each axis for the choice of a contact. The axes are the three face normals of each box and the nine cross
-// products of their edges.
+// Returns true when no axis separates the boxes by more than the tolerance.
+// The test uses the three face normals of each box and the nine cross products of their edges.
+// Success fills all fifteen entries for contact selection. Nearly parallel edges get a large
+// negative value after the separation test. Failure can leave the entries incomplete.
 // @retail 0x306580
 c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overlapping()
 {

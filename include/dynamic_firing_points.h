@@ -98,9 +98,11 @@ bool __fastcall dynamic_firing_points_add_marker(
 short __stdcall dynamic_firing_points_collect_markers(
 	long object_index, s_object_marker *markers, short *types, short capacity);
 
-/* Check the current set or attach to rings around the owner. Attaching to rings adds eight seconds
-   to the wait for squad reassignment. A failed check detaches the actor.
-   More than five seconds of failed attachment tests, or entering a vehicle, clears the owner. */
+/* Checks the current set or tries to attach the actor to rings around the owner.
+   Attaching to rings adds eight seconds to the wait for squad reassignment.
+   A failed check detaches the actor. Passing the attachment test resets the failure count.
+   A failed allocation or set check then counts as one failed tick.
+   The actor drops the owner when the count exceeds five seconds or the actor enters a vehicle. */
 void __stdcall dynamic_firing_points_update_actor(long actor_index);
 
 /* Clears the deleted object from the sets of dynamic firing points it owned. */

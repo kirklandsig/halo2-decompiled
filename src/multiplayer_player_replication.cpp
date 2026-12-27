@@ -44,7 +44,7 @@ struct s_player_update_source
 	word respawn_held : 1;
 	word : 1;
 	byte unknown04[0x16c - 4];
-	long death_warning_ticks;  /* Time spent blocking a teleporter, as in s_player_datum. */
+	long death_warning_ticks;  /* Rises while blocking a teleporter and falls one tick at a time afterward, as in s_player_datum. */
 	long respawn_seconds;
 	byte unknown174[0x19c - 0x174];
 	real speed_scale;

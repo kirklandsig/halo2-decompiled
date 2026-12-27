@@ -191,7 +191,10 @@ public:
 
 	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 	virtual void initialize();
-	/* Consume Left and Right, wrapping past hidden tabs. Forward other events to the widget. */
+	/* Move between tabs and return true if the tab bar or the base widget handles the event.
+	   Left and Right skip hidden tabs and wrap at the ends. Both count as handled even if
+	   focus stays put. When focus is set, at least one tab must be visible.
+	   Forward other events to the base widget. */
 	virtual bool handle_event(s_widget_event *event);
 
 	c_ui_widget *focused;

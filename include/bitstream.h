@@ -51,8 +51,8 @@ struct s_bitstream
 	void bitstream_pop_saved_position(bool discard);
 };
 
-/* Reads one bit, like stream_read_bit below, which says what happens at the end of the data. Check for
-   overflow afterwards. */
+/* Reads one bit and returns true if it is set. See stream_read_bit below for what happens at the
+   end of the data. Check for overflow afterward. */
 bool bitstream_read_flag(s_bitstream *stream);
 
 /* Writes bits from source, as many as fit. This and bitstream_read_buffer advance by the full request, even on
@@ -63,9 +63,9 @@ void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
    leaves later bytes alone. Check for overflow before using the result. */
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 
-/* Reads one bit (bitstream_read_flag) and moves on by one. Bits past the end of the data are false, except
-   for the first one on the console: its test lets that one through and takes it from the next byte. With
-   GAME_BUILD it is false like the others. */
+/* Reads one bit, advances by one and returns true if the bit is set, like bitstream_read_flag.
+   Bits past the end of the data are false except for the first one on the console. Its test lets
+   that one through and takes it from the next byte. With GAME_BUILD it is false like the others. */
 inline bool stream_read_bit(s_bitstream *stream)
 {
 	long position = stream->bit_position;

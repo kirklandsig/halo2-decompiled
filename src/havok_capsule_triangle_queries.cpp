@@ -189,10 +189,13 @@ struct s_havok_capsule_triangle_candidate
 	unsigned short id;
 };
 
-// Finds up to two contacts, or up to three with edges_as_segments when both ends lie outside
-// the same edge. Every caller supplies three slots because the search sets all three separations.
-// Each point includes the triangle's radius.
-// The normal points out from the triangle and negative separation means overlap.
+// Finds contacts between the capsule and the rounded triangle and writes them to contacts.
+// Each point includes the triangle's radius. The normal points out from the triangle.
+// Negative separation means overlap.
+// The closest point and overlap tests use up to two contacts. When both capsule ends lie
+// outside the same edge, edges_as_segments lets the update test that edge as a segment
+// with the triangle's radius. That search can give three contacts.
+// Every caller supplies three slots because the search sets all three separations.
 __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body, void const *triangle_body,
 	void const *input, s_havok_triangle_measures const *measures, int edges_as_segments,
 	s_havok_capsule_triangle_candidate *contacts)
@@ -313,8 +316,12 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				float scale = change.m128_f32[3];
 				float slope = change.m128_f32[edge];
 				float const inverse = 1.0f / (slope * slope + rise_squared);
-				// Find the squared distance to the edge's line using the height and signed edge distance. Written
-				// this way to match the original's code.
+				// Find the squared distance to the edge's line using the height and signed edge distance.
+				// If this gives a shallower escape, at gives the fraction along the capsule axis where
+				// the two lines are closest. Accept it only near or between the capsule ends.
+				// Combine the outward edge normal and the face normal to get a direction perpendicular
+				// to both the capsule axis and the edge. Choose its sign to point out past the edge.
+				// The distance calculation is written this way to match the original's code.
 				float const volatile &height_for_offset = heights[0].m128_f32[3];
 				float const offset = height_for_offset * slope - change.m128_f32[3] * heights[0].m128_f32[edge];
 				float const distance_squared = offset * offset * inverse;
@@ -621,8 +628,8 @@ __forceinline void havok_capsule_triangle_report_pair(s_havok_capsule_triangle_c
 	}
 }
 
-// Passes the closer contact of the capsule and the triangle to the collector when it is within the tolerance,
-// with the triangle's measures that the agent keeps.
+// Passes the closer contact to the collector if its separation is strictly below tolerance.
+// The search uses the triangle measures that the agent keeps.
 // @retail 0x2f4f00
 void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(void const *capsule_body, void const *triangle_body, void const *input, void *collector)
 {

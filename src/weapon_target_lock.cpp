@@ -30,9 +30,9 @@ CHECK_OFFSET(s_biped_definition, biped.lock_on_data.flags, 0x240);
 CHECK_OFFSET(s_weapon_definition, trigger_count, 0x2c8);
 CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
 
-// Returns true and writes the object and marker under the sights on a lock.
+// Returns true and writes the object and marker if the unit can lock on to them.
+// This requires full primary aim strength and a model target marker that allows locking on.
 // Failure clears both indices.
-// A lock requires full primary aim strength and a model target marker that allows locking on.
 // @retail 0x1061c0
 bool unit_get_lock_on_target(long unit_index, long *out_object_index, byte *out_marker_index)
 {

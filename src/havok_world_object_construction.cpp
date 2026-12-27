@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // A new object starts outside the physics world with its broad phase type set.
-// It retains its collision shape, if supplied, until the shape is replaced or the object is destroyed.
+// The broad phase searches for overlapping bounding boxes. The type tells it
+// whether the object is an entity or a query volume.
+// The object retains its collision shape, if supplied, until replacement or destruction.
 #include "havok_world_object.h"
 
 // Initializes a world object outside the world and takes a reference to its shape if supplied.

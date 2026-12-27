@@ -573,8 +573,9 @@ long first_person_weapon_state_animation(short state)
 	return result;
 }
 
-// Keeps the current pose as the one to blend from. A new blend lasts blend_time seconds. A running blend keeps
-// its progress and, if it has more time left, its duration.
+// Saves the current pose to blend from. A new blend uses blend_time seconds.
+// A running blend with more time left keeps its counter unchanged.
+// Otherwise, a change in duration or direction rescales its progress.
 // @retail 0x166c39
 void first_person_weapon_save_orientations(long user_index, long equipped_slot_index, real blend_time)
 {
@@ -683,8 +684,9 @@ void first_person_weapon_set_object(long user_index, long equipped_slot_index, l
 	}
 }
 
-// Finds an animation that a weapon plays in the first person view of the player who holds it, or null.
-// first_sound_tag_index_out gets the tag index from the first sound event if it names a sound, and stays unchanged otherwise.
+// Returns the weapon's first person animation for the player who holds it, or null.
+// If the first sound event has a graph entry, copies its tag index to first_sound_tag_index_out
+// when supplied. The tag index can be NONE. Without an entry, the output stays unchanged.
 // @retail 0x168470
 s_animation const *first_person_weapon_animation_get(long weapon_index, long animation_name, long *first_sound_tag_index_out)
 {

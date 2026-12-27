@@ -2,8 +2,8 @@
 // Builds the packets of a network game for one other machine. Ranks entity changes for each packet, tracks them until
 // delivery or loss and reads incoming entity messages. Also clears a machine's event channel.
 // Start at c_replication_packet_client::write_packet to see how events, entities and controls share the packet.
-// An entity is a thing that all machines know, such as a unit. A chain is a set of linked entities. The salt in an
-// entity's handle tells it from earlier ones in the same slot.
+// An entity is something the machines can share, such as a unit. A chain is a set of linked entities.
+// The salt in an entity's handle distinguishes it from earlier occupants of the same slot.
 
 #include "base_definitions.h"
 #include "globals.h"

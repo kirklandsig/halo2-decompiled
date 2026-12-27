@@ -196,7 +196,7 @@ void c_y_menu_tab_screen::update_tree()
 	}
 }
 
-/* The tabs initialize themselves and their children. The original has this one function for all three. */
+/* Initializes the tab and its child widgets. The original uses this function for all three tabs. */
 // @retail 0x2312b4
 void c_y_menu_friends_screen::load(void *parameters)
 {
@@ -212,7 +212,7 @@ c_y_menu_friends_screen::c_y_menu_friends_screen(long channel, long window_slot,
 {
 }
 
-/* The original has the same destructors for the friends tab and the clan members tab. */
+/* Destroy the tab and its list. The friends and clan members tabs share these destructors in the original. */
 // @retail 0x2318a0 deleting c_y_menu_friends_screen
 // @retail 0x2318bc destructor c_y_menu_friends_screen
 // @retail 0x2316d0 destructor c_y_menu_friends_list

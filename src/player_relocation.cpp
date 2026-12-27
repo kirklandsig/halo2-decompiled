@@ -64,9 +64,10 @@ enum e_teleport_pass
 
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
 
-// Tries to move the player's biped near the target's root or just above the supplied position.
-// Requests an immediate exit if seated. Returns false without a biped or if placement fails.
-// A failed move can leave the player without a unit.
+// Returns true if it places the player's biped at an acceptable spot.
+// For an attached target the search starts around its root. Otherwise it starts just above
+// the supplied position. A seated player first requests an immediate exit.
+// Returns false without a biped or if placement fails. A failed move can leave the player without a unit.
 // @retail 0x14e970
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
@@ -140,11 +141,13 @@ extern vector3f const g_player_teleport_offset_table[k_teleport_direction_count]
 	{k_space_diagonal_component, -k_space_diagonal_component, -k_space_diagonal_component}
 };
 
+// Builds a coordinate frame from a position and the forward and up directions.
 // The placement search builds its frame in a separate call to match the original's code.
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
 	vector3f const *forward, vector3f const *up);
 
-// relocation_header returns the object's pool header. relocation_object returns the object it points to.
+// Returns the object's pool header. The companion lookup, relocation_object(index),
+// returns relocation_header(index)->object.
 // These lookups keep the byte stride so the compiler can reuse it for the type test.
 static inline s_object_header_datum *relocation_header(long index)
 {
@@ -219,9 +222,10 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
 	point->z = frame->up.k * z + frame->left.k * y + frame->forward.k * x + frame->position.z;
 }
 
-// Tries to move the player's root object to a clear spot around an attached target's root or near the
-// supplied position otherwise. The move fails if the unit's bounds center is inside a switch volume for the current
-// BSP. A failed move reserves the unit for respawn unless the port can retry with it.
+// Returns true if it moves the player's root object to a clear spot that passes the BSP switch check.
+// The search starts around an attached target's root or near the supplied position otherwise.
+// The move fails if the unit's bounds center is inside a switch volume for the current BSP.
+// A failed move reserves the unit for respawn unless the port can retry with it.
 // @retail 0x14e200
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect)
 {
@@ -337,6 +341,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		{
 			s_motion_sensor_globals *sensor_globals = g_motion_sensor_globals;
 			// As in motion_sensor_reset, only the counts and the shared search timer are cleared.
+			// The sensor is sensor_globals->players[player->user_index].
 			// The byte stride makes the compiler compute the address before clearing the timer.
 			s_motion_sensor_player *sensor = (s_motion_sensor_player *)((byte *)sensor_globals +
 				player->user_index * (long)sizeof(s_motion_sensor_player));

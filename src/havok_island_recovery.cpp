@@ -4,7 +4,8 @@
 // belongs to another kind of object.
 // An island groups bodies that the solver processes together. A change in overflow memory use
 // during collision detection or an island merge marks an island for recovery.
-// Cleanup checks both island lists and counts each object with movable bodies once per island.
+// Cleanup checks both island lists. Each pass lists an object with movable bodies
+// at most once on that island, even if several bodies belong to it.
 #include "object_kinds.h"
 #include "havok_components.h"
 #include "havok_island_recovery.h"

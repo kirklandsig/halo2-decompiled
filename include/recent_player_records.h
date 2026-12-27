@@ -90,9 +90,11 @@ CHECK_OFFSET(s_recent_player, name, 0xc);
 CHECK_OFFSET(s_recent_player, colors, 0x4c);
 CHECK_OFFSET(s_recent_player, highest_level, 0x56);
 
-/* The cache links every entry by last meeting and by last use. Both chains run newest first.
-   The meeting chain includes players without k_recent_player_met_flag. The recent players list skips them.
-   A previous link leads to a newer entry, a next link to an older one. NONE ends either chain. */
+/* The cache keeps two chains of entries. One orders players by last use, newest first.
+   The other puts a new entry at the end and moves a player to the front on every player update,
+   even when the update does not mark the player as recently met.
+   The recent players list follows this second chain and skips players without k_recent_player_met_flag.
+   A previous link leads toward the front, a next link toward the end. NONE ends either chain. */
 struct s_player_configuration_cache_entry
 {
 	s_recent_player player;

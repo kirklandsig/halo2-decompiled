@@ -292,9 +292,10 @@ struct s_actor_flight_request
 };
 CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 
-// Builds a direct flight route or looks for a detour through flight points if the way is blocked.
-// Uses the perch or landing animation's start when available. A final perch approach can override the facing.
-// Returns true if a route exists, even if the last step does not fit.
+// Builds a flight route and returns true if a route exists, even if the last step does not fit.
+// Tries a direct flight first. If the way is blocked, a fixed firing position allows a detour
+// through flight points. Uses the perch or landing animation's start when available.
+// A final perch approach can override the facing.
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
 	s_path_node_position const *requested_point, s_reference reference, s_flight_point_list *reachability,

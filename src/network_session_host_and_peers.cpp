@@ -704,8 +704,8 @@ s_session_id *network_session_get_id(c_network_game_session *session)
 	return result;
 }
 
-// Copies the session's ID, key, registry slot and local address flag. Returns false without a key.
-// Each output is optional, so callers can also test whether the session has a key.
+// Copies the session's ID, key, registry slot and local address flag and returns true if the session
+// is open and has a key. Each output is optional, so callers can also test whether the session has a key.
 // @retail 0x5a620
 bool network_session_get_key(c_network_game_session *session,
 	s_session_id *id, byte *key, long *key_index, long *uses_local_addresses)
@@ -989,8 +989,8 @@ bool __stdcall network_session_boot_machine(c_network_game_session *session, con
 	return result;
 }
 
-// Boots a member by index if this machine is the host. Booting the host itself disconnects it.
-// The host returns true even when a handoff or disband prevents removal.
+// Requests a boot by member index and returns true if this machine is the host.
+// Booting the host itself disconnects it. A handoff or disband can prevent removal even on success.
 // @retail 0x5ade0
 bool network_session_host_boot_member(c_network_game_session *session, long member_index)
 {
@@ -1043,8 +1043,9 @@ bool network_session_host_seek_successor(c_network_game_session *session, long p
 	return result;
 }
 
-// Assigns a player's settings on the host. They stay separate from what the player requested.
-// Returns false and changes nothing while disbanding or changing hosts.
+// Assigns a player's settings and returns true if a live host makes the assignment.
+// The settings stay separate from what the player requested. While disbanding or changing hosts,
+// the function returns false and changes nothing.
 // @retail 0x5aed0
 bool network_session_host_set_player_properties(c_network_game_session *session, long player_index, const byte *properties)
 {
@@ -1150,7 +1151,7 @@ long network_session_get_maximum_players(c_network_game_session *session)
 	return result;
 }
 
-// Copies the destination the party should join and returns true if the host has supplied one.
+// Copies the party's join destination and returns true if the session is live and the host has supplied one.
 // @retail 0x5b1a0
 bool network_session_get_join_destination(c_network_game_session *session, s_session_join_destination *destination)
 {
@@ -2425,8 +2426,9 @@ bool network_session_handle_session_boot(c_network_game_session *session, const 
 	return result;
 }
 
-// Acts on a machine's answer that it is not the host. From the host it cancels a pending join. An established
-// peer may start an election. Returns true even for a decline from another machine.
+// Handles a machine's reply that it is not the host and always returns true.
+// A reply from the host cancels a pending join or tells an established peer it lost its host.
+// The peer may start an election. A reply from another machine has no effect.
 // @retail 0x5e5b0
 bool network_session_handle_host_decline(c_network_game_session *session, long connection_index)
 {
@@ -2503,9 +2505,9 @@ done:
 	return result;
 }
 
-// Records that the host refused a local player. The session interface then gives up the request.
-// A refusal applies only while the local slot is empty. This handler returns false
-// even when it records the refused identity.
+// Records the host's refusal of a local player and always returns false.
+// A refusal applies only while the local slot is empty. Once the handler records the refused
+// identity, the session interface gives up the request.
 // @retail 0x5f120
 bool network_session_handle_player_refuse(c_network_game_session *session,
 	const s_network_message_player_refuse *message, long connection_index)
@@ -2523,7 +2525,8 @@ bool network_session_handle_player_refuse(c_network_game_session *session,
 	return false;
 }
 
-// Removes a player from a local slot of the sending machine at its request. An empty slot makes the request fail.
+// Handles a removal request and returns true if the live host removes a player from a known remote
+// member's local slot. An empty slot makes the request fail.
 // @retail 0x5f190
 bool network_session_handle_player_remove(c_network_game_session *session,
 	long connection_index, const s_network_message_player_remove *message)
@@ -2579,8 +2582,9 @@ bool c_network_game_session::channel_is_trusted(long channel_index)
 	return accepts_channel(channel_index);
 }
 
-// Checks whether a channel may retry its connection. The host normally skips machines with no players.
-// A peer stops retrying once it begins to leave.
+// Returns true if the channel belongs to a member and may retry its connection.
+// Unless force is set, the host requires a live roster entry with at least one player.
+// A peer stops retrying once it begins to leave, even if force is set.
 // @retail 0x5f3c0
 bool c_network_game_session::channel_may_retry_connection(long channel_index, bool force)
 {
@@ -2784,9 +2788,9 @@ void network_session_handle_join_abort_reply(c_network_game_session *session, co
 	}
 }
 
-// Lets a member leave at its request. Normally the host confirms the departure, removes the member and
-// returns true. During a handoff it updates the candidate or departure mask, leaves the roster in place
-// and returns false.
+// Handles a departure request and returns true if the host confirms the departure and removes the member.
+// While disbanding or changing hosts, it keeps the roster and returns false.
+// During a handoff it updates the candidate or departure mask.
 // @retail 0x5c9e0
 bool network_session_member_leave(c_network_game_session *session, long member_index)
 {
@@ -3275,8 +3279,9 @@ void __stdcall network_session_become_host(c_network_game_session *session, bool
 		network_session_enter_state_hosting(session);
 }
 
-// Opens a session with this machine as both host and leader and a clock set to zero. Returns false without
-// a network address or key, which only network games need.
+// Opens a session and returns true if this machine starts hosting it.
+// This machine also leads the session. The session clock starts at zero.
+// Network games require a local network address and a session key. Offline games require neither.
 // The reservation timeout is in milliseconds. NONE holds places indefinitely and zero skips reservations.
 // @retail 0x59bd0
 bool __stdcall network_session_host(c_network_game_session *session,
@@ -3610,7 +3615,7 @@ done:
 	return result;
 }
 
-// Admits the machine that asked to join or sends it a refusal. Returns true if it is admitted.
+// Answers a join request and returns true if the host admits the machine.
 // A nonzero reason refuses the join immediately. If admission fails later, the host
 // sends the reason it received from network_session_admit_machine.
 // @retail 0x630f0
@@ -3726,9 +3731,9 @@ bool transport_security_find_address(long key_index, long local,
 // The second declaration tells the original compiler to inline the clock read from here on.
 __forceinline long network_session_time_now(void);
 
-// Starts to join a session on another machine. A join closes any previous copy of the same session and opens
-// a channel to the remote host. Success means the join has started. The peer still needs the host's first updates.
-// Address resolution fails for sessions using local addresses.
+// Starts joining a session on another machine and returns true once the join starts.
+// The attempt closes any previous copy of the same session before opening a channel to the remote host.
+// The peer still needs the host's first updates. Address resolution fails for sessions using local addresses.
 // @retail 0x59e50
 bool __stdcall network_session_join(c_network_game_session *session, long network_type, long uses_local_addresses,
 	const XNKID *session_id, const XNKEY *key, const s_session_member_identity *host,
@@ -3810,9 +3815,11 @@ bool __stdcall network_session_join(c_network_game_session *session, long networ
 	return result;
 }
 
-// Checks an incoming join request and passes it to the listener if it qualifies.
-// The host queues a refusal if a check fails or tries to admit the machine itself if there is no listener.
-// The handler returns true even when it refuses the join.
+// Checks an incoming join request and always returns true.
+// In GAME_BUILD the host silently drops a request if it cannot resolve the sender's address
+// or the sender's identity differs from the one in the request.
+// The host sends a refusal if the admission checks fail. Otherwise it passes the request to
+// the listener or tries to admit the machine itself if there is no listener.
 // @retail 0x63080
 bool __stdcall network_session_handle_join_request(c_network_game_session *session,
 	const s_network_message_session_query *message,

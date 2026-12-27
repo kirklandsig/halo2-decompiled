@@ -164,7 +164,8 @@ bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Choose a perch if needed and return true if movement succeeds or the path update must wait.
+// Choose a perch if needed and return true if the actor keeps its claim
+// after setting the movement goal or if the path update must wait.
 // Stop any teammate displaced from the perch.
 // Travel and target distance earn no bonus below 5 units.
 // The travel bonus peaks at 10 units. The target distance bonus stays at its maximum from 10 units on.

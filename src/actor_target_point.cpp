@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The point of a prop at which an actor aims. */
+/* Find where an actor aims at a prop, an object or swarm it knows about.
+   Use a marker on the current target or the stored torso position. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -13,7 +14,8 @@
 #include "path_node_bindings.h"
 #include "slot_handler.h"
 
-// Look for the marker on the outermost parent, even when the prop is a rider.
+// Return true if the search finds the requested marker and writes it to marker.
+// Search the outermost parent even when the prop is a rider.
 PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *datum, long marker_name, s_object_marker *marker)
 {
 	long root_index = object_get_root(datum->object_index);

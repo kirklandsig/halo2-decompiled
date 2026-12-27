@@ -1,9 +1,10 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the collision agent of a pair whose second shape is a shape
-// collection. It runs the queries of c_havok_collection_agent with the two sides exchanged and turns the
-// results back. The functions that create the agents for both orders and register them with the dispatcher
-// are here as well.
+// Havok, the physics library, uses this collision agent when the second shape is a collection.
 // An agent tests one pair for contacts. A collection groups several child shapes in one body.
+// Start with havok_collection_agent_register at the end of the file. It selects the agent factory
+// and the three query functions for each order of the pair. Both factories are here.
+// The swapped agent runs the queries of c_havok_collection_agent with the two sides exchanged
+// and restores the caller's order in the results.
 #include "havok_collision_output.h"
 #include "havok_shape_type_names.h"
 #include "havok_referenced_objects.h"
@@ -184,7 +185,8 @@ void c_havok_collection_agent_swapped::havok_collection_agent_collect_contacts(s
 }
 
 // Brings the child agents into line with the filter. A new entry can hold a null agent.
-// The parameter types come from the base class, so the shapes are cast to each other's type.
+// The inherited signature expects the collection first, but this agent receives it second.
+// The casts let the base function receive the two bodies in the order it expects.
 // @retail 0x2ec9a0
 void c_havok_collection_agent_swapped::havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **collection_body, s_havok_list_agent_context const *context)
 {
@@ -199,9 +201,9 @@ c_havok_collection_agent *__cdecl havok_collection_agent_create(s_havok_list_par
 	return new c_havok_collection_agent(collection_body, other, context, manager);
 }
 
-// Casting the collection backwards tests the other shape's forward motion. The base class repeatedly
-// casts the first stored child, once per entry. The optional start_collector receives closest points
-// at the start of the path.
+// Casts the other shape forward against the collection and reports hits in the caller's body order.
+// It does this by casting the collection backward. The base class casts the first stored child
+// once per entry. The optional start_collector receives closest points at the start of the path.
 // @retail 0x2eca50
 void c_havok_collection_agent_swapped::havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *collection_body, s_havok_collection_cast_query const *query, void *collector, void *start_collector)
 {

@@ -16,10 +16,11 @@ struct s_network_session_player;
 extern bool g_player_configuration_cache_save_enabled;
 extern dword g_player_configuration_cache_save_time; /* Last save attempt in milliseconds. */
 
-/* Gets the next player met recently who is neither local nor a guest and has an online account and a name.
+/* Returns true if it finds the next recently met player who is neither local nor a guest and has
+   an online account and a name. Copies the player if player is not null.
    Start iterator at g_recent_players_file.newest_met_index. Each call leaves it at the next entry
-   or NONE. Returns true even for a match at the last entry, false when no match remains.
-   A null player still advances the iterator. */
+   or NONE, even when player is null. A match at the last entry still returns true.
+   Returns false when no match remains. */
 bool __fastcall player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
 
 /* Lists the players that are due for a refresh as statistics to read. Each takes one record, four
@@ -30,8 +31,9 @@ void __fastcall player_configuration_cache_build_read_requests(
 	s_cache_property *properties, long buffer_capacity, byte *buffers, long *record_count,
 	long *property_count, long *buffer_count);
 
-/* Compares the 12 bytes of s_cached_player_identity in memory order, including the account flags.
-   Returns the entry index or NONE. If supplied, position receives the matching index or the insertion point. */
+/* Finds a player by identity and returns the cache entry index or NONE.
+   The search compares all 12 bytes of s_cached_player_identity in memory order, including the account flags.
+   If supplied, position receives the matching index or the insertion point. */
 long __stdcall player_configuration_cache_find(const void *identity, long *position);
 
 /* Empties both lists and restores every slot to the default player configuration. */

@@ -19,7 +19,7 @@
 
 /* Returns the output of a ramp's tag function for a raw value. The ramp's accumulated input is added to the
    value first. Any scale multiplies the function's fraction before it is mapped to scalar bounds.
-   A scale interpolator with a scale of its own yields zero. */
+   If the ramp selected as the scale has a scale of its own, this function returns zero for the outer ramp. */
 // @retail 0x134fe0
 real __stdcall interpolator_evaluate(long index, real input)
 {
@@ -379,7 +379,8 @@ real interpolator_start_time(long name)
 	return result;
 }
 
-// Returns the game time in seconds at which a named ramp reaches its target, or zero for an unknown name.
+// Returns the ramp's scheduled end time in game seconds, or zero for an unknown name.
+// Resuming moves this time forward by the time the ramp spent stopped.
 // @retail 0x1354c0
 real interpolator_get_end_time(long name)
 {
@@ -434,7 +435,7 @@ void interpolators_resume_all(void)
 	}
 }
 
-// The raw value of a ramp, or zero without one.
+// Returns the ramp's raw value, or zero if the state pointer is null.
 static __forceinline real interpolator_state_value(s_interpolator_state const *state)
 {
 	real result = 0.0f;

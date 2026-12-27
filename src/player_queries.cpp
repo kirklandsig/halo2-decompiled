@@ -31,8 +31,8 @@ enum e_score_warning_event
 
 // Both iterators take the caller's storage as words. The pool cursor starts just after the player pointer.
 
-// Steps to the next player who has not left the game, including one waiting for a unit.
-// Returns false when there are no more.
+// Returns true if the iterator advances to a player who has not left the game.
+// A player waiting for a unit counts. Returns false when there are no more.
 // @retail 0x19f240
 bool player_iterator_next(long *iterator_storage)
 {
@@ -46,8 +46,8 @@ bool player_iterator_next(long *iterator_storage)
 	return iterator->player != 0;
 }
 
-/* Steps to the next player who has a unit, even if the player has left the game.
-   Returns false when there are no more. */
+/* Returns true if the iterator advances to a player who has a unit.
+   A player who has left the game still counts. Returns false when there are no more. */
 // @retail 0x19f300
 bool player_iterator_next_with_unit(long *iterator_storage)
 {

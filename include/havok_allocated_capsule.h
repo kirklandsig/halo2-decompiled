@@ -86,7 +86,7 @@ public:
 	   in the low 16 bits of the fourth lane, as in get_support. */
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 
-	/* The initial support vertex is the second endpoint. */
+	/* Writes the second endpoint to out as the initial support vertex. */
 	virtual void get_first_vertex(__m128 *out) const;
 	virtual long vertex_limit() const { return k_capsule_vertex_count; }
 #endif

@@ -126,7 +126,8 @@ struct s_flat_instance_definition
 };
 CHECK_SIZE(s_flat_instance_definition, sizeof(s_structure_instance_definition));
 
-/* Copies a vertex position from the first stream if the vertex array exists and the index is in range. */
+/* Copies a vertex position from the first stream and returns true if the array exists and the index is in range.
+   On failure the PC version returns false. The original leaves the result unset. */
 static inline bool structure_section_get_vertex(s_draw_geometry const *section, long index, point3f *point)
 {
 	s_geometry_stream const *stream = &section->streams[0];
@@ -147,9 +148,9 @@ static inline bool structure_section_get_vertex(s_draw_geometry const *section, 
 	return result;
 }
 
-// Finds the triangle at a collision with the level or with an instance of its geometry, reading the geometry
-// into memory first if needed. Of the triangles in the collision's range it takes the first whose surface
-// lies in the plane of the hit and which holds the point. Leaves object_index alone.
+// Returns true if it finds a triangle containing the hit point on the level or a placed instance.
+// Loads the geometry if needed. Takes the first triangle in the collision's range that lies in the
+// plane of the hit and contains the point. Leaves object_index alone.
 // @retail 0x14ac60
 bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s_structure_lightmap_triangle *triangle)
 {
@@ -273,9 +274,10 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 
 struct s_vertex_position_bounds;
 
-// Finds the triangle at a collision with an object. Searches the section that the object shows for the region
-// that was hit, for a triangle on the same node and plane that holds the point.
-// When node transforms are available, it moves the hit point into model space to test the vertices.
+// Returns true if it finds a triangle on the object's render model that contains the hit point.
+// The permutation is the version of the hit region that the object currently shows. Search its section
+// at the lightmap detail level for a triangle on the same node and plane as the hit.
+// When node transforms are available, move the hit point into model space to test the vertices.
 // @retail 0x14a8e0
 bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const *collision,
 	long model_index, s_structure_lightmap_triangle *triangle)

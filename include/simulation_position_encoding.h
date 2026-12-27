@@ -46,8 +46,9 @@ void __fastcall simulation_read_relative_position(s_bitstream *stream, long bits
 /* Writes the machine mask followed by the addresses of the machines present. */
 void __fastcall simulation_write_machines(s_bitstream *stream, s_simulation_machine_list const *machines);
 
-/* Reads the machine mask and the address of each machine present into its slot. Clears the addresses of absent machines and
-   returns false if the stream runs out. */
+/* Reads the machine list and returns true if the stream has no error or overflow.
+   The mask selects the slots that receive addresses. Clears the addresses of absent machines.
+   Returns false if the stream runs out. */
 bool __fastcall simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines);
 
 #endif

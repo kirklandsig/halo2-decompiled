@@ -106,9 +106,10 @@ s_slot_action_handler g_actor_behavior_patrol =
 	actor_behavior_patrol_move, 0, actor_behavior_patrol_set_pace
 };
 
-/* An area's score: the cosine between the direction to its point and the actor's facing, less a tenth of its
-   distance. The distance is a parameter because the call that gives it, normalize3d, also makes the direction
-   a unit vector and so has to run first. */
+/* Returns a score that favors nearby areas ahead of the actor. It takes the cosine of the angle
+   between the direction to the area and the actor's facing and subtracts a tenth of the distance.
+   The caller passes the distance separately because normalize3d also makes the direction a unit
+   vector and must run first. */
 static __forceinline real actor_patrol_score_area(real distance, vector3f const *direction, vector3f const *facing)
 {
 #if GAME_BUILD

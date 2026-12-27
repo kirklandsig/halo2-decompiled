@@ -233,9 +233,10 @@ bool __stdcall actor_hold_position(long actor_index)
 	return actor_plan_path(actor_index, 0);
 }
 
-// Sets a point goal and returns false if path planning fails. A ground actor without a destination
-// sector drops its goal and returns false. A point within 0.1 units of the current point goal in
-// the same sector keeps the old movement options.
+// Return true if the actor accepts the point as its goal. Return false if path planning fails.
+// A ground actor without a destination sector drops its goal and returns false.
+// A point within 0.1 units of the current point goal in the same sector keeps the old
+// movement options. Reusing the goal can return true without a new path search.
 // @retail 0x1f4460
 bool actor_set_point_goal(long actor_index, s_path_node_position const *point, long sector_index, long target_object_index, bool can_pass_through)
 {

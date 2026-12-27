@@ -283,6 +283,8 @@ void swarm_refresh_actor_motion(long swarm_handle)
 		s_actor_view *actor = actor_get(swarm->actor_index);
 		swarm_recompute_center(swarm);
 		// The previous vehicle and seat survive the refresh.
+		// The sample starts at head_position. Its five fields are the sight point, position,
+		// facing, location and velocity, in that order in s_actor_view.
 		memset(&actor->head_position, 0, k_actor_motion_cache_size);
 		actor->vehicle_index = NONE;
 		actor->weapon_holder_index = NONE;

@@ -38,7 +38,8 @@ __forceinline s_scenario_script_point *scenario_script_point_get(long reference)
 
 real g_actor_behavior_deploy_max_range = k_deployment_maximum_range;
 
-/* Write the target's world position. A point with an output index is relative to a moving object.
+/* Write the target's world position. A binding_index other than NONE means the point
+   uses the coordinates of a node on a moving object.
    If conversion fails, copy the stored coordinates unchanged. */
 PRIVATE inline void actor_point_target_position(s_actor_point_target const *target, point3f *position)
 {

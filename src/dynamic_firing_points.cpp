@@ -151,11 +151,12 @@ long dynamic_firing_points_create_cover(long object_index)
 	return result;
 }
 
-// Returns true if the owner still exists and its firing points remain valid.
-// Checks at most once per tick. The root object's ground point must still have a sector and
-// be within 0.05 units of the original point for cover or 0.2 for rings. For cover, the owner's
-// up and forward axes must also stay within about 26 and 8 degrees of their original directions,
-// respectively.
+// Returns true if the set passed its last check or was just created.
+// Checks at most once per tick. Deleting the owner leaves the cached result unchanged
+// until the next check. The owner must exist and the root object's ground point must
+// still have a sector. The point must stay within 0.05 units of its original position
+// for cover or 0.2 for rings. For cover, the owner's up and forward axes must also stay
+// within about 26 and 8 degrees of their original directions, respectively.
 // @retail 0x26dc90
 bool dynamic_firing_set_is_valid(long record_index)
 {
@@ -516,7 +517,8 @@ long dynamic_firing_points_generate_rings(long object_index)
 					structure = g_loaded_level_section;
 					if (structure->pathfinding_count > 0)
 						saved_pathfinding = structure->pathfinding;
-					// The probe takes a long pointer but writes a complete path point.
+					// The probe writes the ground contact into entry->point.
+					// On a miss it writes the supplied world point and returns NONE.
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,
 						&entry->point, &collision);
 

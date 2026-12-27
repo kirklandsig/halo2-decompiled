@@ -8,9 +8,10 @@
 
 union vector3f;
 
-/* Moves an unparented rider with its platform and returns true if it moved.
-   The platform needs a main body and two valid samples. On success the caller moves the rider
-   by its remaining velocity, then adds platform_velocity back to that velocity.
+/* Moves an unparented rider with its platform and returns true if it applies the platform's motion.
+   The platform needs a main body and two valid samples. Its change in pose can be zero.
+   On success the caller moves the rider by its remaining velocity, then adds platform_velocity
+   back to that velocity.
    If rotate and the platform allow turning, platform_velocity is measured at the new position and
    impact_velocity is the rider's rotated relative velocity. Otherwise platform_velocity is displacement
    per second and impact_velocity is the rider's velocity before subtraction. */

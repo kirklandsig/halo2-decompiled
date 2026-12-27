@@ -524,8 +524,9 @@ void player_action_initialize(s_player_action *action)
 	target->melee_target_index = NONE;
 }
 
-// Checks input ranges, slot numbers and target references. Both weapon pressures must be finite, but only
-// the main pressure must be between 0 and 1. A nonzero targeting score or weight flag bit 0 needs a target.
+// Returns true if the action passes the checks on input ranges, slot numbers and target references.
+// Both weapon pressures must be finite, but only the main pressure must be between 0 and 1.
+// A nonzero targeting score or weight flag bit 0 needs a target.
 // @retail 0x14d0a0
 bool player_action_input_has_valid_values(s_player_action const *action)
 {
@@ -686,7 +687,8 @@ long players_first_active_local_player(void)
 	return result;
 }
 
-/* Kept out of line to match the original's code; local_player_next_inline in globals.h is the inline copy. */
+/* Returns the next local user slot with a player, or NONE after the last.
+   Kept out of line to match the original's code. The inline copy is local_player_next_inline in globals.h. */
 __declspec(noinline) long players_next_active_local_player(long user_index);
 
 // Returns the next local user slot with a player, starting at the first for NONE, or NONE after the last.
@@ -752,8 +754,8 @@ static inline s_object_common_datum *object_get_unchecked(long object_index)
 	return OBJECT_DATUM_AT(object_index);
 }
 
-// Finds the first player unit with a depleted shield, which holds back a checkpoint.
-// Returns true and writes its index if one is found.
+// Returns true and writes the first player unit's index if it finds a player unit with a depleted shield.
+// A depleted shield holds back a checkpoint. A false result leaves unit_index untouched.
 // @retail 0x14deb0
 bool __stdcall players_find_shield_depleted_unit(long *unit_index)
 {
@@ -1157,9 +1159,10 @@ static inline s_players_globals *players_get_globals()
 	return (s_players_globals *)g_local_player_assignments;
 }
 
-/* Restores a living unit kept for the campaign player or uses a reserved or new unit at a spawn point.
+/* Returns true if the player spawns or a distributed client accepts the spawn without creating a unit.
+   Restores a living unit kept for the campaign player or uses a reserved or new unit at a spawn point.
    Multiplayer supplies starting equipment. Elsewhere a new unit can use a saved loadout or starting profile.
-   Distributed clients succeed without creating a unit. Success sets the spawn protection timer to one second. */
+   Success sets the spawn protection timer to one second. */
 // @retail 0x14f2e0
 bool __stdcall player_spawn_unit(long player_index)
 {
@@ -2476,7 +2479,8 @@ void players_update_respawn_countdown(void)
 			((s_players_globals *)g_local_player_assignments)->respawn_block_reason = _respawn_blocked_by_airborne_teammate;
 	}
 
-	// Everyone returning this tick is placed near the same teammate. Any failed placement is tried again.
+	// Everyone returning this tick shares the same target teammate. A failed spawn or teleport keeps the
+	// request pending. The next pass tries only connected players still in the game who have no unit.
 	if (last_unit != NONE)
 	{
 		bool failed = false;
@@ -2600,9 +2604,10 @@ struct s_unit_damage_flags
 	word : 10;
 };
 
-/* Updates player timers, BSP switch requests, pickups and hints late in the tick. Except on distributed clients,
-   more than half a second of detected time outside the world marks a unit for death. Blocking a teleporter
-   builds up a warning and causes damage at three seconds unless death is already pending. */
+/* Updates player timers, BSP switch requests, pickups and hints late in the tick.
+   More than half a second of detected time outside the world marks a unit for death.
+   Blocking a teleporter builds up a warning and causes damage at three seconds unless death is already pending.
+   Distributed clients skip both the death marking and the damage. They still give the warning. */
 // @retail 0x14d8b0
 void players_late_update(void)
 {

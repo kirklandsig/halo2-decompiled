@@ -172,8 +172,8 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 	}
 }
 
-// Draws the light of each cached light on the first-person geometry of a depth layer, without shadows. mode is
-// an e_depth_layer_mode. The result is always true.
+// Lights the first-person geometry of a depth layer with the cached lights and always returns true.
+// Skips lights with no geometry and draws no shadows. mode is an e_depth_layer_mode.
 // @retail 0x404b0
 bool first_person_geometry_draw_lights(long mode)
 {
@@ -222,9 +222,9 @@ bool first_person_geometry_draw_lights(long mode)
 	return true;
 }
 
-// Queues the visible first-person parts and particles of a depth layer and draws their passes, or only their fog
-// with only_fog set. Each layer calls it twice, before and after the lights. mode chooses the layer, as in
-// first_person_geometry_queue_lit. The result is always true.
+// Queues and draws the visible first-person parts and particles of a depth layer and always returns true.
+// Each layer calls it twice. The first call draws the passes before lighting. The second sets only_fog
+// and draws just the fog after lighting. mode chooses the layer, as in first_person_geometry_queue_lit.
 // @retail 0x3fdf0
 bool first_person_geometry_draw(long mode, bool only_fog)
 {

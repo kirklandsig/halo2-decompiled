@@ -230,9 +230,10 @@ struct s_game_options_mode_view
 	signed long simulation_mode : 8;
 };
 
-// Brings the simulation in line with the loaded state. The watcher finds the local machine and both it and
-// the world rebuild their player lists. With k_load_local_machine_only the game goes on without the network.
-// A world that was local already drops its connections, and any other is started anew.
+// Brings the simulation in line with the loaded state. The simulation's session tracker (the watcher)
+// restores the local machine and rebuilds its player list. The simulation world then rebuilds its own list.
+// With k_load_local_machine_only the game continues without the network. A world that was already
+// local drops its connections. Otherwise the game starts a new local world.
 // @retail 0x67fc0
 void __stdcall simulation_after_load(dword flags)
 {
@@ -677,7 +678,8 @@ void __stdcall havok_before_save_or_load(dword flags)
 	g_havok_save_load_depth++;
 }
 
-// Puts back into the physics world what havok_before_save_or_load took out with the same flags.
+// Restores the physics bodies removed by havok_before_save_or_load. Pass the same flags to both
+// callbacks. The impacts discarded before the save or load stay discarded.
 // @retail 0x1c3590
 void __stdcall havok_after_save_or_load(dword flags)
 {

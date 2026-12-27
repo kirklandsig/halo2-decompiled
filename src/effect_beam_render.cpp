@@ -2,7 +2,8 @@
 /* Queues and draws effect beams as flat quads that extend from an effect location along a direction.
    Start at effect_beam_queue_draw. The material's stages select the transparent queue, the render queue
    or both. Both queues use effect_beam_draw_pass to draw the beam.
-   Each pass group lists drawing stages. Within a stage, entry selects one pass. */
+   Each pass group lists drawing stages for one level of detail. Beams use group zero, the highest
+   level of detail, in both queues. Within a stage, entry selects one pass. */
 
 #include "tag_groups.h"
 #include "angles.h"
@@ -257,7 +258,8 @@ void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4
 			record->position = entry->position;
 		}
 	}
-	// The material queue passes the beam index back as its context.
+	// The material queue saves the beam index and passes it back as beam_index to both callbacks.
+	// Their context argument identifies the render queue.
 	if (stage_mask & ~RENDER_MODE_FLAG(_render_mode_transparent))
 		render_queue_add_material(_render_queue_view, definition->material_tag, k_shader_scale_for_full_detail,
 			_material_detail_always_best, NONE, k_beam_keep_all_material_stages, k_beam_add_no_stages,

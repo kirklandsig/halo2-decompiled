@@ -130,6 +130,7 @@ void c_motion_dispatch::set_rotation(__m128 const *orientation)
 // @retail 0x319840
 void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 const *orientation)
 {
+	// This view covers transform_rotation and transform_translation together.
 	// This form stands to match the original's code.
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	angular_sweep_distance += k_havok_direct_sweep_increment;
@@ -176,7 +177,8 @@ void c_havok_keyframed_motion::integrate(s_havok_motion_step const *step)
 	HAVOK_KEYFRAMED_INTEGRATE_POSE
 }
 
-// Advances the body at its prescribed velocities and returns the next solver result.
+// Advances the body at its prescribed velocities and returns the address just past its solver result.
+// The body ignores the solver's velocities and the scale factor.
 // @retail 0x319490
 void const *c_havok_keyframed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {

@@ -31,8 +31,8 @@ enum
 #define k_follow_on_foot_distance_squared 16.0f
 #define k_fall_behind_distance_scale_squared 2.25f
 
-// Try to send the actor to a firing position near the leader. Return true even if none is found. The volatile
-// accesses are written this way to match the original's code.
+// Try to send the actor to a firing position near the leader and always return true,
+// even if none is found. The volatile accesses are written this way to match the original's code.
 // @retail 0x1b0ab0
 bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 {

@@ -60,7 +60,9 @@ static __forceinline void fog_accumulator_add_values(s_fog_accumulator *sum, rea
 	sum->remaining *= 1.0f - blend_weight;
 }
 
-// Adds the average of another sum, which counts as one fog with the given weight.
+// Adds another sum's average as one fog with the given weight.
+// A source with zero weight adds no fog values but still contributes the given weight
+// and reduces the fraction left uncovered.
 static __forceinline void fog_accumulator_add_average(s_fog_accumulator *sum, s_fog_accumulator const *source, real blend_weight)
 {
 	blend_weight = blend_weight < 0.0f ? 0.0f : (blend_weight > 1.0f ? 1.0f : blend_weight);

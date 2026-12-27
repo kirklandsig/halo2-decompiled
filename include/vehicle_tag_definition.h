@@ -79,8 +79,9 @@ CHECK_OFFSET(s_vehicle_contact_geometry, bounds, 0x48);
 CHECK_SIZE(s_vehicle_contact_geometry, 0x60);
 
 /* Hover points provide lift. Friction points, such as wheels, provide support and grip.
-   At rest, compression by ground_depth supports the vehicle's weight. slope_full and slope_none
-   are the vertical components of the ground normal at full and zero grip. */
+   At rest, one contact compressed by ground_depth exerts a force equal to the vehicle's weight
+   along the ground normal. slope_full and slope_none are the vertical components of that normal
+   at full and zero grip. */
 struct s_vehicle_physics_definition
 {
 	union

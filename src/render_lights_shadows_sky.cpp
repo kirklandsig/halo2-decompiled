@@ -520,7 +520,9 @@ real g_render_object_screen_size_scale, g_render_split_screen_share;
 /* the player's setting, or NONE before it is read */
 static long g_split_screen_full_detail = NONE;
 
-/* Whether this is a split screen that keeps the detail of a single view, by the player's setting */
+/* Returns true if the screen is split and the player asks for full detail.
+   The first call reads the setting. render_set_split_screen_detail then uses the wall detail scale
+   of a single view. The split-screen limits on object detail and drawing passes still apply. */
 bool split_screen_has_full_detail()
 {
 	if (g_split_screen_full_detail == NONE)
@@ -1049,7 +1051,8 @@ PRIVATE __forceinline real color_delta(real value, real lower, real upper)
 	return value < lower ? lower : value > upper ? upper : value;
 }
 
-// Moves the red, green and blue of a packed color toward the target, each by at most step.
+// Moves each red, green and blue component toward the target by at most step on a scale from 0 to 1.
+// Packing rounds the resulting components to bytes and clears the alpha byte.
 // @retail 0x3e4e0
 void packed_color_approach(dword *current, dword const *target, real step)
 {
@@ -2847,7 +2850,8 @@ void __stdcall object_submit_attachments(short group, long object_index)
 	}
 }
 
-/* The distance from the camera times its field of view ratio, as object_get_distance_fades takes it. */
+/* Returns the distance from the camera multiplied by its field of view ratio.
+   object_get_distance_fades uses this distance to calculate opacity. */
 PRIVATE __forceinline real object_view_distance(point3f const *position)
 {
 	real x = position->x - g_render_view_storage.camera.position.x;
@@ -3511,7 +3515,8 @@ long object_choose_detail_level(long object_index, real distance, s_model_distan
 		}
 		++level;
 	}
-	// Stay with the cached level near the border between two levels.
+	// Keep an adjacent cached level according to the fraction of the new distance band.
+	// Keep the nearer level below 0.8 and the farther level above 0.2.
 	signed char previous = object_get_cached_detail_level(object_index);
 	long previous_level = previous;
 	if (previous_level != NONE)
@@ -4059,7 +4064,7 @@ typedef bool (__stdcall *t_screen_quad_begin)(long);
 typedef bool (__stdcall *t_screen_quad_vertex)(long, real const *, real const *, real *, long);
 typedef void (__stdcall *t_screen_quad_end)(long);
 void screen_quad_draw(t_screen_quad_begin begin, real const *bounds, t_screen_quad_vertex vertex, t_screen_quad_end end, long user);
-/* The game time in seconds, or 0 while no game runs */
+/* Returns game time in seconds, or 0 if there is no active game. */
 PRIVATE __forceinline real screen_transition_get_game_time()
 {
 	real result;

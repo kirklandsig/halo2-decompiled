@@ -43,9 +43,9 @@
 #include "game_allegiances.h"
 #include "render_view_records.h"
 
-// True if the weapon has nothing left to fire, so that the prompt can suggest another one.
-// An empty first magazine with capacity and no reserve rounds counts as depleted even if the weapon has
-// no reserve capacity. A fully spent battery also qualifies.
+// Returns true if the HUD counts the weapon as depleted when deciding whether to suggest another one.
+// The first magazine must have capacity but no loaded or reserve rounds. Reserve capacity does not matter.
+// A fully spent battery also counts as depleted, regardless of the magazine.
 // @retail 0x1916dc
 bool weapon_status_is_depleted(s_weapon_status const *status)
 {

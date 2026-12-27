@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The clock of the game, which turns the real time of each frame into whole ticks and can run slower or
-   faster. Start at game_time_compute_frame_ticks, near the end. */
+/* The game clock turns the real time of each frame into whole ticks and can run slower or faster.
+   Start at game_time_compute_frame_ticks. */
 
 #include "base_definitions.h"
 #include "globals.h"

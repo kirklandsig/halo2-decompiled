@@ -40,8 +40,10 @@ struct s_hud_message_sounds
 	long message_sound_index;
 };
 
-/* The first request enables the modifier, clears all local message queues and fades the screen in from white.
-   The first active local player gets the message if the HUD finds nonempty text. */
+/* Enables a campaign modifier and announces it once. Invalid indices and repeat requests do nothing.
+   Clears all local message queues and fades the screen in from white.
+   The first active local player gets the message if the HUD finds nonempty text.
+   The configured sound plays even if the message has no text. */
 // @retail 0x1df3e0
 void hud_message_show_once(long message_index)
 {

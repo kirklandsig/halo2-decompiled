@@ -2062,7 +2062,8 @@ void impact_update(
 			}
 		}
 
-		// Save the new center in each body's coordinates for the next update.
+		// Save the average contact position in each body's coordinates for the next update.
+		// A joint uses the first body's position instead.
 		vector3f_scale((vector3f const *)&position, 1.0f / impact->reference_count, (vector3f *)&position);
 		impact->position = position;
 		impact_local_positions_update(impact, rigid_body_index_a, rigid_body_index_b);
@@ -2394,8 +2395,9 @@ void impacts_merge_nearby(void)
 	}
 }
 
-// Sorts all impacts by priority. Lower values, which stand for nearer impacts, come first. If only the
-// global pool is full, havok_component_impact_make_room considers the last entry for removal.
+// Sorts impacts by priority, lowest value first. The priority is the squared distance to the
+// nearest local camera, multiplied by 1.5 during updates if a sound or effect is playing.
+// If only the global pool is full, havok_component_impact_make_room considers the last entry for removal.
 // @retail 0x227280
 void impacts_sort_by_priority(void)
 {
@@ -2503,8 +2505,8 @@ static __forceinline bool impact_component_center_get(s_havok_component *compone
 }
 
 // Tells a looping sound where to play and how loud. Shared vehicle sounds follow a marker or the
-// vehicle's position. Other loops start at the impact point and use a body's center of mass when
-// available. The sound level ranges from 0 to 1.
+// vehicle's position. Other loops use the impact point. While the impact has a reference,
+// they use component A's main body's center of mass if available. The sound level ranges from 0 to 1.
 // @retail 0x22a110
 void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *source_location, real *scale)
 {

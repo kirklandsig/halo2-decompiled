@@ -687,8 +687,8 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 	return events;
 }
 
-// Reports events up to the requested frame. At the end, playback stops or resumes at the loop frame, and a loop
-// to frame zero may pick another variant.
+// Advances the channel to the requested frame and reports the events it crosses.
+// At the end, playback stops or resumes at the loop frame. A loop to frame zero may pick another variant.
 // The callback can replace the animation, so each dispatch is followed by an id check.
 // @retail 0x1c66a0
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
@@ -804,7 +804,8 @@ void c_animation_channel::movement_rate_get(vector3f *velocity, real *turn_rate)
 	}
 }
 
-/* the aiming screen sampler in src/animation_node_sampling.cpp */
+/* Blends the poses around the requested yaw and pitch. An aiming screen is a grid of animation
+   frames with one column per yaw step and one row per pitch step. See src/animation_node_sampling.cpp. */
 void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph,
 	c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,

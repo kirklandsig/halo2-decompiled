@@ -5,14 +5,17 @@
 
 struct s_havok_component;
 
-/* Builds the bodies and joints for the object's active region permutations. Outside the active set, all
-   objects except machines are forced fixed. all_keyframed leaves fixed bodies unchanged and those whose node
-   has a flag to keep its motion. uses_sweep requests swept shapes for movable bodies. A body without a node
-   is preferred as the main body, then the lowest node index. If the first joint to the world holds
-   the chosen body, the component has no main body.
-   Returns the highest level among the model's bodies, or zero if the model is unavailable. The model gives
-   each body a level. A phantom, a volume that tracks the objects in it and can push them, acts only on a
-   range of levels and on level zero. */
+/* Builds bodies and joints for the version of each model region that the object currently uses.
+   These versions are called the active region permutations.
+   Outside the active set, all objects except machines are forced fixed. all_fixed takes precedence.
+   all_keyframed makes bodies follow prescribed motion. It leaves fixed bodies unchanged and lets
+   bodies keep their motion if their node has a flag for it.
+   uses_sweep requests shapes that test the space movable bodies cross in one tick.
+   A body without a node is preferred as the main body, then the lowest node index. If the first
+   joint to the world holds the chosen body, the component has no main body.
+   Returns the highest level among the model bodies used, or zero if the model is unavailable.
+   The model gives each body a level. A phantom, a volume that tracks the objects in it and can
+   push them, acts only on a range of levels and on level zero. */
 long __stdcall havok_component_build_from_model(
 	s_havok_component *component, bool all_fixed, bool all_keyframed, bool uses_sweep);
 

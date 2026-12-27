@@ -20,8 +20,9 @@ public:
 	{
 	}
 
-	// Each query receives the list as the second body.
-	// The swapped methods take the other body's address and the collector addresses as words.
+	// Forward queries with the list second to the swapped methods.
+	// These methods report results in the caller's body order.
+	// They take the other body's address and the collector addresses as words.
 	virtual void get_penetrations(void const *other, s_havok_shape_list_side const *list_body, void const *input, void *collector)
 	{
 		havok_shape_list_agent_penetrations_swapped((long)other, list_body, (long)input, (long)collector);

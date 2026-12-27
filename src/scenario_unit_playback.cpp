@@ -106,7 +106,8 @@ PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_itera
 	{
 		record = pool->data + pool->size * slot_index;
 		iterator->index = slot_index;
-		// Read just the two-byte salt. A record pointer lets the compiler widen this load.
+		// The high half of the index holds the salt, which distinguishes successive uses of the same slot.
+// Read just the two-byte salt. A record pointer lets the compiler widen this load.
 		iterator->datum_index = (*(short *)(record + (long)offsetof(s_recorded_animation, salt)) << k_record_pool_salt_shift) | slot_index;
 	}
 	else
@@ -166,7 +167,8 @@ long recorded_animation_get_frames(long object_index)
 	return result;
 }
 
-/* Recording versions 1 through 4 select codecs by a zero-based index. */
+/* The recording version selects the reader for the control stream. Versions 1 through 3 share
+   the old reader. Version 4 has its own. Subtract one from the version to index this table. */
 extern s_recorded_animation_version const *const g_recorded_animation_versions_table[k_recorded_animation_version_count] =
 {
 	&g_recorded_animation_legacy_version,

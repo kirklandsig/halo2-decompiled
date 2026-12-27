@@ -35,6 +35,7 @@ static inline s_model_tag_view *model_get_tag(long model_index)
 	return (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 }
 
+// Finds the model region that corresponds to a physics region, or returns NONE.
 // The noinline declarations keep these lookups as calls in the original compiler.
 __declspec(noinline) long model_get_region_at(long model_index, long physics_region_index);
 

@@ -60,6 +60,7 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 			else
 			{
 				// Slot 0 runs the deleting destructor without a null check to match the original's code.
+				// A flag of 1 tells it to free the storage too.
 				((c_havok_releasable_shape *)object)->destroy(1);
 			}
 		}

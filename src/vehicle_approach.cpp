@@ -21,8 +21,8 @@
 CHECK_OFFSET(s_collision_test_result, material_type, 0x24);
 CHECK_SIZE(s_collision_test_result, 0x5c);
 
-/* Planar helpers for the way around the vehicle. dot_product2d_j_first sums its j term first to match the
-   original's code. */
+/* Turns the horizontal direction a quarter turn to the left to find a way around the vehicle.
+   The helper dot_product2d_j_first below sums its j term first to match the original's code. */
 static inline void vehicle_approach_left_perpendicular(vector2f const *direction, vector2f *left)
 {
 	left->i = 0.0f - direction->j;
@@ -135,7 +135,7 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 			saved_pathfinding = (long)level_section->pathfinding;
 		s_collision_test_result ground_hit;
 		ground_hit.material_type = NONE;
-		// The probe takes a long pointer for its path node output.
+		// The probe writes the path point to approach_point and returns the sector index or NONE.
 		long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &destination,
 			approach_point, &ground_hit);
 		if (ground_sector_index != NONE)

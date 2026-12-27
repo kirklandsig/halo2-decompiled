@@ -18,7 +18,7 @@ enum e_dashboard_page
 	_dashboard_page_online_menu
 };
 
-/* Request the main menu without signing out. */
+/* Requests the main menu without signing out and returns true to close the dialog. */
 bool __stdcall dialog_callback_return_to_main_menu(long controller);
 
 /* Signs out through the window manager, requests the main menu and returns true to close the dialog.
@@ -28,10 +28,12 @@ bool __stdcall dialog_callback_leave_sessions(long controller);
 /* Leave the party and match, end online logon and request the main menu without yielding first. */
 void dialog_callback_leave_sessions_to_main_menu();
 
-/* Sign out every player slot and request the main menu. */
+/* Signs out every player slot, requests the main menu and returns true to close the dialog. */
 bool __stdcall dialog_callback_sign_out_to_main_menu(long controller);
 
-/* End online logon. Open sign-in for the signed-in controllers, or the initial screen if no slot is active. */
+/* Ends online logon, opens the next screen and returns true to close the dialog.
+   Opens split-screen or system link sign-in for the signed-in controllers.
+   If no slot is active, opens the initial screen instead. */
 bool __stdcall dialog_callback_split_screen_sign_in(long controller);
 bool __stdcall dialog_callback_system_link_sign_in(long controller);
 

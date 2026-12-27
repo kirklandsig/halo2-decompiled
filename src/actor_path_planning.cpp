@@ -578,7 +578,9 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 				}
 			}
 
-			// Only a usable route clears the isolated search count.
+			// A usable route clears the count of consecutive firing position searches
+			// that find no finite approach while the actor is isolated.
+			// The actor is outside the ground sectors or the search reaches fewer than eight nodes.
 			if (route_found)
 			{
 				actor->route_status = k_route_following;

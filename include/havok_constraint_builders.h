@@ -17,7 +17,8 @@
 struct s_havok_rotation_matrix
 {
 	hkRotation columns;
-	/* Stores left times right in this matrix. The destination must be separate from left. */
+	/* Stores left times right in this matrix. The second function transposes right first.
+	   Both functions require a destination separate from left. */
 	void havok_rotation_multiply(hkRotation const *left, hkRotation const *right);
 	void havok_rotation_multiply_by_transpose(hkRotation const *left, hkRotation const *right);
 	/* Expresses the tensor in the new frame by computing R * M * R^T. */
@@ -44,7 +45,8 @@ void __cdecl havok_solver_set_spring_error(float length_error, __m128 const *sol
 void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair const *pair,
 	s_havok_contact_operation_cursors *output);
 
-/* Reserves payload_bytes after the eight-byte callback header and returns their address. input is unused. */
+/* Schedules a callback for the solver and returns space for the caller to fill in its arguments.
+   The eight-byte header and payload_bytes together must fit in 255 bytes. input is unused. */
 void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long payload_bytes,
 	void const *input, s_havok_contact_operation_cursors *output);
 

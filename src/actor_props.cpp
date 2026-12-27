@@ -226,7 +226,8 @@ inline void prop_view_reset(s_prop_tracking_view *view)
 	view->last_position_detection = _detection_none;
 }
 
-// Announce a nearby change of allegiance. A recent attacker who turned hostile counts at any distance.
+// Request a line about a nearby change of allegiance.
+// A recent attacker who turned hostile counts at any distance.
 // Even a failed request clears the clump's pending announcement.
 // @retail 0x25ac00
 void prop_announce_allegiance_change(long prop_ref_index, long actor_index)
@@ -814,6 +815,7 @@ bool prop_has_unchecked_position(s_prop_datum *datum)
 	return false;
 }
 
+// Return true if the tracking record still marks the target as unreachable.
 // Keep this lookup out of line in its callers.
 __declspec(noinline) bool prop_is_marked_unreachable(long prop_ref_index);
 
@@ -905,10 +907,10 @@ short actor_forget_tracked_props(long actor_index)
 	return count;
 }
 
-/* Frees tracking records by making sleeping actors forget the props they track.
+/* Make sleeping actors forget the props they track and return true if this frees at least one record.
    First try actors asleep for over 15 seconds and outside the loaded part of the level.
-   If fewer than five records have been freed after a full pass, the next pass accepts either condition,
-   then any inactive actor. Returns true if at least one record was freed. */
+   If a full pass frees fewer than five records, accept either condition on the next pass.
+   If the total is still below five, try all sleeping actors. */
 // @retail 0x25db60
 bool prop_tracking_reclaim_inactive()
 {
@@ -1516,10 +1518,10 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 
 void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new);
 
-// Marks the prop as perceived and uses the highest of the old, shared and supplied tracking priorities.
-// Tries to track enemies. The actor samples the prop and reacts on first notice or on finding
-// a remembered prop again. Regaining sight during the brief just-lost state skips both steps.
-// Always returns true.
+// Mark the prop as perceived and return true even if the actor cannot allocate a tracking record.
+// Use the highest of the old, shared and supplied tracking priorities. Try to track enemies.
+// The actor samples the prop and reacts on first notice or on finding a remembered prop again.
+// Regaining sight during the brief just-lost state skips both steps.
 // @retail 0x25c230
 bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short priority)
 {

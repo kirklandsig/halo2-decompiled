@@ -47,7 +47,8 @@ struct s_upload_buffer_header
 	long version;                              /* k_upload_buffer_version */
 };
 
-// Allocates the upload buffer for a memory stage. Nondistributed campaigns have a small one if online, else none.
+// Allocates the upload buffer for a memory stage. Campaigns in which the host decides and other machines
+// predict share the multiplayer buffer. Other campaigns get a small buffer when online and none when offline.
 // @retail 0xb3d30
 void __stdcall online_result_upload_memory_initialize(long stage)
 {
@@ -117,8 +118,9 @@ long online_storage_get_download_sizes(long task_index, dword *total_size, dword
 extern wchar_t const g_online_storage_test_prefix_literal[] = L"test";
 wchar_t const *g_online_storage_test_prefix = g_online_storage_test_prefix_literal;
 
-/* Builds the path of a file by its e_online_storage_owner. The game's own files are in a folder named after the
-   build number, or "test" for a development machine. owner is the user or the team. */
+/* Builds the server path for a file and returns true if the service creates the path successfully.
+   kind selects the folder by e_online_storage_owner. owner identifies the user or team.
+   The game's own files go in a folder named after the build number, or "test" on a development machine. */
 // @retail 0xb4120
 bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename,
 	wchar_t *destination_buffer, dword *path_size)
@@ -431,7 +433,8 @@ long online_storage_upload_from_file(long controller, long owner_kind, struct _X
 
 // Starts the task that uploads a buffer to online storage; returns an e_online_storage_status.
 // The other transfers report 0x8015c004 and 0x8015c007 as _online_storage_service_error_5. This one returns
-// _online_storage_failed for both, so its caller cannot tell them from any other failure to start.
+// _online_storage_failed for both, so its caller cannot distinguish them from other errors in that group.
+// It still reports service error groups 2, 3 and 4 separately.
 // @retail 0xb42b0
 long online_storage_upload_from_memory(long owner_kind, long controller, struct _XUID owner, wchar_t const *filename,
 	byte *buffer, dword size_in_bytes, long *task_out)

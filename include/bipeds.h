@@ -53,8 +53,8 @@ void __stdcall biped_on_physics_detached(long biped_object_index);
    count as seen. A fast lunge skips this check and can force a crouch. */
 void __fastcall biped_set_melee_target(long biped_object_index, long target_index, bool fast_lunge);
 
-/* Updates movement and animation and reports activity this tick. Does nothing and returns false
-   without a physics component. */
+/* Updates movement and animation and returns true when the object system must keep the biped awake.
+   Without a physics component it does nothing and returns false. */
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
 
 /* Updates crouch, takeoff and ground contact after physics and starts landing recovery.
@@ -143,8 +143,8 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, 
    _biped_physics_ragdoll for a dead one, otherwise _biped_physics_flying or _biped_physics_walking. */
 long __fastcall biped_get_default_physics_mode(long biped_index);
 
-/* Returns the nearer reachable target or NONE. When both are closer than 0.6 units, prefers the smaller
-   yaw from aim. Ties keep previous_index. */
+/* Returns the nearer reachable target or NONE if neither is reachable. When both gaps are below
+   0.6 units, prefers the smaller absolute yaw from aim. Ties keep previous_index. */
 long __stdcall biped_choose_melee_target(long unit_index, long object_index, long previous_index);
 
 #endif

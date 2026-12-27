@@ -222,7 +222,8 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	collision_input->filter = collision_filter;
 	((c_havok_pair_factory_setup *)this)->havok_world_register_contact_factories();
 
-	// The fixed island belongs to neither list. Motion kind 7 fixes the body in place.
+	// The fixed island stays outside the lists of active and inactive islands.
+	// Motion kind 7 fixes the body in place.
 	fixed_island = new c_havok_simulation_island((long)this);
 	fixed_island->list_index = NONE;
 	fixed_island->is_awake.s_havok_island_state_flag::s_havok_island_state_flag(false);

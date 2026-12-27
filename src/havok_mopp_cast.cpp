@@ -10,8 +10,9 @@
 #include "havok_mopp_cast.h"
 #include "havok_tree_distance_and_cast.h"
 
-// A collector that keeps the nearest hit. Neither query in this file uses these two classes, since both
-// report to their caller's collector. The largest finite distance means there is no hit yet.
+// These two classes hold an initial distance and a value supplied by the caller.
+// The largest finite distance means there is no hit yet. Neither class processes hits here.
+// Both queries report to their caller's collector and use neither class.
 class c_havok_mopp_nearest_base
 {
 public:

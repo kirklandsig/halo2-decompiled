@@ -156,9 +156,10 @@ struct s_render_camera_viewport : s_camera_storage
 {
 };
 
-// Writes the edges of the view in clip space: left, right, bottom and top. Always returns true. The height of
-// safe_area spans -1 to 1 vertically. The viewport aspect sets the horizontal scale. Cropped and offset views and all
-// views in the main menu scenario use the detail override.
+// Writes the left, right, bottom and top edges of the view in clip space and always returns true.
+// The height of safe_area spans -1 to 1 vertically. The viewport aspect sets the horizontal scale.
+// Cropped and offset views and all views in the main menu scenario set the detail override.
+// This favors more detailed materials and textures.
 // @retail 0x2f970
 bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds)
 {
@@ -752,10 +753,10 @@ static __forceinline real weather_sample_between_bounds(real lower, real upper)
 long g_layered_fog_view_index;
 s_layered_fog_state g_layered_fog_view_states[k_layered_fog_view_state_count];
 
-// Updates the wind of the layered fog and writes how far it moved the fog since the last call.
-// If the upper speed limit is positive, the direction and speed move toward their targets.
+// Updates the wind of the layered fog and writes how far it moves the fog since the last call.
+// A zero or negative upper speed limit leaves the direction and speed unchanged.
+// With a positive upper limit, the direction and speed move toward their targets on every call.
 // When the interval ends, the wind picks a random turn, speed and duration for the next interval.
-// Otherwise the wind keeps its direction and speed.
 // @retail 0x28580
 void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 {

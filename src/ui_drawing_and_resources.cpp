@@ -76,11 +76,13 @@ void ui_definition_get_string(long string_handle, word *buffer)
 	}
 }
 
-/* Requests every image in a bitmap tag without waiting for it to load.
+/* Requests every image in a bitmap tag without asking the cache to wait.
+   The cache can still force a wait.
    ui_preload_bitmap_group stays out of line to match the original's code. */
 __declspec(noinline) void ui_preload_bitmap_group(long tag_index);
 
-// Requests every image of the bitmap tag without waiting for the textures to load.
+// Requests every image of the bitmap tag without asking the cache to wait.
+// The cache can still force a wait.
 // @retail 0x23625d
 void ui_preload_bitmap_group(long tag_index)
 {
@@ -195,7 +197,9 @@ static __forceinline bool real_is_tiny(real value)
 }
 
 // Projects centered widget coordinates with y increasing upward into window coordinates measured
-// from the top left with y increasing downward. The scale is reference_depth / (reference_depth + z).
+// from the top left with y increasing downward. The window manager stores the near, reference and
+// far depths in the red, green and blue components of depth_range.
+// The scale is reference_depth / (reference_depth + z).
 // Distances within one unit of the eye become -1 behind it and 1 otherwise, also changing the returned z.
 // @retail 0x2360c3
 void ui_project_point(point3f *point, short_rectangle2d const *bounds)
@@ -546,7 +550,8 @@ struct s_texture_rect
 	real left, top, right, bottom;
 };
 
-/* Draws a part of an image in a rectangle of the screen in screen view, if the image's texture is loaded.
+/* Draws part of an image in a screen rectangle if the cache supplies a texture.
+   The cache can supply a substitute while the requested texture loads.
    The scales are 1, so the texture coordinates are used as they are. */
 // @retail 0x23675a
 void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode,

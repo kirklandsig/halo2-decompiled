@@ -140,9 +140,10 @@ PRIVATE inline long projectile_choice_definition(s_unit_action_grenade const *ch
 	return definition_index;
 }
 
-// Finds the direction and speed for a grenade throw at the target. If the first arc fails and the solver
-// returns a lower minimum speed, it tries again just above that speed. Only the linear solver reports
-// zero gravity in place of the projectile's gravity. Requesting velocity requires speed_out.
+// Return true if the solver finds a launch direction and speed for the grenade to reach the target.
+// If the first attempt fails and the solver gives a positive minimum speed below the requested speed,
+// try again just above that minimum. Only the linear solver reports zero gravity in place of the
+// projectile's gravity. Requesting velocity requires speed_out.
 // @retail 0x1ff200
 bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, real speed, point3f const *target,
 	real const *time_scale, bool high_arc, vector3f *direction, real *speed_out, real *flight_time_out,
@@ -241,8 +242,8 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 	return result;
 }
 
-// Rejects a nonhostile actor or player inside friendly_radius. The actor search visits members
-// of nearby groups (clumps). The separate player check treats all players as team 1.
+// Return true if the search finds no nonhostile actor or player inside friendly_radius.
+// Search the members of nearby groups (clumps). Check players separately and treat them all as team 1.
 // count_out optionally receives the enemy count inside enemy_radius, including the whole swarm for
 // each nearby swarm actor. The count can be incomplete on failure.
 // @retail 0x1ff7d0
@@ -320,9 +321,10 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 	return result;
 }
 
-// Chooses a marker on the target for the actor to aim at, or clears the marker if none qualifies.
+// Return true if the actor selects and stores an aim marker on the target.
+// Clear the marker and return false if none qualifies.
 // Markers facing the actor more directly score higher. The previous marker gets a bonus to keep the aim steady.
-// The caller sets has_checked_target_marker.
+// The caller sets has_checked_target_marker after either result.
 // @retail 0x1ffe00
 bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 {

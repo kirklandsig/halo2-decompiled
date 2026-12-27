@@ -424,7 +424,7 @@ struct s_sound_effect_request
 CHECK_OFFSET(s_sound_effect_request, requested_buffer_index, 0x8e);
 CHECK_OFFSET(s_sound_effect_request, platform_playback, 0x98);
 
-/* The first effect of playback settings, or NULL if there is none. */
+/* Returns the first effect in the playback settings, or NULL if they contain no effects. */
 static inline s_playback_sound_effect *sound_effect_source_get_template(s_platform_playback_view *source)
 {
 	return source->effect_count > 0 ? source->effects : NULL;
@@ -524,7 +524,8 @@ static inline s_playback_sound_effect const *playback_sound_effect_valid(s_playb
 	return result;
 }
 
-/* The components of the first entry of a sound effect tag. */
+/* Returns the address of the component list in the first entry of a sound effect tag.
+   The tag must have a first entry. */
 static inline s_effect_components *sound_effect_tag_get_components(long tag_index)
 {
 	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->components;
@@ -663,9 +664,11 @@ PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f c
 	result->z = vector->k * fraction + point->z;
 }
 
-// Works out what lies between the listener's camera and one sound. Obstruction is the share of the straight path that
-// walls block, and this function adds to it. Occlusion is the loss at the doors between the two clusters.
-// It is set, with the portal attenuation for the distance, only between different known clusters.
+// Estimates how much walls, portals and doors reduce the sound that reaches the listener's camera.
+// Adds to obstruction the fraction of the path between the first wall hits from opposite ends.
+// This includes any open space between those hits. If the reverse trace misses, everything beyond the
+// first hit counts as blocked. A spatial sound that skips traces can use cluster distances instead.
+// Sets door occlusion and portal attenuation only between different known clusters.
 // Sounds in the camera's leaf, a small convex piece of the level's space, keep their current values.
 // @retail 0x221e30
 void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, real const *cluster_occlusions,

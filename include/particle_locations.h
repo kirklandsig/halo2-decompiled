@@ -36,8 +36,10 @@ struct s_particle_location_datum
 	real distance_fade;  /* 1 fully visible, 0 too near or too far */
 	point3f bounds_center;
 	real bounds_radius;
-	/* Last frame counted as visible, even if distance faded the location out or it belonged to
-	   the other pass. Missing a whole frame can cost the location its particles. */
+	/* Last frame counted as visible. A location counts even if distance fades it out.
+	   The first person drawing pass also counts world locations as seen, and the world
+	   pass counts first person locations as seen. Missing a whole frame can cost the
+	   location its particles. */
 	union
 	{
 		dword last_visible_frame;

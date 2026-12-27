@@ -884,7 +884,8 @@ animate:
 	get_screen()->start_animation(_widget_animation_close);
 }
 
-// Closes the list. The list owns the saved header, so it waits for the reader to stop first.
+// Closes the list and disposes of its children. The list owns the saved header, so it then asks
+// any pending reader to stop and waits for it to finish.
 // @retail 0x2b1845
 void c_campaign_options_list::dispose()
 {
@@ -5721,7 +5722,8 @@ void model_widget_set_tint_color(c_ui_model_view *widget, long color_index, poin
 
 #include "online_tasks.h"
 
-// Polls sign-in and the connection probe. A true result means the caller waits unless completion is true.
+// Polls sign-in and the connection probe and returns true if the caller should wait or the probe has finished.
+// The caller waits only when the result is true and completion is false.
 // Successful sign-in starts a probe lookup. A failed lookup leaves the next call free to retry.
 // A finished probe sets completion, releases its handle and still returns true.
 // A failed sign-in returns false.

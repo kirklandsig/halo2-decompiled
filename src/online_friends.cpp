@@ -273,8 +273,8 @@ PRIVATE __forceinline s_session_id *friend_invite_get_current_session_id(void)
 	return session_id;
 }
 
-/* Invites a friend to the current game session. When connected, the original dereferences a null pointer
-   if there is no live session with a listing identifier. */
+/* Invites a friend to the current party session. When connected, the original dereferences a null pointer
+   if there is no live party session with a listing identifier. */
 // @retail 0x8cfe0
 void online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_record)
 {
@@ -364,10 +364,10 @@ void online_friend_from_user(XONLINE_FRIEND *friend_record, const XONLINE_USER *
 	gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
 
-// Reads the friend's activity and the time in that activity or session. Returns true if connected and the
-// friend is online in this title with a record at least as large as s_online_presence and the right signature.
-// Otherwise returns false and leaves status clear. A longer record supplies the time and activity but leaves
-// lobby privacy and multiplayer mode clear.
+// Returns true when it recognizes the friend's record and reads the activity and time in that activity or session.
+// This requires a connection, a friend online in this game and a record at least as large as s_online_presence
+// with the right signature. Otherwise returns false and leaves status clear. A longer record supplies the time
+// and activity but leaves lobby privacy and multiplayer mode clear.
 // @retail 0x8d230
 bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_friend_presence_status *status)
 {

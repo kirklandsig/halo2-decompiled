@@ -32,7 +32,8 @@ struct s_havok_inverse_mass_properties
 	}
 };
 
-/* This motion saves the scaled mean velocities for the sweep, then keeps the final solver velocities. */
+/* This motion scales the accumulated velocities to get the means for the sweep.
+   It saves those means and keeps the final solver velocities for the next step. */
 class c_havok_diagonal_inertia_motion : public c_havok_motion_dispatch_base
 {
 public:
@@ -90,8 +91,9 @@ public:
 	   Zero is the start and one is the end. The fraction is not clamped. */
 	virtual void interpolate(float fraction, float step_length);
 
-	/* Advance by *step seconds using the scaled sweep velocities, then take the final velocities.
-	   Use the starting rotation for accumulated_angular and the final rotation for next_angular_velocity. Return result + 1. */
+	/* Advance by *step seconds at the mean velocities and return result + 1.
+	   Multiply the accumulated velocities by scale to get the means. Then take the final velocities.
+	   Use the starting rotation for accumulated_angular and the final rotation for next_angular_velocity. */
 	s_havok_solver_motion_result const *havok_diagonal_motion_apply_solution(
 		float const *step, float scale, s_havok_solver_motion_result const *result);
 	void set_inertia_diagonal(hkRotation const &inertia_tensor);

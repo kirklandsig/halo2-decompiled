@@ -64,8 +64,8 @@ public:
 	virtual s_havok_stream_status status();
 
 	/* Returns the number of bytes accepted. An exact fit leaves the buffer full until the next write or
-	   flush. With zero writable bytes, a nonempty write loops forever. A memory buffer of one byte has
-	   none left if that byte is reserved for a trailing zero. */
+	   flush. With zero capacity, a nonempty write loops forever. A one-byte memory buffer has zero
+	   capacity if the writer reserves that byte for a trailing zero. */
 	virtual int write(const void *data, int count);
 
 	/* Calls flush and discards the byte count. Does not call flush_stream on the underlying stream. */

@@ -39,10 +39,10 @@ public:
 	/* Copies up to size bytes and returns the full name length. A name that fills the buffer has no
 	   terminator. An unnamed object returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
-	/* The registry keeps a copy of the name. A null name removes the entry. */
+	/* Registers a copy of the object's name. A null name removes the entry. */
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor();
-	/* This base has no additional references to report. */
+	/* Ignores the request because this base has no additional references to report. */
 	virtual void add_referenced_object(dword unused);
 };
 
@@ -89,7 +89,8 @@ public:
 	   fourth lane give its byte offset from first_point for gather. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
-	/* Writes the second endpoint to out. It occupies the first vertex's position in the shared layout. */
+	/* Writes the second endpoint to out. The capsule uses the surface shape's vertex reader.
+	   Its second endpoint lies where the surface shape stores its first vertex. */
 	virtual void get_first_vertex(__m128 *out) const;
 	virtual long vertex_limit() const { return k_capsule_endpoint_count; }
 

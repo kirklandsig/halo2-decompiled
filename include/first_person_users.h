@@ -99,8 +99,9 @@ long __fastcall first_person_weapon_state_animation(short state);
 void __fastcall first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
 
 /* Returns the weapon's first person animation for the player who holds it, or null.
-   Only the first sound event is checked. If it names a sound, its tag goes to
-   first_sound_tag_index_out when supplied. Otherwise the output stays unchanged. */
+   Only the first sound event is checked. If it has a graph entry, its tag index goes
+   to first_sound_tag_index_out when supplied. The tag index can be NONE.
+   Without an entry, the output stays unchanged. */
 s_animation const *__fastcall first_person_weapon_animation_get(
 	long weapon_index, long animation_name, long *first_sound_tag_index_out);
 

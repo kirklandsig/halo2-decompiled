@@ -46,8 +46,8 @@ struct s_game_engine_globals_update
 
 CHECK_SIZE(s_game_engine_globals_update, 0x22);
 
-/* The engine copies the same fields as s_game_engine_globals_update with unsigned round
-   values and clears the two trailing bytes as part of the update. */
+/* The engine stores the same fields as s_game_engine_globals_update with unsigned round
+   values. Initialization clears the two trailing bytes. Later updates leave them alone. */
 struct s_engine_settings
 {
 	word teams_in_play;

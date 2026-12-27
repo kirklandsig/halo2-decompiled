@@ -2640,7 +2640,8 @@ PRIVATE __forceinline bool vehicle_seat_is_unavailable(long unit_index, short se
 	return result;
 }
 
-// Follow model-created parts up to the vehicle that controls them.
+// Return the vehicle that controls a model-created part. Follow the parent links through
+// model-created parts. If the chain ends at an object other than a vehicle, return the original object.
 PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 {
 	long result = object_index;

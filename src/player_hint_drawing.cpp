@@ -127,6 +127,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			// Fill the center with the whole texture.
 			short_rectangle2d piece = inner;
 			// The renderer takes the four points as a quad and the texture limits as a rectangle.
+			// Each draw uses image zero, the first image in its bitmap tag.
 			real coordinates[4];
 			coordinates[0] = 0.0f;
 			coordinates[1] = 1.0f;

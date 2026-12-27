@@ -18,7 +18,8 @@ struct c_query_transform
 	/* Express the source placement in the reference frame. The result must be separate from reference. */
 	void inverse_product(const c_query_transform *reference, const c_query_transform *source);
 
-	/* A point takes the rotation and the translation, a direction only the rotation. */
+	/* Returns the point after rotating it and adding the translation.
+	   For a direction, rotate applies only the rotation. */
 	__m128 apply(__m128 const &point) const
 	{
 		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))), position);
@@ -46,7 +47,8 @@ struct s_havok_turned_direction
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-/* A point moves from local space to world space. */
+/* Stores the point in the destination frame of the supplied transform.
+   That frame can be world space or another shape's local frame. */
 struct c_transformed_point
 {
 	__m128 value;

@@ -1078,7 +1078,8 @@ struct s_disc_error_image
 };
 
 #pragma optimize("s", on)
-// Gets the packed image for a language. Returns 0 and leaves image as it is if there is no such language.
+// Fills image with the packed image for the language and returns 1 on success.
+// Returns 0 and leaves image unchanged if there is no such language.
 // The test is written twice to match the original's code. A valid language index is unchanged by clamping.
 // @retail 0x21350e
 long disc_error_get_image(long language, s_disc_error_image *image)

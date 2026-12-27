@@ -7,11 +7,12 @@
 
 #define k_havok_hull_plane_margin 1e-05f
 
-// Classifies the face by the new point's signed distance from its plane.
-// The search follows faces above the lower bound. Their smallest distance sets the upper bound.
-// Each remaining neighbor supplies a boundary edge. Its distance plus the plane margin
-// can raise the lower bound.
-// An empty interval ends the search with failure.
+// Narrows the distance interval and returns the mark for this face.
+// If the new point's signed distance from the plane exceeds the lower bound, the mark
+// is above_low. The search follows these faces. Their smallest distance sets the upper bound.
+// Otherwise the mark is not_above_low. Each such neighbor supplies a boundary edge.
+// Its distance plus the plane margin can raise the lower bound.
+// If the bounds meet or cross, the mark is empty_interval and the search fails.
 // @retail 0x30a770
 int c_havok_hull_clipping_plane::havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const
 {

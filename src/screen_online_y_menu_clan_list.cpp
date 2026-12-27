@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* The online Y menu lists clan members and players who sent clan invitations. Start with update_tree
-   for assigning rows, bind_item_row for filling one and handle_item for selecting one.
+/* The online Y menu lists clan members, players who invited the user and players the user invited.
+   Start with update_tree for assigning rows, bind_item_row for filling one and handle_item for selecting one.
    The empty row lets the user invite a player or start a clan.
    c_y_menu_tab_bar::handle_event moves focus among visible tabs. */
 
@@ -41,7 +41,8 @@ c_y_menu_clan_list::c_y_menu_clan_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* The list borrows the online record pool and leaves its lifetime to the owner. */
+/* Initialize the clan list with the shared online roster.
+   The list borrows the record pool and leaves its lifetime to the owner. */
 // @retail 0x2b3f78
 void c_y_menu_clan_list::initialize()
 {
@@ -71,7 +72,8 @@ void c_y_menu_clan_list::update_tree()
 	((c_widget *)this)->c_widget::update_tree();
 }
 
-// A player row opens a message from the player if available, otherwise the member menu.
+// Handle the user's selection of a clan list row.
+// For a player, open a message from that player if available. Otherwise open the member menu.
 // The empty row offers an invitation or a new clan.
 // @retail 0x2b4059
 void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *reference_index)

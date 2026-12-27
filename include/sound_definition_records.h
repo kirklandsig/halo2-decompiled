@@ -1,6 +1,7 @@
 /* Each sound tag selects pitch ranges from the map's sound globals. Each range offers variations
    called permutations. The sound cache loads a permutation one chunk at a time.
-   Pitches are in cents, gains in decibels and distances in world units. */
+   Pitch is in cents. Raising it by 1200 cents doubles the playback rate.
+   Gains are in decibels and distances are in world units. */
 
 #ifndef SOUND_DEFINITION_RECORDS_H
 #define SOUND_DEFINITION_RECORDS_H

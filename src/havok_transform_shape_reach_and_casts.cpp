@@ -40,7 +40,9 @@ struct s_havok_child_ray
 	long filter;
 };
 
-// The full hit record needs a normal, key and initialized fraction.
+// This view exposes only the normal at the start of the hit record.
+// The caller must supply the full record with space for the normal, key and fraction.
+// The fraction must be initialized before the cast.
 struct s_havok_child_ray_hit : public s_havok_turned_direction
 {
 };

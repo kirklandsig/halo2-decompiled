@@ -27,7 +27,8 @@ extern const s_sound_driver_reverb g_sound_driver_default_reverb;	/* silent, for
    Passing the current effects resets them. */
 void __fastcall sound_driver_set_effects(c_sound_driver_effects *effects);
 
-/* Create a two-packet stream of the given channel type. Return false if creation fails. */
+/* Create a stream of the given channel type and return true if the device creates it.
+   The stream holds up to two packets. Return false if creation fails. */
 bool __fastcall sound_driver_create_channel(long channel_index, long type);
 
 /* Pauses both impulse buffers. */
@@ -40,7 +41,8 @@ void __fastcall sound_driver_resume_impulses(void);
    31 are ignored. */
 void __fastcall sound_driver_set_mixbin_headroom(long mixbin, long headroom);
 
-/* Starts the active streams of one controller at the same moment. */
+/* Starts the active streams of one looping sound controller at the same moment.
+   A controller groups sounds that must start together. */
 void __stdcall sound_driver_synchronize_controller_streams(long controller_index);
 
 /* Return playback speed relative to the recording, with 1 for normal speed. Sample rates

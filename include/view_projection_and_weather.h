@@ -1,5 +1,6 @@
 /* Places split-screen views and projects the world onto each one. The camera also guides resource
-   requests, lens flares, drifting fog sheets and weather particles. */
+   requests, lens flares, drifting fog sheets and weather particles. This header also declares shared
+   functions for rounding, absolute value, vector length and distance tests. */
 
 #ifndef VIEW_PROJECTION_AND_WEATHER_H
 #define VIEW_PROJECTION_AND_WEATHER_H
@@ -26,8 +27,9 @@ extern real g_view_default_horizontal_fov;
 /* Queues the visible lights' lens flares and beams and the sky's lens flares, if enabled is set. */
 void __fastcall lens_flares_submit_for_view(bool enabled);
 
-/* Writes the edges of the view in clip space: left, right, bottom and top. A crop takes precedence over an offset.
-   Either one, or a main menu scene, enables the detail override. Always returns true. */
+/* Writes the left, right, bottom and top edges of the view in clip space and always returns true.
+   A crop takes precedence over an offset. Either one, or a main menu scene, enables the detail
+   override, which favors more detailed materials and textures. */
 bool __fastcall render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds);
 
 /* Builds a camera from a placement and sets its near and far clipping distances.
@@ -75,7 +77,8 @@ void __fastcall view_compute_projection_matrices(
    Temporarily releases the physics scratch pool if it shares the visibility buffer. */
 void __fastcall camera_request_visible_resources(transform4x3f const *matrix);
 
-/* Animates four fog sheets for the previous view and updates wind for the current view.
+/* Animates four fog sheets for the current camera and updates the wind.
+   The sheets use the state at the previous view index. The wind uses the current view index.
    Skips a fog tag of zero or NONE. */
 void __fastcall layered_fog_update(void);
 
@@ -84,7 +87,8 @@ void __fastcall layered_fog_update(void);
    portal_distance is the distance in world units to the nearest portal plane that leads straight from the camera's
    cluster to one with this weather. It is -1 if the camera's cluster has this weather itself, and
    k_weather_out_of_reach (render_lights_shadows_sky.cpp) if no portal leads there straight.
-   A positive distance fades points within 0.2 units of the camera that did not wrap around the box. */
+   Points within 0.2 units of the camera fade as they approach it if they do not wrap around the box.
+   A positive portal distance reduces their opacity further. */
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance);
 
 /* Draws particles of positive age and returns true if shader setup succeeds or the geometry is unavailable.

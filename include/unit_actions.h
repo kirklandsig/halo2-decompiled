@@ -88,8 +88,9 @@ void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long reque
    call, a silent switch also skips the draw delay. */
 bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *request);
 
-/* Waits until the old weapon is put away, then draws the new one. If the weapon in the hand has become the
-   desired one again, it is taken up again. */
+/* Advances a weapon switch and returns true while the unit still needs to put the old weapon away.
+   Once the hand is free, the unit tries to draw the new weapon. If the old weapon is wanted again,
+   the unit cancels the switch and tries to stop putting it away. */
 bool __stdcall unit_action_advance_weapon_change(long unit_index, long request_type);
 
 /* Completes an interrupted switch: skips the rest of the holster animation and draws the requested weapon. */
@@ -127,9 +128,10 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
    Rising and airborne attacks take precedence over the requested melee variant. */
 bool __stdcall unit_action_melee(long unit_index, s_unit_request *request);
 
-/* Starts a player's melee strike or lunge, with damage on a set tick to the target it finds. The secondary event
-   lets the next attack start before the current clip ends. The weapon, a charging or charged trigger, a
-   grenade throw or a rough ride can block the attack. */
+/* Starts a player's melee strike or lunge and returns true if the attack starts.
+   A strike can damage its target on a set tick. A lunge leaves the blow to the following strike.
+   The secondary event lets the next attack start before the current clip ends. The weapon,
+   a charging or charged trigger, a grenade throw or a rough ride can block the attack. */
 bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request);
 
 /* Advances the attack and returns true while it or a follow-up continues.
@@ -147,8 +149,10 @@ void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long request
    vehicle attached to another object. */
 bool __stdcall unit_action_vehicle_entry_update(long unit_index, long request_type);
 
-/* Gets into a vehicle's seat. While the entry animation runs, the vehicle's closing animation is
-   held at its start. */
+/* Attaches the rider to a vehicle seat and returns true if entry succeeds.
+   Forced entry can return false after attachment if the other occupant's ejection fails.
+   While the entry animation runs, the rider asks the vehicle to pause its closing animation
+   if the seat supports opening and closing. */
 bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *request);
 
 /* Starts an exit unless the rider is already leaving, boarding or being ejected. */
@@ -173,9 +177,10 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
    that seat. A failed transfer leaves the rider outside. Without a target seat, the rider stays put. */
 void __stdcall unit_action_complete_boarding_transfer(long unit_index, long request_type);
 
-/* Requests ejection of the target seat's occupant from the primary event frame onward, or immediately if there
-   is no such event. For the first 0.2 seconds a boarding biped also pushes down on a vehicle attached to
-   another object. */
+/* Keeps boarding active and always returns true. The boarding animation ends the request.
+   The unit requests ejection of the target seat's occupant from the primary event frame onward,
+   or immediately if there is no such event. For the first 0.2 seconds a boarding biped also
+   pushes down on a vehicle attached to another object. */
 bool __stdcall unit_action_vehicle_board_update(long unit_index, long request_type);
 
 /* Ejects the rider at once or starts the ejection animation. Immediate ejection keeps the stored death
@@ -186,7 +191,7 @@ bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *req
    vehicle entry applies to players except on distributed clients. */
 void __stdcall unit_action_finish_forced_dismount(long unit_index, long request_type);
 
-/* Ends the ejection when its animation no longer plays. */
+/* Returns true while the ejection animation plays. When it stops, ejects the rider and returns false. */
 bool __stdcall unit_action_vehicle_ejection_update(long unit_index, long request_type);
 
 /* Starts turning an overturned vehicle upright by choosing the axis and direction for
@@ -196,15 +201,17 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 /* Returns the biped's current physics mode, an e_biped_physics_mode. */
 long __fastcall biped_get_physics_mode(long unit_index);
 
-/* Starts a climb at the requested point. An immediate climb drops all other actions. Otherwise the unit first
-   plays an animation that leads into it. */
+/* Starts a climb at the requested point and returns true if the unit enters climbing physics
+   or starts the entry pose. An immediate climb drops all other actions. Otherwise the unit
+   tries the entry animation and falls back to idle in the climbing mode. */
 bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_request *request);
 
 /* Starts the climb where the entry animation has left the unit. Corrects the root node so that the body does
    not move. */
 void __stdcall unit_action_vertical_entry_finished(long unit_index, long request_type);
 
-/* Ends a climb at the requested point and facing. */
+/* Starts the pose for leaving a climb at the requested point and facing.
+   Returns true if the exit animation or its idle fallback starts and the request becomes active. */
 bool __stdcall unit_action_exit_vertical_movement(long unit_index, s_unit_request *request);
 
 /* Takes cover at the requested point and facing. From a peek, the pose that looks out of cover, the unit returns
@@ -232,9 +239,10 @@ bool __stdcall unit_action_resume_flight(long unit_index, s_unit_request *reques
 /* Restores the flying pose and flight physics of a biped. Other units return to idle. */
 void __stdcall unit_action_resume_flight_finished(long unit_index, long request_type);
 
-/* Starts to smash an obstacle ahead, to the left or to the right. The blow is due at the primary event, or after
-   0.8 seconds if the clip has no event. If the animation cannot start, the unit turns toward its aim and
-   strikes on the second update. */
+/* Schedules a blow ahead, to the left or to the right and returns true if the direction is valid.
+   The blow is due at the primary event, or after 0.8 seconds if the clip has no event.
+   If the animation cannot start, the unit tries to face its aim and schedules the blow
+   for the second update. */
 bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request);
 
 /* Counts down to the blow and returns true while a target is specified and the strike is still pending.
@@ -260,9 +268,9 @@ void __fastcall biped_set_flying_physics(long unit_index);
 /* Goes into the flying mode, with flying physics, when the takeoff animation has ended. */
 void __stdcall unit_action_enable_hover_after_takeoff(long unit_index, long request_type);
 
-/* Starts a flying unit's landing at the requested point and facing. If the animation fails to start, a biped
-   tries to return to idle. Only a successful fallback clears its actions and restores walking physics on
-   this path. */
+/* Requests a landing at the given point and facing and returns true if the landing or its fallback succeeds.
+   If a biped fails to start the landing animation, it tries to return to idle in the default mode.
+   Only a successful return to idle clears its actions and restores walking physics on this path. */
 bool __stdcall unit_action_land(long unit_index, s_unit_request *request);
 
 /* Returns the unit to idle, and a biped to walking physics, when the landing animation has ended. */
@@ -280,7 +288,8 @@ bool __stdcall unit_action_leap_from_pose(long unit_index, s_unit_request *reque
    target right at the unit, the first solve aims straight and leaves that minimum unset. */
 void __stdcall unit_action_leap_on_exit(long unit_index, long request_type);
 
-/* Turns to the requested heading while preparing to jump. Airborne bipeds skip preparation. */
+/* Plays the jump preparation animation and returns true if it starts.
+   An unattached unit also turns if the request supplies a heading. Airborne bipeds skip preparation. */
 bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request);
 
 /* Makes a biped jump when the animation that prepares it has ended. */
@@ -299,9 +308,11 @@ bool __stdcall unit_action_revival_hold_update(long unit_index, long request_typ
    closing one, it opens first. Otherwise it plays the spawn animation at once. */
 bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *request);
 
-/* Waits for the vehicle to open, plays the spawn animation and counts down to its event. A paused, frozen or
-   finished opening counts as open. Only a positive countdown that reaches zero spawns the squad member, and
-   only if the vehicle's body is not depleted. */
+/* Advances the vehicle's spawn request and returns true while it waits for the opening or spawn event.
+   A paused, frozen or finished opening counts as open. Failure to play the spawn animation ends the request.
+   A zero-tick delay leaves it active while that animation remains current. Only a positive countdown
+   that reaches zero triggers a spawn attempt, and only if the vehicle's body is not depleted.
+   Reaching zero ends the request either way. */
 bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type);
 
 /* Schedules the weapon check below and always returns true.
@@ -316,10 +327,12 @@ bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request
    The check ends even if the unit cannot take the new weapon. */
 bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long request_type);
 
-/* Plays the melee flurry, which actors use to taunt. Its event damages what is around the unit. */
+/* Plays the melee flurry that actors use to taunt and returns true if the animation starts.
+   Its primary event can damage nearby objects. Distributed clients leave the damage to the host. */
 bool __stdcall unit_action_melee_flurry(long unit_index, s_unit_request *request);
 
-/* Starts the animation that sets up the primary weapon and turns toward the requested horizontal direction. */
+/* Starts the animation that sets up the primary weapon and returns true if it starts.
+   An unattached unit also turns if the request supplies a nonzero horizontal direction. */
 bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request);
 
 /* Waits for the deployment event and returns true while the wait continues.

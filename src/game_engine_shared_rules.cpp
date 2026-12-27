@@ -6,6 +6,8 @@
    Start at game_engine_start_game, near the end, for the first round and the match's simulation entities.
    game_engine_prepare_round sets up each round, game_engine_player_death handles a kill and
    game_engine_update_map_items puts new weapons and vehicles on the map.
+   This file also defines g_object_deletion_callback_table. It lists the functions the game calls when
+   it deletes any object, including the function that removes an objective item from the match.
    Most rules run on one machine, the host or the only one of a local game. The others are distributed clients: they
    predict what happens and take the results from the host. The statborg is the table of scores and other statistics
    of the players and teams. A simulation entity holds the state shared across machines for one object,
@@ -1041,8 +1043,10 @@ long game_engine_count_sides(void)
 	return count;
 }
 
-// Counts teams with players who have not left. A team counts as still in play if a player passes
-// game_engine_player_is_in_play or has both low flag bits clear. Stores the last such player, if any.
+// Counts teams with players who have not left and how many of those teams are still in play.
+// A team stays in play if a player passes game_engine_player_is_in_play or has neither the connected
+// flag nor the has-left flag set. Stores the last such player's index, if any.
+// Either count can have a null output pointer.
 // @retail 0x158c00
 void game_engine_count_teams_still_in_play(long *player_index, long *active_count, long *team_count)
 {
@@ -2367,9 +2371,9 @@ real game_engine_damage_scale_between_players(long attacker_index, long victim_i
 	return result;
 }
 
-// Sets a player's respawn countdown to that of the teammate who returns first, so that both return together.
-// Skips countdowns with less than minimum ticks left and takes maximum ticks if no other is shorter. The search
-// includes the player's own countdown.
+// Sets the player's respawn countdown to the shortest eligible countdown among teammates, including the player.
+// Skips countdowns with fewer than minimum ticks left. Uses maximum ticks if no eligible countdown is shorter.
+// The players can still spawn on different ticks because game_engine_update_player_respawn checks their slots.
 // @retail 0x15d6c0
 void player_join_team_respawn(long player_index, long maximum, long minimum)
 {
@@ -3674,7 +3678,8 @@ long game_engine_choose_status_message(long player_index)
 	{
 		bool leading;
 
-		// The final standing takes precedence over spawn and clock messages.
+		// During the finish countdown, the current round scores decide the win, draw or loss notice.
+		// This notice takes precedence over spawn and clock messages.
 		if (g_current_game->finish_countdown_started)
 		{
 			game_engine_get_player_standing(*player_reference, &leading, &status.tied);
@@ -5348,6 +5353,7 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 {
 	s_netgame_entry_state *const *entries_reference = &entries;
 	long const *index_reference = &index;
+	// This selects the same placement as g_scenario->equipment[*index_reference].
 	// Keep the byte base here and in the update loop so the compiler scales the index before adding it.
 	s_scenario_netgame_equipment *placement = (s_scenario_netgame_equipment *)
 		(g_scenario->equipment_data + *index_reference * sizeof(s_scenario_netgame_equipment));

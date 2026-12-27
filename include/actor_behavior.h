@@ -429,8 +429,10 @@ short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry 
    Failure leaves the stack in place but can change the supplied state. */
 bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level);
 
-/* Returns true if it queues a request to try type as a child of group_type for duration_ticks.
-   This requires a free entry or a queue_priority above the lowest priority in the full queue.
+/* Returns true if it queues a request to try type as a child of group_type.
+   The request lasts for duration_ticks successful behavior decisions. Its timer advances
+   only when an action accepts the decision.
+   The queue needs a free entry or a queue_priority above the lowest priority in the full queue.
    insertion_mode selects first (0), before (1), in place of (2), after (3) or last (4).
    Modes 1 to 3 use reference_type. When the group chooses, the child's handler supplies its priority.
    A trigger instead gives high priority to the eligible behavior it selects. */

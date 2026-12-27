@@ -78,12 +78,13 @@ void scenario_definition_index_encode(long definition_index, s_bitstream *stream
 	stream_write_checked(stream, list_index + 1, k_scenario_definition_index_bits);
 }
 
+// Returns true if the motion has an identifier, finite position and velocities, and perpendicular unit axes.
 // The validator reads the position as a vector of the same three coordinates.
 struct s_player_motion_state;
 __declspec(noinline) bool motion_state_is_valid(s_player_motion_state const *state);
 
-// Reads the simulation entity identifier, position, axes and velocities of a player's object from the stream.
-// Returns false for invalid motion. Neither this function nor its caller checks stream overflow separately.
+// Reads a player's object motion and returns true if the entity identifier, position, axes and velocities
+// pass motion_state_is_valid. Neither this function nor its caller checks stream overflow separately.
 // @retail 0xab960
 bool simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *state)
 {

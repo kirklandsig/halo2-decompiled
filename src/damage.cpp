@@ -615,8 +615,8 @@ bool object_heal(long object_index)
 	return result;
 }
 
-// Starts to charge a shield to three times its normal strength (object_advance_timers does the rest). Returns
-// false for a shield that is above its normal strength already.
+// Starts charging a shield to three times its normal strength and returns true if charging starts.
+// Returns false if the shield is already above normal strength. object_advance_timers continues the charge.
 // @retail 0xd6af0
 bool object_start_shield_overcharge(long object_index)
 {
@@ -1291,6 +1291,7 @@ short *object_lookup_model_material(long object_index, long model_material_index
 }
 
 // Selects every unmasked constraint in the named group.
+// In both selectors, stage points to an s_damage_info_permutation. Its constraint_name names the group.
 // Both selectors need the byte address of constraint_name when the compiler inlines them.
 // @retail 0xdaa50
 void damage_select_constraint_group(s_damage_info const *info, byte const *stage, word excluded, word *selected)
@@ -1578,7 +1579,8 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 	return result;
 }
 
-/* Fully damages a region and runs or schedules its eligible destruction stages at zero vitality.
+/* Forces a region to full damage and runs or schedules eligible stages whose vitality threshold is zero.
+   This skips the intermediate thresholds that damage_advance_region_level handles.
    The region takes full damage even if no stage qualifies. Scheduling a delayed stage first completes
    a different pending stage. object_advance_timers rechecks delayed stages. */
 // @retail 0xdae60
@@ -1647,8 +1649,8 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 	state->damage_level = k_full_damage_level;
 }
 
-/* Returns true if the stage would advance its model region to a later damage state.
-   A stage without a valid model region also returns true. */
+/* Returns true if the stage advances its model region to a later damage state or has no valid model region.
+   A valid region at or beyond the requested state blocks the stage. */
 // @retail 0xd9f70
 bool damage_permutation_can_advance_state(long region_index, long permutation_index, s_damage_info *info, long object_index)
 {
@@ -2294,7 +2296,8 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			damage_source);
 	}
 
-	// Copy the combat restrictions and carry the stage selection into later tests.
+	// Copy the combat restrictions. A stage with k_damage_stage_select sets a flag in the accumulator.
+	// Later stages can require that flag or be excluded by it.
 	if (permutation->flags & k_damage_stage_restrict_melee)
 		byte_flags_set(&object->ai_combat_flags, _unit_restrict_melee_bit, true);
 	if (permutation->flags & k_damage_stage_block_firing)

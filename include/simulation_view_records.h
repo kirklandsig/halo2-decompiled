@@ -111,7 +111,9 @@ struct s_simulation_view_baseline
 };
 
 /* Each distributed view slot contains the packet client, its channels, the relevance source and
-   the results baseline. The view checks the entity and event channels for allocation failures. */
+   the results baseline. The view checks the entity and event channels for allocation failures.
+   See c_replication_view_storage in simulation_event_dispatch_and_controls.h for the fields
+   between and around the two allocation error flags. */
 struct s_simulation_view_data
 {
 	byte slot_and_packet_client[0x30];
@@ -203,10 +205,11 @@ public:
 	/* Checks distributed views for allocation failures and gaps in results before sending changes. */
 	void update_baseline(void);
 
-	/* Records which players the client knows: the slots in both its occupied and active masks
-	   whose keys match the world and watcher. Returns false until established. Missing confirmed
-	   players fail a distributed view from transfer onward and a synchronous client view from
-	   synchronization onward, even though the message counts as handled. */
+	/* Updates the player mask and returns true if the view is established and handles the message.
+	   Returns false until established. Keeps slots in both the client's occupied and active masks
+	   whose keys match the world and watcher. Missing confirmed players fail a distributed view
+	   from transfer onward and a synchronous client view from synchronization onward.
+	   The message still counts as handled in either case. */
 	bool update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys);
 
 	/* Sends the selected users' actions and acknowledges the tick before expected_tick_sequence.
@@ -225,13 +228,15 @@ public:
 	   and records neither value. */
 	bool handle_establishment(long new_state, long new_id);
 
-	/* Starts receiving a save while joining. A synchronous client clears its tick queue and
-	   resumes at starting_update_number. Returns false outside the join, during another transfer
-	   or if the world cannot allocate the buffer. */
+	/* Starts receiving a save and returns true when the joining client has a buffer and a starting tick.
+	   A synchronous client clears its tick queue and resumes at starting_update_number.
+	   Returns false outside the join or during another transfer. Failure to allocate the buffer
+	   fails the view and returns false. */
 	bool join_data_begin(long starting_update_number);
 
-	/* Appends compressed bytes in order. Zero size ends the save with the total byte count
-	   in offset. Returns false outside a transfer or on failure. */
+	/* Returns true if the client appends the next compressed bytes in order or successfully
+	   unpacks the completed save. Zero size ends the save with the total byte count in offset.
+	   Returns false outside a transfer. A failed append or load fails the view and returns false. */
 	bool join_data_receive(long offset, const void *compressed_bytes, long size);
 
 	/* Returns true if it applies the results update or ignores one with an older view ID.
@@ -321,8 +326,9 @@ struct s_simulation_player_update
 };
 CHECK_SIZE(s_simulation_player_update, 0xc8);
 
-/* The masks select the players and actors with input this tick. Only the player actions
-   travel in a synchronous update. */
+/* The masks select the players and actors with input this tick. A synchronous update sends
+   the tick sequence, player mask and selected player actions. The running flag and actor
+   controls stay local. */
 struct s_simulation_tick_controls
 {
 	union
@@ -510,8 +516,9 @@ bool simulation_world_player_valid(
 /* Returns occupied slots marked confirmed. Clients mark their slots confirmed from the start. */
 dword simulation_world_get_confirmed_players(c_simulation_world_state *world);
 
-/* Copies the machines, occupied and active player masks and keys, then clears the acknowledgement
-   request. Without a request or force, returns false and leaves the outputs untouched. */
+/* Returns true when it copies the machines, occupied and active player masks and keys
+   and clears the acknowledgment request. Without a request or force, returns false
+   and leaves the outputs untouched. */
 bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *machine_mask, dword *player_mask,
 	dword *in_game_mask, dword *machine_addresses, t_player_key *keys, bool force);
 
@@ -569,7 +576,8 @@ inline bool world_receiving_join_data(c_simulation_world_state *world)
 	return result;
 }
 
-/* Borrows 256 KiB from the texture cache. Success starts the incoming byte count at zero. */
+/* Returns true if it borrows a 256 KiB buffer from the texture cache and sets the incoming
+   byte count to zero. */
 bool world_buffer_allocate(c_simulation_world_state *world);
 
 /* Appends the bytes to the incoming save and returns true if it copies them and advances the byte count.

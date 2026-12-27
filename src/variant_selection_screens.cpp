@@ -79,7 +79,7 @@ enum
 };
 
 /* variant is a file index, or NONE for the new variant row. string_handle selects the description
-   in the screen's string list. fill sets load_status to 0 even when loading the description fails,
+   in the screen's string list. fill sets load_status to 0 even when it fails to load the variant,
    so selecting an existing file tries to load it again. */
 struct s_variant_item
 {

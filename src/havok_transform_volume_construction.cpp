@@ -43,7 +43,8 @@ void c_contact_query_transform_volume::empty_overlap_callback()
 	callback_empty();
 }
 
-// Replacing the shape also updates overlaps if the volume belongs to a world.
+// Replaces the volume's collision shape.
+// If the volume belongs to a world, it also updates the bounds and overlaps.
 void c_contact_query_transform_volume::set_shape(c_havok_query_volume_shape *shape)
 {
 	c_havok_placed_query_shape::havok_placed_shape_replace(shape);

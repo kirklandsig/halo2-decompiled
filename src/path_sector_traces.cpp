@@ -67,11 +67,13 @@ __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_da
 	iterator->count = 0;
 }
 
-/* Tests whether the trace line leaves the sector across this edge and if so, writes where and whether the way is
-   blocked there. Returns true for an exit crossing, even if the way is blocked. The edge runs from point0 to point1.
-   distance0 and distance1 are their distances to the left of the line, so an exit has distance0 <= 0 <= distance1.
-   result->sector_index is the sector being left. next_sector_index receives the sector beyond the edge.
-   The crossing point keeps the origin's height. */
+/* Returns true if the trace line crosses this edge on the way out of the sector, even if the edge blocks the way.
+   Writes the crossing point and whether the way is blocked. The edge runs from point0 to point1.
+   distance0 and distance1 are the signed projections of the endpoints relative to the origin
+   onto the line's left normal. The normal need not have unit length.
+   An exit has distance0 <= 0 <= distance1.
+   result->sector_index is the sector being left. If supplied, next_sector_index receives
+   the sector beyond the edge. The crossing point keeps the origin's height. */
 // @retail 0x26c380
 inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, point3f const *origin, bool forward,
 	long sector_index, long edge_index, vector3f const *direction, long *next_sector_index,
@@ -130,9 +132,10 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 	return crossed;
 }
 
-// Follows a straight line from the origin across the sectors until it reaches the target sector or the distance limit,
-// and returns true if something blocks it on the way. A crossing more than 0.1 units behind the last one or another
-// clear crossing after 201 crossings ends the trace as clear.
+// Traces a straight line across sectors and returns true for a blockage, a missing exit
+// or a target missed at the distance limit. The trace runs from the origin to the target
+// sector or the distance limit. A crossing more than 0.1 units behind the last one or
+// another clear crossing after 201 crossings ends the trace as clear.
 // @retail 0x26c590
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
@@ -360,8 +363,9 @@ done:
 	return is_blocked;
 }
 
-// Finds the parameter where the line meets the plane. Returns false and leaves the parameter untouched
-// when the direction has little component along the plane normal.
+// Returns true if it writes the signed multiplier of direction that takes point to the plane.
+// Returns false and leaves the parameter untouched when the direction has little component
+// along the plane normal.
 // @retail 0x26d370
 bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *parameter)
 {
@@ -397,8 +401,9 @@ PRIVATE inline real trace_normalize_direction(vector3f *vector)
 	return distance;
 }
 
-// Traces between two path points along the ground plane, without regard to their heights or to the object
-// nodes they may be relative to. True when something is in the way.
+// Traces between two path points along the ground plane and returns true if the trace
+// is blocked, including when it misses the target sector at the distance limit.
+// Ignores the points' heights and the object nodes they may be relative to.
 // @retail 0x26c4e0
 bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
 	s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace)
@@ -414,8 +419,8 @@ bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_
 		&direction, distance, (s_path_location const *)location, trace);
 }
 
-// Checks whether the way from origin to target is blocked across pathfinding sectors. The trace uses
-// the full 3D distance and direction. Segments too short to normalize count as clear.
+// Returns true if the sector trace from origin to target is blocked.
+// Uses the full 3D distance and direction. Segments too short to normalize count as clear.
 // @retail 0x26cbe0
 bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f const *origin,
 	point3f const *target, long sector_index, long target_sector_index,

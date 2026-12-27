@@ -58,9 +58,10 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long data_size
 	return succeeded;
 }
 
-// Copies a built-in save from the cache or queues a read from the disk, and returns true if it did either.
-// The copy finishes at once. A queued read sets task->done at its end and reports its result in
-// task->succeeded. It requires a recognized language in the cached or retained location.
+// Copies a built-in save from the cache or queues a disk read and returns true if either succeeds.
+// The copy finishes at once. A queued read sets task->done when it finishes and reports its
+// result in task->succeeded. A disk read requires a location with a recognized language.
+// When the game releases the cache, it keeps the locations of signed-in profiles for later reads.
 // @retail 0x2162b0
 bool saved_game_file_read_async(long file_index, void *buffer, long data_size_bytes, s_saved_game_file_task *task)
 {

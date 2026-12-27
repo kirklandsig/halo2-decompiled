@@ -134,7 +134,8 @@ void __stdcall session_client_update_requests(void *session_client)
 		request = client->requests;
 		s_session_request *best = NULL;
 		summary = (s_session_summary *)session_get_roster_summary(session);
-		/* Each admission can change which party sizes fit or can fill a missing team.
+		/* The hopper is the matchmaking playlist. Its rules determine which parties can join.
+		   Each admission can change which party sizes fit or can fill a missing team.
 		   Both masks use bit zero for a party of one. */
 		s_matchmaking_ratings ratings;
 		bool valid = matchmaking_session_rate_players(session, &ratings);

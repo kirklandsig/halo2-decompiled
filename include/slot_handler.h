@@ -365,7 +365,8 @@ CHECK_OFFSET(s_prop_node_view, tracking_index, 0x14);
 CHECK_OFFSET(s_prop_node_view, visual_detection_level, 0x27);
 
 /* The actor keeps detection, threat and search information in g_prop_trackings.
-   s_prop_tracking_view in props.h shows the individual priorities and categories. */
+   s_prop_tracking_view in props.h shows the separate detection levels for sounds and events
+   and the categories for distance, facing, speed and approach. */
 struct s_prop_view_fields
 {
 	short threat_level;
@@ -563,7 +564,9 @@ s_character_vehicle_entry *actor_get_character_vehicle_entry(long actor_index, l
 /* Advance to the next matching invitation whose expiration tick is still ahead, or return NULL. */
 s_joint_invitation *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
 
-/* Defaults for behaviors that need no work on start, stop or removal. */
+/* Returns true to let the behavior start without any setup. The other defaults below let
+   behaviors skip work on stop, removal or a joint tick. The joint update returns true
+   to let the actor continue. */
 static bool __stdcall slot_start_true(long actor_index, s_slot *slot)
 {
 	return true;
@@ -687,7 +690,8 @@ static inline bool team_is_enemy(short team_a, short team_b)
 	return result;
 }
 
-/* The joint, clump and prop lookups use only the slot number. The caller supplies a live index. */
+/* Return the joint state, clump or prop reference at the given index. These lookups use only
+   the slot number. The caller supplies a live index. */
 inline s_actor_joint_state *joint_state_get(long joint_index)
 {
 	return (s_actor_joint_state *)(g_joint_states->data +
@@ -772,9 +776,9 @@ inline void actor_reset_state(long actor_index)
 	movement_actor->route_status = k_route_none;
 }
 
-/* Plans a path to the prop, ignoring the prop or its vehicle as an obstacle. Movement of the prop
-   beyond goal_radius in world units forces a new goal. Rebuilding the goal clears can_pass_through.
-   Returns whether planning succeeded and marks a tracked prop unreachable on failure. */
+/* Plans a path to the prop and returns true if planning succeeds. The actor ignores the prop
+   or its vehicle as an obstacle. Movement of the prop beyond goal_radius in world units forces
+   a new goal. Rebuilding the goal clears can_pass_through. Failure marks a tracked prop unreachable. */
 bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real goal_radius, bool can_pass_through);
 
 #endif

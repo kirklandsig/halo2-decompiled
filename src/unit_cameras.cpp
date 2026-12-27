@@ -274,9 +274,11 @@ PRIVATE __forceinline s_view_path_tag *camera_track_get_reference(s_unit_definit
 	return reference;
 }
 
-// Interpolates four keys at a time from 0 to 1. A missing track reference falls back to the globals tag.
-// Either output may be null for a valid track. If the definition is missing or has fewer than four keys,
-// the original writes defaults to both outputs without checking them.
+// Finds the camera's position and forward direction at a point on the selected track.
+// Time runs from 0 at the first key to 1 at the last. Each sample interpolates four keys.
+// A missing track reference falls back to the globals tag. Either output may be null for a valid track.
+// If the definition is missing or has fewer than four keys, the original writes defaults to both
+// outputs without checking them.
 // @retail 0x23c300
 void camera_track_sample(s_unit_definition_camera const *camera, real time, point3f *position,
 	vector3f *direction, bool alternate)
@@ -360,7 +362,9 @@ real g_camera_minimum_field_of_view = g_math_degrees_to_radians;
 real g_camera_maximum_field_of_view = g_camera_first_person_fov_limit;
 
 // Builds the first person camera command from the local player's view angles and zoom.
-// The first word of the camera state remembers the last field of view so changes can blend separately.
+// camera_modes_update passes the address of s_camera_mode_state::state as previous_fov.
+// Its first word, first_person.previous_field_of_view, holds the last field of view in radians
+// so changes can blend separately.
 // @retail 0x23c110
 void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_observer_command *command)
 {

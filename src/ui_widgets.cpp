@@ -480,7 +480,8 @@ c_ui_screen *c_ui_widget::get_screen()
 	return (c_ui_screen *)widget;
 }
 
-/* Tells whether the widget belongs to a screen or is one. */
+/* Returns true if the widget has a parent or is itself a screen.
+   get_screen assumes the topmost parent is a screen without checking its type. */
 // @retail 0x22ec84
 bool c_ui_widget::has_screen()
 {
@@ -569,8 +570,8 @@ void c_ui_widget::dispose()
 	}
 }
 
-// Focus navigation stops at screens, lists, list items, buttons and tab bars.
-// It skips labels, models, images, emblems and groups.
+// Returns true if the widget's type can take focus. Screens, lists, list items, buttons and tab bars
+// can take focus. Navigation skips labels, models, images, emblems and groups.
 // @retail 0x22e37f
 bool c_ui_widget::type_can_take_focus()
 {
@@ -966,7 +967,7 @@ void c_ui_widget::start_animation(long type)
 	}
 }
 
-// Drawing requires both is_drawable and is_visible to be set and the animation delay to have elapsed.
+// Returns true if is_drawable and is_visible are both set and the animation delay has elapsed.
 // @retail 0x22e3b4
 bool c_ui_widget::can_render()
 {
@@ -1417,7 +1418,8 @@ void c_ui_list_entry::on_focus()
 	widget_delegates_invoke(&focus_handlers);
 }
 
-// On losing focus, play the skin's focus-loss animation unless the item is opening or closing.
+// Starts the skin's focus-loss animation on the item and its children when the item loses focus.
+// An item that is opening or closing keeps its animation.
 // The first item gets an empty animation if its last animation step was at most a millisecond ago.
 // @retail 0x24ad0b
 void c_ui_list_entry::on_focus_lost()

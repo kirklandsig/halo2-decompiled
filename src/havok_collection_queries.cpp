@@ -4,6 +4,8 @@
 // havok_collection_query_closest_points filters children by key and selects a test by the
 // two shape types on each call. The collectors at the end restore the caller's order when
 // the collection comes second. Each query records start and end marks when the timing buffer has room.
+// havok_collection_agent_cleanup releases the child agents and destroys their owner.
+// Collection and multisphere agents share this function because their child arrays have the same layout.
 
 #include "havok_timer_marks.h"
 #include "havok_collection_agent.h"

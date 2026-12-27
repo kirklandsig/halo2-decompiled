@@ -905,8 +905,8 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 	}
 }
 
-// Shows a notice for the first controller slot whose message has a deadline and removes it once the deadlines of all
-// slots have passed. The notice keeps the message it opened with. The update that opens it ignores the deadlines.
+// Shows a notice for the first controller slot with a nonzero deadline and removes it once all deadlines have passed.
+// The notice keeps the message it opened with. The update that opens it does not check whether the deadline has passed.
 // @retail 0x235abc
 void window_channel_update_notification(c_online_notification_channel *channel)
 {

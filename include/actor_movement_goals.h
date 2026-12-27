@@ -44,9 +44,10 @@ CHECK_SIZE(s_actor_movement_goal, 0x40);
 struct s_firing_position_candidate_view;
 struct s_object_marker;
 
-/* Sets a point goal and returns false if path planning fails.
+/* Return true if the actor accepts the point as its goal. Return false if path planning fails.
    Ground actors without a destination sector drop the goal and return false.
-   A point within 0.1 units of the old goal in the same sector keeps the old movement options. */
+   A point within 0.1 units of the old point goal in the same sector keeps the old movement options.
+   Reusing the goal can return true without a new path search. */
 bool actor_set_point_goal(
 	long actor_index, s_path_node_position const *point, long sector_index, long target_object_index,
 	bool can_pass_through);

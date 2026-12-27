@@ -145,8 +145,8 @@ enum
 // Writes the contact to out and returns true if the surface gap is below the input tolerance.
 // The search uses each body's permitted sweep.
 // Restarts the search without reusing the cached separation while either side sweeps and when the last sweep stops.
-// The fourth lane of separation holds the cached gap. Only a positive gap lets the convex agent skip the
-// search, so -1 forces one.
+// The fourth lane of separation is separation_distance, the cached gap.
+// Only a positive gap lets the convex agent skip the search, so -1 forces one.
 // A change in moving_sides also prevents the query from caching a new separation on a miss.
 // @retail 0x2daf70
 s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input_, s_havok_convex_contact_candidate *out)

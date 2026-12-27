@@ -1,4 +1,6 @@
 // The storage scan identifies saves by the files in each directory and collects their display names.
+// A separate count includes directories with no recognized save file.
+// The path helpers build a device's root path and the path to a save's data file.
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"

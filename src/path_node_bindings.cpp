@@ -254,7 +254,8 @@ extern short const g_projection_inverse_axis_table[k_real_projection_count][k_re
 	{ 1, 2, 0 }, { 1, 0, 2 }, { 0, 1, 2 }
 };
 
-// Permute the node coordinates into pathfinding space.
+// Reorders the node coordinates so the axis chosen as vertical becomes z for pathfinding.
+// The projection side selects the order of the other two axes. Returns out.
 // @retail 0x210d10
 inline point3f *path_permute_node_axes(short vertical_axis, byte projection_side, real const *in, point3f *out)
 {
@@ -268,7 +269,8 @@ inline point3f *path_permute_node_axes(short vertical_axis, byte projection_side
 	return out;
 }
 
-// Puts coordinates of the pathfinding data back into the order of the object's node.
+// Restores the object's node coordinates by reversing path_permute_node_axes.
+// The pathfinding z coordinate goes back to the selected vertical axis. Returns out.
 // @retail 0x210d60
 inline point3f *path_restore_node_axes(short vertical_axis, byte projection_side, real const *in, point3f *out)
 {

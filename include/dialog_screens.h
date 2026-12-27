@@ -181,7 +181,8 @@ public:
 	/* Refreshes the title and message and checks whether to start closing. */
 	virtual void update_tree();
 
-	/* Consumes B, Y and Back. The two-choice dialog intercepts B and Back first to select choice two. */
+	/* Returns true for B, Y and Back to handle them without making a choice.
+	   The two-choice dialog intercepts B and Back first to select choice two. */
 	virtual bool handle_event(s_widget_event *event);
 
 	/* Initializes the widget tree. Each derived screen sets up its own button or list. */
@@ -217,8 +218,10 @@ void dialog_choice_show(long channel, long dialog_id, long window_slot, short us
 void dialog_choice_show_default(long channel, long window_slot, short user_flags,
 	dialog_choice_callback first_chosen, long dialog_id);
 
-/* Takes the first match, inheriting missing strings and focus from its group. A missing ID falls back
-   to dialog 1. If that too is missing, the result has ID 1, the usual choice screen and no string list. */
+/* Fills in the dialog's string IDs, initial focus and screen from the user interface globals.
+   Uses the first matching dialog and takes missing strings and focus from its group.
+   A missing ID falls back to dialog 1. If that too is missing, the result has ID 1,
+   the usual choice screen and no string list. */
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id);
 
 #endif

@@ -26,8 +26,9 @@ public:
 	/* True while a file is attached. */
 	virtual s_havok_stream_status status();
 
-	/* Return bytes written or zero if closed. A zero write detaches the file and closes it if owned.
-	   A partial write keeps it open. */
+	/* Writes the supplied data and returns the number of bytes written, or zero if the file is closed.
+	   If fwrite returns zero, the writer detaches the file and closes it if owned.
+	   A partial write keeps the file open. */
 	virtual int write(const void *data, int count);
 
 	/* Flush only if a file is attached. */

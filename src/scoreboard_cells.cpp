@@ -30,7 +30,8 @@ enum
 #define k_connection_first_bar_top_offset 3
 #define k_connection_bar_step 3
 
-/* The tag that an icon field of the runtime block names. The byte offset stands to match the original's code. */
+/* Read the tag index of an icon's shader or bitmap. This is the field.tag_index member of
+   s_multiplayer_globals_data. The byte offset stands to match the original's code. */
 #define SCOREBOARD_ICON_TAG(runtime_globals, field) \
 	(*(long *)((runtime_globals) + (long)offsetof(s_multiplayer_globals_data, field.tag_index)))
 

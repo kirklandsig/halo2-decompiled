@@ -12,7 +12,7 @@
 enum
 {
 	k_voice_player_slots = MAXIMUM_PLAYERS_PER_SESSION,
-	k_voice_identity_words = 3,      /* XUID, including the guest number */
+	k_voice_identity_words = 3,      /* The Xbox user ID and its flags (XUID). The flags include the guest number. */
 	k_voice_controller_slots = MAXIMUM_PLAYERS_PER_MACHINE
 };
 

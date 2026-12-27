@@ -1,4 +1,5 @@
-/* An actor controls a unit or a swarm, checks its weapons and belongs to a team and sometimes a squad.
+/* Manage an actor's control of a unit or swarm, its weapons, its team and its squad membership.
+   Sample an object's motion and predict where it aims from.
    These functions also free actors and clear references to known objects (props), deleted objects
    and parts of the level that go away. */
 

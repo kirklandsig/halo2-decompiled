@@ -26,7 +26,8 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 
 /* Returns the block that holds the model's joints of one kind and writes its element size in bytes.
    The key type must be 0 through 5 for hinge, limited hinge, ragdoll, spring, ball and socket
-   or prismatic, in that order. The index in the key is ignored. */
+   or prismatic, in that order. A prismatic joint is a slider that moves along one axis.
+   The index in the key is ignored. */
 s_impact_tag_block *physics_model_constraint_block_get(
 	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 

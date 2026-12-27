@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): finds the corner of one box that reaches furthest toward a given face
-// of another. Where several corners reach equally far, a small nudge picks the one nearest to the other box's
-// centre.
+// Havok finds a corner of one box that faces a given face of another.
+// A small nudge favors the corner nearer the other box's center when two or more
+// corners reach equally far or nearly equally far toward the face.
 #include "havok_box_contact_candidate.h"
 #include "sphere_box_contact.h"
 

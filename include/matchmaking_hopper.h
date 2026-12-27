@@ -123,17 +123,18 @@ extern s_matchmaking_hopper g_matchmaking_hoppers[k_matchmaking_hopper_count];
    0 to 15 or the slot fails validation. */
 s_matchmaking_hopper *matchmaking_hopper_get(long index);
 
-/* Check the common fields and the limits for this type. A missing map does not invalidate the rules. */
+/* Returns true if the hopper passes the common checks and the checks for its type.
+   A missing map does not invalidate the rules. */
 bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper);
 
-/* The file request must have data before any slot can be used. */
+/* Returns true when the file request has data. No slot can be used before then. */
 static inline bool matchmaking_hoppers_available(void)
 {
 	return g_matchmaking_hopper_request.kind &&
 		(g_matchmaking_hopper_request.all_flags & _pending_request_has_data_flag);
 }
 
-/* Check both the slot in the loaded list and the rules stored there. */
+/* Returns true if the list is available, the index is in range and the hopper's rules are valid. */
 static inline bool matchmaking_hopper_valid(long index)
 {
 	bool result = false;
@@ -160,22 +161,27 @@ static inline s_matchmaking_hopper *matchmaking_hopper_at(long index)
 	return result;
 }
 
-/* Check the type, map status and identifier. Each level must be able to match itself and
-   its upper limit must be at most 127. */
+/* Returns true if the type, map status, identifier and level limits are valid.
+   Each level must be able to match itself and its upper limit must be at most 127. */
 bool __fastcall matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper);
 
-/* Types 1 and 2 require 1 <= minimum_count <= maximum_count <= 16. */
+/* Returns true if the player counts are valid for a game without teams.
+   Types 1 and 2 require 1 <= minimum_count <= maximum_count <= 16. */
 byte __fastcall matchmaking_hopper_verify_players(s_matchmaking_hopper *hopper);
 
-/* Type 4 requires at least two teams of at least two players, with at most 16 players in all.
+/* Returns true if the team, party and imbalance limits are valid for a hopper with explicit party limits.
+   Type 4 requires at least two teams of at least two players, with at most 16 players in all.
    Party sizes must run from at least one to at most a full team. The allowed imbalance ranges
    from zero through maximum_size minus minimum_size. */
 byte __fastcall matchmaking_hopper_verify_teams_party_limits(s_matchmaking_hopper *hopper);
 
-/* Type 3 requires at least two teams of one or more players, with at most 16 players in all. */
+/* Returns true if the team count and sizes are valid for teams that any party can join.
+   Type 3 requires at least two teams of one or more players, with at most 16 players in all. */
 byte __fastcall matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper);
 
-/* Types 3 and 5 use the same team size check. They share one copy of this code in the original. */
+/* Returns true if the team count and sizes are valid for teams that each consist of one clan party.
+   Type 5 has the same team count and size limits as type 3.
+   They share one copy of this code in the original. */
 byte __fastcall matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper);
 
 /* Fill all 16 entries. Within the allowed counts each open slot adds an equal share of longest_delay

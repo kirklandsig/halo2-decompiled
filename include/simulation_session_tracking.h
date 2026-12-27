@@ -1,5 +1,6 @@
 /* The simulation watcher (g_simulation_session_tracker) follows changes of host, machines and
-   players in the network session and updates the simulation world. */
+   players in the network session and updates the simulation world.
+   It also reports the connection stage that the joining screen uses to choose a message. */
 
 #ifndef SIMULATION_SESSION_TRACKING_H
 #define SIMULATION_SESSION_TRACKING_H
@@ -58,7 +59,8 @@ bool __fastcall simulation_watcher_changed(s_simulation_world_owner *watcher);
 /* Appends player changes to updates and increments count for each.
    Runs only for a live in-game session whose membership change count differs from the watcher's
    last player check. Records departures before settings and additions.
-   Skips a new player without a gamepad or with either input index in use on that machine. */
+   Skips a new player without a gamepad or whose user slot or controller index is already
+   in use on that machine. */
 void __stdcall simulation_watcher_collect_player_updates(
 	s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
 

@@ -214,9 +214,10 @@ static __forceinline real plane_ray_fraction(vector3f const *normal, vector3f co
 	return fraction;
 }
 
-// Tests a ray against the polygon, without regard to the radius. A hit must lie nearer than the fraction in
-// result, and replaces it. The plane comes from the first three vertices. Whether the point lies inside the
-// polygon is tested in two dimensions, without the axis that is largest in the normal.
+// Returns a true hit flag if the ray hits the polygon before the fraction in result.
+// A hit replaces the fraction and writes the plane normal. The test ignores the radius.
+// The first three vertices define the plane. The test drops the axis with the largest absolute
+// normal component to check whether the point lies inside the polygon in two dimensions.
 // A parallel ray can hit at its start even off the plane.
 // @retail 0x1edf50
 s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_result *result)
@@ -864,7 +865,8 @@ float c_physics_transform_shape::reach(__m128 const &direction) const
 	return ((c_child_transform const *)this)->havok_transform_shape_get_reach(direction);
 }
 
-// Tests the ray in child coordinates and turns the hit normal back on success.
+// Returns a nonzero hit flag if the ray hits the child. The test runs in child coordinates.
+// On a hit, it rotates the normal back to the caller's coordinates.
 c_havok_child_ray_result c_physics_transform_shape::cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 {
 	return ((c_child_transform const *)this)->havok_transform_shape_cast_ray(ray, hit);

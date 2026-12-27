@@ -98,7 +98,8 @@ bool location_is_visible_to_players(s_location const *location)
 	return bit_vector_test(g_current_game->visible_clusters, cluster_index);
 }
 
-/* Actors and effects also use location_point_in_zone_inline directly to match the original's code. */
+/* Returns true if the point is submerged in its cluster's fog zone.
+   Actors and effects also use location_point_in_zone_inline directly to match the original's code. */
 __declspec(noinline) bool location_point_is_submerged(
 	s_location const *location, point3f const *point, short *material_type);
 

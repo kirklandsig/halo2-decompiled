@@ -313,9 +313,11 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-// Picks the next joint search action in order. If the target's view requests a restart,
-// the actor considers the actions from the beginning on this same decision.
-// A current target must have a tracking record. The actor lookup is written out to avoid a call.
+// Choose the next search action in order, return continue to keep the current action,
+// or return NONE to end the search. Without a target, return NONE.
+// If the target's tracking record requests a restart, consider the actions from the
+// beginning on this same decision. A current target must have a tracking record.
+// The actor lookup is written out to avoid a call.
 // @retail 0x1b4d10
 short __stdcall actor_behavior_joint_search_choose(long actor_index, short level, long candidate_slot, long joint_address)
 {

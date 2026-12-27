@@ -225,7 +225,9 @@ s_pathfinding_data *pathfinding_get_current_block(void)
 	return result;
 }
 
-/* the sectors of one collision part of an object: the key of the part, and its first and last sector */
+/* Gives the collision part's key and its first and last sectors. The same record appears as
+   s_path_node_sector_range in path_node_bindings.cpp. The low short of unknown0c is the index
+   of the object node that moves these sectors. */
 struct s_contact_surface_range
 {
 	long key;
@@ -234,8 +236,9 @@ struct s_contact_surface_range
 	long unknown0c;
 };
 
-/* an object or a structure instance with sectors of its own: first and last are those of an instance, ranges
-   those of the parts of an object */
+/* Describes the sectors of an object or a structure instance. An instance uses first and last.
+   An object uses one range per collision part. In s_path_object_sectors in path_node_bindings.cpp,
+   bit 0 of unknown00 indicates node bindings. unknown14 holds the node count and table pointer. */
 struct s_contact_surface_owner
 {
 	long unknown00;

@@ -1,7 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
-// The steering of one creature of a swarm: how it gathers, attacks, keeps its distance, takes a body,
-// scatters or follows a command script. swarm_update calls swarm_creature_update_steering for each creature every
-// tick. The orders come from swarm_behaviors.cpp and actor_behavior_command_script.cpp.
+// Steers one swarm creature as it gathers, attacks, keeps its distance, takes a body,
+// scatters or follows a command script. Start at swarm_creature_update_steering.
+// Each time swarm_update runs, it calls this function for every creature in the swarm.
+// The orders come from swarm_behaviors.cpp and actor_behavior_command_script.cpp.
 
 #include "string_handles.h"
 #include "ai_object_iterators.h"
@@ -223,8 +224,9 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				break;
 			case _swarm_order_hold_distance:
 			hold_distance:
-				// Goes to the target when too far, backs off when too near and else only faces it. Wandering
-				// that would work against this is taken away.
+				// Approach when too far away, back off when too close and otherwise just face the target.
+				// Clear the forward component of each stored wander direction if it opposes the movement.
+				// The later wander pass can still add movement.
 				if (has_target)
 				{
 					swarm_get_displacement(&target_position, &creature->position, &target_direction);
@@ -276,10 +278,10 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				}
 				break;
 			case _swarm_order_claim_body:
-				// Approach the chosen body marker and attach at a nonzero distance under 0.2 units.
-				// Give up if the marker is missing. While walking on the ground, also give up if the
-				// direction to it points almost straight into the ground, or almost straight out of it
-				// on slopes under 45 degrees.
+				// Approach the chosen body marker. Give up if it is missing.
+				// At a nonzero distance under 0.2 units, try to attach before testing the ground.
+				// From farther away, a grounded walker gives up if the direction to the marker points
+				// almost straight into the ground, or almost straight out of it on slopes under 45 degrees.
 				if (has_target)
 				{
 					short marker_count = 0;

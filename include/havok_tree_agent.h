@@ -22,8 +22,9 @@ c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long other, long tre
 c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(
 	long tree, long other, long input, long contact_manager);
 
-/* The dispatcher pairs tree type 3 with every shape type in both orders. The wildcard -1 covers types 1
-   through 31. */
+/* Registers the agent factory and the penetration, closest point and linear cast queries
+   for tree type 3 paired with every shape type in both orders.
+   The wildcard -1 covers types 1 through 31. */
 void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table);
 
 #endif

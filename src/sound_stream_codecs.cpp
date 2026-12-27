@@ -640,7 +640,7 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 	IDirectSoundBuffer_SetVolume(m_buffers->reverb_buffer, k_silent_volume);
 }
 
-/* The mix's level for the sends of a mono or stereo sound. A stereo sound can ask for 0 dB instead. */
+/* Returns the mix's send level for a mono or stereo sound. Returns 0 dB if a stereo sound requests unity gain. */
 inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_send_parameters *parameters, long channel_type)
 {
 	return channel_type == _sound_channel_type_stereo ?

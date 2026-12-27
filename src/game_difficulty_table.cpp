@@ -46,7 +46,9 @@ real game_get_campaign_modifier(short row)
 	return game_lookup_difficulty_modifier(difficulty, row);
 }
 
-/* Each entry gives the alternate row for a friendly team. A value of -1 means there is none. */
+/* Each entry gives the alternate row for a friendly team. A value of -1 means there is none.
+   Rows 0 through 3 cover damage, body capacity, shield capacity and recharge.
+   Rows 4 through 7 give the friendly factors in the same order. */
 const unsigned short g_game_friendly_modifier_table[k_difficulty_modifier_count] =
 {
 	k_first_friendly_modifier, k_first_friendly_modifier + 1, k_first_friendly_modifier + 2, k_first_friendly_modifier + 3,

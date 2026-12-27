@@ -192,8 +192,8 @@ long c_unit_type::place_object(long data_size, s_entity_info *info, long *flags,
 	return unit_index;
 }
 
-// Reads a weapon definition, which is sent as its place in the scenario's list plus one, in 9 bits. Returns
-// NONE for 0 or a place outside the list.
+// Returns the weapon definition index from the scenario's list, or NONE for a missing or invalid entry.
+// The stream carries the position in the list plus one in 9 bits. Zero means no weapon.
 static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream)
 {
 	long result = NONE;
@@ -278,7 +278,8 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 
 	if (bitstream_read_flag(stream))
 	{
-		// Zero means no selection. As in the original, distinct slots 4 through 6 pass despite the four-slot inventory.
+		// Zero means no selection. The original accepts distinct slots 4 through 6 despite the four-slot inventory.
+		// GAME_BUILD rejects selections outside the inventory.
 		update->weapon_set_identifier = (short)(bitstream_read_number(stream, k_unit_weapon_set_bits) - 1);
 		update->desired_primary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 		update->desired_secondary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
@@ -615,7 +616,8 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 	if (update_flags & k_unit_update_camouflage)
 	{
 		s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
-		// These two byte-based stores keep the object table reloads between changes.
+		// The two stores set unit->camouflage_strength and camouflaged_unit->camouflage_fade_rate.
+		// These byte-based stores keep the object table reloads between changes.
 		*(real *)((byte *)unit + offsetof(s_unit_record, camouflage_strength)) = update->camouflage_strength;
 		if (update->has_active_camouflage)
 		{

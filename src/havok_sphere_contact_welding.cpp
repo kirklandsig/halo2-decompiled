@@ -229,9 +229,9 @@ __forceinline float havok_sphere_welder_plane_distance(s_havok_triangle_contact_
 	return along;
 }
 
-// Tells whether a contact adds something to a closer one.
-// Penetration deeper than 0.1 always counts as distinct. Shallower contacts must project
-// beyond the plane tolerance to count as distinct.
+// Return true if the other contact must survive this comparison with a closer or equally close contact.
+// A penetration deeper than 0.1 always survives. Otherwise the point must lie in front of the
+// retained contact's plane by more than the tolerance.
 __forceinline bool havok_weld_contact_is_distinct(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
 {
 	if (other->point.value.m128_f32[3] < k_havok_sphere_weld_deep_separation)
@@ -245,7 +245,9 @@ __forceinline bool havok_weld_contact_is_distinct(s_havok_triangle_contact_candi
 	return true;
 }
 
-// Tells whether the closer contact already covers the other one.
+// Return a result whose value is true if the welder can discard the other contact.
+// Its penetration must be at most 0.1, and it must lie behind the retained contact's plane
+// or no farther in front of it than the tolerance. The two contacts can be equally close.
 __forceinline c_havok_repeated_plane_result havok_weld_contact_is_redundant(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
 {
 	return c_havok_repeated_plane_result(!havok_weld_contact_is_distinct(other, closer, tolerance));

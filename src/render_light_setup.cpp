@@ -393,8 +393,8 @@ long light_color_pass_variant(bool uses_secondary_color, bool allows_shadows)
 	return _light_color_plain;
 }
 
-// Selects the shader variant for the extra pass that adds an omnidirectional light's second color.
-// Returns NONE if the light has no second color, shines in only one direction or the material skips that color.
+// Returns shader variant 0 for the extra pass that adds an omnidirectional light's second color.
+// Returns NONE if the light is not omnidirectional, has no second color or the material skips that color.
 // @retail 0x30e00
 long light_second_color_pass_variant(bool uses_secondary_color)
 {
@@ -516,11 +516,12 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 	}
 }
 
-// Marks which level geometry and objects the light illuminates and which of them cast shadows. The light's
-// carrier is parent_index, the object it hangs on, together with root_index, that object's topmost parent, or
-// all objects if either index is NONE. Any carrier flag of the light marks the carrier anew, also where the
-// light excludes object shadows. The carrier then gets both light and shadow. Only with
-// k_light_treats_carrier_apart_flag do the other two carrier flags take away its light or its shadow.
+// Marks which level geometry and objects the light illuminates and which of them cast shadows.
+// The carrier consists of parent_index, the object the light hangs on, and root_index, its topmost parent.
+// If either index is NONE, the carrier rules apply to all objects.
+// Any of k_light_spares_carrier_flag, k_light_without_carrier_shadow_flag or k_light_treats_carrier_apart_flag
+// marks the carrier again, even when the light excludes object shadows. The carrier gets both light and
+// shadow unless k_light_treats_carrier_apart_flag lets the first two flags remove one or both.
 // A full shadow over several clusters sets shadow opacity to one. The caller's casts_shadow stays unchanged.
 // @retail 0x31660
 void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibility_object_lists *lists,

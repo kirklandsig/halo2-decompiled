@@ -447,7 +447,8 @@ void network_configuration_set_entity_update_defaults()
 	ENTITY_DEFAULTS[_simulation_entity_projectile].stale_update_priority = 0.82f;
 	ENTITY_DEFAULTS[_simulation_entity_projectile].update_maximum_distance = k_simulation_priority_distance;
 
-	// Space out updates to devices, weapons, items and generic objects.
+	// Updates to devices, weapons, items and generic objects take at least 200 milliseconds
+	// to become due. They can still be sent earlier at a lower priority.
 	ENTITY_DEFAULTS[_simulation_entity_device].high_relevance_threshold = 1.0f;
 	ENTITY_DEFAULTS[_simulation_entity_device].low_relevance_threshold = 0.8f;
 	ENTITY_DEFAULTS[_simulation_entity_device].minimum_update_time = k_minimum_spaced_update_ms;
@@ -522,9 +523,10 @@ void network_configuration_set_entity_update_defaults()
 	ENTITY_DEFAULTS[_simulation_entity_breakable_surface_group].update_maximum_distance = k_simulation_priority_distance;
 }
 
-// Sets the simulation's defaults: how soon and with what priority events, entities and player controls are sent,
-// the limits for connection quality levels and the retry counts and timeouts for joining players.
+// Sets the default priorities and timing for simulation events and entities, the update intervals for
+// player controls, the limits for connection quality levels and the retry counts and timeouts for joining players.
 // Distance and aim affect how much an update matters to a player.
+// network_configuration_set_defaults sets the priorities for player controls separately.
 // @retail 0x678d0
 void network_configuration_set_simulation_defaults()
 {
@@ -1113,8 +1115,8 @@ void network_configuration_set_defaults()
 	configuration->clan_member_refresh_time = k_clan_refresh_seconds;
 }
 
-// Supplies the defaults at network startup and when the file cannot be downloaded. Returns true, which marks
-// them as usable contents of the file.
+// Loads the built-in settings and returns true to tell the caller that the request has usable defaults.
+// The game calls this at network startup and when it cannot download the settings file.
 // @retail 0x662e0
 PRIVATE bool __stdcall network_configuration_initialize_defaults(s_pending_request *request)
 {

@@ -21,7 +21,8 @@ enum
 	k_byte_alignment_bits = 0
 };
 
-// Creates a pool for reference lists. Each record holds a list header followed by size bytes of payload.
+// Creates a pool for reference lists. Each record holds a reference header with a key and a link
+// to the next reference, followed by size bytes of payload.
 // Only records whose total size equals k_aligned_reference_size get the extra alignment.
 // @retail 0x296270
 s_record_pool *reference_list_create_pool(char const *name, long size, long maximum_count)

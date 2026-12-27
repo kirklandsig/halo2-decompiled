@@ -368,8 +368,8 @@ complete:
 	return final_value;
 }
 
-/* These two do the same as material_get_pass_tables and material_get_pass_variants. They are written with
-   references to match the original's code. */
+/* Returns the shader pass tables of a material, as material_get_pass_tables does.
+   This function and the next use references to match the original's code. */
 static __forceinline s_shader_pass_tables *material_get_pass_tables_by_reference(long tag_index)
 {
 	long *template_index;
@@ -392,6 +392,8 @@ static __forceinline s_shader_pass_tables *material_get_pass_tables_by_reference
 	return kept_template->tables;
 }
 
+/* Returns the array of variants for the shader pass at entry in this group's list for the stage,
+   as material_get_pass_variants does. */
 static __forceinline s_shader_pass_program_view *material_get_pass_variants_by_reference(long tag, long pass, long stage, long entry)
 {
 	s_shader_pass_tables *tables = material_get_pass_tables_by_reference(tag);
@@ -457,8 +459,9 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 }
 
 
-// Adds a material to a render queue; false if the queue is full. It draws in the stages of its group of passes that
-// and_mask lets through and in those of or_mask. entry is the place of its shader pass in the list of each stage.
+// Adds a material to a render queue and returns true if it enters the queue. Returns false if the queue is full.
+// The material draws in the stages of its group of passes that and_mask lets through and in those of or_mask.
+// entry is the place of its shader pass in the list of each stage.
 // @retail 0x3b9d0
 bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, dword and_mask, dword or_mask,
 	t_record_fill fill, dword draw, void *context, byte entry)
@@ -541,8 +544,8 @@ void render_queues_dispose(void)
 	}
 }
 
-// Tells whether no source of the current batch draws in a stage, from the mask that they share. A source can still
-// turn out to have nothing to draw when it fills its record.
+// Returns true if no source in the current batch requests the stage. The test uses their combined stage mask.
+// A source that requests the stage can still have nothing to draw when it fills its record.
 // @retail 0x3ba90
 bool render_queue_stage_is_empty(long stage, s_record_sources const *sources)
 {
@@ -857,20 +860,20 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
 	return result;
 }
 
-/* Returns the shader tag of a material. */
+/* Returns a pointer to the material's shader definition for the given tag index. */
 PRIVATE __forceinline s_material_shader *material_get_shader(long tag_index)
 {
 	long index = tag_index & k_tag_index_mask;
 	return (s_material_shader *)g_tag_instances[index].bytes;
 }
 
-/* The detail level of a material, which chooses the factor in material_choose_detail_pass. */
+/* Returns the material's detail level. It selects the scale factor in material_choose_detail_pass. */
 PRIVATE __forceinline word material_shader_get_detail_level(s_material_shader const *definition)
 {
 	return definition->detail_level;
 }
 
-/* The stages in which a group of passes draws, one bit for each. */
+/* Returns the stage mask for a group of passes. Bit n means the group draws in stage n. */
 PRIVATE __forceinline dword pass_tables_get_stage_mask(s_shader_pass_tables const *tables, long pass)
 {
 	s_shader_stage_group const *groups = tables->groups;
@@ -878,7 +881,7 @@ PRIVATE __forceinline dword pass_tables_get_stage_mask(s_shader_pass_tables cons
 	return group->stage_mask;
 }
 
-/* The place of a material in the order of transparent items, from two of its flags. */
+/* Returns the transparent sort type from the material's two lowest flags. Lower types draw first. */
 PRIVATE __forceinline long material_shader_get_sort_type(s_material_shader const *definition)
 {
 	bool is_compound = (definition->flags & k_material_is_compound_flag) != 0;
@@ -1218,7 +1221,8 @@ void water_update_transform(s_water_plane_view const *state)
 	matrix[2][1] = g_water_camera_matrix.left.k * width_scale;
 	matrix[2][2] = g_water_camera_matrix.up.k;
 	matrix[2][3] = g_water_camera_matrix.position.z;
-	/* The two near corners, then the two far ones. */
+	/* The two near corners, then the two far ones. The near edge uses an angle of
+	   minus 12 steps of 0.04 times the mesh angle, or -0.48 times the mesh angle. */
 	real corner_x = tanf(-12.0f * (state->mesh_angle * 0.04f));
 	real tangent2 = tanf(state->mesh_angle * 0.5f) * state->width_scale;
 	real corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
@@ -1341,9 +1345,10 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 // The section occupies bits 0 through 8 of the geometry sort key. Bits 9 and 10 stay clear.
 #define k_geometry_key_model_shift 11
 
-// Fills the draw record of a visible part of a model or of the level, or returns false if it draws nothing in the
-// stage. In the lightmap stage the shader variant follows the kind of baked light.
-// The stages of transparent objects use the default material from the render globals if the material does not
+// Builds a draw record for a visible part of a model or the level and returns true if the caller should keep it.
+// The part needs a material variant and a usable vertex program. Light transfer checks the entry's light transfer
+// flag in place of the vertex program test. In the lightmap stage the variant follows the kind of baked light.
+// The stages for transparent objects use the default material from the render globals if the material does not
 // draw transparent objects itself.
 // @retail 0x4cbf0
 bool __stdcall visible_part_fill_record(long tag, long context, long pass, long stage,
@@ -1736,6 +1741,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 		}
 		if (palette_index != NONE)
 		{
+			// Texture stage 3 uses the lightmap palette.
 			lightmap_palette_select(3, palette_index);
 			palette_requested = true;
 		}

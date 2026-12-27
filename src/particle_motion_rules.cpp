@@ -111,8 +111,10 @@ PRIVATE __forceinline real particle_estimate_distance(real squared)
 #define k_particle_minimum_spacing 0.1f
 #define k_particle_spacing_strength_threshold 0.0001f
 
-// Adds a force to result that pulls the particle toward its neighbor at or beyond the spacing radius and pushes
-// it away inside. The radius is at least 0.1. The push weakens as the gap closes.
+// Adds a force to result that adjusts the distance between the particle and its neighbor.
+// Positive strength pulls them together at or beyond the spacing radius and pushes them apart inside.
+// Negative strength reverses both directions. The radius is at least 0.1. Inside it, the force weakens
+// as the gap closes.
 // @retail 0x2b9750
 void particle_add_spacing_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real radius, real strength, vector3f *result)

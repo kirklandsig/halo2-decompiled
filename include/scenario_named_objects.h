@@ -9,7 +9,8 @@
 
 enum { k_scenario_object_name_length = 0x20 };
 
-// A scenario name identifies a placement by type and index.
+// A scenario name identifies a placement by object type and index. An index of NONE means
+// the name has no placement.
 struct s_scenario_object_name
 {
 	char name[k_scenario_object_name_length];

@@ -90,7 +90,7 @@ public:
 		k_list_item_handler_bytes = 0x18
 	};
 
-	/* Drawing waits for the start of the animation and requires a visible, drawable widget. */
+	/* Return true if the widget is visible and drawable and its animation delay has elapsed. */
 	virtual bool can_render() { return ((c_ui_widget *)(void *)this)->c_ui_widget::can_render(); }
 	/* Slot 17 attaches the items as children (ui_list_navigation.cpp). */
 	virtual void attach_items() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::attach_items(); }
@@ -166,7 +166,9 @@ public:
 	   c_ui_screen, so it works only on the screen itself. NONE or missing text gives an empty string. */
 	void screen_get_string(long string_handle, word *buffer);
 
-	/* Count children of this type from zero. A recursive search retries the same index below each child. */
+	/* Return the child at the given index among children of this type, or NULL if absent.
+	   Indices start at zero. If the direct children have no match, a recursive search
+	   retries the same index below each child. */
 	c_widget_text_provider *widget_find_child(long type, long index, long recursive)
 	{
 		return (c_widget_text_provider *)((c_ui_widget *)(void *)this)->find_child(
@@ -212,7 +214,7 @@ public:
 	byte handler[k_list_item_handler_bytes]; /* c_list_item_handler */
 	byte selection_disabled;
 	byte unknown8a1[3];
-	long count; /* rows in use */
+	long count; /* rows in use among the 16 row widgets that get_item_count reports */
 	long row_kind; /* player or team statistics */
 };
 
@@ -314,15 +316,16 @@ inline long list_get_skin_index(c_widget *widget) { return ((c_ui_item_list *)(v
    outside the skin list. */
 s_sprite_placement *ui_definition_get_skin(short index);
 
-/* Depth is the animation offset along z. */
+/* Return the widget's depth, which is its animation offset along z. */
 inline real widget_get_depth(c_widget *widget) { return ((c_ui_widget *)(void *)widget)->get_depth(); }
 
 /* Project both corners at the same depth in place and return rect. */
 s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *bounds);
 
-/* Draws a sprite in the rectangle to, with the given tint and blend mode, if its texture is ready. Sampling starts
-   at the image's top left and covers the width and height of from in pixels. A nonzero low byte of clamp limits it
-   to the image edges. */
+/* Draws a sprite in the rectangle to with the given tint and blend mode if the cache supplies a texture.
+   The caller must supply a full s_bitmap_element because the texture flags follow the s_sprite_element prefix.
+   Sampling starts at the image's top left and covers the width and height of from in pixels.
+   A nonzero low byte of clamp limits sampling to the image edges. */
 void ui_draw_sprite(
 	s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode);
 

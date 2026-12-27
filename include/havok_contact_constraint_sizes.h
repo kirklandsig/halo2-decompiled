@@ -1,5 +1,7 @@
-/* A contact constraint keeps a stable ID for each point even when its slot changes. The owning island
-   adjusts the space reserved for solver rows as the pair gains and loses points. */
+/* A contact constraint keeps a stable ID for each point even when its slot changes.
+   An island is a group of bodies that the solver handles together. The island adjusts
+   the space reserved for solver rows as the pair gains and loses points.
+   Each row handles one direction of force or torque. */
 
 #ifndef HAVOK_CONTACT_CONSTRAINT_SIZES_H
 #define HAVOK_CONTACT_CONSTRAINT_SIZES_H

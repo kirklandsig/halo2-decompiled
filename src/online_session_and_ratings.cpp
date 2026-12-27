@@ -329,7 +329,8 @@ long matchmaking_rating_change_against(long player_standing, long opponent_stand
 	return result;
 }
 
-// Finds the index of the hopper with an identifier; false if there is none.
+// Returns true and writes the hopper's index to index if its identifier matches.
+// Returns false and leaves index untouched if no hopper matches.
 // @retail 0x75790
 bool __stdcall matchmaking_hopper_find_by_identifier(dword identifier, long *index)
 {
@@ -571,7 +572,8 @@ void online_round_end(long reason)
 	}
 }
 
-// Creates the id of a new online round, if signed in; false if it could not.
+// Returns true if Xbox Live supplies a new round ID in created_id.
+// Returns false if this machine is disconnected or the request fails.
 // @retail 0x73ae0
 bool online_round_create_id(unsigned __int64 *created_id)
 {
@@ -638,8 +640,9 @@ long __stdcall online_round_get_status(long game_round_id_low, long game_round_i
 
 long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLONG const *round_key, long seconds);
 
-// Ends any earlier online round and registers a new one for the session. An earlier extension task is
-// forgotten without being closed. A game's results belong to the round when they carry the same game_round_id.
+// Ends any earlier online round and starts registration of a new one for the session.
+// An earlier extension task is forgotten without being closed.
+// A game's results belong to the round when they carry the same game_round_id.
 // @retail 0x73bc0
 void online_round_begin(const s_session_id *session_id, const s_session_id *round_key,
 	__int64 game_round_id, bool teams_enabled)

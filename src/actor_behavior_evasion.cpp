@@ -207,8 +207,8 @@ short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Searches for a firing position away from the hazard and sends the actor there.
-// Returns true even if no position is found.
+// Try to move to a firing position away from the hazard and always return true.
+// If the search finds no position, the actor holds still and releases its claim.
 // @retail 0x1a9400
 bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 {

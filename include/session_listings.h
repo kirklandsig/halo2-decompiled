@@ -34,17 +34,19 @@ public:
 	   and so on. */
 	virtual void fill_properties(s_session_listing_properties *out);
 
-	/* Minimum milliseconds between changes to the listed properties. The first update and changes
-	   to the party size mask or either level limit bypass the wait. */
+	/* Returns the minimum wait in milliseconds between attempts to update the listed properties.
+	   The first update and changes to the party size mask or either level limit bypass the wait. */
 	virtual long get_update_interval();
 
 	/* Return the bytes written, rounded up, or zero to omit the description. */
 	virtual long write_probe_reply(long buffer_size, void *buffer) { return 0; }
 
-	/* Probe reply bandwidth in bits per second. The party uses a separate rate during play. */
+	/* Returns the bandwidth in bits per second for replies to probes from other machines.
+	   The party uses a separate rate during play. */
 	virtual long get_probe_bandwidth();
 
-	/* A signed-in host can list a party once the manager has a session, unless the game is offline. */
+	/* Returns true when this machine is signed in, the manager has a session and this machine
+	   hosts a party whose network type is not offline. */
 	virtual bool should_advertise();
 
 	s_session_owner_view *source;      /* The session manager's state and its three sessions. */

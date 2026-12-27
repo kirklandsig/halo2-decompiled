@@ -1,4 +1,4 @@
-/* Iterating over the clusters occupied by an object. */
+/* Visits the clusters occupied by an object. Clusters are regions of the map joined by portals. */
 
 #ifndef OBJECT_CLUSTER_WALK_H
 #define OBJECT_CLUSTER_WALK_H

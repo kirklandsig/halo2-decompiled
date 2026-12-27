@@ -233,7 +233,7 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 		memcpy(point_output, &marker.matrix.position, sizeof(point3f));
 	}
 	else
-		memcpy(point_output, &point_output[1], sizeof(point3f)); /* The position follows the sight point. */
+		memcpy(point_output, &point_output[1], sizeof(point3f)); /* Copy sample->position, which follows the sight point. */
 	object_root_read_velocities(object_index, &(*sample_reference)->velocity, NULL);
 	s_object_common_datum *root = actor_query_object(actor_query_root(object_index));
 	(*sample_reference)->location = root->location;
@@ -458,7 +458,8 @@ void actor_clear_bsp_locations(long actor_index)
 #pragma inline_depth(0)
 		s_actor_object_observation *prop_block = prop_state_get_from_ref(prop);
 #pragma inline_depth()
-		// The node lookup returns the tracking fields as a partial view.
+		// prop_node_view calls prop_view_get_from_node through the behavior's partial view.
+		// Cast back to the full tracking record for the search fields below.
 		s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view((s_prop_node_view *)prop);
 		location_make_empty(&prop_block->location);
 		prop_block->sector_index = NONE;
@@ -723,6 +724,7 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 			short entry_team = k_actor_team_unspecified;
 			if (resolved_squad != NONE)
 			{
+				// squad_data supplies the bytes of g_scenario->squads.
 				// Byte addressing of the squad placement preserves the code around the null test.
 				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
 					(resolved_squad & k_record_pool_index_mask) * (long)sizeof(s_squad_placement_definition));
@@ -796,6 +798,7 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			short entry_team = k_actor_team_unspecified;
 			if (squad_index != NONE)
 			{
+				// squad_data supplies the bytes of g_scenario->squads.
 				// Byte addressing of the squad placement preserves the code around the null test.
 				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
 					((squad_index & k_record_pool_index_mask)) * (long)sizeof(s_squad_placement_definition));

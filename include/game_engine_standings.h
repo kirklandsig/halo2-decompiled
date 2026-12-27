@@ -30,7 +30,7 @@ long __fastcall game_engine_get_player_rank(long player, long excluded_team, lon
    Teams tied on all other criteria share a rank. */
 void __fastcall game_engine_build_standings(s_score_display *display, long mode, bool break_ties_by_team_index);
 
-/* After a score change in an active round, announces changes in the lead and saves the new standings.
+/* Announces changes in the lead and saves the new standings after a score change in an active round.
    Oddball, King of the Hill and Territories omit the announcement for tying the lead. */
 void __fastcall game_engine_refresh_round_leaders();
 

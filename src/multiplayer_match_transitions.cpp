@@ -134,7 +134,8 @@ void game_engine_tick_gameplay()
 		else
 			++globals->inactive_ticks;
 
-		// Fade each view after prolonged inactivity or when an active player's respawn clock shows zero.
+		// Fade each view after prolonged inactivity. Also fade it when a player still in play
+		// has no unit and the respawn countdown has reached zero or less.
 		for (long local = players_first_active_local_player(); local != NONE; local = local_player_next_inline(local))
 		{
 			long index = player_get_index(local);

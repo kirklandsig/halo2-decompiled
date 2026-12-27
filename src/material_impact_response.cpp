@@ -121,6 +121,7 @@ static inline s_global_material *global_material_at(s_tag_header_globals const *
 	return result;
 }
 
+// Returns the first global material with this key, or NULL if none matches.
 // This declaration keeps the original inlining of the key lookup.
 inline s_global_material *global_material_get_by_key(long key);
 

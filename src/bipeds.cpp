@@ -1841,10 +1841,11 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 	}
 }
 
-/* Applies the push of a hit and the spin it gives, unless the unit's definition blocks damage impulses.
-   Living bipeds take half the impulse and spin only if they fly or align themselves to surfaces. An impulse
-   over 1.4 marks the biped airborne, frees a fallen body from its platform and ragdoll, and spins a dead
-   biped. */
+/* Applies the push and spin of a hit unless the unit's definition blocks damage impulses.
+   Living bipeds take half the push and spin only if they fly or align themselves to surfaces.
+   A hit of strength 1.4 or less gives a biped in fallen physics no linear push, even if it is alive.
+   A stronger hit marks the biped airborne, frees a fallen body from its platform and ragdoll,
+   and spins a dead biped. */
 // @retail 0xde620
 void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f const *impulse)
 {
@@ -2093,7 +2094,8 @@ void biped_clear_ground_cache(long biped_object_index)
 	biped->ground_probe_time = NONE;
 }
 
-/* Exposes the current eye, standing eye, crouching eye and offset modes of biped_eye_point. */
+/* Writes the point from which the biped aims. Calls biped_eye_point with the requested mode
+   for the current eye, standing eye, crouching eye or offsets from an origin. */
 // @retail 0xdef60
 void __stdcall biped_get_aim_origin(point3f *point, long biped_object_index, short mode, point3f const *origin,
 	vector3f const *forward, real const *offsets)
@@ -2468,7 +2470,9 @@ void biped_restore_height_after_lunge(long biped_object_index)
 	word_flags_set(&biped->biped_flags, _biped_lunge_height_started_bit, false);
 }
 
-/* Finds the height correction left after a lunge. Kept out of line to match the original's code. */
+/* Writes the height correction left after a lunge and returns true if any steps remain.
+   Otherwise it returns false and leaves the output alone.
+   Kept out of line to match the original's code. */
 __declspec(noinline) bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
 /* Writes the signed height offset from the physics body to the biped in world units and returns true. Without
@@ -3735,11 +3739,12 @@ void biped_check_long_fall(long biped_object_index)
 __declspec(noinline) long unit_animation_get_overlay_name(long object_index);
 void biped_update_tumble_rotation(long biped_object_index);
 
-/* Kills a walker that falls faster than the fatal speed, unless it is immune or the game is multiplayer. Its
-   descent counts relative to its platform. A vehicle's rider takes fall damage only if the vehicle's
-   definition allows it, and then its unadjusted vertical velocity counts.
-   Above the limit, a biped outside the level structure is also deleted, dead or alive, unless it is a
-   player's or a client copy. */
+/* Kills a walker that falls faster than the fatal speed unless it is immune or the game is multiplayer.
+   Descent counts relative to the platform. A vehicle's rider takes fall damage only if the vehicle's
+   definition allows it. In that case the test uses the root object's unadjusted vertical velocity.
+   Multiplayer skips the speed test. So does a rider without immunity whose vehicle rules out fall damage.
+   A walker that exceeds the limit outside the level structure is marked for deletion, dead or alive,
+   unless it belongs to a player or is a client copy. */
 // @retail 0xe3700
 void biped_check_fatal_descent(long biped_object_index)
 {
@@ -3930,6 +3935,8 @@ void __stdcall biped_request_vehicle_airborne_dialogue(long biped_object_index)
 			bool falling = false;
 
 			// A missed downward probe leaves one more chance to find ground along the flight path.
+			// The predicted drop is gravity times half the square of the two-second lookahead.
+			// This gives the factor 2.0f in the vertical displacement.
 			biped->last_fall_dialogue_time = time;
 			if (!biped_probe_ground(NULL, g_real_math_down3d, NONE, biped_object_index, NONE, k_vehicle_fall_probe_length,
 				NULL, NULL, NULL, NULL, NULL, NULL))
@@ -4327,9 +4334,11 @@ done:
 	return result;
 }
 
-/* Gives a dying biped the physics of a fallen body. One that rises in the air is first lifted a little, by at
-   most twice the contact margin. The hit node and direction are saved for the push of the ragdoll.
-   Placing a biped dead freezes the final pose and rules out a ragdoll. */
+/* Gives a dying biped the physics of a fallen body. Before entering fallen physics, an unattached
+   airborne biped rising faster than k_minimum_rising_speed gets a lift if its crouching height
+   exceeds twice its radius. The lift is at most twice the contact margin.
+   On entering fallen physics, the biped saves the hit for the ragdoll's push if both a node and
+   a direction are supplied. Placing a biped dead freezes the final pose and rules out a ragdoll. */
 // @retail 0xe4a20
 void __stdcall biped_on_death(long biped_object_index, long hit_node_index, point3f const *hit_direction, bool placed_dead)
 {
@@ -4384,9 +4393,10 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
 	}
 }
 
-/* Plays the pivot effect when a biped stops stepping or lands and then idles or turns for more than 0.1
-   seconds. Its sounds are scaled by the strength of the last footstep (footstep_scale, 127 is full). A turn
-   at frame zero or without a valid animation can also trigger the effect, with its sounds at full scale. */
+/* Plays the pivot effect when a biped switches from a step or airborne animation to idle or a turn
+   and the timer passes 0.1 seconds. The last step or airborne tick counts as the first tick.
+   The strength of the last footstep scales the sounds (footstep_scale, 127 is full).
+   A turn at frame zero or without a valid animation can also trigger the effect at full sound scale. */
 // @retail 0xe4c50
 void biped_play_pivot_effect(long biped_object_index)
 {

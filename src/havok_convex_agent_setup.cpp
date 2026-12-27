@@ -33,8 +33,9 @@ c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_sid
 	separation_distance = k_havok_no_cached_separation;
 }
 
-// Sweep the first shape past the second. The optional second collector receives
-// contacts at the starting position with their signed separations.
+// Sweeps the first shape past the second and reports the fraction of travel at contact
+// to the first collector. The optional second collector receives the nearest contact
+// below tolerance at the starting position, with its signed separation.
 void c_havok_convex_pair_agent::cast_pair(void const *first_body, void const *second_body, void const *input, void *collector, void *second_collector)
 {
 	havok_pair_agent_linear_cast(first_body, second_body, input, collector, second_collector);

@@ -20,7 +20,7 @@ public:
 	virtual void set_name_slot() {}
 	virtual void get_type_descriptor_slot() {}
 	virtual void add_referenced_object_slot() {}
-	// Slot 5 returns the shape kind used to index the dispatcher's type masks.
+	// Returns the shape kind used to index the dispatcher's type masks. This is slot 5.
 	virtual long shape_kind() const { return 0; }
 	virtual void get_bounds_slot() {}
 	virtual void reach_slot() {}
@@ -30,7 +30,7 @@ public:
 	virtual void first_key_slot() {}
 	virtual void next_key_slot() {}
 	virtual void make_shape_slot() {}
-	// Slot 14 returns the child's collision filter key. The argument is its shape key.
+	// Returns the child's collision filter key for the supplied shape key. This is slot 14.
 	virtual long get_child_collision_filter(long child_shape_key) const { return 0; }
 };
 
@@ -114,8 +114,9 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_bodies(void const 
 		((s_havok_world_collidable const *)body_b)->info.collision_filter);
 }
 
-// Tests whether a shape or one of its parts can collide with the selected child of another collection.
-// Whole shapes use the root filter. Parts use the first ancestor collection's key, or zero if there is none.
+// Returns true if a shape or one of its parts can collide with the selected child of another collection.
+// A whole shape uses the root's filter key. For a part, the first ancestor collection looks up
+// the part's filter key from its shape key. Without such a collection, the filter key is zero.
 // @retail 0x2dfa20
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain, long other_body, c_havok_filtered_collection const *other, long child_shape_key)
 {

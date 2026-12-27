@@ -60,7 +60,8 @@ public:
 	virtual void cleanup();
 
 protected:
-	/* The triangle-first agent calls these directly to avoid dispatching back to its own methods. */
+	/* Run the overlap test, closest point query and contact update with the multisphere first.
+	   The triangle-first agent calls these helpers directly to avoid dispatching back to its own methods. */
 	void havok_multisphere_triangle_test_overlap(void const *multisphere_body, void const *triangle_body,
 		void const *input, void *collector)
 	{

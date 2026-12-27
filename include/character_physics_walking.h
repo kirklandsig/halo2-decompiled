@@ -40,11 +40,11 @@ void __fastcall vector3f_cross_product(vector3f const *first, vector3f const *se
 void __stdcall character_physics_step_walker(
 	s_walker_state *history, byte *out, s_biped_movement_input const *input);
 
-/* Updates the ground normal, material and landing speed from the s_biped_physics_input at request, and the
-   s_biped_physics_result at out. The caller must have set the result's three indices to NONE. Of the result's flags
-   only k_contact_airborne is cleared here.
-   A jump or its contact delay skips the ground search and clears the surface. An inactive component always counts as
-   grounded. */
+/* Updates the walker's ground normal, material and landing speed in history. Reports contact flags and indices
+   in the s_biped_physics_result at out. The request points to an s_biped_physics_input.
+   The caller must have set the result's three indices to NONE. Only k_contact_airborne is cleared here.
+   A jump or its contact delay skips the ground search and clears the surface. An inactive component always
+   counts as grounded. */
 void __fastcall character_physics_update_ground_contact(byte const *request, s_walker_state *history, byte *out);
 
 #endif

@@ -1,5 +1,7 @@
-/* Network messages encode a direction as a point on an icosahedron. A roll angle completes an orientation,
-   and a logarithmic length turns a direction into a velocity. */
+/* Packs and unpacks directions, orientations and velocities in network messages. A direction selects
+   a face of an icosahedron and a grid point in its plane. A roll angle completes an orientation,
+   and a logarithmic length turns a direction into a velocity.
+   This file also declares routines for writing a flag and reading a string of 16-bit characters. */
 
 #ifndef BITSTREAM_VECTORS_H
 #define BITSTREAM_VECTORS_H
@@ -32,8 +34,9 @@ struct s_direction_face
 
 extern s_direction_face g_icosahedron_face_frames_table[k_direction_face_count];
 
-/* Returns the index of a direction: the face in the highest 5 of the 17 bits, then 6 bits for each of the two
-   coordinates on it. */
+/* Returns a 17-bit direction index. The highest 5 bits select a face of the icosahedron.
+   Each of the two grid coordinates in its plane takes 6 bits. Rounding down can put the grid point
+   outside the triangle. */
 long __fastcall direction_pack_unit_vector(vector3f const *direction);
 
 /* Unpacks a direction index into a unit vector and returns its length before normalization.
@@ -81,8 +84,9 @@ void __fastcall bitstream_write_flag(s_bitstream *stream, bool value);
 void __fastcall bitstream_write_direction_and_length(
 	s_bitstream *stream, vector3f const *vector, real lo, real hi, long length_bits);
 
-/* Writes an orientation as its up axis and eight bits for the roll of forward about that axis. The up axis is a
-   direction index, or a single set bit when all its components are within 0.0001 of world up. */
+/* Writes an orientation as its up axis and eight bits for the roll of forward about that axis.
+   A single set bit stands for world up when all components are within 0.0001 of world up.
+   Otherwise a clear bit precedes the direction index. */
 void __fastcall bitstream_write_forward_and_up(
 	s_bitstream *stream, vector3f const *forward, vector3f const *up);
 

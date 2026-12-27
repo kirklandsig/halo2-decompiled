@@ -83,7 +83,8 @@ public:
 	/* Writes the local center with the radius in its fourth component and returns out. */
 	virtual __m128 *get_vertices(__m128 *out) const { return part()->c_physics_sphere_shape::get_vertices(out); }
 
-	/* All support vertices are zero. Gather writes count copies regardless of the indices. */
+	/* Writes the local origin as a zero vector for every direction.
+	   The sphere has only one support vertex. gather writes count copies regardless of the indices. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const
 	{
 		part()->c_physics_sphere_shape::get_support(direction, out);

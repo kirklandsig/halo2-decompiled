@@ -249,8 +249,9 @@ void hud_prompt_set_from_string(long local_player_index, long string_handle, lon
 	hud_prompt_set_text(local_player_index, text, prompt_key, sound_tag_index);
 }
 
-/* Returns the slot of a player's queue that a new message takes: the first one in the scan that is free or holds a
-   matching pickup count. If neither exists, the oldest message gives up its slot. */
+/* Returns the first free slot or the first unexpired counting message with matching text, whichever comes first.
+   The existing count selects which text to compare. Counts above one use the plural form.
+   If neither slot exists, the oldest message gives up its slot. */
 // @retail 0x24ccdb
 s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, word const *plural_text)
 {
@@ -283,8 +284,8 @@ s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, w
 	return oldest;
 }
 
-// Adds a pickup to the message that counts its kind, or queues a new message. Each pickup refreshes the message time.
-// The accumulated total selects the singular or plural text.
+// Adds a count to a matching message or starts a new message. Both pickups and game events use this function.
+// Each addition refreshes the message time. The accumulated total selects the singular or plural text.
 // @retail 0x24caac
 void hud_message_add_count(long local_player_index, word const *text, word const *plural_text, long count)
 {
@@ -665,7 +666,8 @@ void hud_draw_player_messages(long local_player_index)
 			long message_height = 0;
 			text_set_style(font, NONE, _text_justification_left, 0, &color, &shadow_color);
 
-			/* The text of a pickup message names the count, which parse_text_substitutions reads from the HUD. */
+			/* For a nonzero count, parse_text_substitutions reads the total from the HUD.
+			   A zero count leaves the message text unchanged. */
 			if (message->has_count)
 			{
 				if (message->count)

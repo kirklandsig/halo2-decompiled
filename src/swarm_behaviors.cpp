@@ -449,7 +449,8 @@ bool prop_ref_is_usable_body(long prop_ref_index)
 
 // Sends a creature to take over the body of a dead ally. Chooses the unclaimed usable body whose upward marker
 // is closest to the actor and assigns it to the free creature nearest the body's origin. Does so only with AI
-// active and at most 13 awake actors. Always returns done, since the creature approaches the marker on its own.
+// active and at most 13 awake actors. Always returns NONE, even on success. The trigger proposes no new
+// behavior for the actor because the assigned creature approaches the marker on its own.
 // @retail 0x256810
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot)
 {

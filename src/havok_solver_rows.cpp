@@ -45,7 +45,9 @@ static inline __m128 body_axis(__m128 const &axis, s_havok_jacobian_body_input c
 	return result;
 }
 
-// The cross product of a lever arm and an impulse axis gives the turning effect of the impulse.
+// Return the cross product of a and b, in that order.
+// Crossing the lever arm with the impulse axis gives the turning effect of the impulse.
+// The builders reverse the order for the opposite impulse on body B.
 static inline __m128 cross_axis(__m128 const &a, __m128 const &b)
 {
 	__m128 reverse = _mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_zxy), _mm_shuffle_ps(b, b, k_shuffle_yzx));

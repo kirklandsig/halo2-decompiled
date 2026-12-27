@@ -19,8 +19,9 @@ void __cdecl havok_body_export_description(
 
 /* Applies the description's properties and requests its motion type.
    The body's shape, broad phase type, position and rotation stay the same.
-   The resulting motion type determines which settings apply. Fixed bodies skip velocity,
-   damping and deactivator changes. Only dynamic bodies take the new inertia, center of mass and mass. */
+   The resulting motion type determines which settings apply. Fixed bodies skip changes
+   to velocity, damping and the deactivator, which determines when the body goes to sleep.
+   Only dynamic bodies take the new inertia, center of mass and mass. */
 void __cdecl havok_body_import_description(
 	c_havok_body_motion_view *object, s_havok_body_motion_description const *description);
 

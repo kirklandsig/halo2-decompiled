@@ -1754,6 +1754,7 @@ s_voice_routing g_voice_routing;
 long voice_player_settings_get_game_recipients(s_voice_player_settings *settings, long player);
 dword voice_player_settings_get_lobby_recipients(s_voice_player_settings *settings, long player);
 
+// Returns true if player has muted other.
 // This declaration lets the original compiler inline the mute check in the recipient loop.
 static __forceinline bool voice_player_has_muted(long player, long other);
 
@@ -3063,7 +3064,7 @@ void voice_channels_reset_on_player_change(void)
 }
 
 // Updates the local port mode and checks the online mute list for remote players.
-// The session receives the player's voice flags and mute mask.
+// It saves the player's voice flags and mute mask in the local user record for the session.
 // @retail 0x541a0
 void __stdcall voice_update_local_talker(long player)
 {

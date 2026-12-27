@@ -13,9 +13,10 @@ struct s_lighting_record;
    Otherwise a local first-person view supplies the unit and up to four models for the arms, weapons and body. */
 void __fastcall first_person_render_models_update();
 
-/* Returns scripted light first, then baked light, then the root object's cached light. Only a root
-   updates the sample using the projected diameter in pixels. A child copies the root's light into its own slot
-   when possible. Without a root slot, the result uses shared temporary storage. */
+/* Returns scripted light first, then light stored in the level, then the root object's cached light.
+   The root is the object itself or its topmost parent. Only the root updates the sample using the
+   projected diameter in pixels. A child copies the root's light into its own slot when possible.
+   Without a root slot, the result uses shared temporary storage. */
 s_lighting_record *__fastcall object_lighting_for_drawing(long object_index, real screen_size);
 
 /* Returns the slot index if it still belongs to this object. Otherwise takes a free slot or reuses

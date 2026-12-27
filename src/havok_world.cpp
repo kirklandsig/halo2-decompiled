@@ -207,8 +207,8 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 /* The startup and runtime pools share a page-aligned block of virtual memory. */
 void *g_havok_memory_block;
 
-// The game reserves the object counter and the storage for components and impacts
-// before the first structure begins simulation.
+// Allocates the resources for physics simulation before the first structure begins simulation.
+// Initializes the object counter, scenery map, impact records, components and memory pools.
 // @retail 0x1c25a0
 void havok_allocate_simulation_resources(void)
 {
@@ -1276,7 +1276,7 @@ PRIVATE __forceinline hkBool contact_metadata_flag(s_shape_material const *mater
 	return result;
 }
 
-// Decides whether the first body can collide with the selected shape of the second body.
+// Returns true if the first body can collide with the selected shape of the second body.
 // A key of NONE selects the second body's own shape. A material flag can exclude a convex shape
 // from contact with the fixed BSP body. Otherwise the two root bodies' collision group keys decide.
 // @retail 0x1c32d0
@@ -1331,7 +1331,8 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
 		(long)(sizeof(c_contact_rule_fallback) + sizeof(pair_object_filter))))->accepts(root->filter_key, key_b);
 }
 
-// Tests one child of a shape collection against the first body through the level collision filter.
+// Returns true if the level collision filter allows the first body to collide with the selected
+// child of the second body. A key of NONE selects the second body's own shape.
 hkBool c_havok_bsp_collision_filter::havok_mask_filter_test_child(
 	s_havok_shape_kind_flags const *const *query, s_havok_filtered_shape_chain const *first_body,
 	long second_body_address, c_havok_filtered_collection const *container, long key)
@@ -1636,7 +1637,8 @@ static inline long fixed_memory_debug_size(s_fixed_memory_statistics_16 const *s
 #define k_havok_memory_total_kb 1045.109375
 #define BYTES_TO_KB(bytes) ((real)(bytes) / 1024.0f)
 
-/* The report counts active, inactive and fixed entities separately. For each kind of component
+/* Formats statistics on simulation islands, entities, memory pools and component storage.
+   The report counts active, inactive and fixed entities separately. For each kind of component
    storage it gives the total in kilobytes and the largest amount used by one component in bytes.
    The flags argument is unused. The game formats each line through havok_printf without displaying it. */
 // @retail 0x1c4590 standard

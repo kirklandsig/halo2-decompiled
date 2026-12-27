@@ -1017,8 +1017,9 @@ void c_pause_game_screen::update_tree()
 	pause_game_screen_update_objectives(this);
 }
 
-/* Handles pause screen input and returns true if the event is handled. B or Back starts
-   the closing animation on both pause screens. The base screen handles other events. */
+/* Handles campaign pause screen input and returns true if the event is handled.
+   B or Back starts this screen's closing animation. The multiplayer pause screen
+   handles those buttons the same way. The base screen handles other events. */
 // @retail 0x232102
 bool c_pause_game_screen::handle_event(s_widget_event *event)
 {

@@ -465,8 +465,9 @@ char const g_player_configuration_cache_path[] = "z:\\player_configuration_cache
 bool g_player_configuration_cache_write_done = true;
 s_file_handle g_player_configuration_cache_file = { INVALID_HANDLE_VALUE };
 
-/* Loads the cache from its file. Returns false if the file is missing or has another size, if the checksum is
-   wrong or if the cache in it is not sound; the caller then has to reset the cache. */
+/* Loads the cache from its file and returns true if it passes validation.
+   Returns false if the file is missing, has the wrong size or contains a bad checksum or invalid cache.
+   The caller must reset the cache on failure. */
 // @retail 0x7fa40
 bool player_configuration_cache_load(void)
 {

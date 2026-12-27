@@ -31,7 +31,7 @@ struct s_firing_position_search
 	byte unknown02[0x14 - 0x2];
 	bool allows_flagged_positions;
 	byte unknown15[0x19 - 0x15];
-	bool unknown19; /* Within travel_score_range in the scoring view. */
+	bool unknown19; /* The scoring view uses this byte as the second byte of the real travel_score_range at 0x18. */
 	byte unknown1a[0x59 - 0x1a];
 	bool allows_perches;
 	byte unknown5a[0x64 - 0x5a];

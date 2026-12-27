@@ -1,7 +1,8 @@
-/* A short view of an object for scripts that move it: the flags for its placement and its physics. A script can
-   move an object to a flag of a cutscene. A scripted animation relative to another object first moves the unit
-   or scenery to the map origin, facing along the first axis. Both put an object whose placement is hidden back
-   into the map. */
+/* Gives scripts access to the placement and physics flags of an object they move.
+   A cutscene flag specifies a position and facing on the map. A script can move an object there
+   or turn it to face that direction. A scripted animation relative to another object first moves
+   the unit or scenery to the map origin, facing along the first axis. Both operations can put
+   an object whose placement is hidden back into the map. */
 
 #ifndef OBJECT_DEFAULT_PLACEMENT_H
 #define OBJECT_DEFAULT_PLACEMENT_H

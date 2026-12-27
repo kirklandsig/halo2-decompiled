@@ -96,6 +96,7 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 
 enum { k_light_limit = 350, k_light_cluster_limit = 512 };
 
+// Empties the light pool and the cluster partition and resets the light globals.
 // Declared noinline to match the original's code: the caller keeps a separate call.
 __declspec(noinline) void lights_reset();
 
@@ -265,6 +266,7 @@ real light_switch_get_fraction()
 	return result;
 }
 
+// Marks the light as visited and returns true on its first visit in the current visibility pass.
 // Declared noinline to match the original's code: the visibility query keeps a separate call.
 __declspec(noinline) bool light_mark_visited(long index);
 
@@ -958,8 +960,9 @@ PRIVATE inline void light_project_point(transform4x3f const *matrix, vector3f co
 	result->y = scale * transformed[1];
 }
 
-// Builds the projections of a light, each a camera of the visibility search: six for a sphere, one for each face of a
-// cube round it, and one along its direction for the other kinds. A zero origin offset gives a division by zero.
+// Builds the cameras used to search for visible clusters from the light.
+// A sphere uses six cameras, one for each face of a cube around it. Other shapes use one camera
+// looking along the light. For these shapes, a zero origin offset gives a division by zero.
 // @retail 0xc1d90
 void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *entries, short *count)
 {
@@ -1008,7 +1011,8 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			vector3f_assign(direction, 0.0f, -1.0f, 0.0f);
 			direction++;
 			vector3f_assign(direction, 0.0f, 0.0f, 1.0f);
-			// A camera at the light that looks through this face
+			// Put a camera at the light looking through this face. Faces 1 and 3 look along the X axis.
+			// Use the left axis as their reference because the forward axis is parallel to the viewing direction.
 			entry->far_distance = shape->sphere_render.radius;
 			entry->is_orthogonal = false;
 			entry->has_near_plane = false;
@@ -1081,6 +1085,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 	}
 }
 
+// Removes a lit light from the cluster partition.
 // Declared noinline to match the original's code. Most of this file expands light_partition_clear instead.
 void __declspec(noinline) light_remove_from_cluster_partition(long light_index);
 

@@ -209,8 +209,9 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 		user->warning_sound_indices, (word *)&user->active_sound_mask);
 }
 
-// Describes what the unit aims at: whether it is a unit that is not hostile, and with a full aim the marks of
-// the target on its model. A trackable target counts at full aim while either hand's weapon with a layout is charged.
+// Sets the HUD flags for the object the unit aims at. One flag identifies a non-hostile unit.
+// At full aim the HUD copies two flags from the selected target on the object's model.
+// It also marks a trackable target at full aim if either hand holds a charged weapon with a HUD layout.
 // @retail 0x13b164
 void new_hud_status_set_target_flags(long object_index, s_hud_player_status *status)
 {
@@ -810,9 +811,9 @@ long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const
 	return result;
 }
 
-// Warns of few loaded rounds or a low battery with three flashes, and with one more every five seconds. While
-// the trigger is pressed, a low or empty reserve or battery flashes at once and starts the five seconds anew.
-// A busy magazine suppresses the low reserve reminder.
+// Warns of few loaded rounds or a low battery with three flashes and one more every five seconds.
+// While that warning is active, pressing the trigger requests an immediate flash for a low or empty
+// reserve or battery and restarts the five-second timer. A busy magazine suppresses the low reserve reminder.
 // @retail 0x13aa27
 void new_hud_update_ammunition_warning(long user_index, byte const *weapon_status_data, byte *warning_state_data,
 	long layout_index, byte const *status_data)
@@ -1270,7 +1271,7 @@ void __stdcall new_hud_update_local_player(long user_index)
 		}
 	}
 
-	/* Let the shown shield follow the unit's: at once when it rises, and after a pause when it drops. */
+	/* Hold the old shield level after a drop. A rise above the level still shown ends the hold at once. */
 	long unit_index = local_player_find_unit(user_index);
 	if (unit_index != NONE)
 	{

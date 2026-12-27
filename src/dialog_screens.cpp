@@ -209,7 +209,8 @@ void c_dialog_screen::update_tree()
 		start_animation(_widget_animation_close);
 }
 
-/* Consumes B, Y and Back unless the derived screen has already used them. */
+/* Returns true for B, Y and Back to handle them without making a choice.
+   The derived screen can handle these buttons first. */
 // @retail 0x19b70b
 bool c_dialog_screen::handle_event(s_widget_event *event)
 {

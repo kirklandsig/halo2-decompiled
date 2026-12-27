@@ -258,6 +258,7 @@ void object_build_cluster_record(long object_index, s_object_cluster_record *rec
 	record->radius = object->world_bounding_sphere_radius;
 }
 
+// Refreshes a collidable object's records in the clusters it occupies.
 // The inline declaration lets the original compiler expand the refresh at its callers.
 inline void object_refresh_cluster_record(long object_index);
 
@@ -751,7 +752,8 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 }
 
 // Samples an object's animation and function animations into node orientations, lets its types adjust them,
-// and blends from the last pose while a blend is on. node_mask is a bit vector of nodes; 0 means all.
+// and blends from the last pose while a blend is on. node_mask holds the address of a bit vector
+// that selects the nodes to sample. Zero selects all nodes.
 // @retail 0xbdb60
 void object_sample_animation_pose(long object_index, s_render_model_default_nodes *render_model, s_animation_state *state,
 	long node_mask, long node_count, byte *orientations)

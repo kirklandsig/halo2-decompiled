@@ -18,7 +18,7 @@ struct s_session_summary
 	long party_count;
 	s_session_id party_session_ids[MAXIMUM_PLAYERS_PER_SESSION];
 	XUID party_clan_ids[MAXIMUM_PLAYERS_PER_SESSION];  /* shared clan ID or zero */
-	long party_join_times[MAXIMUM_PLAYERS_PER_SESSION];  /* zero for the initial party, network ms when others join */
+	long party_join_times[MAXIMUM_PLAYERS_PER_SESSION];  /* zero for the initial party, network time in ms when the host adds each other party to the roster */
 
 	long player_count;
 	XUID player_users[MAXIMUM_PLAYERS_PER_SESSION];

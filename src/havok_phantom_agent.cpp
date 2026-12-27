@@ -155,6 +155,7 @@ public:
 	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)
 
 #if GAME_BUILD
+	// These functions handle overlap queries, ignore contact calculations and end the overlap.
 	// The PC build supplies the virtual calls in the order of the original table at 0x412be4.
 	// The casts select the shared query handlers and the cleanup view of this agent.
 	// The destructor comes first. The last two entries keep the original body order and ignore filter updates.

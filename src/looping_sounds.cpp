@@ -473,7 +473,8 @@ struct s_looping_track_links
 	long controller_index;
 	char track_index;
 	byte flags;
-	char synch_state;	/* NONE until the first chunk is queued, or throughout a one-shot */
+	char synch_state;	/* A synchronized track records the group's waiting count before it queues its first chunk.
+				   The value is NONE until then. It stays NONE for a one-shot or the fallback controller. */
 	char unknown07;	/* Overlapping pitch ranges set this to NONE. Nothing tests it. */
 	dword permutation_generator_state;
 	dword permutations;
@@ -1856,7 +1857,8 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 		if (playing->state == _sound_plays_loop || playing->state == _sound_plays_loop_end ||
 			playing->state == _sound_plays_loop_start)
 		{
-			// A full stream still enters when a next phase exists, leaving the chosen chunk pending until a slot opens.
+			// Choose a chunk only if none is pending. Even a full stream can choose one if the track
+			// is changing to a phase that has a sound. The chunk waits until a slot opens.
 			short channel = ((s_looping_voice_view *)g_sound_voices)[playing->voice_index].channel_index;
 			short channel_state = SOUND_DRIVER_GLOBALS->channels[channel].state;
 			if (!TEST_FIELD_BIT(playing->transition_pending) &&

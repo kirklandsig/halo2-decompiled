@@ -216,8 +216,9 @@ CHECK_SIZE(s_damage_effect_definition, 0x48);
 struct s_damage_screen_response;
 
 /* Blast distances use world units and angles use radians. A positive player_radius sets the range
-   of screen feedback and can extend the search. Each target gets its own event copy, so the single
-   creature rule only stops subsequent hits that share that copy. */
+   of controller rumble, camera kick and camera shake and can extend the search. The screen flash
+   uses the damage scale. Each target gets its own event copy, so the single creature rule only
+   stops subsequent hits that share that copy. */
 struct s_damage_definition
 {
 	real minimum_radius; /* start of blast falloff */
