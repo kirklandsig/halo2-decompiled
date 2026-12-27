@@ -1,6 +1,7 @@
 /* The penetration search grows a hull around the origin. Each vertex is a support point on the
    first shape minus one on the second, both in the first shape's coordinates. A support point
    lies farthest along a search direction. The two shapes use opposite directions.
+   The search starts with a simplex, four points forming a tetrahedron.
    The horizon is the loop of edges between faces visible from a new point and faces that stay.
    c_havok_penetration_hull finds that loop and joins each edge to the point with a triangle. */
 
@@ -29,7 +30,7 @@ struct s_havok_hull_fan_vertex
 {
 	__m128 position;
 	s_havok_hull_half_edge *horizon_edge;
-	char unknown14[0xc];
+	char vertex_padding[0xc];
 };
 
 // A half-edge starts at vertex and belongs to one face. Its twin runs the other way on the adjacent face.
@@ -89,17 +90,18 @@ CHECK_OFFSET(c_havok_hull_clipping_plane, unused_face_distance, 0x10);
 CHECK_OFFSET(c_havok_hull_clipping_plane, origin, 0x14);
 
 // The nearest-face search compares only the signed distances in the face array.
+// The first face wins a tie. The array must contain at least one face.
 struct s_havok_hull_face_distance
 {
-	char unknown0[0x10];
+	char normal_bytes[0x10];
 	float value;
-	char unknown14[0x3c];
+	char edges_mark_and_padding[0x3c];
 };
 
 class c_havok_hull_face_list
 {
 public:
-	char unknown0[0x1b0];
+	char bounds_and_free_records[0x1b0];
 	s_havok_hull_face_distance *entries;
 	long count;
 
@@ -124,15 +126,15 @@ public:
 
 	// The high bit of each capacity marks storage the array must leave in place.
 	// The two byte arrays below include the embedded storage and alignment space.
-	// unknown14 holds 100 free face pointers. unknown1bc holds 100 faces.
+	// The 100 free face pointers end with 12 bytes of padding. The 100 faces start after 4 bytes of padding.
 	s_havok_penetration_hull_face **free_records;
 	int free_count;
 	int free_capacity_and_flags;
-	char unknown14[0x19c];
+	char embedded_free_pointers_and_padding[0x19c];
 	s_havok_penetration_hull_face *faces;
 	int face_count;
 	long face_capacity_and_flags;
-	char unknown1bc[0x1f44];
+	char embedded_faces_and_padding[0x1f44];
 	s_havok_hull_fan_vertex *vertices;
 	int vertex_count;
 	long vertex_capacity_and_flags;
@@ -159,7 +161,7 @@ enum { k_penetration_hull_inline_vector_count = 110 };
 class c_havok_penetration_hull : public c_havok_penetration_hull_storage
 {
 public:
-	char unknown210c[4];
+	char vertex_alignment_padding[4];
 	__m128 embedded_vertices[k_penetration_hull_inline_vector_count];
 
 	c_havok_penetration_hull(__m128 const *corner_0, __m128 const *corner_1,

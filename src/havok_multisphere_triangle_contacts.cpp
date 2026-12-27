@@ -92,7 +92,8 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 		}
 	}
 
-	// Reserve room for one contact per sphere and update each sphere against the triangle.
+	// The shared output starts with a pointer to the growable contact array.
+	// Each sphere can add at most one point.
 	s_havok_multisphere_results *results = (s_havok_multisphere_results *)collision_output;
 	__m128 const *centre = centres;
 	results->contacts->ensure_capacity(results->contacts->size + sphere_count);

@@ -63,7 +63,7 @@ public:
 
 	/* Keeps the point only if the owner accepts it. A miss releases any previous ID. */
 	virtual void process_contacts(void const *sphere_body, void const *triangle_body, void const *query,
-		s_havok_collision_output *collector);
+		s_havok_collision_output *output);
 };
 
 /* The dispatcher uses this agent when the triangle comes first. */

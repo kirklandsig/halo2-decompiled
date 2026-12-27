@@ -3,12 +3,14 @@
 // havok_tree_cast_ray keeps the closest hit. havok_tree_collect_ray_hits reports hits
 // through a callback that can shorten the ray. Both call havok_tree_walk_ray_cells,
 // where the reached label tests the candidate shape at a leaf.
-// The tree is a stream of commands. A split divides a cell into two children that can overlap.
+// Each grid coordinate has 16 fractional bits. The tree is a stream of commands.
+// A split divides a cell into two children that can overlap.
 // Each split limit is scaled by the number of coordinates in its projection (havok_tree_commands.h).
 // A leaf gives the key that identifies a child shape in the collection.
 
 #include "havok_tree_commands.h"
 #include <xmmintrin.h>
+#include "havok_shuffle_orders.h"
 #include "havok_tree_shape.h"
 #include "havok_collidable_body.h"
 #include "havok_contact_queries.h"
@@ -23,10 +25,11 @@ static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 
 // Ray casts read the origin and scale of c_havok_counted_tree as a single vector.
 struct s_havok_raycast_tree
 {
-	__m128 origin;
-	char unknown10[0x24 - 0x10];
+	enum { k_havok_grid_scale_lane = 3 };
+	__m128 origin_and_scale;
+	char before_reference_count[0x24 - 0x10]; // Includes the tree size at 0x20 in c_havok_counted_tree.
 	long reference_count;
-	char unknown28[0x30 - 0x28];
+	char before_nodes[0x30 - 0x28];
 	char nodes[1];
 };
 
@@ -112,10 +115,11 @@ struct s_havok_ray_leaf_context
 };
 CHECK_OFFSET(s_havok_collidable_body, placement, 8);
 
+// Copies one scale or interpolation factor to all four lanes.
 __forceinline __m128 havok_tree_ray_walk_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, _MM_SHUFFLE(0, 0, 0, 0));
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
 // Subtraction and scaling update all four components in place.
@@ -150,7 +154,7 @@ struct s_havok_ray_vector
 };
 
 // The scale and offset convert a point to the current cell's coordinates. Each branch
-// also carries its depth, the base for leaf keys and a value set by the command stream.
+// also carries its depth, the base for leaf keys and values set by the command stream.
 struct s_havok_ray_walk_state
 {
 	s_havok_ray_vector offset;
@@ -186,13 +190,13 @@ __forceinline long havok_tree_ray_read_be24(unsigned char const *p)
 	return (high << 16) + (middle << 8) + low;
 }
 
-// Share the caller's state until a command changes it, then update a local copy.
-__forceinline s_havok_ray_walk_state *havok_ray_get_writable_state(s_havok_ray_walk_state *&position, s_havok_ray_walk_state &copy)
+// Returns a writable copy of the branch state. The walk shares the caller's state until the first change.
+__forceinline s_havok_ray_walk_state *havok_ray_get_writable_state(s_havok_ray_walk_state *&state, s_havok_ray_walk_state &copy)
 {
-	if (position != &copy)
+	if (state != &copy)
 	{
-		copy = *position;
-		position = &copy;
+		copy = *state;
+		state = &copy;
 	}
 	return &copy;
 }
@@ -209,7 +213,7 @@ __forceinline __m128 havok_tree_ray_lerp(__m128 from, __m128 to, float fraction)
 // It visits the near child recursively. A hit there can shorten the segment before
 // the walk tests the far child. Each accepted leaf receives the original ray.
 // @retail 0x3009e0
-void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *position, void const *root, s_havok_grid_ray *const segment)
+void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *state, void const *root, s_havok_grid_ray *const segment)
 {
 	unsigned char const *commands = (unsigned char const *)root;
 	s_havok_ray_walk_state copy;
@@ -366,7 +370,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 						near_segment.to.value = havok_tree_ray_lerp(from, to,
 							from_minus_high / (from_minus_high - to_minus_high));
 					}
-					havok_tree_walk_ray_cells(position, commands - second_offset + first_offset, &near_segment);
+					havok_tree_walk_ray_cells(state, commands - second_offset + first_offset, &near_segment);
 					if (to_minus_low * from_minus_low < 0.0f)
 					{
 						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value,
@@ -375,9 +379,9 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 					// A closer hit can put the second child out of reach.
 					if (fraction < 1.0f)
 					{
-						segment->to.value = _mm_sub_ps(havok_tree_ray_lerp(this->ray.from, this->ray.to, fraction), tree->origin);
-						segment->to.scale(position->scale);
-						segment->to.subtract(position->offset);
+						segment->to.value = _mm_sub_ps(havok_tree_ray_lerp(this->ray.from, this->ray.to, fraction), tree->origin_and_scale);
+						segment->to.scale(state->scale);
+						segment->to.subtract(state->offset);
 						if (axis < k_havok_grid_axis_count && segment->to(axis) < second_start)
 						{
 							return;
@@ -392,7 +396,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 						near_segment.to.value = havok_tree_ray_lerp(from, to,
 							from_minus_low / (from_minus_low - to_minus_low));
 					}
-					havok_tree_walk_ray_cells(position, commands, &near_segment);
+					havok_tree_walk_ray_cells(state, commands, &near_segment);
 					if (to_minus_high * from_minus_high < 0.0f)
 					{
 						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value,
@@ -401,9 +405,9 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 					// The cutoff still measures distance along the original ray.
 					if (fraction < 1.0f)
 					{
-						segment->to.value = _mm_sub_ps(havok_tree_ray_lerp(this->ray.from, this->ray.to, fraction), tree->origin);
-						segment->to.scale(position->scale);
-						segment->to.subtract(position->offset);
+						segment->to.value = _mm_sub_ps(havok_tree_ray_lerp(this->ray.from, this->ray.to, fraction), tree->origin_and_scale);
+						segment->to.scale(state->scale);
+						segment->to.subtract(state->offset);
 						if (axis < k_havok_grid_axis_count && segment->to(axis) > first_end)
 						{
 							return;
@@ -419,9 +423,9 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 		case _havok_tree_command_clip_y_24:
 		case _havok_tree_command_clip_z_24:
 			axis = op - _havok_tree_command_clip_x_24;
-			low = ((float)HAVOK_SURFACE_RAY_READ_THREE_BYTES(commands + 1) * inverse_scale) * position->scale;
-			low -= position->offset(axis);
-			high = ((float)havok_tree_ray_read_be24(commands + 4) * inverse_scale) * position->scale - position->offset(axis);
+			low = ((float)HAVOK_SURFACE_RAY_READ_THREE_BYTES(commands + 1) * inverse_scale) * state->scale;
+			low -= state->offset(axis);
+			high = ((float)havok_tree_ray_read_be24(commands + 4) * inverse_scale) * state->scale - state->offset(axis);
 			commands += 7;
 			goto bounds;
 		case _havok_tree_command_clip_x_8:
@@ -508,12 +512,12 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			float const factor = (float)(1 << code);
 			segment->from.scale(factor);
 			segment->to.scale(factor);
-			copy.offset.value = _mm_mul_ps(havok_tree_ray_walk_splat(factor), _mm_add_ps(position->offset.value, corner.value));
-			copy.depth = position->depth + op;
-			copy.scale = factor * position->scale;
-			copy.values[0] = position->values[0];
-			copy.key_base = position->key_base;
-			position = &copy;
+			copy.offset.value = _mm_mul_ps(havok_tree_ray_walk_splat(factor), _mm_add_ps(state->offset.value, corner.value));
+			copy.depth = state->depth + op;
+			copy.scale = factor * state->scale;
+			copy.values[0] = state->values[0];
+			copy.key_base = state->key_base;
+			state = &copy;
 			commands += 4;
 			continue;
 		}
@@ -521,21 +525,21 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 		case _havok_tree_command_add_key_base_8:
 		{
 			long const delta = commands[1];
-			havok_ray_get_writable_state(position, copy)->key_base += delta;
+			havok_ray_get_writable_state(state, copy)->key_base += delta;
 			commands += 2;
 			continue;
 		}
 		case _havok_tree_command_add_key_base_16:
 		{
 			long const delta = HAVOK_SURFACE_RAY_READ_TWO_BYTES(commands + 1);
-			havok_ray_get_writable_state(position, copy)->key_base += delta;
+			havok_ray_get_writable_state(state, copy)->key_base += delta;
 			commands += 3;
 			continue;
 		}
 		case _havok_tree_command_set_key_base_32:
 		{
 			long const start = HAVOK_SURFACE_RAY_READ_FOUR_BYTES(commands + 1);
-			havok_ray_get_writable_state(position, copy)->key_base = start;
+			havok_ray_get_writable_state(state, copy)->key_base = start;
 			commands += 5;
 			continue;
 		}
@@ -567,7 +571,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			commands += 5;
 		record_value:
 			value = copy.values[0];
-			havok_ray_get_writable_state(position, copy)->values[0] = value;
+			havok_ray_get_writable_state(state, copy)->values[0] = value;
 			continue;
 
 		// A leaf supplies the offset to add to the current key base.
@@ -636,7 +640,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 
 reached:
 	// The filter can reject the leaf by its full key.
-	key += position->key_base;
+	key += state->key_base;
 	if (ray.filter != 0 && !ray.filter->accepts(&ray, shape, key).value)
 	{
 		return;
@@ -678,7 +682,7 @@ reached:
 inline __m128 havok_tree_ray_splat_scale(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, _MM_SHUFFLE(0, 0, 0, 0));
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
 // Casts a ray through the surface tree and returns a true hit flag if a leaf supplies
@@ -699,15 +703,15 @@ s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *
 	fraction = 1.0f;
 	s_havok_ray_walk_state pending;
 	pending.offset.value = _mm_setzero_ps();
-	inverse_scale = 1.0f / tree->origin.m128_f32[3];
-	float const scale = tree->origin.m128_f32[3] * (1.0f / k_havok_grid_units_per_root_cell);
+	inverse_scale = 1.0f / tree->origin_and_scale.m128_f32[s_havok_raycast_tree::k_havok_grid_scale_lane];
+	float const scale = tree->origin_and_scale.m128_f32[s_havok_raycast_tree::k_havok_grid_scale_lane] * (1.0f / k_havok_grid_units_per_root_cell);
 	pending.scale = scale;
 
 	// The ray view exposes both endpoints as vectors and the optional filter as a pointer.
 	s_havok_filtered_ray const *input = (s_havok_filtered_ray const *)ray_;
 	s_havok_grid_ray grid_ray;
-	grid_ray.from.value = _mm_sub_ps(input->from, source->origin);
-	grid_ray.to.value = _mm_sub_ps(input->to, source->origin);
+	grid_ray.from.value = _mm_sub_ps(input->from, source->origin_and_scale);
+	grid_ray.to.value = _mm_sub_ps(input->to, source->origin_and_scale);
 	grid_ray.from.value = _mm_mul_ps(havok_tree_ray_splat_scale(scale), grid_ray.from.value);
 	grid_ray.to.value = _mm_mul_ps(havok_tree_ray_splat_scale(scale), grid_ray.to.value);
 	ray.copy_from(input);
@@ -739,15 +743,15 @@ void c_havok_tree_ray_cast::havok_tree_collect_ray_hits(void const *shape_, void
 	__assume(root != 0);
 	s_havok_ray_walk_state pending;
 	pending.offset.value = _mm_setzero_ps();
-	inverse_scale = 1.0f / tree->origin.m128_f32[3];
-	float const scale = tree->origin.m128_f32[3] * (1.0f / k_havok_grid_units_per_root_cell);
+	inverse_scale = 1.0f / tree->origin_and_scale.m128_f32[s_havok_raycast_tree::k_havok_grid_scale_lane];
+	float const scale = tree->origin_and_scale.m128_f32[s_havok_raycast_tree::k_havok_grid_scale_lane] * (1.0f / k_havok_grid_units_per_root_cell);
 	pending.scale = scale;
 
 	// The ray view exposes both endpoints as vectors and the optional filter as a pointer.
 	s_havok_filtered_ray const *input = (s_havok_filtered_ray const *)ray_;
 	s_havok_grid_ray grid_ray;
-	grid_ray.from.value = _mm_sub_ps(input->from, source->origin);
-	grid_ray.to.value = _mm_sub_ps(input->to, source->origin);
+	grid_ray.from.value = _mm_sub_ps(input->from, source->origin_and_scale);
+	grid_ray.to.value = _mm_sub_ps(input->to, source->origin_and_scale);
 	grid_ray.from.value = _mm_mul_ps(havok_tree_ray_splat_scale(scale), grid_ray.from.value);
 	grid_ray.to.value = _mm_mul_ps(havok_tree_ray_splat_scale(scale), grid_ray.to.value);
 	ray.copy_from(input);

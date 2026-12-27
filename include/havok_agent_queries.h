@@ -289,7 +289,7 @@ class c_havok_sphere_contact_welder
 {
 public:
 	void havok_sphere_welder_update_contacts(
-		void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *collision_output);
+		void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *output);
 	void havok_reversed_sphere_welder_update(
 		void const *wrapper_body, void const *sphere_body, void const *input,
 		s_havok_collision_output *collision_output);

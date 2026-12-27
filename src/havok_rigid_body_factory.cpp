@@ -52,9 +52,9 @@ struct s_havok_component_body_description_view
 	long property_count;
 	dword property_capacity_and_flags;
 	byte material_kind;
-	byte unknown19;
+	byte contact_delay_padding;
 	short contact_report_delay;
-	byte unknown1c[4]; // The vectors start on a 16-byte boundary.
+	byte vector_alignment_padding[4]; // The vectors start on a 16-byte boundary.
 	hkVector4 transform_translation;
 	c_component_rotation orientation;
 	hkVector4 linear_velocity;
@@ -93,6 +93,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(
 	s_havok_body_description description;
 	c_component_rotation orientation;
 	orientation.set(pose->m_rotation);
+	// The attachment view exposes the object flag that fixes the body in place.
 	s_object_attachment_view *object = (s_object_attachment_view *)OBJECT_DATUM_AT(component->object_index);
 	if (TEST_FIELD_BIT(object->has_fixed_motion)) *motion_override = _havok_motion_kind_fixed;
 	if (collision_layer == _havok_collision_layer_biped_fallen) filter_group = k_fallen_body_filter_group;
@@ -109,7 +110,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(
 	description.dynamics_kind = (byte)*motion_override;
 	description.orientation = orientation;
 	// The high 16 bits select the filter group. The low five bits select the collision layer.
-	description.collision_filter = (filter_group << 16) | (override_layer ? k_havok_model_override_layer : collision_layer);
+	description.collision_filter = (filter_group << k_collision_filter_group_shift) | (override_layer ? k_havok_model_override_layer : collision_layer);
 	description.linear_damping = linear_drag;
 	description.angular_damping = angular_drag;
 
@@ -128,8 +129,8 @@ c_havok_rigid_body *havok_component_create_rigid_body(
 		s_extent_transform child_pose;
 		// Composition treats each transform as three rotation columns followed by its translation.
 		child_pose.compose((const s_extent_transform *)pose, (const s_extent_transform *)&wrapper->local_transform);
-		description.transform_translation.m_quad = child_pose.columns[3];
-		description.orientation.set(*(hkRotation *)&child_pose);
+		description.transform_translation.m_quad = ((hkTransform const *)&child_pose)->m_translation.m_quad;
+		description.orientation.set(((hkTransform const *)&child_pose)->m_rotation);
 		((s_havok_rotation_quaternion *)&description.orientation)->havok_quaternion_normalize();
 		component->flags |= k_havok_component_transformed_flag;
 		component->transform.transform_set_to_inverse(wrapper->local_transform);

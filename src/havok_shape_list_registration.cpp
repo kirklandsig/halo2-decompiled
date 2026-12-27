@@ -47,7 +47,7 @@ public:
 	{
 		c_havok_pair_order_query::havok_pair_agent_is_swapped(result);
 	}
-	virtual void update_filter(s_havok_shape_list_other_shape **other, s_havok_shape_list_side const *list_body, s_havok_shape_list_query_input const *context)
+	virtual void update_filter(s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_side const *list_body, s_havok_shape_list_query_input const *context)
 	{
 		havok_shape_list_agent_update_filter_swapped(other, list_body, context);
 	}

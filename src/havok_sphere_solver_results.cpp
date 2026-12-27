@@ -8,9 +8,9 @@
 // The product of the two arguments is the signed time to replay. The rewind passes
 // the negated step duration first and the forward pass gives the fraction first.
 // The quaternion rotates the local center of mass to recover the body's origin from its world center.
-// The fourth components of the previous and current centers hold angular_sweep_distance and
-// sweep_fraction. The vector accesses match the original's code. Each replay sets sweep_fraction
-// to one. The caller then records the requested fraction.
+// In c_motion_fields the fourth components of the previous and current centers hold
+// angular_sweep_distance and sweep_fraction. The vector accesses match the original's code.
+// Each replay sets sweep_fraction to one. The caller then records the requested fraction.
 __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float first_time_factor, float second_time_factor)
 {
 #if GAME_BUILD

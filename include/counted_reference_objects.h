@@ -84,7 +84,7 @@ public:
 		class c_havok_ray_hit_collector *collector) const;
 	virtual struct s_havok_shape_vertex_layout get_descriptor() const;
 	/* Returns a pointer to the block that holds both endpoints, regardless of index. */
-	virtual long *get_vertex_storage(long index);
+	virtual long *get_vertex_storage(long unused_index);
 	/* Selects the farther endpoint along direction, the second on a tie. The low 16 bits of the
 	   fourth lane give its byte offset from first_point for gather. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;

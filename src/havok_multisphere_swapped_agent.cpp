@@ -27,8 +27,8 @@ void c_havok_multisphere_agent::cleanup()
 
 // @retail 0x2e8e60 deleting c_havok_multisphere_agent
 
-// Reports overlapping pairs in the caller's order. The flip collector exchanges the two bodies of each pair
-// before it forwards the pair to the caller's collector.
+// Reports overlapping pairs in the caller's order through a collector, a callback object.
+// The flip collector exchanges the two bodies of each pair before it forwards the pair to the caller's collector.
 // The base agent checks the flip collector's stop flag. Forwarding a pair does not copy
 // the caller's stop flag back, so the caller cannot stop the sphere loop early.
 // @retail 0x2e8ce0

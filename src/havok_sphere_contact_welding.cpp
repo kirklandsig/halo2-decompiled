@@ -11,6 +11,7 @@
 // The fourth coordinate of each hit point holds the signed gap, negative for penetration.
 // The types above it are views of the bodies, shapes, agents and settings that it reads.
 #include "havok_shuffle_orders.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_triangle_contact_stack.h"
 #include "havok_weld_shape_arrays.h"
 #include "havok_shape_type_names.h"
@@ -56,10 +57,10 @@ public:
 			sphere_body, wrapper_body, input, collector, start_collector);
 	}
 	virtual void process_collision(void const *sphere_body, void const *wrapper_body,
-		void const *input, s_havok_collision_output *collector)
+		void const *input, s_havok_collision_output *output)
 	{
 		((c_havok_sphere_contact_welder *)this)->havok_sphere_welder_update_contacts(
-			sphere_body, wrapper_body, input, collector);
+			sphere_body, wrapper_body, input, output);
 	}
 	virtual void update_filter(s_havok_tree_body_view const *sphere_body, s_havok_tree_type_view **wrapper_body,
 		s_havok_tree_filter_context const *context)
@@ -79,6 +80,7 @@ c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long body_a, long body
 }
 
 // The welder uses this view for the sphere, the wrapper, the tree, the collection and its parts.
+// The size, flags, reference count and user value follow the virtual table pointer.
 // The fourth word holds the child pointer. The wrapper points to the tree, and the tree points
 // to the collection. The welder asks shapes for their kind and the collection for a part.
 class c_havok_sphere_weld_shape
@@ -101,7 +103,7 @@ public:
 	// in the supplied buffer.
 	virtual c_havok_sphere_weld_shape const *part(long key, char *buffer) const { return 0; }
 
-	char unknown4[8];
+	char shape_header_fields[8];
 	c_havok_sphere_weld_shape const *child;
 };
 
@@ -130,9 +132,10 @@ struct s_havok_sphere_weld_body
 	}
 };
 
+// The step settings put the separation cache flag, merge distance and slide limit before the plane tolerance.
 struct s_havok_contact_plane_settings
 {
-	char unknown0[0xc];
+	char cache_and_contact_settings[0xc];
 	// An edge or vertex contact can lie this far in front of a retained plane and still count as redundant.
 	float plane_tolerance;
 };
@@ -156,7 +159,7 @@ public:
 	virtual void penetration_query_slot() {}
 	virtual void closest_points_slot() {}
 	virtual void linear_cast_slot() {}
-	virtual void process_collision(void const *a, void const *b, void const *input, void *collector) {}
+	virtual void process_collision(void const *sphere_body, void const *part_body, void const *input, void *output) {}
 
 	unsigned short size_and_flags;
 	unsigned short reference_count;
@@ -170,7 +173,7 @@ class c_havok_triangle_contact_manager
 {
 public:
 	virtual void destructor_slot() {}
-	virtual unsigned short add(void const *a, void const *b, void const *input, void const *hit) { return 0; }
+	virtual unsigned short add(void const *sphere_body, void const *part_body, void const *input, void const *hit) { return 0; }
 	virtual void remove(unsigned short id) {}
 };
 
@@ -178,7 +181,7 @@ public:
 class c_havok_sphere_weld_agents
 {
 public:
-	char unknown0[8];
+	char agent_header[8];
 	c_havok_triangle_contact_manager *manager;
 	s_havok_part_agent_entry *entries;
 	long entry_count;
@@ -194,7 +197,7 @@ struct s_havok_sphere_weld_hit
 	s_havok_triangle_contact_vector point;
 	s_havok_triangle_contact_vector normal;
 	unsigned short id;
-	char unknown22[0x30 - 0x22];
+	char alignment_padding[0x30 - 0x22];
 };
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_weld_hits, s_havok_sphere_weld_hit);
@@ -211,6 +214,7 @@ public:
 	char value;
 };
 
+// Exchanges two candidates along with their agents and part keys.
 inline void havok_sphere_welder_swap_candidates(s_havok_triangle_contact_candidate &first, s_havok_triangle_contact_candidate &second)
 {
 	s_havok_triangle_contact_candidate const held = first;
@@ -234,7 +238,7 @@ __forceinline float havok_sphere_welder_plane_distance(s_havok_triangle_contact_
 // retained contact's plane by more than the tolerance.
 __forceinline bool havok_weld_contact_is_distinct(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
 {
-	if (other->point.value.m128_f32[3] < k_havok_sphere_weld_deep_separation)
+	if (other->point.value.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] < k_havok_sphere_weld_deep_separation)
 	{
 		return true;
 	}
@@ -264,18 +268,18 @@ static __forceinline s_havok_transform_child_factory havok_sphere_welder_get_fac
 // signed separation first so each retained contact can rule out redundant hits at that distance or farther.
 // @retail 0x2fb150
 void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
-	void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *collision_output)
+	void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *output)
 {
 	// The query and overlap code use different views of the same bodies and agent.
 	s_havok_sphere_weld_body const *sphere = (s_havok_sphere_weld_body const *)sphere_body;
 	s_havok_sphere_weld_body const *wrapper = (s_havok_sphere_weld_body const *)wrapper_body;
 	s_havok_sphere_weld_input const *input = (s_havok_sphere_weld_input const *)collision_input;
 	c_havok_sphere_weld_agents *agents = (c_havok_sphere_weld_agents *)this;
-	s_havok_sphere_weld_body container_side(wrapper, wrapper->placement, wrapper->shape);
-	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(sphere, &container_side, input, havok_create_pair_agent);
+	s_havok_sphere_weld_body tree_body(wrapper, wrapper->placement, wrapper->shape);
+	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(sphere, &tree_body, input, havok_create_pair_agent);
 	s_havok_triangle_contact_stack contacts(agents->count());
 	__declspec(align(16)) char buffer[k_havok_part_buffer_size];
-	c_havok_sphere_weld_shape const *container = container_side.shape;
+	c_havok_sphere_weld_shape const *tree = tree_body.shape;
 	s_havok_sphere_weld_body part;
 	part.parent = wrapper;
 	part.placement = wrapper->placement;
@@ -289,7 +293,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		{
 			continue;
 		}
-		c_havok_sphere_weld_shape const *shape = container->child->part(entry->key, buffer);
+		c_havok_sphere_weld_shape const *shape = tree->child->part(entry->key, buffer);
 		part.set_shape(shape, entry->key);
 		c_havok_sphere_weld_shape const *sphere_shape = sphere->shape;
 		// The registered factory identifies agents with a triangle contact ID and cached projection terms.
@@ -307,7 +311,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			contacts.data[index].part = shape;
 			contacts.data[index].key = entry->key;
 			// A miss leaves the distance at its maximum, so it sorts after all hits.
-			contacts.data[index].point.value.m128_f32[3] = k_real_max;
+			contacts.data[index].point.value.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = k_real_max;
 			s_havok_triangle_contact_candidate *contact = &contacts.data[index];
 			// The candidate starts with the point and normal written by the triangle test.
 			contact->contact_kind = havok_sphere_triangle_get_contact(
@@ -316,7 +320,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		}
 		else
 		{
-			entry->agent->process_contacts(sphere, &part, input, collision_output);
+			entry->agent->process_contacts(sphere, &part, input, output);
 		}
 	}
 
@@ -325,13 +329,13 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 	for (long i = 0; i < active_count; i++)
 	{
 		s_havok_triangle_contact_candidate *first = &contacts.data[i];
-		float closest_distance = first->point.value.m128_f32[3];
+		float closest_distance = first->point.value.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 		long closest = i;
 		for (long j = i; j < active_count; j++)
 		{
-			if (contacts.data[j].point.value.m128_f32[3] < closest_distance)
+			if (contacts.data[j].point.value.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] < closest_distance)
 			{
-				closest_distance = contacts.data[j].point.value.m128_f32[3];
+				closest_distance = contacts.data[j].point.value.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 				closest = j;
 			}
 		}
@@ -358,7 +362,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		if (contacts.data[k].contact_kind)
 		{
 			// The growable array view reserves one output point with room for its ID.
-			s_havok_sphere_weld_hit *hit = &((s_havok_sphere_weld_hits *)collision_output->points)->next_slot();
+			s_havok_sphere_weld_hit *hit = &((s_havok_sphere_weld_hits *)output->points)->next_slot();
 			s_havok_triangle_contact_candidate const *kept = &contacts.data[k];
 			hit->point = kept->point;
 			hit->normal = kept->normal;
@@ -367,7 +371,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 				part.parent = wrapper;
 				part.placement = wrapper->placement;
 				// The part is fetched again because later queries may have reused its buffer.
-				c_havok_sphere_weld_shape const *shape = container->child->part(contacts.data[k].key, buffer);
+				c_havok_sphere_weld_shape const *shape = tree->child->part(contacts.data[k].key, buffer);
 				s_havok_triangle_contact_candidate *added = &contacts.data[k];
 				part.set_shape(shape, added->key);
 				added->agent->id = agents->manager->add(sphere, &part, input, hit);
@@ -379,7 +383,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			}
 			else
 			{
-				collision_output->points->count--;
+				output->points->count--;
 			}
 		}
 		else

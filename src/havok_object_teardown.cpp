@@ -76,7 +76,7 @@ void havok_objects_detach_all()
 			while ((walk.current = object_advance_walk(iterator)) != NULL)
 			{
 				long handle = iterator->object_index;
-				s_object_common_datum *datum = (s_object_common_datum *)havok_object_get(handle);
+				s_object_common_datum *datum = OBJECT_DATUM_AT(handle);
 				// Removing an active body can leave islands (groups of interacting bodies) to recover.
 				// physics_active belongs to a word. The original tests only its low byte.
 				bool recover_islands = (bool)(((dword)datum->rigid_body_flags_low >> (long)_object_physics_active_bit) & 1);

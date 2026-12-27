@@ -159,7 +159,7 @@ public:
 struct s_havok_shape_list_side;
 struct s_havok_shape_list_contact_array;
 struct s_havok_shape_list_cast_query;
-struct s_havok_shape_list_other_shape;
+struct s_havok_shape_list_dispatch_shape;
 struct s_havok_shape_list_query_input;
 
 /* The list agent owns a slot per child. The base methods receive the list first and the derived agent
@@ -198,7 +198,7 @@ public:
 
 	/* Create agents for newly accepted children and refresh continuing agents in place.
 	   Release newly rejected agents and put the shared empty agent in their slots. */
-	virtual void update_filter(s_havok_shape_list_other_shape **list_body, s_havok_shape_list_side const *other,
+	virtual void update_filter(s_havok_shape_list_dispatch_shape **list_body, s_havok_shape_list_side const *other,
 		s_havok_shape_list_query_input const *context);
 
 	/* List-first implementations used by both orders. The list body supplies the shape and placement. */
@@ -211,7 +211,7 @@ public:
 	void havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *list_body, long other_body,
 		long input, long hits);
 	void havok_shape_list_agent_update_filter(s_havok_shape_list_side const *list_body,
-		s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context);
+		s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_query_input const *context);
 
 	c_havok_shape_list_agent(s_havok_list_parent_body const *list_body, c_havok_child_dispatch_shape **other,
 		s_havok_list_agent_context const *context, long pair_contact_manager);
@@ -232,7 +232,7 @@ public:
 		s_havok_shape_list_side const *list_body, long input, s_havok_shape_list_contact_array **hits);
 
 	/* Put the list first before checking its children against the other body. */
-	void havok_shape_list_agent_update_filter_swapped(s_havok_shape_list_other_shape **other,
+	void havok_shape_list_agent_update_filter_swapped(s_havok_shape_list_dispatch_shape **other,
 		s_havok_shape_list_side const *list_body, s_havok_shape_list_query_input const *context);
 };
 

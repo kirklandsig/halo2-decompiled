@@ -99,6 +99,7 @@ __forceinline float havok_sweep_length_squared(__m128 const &v)
 }
 
 // The inverse rotation expresses world velocity in the local frame of the shape.
+// The shuffles group x and y, then z and w. Even and odd lanes give the transposed rows.
 struct s_havok_local_sweep_vector
 {
 	__m128 value;
@@ -222,7 +223,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 		{
 			state.start(first, second, &transform);
 		}
-		separation.m128_f32[3] = -1.0f;
+		separation_distance = -1.0f;
 	}
 query:
 	s_havok_convex_contact_result found = havok_convex_find_contact(first_body, second_body, input, out);
@@ -233,6 +234,7 @@ query:
 
 // Update the pair's stored contacts using the same sweep offsets and restart rules as find_contact.
 // Both queries restore the caller's separation setting but leave the sweep offsets on the shapes.
+// A separation_distance of -1 forces a fresh search even if the last query found a gap.
 // @retail 0x2db2b0
 void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input_, void *out)
 {
@@ -308,7 +310,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 		{
 			state.start(first, second, &transform);
 		}
-		separation.m128_f32[3] = -1.0f;
+		separation_distance = -1.0f;
 	}
 query:
 	havok_convex_update_contacts(first_body, second_body, input, out);

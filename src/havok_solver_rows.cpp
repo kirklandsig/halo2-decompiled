@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // The solver builds Jacobian rows for joints and contacts. Each row describes how the two bodies
 // respond along a constraint axis. A separate stream tells the solver how to use the rows.
+// The two output cursors point to the next free vector and word. Each builder casts them to
+// the row and operation it writes. The identity transform supplies the three world axes.
 // For contacts, start at havok_contact_build, at the end.
 // An opcode is the first word of an operation. havok_solver_rows.h tells what it packs and has the values.
 #include "havok_shuffle_orders.h"
@@ -346,6 +348,7 @@ void __cdecl havok_solver_constrain_world_pivots(__m128 const *point_a, __m128 c
 	output->terms = (__m128 *)row;
 }
 
+// Returns the pivot in world coordinates.
 static inline __m128 transform_point(s_havok_joint_body_transform const *transform, __m128 const &point)
 {
 	__m128 z = _mm_add_ps(_mm_mul_ps(transform->rotation[2], _mm_shuffle_ps(point, point, k_shuffle_splat_z)), transform->translation);
@@ -428,9 +431,11 @@ struct s_havok_contact_friction_state
 	float angular_bias, radius;
 	__m128 tangent_a, tangent_b;
 };
+// The four times in s_havok_solver_step_times follow the body pointers. The full step
+// duration caps the distance shift. The inverse iteration count scales the friction limit.
 struct s_havok_contact_solver_input : s_havok_constraint_row_input
 {
-	float maximum_shift, unknown14, coupling_scale, friction_scale;
+	float maximum_shift, inverse_full_step_time, coupling_scale, friction_scale;
 };
 struct s_havok_contact_operation_header
 {
@@ -486,6 +491,7 @@ static __forceinline __m128 linear_coupling_terms(s_havok_linear_jacobian_row co
 	return _mm_add_ps(_mm_add_ps(angular_a, angular_b), linear_mass);
 }
 
+// Returns the change along one row for a unit impulse along the other.
 static __forceinline float linear_coupling(s_havok_linear_jacobian_row const *a,
 	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
 	s_havok_jacobian_body_input const *body_b)
@@ -523,6 +529,7 @@ static __forceinline float havok_contact_negate_separation(float value)
 	return -value;
 }
 
+// Advances the write position past the last word of the operation.
 static __forceinline void havok_contact_advance_operation_cursor(unsigned long *volatile &cursor, unsigned long *position)
 {
 	cursor = position + 1;

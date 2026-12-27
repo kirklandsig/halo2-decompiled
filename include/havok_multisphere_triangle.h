@@ -1,6 +1,7 @@
 /* Collision agents for a multisphere (up to eight spheres in one shape) and a triangle. They keep a contact ID
    for each sphere and cache the triangle's barycentric terms, the edge and area measures that turn a point
-   into weights for the three corners. */
+   into weights for the three corners. Queries call a collector for each hit. Contact updates append
+   accepted points to a list shared by all pairs. */
 
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_H
 #define HAVOK_MULTISPHERE_TRIANGLE_H
@@ -44,16 +45,16 @@ public:
 	virtual void get_penetrations(void const *multisphere_body, void const *triangle_body, void const *input,
 		void *collector);
 
-	/* Report a world point on the rounded triangle for each gap below tolerance. Its w holds the signed gap. */
+	/* Report a world point on the rounded triangle for each gap below tolerance. Its fourth component holds the signed gap. */
 	virtual void get_closest_points(void const *multisphere_body, void const *triangle_body, void const *input,
 		void *collector);
 
 	/* Keeps points on the sphere surfaces only for IDs the owner accepts. */
 	virtual void process_contacts(void const *multisphere_body, void const *triangle_body, void const *input,
-		s_havok_collision_output *collector)
+		s_havok_collision_output *output)
 	{
 		((c_havok_multisphere_update_view *)this)->havok_multisphere_triangle_agent_update(multisphere_body,
-			triangle_body, input, collector);
+			triangle_body, input, output);
 	}
 
 	/* Release all live IDs and delete the agent. */
@@ -75,10 +76,10 @@ protected:
 			collector);
 	}
 	void havok_multisphere_triangle_agent_update(void const *multisphere_body, void const *triangle_body,
-		void const *input, s_havok_collision_output *collector)
+		void const *input, s_havok_collision_output *output)
 	{
 		c_havok_multisphere_triangle_agent::process_contacts(multisphere_body, triangle_body, input,
-			collector);
+			output);
 	}
 };
 
@@ -102,7 +103,7 @@ public:
 
 	/* Update the sphere contacts with the triangle and reverse only the normals appended by this pair. */
 	virtual void process_contacts(void const *triangle_body, void const *multisphere_body, void const *input,
-		s_havok_collision_output *collector);
+		s_havok_collision_output *output);
 };
 
 CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, terms) == offsetof(c_havok_multisphere_update_view, terms));
