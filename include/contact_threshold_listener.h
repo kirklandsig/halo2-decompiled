@@ -22,8 +22,8 @@ public:
 };
 
 /* The world registers this interface as a contact listener when requested.
-   These two methods occupy slot0 and slot1 of c_havok_world_event_listener.
-   c_havok_contact_threshold_test adds the contact update callback in slot2. */
+   These two methods handle contact addition and removal in c_havok_world_event_listener.
+   c_havok_contact_threshold_test adds the contact update callback in the third slot. */
 class c_havok_contact_event_interface
 {
 public:

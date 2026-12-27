@@ -18,7 +18,7 @@ public:
 	   material flag bit 0 on a convex shape of the second body forbids contact.
 	   Otherwise the two root filter keys decide. query is unused. */
 	virtual hkBool havok_mask_filter_test_child(
-		s_havok_shape_kind_flags const *const *query, s_havok_filtered_shape_chain const *first_body,
+		s_havok_collision_dispatcher const *const *query, s_havok_filtered_shape_chain const *first_body,
 		long second_body_address, c_havok_filtered_collection const *container, long key);
 
 	static void *operator new(size_t size);

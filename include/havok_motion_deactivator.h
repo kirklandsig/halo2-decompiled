@@ -1,4 +1,5 @@
-/* A body can sleep when its position and rotation stay close to a reference pose. The strict and relaxed
+/* A deactivator decides when physics can stop advancing a resting body.
+   A body can sleep when its position and rotation stay close to a reference pose. The strict and relaxed
    tests keep separate poses and update them only on failure. */
 
 #ifndef HAVOK_MOTION_DEACTIVATOR_H
@@ -110,7 +111,7 @@ struct s_havok_body_deactivator_slot
 	union
 	{
 		c_havok_reference_counted *deactivator;
-		c_havok_deactivator_kind *kind;
+		c_havok_deactivator_kind *deactivator_for_kind_query;
 	};
 
 	/* Takes a reference to the replacement and releases the old deactivator. */

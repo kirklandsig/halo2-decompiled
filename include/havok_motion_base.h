@@ -1,5 +1,6 @@
 /* Rigid bodies share a motion layout and an interface for stepping the simulation.
    c_motion_fields holds the state and c_motion_dispatch declares the operations.
+   The sweep records the centre and angular travel during a step.
    Each motion type determines how forces, impulses and solver results affect the body. */
 
 #ifndef HAVOK_MOTION_BASE_H
@@ -22,7 +23,8 @@ struct s_havok_block_header;
 /* Release the entire motion block using its recorded size in bytes. */
 void __cdecl havok_motion_free_storage(s_havok_block_header *object);
 
-/* The object records its block size for havok_motion_free_storage. */
+/* The object records its block size for havok_motion_free_storage.
+   Before construction only the common reference header is needed. */
 #define HAVOK_OPERATOR_NEW_ALLOCATE \
 	static __forceinline void *operator new(unsigned int size) \
 	{ \
@@ -208,9 +210,10 @@ public:
 	/* Start at rest at the supplied world position and quaternion, with a unit sweep radius. */
 	c_motion_dispatch(void const *position, void const *orientation);
 
+	/* Returns the motion block to the allocator using the inherited size word. */
 	static void operator delete(void *object)
 	{
-		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->size_and_flags,
+		g_havok_block_allocator->release_block(object, ((c_motion_dispatch *)object)->size_and_flags,
 			k_havok_motion_tag);
 	}
 

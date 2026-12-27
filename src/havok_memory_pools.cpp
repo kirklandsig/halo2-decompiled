@@ -40,6 +40,7 @@ enum
 	k_havok_memory_block_size = 0x105470,
 	k_eviction_attempt_count = 3,
 	k_eviction_pass_count = 3,
+	k_last_eviction_retry = 50,
 	_eviction_pass_active_islands = 2,
 	k_rebuild_cooldown_ticks = 10,
 	k_physical_pool_initial_size = 0x800000,
@@ -57,8 +58,15 @@ enum
 #define k_evictions_per_rebuild 8
 #define k_runtime_pool_page_limit 118.0f
 
+// Pages count as soon as the allocator takes them. Block usage counts only bytes in live blocks.
+#define k_runtime_pool_critical_page_fraction 0.8f
+#define k_runtime_pool_critical_block_fraction 0.85f
+#define k_runtime_pool_high_block_fraction 0.75f
+#define k_runtime_pool_low_block_fraction 0.65f
+
 /* Destroy the allocator and clear its pointer. The allocator shares its storage with the other pools,
-   so only its destructor runs here. */
+   so only its destructor runs here. The fixed pools pass their pointer slots through the common
+   allocator interface so disposal also clears the original pointers. */
 static inline void havok_allocator_dispose(c_havok_abstract_allocator **allocator)
 {
 	(*allocator)->~c_havok_abstract_allocator();
@@ -241,7 +249,7 @@ void havok_memory_relieve_pressure(void)
 					}
 				}
 				// The inclusive test allows up to 51 evictions per pass.
-				while (tries <= 50);
+				while (tries <= k_last_eviction_retry);
 			}
 		}
 		g_havok_cleanup_in_progress = false;
@@ -333,17 +341,17 @@ long havok_memory_get_pressure(void)
 		c_havok_page_pool_allocator *pool = (c_havok_page_pool_allocator *)g_havok_runtime_pool;
 
 		level = _havok_memory_pressure_critical;
-		if ((real)pool->page_count * (1.0f / k_runtime_pool_page_limit) < 0.8f)
+		if ((real)pool->page_count * (1.0f / k_runtime_pool_page_limit) < k_runtime_pool_critical_page_fraction)
 		{
 			real used = pool->get_used_fraction();
 
-			if (used < 0.85f)
+			if (used < k_runtime_pool_critical_block_fraction)
 			{
 				level = _havok_memory_pressure_high;
-				if (used < 0.75f)
+				if (used < k_runtime_pool_high_block_fraction)
 				{
 					level = _havok_memory_pressure_low;
-					if (used < 0.65f)
+					if (used < k_runtime_pool_low_block_fraction)
 					{
 						level = _havok_memory_pressure_none;
 					}
@@ -359,6 +367,7 @@ long havok_memory_get_pressure(void)
 	return MAX(scratch_level, MAX(pool_level, physical_level));
 }
 
+// Returns the allocator that releases Havok blocks.
 // @retail 0x46220
 c_havok_block_release_view *havok_get_memory_allocator(void)
 {

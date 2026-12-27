@@ -52,11 +52,11 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_closest_points(s
 // Only contacts added by this pair need their normals reversed.
 // @retail 0x2e8da0
 void c_havok_multisphere_agent_swapped::havok_multisphere_agent_collect_contacts(s_havok_transform_agent_side const *other_body,
-	s_havok_transform_agent_side const *multisphere_body, void const *input, void *collector)
+	s_havok_transform_agent_side const *multisphere_body, void const *input, void *collision_output)
 {
-	s_havok_collision_output *output = (s_havok_collision_output *)collector;
+	s_havok_collision_output *output = (s_havok_collision_output *)collision_output;
 	long i = output->points->count;
-	c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(multisphere_body, other_body, input, collector);
+	c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(multisphere_body, other_body, input, collision_output);
 	for (; i < output->points->count; ++i)
 	{
 		__m128 &normal = output->points->data[i].normal;
@@ -84,11 +84,11 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_ha
 	flipped_input.header = cast_input->header;
 	flipped_input.minimum_approach = cast_input->minimum_approach;
 	flipped_input.extra_tolerance = cast_input->extra_tolerance;
-	flipped_input.direction = _mm_xor_ps(cast_input->direction, *(const __m128 *)g_havok_vector_sign_mask);
-	c_havok_flip_cast_collector flipped(cast_input->direction, (c_havok_collision_point_collector *)collector);
+	flipped_input.displacement = _mm_xor_ps(cast_input->displacement, *(const __m128 *)g_havok_vector_sign_mask);
+	c_havok_flip_cast_collector flipped(cast_input->displacement, (c_havok_collision_point_collector *)collector);
 	if (start_collector)
 	{
-		c_havok_flip_cast_collector flipped_start(cast_input->direction, (c_havok_collision_point_collector *)start_collector);
+		c_havok_flip_cast_collector flipped_start(cast_input->displacement, (c_havok_collision_point_collector *)start_collector);
 		c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(
 			multisphere_body, other_body, &flipped_input, &flipped, &flipped_start);
 	}

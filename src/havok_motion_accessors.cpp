@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /GL-
 // These setters change mass, velocities and pose. A pose change keeps the body transform
 // and world centre of mass in sync. The sweep tracks the centre and angular travel over a step.
-// Keyframed bodies supply velocities to the solver and advance independently of its results.
+// Keyframed bodies follow prescribed velocities. write_state supplies them to the solver.
+// integrate and read_state advance the pose independently of the solver's results.
 
 #include "havok_motion_accessors.h"
 #include "havok_components.h"
@@ -11,6 +12,14 @@
 #include <float.h>
 #include <string.h>
 
+// The last three rows of a solver body record are the three axes.
+enum
+{
+	_solver_axis_x_row = 4,
+	_solver_axis_y_row = 5,
+	_solver_axis_z_row = 6
+};
+
 // Copy the scalar in the first lane to all four lanes.
 // No function in this file uses this helper. They use havok_motion_broadcast_scalar instead.
 inline __m128 havok_broadcast(float value)
@@ -19,18 +28,21 @@ inline __m128 havok_broadcast(float value)
 	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
+// Stores the inverse mass directly.
 // @retail 0x319740
 void c_motion_dispatch::havok_motion_set_inverse_mass(float new_inverse_mass)
 {
 	inverse_mass = new_inverse_mass;
 }
 
+// Stores the linear velocity in world units per second.
 // @retail 0x319890
 void c_motion_dispatch::store_linear_velocity(__m128 const *new_velocity)
 {
 	world_linear_velocity = *new_velocity;
 }
 
+// Stores the angular velocity about the world axes in radians per second.
 // @retail 0x3198a0
 void c_motion_dispatch::store_angular_velocity(__m128 const *new_velocity)
 {
@@ -65,9 +77,9 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m
 	out->axes.rows[1] = zero;
 	out->axes.rows[2] = zero;
 	// The axes are rows 4 to 6 of the record. Ones on their diagonal make them the identity.
-	out->component(4, 0) = 1.0f;
-	out->component(5, 1) = 1.0f;
-	out->component(6, 2) = 1.0f;
+	out->component(_solver_axis_x_row, 0) = 1.0f;
+	out->component(_solver_axis_y_row, 1) = 1.0f;
+	out->component(_solver_axis_z_row, 2) = 1.0f;
 	out->axes_already_local_byte = 1;
 	return (char *)out + (long)sizeof(s_havok_motion_output);
 }
@@ -135,13 +147,16 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	angular_sweep_distance += k_havok_direct_sweep_increment;
 	rotation = *orientation;
+	// The rotation cast calls transform_rotation's matrix method through the query view.
 	// This form stands to match the original's code.
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
 	transform->translation = *position;
+	// world_centre_and_fraction is the vector shared with point_in_world.
 	((c_transformed_point *)&world_centre_and_fraction)->transform(transform, &local_centre_inverse_mass);
 	sweep_fraction = 0.0f;
 }
 
+// The quaternion operations take different views of the same four rotation components.
 // Both entry points advance the pose from the prescribed velocities. Only read_state
 // advances the solver cursor. The calculation expands in both places to match the original's code.
 // Component 3 is the angular sweep distance in the previous centre and the sweep fraction in the world centre.

@@ -70,11 +70,11 @@ public:
 class c_havok_transferable_action
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual void apply_action_slot() {}
 	virtual void entities(action_member_array *out) {}
 
@@ -107,7 +107,7 @@ class c_havok_entity_transfer_view
 {
 public:
 	char unknown0[0x24];
-	int pending_count;
+	int pending_merge_count;
 	char unknown28[0x2c - 0x28];
 	c_havok_constraint_transfer_owner *fixed_island;
 	char unknown30[0xf0 - 0x30];
@@ -132,10 +132,11 @@ s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(
 	if (locked == 1)
 	{
 		removals.append(entity);
+		// The queue holds a reference in the entity's common object header.
 		((c_havok_referenced_object *)entity)->reference_count++;
 		return s_havok_entity_removal_result(false);
 	}
-	if (pending_count > 0)
+	if (pending_merge_count > 0)
 	{
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
 	}
@@ -186,6 +187,7 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 		entity->actions[k]->entities(&action_members);
 		for (int m = 0; m < action_members.size; m++)
 		{
+			// The stack array stores entity addresses as words.
 			c_havok_indexed_island_entity const *other = (c_havok_indexed_island_entity const *)action_members.data[m];
 			if (!other->fixed && other != entity)
 			{

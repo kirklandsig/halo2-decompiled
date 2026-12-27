@@ -1,5 +1,6 @@
 /* Fixed pool reports count live blocks and their bytes, excluding gaps and the entry table.
-   For both overflow pools the reported total is just the allocator header size in bytes. */
+   The startup pool includes its buffer in the total. For both overflow pools the reported total is
+   just the allocator header size in bytes. */
 
 #ifndef HAVOK_FIXED_MEMORY_H
 #define HAVOK_FIXED_MEMORY_H
@@ -14,7 +15,7 @@ struct s_fixed_memory_statistics
 {
 	long header_size;
 	long allocated_size;
-	long unknown08;
+	long untouched_by_physical_pool_report;
 	long allocation_count;
 	long debug_size;
 };

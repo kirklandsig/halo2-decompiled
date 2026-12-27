@@ -342,7 +342,7 @@ void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_vie
 
 	for (long i = 0; i < island->item_count; i++)
 	{
-		if (island->items[i]->kind->type() == k_havok_motion_deactivator_kind)
+		if (island->items[i]->deactivator_for_kind_query->type() == k_havok_motion_deactivator_kind)
 			island->items[i]->update(c_havok_shared_deactivator::_havok_deactivator_kind_shared);
 	}
 }
@@ -540,7 +540,7 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 
 	for (long i = 0; i < island->item_count; i++)
 	{
-		if (island->items[i]->kind->type() == c_havok_shared_deactivator::_havok_deactivator_kind_shared)
+		if (island->items[i]->deactivator_for_kind_query->type() == c_havok_shared_deactivator::_havok_deactivator_kind_shared)
 			island->items[i]->update(k_havok_motion_deactivator_kind);
 	}
 }

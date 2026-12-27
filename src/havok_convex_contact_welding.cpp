@@ -143,7 +143,7 @@ CHECK_OFFSET(c_havok_weld_part_agent, points, 0x30);
 struct s_havok_weld_agent_entry
 {
 	long key;
-	long field_4; // Copies of the child entry carry this word along. The welder never uses it.
+	long unused_word; // Copies of the child entry carry this word along. The welder never uses it.
 	c_havok_weld_part_agent *agent;
 };
 
@@ -184,6 +184,7 @@ inline void havok_weld_swap_candidates(s_havok_weld_candidate &first, s_havok_we
 void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void const *first_body_, void const *container_body_, void const *input_, void *collision_output)
 {
 	havok_welder_mark_time("TtConvexWelder");
+	// The pair callback passes untyped bodies and input. The welder keeps one entry per overlapping part.
 	s_havok_weld_body const *first_body = (s_havok_weld_body const *)first_body_;
 	s_havok_weld_body const *container_body = (s_havok_weld_body const *)container_body_;
 	s_havok_weld_input const *input = (s_havok_weld_input const *)input_;
@@ -248,6 +249,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		}
 	}
 
+	// The culling test reads the surface as a ray and the candidate array as a range.
 	// Sorting and refresh read an unset distance on a miss, as in the original. GAME_BUILD supplies zero.
 	// Only a hit can hide later contacts here. Culling swaps hidden entries out of the active range.
 	long active_count = welded.size;

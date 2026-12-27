@@ -35,11 +35,11 @@ void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_bod
 	flipped_input.header = input->header;
 	flipped_input.minimum_approach = input->minimum_approach;
 	flipped_input.extra_tolerance = input->extra_tolerance;
-	flipped_input.direction = _mm_xor_ps(input->direction, *(const __m128 *)g_havok_vector_sign_mask);
-	c_havok_flip_cast_collector flipped(input->direction, collector);
+	flipped_input.displacement = _mm_xor_ps(input->displacement, *(const __m128 *)g_havok_vector_sign_mask);
+	c_havok_flip_cast_collector flipped(input->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_flip_cast_collector flipped_start(input->direction, start_collector);
+		c_havok_flip_cast_collector flipped_start(input->displacement, start_collector);
 		havok_multisphere_query_linear_cast(multisphere_body, other_body,
 			&flipped_input.header.dispatcher, &flipped, &flipped_start);
 	}

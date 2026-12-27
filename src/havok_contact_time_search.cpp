@@ -64,7 +64,7 @@ public:
 	virtual void push_at_slot() {}
 	virtual void add_force_slot() {}
 	virtual void add_torque_slot() {}
-	virtual void move_to_time(float time, float step_length) {}
+	virtual void move_to_time(float trial_fraction, float step_length) {}
 
 	char unknown04[0x78];
 	float sweep_fraction;
@@ -118,6 +118,7 @@ public:
 	virtual void handle(void *first, void *second, s_havok_contact_search_input *input, s_havok_contact_search_output *output) {}
 };
 
+// The collision agent tests one pair of bodies and collects its contacts.
 class c_havok_timed_contact_collector
 {
 public:
@@ -147,7 +148,7 @@ struct s_havok_contact_search_world
 	char before_tolerances[offsetof(c_havok_world, penetration_limit)];
 	float base_separation_tolerance;
 	float tolerance_increment;
-	float smallest_step;
+	float minimum_step_fraction;
 	c_havok_immovable_body_filter *pair_filter;
 	c_havok_contact_threshold_listener *contact_threshold_listener;
 };
@@ -204,8 +205,8 @@ static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_outp
 // between the start of the step and the earlier time.
 // A listener rejection counts as a sample below tolerance. If the last trial falls below tolerance,
 // the pair bypasses later searches and collects another sample at the fallback tolerance.
-// After a search that moves only the later body, both bodies return to the earlier time.
-// After a search that moves both bodies, each returns to its own original time.
+// For that fallback sample, a search of just the later body returns it to the earlier time.
+// A search of both bodies returns each to its original time. An acceptable trial keeps its poses.
 // An empty final sample without rejection leaves the bodies at their last trial poses.
 // @retail 0x316460
 void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact_search_input *input, s_havok_timed_collision_pair *pair, s_havok_contact_search_output *output, float tolerance)
@@ -232,11 +233,11 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		case _contact_search_result_no_contacts:
 			{
 				// Only the later body moves between these trials.
-				float step = (float)fabs(reached_a - reached_b) * 0.5f;
-				float time = earliest + step;
-				while (step > world->smallest_step)
+				float half_interval_fraction = (float)fabs(reached_a - reached_b) * 0.5f;
+				float trial_fraction = earliest + half_interval_fraction;
+				while (half_interval_fraction > world->minimum_step_fraction)
 				{
-					later->move_to_time(time, input->step_length);
+					later->move_to_time(trial_fraction, input->step_length);
 					output->contacts->size = 0;
 					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
 					world->contact_threshold_listener->threshold = tolerance;
@@ -245,14 +246,14 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 					switch (classify(output, tolerance))
 					{
 					case _contact_search_result_below_tolerance:
-						step *= 0.5f;
-						time -= step;
+						half_interval_fraction *= 0.5f;
+						trial_fraction -= half_interval_fraction;
 						break;
 					case _contact_search_result_acceptable:
 						return;
 					case _contact_search_result_no_contacts:
-						step *= 0.5f;
-						time += step;
+						half_interval_fraction *= 0.5f;
+						trial_fraction += half_interval_fraction;
 						break;
 					}
 				}
@@ -275,12 +276,13 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 
 	// Search from the start of the step to the earlier body's time, sampling both bodies together.
 	// A sample below tolerance moves the next trial earlier. An empty sample without rejection moves it later.
-	float time = (first->sweep_fraction < second->sweep_fraction ? first->sweep_fraction : second->sweep_fraction) * 0.5f;
-	float step = time;
-	while (step > world->smallest_step)
+	float trial_fraction = (first->sweep_fraction < second->sweep_fraction ?
+		first->sweep_fraction : second->sweep_fraction) * 0.5f;
+	float half_interval_fraction = trial_fraction;
+	while (half_interval_fraction > world->minimum_step_fraction)
 	{
-		first->move_to_time(time, input->step_length);
-		second->move_to_time(time, input->step_length);
+		first->move_to_time(trial_fraction, input->step_length);
+		second->move_to_time(trial_fraction, input->step_length);
 		world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
 		world->contact_threshold_listener->threshold = tolerance;
 		output->contacts->size = 0;
@@ -289,18 +291,18 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		switch (classify(output, tolerance))
 		{
 		case _contact_search_result_below_tolerance:
-			step *= 0.5f;
-			time -= step;
+			half_interval_fraction *= 0.5f;
+			trial_fraction -= half_interval_fraction;
 			break;
 		case _contact_search_result_acceptable:
 			return;
 		case _contact_search_result_no_contacts:
-			step *= 0.5f;
-			time = step + time;
+			half_interval_fraction *= 0.5f;
+			trial_fraction = half_interval_fraction + trial_fraction;
 			break;
 		}
 	}
-	if (step <= world->smallest_step)
+	if (half_interval_fraction <= world->minimum_step_fraction)
 	{
 		// If the search that moves both bodies fails, restore each body's own original time.
 		if (classify(output, tolerance) == _contact_search_result_below_tolerance)

@@ -1,6 +1,6 @@
 /* Views of the physics world for island membership and merges. The world tracks which bodies belong
-   to each island. Constraints, contacts and actions (per-step callbacks on bodies) can queue a pair
-   of bodies whose islands must merge. */
+   to each island, a group of bodies simulated together. Constraints, contacts and actions
+   (per-step callbacks on bodies) can queue a pair of bodies whose islands must merge. */
 
 #ifndef HAVOK_ISLAND_MEMBERSHIP_H
 #define HAVOK_ISLAND_MEMBERSHIP_H
@@ -45,7 +45,8 @@ public:
 	char unknown0[0x20];
 	s_havok_island_merge_requests pairs;
 
-	void havok_world_queue_island_merge(long first, long second);
+	/* Queues the body addresses. Earlier merges can change their islands before this pair is processed. */
+	void havok_world_queue_island_merge(long first_body_address, long second_body_address);
 };
 CHECK_OFFSET(c_havok_island_merge_queue, pairs, 0x20);
 

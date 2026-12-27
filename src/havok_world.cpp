@@ -1331,7 +1331,7 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
 // Returns true if the level collision filter allows the first body to collide with the selected
 // child of the second body. A key of NONE selects the second body's own shape.
 hkBool c_havok_bsp_collision_filter::havok_mask_filter_test_child(
-	s_havok_shape_kind_flags const *const *query, s_havok_filtered_shape_chain const *first_body,
+	s_havok_collision_dispatcher const *const *query, s_havok_filtered_shape_chain const *first_body,
 	long second_body_address, c_havok_filtered_collection const *container, long key)
 {
 	pair_collection_filter *collection = this;

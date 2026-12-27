@@ -10,7 +10,7 @@
 // @retail 0x318010
 void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *world, void *action)
 {
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->action_listeners, slot2, action)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->action_listeners, contacts_updated_or_membership_changed, action)
 }
 
 // Notifies the world's listeners that an entity has joined the world.
@@ -18,7 +18,7 @@ void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *w
 // @retail 0x318080
 void __cdecl havok_world_notify_entity_inserted(s_havok_event_listener_groups *world, void *entity)
 {
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->entity_listeners, slot3, entity)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->entity_listeners, entity_added_or_constraint_removed, entity)
 }
 
 // Notifies the world's listeners that an entity is leaving the world.
@@ -26,7 +26,7 @@ void __cdecl havok_world_notify_entity_inserted(s_havok_event_listener_groups *w
 // @retail 0x3180f0
 void __cdecl havok_world_notify_entity_removed(s_havok_event_listener_groups *world, void *entity)
 {
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->entity_listeners, slot2, entity)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->entity_listeners, contacts_updated_or_membership_changed, entity)
 }
 
 // Notifies the world's listeners that a query volume has joined the world.
@@ -34,7 +34,7 @@ void __cdecl havok_world_notify_entity_removed(s_havok_event_listener_groups *wo
 // @retail 0x318160
 void __cdecl havok_world_notify_volume_inserted(s_havok_event_listener_groups *world, void *volume)
 {
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->volume_listeners, slot2, volume)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->volume_listeners, contacts_updated_or_membership_changed, volume)
 }
 
 // Notifies the world's listeners that a query volume is leaving the world.
@@ -42,7 +42,7 @@ void __cdecl havok_world_notify_volume_inserted(s_havok_event_listener_groups *w
 // @retail 0x3181d0
 void __cdecl havok_world_notify_volume_removed(s_havok_event_listener_groups *world, void *volume)
 {
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->volume_listeners, slot1, volume)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->volume_listeners, contact_removed_or_volume_removed_or_world_destroyed, volume)
 }
 
 // Notifies the world's listeners that a constraint has joined its island.
@@ -50,11 +50,11 @@ void __cdecl havok_world_notify_volume_removed(s_havok_event_listener_groups *wo
 // @retail 0x318240
 void __cdecl havok_world_notify_constraint_inserted(s_havok_event_listener_groups *world, void *constraint)
 {
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->constraint_or_contact_listeners, slot2, constraint)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->constraint_or_contact_listeners, contacts_updated_or_membership_changed, constraint)
 }
 
 // @retail 0x3182b0
 void __cdecl havok_world_notify_constraint_removed(s_havok_event_listener_groups *world, void *constraint)
 {
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->constraint_or_contact_listeners, slot3, constraint)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->constraint_or_contact_listeners, entity_added_or_constraint_removed, constraint)
 }

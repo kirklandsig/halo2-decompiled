@@ -1,4 +1,6 @@
 // @flags /O2 /GL-
+// An island is a group of bodies simulated together. While it sleeps, the world skips its motion updates.
+// Each body's deactivator decides whether that body is still enough to sleep.
 // Strict and relaxed timers poll the island's entities to decide when the island can sleep. Every
 // entity must have a deactivator and vote in favor. If both tests are due, only the strict timer consumes a period.
 #include "havok_island_step.h"
@@ -11,11 +13,11 @@ enum
 class c_havok_entity_deactivation_tests
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual s_havok_deactivation_vote strict_sleep_test(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
 	virtual s_havok_deactivation_vote relaxed_sleep_test(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
 };

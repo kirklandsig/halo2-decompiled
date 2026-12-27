@@ -59,6 +59,7 @@ s_havok_prismatic_description::s_havok_prismatic_description()
 	friction = 0.0f;
 }
 
+// Copies the bodies, priority and both pivot points into the ball and socket description.
 // @retail 0x3141c0
 void c_havok_ball_socket::export_description(s_havok_ball_socket_description *description) const
 {
@@ -67,6 +68,7 @@ void c_havok_ball_socket::export_description(s_havok_ball_socket_description *de
 	description->pivot_b = pivot_b;
 }
 
+// Restores priority and both pivot points without changing the attached bodies.
 // @retail 0x3142f0
 void c_havok_ball_socket::import_description(s_havok_ball_socket_description const *description)
 {
@@ -75,12 +77,14 @@ void c_havok_ball_socket::import_description(s_havok_ball_socket_description con
 	pivot_b = description->pivot_b;
 }
 
+// Returns the ball and socket joint's solver results.
 // @retail 0x3141b0
 s_havok_solver_result *c_havok_ball_socket::runtime()
 {
 	return results;
 }
 
+// Reports the solver storage and result count for the ball and socket joint.
 // @retail 0x3141f0
 void c_havok_ball_socket::info(s_havok_constraint_info *output) const
 {
@@ -90,6 +94,7 @@ void c_havok_ball_socket::info(s_havok_constraint_info *output) const
 	output->result_count = k_havok_ball_socket_results;
 }
 
+// Copies the bodies, priority, pivots and rest length into the spring description.
 // @retail 0x314980
 void c_havok_spring::export_description(s_havok_spring_description *description) const
 {
@@ -99,6 +104,7 @@ void c_havok_spring::export_description(s_havok_spring_description *description)
 	description->rest_length = rest_length;
 }
 
+// Restores the spring settings while keeping the attached bodies.
 // @retail 0x314b50
 void c_havok_spring::import_description(s_havok_spring_description const *description)
 {
@@ -108,6 +114,7 @@ void c_havok_spring::import_description(s_havok_spring_description const *descri
 	rest_length = description->rest_length;
 }
 
+// Returns the spring's solver results.
 // @retail 0x314950
 s_havok_solver_result *c_havok_spring::runtime()
 {
@@ -123,6 +130,7 @@ s_havok_bool_result c_havok_spring::valid() const
 	return true;
 }
 
+// Reports the solver storage and result count for the spring.
 // @retail 0x3149b0
 void c_havok_spring::info(s_havok_constraint_info *output) const
 {
@@ -152,6 +160,7 @@ void c_havok_prismatic::import_fields(s_havok_prismatic_description const *descr
 	valid();
 }
 
+// Copies the bodies, priority, pivots, axes, travel limits, relative rotation and friction into the slider description.
 // @retail 0x314d50
 void c_havok_prismatic::export_description(s_havok_prismatic_description *description) const
 {
@@ -169,6 +178,7 @@ void c_havok_prismatic::export_description(s_havok_prismatic_description *descri
 	description->friction = friction;
 }
 
+// Restores priority and slider settings without replacing the bodies.
 // @retail 0x314fa0
 void c_havok_prismatic::import_description(s_havok_prismatic_description const *description)
 {
@@ -176,12 +186,14 @@ void c_havok_prismatic::import_description(s_havok_prismatic_description const *
 	import_fields(description);
 }
 
+// Returns the slider's solver results.
 // @retail 0x314cc0
 s_havok_solver_result *c_havok_prismatic::runtime()
 {
 	return results;
 }
 
+// Reports the solver storage and result count for the slider.
 // @retail 0x314dd0
 void c_havok_prismatic::info(s_havok_constraint_info *output) const
 {
@@ -191,6 +203,7 @@ void c_havok_prismatic::info(s_havok_constraint_info *output) const
 	output->result_count = k_havok_prismatic_results;
 }
 
+// Saves the sleep thresholds and squared shape radius, leaving out the reference poses.
 // @retail 0x314450
 void c_havok_motion_deactivator::export_description(s_havok_deactivation_settings *description) const
 {
@@ -202,6 +215,7 @@ void c_havok_motion_deactivator::export_description(s_havok_deactivation_setting
 	description->radius_squared = *(long const *)&radius_squared;
 }
 
+// Restores the sleep thresholds and squared shape radius without changing either reference pose.
 // @retail 0x314480
 void c_havok_motion_deactivator::import_description(s_havok_deactivation_settings const *description)
 {
@@ -222,42 +236,49 @@ void __cdecl havok_ball_socket_export(c_havok_ball_socket *object, s_havok_ball_
 	object->export_description(description);
 }
 
+// Restores the ball and socket joint's priority and pivots.
 // @retail 0x3140a0
 void __cdecl havok_ball_socket_import(c_havok_ball_socket *object, s_havok_ball_socket_description const *description)
 {
 	object->import_description(description);
 }
 
+// Writes both sets of sleep limits and the squared radius to the saved settings.
 // @retail 0x314350
 void __cdecl havok_deactivator_export_settings(c_havok_motion_deactivator *object, s_havok_deactivation_settings *description)
 {
 	object->export_description(description);
 }
 
+// Loads both sets of sleep limits and the squared radius into the deactivator.
 // @retail 0x314360
 void __cdecl havok_deactivator_import_settings(c_havok_motion_deactivator *object, s_havok_deactivation_settings const *description)
 {
 	object->import_description(description);
 }
 
+// Saves the spring's bodies, priority, pivots and rest length.
 // @retail 0x314830
 void __cdecl havok_spring_export_description(c_havok_spring *object, s_havok_spring_description *description)
 {
 	object->export_description(description);
 }
 
+// Loads the spring's priority, pivots and rest length.
 // @retail 0x314840
 void __cdecl havok_spring_import_description(c_havok_spring *object, s_havok_spring_description const *description)
 {
 	object->import_description(description);
 }
 
+// Saves the slider's bodies, priority and joint settings.
 // @retail 0x314b80
 void __cdecl havok_prismatic_export_description(c_havok_prismatic *object, s_havok_prismatic_description *description)
 {
 	object->export_description(description);
 }
 
+// Loads priority and slider settings even if the axes or limits fail validation.
 // @retail 0x314b90
 void __cdecl havok_prismatic_import_description(c_havok_prismatic *object, s_havok_prismatic_description const *description)
 {
@@ -292,7 +313,7 @@ s_havok_bool_result c_havok_prismatic::valid() const
 	return true;
 }
 
-// Both sleep tests read the orientation quaternion and the body origin from the motion.
+// Both sleep tests read the orientation quaternion (four rotation components) and the body origin from the motion.
 struct s_havok_deactivation_pose
 {
 	byte unknown00[0x30];
@@ -307,6 +328,7 @@ struct s_havok_deactivation_body
 	s_havok_deactivation_pose *frame;
 };
 
+// Returns the sum of squares of all four quaternion components.
 static __forceinline float havok_vector_length_squared(__m128 delta)
 {
 	__m128 squared = _mm_mul_ps(delta, delta);
@@ -363,12 +385,12 @@ struct s_havok_deactivation_bounds
 class c_havok_deactivation_shape
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual void slot5() = 0;
+	virtual void unused_destructor_slot() = 0;
+	virtual void unused_copy_name_slot() = 0;
+	virtual void unused_set_name_slot() = 0;
+	virtual void unused_get_type_descriptor_slot() = 0;
+	virtual void unused_add_referenced_object_slot() = 0;
+	virtual void unused_shape_kind_slot() = 0;
 	virtual void bounds(void const *transform, float tolerance, s_havok_deactivation_bounds *output) const = 0;
 };
 
