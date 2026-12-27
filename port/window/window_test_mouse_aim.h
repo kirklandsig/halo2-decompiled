@@ -246,14 +246,8 @@ static void mode_aim(bool on)
 /* sensitivity 2.5, and the mouse's y turned round by the player's own map */
 static void mode_aim_map()
 {
-	struct port_window_status status;
-	start_input();
-	if (!open_window_and_pad(0))
+	if (aim_begins() < 0)
 		return;
-	push_window(LIBRARY_FOCUS_GAINED);
-	port_window_read_status(&status);
-	aim_test_player(status.port);
-	aim_picture();
 	push_motion(100, 40);
 	aim_picture();
 	TEST_CHECK("aim", "the mouse's speed is the measure, and mousey~ in a map turns up and down round",

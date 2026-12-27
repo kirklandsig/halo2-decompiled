@@ -189,6 +189,15 @@ static void mode_fullscreen()
 	push_key(KEY_ENTER, false);
 }
 
+/* Read the leading decimal digits of a frame dimension supplied by test.py. */
+static unsigned int frame_dimension(const char *text)
+{
+	unsigned int value = 0;
+	while (*text >= '0' && *text <= '9')
+		value = value * 10 + (unsigned int)(*text++ - '0');
+	return value;
+}
+
 /* With HALO2_PORT_WINDOW_SCALE=auto, allow 16 pixels in width and 64
    in height for the window frame, as window_library_place.c does. Expect the
    largest whole scale up to 16 that fits the remaining space, or 1 if
@@ -197,8 +206,7 @@ static void mode_scale_auto(const char *width_text, const char *height_text)
 {
 	struct port_window_status status;
 	library_rect usable = { 0, 0, 0, 0 };
-	const char *end;
-	unsigned int frame_width = setting_number(width_text, &end), frame_height = setting_number(height_text, &end);
+	unsigned int frame_width = frame_dimension(width_text), frame_height = frame_dimension(height_text);
 	unsigned int expect = 1, width = 0, height = 0, room_width = 0, room_height = 0;
 	start_input();
 	TEST_CHECK("scale", "HALO2_PORT_WINDOW_SCALE=auto: the first frame is shown",

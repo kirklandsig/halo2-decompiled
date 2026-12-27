@@ -8,6 +8,7 @@
    makes the call fail for the range of uses the test selects. */
 
 #define FLAG_SHOWN 0x4u
+#define FLAG_HIDDEN 0x8u
 #define FLAG_FOCUS 0x200u
 #define FLAG_OWN_PIXELS 0x2000u
 #define XRGB32 0x16161804u
@@ -15,6 +16,30 @@
 #define THE_WINDOW ((void *)(uintptr_t)0x20)
 #define THE_RENDERER ((void *)(uintptr_t)0x30)
 #define A_TEXTURE 0x40u /* and the ones after it */
+
+enum { EVENT_CAPACITY = 64, EVENT_WORDS = 14, TEXTURE_CAPACITY = 256 };
+
+/* SDL 2 event kinds and the subtypes of window and display events. */
+enum
+{
+	QUIT_EVENT = 0x100, DISPLAY_EVENT = 0x150, WINDOW_EVENT = 0x200,
+	KEY_DOWN = 0x300, KEY_UP = 0x301, MOUSE_MOTION = 0x400,
+	BUTTON_DOWN = 0x401, BUTTON_UP = 0x402, MOUSE_WHEEL = 0x403,
+	TARGETS_LOST = 0x2000, DEVICE_LOST = 0x2001
+};
+enum
+{
+	EXPOSED = 3, RESIZED = 5, SIZE_CHANGED = 6, MINIMISED = 7, RESTORED = 9,
+	FOCUS_GAINED = 12, FOCUS_LOST = 13, WINDOW_CLOSE = 14
+};
+enum { DISPLAY_DISCONNECTED = 3 };
+
+/* Word offsets in SDL's event record. The fields after the time depend on the kind. */
+enum
+{
+	EVENT_KIND = 0, EVENT_TIME = 1, EVENT_SUBTYPE = 3, WINDOW_WIDTH = 4, WINDOW_HEIGHT = 5,
+	KEY_POSITION = 4, MOUSE_BUTTON = 4, MOTION_X = 7, MOTION_Y = 8, WHEEL_Y = 5
+};
 
 struct place
 {
@@ -49,13 +74,13 @@ static struct
 	int no_focus, no_renderer;
 	double show_takes; /* the seconds the display takes for a frame */
 	/* the state */
-	uint32_t events[64][14], flags;
+	uint32_t events[EVENT_CAPACITY][EVENT_WORDS], flags;
 	unsigned first, next_event;
 	int width, height, textures;
 	int density; /* a scaled display's: its own pixels for each of the window's units, each way */
 	const char *driver_of; /* the renderer draws by OpenGL, and this is its driver's name */
 	int made;              /* how many windows were */
-	struct { int width, height; } texture[256];
+	struct { int width, height; } texture[TEXTURE_CAPACITY];
 	unsigned target;    /* the texture drawn into, 0: the window */
 	struct place drawn; /* the last copy into the window */
 	unsigned long handed; /* frames the display got */
@@ -224,7 +249,7 @@ static int my_event(uint32_t *event)
 {
 	if (library.first == library.next_event)
 		return 0;
-	memcpy(event, library.events[library.first++ % 64], 56);
+	memcpy(event, library.events[library.first++ % EVENT_CAPACITY], sizeof(library.events[0]));
 	return 1;
 }
 static int my_relative(int on)
@@ -285,12 +310,12 @@ static void my_title(void *window, const char *title)
 }
 static void my_hide(void *window)
 {
-	library.flags = (library.flags & ~FLAG_SHOWN) | 0x8u;
+	library.flags = (library.flags & ~FLAG_SHOWN) | FLAG_HIDDEN;
 	library.hidden++;
 }
 static void my_show(void *window)
 {
-	library.flags = (library.flags & ~0x8u) | FLAG_SHOWN;
+	library.flags = (library.flags & ~FLAG_HIDDEN) | FLAG_SHOWN;
 	library.shown++;
 }
 static int my_displays(void)
@@ -335,13 +360,15 @@ static void my_let_go(void *renderer)
 }
 static int my_renderer_info(void *renderer, struct renderer_info *info)
 {
+	enum { RENDER_ACCELERATED = 0x2, RENDER_TARGET_TEXTURE = 0x8 };
 	info->name = library.driver_of ? "opengl" : "made-up";
-	info->flags = 0x2u | 0x8u; /* accelerated, and draws into textures */
+	info->flags = RENDER_ACCELERATED | RENDER_TARGET_TEXTURE;
 	return 0;
 }
 static const char *my_driver_text(unsigned what)
 {
-	return what == 0x1f01u ? library.driver_of : NULL;
+	enum { GL_RENDERER = 0x1f01 };
+	return what == GL_RENDERER ? library.driver_of : NULL;
 }
 static void *my_driver_call(const char *name)
 {
@@ -356,7 +383,7 @@ static int my_output_size(void *renderer, int *width, int *height)
 }
 static void *my_texture(void *renderer, uint32_t format, int access, int width, int height)
 {
-	int number = library.textures++ % 256;
+	int number = library.textures++ % TEXTURE_CAPACITY;
 	library.texture[number].width = width;
 	library.texture[number].height = height;
 	return (void *)(uintptr_t)(A_TEXTURE + number);
@@ -429,7 +456,7 @@ static const struct
 	const char *name;
 	void *call;
 	intptr_t failure;
-	int needed; /* 1: no window without it; 2: no renderer without it */
+	_Bool required_to_open;
 } calls[] = {
 	{"SDL_Init", (void *)my_start, -1, 1}, {"SDL_Quit", (void *)my_stop, 0, 1},
 	{"SDL_GetError", (void *)my_error, (intptr_t)"", 1}, {"SDL_SetHint", (void *)my_set, 0, 1},
@@ -443,14 +470,17 @@ static const struct
 	{"SDL_StopTextInput", (void *)my_stop_text, 0, 0}, {"SDL_GetDisplayUsableBounds", (void *)my_usable, -1, 0},
 	{"SDL_SetWindowTitle", (void *)my_title, 0, 0}, {"SDL_HideWindow", (void *)my_hide, 0, 0},
 	{"SDL_GetWindowPosition", (void *)my_get_place, 0, 0}, {"SDL_SetWindowPosition", (void *)my_set_place, 0, 0},
-	{"SDL_CreateRenderer", (void *)my_renderer, 0, 2}, {"SDL_DestroyRenderer", (void *)my_let_go, 0, 2},
-	{"SDL_GetRendererInfo", (void *)my_renderer_info, -1, 2},
-	{"SDL_GetRendererOutputSize", (void *)my_output_size, -1, 2}, {"SDL_CreateTexture", (void *)my_texture, 0, 2},
-	{"SDL_DestroyTexture", (void *)my_texture_gone, 0, 2}, {"SDL_UpdateTexture", (void *)my_texture_update, -1, 2},
-	{"SDL_SetTextureBlendMode", (void *)my_texture_set, -1, 2}, {"SDL_SetRenderDrawColor", (void *)my_colour, -1, 2},
-	{"SDL_RenderSetViewport", (void *)my_viewport, -1, 2}, {"SDL_RenderClear", (void *)my_clear, -1, 2},
-	{"SDL_RenderCopy", (void *)my_copy, -1, 2}, {"SDL_RenderPresent", (void *)my_present, 0, 2},
-	{"SDL_RenderReadPixels", (void *)my_read, -1, 2}, {"SDL_SetTextureScaleMode", (void *)my_texture_set, -1, 0},
+	/* The renderer requires the following calls. The surface works without them. */
+	{"SDL_CreateRenderer", (void *)my_renderer, 0, 0}, {"SDL_DestroyRenderer", (void *)my_let_go, 0, 0},
+	{"SDL_GetRendererInfo", (void *)my_renderer_info, -1, 0},
+	{"SDL_GetRendererOutputSize", (void *)my_output_size, -1, 0}, {"SDL_CreateTexture", (void *)my_texture, 0, 0},
+	{"SDL_DestroyTexture", (void *)my_texture_gone, 0, 0}, {"SDL_UpdateTexture", (void *)my_texture_update, -1, 0},
+	{"SDL_SetTextureBlendMode", (void *)my_texture_set, -1, 0}, {"SDL_SetRenderDrawColor", (void *)my_colour, -1, 0},
+	{"SDL_RenderSetViewport", (void *)my_viewport, -1, 0}, {"SDL_RenderClear", (void *)my_clear, -1, 0},
+	{"SDL_RenderCopy", (void *)my_copy, -1, 0}, {"SDL_RenderPresent", (void *)my_present, 0, 0},
+	{"SDL_RenderReadPixels", (void *)my_read, -1, 0},
+	/* Optional calls. */
+	{"SDL_SetTextureScaleMode", (void *)my_texture_set, -1, 0},
 	{"SDL_RenderSetVSync", (void *)my_refresh, -1, 0}, {"SDL_GetWindowDisplayIndex", (void *)my_display_of, -1, 0},
 	{"SDL_GetCurrentDisplayMode", (void *)my_display_mode, -1, 0},
 	{"SDL_SetRenderTarget", (void *)my_target, -1, 0}, {"SDL_IsScreenSaverEnabled", (void *)my_saver, 0, 0},

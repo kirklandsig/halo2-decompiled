@@ -61,20 +61,11 @@ static void updated_picture(double seconds, int analog, unsigned button)
 #define KEY_LCTRL 224
 #define LEFT_STICK_IN 0x40u
 
-static void tap(unsigned key)
-{
-	push_key(key, 1);
-	push_key(key, 0);
-}
-
-static void part_tap(void)
+/* Check that the game sees each tap once at every tested frame rate. */
+static void check_tap_rates(void)
 {
 	static const double tap_rates[] = {20, 30, 45, 60, 75, 144, 240};
 	unsigned r;
-	level_time = time_record;
-	time_record[0] = 1;
-	read_picture(1.0 / 60);
-	read_picture(1.0 / 60);
 	for (r = 0; r < sizeof(tap_rates) / sizeof(tap_rates[0]); r++)
 	{
 		const double rate = tap_rates[r];
@@ -96,65 +87,93 @@ static void part_tap(void)
 		snprintf(line, sizeof(line), "none is made long by it (%.1f updates a tap)", hands.updates[0] / 100.0);
 		check("tap", line, hands.updates[0] <= 100 * (rate < 30 ? 4 : 3));
 	}
+}
+
+/* Two quick taps must still leave an update with the key released. */
+static void check_close_taps(void)
+{
+	int r, k;
 	memset(&hands, 0, sizeof(hands));
 	for (r = 0; r < 50; r++)
 	{
-		int k;
 		tap(KEY_SPACE);
 		for (k = 0; k < 8; k++)
 			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
 		tap(KEY_SPACE);
-		for (k = 0; k < 50 + (int)r % 5; k++)
+		for (k = 0; k < 50 + r % 5; k++)
 			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
 	}
 	check("tap", "50 times two taps 56 ms apart: 100 presses, the up between them seen too", hands.presses[0] == 100);
+}
+
+/* Check how many presses remain when the wheel reverses direction. */
+static void check_wheel_notches(void)
+{
+	int r, k;
 	memset(&hands, 0, sizeof(hands));
 	for (r = 0; r < 20; r++)
 	{
-		int k;
 		push_wheel(1);
 		push_wheel(1);
 		push_wheel(-1);
 		push_wheel(1);
-		for (k = 0; k < 80 + (int)r % 5; k++)
+		for (k = 0; k < 80 + r % 5; k++)
 			updated_picture(1.0 / 144, 3, LEFT_STICK_IN);
 	}
 	check("tap", "the wheel's notches (two that count of four, there and back again) are a press each",
 		hands.presses[0] == 40);
-	memset(&hands, 0, sizeof(hands));
-	{
-		int k;
-		push_key(KEY_SPACE, 1);
-		for (k = 0; k < 144; k++)
-			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
-		push_key(KEY_SPACE, 0);
-		for (k = 0; k < 30; k++)
-			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
-		check("tap", "a key held for a second is one press of a second", hands.presses[0] == 1 && hands.updates[0] >= 29 &&
-			hands.updates[0] <= 32);
-	}
-	{
-		/* no update comes: the tap ends all the same */
-		int k, shown = 0;
-		tap(KEY_SPACE);
-		for (k = 0; k < 144; k++)
-		{
-			read_picture(1.0 / 144);
-			shown += pad.analog[0] != 0;
-		}
-		check("tap", "in a game whose time goes on without an update a tap lasts a tenth of a second",
-			shown >= 13 && shown <= 16);
+}
 
-		time_record[1] = 1;
-		shown = 0;
-		tap(KEY_SPACE);
-		for (k = 0; k < 20; k++)
-		{
-			read_picture(1.0 / 144);
-			shown += pad.analog[0] != 0;
-		}
-		check("tap", "in a pause, where the menus take each picture's read, it lasts one", shown == 1);
+/* Check the length and number of presses for one second with Space held. */
+static void check_held_key(void)
+{
+	int k;
+	memset(&hands, 0, sizeof(hands));
+	push_key(KEY_SPACE, 1);
+	for (k = 0; k < 144; k++)
+		updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+	push_key(KEY_SPACE, 0);
+	for (k = 0; k < 30; k++)
+		updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+	check("tap", "a key held for a second is one press of a second", hands.presses[0] == 1 && hands.updates[0] >= 29 &&
+		hands.updates[0] <= 32);
+}
+
+/* Count the frames that report a single tap while no game updates run. */
+static int frames_with_tap(int count)
+{
+	int shown = 0;
+	tap(KEY_SPACE);
+	while (count-- > 0)
+	{
+		read_picture(1.0 / 144);
+		shown += pad.analog[0] != 0;
 	}
+	return shown;
+}
+
+/* Check that a tap expires even without updates and lasts one read in a paused menu. */
+static void check_tap_without_updates(void)
+{
+	int shown = frames_with_tap(144);
+	check("tap", "in a game whose time goes on without an update a tap lasts a tenth of a second",
+		shown >= 13 && shown <= 16);
+	time_record[1] = 1;
+	check("tap", "in a pause, where the menus take each picture's read, it lasts one", frames_with_tap(20) == 1);
+}
+
+/* Start a level and compare the game's updates with the player's presses. */
+static void part_tap(void)
+{
+	level_time = time_record;
+	time_record[0] = 1;
+	read_picture(1.0 / 60);
+	read_picture(1.0 / 60);
+	check_tap_rates();
+	check_close_taps();
+	check_wheel_notches();
+	check_held_key();
+	check_tap_without_updates();
 }
 
 /* Check when the window captures the mouse again after a period of rest
@@ -230,10 +249,9 @@ static int switch_and_leap(const char *driver, double pause)
 {
 	int leapt;
 	driver_name = driver;
-	push_key(KEY_F11, 1);
-	push_key(KEY_F11, 0);
+	tap(KEY_F11);
 	present();
-	push_window(6);
+	push_window(SIZE_CHANGED);
 	frames(pause);
 	push_motion(376, 209);
 	leapt = view_turns(1);
@@ -310,18 +328,25 @@ static void part_capture_fails_once(void)
 		library.captured);
 }
 
+/* Set the SDL timestamp of the event just queued, in milliseconds. */
+static void set_event_time(unsigned milliseconds)
+{
+	library.events[(library.next_event - 1) % EVENT_CAPACITY][EVENT_TIME] = milliseconds;
+}
+
 /* Checks that the click that brings the player back to the window fires no shot,
    but the next click does. Losing and regaining focus in the same batch of
    opening events must still let the first click through. */
 static void part_return_click(void)
 {
+	const unsigned first_focus = 60000, regained_focus = 70000;
 	present();
 	push_focus(1);
 	push_focus(0);
 	push_focus(1);
-	library.events[(library.next_event - 1) % 64][1] = 60000;
+	set_event_time(first_focus);
 	push_button(1, 1);
-	library.events[(library.next_event - 1) % 64][1] = 60002;
+	set_event_time(first_focus + 2);
 	present();
 	read_pad();
 	check("return-click",
@@ -333,16 +358,16 @@ static void part_return_click(void)
 	push_focus(0);
 	present();
 	push_focus(1);
-	library.events[(library.next_event - 1) % 64][1] = 70000;
+	set_event_time(regained_focus);
 	push_button(1, 1);
-	library.events[(library.next_event - 1) % 64][1] = 70004;
+	set_event_time(regained_focus + 4);
 	present();
 	read_pad();
 	check("return-click", "the click that brings the player back to the window fires no shot", nothing_held());
 	push_button(1, 0);
-	library.events[(library.next_event - 1) % 64][1] = 70090;
+	set_event_time(regained_focus + 90);
 	push_button(1, 1);
-	library.events[(library.next_event - 1) % 64][1] = 70300;
+	set_event_time(regained_focus + 300);
 	present();
 	read_pad();
 	check("return-click", "the next one does", pad.analog[7] == 255);
@@ -411,6 +436,9 @@ static const char *file_of(const char *text)
 	return name;
 }
 
+/* port_gamepad_claim gives the keyboard port zero in these tests. */
+enum { ALL_PORTS = 0xf, PORTS_EXCEPT_KEYBOARD = ALL_PORTS & ~1u };
+
 /* Checks which gamepads the window tells the runtime to ignore as it loses
    and regains focus and closes. Each bit in pads_away marks an ignored port.
    The keyboard's own port is exempt here. */
@@ -421,12 +449,12 @@ static void part_pads(void)
 	push_focus(0);
 	present();
 	check("pads", "another program in front: the player is away from every gamepad but the window's own port, whose keys "
-		"are let go", pads_away == 14 && nothing_held());
+		"are let go", pads_away == PORTS_EXCEPT_KEYBOARD && nothing_held());
 	push_focus(1);
 	present();
 	check("pads", "in front again: they are the game's again", pads_away == 0);
 	port_window_end();
-	check("pads", "closed: none is, until the run has ended", pads_away == 14);
+	check("pads", "closed: none is, until the run has ended", pads_away == PORTS_EXCEPT_KEYBOARD);
 }
 
 static void part_pads_beside(void)
@@ -435,7 +463,7 @@ static void part_pads_beside(void)
 	present();
 	push_focus(0);
 	present();
-	check("pads", "the keyboard beside the first gamepad: the player is away from that one too", pads_away == 15);
+	check("pads", "the keyboard beside the first gamepad: the player is away from that one too", pads_away == ALL_PORTS);
 }
 
 static void part_pads_fourth(void)
@@ -451,7 +479,7 @@ static void part_pads_fourth(void)
 	present();
 	push_focus(0);
 	present();
-	check("pads", "from then on the player is away from that gamepad too", pads_away == 15 && lent == before);
+	check("pads", "from then on the player is away from that gamepad too", pads_away == ALL_PORTS && lent == before);
 }
 
 static void part_pads_no_focus(void)
@@ -466,7 +494,7 @@ static void part_pads_no_focus(void)
 	present();
 	push_focus(0);
 	present();
-	check("pads", "and from its first focus on it counts", pads_away == 14);
+	check("pads", "and from its first focus on it counts", pads_away == PORTS_EXCEPT_KEYBOARD);
 }
 
 static void part_script(void)

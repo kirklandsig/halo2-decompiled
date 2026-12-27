@@ -57,12 +57,10 @@ static int back_from_full(const char *driver, int before, int after)
 	driver_name = driver;
 	library.displays = before;
 	present();
-	push_key(KEY_F11, 1);
-	push_key(KEY_F11, 0);
+	tap(KEY_F11);
 	frames(1);
 	library.displays = after;
-	push_key(KEY_F11, 1);
-	push_key(KEY_F11, 0);
+	tap(KEY_F11);
 	frames(3);
 	return library.hidden - hidden == library.shown - shown ? library.shown - shown : -1;
 }
@@ -87,7 +85,7 @@ static void part_unplugged_without(void)
    hook in place, checks that both ends of each block still hold their values at the read. */
 static int display_goes(int pieces)
 {
-	uint32_t event[14] = {0x150u, 0, 0, 3};
+	uint32_t event[EVENT_WORDS] = {[EVENT_KIND] = DISPLAY_EVENT, [EVENT_SUBTYPE] = DISPLAY_DISCONNECTED};
 	int i, whole = 1;
 	if (event_watch)
 		event_watch(NULL, event);
@@ -149,10 +147,10 @@ static void part_minimised_rest(void)
 	push_focus(0);
 	present();
 	check("rest", "another program's window in front, the game's still seen: kept from it all the same", !library.saver);
-	push_window(7);
+	push_window(MINIMISED);
 	present();
 	check("rest", "minimised: the display may go to its rest", library.saver);
-	push_window(9);
+	push_window(RESTORED);
 	push_focus(1);
 	present();
 	check("rest", "shown again: kept from it again", !library.saver);
@@ -174,9 +172,9 @@ static void part_minimised_rest_asked(void)
 {
 	library.saver = 1; /* SDL_VIDEO_ALLOW_SCREENSAVER=1 */
 	present();
-	push_window(7);
+	push_window(MINIMISED);
 	present();
-	push_window(9);
+	push_window(RESTORED);
 	present();
 	check("rest", "a player who lets the screen saver come keeps it", library.saver);
 }

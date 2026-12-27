@@ -149,12 +149,9 @@ void PORT_HOST_CALL port_player_say_end(const char *prefix, const char *text)
 
 /* the ports whose gamepad the window says the player is away from */
 static unsigned pads_away;
-static int pads_told;
-void PORT_HOST_CALL port_gamepad_away(unsigned ports);
 void PORT_HOST_CALL port_gamepad_away(unsigned ports)
 {
 	pads_away = ports;
-	pads_told++;
 }
 
 /* the game's read of the window's port */
@@ -185,48 +182,60 @@ static int nothing_held(void)
 
 static uint32_t *event_of(uint32_t kind)
 {
-	uint32_t *event = library.events[library.next_event++ % 64];
-	memset(event, 0, 56);
-	event[0] = kind;
+	uint32_t *event = library.events[library.next_event++ % EVENT_CAPACITY];
+	memset(event, 0, sizeof(library.events[0]));
+	event[EVENT_KIND] = kind;
 	return event;
 }
-static void push_window(int what)
+
+/* Queue a window event and return its record for any size data. */
+static uint32_t *push_window(int what)
 {
-	event_of(0x200)[3] = (uint32_t)what;
+	uint32_t *event = event_of(WINDOW_EVENT);
+	event[EVENT_SUBTYPE] = (uint32_t)what;
+	return event;
 }
 /* the title bar's cross */
 static void push_cross(void)
 {
-	push_window(14);
-	event_of(0x100);
+	push_window(WINDOW_CLOSE);
+	event_of(QUIT_EVENT);
 }
 static void push_focus(int gained)
 {
 	library.flags = gained ? library.flags | FLAG_FOCUS : library.flags & ~FLAG_FOCUS;
-	push_window(gained ? 12 : 13);
+	push_window(gained ? FOCUS_GAINED : FOCUS_LOST);
 }
 static void push_key(unsigned position, int down)
 {
-	event_of(down ? 0x300 : 0x301)[4] = position;
+	event_of(down ? KEY_DOWN : KEY_UP)[KEY_POSITION] = position;
 }
+
+/* Queue both halves of a key tap before the next read. */
+static void tap(unsigned key)
+{
+	push_key(key, 1);
+	push_key(key, 0);
+}
+
 static void push_button(int button, int down)
 {
-	event_of(down ? 0x401 : 0x402)[4] = (uint32_t)button;
+	event_of(down ? BUTTON_DOWN : BUTTON_UP)[MOUSE_BUTTON] = (uint32_t)button;
 }
 static void push_motion(int x, int y)
 {
-	uint32_t *event = event_of(0x400);
-	event[7] = (uint32_t)x;
-	event[8] = (uint32_t)y;
+	uint32_t *event = event_of(MOUSE_MOTION);
+	event[MOTION_X] = (uint32_t)x;
+	event[MOTION_Y] = (uint32_t)y;
 }
 static void push_wheel(int y)
 {
-	event_of(0x403)[5] = (uint32_t)y;
+	event_of(MOUSE_WHEEL)[WHEEL_Y] = (uint32_t)y;
 }
 
-#define KEY_A 4
 #define KEY_D 7
 #define KEY_SPACE 44
+#define KEY_F11 68
 
 /* a small frame, so the hundreds of runs below take seconds */
 #define WIDTH 64
@@ -259,6 +268,16 @@ static int said(const char *words)
 	return count;
 }
 
+/* Capture the child's standard error for said() and ask it to open a window. */
+static void prepare_child(void)
+{
+	char name[] = "/tmp/window-test-XXXXXX";
+	said_file = mkstemp(name);
+	unlink(name);
+	dup2(said_file, STDERR_FILENO);
+	setenv("HALO2_PORT_WINDOW", "1", 1);
+}
+
 static void run_part(void (*part)(void))
 {
 	int status = 0;
@@ -267,21 +286,18 @@ static void run_part(void (*part)(void))
 	child = fork();
 	if (child == 0)
 	{
-		char name[] = "/tmp/window-test-XXXXXX", text[4096];
-		int own = dup(2);
+		char text[4096];
+		int saved_stderr = dup(STDERR_FILENO);
 		ssize_t length;
 		off_t at = 0;
-		said_file = mkstemp(name);
-		unlink(name);
-		dup2(said_file, 2);
+		prepare_child();
 		failures = 0;
-		setenv("HALO2_PORT_WINDOW", "1", 1);
 		frame[0] = 1; /* a picture with something in it */
 		part();
 		fflush(stdout);
 		while ((length = pread(said_file, text, sizeof(text), at)) > 0)
 		{
-			if (write(own, text, (size_t)length) != length)
+			if (write(saved_stderr, text, (size_t)length) != length)
 				break;
 			at += length;
 		}
@@ -302,15 +318,12 @@ static void frames(double seconds)
 		present();
 }
 
-#define KEY_F11 68
 static void full_screen_and_back(void)
 {
 	int width, height;
-	push_key(KEY_F11, 1);
-	push_key(KEY_F11, 0);
+	tap(KEY_F11);
 	frames(1);
-	push_key(KEY_F11, 1);
-	push_key(KEY_F11, 0);
+	tap(KEY_F11);
 	frames(3);
 	my_get_size(NULL, &width, &height); /* the desktop's change made by now, looked at or not */
 }

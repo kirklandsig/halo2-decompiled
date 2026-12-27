@@ -21,15 +21,25 @@
 #include "window_backend.h"
 
 #ifdef _WIN32
+enum { MEM_RESERVE = 0x2000, PAGE_NOACCESS = 1, MEM_RELEASE = 0x8000 };
 __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, size_t size, unsigned long type,
 	unsigned long protection);
 __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, size_t size, unsigned long type);
 #endif
 
-/* play() writes the game mode at offset 8 in options. The values are
-   0 before play, 1 for campaign, 2 for multiplayer and 3 for the menus.
-   The main loop's quit request is at offset 0x49 in test_requests. */
+/* Offsets in the simulated game records read by window_room.c. */
+enum
+{
+	GAME_MODE_OFFSET = 8, COOPERATIVE_OFFSET = 0x134, QUIT_OFFSET = 0x49,
+	SESSION_A_OFFSET = 0x34, SESSION_B_OFFSET = 0x3c, SESSION_STATE_OFFSET = 0x741c
+};
+enum { BEFORE_PLAY, CAMPAIGN, MULTIPLAYER, MENUS };
+
+/* window_room.c treats every nonzero session state as active.
+   Exercise both a peer and the host (e_network_session_state). */
+enum { SESSION_NONE = 0, SESSION_ESTABLISHED = 3, SESSION_HOSTING = 5 };
+
 static unsigned char options[0x200];
 volatile port_game_address test_options __asm__("?g_current_game@@3PAUs_current_game@@A");
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
@@ -37,13 +47,13 @@ unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
    is paused, and the update count starts at offset 8. */
 static unsigned char time_record[16];
 volatile port_game_address test_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
-#define QUIT test_requests[0x49]
+#define QUIT test_requests[QUIT_OFFSET]
 
 /* The session manager holds two session addresses. join() sets up
    session_a. test_leave() records the request, and frames() clears
    the session and machine count after leave_takes seconds. */
 unsigned char test_sessions[0x4000] __asm__("?g_session_lifecycle_state@@3Us_session_states@@A");
-static struct { unsigned char rest[0x741c]; int state; } session_a, session_b;
+static struct { unsigned char rest[SESSION_STATE_OFFSET]; int state; } session_a, session_b;
 static int machines, left, left_at_once;
 static double leave_takes = 1.0, left_at;
 int __attribute__((fastcall)) test_machines(void) __asm__("?session_party_machine_count@@Y" PORT_CC("I") "JXZ");
@@ -81,8 +91,8 @@ static void join(int state, int count)
 {
 	port_game_address a = PORT_STORE((unsigned char *)&session_a), b = PORT_STORE((unsigned char *)&session_b);
 	test_sessions[0] = 1;
-	memcpy(test_sessions + 0x34, &a, sizeof(a));
-	memcpy(test_sessions + 0x3c, &b, sizeof(b));
+	memcpy(test_sessions + SESSION_A_OFFSET, &a, sizeof(a));
+	memcpy(test_sessions + SESSION_B_OFFSET, &b, sizeof(b));
 	session_a.state = state;
 	machines = count;
 }
@@ -90,7 +100,7 @@ static void join(int state, int count)
 static void *take(unsigned megabytes)
 {
 #ifdef _WIN32
-	return VirtualAllocEx(GetCurrentProcess(), NULL, (size_t)megabytes << 20, 0x2000, 1);
+	return VirtualAllocEx(GetCurrentProcess(), NULL, (size_t)megabytes << 20, MEM_RESERVE, PAGE_NOACCESS);
 #else
 	void *piece = mmap(NULL, (size_t)megabytes << 20, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 	return piece == MAP_FAILED ? NULL : piece;
@@ -101,7 +111,7 @@ static void give(void *piece, unsigned megabytes)
 {
 #ifdef _WIN32
 	(void)megabytes;
-	VirtualFreeEx(GetCurrentProcess(), piece, 0, 0x8000);
+	VirtualFreeEx(GetCurrentProcess(), piece, 0, MEM_RELEASE);
 #else
 	munmap(piece, (size_t)megabytes << 20);
 #endif
@@ -117,7 +127,10 @@ static int eat(unsigned megabytes)
 	return n;
 }
 
-static void play(int state) { memcpy(options + 8, &state, sizeof(state)); }
+static void play(int mode)
+{
+	memcpy(options + GAME_MODE_OFFSET, &mode, sizeof(mode));
+}
 
 /* so many seconds of frames, ten a second */
 static void frames(double seconds)
@@ -188,7 +201,7 @@ static void case_campaign(void)
 	QUIT = 0;
 	frames(20);
 	check(!QUIT && !closes, "it is asked once");
-	play(3);
+	play(MENUS);
 	frames(5);
 	check(!closes, "the menus stand a while: the save is written behind them");
 	frames(3);
@@ -209,7 +222,7 @@ static void case_stuck(void)
 
 static void case_shared(void)
 {
-	play(2);
+	play(MULTIPLAYER);
 	eat(48);
 	frames(120);
 	check(port_window_room() == PORT_WINDOW_ROOM_SHORT && !closes && !QUIT,
@@ -221,17 +234,17 @@ static void case_shared(void)
 
 static void case_shared_end(void)
 {
-	play(2);
+	play(MULTIPLAYER);
 	eat(48);
 	frames(30);
-	play(3);
+	play(MENUS);
 	frames(1);
 	check(closes == 1 && says == 1, "after the game the menus do not begin another");
 }
 
 static void case_menu(void)
 {
-	play(3);
+	play(MENUS);
 	eat(48);
 	frames(2);
 	check(closes == 1 && says == 1 && !QUIT, "in the menus it ends at once");
@@ -295,7 +308,7 @@ static void case_sleep(void)
 	now += 8 * 3600;
 	frames(20);
 	check(QUIT && !closes, "a night's sleep while the level is left is no minute without an end");
-	play(3);
+	play(MENUS);
 	frames(1);
 	now += 8 * 3600;
 	frames(3);
@@ -306,14 +319,16 @@ static void case_sleep(void)
 
 static void case_close(void)
 {
-	check(port_window_close_waits(now) == 1 && port_window_closing() == 1, "closed in a campaign level: the close waits");
+	check(port_window_close_waits(now) == 1 && port_window_closing() == PORT_WINDOW_CLOSING_ASKED,
+		"closed in a campaign level: the close waits");
 	check(port_window_close_waits(now) == 1, "the same close told twice is one");
 	frames(0.1);
-	check(QUIT == 1 && port_window_closing() == 2 && !closes, "the game is asked to leave the level as its quit does");
+	check(QUIT == 1 && port_window_closing() == PORT_WINDOW_CLOSING_LEVEL && !closes,
+		"the game is asked to leave the level as its quit does");
 	QUIT = 0;
 	frames(10);
 	check(!QUIT && !closes, "once");
-	play(3);
+	play(MENUS);
 	frames(5);
 	check(!closes, "the menus stand a while: the save is written behind them");
 	frames(3);
@@ -350,15 +365,15 @@ static void case_close_again(void)
 
 static void case_close_menu(void)
 {
-	play(3);
+	play(MENUS);
 	check(port_window_close_waits(now) == 0, "in the menus a close ends the game at once");
-	play(2);
+	play(MULTIPLAYER);
 	check(port_window_close_waits(now) == 0, "in a split screen game too: there is nothing to save");
-	play(1);
-	options[0x134] = 1;
+	play(CAMPAIGN);
+	options[COOPERATIVE_OFFSET] = 1;
 	check(port_window_close_waits(now) == 0, "and in a campaign level that two play, which the game never saves");
-	options[0x134] = 0;
-	play(0);
+	options[COOPERATIVE_OFFSET] = 0;
+	play(BEFORE_PLAY);
 	check(port_window_close_waits(now) == 0, "and before the game has begun");
 	frames(2);
 	check(!QUIT && !closes && port_window_closing() == 0, "nothing is asked of the game for it");
@@ -392,8 +407,8 @@ static void case_close_off(void)
 
 static void case_close_others(void)
 {
-	play(2);
-	join(3, 3);
+	play(MULTIPLAYER);
+	join(SESSION_ESTABLISHED, 3);
 	check(port_window_close_waits(now) == 1 && port_window_closing() == PORT_WINDOW_CLOSING_ASKED,
 		"closed in a game with other machines: the close waits");
 	frames(0.1);
@@ -409,8 +424,8 @@ static void case_close_others(void)
 
 static void case_close_lobby(void)
 {
-	play(3);
-	join(5, 2);
+	play(MENUS);
+	join(SESSION_HOSTING, 2);
 	check(port_window_close_waits(now) == 1, "closed in a lobby with another machine: the close waits");
 	frames(0.1);
 	check(left == 1 && !left_at_once, "and the session is left");
@@ -419,12 +434,12 @@ static void case_close_lobby(void)
 
 static void case_close_alone(void)
 {
-	play(3);
-	join(5, 1);
+	play(MENUS);
+	join(SESSION_HOSTING, 1);
 	check(port_window_close_waits(now) == 0, "in a lobby with nobody else there a close ends the game at once");
-	play(2);
+	play(MULTIPLAYER);
 	check(port_window_close_waits(now) == 0, "in a game with nobody else too");
-	join(0, 2);
+	join(SESSION_NONE, 2);
 	check(port_window_close_waits(now) == 0, "and with no session at all");
 	frames(1);
 	check(!left && !closes, "nothing is asked of the game for it");
@@ -432,8 +447,8 @@ static void case_close_alone(void)
 
 static void case_close_deaf(void)
 {
-	play(2);
-	join(5, 2);
+	play(MULTIPLAYER);
+	join(SESSION_HOSTING, 2);
 	leave_takes = 1e9;
 	port_window_close_waits(now);
 	frames(10);
@@ -447,8 +462,8 @@ static void case_close_deaf(void)
 
 static void case_others_room(void)
 {
-	play(2);
-	join(5, 2);
+	play(MULTIPLAYER);
+	join(SESSION_HOSTING, 2);
 	eat(48);
 	frames(2);
 	check(!left && !closes, "with the piece held back given to the driver a game with other machines goes on");
@@ -482,7 +497,7 @@ int main(int count, char **words)
 	while (i < sizeof(cases) / sizeof(cases[0]) && strcmp(cases[i].name, asked_for))
 		i++;
 	test_options = PORT_STORE(options);
-	play(1);
+	play(CAMPAIGN);
 	frames(5);
 	if (i < sizeof(cases) / sizeof(cases[0]))
 		cases[i].run();

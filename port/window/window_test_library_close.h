@@ -33,7 +33,9 @@ static int play_on(double seconds)
 static void part_follow(void)
 {
 	const char *name = file_of("+0 tap space\n+0 ta");
-	char lines[2200 * 13 + 1];
+	static const char tap_line[] = "+0 tap space\n";
+	enum { TAPS_PER_BATCH = 200, TAP_LENGTH = sizeof(tap_line) - 1 };
+	char lines[TAPS_PER_BATCH * TAP_LENGTH + 1];
 	int i;
 	struct port_window_status status;
 	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT", name, 1);
@@ -56,14 +58,11 @@ static void part_follow(void)
 	check("follow", "and is one step then", play_on(1) == 3 && said(" left out: ") == 1);
 	/* Append 2200 taps in batches of 200. Let each batch finish so the
 	   script can reuse its 2048 step slots (window_script.c). */
-	for (i = 0; i < 2200; i++)
-		strcpy(lines + i * 13, "+0 tap space\n");
-	for (i = 0; i < 2200; i += 200)
+	for (i = 0; i < TAPS_PER_BATCH; i++)
+		strcpy(lines + i * TAP_LENGTH, tap_line);
+	for (i = 0; i < 11; i++)
 	{
-		char end = lines[(i + 200) * 13];
-		lines[(i + 200) * 13] = 0;
-		add_line(name, lines + i * 13);
-		lines[(i + 200) * 13] = end;
+		add_line(name, lines);
 		play_on(15);
 	}
 	port_window_read_status(&status);
