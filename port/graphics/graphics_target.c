@@ -226,9 +226,7 @@ static void port_swizzled_compare(struct port_target const *swizzled, BYTE const
 int port_swizzled_open(struct port_target const *swizzled, struct port_target *rows)
 {
 	size_t bytes = (size_t)swizzled->width * swizzled->height * 4;
-	DWORD x, y;
-	DWORD const *memory = (DWORD const *)swizzled->bits;
-	DWORD *linear;
+	DWORD y;
 	if (!port_vulkan_on() && port_swizzled_queue() && port_raster_swizzled_open(swizzled, rows))
 	{
 		port_target_counts.swizzled_queued++;
@@ -249,10 +247,9 @@ int port_swizzled_open(struct port_target const *swizzled, struct port_target *r
 	/* the backend's image of the target may be newer than the memory */
 	if (port_vulkan_on())
 		port_vulkan_memory_range(swizzled->physical, swizzled->width * swizzled->height * 4, PORT_DOWNLOAD_SWIZZLED, 1);
-	linear = (DWORD *)port_swizzled_rows;
 	for (y = 0; y < swizzled->height; y++)
-		for (x = 0; x < swizzled->width; x++)
-			linear[(size_t)y * swizzled->width + x] = memory[port_swizzle(x, y, swizzled->width, swizzled->height)];
+		port_swizzled_row((DWORD *)swizzled->bits, y, swizzled->width, swizzled->height,
+			(DWORD *)port_swizzled_rows + (size_t)y * swizzled->width, 0);
 	*rows = *swizzled;
 	rows->bits = port_swizzled_rows;
 	return 1;
@@ -262,9 +259,7 @@ int port_swizzled_open(struct port_target const *swizzled, struct port_target *r
    whether they belong to the device or the queue. */
 void port_swizzled_close(struct port_target const *swizzled, struct port_target const *rows)
 {
-	DWORD x, y;
-	DWORD *memory = (DWORD *)swizzled->bits;
-	DWORD const *linear = (DWORD const *)rows->bits;
+	DWORD y;
 	/* the queue's rows go back in its order too, after the draws queued on them. Where it does not take the copy, the
 	   wait below has those draws drawn and the device copies the rows itself */
 	if (rows->bits != port_swizzled_rows && port_swizzled_queue_mode != PORT_SWIZZLED_OPEN &&
@@ -277,8 +272,8 @@ void port_swizzled_close(struct port_target const *swizzled, struct port_target 
 	}
 	port_raster_wait(PORT_STEP_SWIZZLED);
 	for (y = 0; y < swizzled->height; y++)
-		for (x = 0; x < swizzled->width; x++)
-			memory[port_swizzle(x, y, swizzled->width, swizzled->height)] = linear[(size_t)y * swizzled->width + x];
+		port_swizzled_row((DWORD *)swizzled->bits, y, swizzled->width, swizzled->height,
+			(DWORD *)rows->bits + (size_t)y * swizzled->width, 1);
 	port_memory_changes();
 }
 

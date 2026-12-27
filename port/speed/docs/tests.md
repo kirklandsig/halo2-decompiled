@@ -42,7 +42,7 @@ shortcut proves nothing.
 | `host/colour_program_test.c` | the colour program's machine code in AVX2's steps and in SSE4.1's, and its list of steps, on random programs and registers, against the plan's own steps |
 | `host/vector_steps_test.c` | every SSE step the drawing takes, on random and on awkward numbers: a sum for each, the same as a PC program and as an ARM one |
 | `host/named_corners_test.c` | triangles named by their corners against the longer way, over random lists, strips, fans and strips of quads |
-| `host/water_test.c` | the water's pairs of signed bytes and its moved reads, against the rule in double, also where a moved texel's alpha leaves the pixel out; a queued draw keeps the numbers it was queued with |
+| `host/water_test.c` | the water's pairs of signed bytes, repeated or with a border, and its moved reads, against the rule in double, also where a moved texel's alpha leaves the pixel out; a queued draw keeps the numbers it was queued with |
 | `host/shadow_maps_test.c` | the lights' depth maps: every compare, format, address mode and border, places far outside the map and places that are NaN, and a draw that reads its own depth buffer, against the rule in double |
 | `host/row_reads_test.c` | passes of a texel a pixel, of the other powers of two and of any other step, begun on the grid or off it, over textures whose bytes change between two draws; passes in which one picture moves another, with and without a depth test; textures of one colour; coordinates millions of texels away: against each pixel's own reads |
 | `host/one_colour_test.c` | triangles of one colour under every blend, mask, test and rounding, against each pixel's own colour |

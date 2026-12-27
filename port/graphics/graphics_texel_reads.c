@@ -68,6 +68,19 @@ DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height)
 	return offset;
 }
 
+void port_swizzled_row(DWORD *image, DWORD row, DWORD width, DWORD height, DWORD *pixels, int back)
+{
+	/* SIDE has the bits a column's number is spread over: a subtraction of it
+	   under that mask goes on to the next column */
+	DWORD *const at = image + port_swizzle(0, row, width, height), side = port_swizzle(width - 1, 0, width, height);
+	DWORD column, across = 0;
+	for (column = 0; column < width; column++, across = (across - side) & side)
+		if (back)
+			at[across] = pixels[column];
+		else
+			pixels[column] = at[across];
+}
+
 /* the offset of a texel in a swizzled volume level, as the public
    descriptions of the graphics unit's texture layout give it: the bits of
    x, y and z dealt in turn from the lowest, each dimension dropping out

@@ -306,6 +306,7 @@ static inline __attribute__((always_inline)) void PORT_W(fetch_swizzled)(
 		case PORT_TEXEL_A8Y8:
 			four = _mm_shuffle_epi8(four, _mm_setr_epi8(0, 0, 0, 1, 4, 4, 4, 5, 8, 8, 8, 9, 12, 12, 12, 13));
 			break;
+		case PORT_TEXEL_PAIR: four = _mm_or_si128(four, _mm_slli_epi32(four, 16)); break;
 		default: break;
 		}
 		_mm_store_si128((__m128i *)(void *)t[lane], four);
@@ -367,10 +368,10 @@ static inline __attribute__((always_inline)) __m256 PORT_W(kept_one)(struct port
 		(int)t[f[2]], (int)t[f[3]])), _mm_setr_epi32((int)t[f[4]], (int)t[f[5]], (int)t[f[6]], (int)t[f[7]]), 1));
 }
 
-/* eight texels at the places AT (counted in texels) of a swizzled level,
-   as words: 32-bit ones, a palette's or a grey */
+/* eight texels at PLACES (counted in texels) of a swizzled level, as words: 32-bit ones, a palette's or a
+   grey, or, where the caller's level is one of them (PAIRS), pairs */
 static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct port_sampler const *s,
-	int kind, __m256i places)
+	int pairs, __m256i places)
 {
 	int __attribute__((aligned(32))) at[8];
 	BYTE const *bits = s->bits;
@@ -382,7 +383,10 @@ static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct por
 #define PORT_WIDE_WORD_AT(lane) (((uint32_t const *)(void const *)bits)[at[lane]])
 #define PORT_WIDE_INDEX_AT(lane) (s->palette[bits[at[lane]]])
 #define PORT_WIDE_BYTE_AT(lane) (bits[at[lane]])
-	switch (kind)
+#define PORT_WIDE_PAIR_AT(lane) port_wide_word(s, PORT_TEXEL_PAIR, bits + 2 * (size_t)at[lane])
+	if (pairs)
+		return PORT_M(castsi256_ps)(PORT_WIDE_EACH(PORT_WIDE_PAIR_AT));
+	switch (s->kind)
 	{
 	case PORT_TEXEL_P8: words = PORT_WIDE_EACH(PORT_WIDE_INDEX_AT); break;
 	case PORT_TEXEL_Y8:
@@ -396,6 +400,7 @@ static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct por
 #undef PORT_WIDE_WORD_AT
 #undef PORT_WIDE_INDEX_AT
 #undef PORT_WIDE_BYTE_AT
+#undef PORT_WIDE_PAIR_AT
 	return PORT_M(castsi256_ps)(words);
 }
 
@@ -419,12 +424,13 @@ PORT_WIDE_SWIZZLED_EIGHT(ay8, PORT_TEXEL_AY8)
 PORT_WIDE_SWIZZLED_EIGHT(a8, PORT_TEXEL_A8)
 PORT_WIDE_SWIZZLED_EIGHT(a8y8, PORT_TEXEL_A8Y8)
 PORT_WIDE_SWIZZLED_EIGHT(p8, PORT_TEXEL_P8)
+PORT_WIDE_SWIZZLED_EIGHT(pair, PORT_TEXEL_PAIR)
 
 static port_wide_fetch PORT_W(fetch_of)(int read, int kind)
 {
 	if (read != PORT_PLAN_READ_SWIZZLED)
 		return NULL;
-	switch (kind)
+	switch (port_wide_kind(kind))
 	{
 	case PORT_TEXEL_ARGB8888: return PORT_W(swizzled_argb8888);
 	case PORT_TEXEL_XRGB8888: return PORT_W(swizzled_xrgb8888);
@@ -434,6 +440,7 @@ static port_wide_fetch PORT_W(fetch_of)(int read, int kind)
 	case PORT_TEXEL_A8: return PORT_W(swizzled_a8);
 	case PORT_TEXEL_A8Y8: return PORT_W(swizzled_a8y8);
 	case PORT_TEXEL_P8: return PORT_W(swizzled_p8);
+	case PORT_TEXEL_PAIR: return PORT_W(swizzled_pair);
 	default: return NULL;
 	}
 }
@@ -673,12 +680,22 @@ PORT_W_INLINE void PORT_W(border_in)(wide_vec words[4], wide_ivec const corner_m
 			(port_w_splati((int)border) & corner_mask[part]));
 }
 
-/* Split one word per lane into its four parts. */
-PORT_W_INLINE void PORT_W(parts_of)(wide_ivec word, wide_vec out[4])
+/* Split one word per lane into its four parts. SIGNS marks the signed ones. */
+PORT_W_INLINE void PORT_W(parts_of)(wide_ivec word, int signs, wide_vec out[4])
 {
 	int part;
 	for (part = 0; part < 4; part++)
-		out[part] = PORT_W(part)(PORT_W(byte_of)(word, part));
+		out[part] = PORT_W(part_of)(word, part, signs);
+}
+
+/* The lanes' values from their corners' WORDS: all four weighed, or the first one's when no lane filters. */
+PORT_W_INLINE void PORT_W(values_of)(struct port_plan_texture const *t, wide_vec const words[4],
+	struct PORT_W(spots) const *spot, int weighs_any, int signs, wide_vec out[4])
+{
+	if (weighs_any)
+		PORT_W(weigh)(t, words, spot->past[0], spot->past[1], signs, out);
+	else
+		PORT_W(parts_of)((wide_ivec)words[0], signs, out);
 }
 
 /* Read the lanes of ODD, each by itself. */
@@ -751,23 +768,24 @@ PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_p
 	/* Skip the fetch if every corner we need is border. Blending
 	   identical border colors gives that same color. */
 	if (border_lanes && (nothing | odd) == PORT_W_ALL)
-		PORT_W(parts_of)(port_w_splati((int)border_word), out);
+		PORT_W(parts_of)(port_w_splati((int)border_word), 0, out);
 	else
 	{
 		PORT_W(words_of)(t, levels, same, volume, &at, weighs_any, border, band, stage, texels, words);
 		if (border_lanes)
 			PORT_W(border_in)(words, corner_mask, border_word);
-		if (!weighs_any)
-			PORT_W(parts_of)((wide_ivec)words[0], out);
+		/* (asked once here, not at every part: hardly a texture has signed parts) */
+		if (__builtin_expect(t->signs, 0))
+			PORT_W(values_of)(t, (wide_vec const *)words, &spot, weighs_any, t->signs, out);
 		else
-			PORT_W(weigh)(t, (wide_vec const *)words, spot.past[0], spot.past[1], out);
+			PORT_W(values_of)(t, (wide_vec const *)words, &spot, weighs_any, 0, out);
 		if (volume && weighs_any)
 		{
 			/* Filter the second slice too and blend the two by the depth's weight. */
 			PORT_W(turn_texels)((uint32_t const (*)[4])texels + PORT_WIDE_MOST_LANES, words);
 			if (border_lanes)
 				PORT_W(border_in)(words, corner_mask + 4, border_word);
-			PORT_W(weigh)(t, (wide_vec const *)words, spot.past[0], spot.past[1], next);
+			PORT_W(weigh)(t, (wide_vec const *)words, spot.past[0], spot.past[1], 0, next);
 			for (part = 0; part < 4; part++)
 				if ((t->own >> part) & 1)
 					out[part] = out[part] + (next[part] - out[part]) * spot.past[2];

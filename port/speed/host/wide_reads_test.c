@@ -10,31 +10,31 @@
    levels allowed. Both comparisons use the direct reads as the reference.
 
    Each draw is a random stage: compressed blocks of the three kinds, 32-bit
-   texels, a palette's indices or greys in the swizzled order, or 32-bit texels
-   in rows, of any size and number of levels, flat or a cube map, under any
-   address mode, with point or linear filtering, on random bytes; some of the
-   bytes are written over between draws, so blocks a tile kept change under it.
-   Two draws in three try the last draw's place, so its levels are kept worked
-   out; what is told of the bytes written over is what the rasteriser tells:
-   that memory's own change, a change anywhere, or, before some draw writes it,
-   that draws write it. Its spans walk along rows near each other, as a
-   triangle's do (some jump anywhere, some coordinates are NaN or far
-   away), and each goes three ways, in three bands of their own: all four
-   parts and the counts must be the same bits. How many spans went the shorter
-   way is counted too, by kind, and how many could try it on cube maps. After
-   each draw apart from cube maps the kept levels' bytes are compared with the
+   texels, a palette's indices, greys or pairs in the swizzled order, or 32-bit
+   texels in rows, of any size and number of levels, flat or a cube map, under
+   any address mode, with point or linear filtering, on random bytes; some of
+   the bytes are written over between draws, so blocks a tile kept change under
+   it. Two draws in three try the last draw's place, so its levels are kept
+   worked out; what is told of the bytes written over is what the rasteriser
+   tells: that memory's own change, a change anywhere, or, before some draw
+   writes it, that draws write it. Its spans walk along rows near each other,
+   as a triangle's do (some jump anywhere, some coordinates are NaN or far
+   away), and each goes three ways, in three bands of their own: all four parts
+   and the counts must be the same bits. How many spans went the shorter way is
+   counted too, by kind, and how many could try it on cube maps. After each
+   draw apart from cube maps the kept levels' bytes are compared with the
    memory. First come the kinds of notice in a fixed order (test_notices) and
    the marks of notices of some memory alone, in lists of several lengths with
    levels anywhere in the 4 GB (test_marks), then reads with no notice between
-   them (test_beats). Volumes come
-   before the draws, against the plain read of each of their pixels
-   (test_volumes).
+   them (test_beats). Volumes come before the draws, against the plain read of
+   each of their pixels (test_volumes).
 
    Prints "wide_reads: <draws> draws, <spans> spans, <blocks> in blocks,
-   <swizzled> swizzled, <rows> in rows, <cubes> of cube maps, <kept> of kept
-   levels, <again> levels worked out again, <stale> of them stale, <volumes> of
-   volumes, <past> pixels past a border, <wrong> wrong", or "wide_reads: no
-   eight lanes here" when the chosen form is not the one under test. */
+   <swizzled> swizzled, <rows> in rows, <pairs> of pairs, <cubes> of cube maps,
+   <kept> of kept levels, <again> levels worked out again, <stale> of them
+   stale, <volumes> of volumes, <past> pixels past a border, <wrong> wrong", or
+   "wide_reads: no eight lanes here" when the chosen form is not the one under
+   test. */
 
 #include "../../graphics/graphics_plan.c"
 #include "../../graphics/graphics_wide.c"
@@ -146,11 +146,12 @@ static inline __attribute__((always_inline)) void test_random_filters(struct por
 static void test_stage(void)
 {
 	static int const kinds[] = { PORT_TEXEL_DXT1, PORT_TEXEL_DXT3, PORT_TEXEL_DXT5, PORT_TEXEL_DXT1, PORT_TEXEL_DXT5,
-		PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888, PORT_TEXEL_P8, PORT_TEXEL_Y8, PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888 };
+		PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888, PORT_TEXEL_P8, PORT_TEXEL_Y8, PORT_TEXEL_PAIR, PORT_TEXEL_ARGB8888,
+		PORT_TEXEL_XRGB8888 };
 	static DWORD const modes[] = { D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP,
 		D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP, D3DTADDRESS_WRAP, D3DTADDRESS_CLAMP, TEST_ADDRESS_MIRROR, D3DTADDRESS_BORDER };
 	struct port_sampler *s = &test_pixel.samplers[0];
-	unsigned which = test_next(11), blocks = which < 5, rows = which >= 9;
+	unsigned which = test_next(12), blocks = which < 5, rows = which >= 10;
 	unsigned place = test_next(3) ? test_place : test_next(TEST_HELD);
 	struct port_sampler *held = &test_held[place];
 	test_place = place;
@@ -161,11 +162,11 @@ static void test_stage(void)
 	}
 	memset(s, 0, sizeof(*s));
 	s->on = 1;
-	s->kind = kinds[which];
+	s->kind = kinds[which] + (kinds[which] == PORT_TEXEL_PAIR ? (int)test_next(16) : 0);
 	s->bits = test_bytes;
 	s->palette = test_palette;
 	s->swizzled = !blocks && !rows;
-	s->bytes = blocks ? 0 : s->kind == PORT_TEXEL_P8 || s->kind == PORT_TEXEL_Y8 ? 1 : 4;
+	s->bytes = blocks ? 0 : port_wide_bytes(port_wide_kind(s->kind));
 	s->linear = rows && test_next(4);
 	s->width = s->linear ? 1 + test_next(200) : 1u << test_next(9);
 	s->height = s->linear ? 1 + test_next(120) : 1u << test_next(9);
@@ -180,8 +181,9 @@ static void test_stage(void)
 	test_levels_in_memory(s, blocks ? s->kind == PORT_TEXEL_DXT1 ? 8 : 16 : s->bytes);
 	*held = *s;
 way:
-	s->address_u = modes[test_next(9)];
-	s->address_v = modes[test_next(9)];
+	/* (signed parts beside a border go another way: the border is the last of the modes) */
+	s->address_u = modes[test_next(port_wide_signs_of(s) ? 8 : 9)];
+	s->address_v = modes[test_next(port_wide_signs_of(s) ? 8 : 9)];
 	s->address_w = D3DTADDRESS_WRAP;
 	s->border = test_next(0x10000) * 0x10001u;
 	test_random_filters(s);
@@ -396,14 +398,13 @@ static unsigned long test_beats(void)
 static void test_random_volume(struct port_sampler *s)
 {
 	static int const kinds[] = { PORT_TEXEL_AY8, PORT_TEXEL_AY8, PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8, PORT_TEXEL_A8,
-		PORT_TEXEL_A8Y8, PORT_TEXEL_P8, PORT_TEXEL_ARGB4444 };
+		PORT_TEXEL_A8Y8, PORT_TEXEL_P8, PORT_TEXEL_ARGB4444, PORT_TEXEL_PAIR };
 	static unsigned const modes[] = { D3DTADDRESS_BORDER, D3DTADDRESS_BORDER, D3DTADDRESS_BORDER,
 		D3DTADDRESS_CLAMP, D3DTADDRESS_WRAP, TEST_ADDRESS_MIRROR };
 	unsigned const all_border = test_next(2);
 	s->on = s->volume = s->swizzled = 1;
-	s->kind = kinds[test_next(9)];
-	s->bytes = s->kind == PORT_TEXEL_ARGB8888 || s->kind == PORT_TEXEL_XRGB8888 ? 4 :
-		s->kind == PORT_TEXEL_A8Y8 || s->kind == PORT_TEXEL_ARGB4444 ? 2 : 1;
+	s->kind = kinds[test_next(10)];
+	s->bytes = port_wide_bytes(s->kind);
 	s->bits = test_bytes + 4 * test_next(1000);
 	s->palette = test_palette;
 	s->width = 1u << test_next(6);
@@ -597,16 +598,19 @@ static int test_alike(TEST_W(vec) const a[16][4], TEST_W(vec) const b[16][4], st
 	return memcmp(a[PORT_REG_T0], b[PORT_REG_T0], sizeof(a[0])) == 0 && memcmp(of_a, of_b, sizeof(*of_a)) == 0;
 }
 
+/* the counts of the spans taken: a flat texture's by its kind of read (enum port_flat_read), and cube maps' */
+enum { TEST_CUBES = PORT_FLAT_PAIRS + 1, TEST_WAYS };
+
 /* a span read at once, by the reads that take any lanes from the memory, and
    by those from the kept levels; how many of the other two differ from the
-   second. TAKEN: the reads at once by blocks, swizzled and by rows, and the
-   cube map spans that can try them; *KEPT: spans whose first lane's level is kept */
-TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct port_plan_texture *t, unsigned long taken[4],
+   second. TAKEN: the reads at once by their kind, and the cube map spans that
+   can try them; *KEPT: spans whose first lane's level is kept */
+TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct port_plan_texture *t, unsigned long taken[TEST_WAYS],
 	unsigned long *kept)
 {
 	struct port_sampler const *s = &test_pixel.samplers[0];
 	TEST_W(vec) in[TEST_INPUT_COUNT], lods[PORT_TEXTURE_STAGES], got[3][16][4];
-	int const flat = t->flat;
+	enum port_flat_read const flat = t->flat;
 	unsigned way, wrong;
 	memset(got, 0, sizeof(got));
 	memset(test_counts, 0, sizeof(test_counts));
@@ -614,7 +618,7 @@ TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct p
 	for (way = 0; way < 3; way++)
 	{
 		test_pixel.counts = &test_counts[way];
-		t->flat = way ? 0 : flat;
+		t->flat = way ? PORT_FLAT_NONE : flat;
 		if (way)
 			test_kept(t, way == 2);
 		TEST_W(texture)(&test_plan, &test_pixel, in, lods, 255, way, 0, test_pixel.texture_modes[0], got[way]);
@@ -624,11 +628,11 @@ TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct p
 	wrong = !test_alike(got[0], got[1], &test_counts[0], &test_counts[1]) +
 		!test_alike(got[2], got[1], &test_counts[2], &test_counts[1]);
 	if (flat && s->cube)
-		taken[3]++;
+		taken[TEST_CUBES]++;
 	else if (flat)
 	{
 		struct port_kept_level const *level = t->level[(int)((float *)&lods[0])[0]].kept;
-		taken[flat - 1] += TEST_W(flat)(&test_pixel, t, s, t->level, in[TEST_STAGE0_U], in[TEST_STAGE0_V],
+		taken[flat] += TEST_W(flat)(&test_pixel, t, s, t->level, in[TEST_STAGE0_U], in[TEST_STAGE0_V],
 			&lods[0], 255, 0, 0, got[0][0]) != 0;
 		*kept += level && level->texels;
 	}
@@ -650,7 +654,7 @@ static unsigned test_stale(struct port_sampler const *s, struct port_plan_textur
 
 static unsigned long test_draws(unsigned long draws)
 {
-	unsigned long d, spans = 0, taken[4] = { 0 }, kept = 0, stale = 0, slices = 0, bordered = 0, wrong = test_marks() + test_notices();
+	unsigned long d, spans = 0, taken[TEST_WAYS] = { 0 }, kept = 0, stale = 0, slices = 0, bordered = 0, wrong = test_marks() + test_notices();
 	struct port_sampler const *s = &test_pixel.samplers[0];
 	struct port_plan_texture *t = &test_plan.textures[0];
 	unsigned i;
@@ -682,9 +686,10 @@ static unsigned long test_draws(unsigned long draws)
 			wrong += test_span(&line, i % 8 == 0, t, taken, &kept);
 		stale += test_stale(s, t);
 	}
-	printf("wide_reads: %lu draws, %lu spans, %lu in blocks, %lu swizzled, %lu in rows, %lu of cube maps, %lu of "
-		"kept levels, %llu levels worked out again, %lu of them stale, %lu of volumes, %lu pixels past a border, "
-		"%lu wrong\n", d, spans, taken[0], taken[1], taken[2], taken[3], kept, port_kept_count_of(PORT_TOLD_CHANGED), stale, slices,
+	printf("wide_reads: %lu draws, %lu spans, %lu in blocks, %lu swizzled, %lu in rows, %lu of pairs, %lu of cube maps, "
+		"%lu of kept levels, %llu levels worked out again, %lu of them stale, %lu of volumes, %lu pixels past a border, "
+		"%lu wrong\n", d, spans, taken[PORT_FLAT_BLOCKS], taken[PORT_FLAT_SWIZZLED], taken[PORT_FLAT_ROWS],
+		taken[PORT_FLAT_PAIRS], taken[TEST_CUBES], kept, port_kept_count_of(PORT_TOLD_CHANGED), stale, slices,
 		bordered, wrong);
 	return wrong + stale;
 }

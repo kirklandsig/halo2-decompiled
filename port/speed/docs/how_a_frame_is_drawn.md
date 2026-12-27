@@ -208,13 +208,15 @@ draw can use this shortcut.
 other textures' coordinates by them. Four numbers supplied by the game
 turn each pair into a shift across and down the texture. See "the water:
 texture mode 6" in `graphics_pixel.c` for the calculation and its limits.
-The moved textures are read for eight pixels at once (`port_wide8_dots`).
+The pairs and the moved textures are both read for eight pixels at once
+(`port_wide8_dots`). A pair's two bytes fill a word twice over, and a byte that is a
+signed number is made one where the texels are weighed (`signs` in `graphics_plan.h`).
 
 *Texels that do not fit in bytes.* The eight-pixel reads take a texel as a word
-of four bytes. The water's signed pairs and colors of 5 or 6 bits a component
-do not fit, so such a texture is read a pixel at a time (`apart` in
-`graphics_plan.h`). The draw's other textures and its color program still take
-eight pixels at once.
+of four bytes. Colors of 5 or 6 bits a component do not fit, and signed bytes
+cannot stand beside a border, whose color is unsigned. Such a texture is read a
+pixel at a time (`apart` in `graphics_plan.h`). The draw's other textures and its
+color program still take eight pixels at once.
 
 *The lights' depth maps.* A light that casts shadows has a picture of the
 depths it sees, and a lit pixel asks four of its texels whether something

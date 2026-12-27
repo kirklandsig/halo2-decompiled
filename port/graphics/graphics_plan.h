@@ -408,6 +408,16 @@ struct port_plan_level
 	struct port_kept_level const *kept;
 };
 
+/* the kinds of a stage's levels (of a cube map every face's) that eight pixels read together */
+enum port_flat_read
+{
+	PORT_FLAT_NONE,
+	PORT_FLAT_BLOCKS,     /* compressed blocks */
+	PORT_FLAT_SWIZZLED,   /* 32-bit texels, a palette's indices or greys, in the swizzled order */
+	PORT_FLAT_ROWS,       /* 32-bit texels in rows (rows_words) */
+	PORT_FLAT_PAIRS       /* pairs in the swizzled order */
+};
+
 #define PORT_WIDE_VOLUME 512   /* a volume side's texels over its levels, at most */
 
 /* Formats of rows that the lanes can read as adjacent 32-bit words. */
@@ -443,6 +453,8 @@ struct port_plan_texture
 	int parts, held;
 	/* those of PARTS that are no copy of another and not 1 */
 	int own;
+	/* the parts whose bytes are signed numbers, as a pair's may be (a bit each) */
+	int signs;
 	/* the parts a later stage's dot product or the alpha kill reads of
 	   this stage's texel (a bit each), whatever the combiners read */
 	int fed;
@@ -468,11 +480,8 @@ struct port_plan_texture
 	int apart;
 	/* PORT_ROWS_ALPHA or PORT_ROWS_OPAQUE for port_wide8_beside, else PORT_ROWS_NONE. */
 	int rows_words;
-	/* which reads port_wide8_flat takes, where no texel is the border: 1,
-	   every level (of a cube map every face's) is compressed blocks; 2,
-	   32-bit texels, a palette's indices or greys in the swizzled order; 3,
-	   32-bit texels in rows (rows_words); 0, none */
-	int flat;
+	/* which reads port_wide8_flat takes, where no texel is the border */
+	enum port_flat_read flat;
 	/* a span that takes several reads a pixel takes them together
 	   (port_wide8_flat_spread) */
 	int together;
@@ -838,6 +847,7 @@ static inline __attribute__((always_inline)) uint32_t port_wide_word(struct port
 	case PORT_TEXEL_AY8: return p[0] * 0x01010101u;
 	case PORT_TEXEL_A8: return ((uint32_t)p[0] << 24) | 0xffffffu;
 	case PORT_TEXEL_A8Y8: return p[0] * 0x010101u | ((uint32_t)p[1] << 24);
+	case PORT_TEXEL_PAIR: return (p[0] | ((uint32_t)p[1] << 8)) * 0x10001u;
 	default: return s->palette ? s->palette[p[0]] : 0;   /* PORT_TEXEL_P8 */
 	}
 }
@@ -845,7 +855,14 @@ static inline __attribute__((always_inline)) uint32_t port_wide_word(struct port
 static inline __attribute__((always_inline)) DWORD port_wide_bytes(int kind)
 {
 	return kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888 ? 4 : kind == PORT_TEXEL_ARGB4444 ||
-		kind == PORT_TEXEL_A8Y8 ? 2 : 1;
+		kind == PORT_TEXEL_A8Y8 || kind == PORT_TEXEL_PAIR ? 2 : 1;
+}
+
+/* a texel's kind for the readers of words: a pair's bytes lie the same whichever of its parts are signed
+   (port_plan_texture's SIGNS) */
+static inline int port_wide_kind(int kind)
+{
+	return kind >= PORT_TEXEL_PAIR && kind < PORT_TEXEL_DXT1 ? PORT_TEXEL_PAIR : kind;
 }
 
 /* a stage's OWN, from its PARTS */

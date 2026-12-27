@@ -32,7 +32,7 @@
    - Skip the level of detail when it cannot affect the read (any_level).
 
    A stage whose texels no reader gives as words (5 or 6 bits a component,
-   the water's signed pairs) reads each lane's by itself (APART). For a NaN
+   signed parts beside a border) reads each lane's by itself (APART). For a NaN
    in the level calculation, port_wide_alone uses the same inputs to read
    textures one pixel at a time. The combiners still run on groups of four.
    The plan and code checks disable this path.
@@ -517,7 +517,8 @@ void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state co
 		DWORD stage = plan->used[u], levels = state->samplers[stage].mip_levels;
 		struct port_plan_texture const *t = &plan->textures[stage];
 		uint32_t word = 0;
-		if (state->texture_modes[stage] != 1 || !state->samplers[stage].on || (t->flat != 1 && t->flat != 2) || !levels)
+		if (state->texture_modes[stage] != 1 || !state->samplers[stage].on || (t->flat != PORT_FLAT_BLOCKS && t->flat != PORT_FLAT_SWIZZLED) ||
+			!levels)
 			continue;
 		if (levels > PORT_SAMPLER_LEVELS)
 			levels = PORT_SAMPLER_LEVELS;
@@ -637,6 +638,7 @@ PORT_WIDE_TEXELS(ay8, PORT_TEXEL_AY8)
 PORT_WIDE_TEXELS(a8, PORT_TEXEL_A8)
 PORT_WIDE_TEXELS(a8y8, PORT_TEXEL_A8Y8)
 PORT_WIDE_TEXELS(p8, PORT_TEXEL_P8)
+PORT_WIDE_TEXELS(pair, PORT_TEXEL_PAIR)
 
 /* the readers for eight pixels, or none */
 #define PORT_WIDE_FETCH(form) static port_wide_fetch port_wide##form##_fetch_of(int read, int kind);
@@ -659,7 +661,7 @@ static port_wide_fetch port_wide_fetch_of(int read, int kind)
 			port_wide_blocks_dxt5;
 	if (read != PORT_PLAN_READ_ROWS && read != PORT_PLAN_READ_SWIZZLED)
 		return NULL;
-	switch (kind)
+	switch (port_wide_kind(kind))
 	{
 	case PORT_TEXEL_ARGB8888: return read == PORT_PLAN_READ_ROWS ? port_wide_rows_argb8888 : port_wide_swizzled_argb8888;
 	case PORT_TEXEL_XRGB8888: return read == PORT_PLAN_READ_ROWS ? port_wide_rows_xrgb8888 : port_wide_swizzled_xrgb8888;
@@ -669,6 +671,7 @@ static port_wide_fetch port_wide_fetch_of(int read, int kind)
 	case PORT_TEXEL_A8: return read == PORT_PLAN_READ_ROWS ? port_wide_rows_a8 : port_wide_swizzled_a8;
 	case PORT_TEXEL_A8Y8: return read == PORT_PLAN_READ_ROWS ? port_wide_rows_a8y8 : port_wide_swizzled_a8y8;
 	case PORT_TEXEL_P8: return read == PORT_PLAN_READ_ROWS ? port_wide_rows_p8 : port_wide_swizzled_p8;
+	case PORT_TEXEL_PAIR: return read == PORT_PLAN_READ_ROWS ? port_wide_rows_pair : port_wide_swizzled_pair;
 	default: return NULL;
 	}
 }
@@ -681,7 +684,8 @@ static void port_wide_volume_of(struct port_plan_texture *t, struct port_sampler
 	unsigned used[3] = { 0, 0, 0 };
 	DWORD level;
 	t->fetch_volume = NULL;
-	if (!s->on || !s->swizzled || !s->volume || !levels)
+	/* (no volume of the game has signed parts) */
+	if (!s->on || !s->swizzled || !s->volume || !levels || t->signs)
 		return;
 	for (level = 0; level < levels; level++)
 	{
@@ -717,7 +721,7 @@ static void port_wide_volume_of(struct port_plan_texture *t, struct port_sampler
 			used[k] += sizes[k];
 		}
 	}
-	switch (s->kind)
+	switch (port_wide_kind(s->kind))
 	{
 	case PORT_TEXEL_ARGB8888: t->fetch_volume = port_wide_slices_argb8888; break;
 	case PORT_TEXEL_XRGB8888: t->fetch_volume = port_wide_slices_xrgb8888; break;
@@ -727,6 +731,7 @@ static void port_wide_volume_of(struct port_plan_texture *t, struct port_sampler
 	case PORT_TEXEL_A8: t->fetch_volume = port_wide_slices_a8; break;
 	case PORT_TEXEL_A8Y8: t->fetch_volume = port_wide_slices_a8y8; break;
 	case PORT_TEXEL_P8: t->fetch_volume = port_wide_slices_p8; break;
+	case PORT_TEXEL_PAIR: t->fetch_volume = port_wide_slices_pair; break;
 	default: break;
 	}
 }
@@ -800,6 +805,14 @@ static void port_wide_feeds(struct port_pixel_plan *plan, struct port_pixel_stat
 	plan->textures[state->input_textures[stage]].fed |= state->dot_mappings[stage] < 4 ? 7 : 15;
 }
 
+/* the parts of a texel of S that are signed numbers (SIGNS): a pair's kind counts on with the
+   color sign's bits, the alpha's the lowest, then the red's, the green's and the blue's */
+static int port_wide_signs_of(struct port_sampler const *s)
+{
+	int const bits = port_wide_kind(s->kind) == PORT_TEXEL_PAIR ? s->kind - PORT_TEXEL_PAIR : 0;
+	return bits >> 1 | (bits & 1) << 3;
+}
+
 /* a stage's reads as words: each level's way of reading must be the first's.
    FETCH, or FETCH_VOLUME or SHADOW, is set where there is such a way, and the
    EDGES its levels ask for */
@@ -845,18 +858,20 @@ static void port_wide_fetches_of(struct port_plan_texture *t, struct port_sample
 }
 
 /* which of port_wide8_flat's reads a stage takes (FLAT) */
-static int port_wide_flat_of(struct port_plan_texture const *t, struct port_sampler const *s, DWORD mode)
+static enum port_flat_read port_wide_flat_of(struct port_plan_texture const *t, struct port_sampler const *s, DWORD mode)
 {
 	int read;
 	if (!t->fetch || t->edges)
-		return 0;
+		return PORT_FLAT_NONE;
 	read = mode == 1 || mode == 6 || mode == 9 ? t->level[0].read : t->faces[0][0].read;
 	if (read == PORT_PLAN_READ_BLOCKS)
-		return 1;
+		return PORT_FLAT_BLOCKS;
 	if (read == PORT_PLAN_READ_SWIZZLED && (s->kind == PORT_TEXEL_ARGB8888 || s->kind == PORT_TEXEL_XRGB8888 ||
 		s->kind == PORT_TEXEL_Y8 || (s->kind == PORT_TEXEL_P8 && s->palette)))
-		return 2;
-	return t->rows_words ? 3 : 0;
+		return PORT_FLAT_SWIZZLED;
+	if (read == PORT_PLAN_READ_SWIZZLED && port_wide_kind(s->kind) == PORT_TEXEL_PAIR)
+		return PORT_FLAT_PAIRS;
+	return t->rows_words ? PORT_FLAT_ROWS : PORT_FLAT_NONE;
 }
 
 /* Chooses how a stage that sets its register reads texels during wide shading.
@@ -872,7 +887,7 @@ static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_
 	t->fetch_volume = NULL;
 	t->apart = 0;
 	t->shadow = 0;
-	t->flat = 0;
+	t->flat = PORT_FLAT_NONE;
 	t->together = t->most > 1 && port_pixel_spread_together();
 	t->parts = t->held = 15;
 	t->edges = 0;
@@ -892,7 +907,11 @@ static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_
 	   program reads) */
 	if (plan->kill >> stage & 1)
 		t->fed |= t->grey == 4 ? 1 : 8;
+	t->signs = port_wide_signs_of(s);
 	port_wide_fetches_of(t, s, mode, borders);
+	/* (a border's colour has no signed parts, so it cannot stand among such texels) */
+	if (t->signs && borders)
+		t->fetch = NULL;
 	t->apart = (t->fast || t->cube_fast) && !t->fetch;
 	t->rows_words = (mode != 1 && mode != 6 && mode != 9) || t->level[0].read != PORT_PLAN_READ_ROWS || (t->edges & 4) ?
 		PORT_ROWS_NONE : s->kind == PORT_TEXEL_ARGB8888 ? PORT_ROWS_ALPHA :
@@ -1181,7 +1200,7 @@ static int port_even_words(struct port_plan_texture const *t, BYTE const **bits,
 {
 	struct port_plan_level const *l = &t->level[0];
 	struct port_kept_level const *kept;
-	if (t->flat == 3)
+	if (t->flat == PORT_FLAT_ROWS)
 	{
 		*bits = l->s.bits;
 		*pitch = l->s.pitch;

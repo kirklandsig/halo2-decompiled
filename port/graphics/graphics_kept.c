@@ -470,7 +470,7 @@ static int port_kept_key_of(struct port_plan_level const *l, struct port_kept_le
 	key->width = l->s.width;
 	key->height = l->s.height;
 	key->pitch = blocks ? l->s.pitch : 0;
-	key->kind = l->s.kind;
+	key->kind = port_wide_kind(l->s.kind);
 	key->read = l->read;
 	key->bytes = blocks ? (size_t)key->pitch * ((key->height + 3) / 4) :
 		(size_t)key->width * key->height * port_wide_bytes(key->kind);

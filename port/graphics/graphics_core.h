@@ -114,6 +114,8 @@ int port_format_linear(DWORD format);       /* unswizzled (bitmap_format_from_su
    (bitmap_get_swizzled_offsets's order; graphics_texel_reads.c): the textures' reads and
    the swizzled colour targets' copies (graphics_target.c) */
 DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height);
+/* row ROW of a swizzled image of 32-bit texels, both its sides powers of two, copied to PIXELS or, with BACK, from there */
+void port_swizzled_row(DWORD *image, DWORD row, DWORD width, DWORD height, DWORD *pixels, int back);
 DWORD port_format_linear_of(DWORD format);  /* the linear twin of a swizzled format, or itself */
 /* a level of a pixel container as the device lays it out */
 struct port_level

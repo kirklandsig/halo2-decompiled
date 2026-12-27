@@ -187,7 +187,7 @@ static int PORT_W(even_moved)(struct port_pixel_plan const *plan, struct port_pi
 	struct port_plan_texture const *t = &plan->textures[2];
 	DWORD stage;
 	if (state->texture_modes[1] != 17 || state->texture_modes[2] != 9 || state->texture_modes[3] > 1 || !state->samplers[2].on ||
-		!t->flat || !t->any_level || plan->points)
+		!t->flat || t->signs || !t->any_level || plan->points)
 		return 0;
 	for (stage = 1; stage <= 2; stage++)
 	{
@@ -225,7 +225,7 @@ static int PORT_W(even_serves)(struct port_plan_texture const *t, struct port_pi
 	struct port_lod_planes const *planes, struct port_even_triangle const *of, DWORD stage)
 {
 	float const *dx = of->across[stage], *dy = of->down[stage];
-	if (state->texture_modes[stage] != 1 || !state->samplers[stage].on || !t->flat || of->corner[stage][3] != 1.0f ||
+	if (state->texture_modes[stage] != 1 || !state->samplers[stage].on || !t->flat || t->signs || of->corner[stage][3] != 1.0f ||
 		dx[3] != 0.0f || dy[3] != 0.0f || dx[1] != 0.0f || dy[0] != 0.0f)
 		return 0;
 	return t->any_level || !((planes && (planes->stages & (1u << stage))) || !(state->lods[stage] <= 0.0f));

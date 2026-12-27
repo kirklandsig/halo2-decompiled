@@ -50,16 +50,16 @@ def wide_reads(halves=False):
     lines = [r.line for r in runs]
     here = lines[0] != "wide_reads: no eight lanes here"
     # Totals across four runs, in output order:
-    # draws, spans, blocks, swizzled, rows, cube maps, cached levels, rebuilt levels, stale levels,
+    # draws, spans, blocks, swizzled, rows, pairs, cube maps, cached levels, rebuilt levels, stale levels,
     # volume spans, pixels past a border, wrong
     sums = [sum(x) for x in zip(*(r.numbers for r in runs))]
     check(what + ": the same bits and counts as the reads that take any lanes",
           all(r.code == 0 for r in runs) and (not here or (sums[0] == 20000 and sums[-1] == 0)), lines)
-    check(what + ": blocks, swizzled texels, rows and cube maps each taken often", not here or min(sums[2:6]) > 3000, sums)
+    check(what + ": blocks, swizzled texels, rows, pairs and cube maps each taken often", not here or min(sums[2:7]) > 3000, sums)
     check(what + ": volumes in every address mode, many of their pixels past a border",
-          not here or (len(sums) == 12 and sums[9] > 100000 and sums[10] > 500000), sums)
+          not here or (len(sums) == 13 and sums[10] > 100000 and sums[11] > 500000), sums)
     check("the kept levels" + how + ": read often, worked out again when their bytes changed, never stale",
-          not here or (sums[6] > 50000 and sums[7] > 200 and sums[8] == 0), sums)
+          not here or (sums[7] > 50000 and sums[8] > 200 and sums[9] == 0), sums)
 
 
 def wide_reads_by_halves():

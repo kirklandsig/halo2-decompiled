@@ -8,18 +8,19 @@
    test_expected computes the reference result for one pixel.
 
    Each draw is a rectangle whose stage 0 reads a texture of pairs (the parts
-   signed or not by the stage's colour sign, in the swizzled order or in rows)
-   and whose stages 1 to 3 are each of mode 6 or, stage 1 apart, read nothing:
-   random numbers on each stage, stages 2 and 3 fed by any stage before them,
-   each stage reading a texture of random colours, a quarter of them with an
-   alpha of 0. In half the draws the test picks a stage from 1 through 3.
-   If that stage is active, it discards pixels where its texel has zero
-   alpha, as the game does. The pixel gives one stage's
-   texel as it is. What it must be is worked out here from the rule alone, in
-   double, with this file's own reading of a texel: the stage's place, moved by
-   the feeding texel's two parts through the stage's four numbers. A pixel
-   whose place is within a hair of a texel's edge, on its own stage or one it
-   is fed by, is passed over and counted.
+   signed or not by the stage's colour sign, in the swizzled order or in rows,
+   repeated or, in a quarter of the draws, with a border, whose colour has no
+   signed parts) and whose stages 1 to 3 are each of mode 6 or, stage 1 apart,
+   read nothing: random numbers on each stage, stages 2 and 3 fed by any stage
+   before them, each stage reading a texture of random colours, a quarter of
+   them with an alpha of 0. In half the draws the test picks a stage from 1
+   through 3. If that stage is active, it discards pixels where its texel has
+   zero alpha, as the game does. The pixel gives one stage's texel as it is.
+   What it must be is worked out here from the rule alone, in double, with this
+   file's own reading of a texel: the stage's place, moved by the feeding
+   texel's two parts through the stage's four numbers. A pixel whose place is
+   within a hair of a texel's edge, on its own stage or one it is fed by, is
+   passed over and counted.
 
    After the first wait the draws may go into the queue, and right after each
    one its stages' numbers are set to others: a draw must keep the numbers it
@@ -73,6 +74,8 @@ static struct test_draw test_draws[TEST_WAITING];
 static struct D3DPixelContainer test_textures[4];
 static unsigned test_bits[4][2];
 static int test_rows;   /* the pairs are in rows, their coordinates in texels */
+static int test_bordered;    /* past the pairs' sides lies the border, else they repeat */
+static DWORD test_border;    /* its colour */
 
 /* Each 2 by 2 bump matrix turns a texel's two components into a shift in texture coordinates. */
 static DWORD test_bump_matrices[4][4];
@@ -113,6 +116,14 @@ static int test_texel(BYTE const *memory, int stage, double u, double v, int sig
 		return 0;
 	column = (unsigned)floor(x) & (wide - 1);
 	row = (unsigned)floor(y) & (high - 1);
+	if (stage == 0 && test_bordered && (u < 0 || u >= wide || v < 0 || v >= high))
+	{
+		out[0] = (test_border >> 16 & 0xff) / 255.0;
+		out[1] = (test_border >> 8 & 0xff) / 255.0;
+		out[2] = (test_border & 0xff) / 255.0;
+		out[3] = (test_border >> 24) / 255.0;
+		return 1;
+	}
 	if (stage == 0)
 	{
 		double part[2][2];
@@ -165,7 +176,13 @@ static void test_random_stage(struct test_pass *pass, unsigned stage, BYTE const
 		t->Size = ((1u << test_bits[0][0]) - 1) | ((1u << test_bits[0][1]) - 1) << 12 |
 			((((2u << test_bits[0][0]) + 63) / 64) - 1) << 24;
 	port_graphics.textures[stage] = (struct D3DBaseTexture *)t;
-	state[D3DTSS_ADDRESSU] = state[D3DTSS_ADDRESSV] = D3DTADDRESS_WRAP;
+	if (!stage)
+	{
+		test_bordered = test_next(4) == 0;
+		test_border = test_word();
+		state[D3DTSS_BORDERCOLOR] = test_border;
+	}
+	state[D3DTSS_ADDRESSU] = state[D3DTSS_ADDRESSV] = !stage && test_bordered ? D3DTADDRESS_BORDER : D3DTADDRESS_WRAP;
 	state[D3DTSS_MAGFILTER] = state[D3DTSS_MINFILTER] = D3DTEXF_POINT;
 	if (stage)
 	{

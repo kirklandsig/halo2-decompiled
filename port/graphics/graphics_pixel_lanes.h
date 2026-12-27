@@ -68,6 +68,19 @@ PORT_W_INLINE wide_ivec PORT_W(byte_of)(wide_ivec words, int part)
 #endif
 }
 
+/* a part of each lane's texel as its value: its byte over 255, or, where that
+   byte is a signed number (its bit in SIGNS), twice the number over 255 */
+PORT_W_INLINE wide_vec PORT_W(part_of)(wide_ivec words, int part, int signs)
+{
+	wide_ivec bytes = PORT_W(byte_of)(words, part);
+	if ((signs >> part) & 1)
+	{
+		bytes -= (bytes > 127) & 256;
+		bytes += bytes;
+	}
+	return PORT_W(part)(bytes);
+}
+
 /* a texel's place held to 0 and the level's LAST */
 PORT_W_INLINE wide_ivec PORT_W(hold)(wide_ivec at, wide_ivec last)
 {
@@ -147,7 +160,7 @@ PORT_W_INLINE wide_vec PORT_W(filter_channel)(wide_vec c0, wide_vec c1, wide_vec
 /* four texels (their words, a texel of each lane a vector) weighed along
    the row by A and between the rows by B */
 PORT_W_INLINE void PORT_W(weigh)(struct port_plan_texture const *t, wide_vec const words[4],
-	wide_vec a, wide_vec b, wide_vec out[4])
+	wide_vec a, wide_vec b, int signs, wide_vec out[4])
 {
 	int part, k;
 	for (part = 0; part < 4; part++)
@@ -166,7 +179,7 @@ PORT_W_INLINE void PORT_W(weigh)(struct port_plan_texture const *t, wide_vec con
 		if (!((t->parts >> part) & 1))
 			continue;
 		for (k = 0; k < 4; k++)
-			c[k] = PORT_W(part)(PORT_W(byte_of)((wide_ivec)words[k], part));
+			c[k] = PORT_W(part_of)((wide_ivec)words[k], part, signs);
 		out[part] = PORT_W(filter_channel)(c[0], c[1], c[2], c[3], a, b);
 	}
 }
