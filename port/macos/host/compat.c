@@ -12,7 +12,6 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../pass/guest_bias.h"
 #include "window.h"
 
 /* ---- waits until a time of a chosen clock ---- */
@@ -187,19 +186,6 @@ int port_mac_thread_detach(pthread_t thread)
 
 void *port_mac_malloc(size_t size) { return window_alloc(size, 0); }
 void *port_mac_calloc(size_t count, size_t size) { return window_alloc(count * size, 1); }
-
-void *port_mac_realloc(void *block, size_t size)
-{
-    void *grown = window_alloc(size, 0);
-    if (grown && block) {
-        /* a block's size, header included, lies in the 16 bytes ahead of it */
-        char *host = (char *)(GUEST_BIAS | (uint32_t)(uintptr_t)block);
-        size_t old = *(uint64_t *)(host - 16) - 16;
-        memcpy(grown, host, old < size ? old : size);
-        window_free(block);
-    }
-    return grown;
-}
 
 char *port_mac_strdup(const char *text)
 {

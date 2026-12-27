@@ -92,7 +92,7 @@ def copy_libraries(frameworks):
     Rewrite each copy's references to its neighbours and return the list of bundled files."""
     frameworks.mkdir(parents=True)
     taken = {}  # name in the bundle: the original's real file
-    pending = [(name, path) for name, path in roots().items()]
+    pending = list(roots().items())
     while pending:
         name, path = pending.pop()
         real = path.resolve()
@@ -129,13 +129,19 @@ def lowest_system(files):
 def icon(target, work):
     """an icon of the port's own: a plain triangle on a dark rounded square"""
     size = 1024
+    center = size // 2
+    inset, radius = 100, 180
+    straight_half_width = center - inset - radius
+    radius_squared = radius * radius
+    base_x, tip_x, half_height = 390, 710, 200
+    triangle_width = tip_x - base_x
 
     def pixel(x, y):
-        # the square with round corners, 100 in from each side
-        dx, dy = max(abs(x - 512) - 232, 0), max(abs(y - 512) - 232, 0)
-        if dx * dx + dy * dy > 180 * 180:
+        dx = max(abs(x - center) - straight_half_width, 0)
+        dy = max(abs(y - center) - straight_half_width, 0)
+        if dx * dx + dy * dy > radius_squared:
             return b"\0\0\0\0"
-        if 390 <= x <= 710 and abs(y - 512) <= (710 - x) * 200 // 320:
+        if base_x <= x <= tip_x and abs(y - center) <= (tip_x - x) * half_height // triangle_width:
             return b"\xe8\xee\xf2\xff"
         return bytes((28 + y // 40, 52 + y // 32, 72 + y // 24, 255))
 

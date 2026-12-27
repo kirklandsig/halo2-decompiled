@@ -49,13 +49,17 @@ SIZES = [("s_input_controller_sample", reading.INPUT_STATE_SIZE), ("s_player_slo
          ("s_havok_component", vehicles.BODY_SIZE)]
 
 
+def field_check(index, record, field, offset):
+    """Declare an array with negative length if the field is at the wrong offset."""
+    return "typedef char place_%d[(int)offsetof(%s, %s) == %s ? 1 : -1];" % (index, record, field, offset)
+
+
 def game_places(folder):
     """Compile a layout check for each field and record size. A mismatch gives an array a negative length."""
     marks = {name: where for name, where, _ in SCENE_BEGINS}
     places = PLACES + [(record, field, marks[name]) for record, field, name in SCENE_FIELDS]
     lines = ["#include <xtl.h>"] + ['#include "%s"' % name for name in HEADERS] + ["#include <stddef.h>"]
-    lines += ["typedef char place_%d[(int)offsetof(%s, %s) == %s ? 1 : -1];" % (i, *place)
-              for i, place in enumerate(places)]
+    lines += [field_check(i, *place) for i, place in enumerate(places)]
     lines += ["typedef char size_%d[sizeof(%s) == %d ? 1 : -1];" % (i, *size) for i, size in enumerate(SIZES)]
     source = folder / "places.cpp"
     source.write_text("\n".join(lines) + "\n")
@@ -100,8 +104,7 @@ def sound_places(folder):
     for host, compiler, places in (("Linux", linux, reading.SOUND_LINUX), ("Windows", windows, reading.SOUND_WINDOWS)):
         source = folder / "sound.c"
         source.write_text('#include "state.h"\n#include <stddef.h>\n' + "".join(
-            "typedef char place_%d[offsetof(struct %s, %s) == %d ? 1 : -1];\n" %
-            (i, record, field, places[key] if key else offset)
+            field_check(i, "struct " + record, field, places[key] if key else offset) + "\n"
             for i, (record, field, key, offset) in enumerate(names)))
         p = subprocess.run(compiler + ["-fsyntax-only", "-Iport/sound", str(source)], cwd=ROOT, capture_output=True, text=True)
         bad += check(p.returncode == 0, "%d places in the sound device, %s" % (len(names), host), p.stderr[:300])

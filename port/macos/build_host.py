@@ -8,14 +8,17 @@ After link_game.py, it uses build/port/macos/stand_ins.txt to build the table of
                audio calls (sound/coreaudio_stand_in.c). Only the normal loader links the real audio frameworks."""
 
 import concurrent.futures
-import importlib.util
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "port"))
+from linker.common import load_file  # noqa: E402
+
 LLVM = "/opt/homebrew/opt/llvm@22/bin/"
 # port/runtime/memory.c, player.c and the files for other systems are not built (host/ has what is needed of them);
 # the library's blocks, checksum, encode and pages are part of the image
@@ -32,9 +35,7 @@ HOST_DEFINITIONS = "TDS"
 
 def port_files():
     """Select the shared C files that run in the Mac loader."""
-    spec = importlib.util.spec_from_file_location("port_link", ROOT / "port/link.py")
-    link = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(link)
+    link = load_file(ROOT / "port/link.py", "port_link")
     return [str(f) for f in link.port_link_files() if str(f).endswith(".c") and not LEFT_OUT.search(str(f))]
 
 
@@ -120,12 +121,12 @@ def compile_sources(out, obj, base, plugin, silent):
         run(base + ["-dynamiclib", "port/macos/sound/coreaudio_stand_in.c", "-o", stand_in])
         output, audio = ['-DPORT_COREAUDIO_STAND_IN="%s"' % stand_in], []
     jobs.append(("port/macos/sound/coreaudio.c", "coreaudio.o", base + output))
-    objects, many = [], set()
+    objects, possible_stack_calls = [], set()
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         for path, names in pool.map(compile_one, jobs):
             objects.append(path)
-            many.update(names)
-    return objects, audio, many
+            possible_stack_calls.update(names)
+    return objects, audio, possible_stack_calls
 
 
 def resolve_names(objects, stand_ins):
@@ -188,7 +189,7 @@ def main():
     stand_ins = (out / "stand_ins.txt").read_text().split()
     requested = set(stand_ins)
     write_image_variables(out, requested)
-    objects, audio, many = compile_sources(out, obj, base, plugin, silent)
+    objects, audio, possible_stack_calls = compile_sources(out, obj, base, plugin, silent)
     table = resolve_names(objects, stand_ins)
     objects.append(build_host_table(obj, base, table))
     link_loader(out / ("loader-silent" if silent else "loader"), base, objects, audio)
@@ -197,7 +198,8 @@ def main():
     (out / "lacking.txt").write_text("\n".join(lacking) + "\n")
     handed = {raw.lstrip("_") for _, raw in table}
     print("%d Mac functions handed to the image, %d names still lacking" % (len(table), len(lacking)))
-    print("with more than eight arguments:", " ".join(sorted(n for n in many if n.lstrip("\1_") in handed)) or "none")
+    reported = sorted(n for n in possible_stack_calls if n.lstrip("\1_") in handed)
+    print("with more than eight arguments:", " ".join(reported) or "none")
 
 
 if __name__ == "__main__":

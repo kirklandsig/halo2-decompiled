@@ -115,7 +115,10 @@ class Actions(unittest.TestCase):
             return False
 
         player.sit = sit
-        self.assertEqual(list(player.ride()), [True, False, False, True, True, False, False, False])
+        # Vehicle 2 has a driver's seat but no mounted gun.
+        all_vehicles = [True, False, False, True]
+        armed_vehicles = [True, False, False, False]
+        self.assertEqual(list(player.ride()), all_vehicles + armed_vehicles)
 
     def test_vehicle_push(self):
         """Wait for horizontal motion, then push up and spin along the vehicle's forward vector."""

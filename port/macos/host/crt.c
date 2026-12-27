@@ -30,7 +30,7 @@ int host_time(int *out)
 static FILE *files[FILES]; /* the open ones; the game's number is one more than the place */
 
 /* the number for a file just opened; 0, and the file is closed, when all are given */
-static int number(FILE *file)
+static int register_open_file(FILE *file)
 {
     for (int i = 0; file && i < FILES; ++i)
         if (__sync_bool_compare_and_swap(&files[i], NULL, file))
@@ -47,7 +47,7 @@ FILE *port_fopen(const char *name, const char *mode);
 int port_fseek(FILE *file, int offset, int from);
 int port_values_fscanf(FILE *file, const char *format, unsigned values);
 
-int host_port_fopen(const char *name, const char *mode) { return number(port_fopen(name, mode)); }
+int host_port_fopen(const char *name, const char *mode) { return register_open_file(port_fopen(name, mode)); }
 int host_port_fseek(int n, int offset, int from)
 {
     FILE *file = file_of(n);

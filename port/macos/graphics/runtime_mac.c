@@ -68,43 +68,10 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	return PORT_HOST_TWIN_TAKEN;
 }
 
-int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length)
-{
-	size_t first_length = length, second_length = length;
-	void *a = port_mac_view(first, &first_length), *b = port_mac_view(second, &second_length);
-	return munmap(a, first_length) | munmap(b, second_length);
-}
-
 /* The tests discard the callback for changes to physical memory. */
 void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected call)
 {
 	(void)call;
-}
-
-/* These runtime allocation calls are stubs. ARM64 vertex programs use
-   vertex_pages.h directly from graphics_program_code.c. */
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
-{
-	(void)length, (void)name;
-	return NULL;
-}
-
-void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
-{
-	(void)length, (void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
-{
-	(void)at, (void)length, (void)run;
-	return -1;
-}
-
-int PORT_HOST_CALL port_host_code_memory_free(void *address)
-{
-	(void)address;
-	return 0;
 }
 
 int PORT_HOST_CALL port_host_fault_stack(void)

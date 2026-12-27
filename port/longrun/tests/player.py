@@ -101,13 +101,16 @@ def room():
            (914 * mb, 916 * mb, "---p", ""), (3000 * mb, 3001 * mb, "rwxp", ""),
            (3001 * mb, 3001 * mb + 4096, "rw-p", ""),
            (4095 * mb, 4096 * mb, "r--p", "/x/some.so.1")]
-    bad = check(addresses.room(got) == (17, 2084), "the addresses taken and the largest free piece", addresses.room(got))
-    bad += check(addresses.room(got[:3]) == (13, 3182), "a free piece at the end", addresses.room(got[:3]))
+    full = addresses.room(got)
+    open_end = addresses.room(got[:3])
+    bad = check(full == (17, 2084), "the addresses taken and the largest free piece", full)
+    bad += check(open_end == (13, 3182), "a free piece at the end", open_end)
     want = {("libraries and programs", "to 4 MB"): (1, 2 * mb), ("the first heap", "to 1 MB"): (1, mb),
             ("shared memory", "to 32 MB"): (1, 10 * mb), ("held, not used", "to 4 MB"): (1, 2 * mb),
             ("code made at run time", "to 1 MB"): (1, mb), ("memory", "to 64 KB"): (1, 4096),
             ("libraries and programs", "to 1 MB"): (1, mb)}
-    return bad + check(addresses.kinds(got) == want, "what holds them, by kind and size", addresses.kinds(got))
+    by_kind = addresses.kinds(got)
+    return bad + check(by_kind == want, "what holds them, by kind and size", by_kind)
 
 
 def button_times():

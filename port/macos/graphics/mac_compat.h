@@ -11,7 +11,6 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <time.h>
 
 #ifndef TIMER_ABSTIME
@@ -84,18 +83,6 @@ static inline int malloc_trim(size_t keep)
 {
 	(void)keep;
 	return 0;
-}
-
-#ifndef st_mtim
-#define st_mtim st_mtimespec
-#endif
-
-/* no reservation of disk room here (ENOSYS): the file grows as it is written */
-static inline int fallocate(int descriptor, int mode, off_t offset, off_t length)
-{
-	(void)descriptor, (void)mode, (void)offset, (void)length;
-	errno = ENOSYS;
-	return -1;
 }
 
 #define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP PTHREAD_RECURSIVE_MUTEX_INITIALIZER

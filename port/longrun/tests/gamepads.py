@@ -106,16 +106,19 @@ def windows_library(folder):
         raw = ctypes.create_string_buffer(WINDOWS_STATE.size)
         return WINDOWS_STATE.unpack(raw.raw) if ask(ctypes.c_ulong(number), raw) == 0 else None
 
+    pad = 3
+    pad_index = pad - 1  # Commands count from one, the library from zero.
+    first_invalid_index = 4
     os.environ["STAND_IN_PADS"] = str(folder / "pads")
     try:
-        for pad, words in ((1, ["plug"]), (3, ["plug"]), (3, ["down", "a-button"]), (3, ["down", "right-trigger"]),
-                           (3, ["stick", "left", "-1", "0.5"])):
+        hands.make(1, ["plug"])
+        for words in (["plug"], ["down", "a-button"], ["down", "right-trigger"], ["stick", "left", "-1", "0.5"]):
             hands.make(pad, words)
-        got = [state(number) for number in range(5)]
-        hands.make(3, ["release"])
-        still = state(2)
-        hands.make(3, ["unplug"])
-        gone = state(2)
+        got = [state(number) for number in range(first_invalid_index + 1)]
+        hands.make(pad, ["release"])
+        still = state(pad_index)
+        hands.make(pad, ["unplug"])
+        gone = state(pad_index)
     finally:
         del os.environ["STAND_IN_PADS"]
     pressed = ExpectedState(packet=4, buttons=A_BUTTON_MASK, right_trigger=255, left_x=-32767, left_y=16383)

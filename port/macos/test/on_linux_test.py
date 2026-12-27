@@ -296,6 +296,7 @@ int main(int count, char **words)
 END = r"""
 /* Test shutdown with a pending save and test stopping the gamepad motors.
    "window" calls the close handler in stubs.c. "stop" sends zero motor speeds and returns.
+   "detach" removes the pad and "shutdown" stops SDL before the request for zero speeds.
    "signal" waits for a signal that gamepad_mac.c handles once the game asks for its gamepads. */
 #include <signal.h>
 #include <stdio.h>
@@ -309,7 +310,7 @@ void port_files_finish(void) { usleep(100000); write(1, "saved\n", 6); }
 int port_gamepad_claim_port(int port) { return port; }
 int port_gamepad_claim(void) { return 0; }
 void port_gamepad_device(int port) {}
-void port_gamepad_disconnect(int port) {}
+void port_gamepad_disconnect(int port) { dprintf(1, "disconnect %d\n", port); }
 static unsigned short speed = 9;
 static void (*send_motors)(void);
 void port_gamepad_rumble(int port, unsigned short *left, unsigned short *right) { *left = *right = speed; }
@@ -322,9 +323,13 @@ int main(int count, char **words)
     if (!strcmp(words[1], "window"))
         port_host_interrupt();
     port_evdev_start();
-    if (!strcmp(words[1], "stop")) {
+    if (strcmp(words[1], "signal")) {
         if (!send_motors)
             return 1;
+        if (strcmp(words[1], "stop")) {
+            setenv("TEST_PAD_LOSS", words[1], 1);
+            port_mac_gamepads_poll();
+        }
         speed = 0;
         send_motors();
         return 0;
@@ -339,17 +344,23 @@ int main(int count, char **words)
 SDL = r"""
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 static int pad;
 int SDL_SetHint(const char *name, const char *value) { return 1; }
 int SDL_InitSubSystem(uint32_t what) { return 0; }
-uint32_t SDL_WasInit(uint32_t what) { return what; }
+uint32_t SDL_WasInit(uint32_t what)
+{
+    const char *loss = getenv("TEST_PAD_LOSS");
+    return loss && !strcmp(loss, "shutdown") ? 0 : what;
+}
 const char *SDL_GetError(void) { return ""; }
-int SDL_NumJoysticks(void) { return 1; }
+int SDL_NumJoysticks(void) { return !getenv("TEST_PAD_LOSS"); }
 int SDL_IsGameController(int index) { return 1; }
 int32_t SDL_JoystickGetDeviceInstanceID(int index) { return 1; }
 void *SDL_GameControllerOpen(int index) { return &pad; }
-void SDL_GameControllerClose(void *of) {}
-int SDL_GameControllerGetAttached(void *of) { return 1; }
+void SDL_GameControllerClose(void *of) { dprintf(1, "close\n"); }
+int SDL_GameControllerGetAttached(void *of) { return !getenv("TEST_PAD_LOSS"); }
 const char *SDL_GameControllerName(void *of) { return "made up"; }
 uint16_t SDL_GameControllerGetVendor(void *of) { return 1; }
 uint16_t SDL_GameControllerGetProduct(void *of) { return 1; }
@@ -476,14 +487,15 @@ def application():
     (OUT / "App" / "Contents" / "Resources").mkdir()
     script = OUT / "App" / "Contents" / "Resources" / "launch.sh"
     program = str(shutil.copy(program, place / "stub"))
-    script.write_text('trap "exit 9" TERM\necho "$1"\n[ "$1" = wait ] || exit 7\nwhile :; do sleep 0.05; done\n')
+    script.write_text('trap "exit 9" TERM\ntrap "exit 10" INT\ntrap "exit 11" HUP\n'
+                      'echo "$1"\n[ "$1" = wait ] || exit 7\nwhile :; do sleep 0.05; done\n')
 
-    def started(words, quits=False):
+    def started(words, quits=None):
         """(its status or timeout, its first line). With quits, told to quit after the launcher's first line."""
         p = subprocess.Popen(words, stdout=subprocess.PIPE, text=True, start_new_session=True)
         said = p.stdout.readline()
         if quits:
-            p.send_signal(signal.SIGTERM)
+            p.send_signal(quits)
         try:
             return p.wait(10), said
         except subprocess.TimeoutExpired:
@@ -492,7 +504,9 @@ def application():
             return "still running after 10 s", said
 
     cases = (("the launcher gets the words, and its status is the program's", started([program, "a word"]), (7, "a word\n")),
-             ("a quit goes on to the launcher, one in its first moment too", started([program, "wait"], True), (9, "wait\n")),
+             ("a quit goes on to the launcher, one in its first moment too", started([program, "wait"], signal.SIGTERM), (9, "wait\n")),
+             ("the launcher receives SIGINT", started([program, "wait"], signal.SIGINT), (10, "wait\n")),
+             ("the launcher receives SIGHUP", started([program, "wait"], signal.SIGHUP), (11, "wait\n")),
              ("it ends with the launcher, whoever started it", started([sys.executable, "-c", IGNORES, program, "a word"]), (7, "a word\n")))
     return sum(check(found == want, what, str(found)) for what, found, want in cases)
 
@@ -674,6 +688,11 @@ def ends():
     done = run(program, "stop", env=with_pad)
     bad += check((done.returncode, done.stdout) == (0, "motors 9\nmotors 0\ndelay 50\n"),
                  "stopping the motors allows 50 ms for the command to reach the pad", str(done))
+    for loss, expected in (("detach", "close\ndisconnect 0\n"), ("shutdown", "disconnect 0\n")):
+        done = run(program, loss, env=with_pad)
+        bad += check((done.returncode, done.stdout) == (0, "motors 9\n" + expected) and
+                     ("gamepad 1 is gone" in done.stderr) == (loss == "detach"),
+                     "forget the controller on " + loss, str(done))
     cases = (("with a gamepad", with_pad, "motors 9\nready\nsaved\nmotors 0\ndelay 50\n"),
              ("with the gamepads off", {"HALO2_PORT_GAMEPADS": "0"}, "ready\nsaved\n"),
              ("without the gamepads' library", {"HALO2_PORT_WINDOW_LIBRARY": "/none"}, "ready\nsaved\n"))

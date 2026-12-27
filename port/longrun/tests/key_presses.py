@@ -100,7 +100,7 @@ def key_rules():
                        rules.slower(full, [Read()], full, .1), "a key's rule: slower than at full speed")
 
 
-def no_work_of_the_press():
+def reject_unrelated_effects():
     """Reject effects that precede the press or require a target the player cannot reach."""
     seated, taken, stands = Read(rides=5, sits=0), Read(weapons=(9, 8, -1, -1)), Read()
     bad = check(all(rules.gets_in(Read(**dict(FREE, **before)), [], seated) for before in (dict(offer=OTHER_OFFER), dict(rides=5)))
@@ -149,4 +149,4 @@ def by_the_pad(folder):
 
 
 def key_presses(folder):
-    return every_key() + key_rules() + no_work_of_the_press() + made(folder) + by_the_pad(folder)
+    return every_key() + key_rules() + reject_unrelated_effects() + made(folder) + by_the_pad(folder)
