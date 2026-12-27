@@ -46,8 +46,8 @@ static uint32_t port_vk_border_colour(DWORD word)
 static int port_vk_light_by_hand(struct port_sampler const *s, int unbiased_bytes, int stencils)
 {
 	DWORD const black = s->border == 0 || s->border == 0xff000000u, white = (s->border & 0xffffffu) == 0xffffffu;
-	if (stencils && s->linear && !s->mip_reads && !s->cube && !s->volume)
-		return unbiased_bytes;
+	if (stencils && unbiased_bytes && s->linear && !s->mip_reads && !s->cube && !s->volume)
+		return 1;
 	if (s->signs & 15)
 		return unbiased_bytes;
 	return (s->address_u == 4 || s->address_v == 4) && !black && !white && !s->cube && !s->volume &&

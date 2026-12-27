@@ -141,6 +141,8 @@ void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
 /* the counts of textures read as another kind and of volume reads, for
    the tests */
 void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
+/* how many triangles read a texture past level 0 */
+unsigned long __cdecl port_pixel_past_level0_count(void);
 
 /* ---- targets and frames (graphics_target.c, graphics_target_draw.c, graphics_present.c, graphics_frame_file.c) ---- */
 

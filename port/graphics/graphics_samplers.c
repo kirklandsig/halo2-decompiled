@@ -587,3 +587,9 @@ void port_pixel_kind_counts(unsigned long counts[7])
 	counts[5] = port_pixel_counts.shadow_stages;
 	counts[6] = port_pixel_counts.shadow_lookups;
 }
+
+/* how many triangles read a texture past level 0, for the tests (counted by both paths where port_raster_counts is on) */
+unsigned long port_pixel_past_level0_count(void)
+{
+	return port_pixel_counts.past_level0;
+}

@@ -137,6 +137,17 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 	return 0;
 }
 
+/* Does the draw go into the stencil bytes of the depth buffer under its target? The depth buffer that it tests, if any,
+   has to be the same one with the same rows. Of a larger one the target would have other pixels. */
+static int port_vk_draw_covers(struct port_vk_draw const *draw)
+{
+	struct port_target const *target = draw->target;
+	struct port_pixel_state const *pixel = draw->pixel;
+	return port_vk_writes_stencils(pixel, draw->write) && port_vk_depth_under(target) &&
+		(!pixel->depth || (pixel->depth_physical == target->physical && pixel->depth_width == target->width &&
+			pixel->depth_height == target->height && pixel->depth_pitch == target->pitch));
+}
+
 /* the images of a draw into the stencil bytes: the depth buffer's own, with or without its test, and theirs */
 static int port_vk_draw_stencils(struct port_vk_draw *draw)
 {
@@ -369,6 +380,13 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 	return (int)some;
 }
 
+/* whether the memory gets the draw's pixels too, from the software path, for the check to compare. An image of stencil
+   bytes keeps no copy of the memory: its depth buffer's image does */
+static int port_vk_draw_checked(struct port_vk_draw const *draw)
+{
+	return (draw->stencils ? draw->depth : draw->drawn)->shadow != NULL;
+}
+
 /* the whole draw recorded: 1, or 0 when it could not be */
 static int port_vk_draw_record(struct port_vk_draw *draw)
 {
@@ -388,7 +406,8 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 		for (; first < draw->count && some >= 0 && port_vulkan_state > 0; first += some > 0 ? (unsigned)some : 0)
 			some = port_vk_draw_some(draw, &recording, first);
 	port_vk_pipeline_used(port_vk_pipeline_last);
-	if (!draw->drawn->shadow)
+	/* (with the check the software path counts them) */
+	if (!port_vk_draw_checked(draw))
 		port_pixel_counts.past_level0 += recording.past_level0;
 	return some >= 0 && port_vulkan_state > 0;
 }
@@ -404,12 +423,10 @@ static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 		((mask & 0xff000000u) ? 8u : 0);
 	draw->depth_only = draw->write == 0 && (draw->pixel->depth || draw->pixel->stencil);
 	draw->serial = port_visibility_serial();
-	draw->stencils = 0;
 	port_time_enter(PORT_TIME_RECORD);
 	pthread_mutex_lock(&port_vulkan_lock);
 	port_vk_draw_now = ++draws;
-	if (port_vulkan_state > 0 && port_vk_writes_stencils(draw->pixel, draw->write) && port_vk_depth_under(draw->target))
-		draw->stencils = !draw->pixel->depth || draw->pixel->depth_physical == draw->target->physical;
+	draw->stencils = port_vulkan_state > 0 && port_vk_draw_covers(draw);
 	if (port_vk_fixed_state < 0)
 		port_vk_fixed_state_read();
 	if (port_vulkan_state > 0 && draw->target->width <= PORT_HOST_VIEWPORT_HALF &&
@@ -420,7 +437,7 @@ static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 		reason = PORT_VKP_OTHER;
 		if (port_vk_begin() && port_vk_nothing_ready() && port_vk_draw_record(draw))
 		{
-			done = (draw->stencils ? draw->depth : draw->drawn)->shadow ? 2 : 1;
+			done = port_vk_draw_checked(draw) ? 2 : 1;
 			reason = PORT_VKP_DRAWN;
 			if (done == 1 && draw->image)
 				draw->image->image_newer = 1;

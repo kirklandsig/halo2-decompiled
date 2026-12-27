@@ -187,7 +187,8 @@ the real memory only when the game or the software path is about to touch it.
   cannot use one image as both. So the stencils move to an image of their own with a byte a
   pixel, and back when a stencil test, a clear of some of them or the memory needs them
   (`stencil_bytes.h`). The depth buffer read as colors takes them from where they are. Other
-  colors, or a draw that writes depths too, are the software path's.
+  colors, a draw that writes depths too or tests another depth buffer over that memory, and
+  every such draw while the card has no memory for that image are the software path's.
 - A clear of some channels alone is drawn, since a card's clear writes all.
 - **Memory the game hands on.** The game lends its texture cache's memory to
   render surfaces and takes it back, with a call of its page protection each
