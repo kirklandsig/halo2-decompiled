@@ -248,7 +248,7 @@ sys.exit(0)
 '''
 DEMO_STATE_NONE = "the window library %s is not there" % WINDOW_LIBRARY_NAME
 DEMO_STATE_OPEN = "640 x 480 (scale 1), the window library 2.30.0, video driver dummy; keyboard and mouse map " \
-                  "\"default\" (34 bindings) as a gamepad in port 0"
+                  "\"default\" (34 bindings) as a gamepad in port 1"
 
 
 def made_up_elf(path, bits, machine):

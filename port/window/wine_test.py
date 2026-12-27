@@ -428,7 +428,7 @@ def wine_changes(r):
 def wine_script(r):
     """a gamepad script keeps its port"""
     checks = []
-    checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in r.said
+    checks.append(("PASS" if "as a gamepad in port 2 (port 1 left to the gamepad script)" in r.said
                    else "FAIL", "windows", "script: the opening line says the window's port and the one "
                                            "left to the script"))
     return checks

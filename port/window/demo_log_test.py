@@ -21,7 +21,7 @@ DEMO_LINES = "\n".join(["link: building"] + ["port window: line %d" % i for i in
 
 def counts_group(frame, seconds, rate, lit, checksum):
     """the window's lines of counts for one frame"""
-    return ["port window: %d frames shown (%.2f a second over the last 100), 3 events, 0 reads of port 0; the "
+    return ["port window: %d frames shown (%.2f a second over the last 100), 3 events, 0 reads of port 1; the "
             "window's own time: showing 1.000 ms a frame" % (frame, rate),
             "port window: the picture 640 x 480 at 0, 0 in the window's 640 x 480; full-screen switches 0",
             "port window: frame %d, %.2f s after the window opened: 640 x 480, %d of 307200 pixels not black, "

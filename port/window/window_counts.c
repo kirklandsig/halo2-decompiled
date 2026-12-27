@@ -298,7 +298,7 @@ static void port_window_line_frames(double since, int port)
 		"port %d; the window's own time: "
 		"showing %.3f ms a frame (the frame's copy %.3f, drawing %.3f, hand-over %.3f), events %.3f ms a frame, "
 		"before reads %.1f us a read (%lu reads), longest frame %.3f ms; %.3f s in all%s\n",
-		now->frames, since > 0 ? frames / since : 0.0, frames, now->events, now->reads, port,
+		now->frames, since > 0 ? frames / since : 0.0, frames, now->events, now->reads, port + 1,
 		port_window_each(now->show_time, last->show_time, frames, 1e3), part[PORT_WINDOW_PART_COPY],
 		part[PORT_WINDOW_PART_DRAW], part[PORT_WINDOW_PART_HANDOVER],
 		port_window_each(now->events_time, last->events_time, frames, 1e3),

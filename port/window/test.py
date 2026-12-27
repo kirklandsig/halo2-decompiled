@@ -707,7 +707,7 @@ def shown_runs(exe, log, checks):
                                                                        **{STATE_SETTING: str(state)}), log)
         checks += c
         lines = window_lines(err)
-        checks.append(("PASS" if any(("video driver " + name) in line and "as a gamepad in port 0" in line
+        checks.append(("PASS" if any(("video driver " + name) in line and "as a gamepad in port 1" in line
                                      for line in lines) else "FAIL", "port_window_present",
                        "frames-%s: the opening line names the driver, the map and the port" % name))
         ok, text = state_said(state, lines, "open")
@@ -731,7 +731,7 @@ def script_runs(exe, log, checks, notes):
                                                          HALO2_PORT_GAMEPAD_SCRIPT=str(script)), log)
         checks += c
         lines = window_lines(err)
-        checks.append(("PASS" if any("as a gamepad in port 1 (port 0 left to the gamepad script)" in line
+        checks.append(("PASS" if any("as a gamepad in port 2 (port 1 left to the gamepad script)" in line
                                      for line in lines) else "FAIL", "script",
                        "%s: the opening line says the window's port and the one left to the script" % label))
         checks.append(("PASS" if "port runtime: gamepad script: " in err and "a gamepad in the first port" in err
@@ -822,9 +822,9 @@ def map_runs(exe, log, checks):
                            log)
     checks += c
     lines = window_lines(err)
-    checks.append(("PASS" if any(line.endswith("as a gamepad in port 0") for line in lines) and
+    checks.append(("PASS" if any(line.endswith("as a gamepad in port 1") for line in lines) and
                    "cannot be read" in err else "FAIL", "script",
-                   "script-missing: the script cannot be read, and the window's line names port 0 and no "
+                   "script-missing: the script cannot be read, and the window's line names port 1 and no "
                    "script"))
     c, out, err = run_mode(exe, "changes", ["changes"], dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP=CHANGES), log)
     checks += c

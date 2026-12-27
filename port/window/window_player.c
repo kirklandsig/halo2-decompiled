@@ -836,9 +836,9 @@ void port_window_player_words(char *text, size_t room)
 	const int port = port_window_player.port, script_port = port_window_player.script_port;
 	char where[80] = "unplugged: the four gamepad ports are taken", script[60] = "";
 	if (port >= 0)
-		snprintf(where, sizeof(where), "as a gamepad in port %d", port);
+		snprintf(where, sizeof(where), "as a gamepad in port %d", port + 1);
 	if (script_port >= 0)
-		snprintf(script, sizeof(script), " (port %d left to the gamepad script)", script_port);
+		snprintf(script, sizeof(script), " (port %d left to the gamepad script)", script_port + 1);
 	snprintf(text, room, "keyboard and mouse map \"%s\" (%d bindings) %s%s", port_window_player.map.name,
 		port_window_player.map.count, where, script);
 }
