@@ -72,6 +72,10 @@ void sound_host_change(const struct sound_host *host, int (*again)(void));
    without a queue. */
 unsigned sound_host_behind(void);
 
+/* How much sound the queue keeps ahead in all, in frames: half of what
+   HALO2_PORT_SOUND_QUEUE_MS makes it. */
+unsigned sound_host_lead(void);
+
 /* Called from play when the host reports that its device ran dry. */
 void sound_host_underrun(void);
 

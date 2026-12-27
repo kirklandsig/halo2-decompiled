@@ -16,14 +16,14 @@ queue between the two: the mixer copies its frames in, and one thread hands them
 to the system in pieces of 10 ms. Windows holds ten writes, however short each
 one is, so ten full writes give it 100 ms of sound.
 
-`HALO2_PORT_SOUND_QUEUE_MS` sets the queue's capacity, 200 ms by default. At the
-start and after the card runs dry, the thread waits until the oldest sound is
-half that long past due. On overflow, as while a sound server stands still, it
-keeps the newest half of the queue. Once the card plays again, or another one
-has opened, all that is more than the usual lead goes too, so later sounds are
-as near their pictures as before. The system's library is asked to hold 100 ms
-of sound itself, since nothing in the queue can help while the thread that feeds
-it is held up.
+`HALO2_PORT_SOUND_QUEUE_MS` sets the queue's capacity, 200 ms by default. At the start
+and after the card runs dry, the thread waits until the oldest sound is half that long
+past due. A shorter queue is heard sooner, down to about 50 ms behind the mixer, and
+bridges less of a hold-up. On overflow, as while a sound server stands still, the thread
+keeps the newest half of the queue. Once the card plays again, or another one has
+opened, all that is more than the usual lead goes too, so later sounds are as near their
+pictures as before. The system's library is asked to hold 100 ms of sound itself, since
+nothing in the queue can help while the thread that feeds it is held up.
 
 At the end of a run one line gives the dry spells and the
 frames that gave way, if any (`sound: NAME output: N underruns, M frames dropped`).
