@@ -84,8 +84,9 @@ def test_memory_ignores_revisit_and_requires_samples():
 def test_again_and_still_use_the_same_level_pass_count():
     got = {name: {"lines": ["again 0 0 0 0 0"]} for name in ("seed", "check", "later")}
     got["first"] = {"lines": ["again 34 0 196 5 0", "still 5"]}
-    got["every"] = {"lines": ["again 200 0 214 14 0", "still 14"]}
-    got["late"] = {"lines": ["again 200 1 214 14 0"]}
+    every = shapes.OWN_PASSES  # Fourteen of them are the menus', the others the levels'.
+    got["every"] = {"lines": ["again %d 0 %d 14 0" % (every - 14, every), "still 14"]}
+    got["late"] = {"lines": ["again %d 1 %d 14 0" % (every - 14, every)]}
     wrong, check = shapes.check_runs({})
     shapes.check_own_again(got, check)
     assert not wrong
