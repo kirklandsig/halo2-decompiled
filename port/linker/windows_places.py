@@ -62,6 +62,7 @@ WINDOWS_PLACES_FILE_SETTING = "HALO2_PORT_WINDOWS_PLACES_FILE"
 WINDOWS_REQUEST_HEAD_RE = re.compile(r"^port windows: the threads at request (\d+): (\d+) .*?up to (\d+) stack words "
                                      r"each.*$", re.M)
 WINDOWS_REQUEST_FAILED_RE = re.compile(r"^port windows: the threads on request: .*$", re.M)
+WINDOWS_REQUEST_POLL_SECONDS = 0.005
 WINDOWS_REQUEST_WAIT = 2.0
 WINDOWS_REQUEST_LONGEST = 10.0
 WINDOWS_REQUEST_TRIES = 3
@@ -90,18 +91,23 @@ def windows_request_lists(text, mark=None):
         stop = next((a for a in starts if a > h.start()), len(text))
         e = WINDOWS_PLACES_END_RE.search(text, h.end(), stop)
         last = e.start() if e else stop
-        own, at = [], h.end()
+        own, places = [], []
+        at = h.end()
         while at < last:
             nl = text.find("\n", at, last)
             nl = last if nl < 0 else nl
             if text.startswith("port windows: thread ", at):
                 own.append((at, nl))
+                match = WINDOWS_PLACE_RE.match(text, at, nl)
+                if match:
+                    places.append(match)
             at = nl + 1
-        places = [m for a, b in own for m in [WINDOWS_PLACE_RE.match(text, a, b)] if m]
         lists.append({"number": int(h.group(1)), "said": int(h.group(2)), "words": int(h.group(3)),
                       "places": places, "lines": len(own), "ended": int(e.group(1)) if e else None})
         cuts.append((h.start(), h.end(), mark(lists[-1]) if mark else None))
-        cuts += [(a, b, None) for a, b in own + ([(e.start(), e.end())] if e else [])]
+        cuts.extend((a, b, None) for a, b in own)
+        if e:
+            cuts.append((e.start(), e.end(), None))
     rest, at = [], 0
     for a, b, line in sorted(cuts, key=lambda c: c[0]):
         rest.append(text[at:a])
@@ -262,7 +268,7 @@ class WindowsPlaceRequests:
             got = self.answer()
             if got is not None:
                 return got or None
-            time.sleep(0.005)
+            time.sleep(WINDOWS_REQUEST_POLL_SECONDS)
 
     def words(self):
         """The requests in a few words, for the samples' note."""

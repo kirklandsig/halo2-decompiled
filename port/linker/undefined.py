@@ -32,8 +32,11 @@ Missing = collections.namedtuple("Missing", "group name mangled objects where we
 def optional_line(rows):
     """The summary's line for missing platform names only the port's own code asks for, and weakly, or None."""
     found = ["%s (called by %s)" % (r.name, ", ".join(r.objects)) for r in rows if r.where == OPTIONAL_WHERE]
-    return found and "not in the program, and nothing fails for it: %s. A file of the port calls %s only where there is one, and " \
-        "none gives %s" % ("; ".join(found), *(("it", "it") if len(found) == 1 else ("each", "them"))) or None
+    if not found:
+        return None
+    called, missing = ("it", "it") if len(found) == 1 else ("each", "them")
+    return "not in the program, and nothing fails for it: %s. A file of the port calls %s only where there is one, and " \
+        "none gives %s" % ("; ".join(found), called, missing)
 
 
 def named_by(objects, port_objects):

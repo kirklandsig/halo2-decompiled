@@ -160,8 +160,8 @@ class SampleReport:
             running += call in (None, -1, WINDOWS_IN_IMAGE)
             # Look up the current instruction as is and each caller just before its return address.
             # Skip calls marked "indirect" because their return addresses may be stale.
-            chain = [self.code.function(at - 1)
-                     for at in [place + 1] + [at for at, how in callers if how != "indirect"]]
+            chain = [self.code.function(place)]
+            chain.extend(self.code.function(at - 1) for at, how in callers if how != "indirect")
             chain = list(dict.fromkeys(f for f in chain if f))
             called.update(f[1] for f in chain)
             innermost.update([f[1] for f in chain if self.game_code(f)][:1])

@@ -12,7 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .common import ROOT, environment, said
+from .common import ROOT, environment
 from .compiler_errors import ERROR_RE
 from .host import Host, host_file
 
@@ -81,6 +81,16 @@ def shown_path(path):
     return str(path) if rel.startswith("..") else rel
 
 
+def included_sources(path, text):
+    """Yield existing files named by quoted includes with a suffix other than .h, in source order."""
+    for match in INCLUDE_NAMED_RE.finditer(text):
+        name = match.group(1)
+        suffix = os.path.splitext(name)[1]
+        source = path.parent / name
+        if suffix and suffix != ".h" and source.is_file():
+            yield source
+
+
 def headers_state(root=None):
     """Return one digest for the names and contents of the readable headers matched by REUSE_HEADER_GLOBS
     and the files without a suffix directly under port/compat. Skip headers that cannot be read.
@@ -100,11 +110,7 @@ def headers_state(root=None):
         except OSError:
             continue
         made.append("%s\t%s" % (os.path.relpath(p, root), digest))
-        for m in INCLUDE_NAMED_RE.finditer(text):
-            suffix = os.path.splitext(m.group(1))[1]
-            q = p.parent / m.group(1)
-            if suffix and suffix != ".h" and q.is_file():
-                made.append("%s" % source_state(q))
+        made.extend(str(source_state(q)) for q in included_sources(p, text))
     STATES[key] = hashlib.sha1("\n".join(made).encode("utf-8", "surrogateescape")).hexdigest()
     return STATES[key]
 
@@ -132,11 +138,7 @@ def source_files(path, own=True):
             break
         if counted:
             found.append((str(rp), digest))
-        for m in INCLUDE_NAMED_RE.finditer(text):
-            suffix = os.path.splitext(m.group(1))[1]
-            q = rp.parent / m.group(1)
-            if suffix and suffix != ".h" and q.is_file():
-                stack.append((q, True))
+        stack.extend((q, True) for q in included_sources(rp, text))
     STATES[key] = found
     return found
 

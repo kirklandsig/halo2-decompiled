@@ -1,8 +1,7 @@
-// port/compat/console_results/light_in_a_second_window.cpp: the light of a vehicle or a machine that two windows of a
-// split screen show at different levels of detail (light_transfer_light_object in src/fullscreen_passes.cpp). The
-// console lights an object once a picture, for the level that the first window shows; a window with another level finds
-// no light for its parts, and the object is a flat shape there. The player's setting has it lit anew for that window
-// (HALO2_PORT_SPLIT_SCREEN_DETAIL); without it the console's way has to stand.
+// Check how two split-screen windows light the same vehicle or machine at different detail levels.
+// The console lights the object once per picture at the first window's level. Parts at another
+// level find no light and look flat. HALO2_PORT_SPLIT_SCREEN_DETAIL asks light_transfer_light_object
+// to light the object again for that window. With the setting off, the console's result must stand.
 // @with src/spherical_harmonics.cpp src/matrix4x3.cpp src/matrix_products.cpp
 //
 // The model is made up: two levels of detail with one part each, and light numbers of their own for each level.
@@ -19,27 +18,31 @@ bool geometry_cache_block_acquire(s_geometry_block_info *, dword) { return true;
 
 /* the finest level of detail and the next one, and the part of the model that each draws */
 enum { k_near = k_light_transfer_max_detail_level, k_far = k_near - 1, k_near_part = 0, k_far_part = 16 };
-enum { k_level_reals = 54, k_node_reals = 7 };      // One group has a base color and one column of changes.
+
+// One group has a base color and one column of changes.
 // Each uses nine coefficients per color channel, for 54 input values.
 // The result holds three base values, one unused slot and three changes.
+enum { k_level_reals = 54, k_node_reals = 7 };
 
 static s_light_transfer_definition model;
 
+/* Give each detail level its own coefficients and let both share the vertex stream. */
 static void make_model()
 {
-	static s_light_transfer_section near_part = { k_near_part, 5 }, far_part = { k_far_part, 5 };
-	static s_light_transfer_level levels[2] = { { 0, 1, &near_part }, { k_level_reals, 1, &far_part } };
-	static real light[2 * k_level_reals];
-	static byte stream[12];
-	for (long i = 0; i < 2 * k_level_reals; i++)
+	static s_light_transfer_section near_part = { k_near_part, k_light_transfer_values_per_vertex };
+	static s_light_transfer_section far_part = { k_far_part, k_light_transfer_values_per_vertex };
+	static s_light_transfer_level levels[] = { { 0, 1, &near_part }, { k_level_reals, 1, &far_part } };
+	static real light[NUMBEROF(levels) * k_level_reals];
+	static s_stream_description stream;
+	for (long i = 0; i < NUMBEROF(light); i++)
 		light[i] = port_draw();
 	s_coefficient_layout *layout = (s_coefficient_layout *)&model;
 	layout->order = k_spherical_harmonics_order;
 	layout->groups = layout->columns = 1;
 	layout->data = light;
-	model.count = 2;
+	model.count = NUMBEROF(levels);
 	model.groups = levels;
-	model.data = stream;
+	model.data = (byte *)&stream;
 }
 
 /* Starts a new picture with an empty table of lit objects and an empty rendering workspace. */
@@ -54,12 +57,14 @@ static void begin_picture()
    finds none. Without an entry, the output stays unchanged. */
 static bool window_shows(long object, long level, real *light = NULL)
 {
-	static struct { long unknown; short node; word node_count; byte rest[0x3c]; real matrix[12]; } nodes =
-		{ 0, 0, 1, {}, { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 } };
+	static s_render_model_matrix_set const nodes = {
+		0, 0, { { 0, 1 } }, /* The first region uses one matrix, starting at index zero. */
+		{ { { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } } } }
+	};
 	static byte const part = 0;
 	static point3f const center = {};
 	light_transfer_light_object((s_coefficient_layout const *)&model, level, object,
-		(s_render_model_matrix_set const *)&nodes, 1, &part, NONE, &center);
+		&nodes, 1, &part, NONE, &center);
 	long entry = find_table_entry(object);
 	if (light && entry != NONE)
 		memcpy(light, table_entry_data(g_light_transfer_objects[entry].data_handle), k_node_reals * sizeof(real));

@@ -83,7 +83,7 @@ def compile_files(link):
     args, record = link.args, link.out / SOURCE_RECORD
     delete_leftovers(link.out / "obj", game_names(link.files))
     delete_leftovers(link.out / "obj" / "port", port_names())
-    reading = None if args.reuse and SourceIndex.record_counts(record) else SourceIndex.scan_beside(record)
+    reading = None if args.reuse and SourceIndex.record_matches_scanner(record) else SourceIndex.scan_beside(record)
     keep, build = game_compile(link.out / "obj", link.syntax_cmd, link.compile_cmd, args.reuse)
     port = None
     with concurrent.futures.ThreadPoolExecutor(1) as beside, Compiles(args.jobs) as compiles:

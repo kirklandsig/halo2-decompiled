@@ -26,9 +26,6 @@ static void port_direct(vector3f *out, real const *given)
 
 static void port_test(void)
 {
-	port_players.data = port_player;
-	port_objects.data = port_header;
-	((s_object_header_datum *)port_header)->object = (s_object_common_datum *)port_unit;
-	((s_player_datum *)port_player)->unit_index = NONE; /* Skip the seat's transformation of the facing vector. */
+	port_make_player(NONE); /* Skip the seat's transformation of the facing vector. */
 	port_check_directions(port_direct, "the direction a player faces");
 }

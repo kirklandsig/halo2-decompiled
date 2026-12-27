@@ -5,7 +5,6 @@ check_reach uses small examples. check_game_reach checks the game's files.
 check_loops covers waits and endless loops. check_work_list covers missing platform functions.
 port/link/link_test.py runs these checks."""
 
-import os
 import re
 import shutil
 import time
@@ -427,8 +426,9 @@ def check_reach(link, compile_cmd, out, compiler):
         rdir.mkdir(exist_ok=True)
         commands = []
         for name, text in sorted(REACH_SOURCES.items()):
-            (rdir / (name + ".cpp")).write_text(text)
-            commands.append((os.path.relpath(rdir / (name + ".cpp"), ROOT), list(compile_cmd)))
+            file = rdir / (name + ".cpp")
+            file.write_text(text)
+            commands.append((rel(file), list(compile_cmd)))
         rows, note = link.reach_rows(commands, rdir, 2)
         if rows is None:
             return failed("reach: " + note)
@@ -502,7 +502,7 @@ def check_game_reach(link, probe, args, out):
         args.target, source, time.monotonic() - t0, note)
     if bad:
         print("FAIL gamereach: %s; %s" % (link.reach_known_note(state, known), "; ".join(bad[:12])))
-        print("     gamereach: %s; the list: %s" % (said, os.path.relpath(rdir / "reach.tsv", ROOT)))
+        print("     gamereach: %s; the list: %s" % (said, rel(rdir / "reach.tsv")))
         return 1
     print("ok   gamereach: %s; %s" % (link.reach_known_note(state, known), said))
     return passed("gamereach: %s" % names_said)
@@ -554,10 +554,14 @@ def check_loops(link, compile_cmd, out, compiler):
     kept_said = loops_kept(ldir, bad)
     if bad:
         return failed("loops: " + "; ".join(bad))
+
+    def format_loops(mode):
+        """List each function and its loop kind in name order."""
+        return ", ".join("%s %s" % item for item in sorted(got[mode].items()))
+
     return passed("loops: unoptimised %s; at -O2 %s (%s); with --game-opt 2's flags %s; the list walk and the "
-                  "counted loop never listed; %s" % (tuple(
-                      ", ".join("%s %s" % kv for kv in sorted(g.items())) if isinstance(g, dict) else g
-                      for g in (got["plain"], got["o2"], line, got["game"])) + (kept_said,)))
+                  "counted loop never listed; %s" % (format_loops("plain"), format_loops("o2"), line,
+                                                     format_loops("game"), kept_said))
 
 
 def loops_kept(ldir, bad):
@@ -605,6 +609,10 @@ def check_work_list(link):
         return failed("worklist: %s" % got)
     asked = link.Missing("platform", "port_made", "port_made", ["port/made/up.c"], link.OPTIONAL_WHERE, "weak", link.NAMED_BY_PORT)
     said, none = link.optional_line(rows + [asked]), link.optional_line(rows)
+    multiple = link.optional_line([asked, asked._replace(name="another")])
+    if not said or not multiple or not said.endswith("calls it only where there is one, and none gives it") or \
+            not multiple.endswith("calls each only where there is one, and none gives them"):
+        return failed("worklist: singular and plural optional names: %s, %s" % (said, multiple))
     if none is not None or "port_made (called by port/made/up.c)" not in said or said.count("called by") != 1:
         return failed("worklist: a function of the port's that no file gives: %s, %s" % (said, none))
     return passed("worklist: the platform's names by how many objects reference them; a weak name of the port's own code alone "
@@ -728,3 +736,21 @@ def check_inline_attempts(link, out):
                                          "not kept: the unit does not emit it"]:
         return failed("inline attempts: %r" % unit.rows)
     return passed("inline attempts: only missing functions retried, failure and tie keep the earlier object")
+
+
+def check_type_differences(link, out):
+    """The report lists a global type conflict before a function return type conflict and omits matching uses."""
+    rows = []
+    made = SimpleNamespace(out=out, microsoft=True, index=link.SourceIndex(), file_of=str,
+                           tell=lambda *args: None, list=lambda name, columns, data: rows.extend(data),
+                           tables={"a": [("?x@@3A", "D", 4), ("?f@@A", "T", 0)],
+                                   "b": [("?x@@3B", "U", 0), ("?f@@B", "U", 0)]},
+                           plain={"?x@@3A": "int x", "?x@@3B": "float x",
+                                  "?f@@A": "int __cdecl f(void)", "?f@@B": "float __cdecl f(void)"})
+    link.list_type_clashes(made)
+    if [r[:2] for r in rows] != [("x", "type")] * 2 + [("f(void)", "function: return type or convention")] * 2:
+        return failed("type differences: %s" % rows)
+    made.plain["?x@@3B"], made.plain["?f@@B"] = "int x", "int __cdecl f(void)"
+    rows.clear()
+    link.list_type_clashes(made)
+    return verdict("type differences", [str(row) for row in rows], "conflicting global and function types only")

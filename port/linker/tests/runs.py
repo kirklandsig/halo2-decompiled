@@ -738,3 +738,89 @@ def check_tracer_child(link):
             if reader.image_pid() != expected:
                 return failed("tracer child: %r" % children)
     return passed("tracer child: no child, multiple children and malformed PID lists")
+
+
+def check_run_addresses(link):
+    """Check both distance limits, equal-address exports and the executable range of a possible caller."""
+    with link.replaced(text_symbols=lambda image: [(10, "port_link_stub"), (20, "caller")],
+                       demangle_all=lambda names: {}, exec_ranges=lambda image: [(10, 30)]):
+        names = link.RunNames("test")
+    report = SimpleNamespace(names=names, where=names.where)
+    frames = list(link.Report.code_on_stack(report, [10, 20, 21, 30, 31]))
+    if frames != [names.where(20), names.where(29)]:
+        return failed("run addresses: possible callers %s" % frames)
+    for address, inside in ((9, False), (10, True), (20 + 0xfffff, True), (20 + 0x100000, False)):
+        if names.in_code(address) != inside or ("outside" in names.where(address)) == inside:
+            return failed("run addresses: %d is %s" % (address, names.where(address)))
+    maps = [(0, 0x20000, "r-xp", 0, "/example.so")]
+    exports = SimpleNamespace(stdout="1 T first\n1 T last\n")
+    with patch("subprocess.run", return_value=exports), link.replaced(_DYNAMIC_SYMBOLS={}):
+        places = [link.host_place(maps, a) for a in (0, 1, 0x10000, 0x10001)]
+        names.maps = maps
+        if names.host_frames([11, 5]):
+            return failed("run addresses: a stand-in did not end the library frames")
+    if "exported" in places[0] + places[3] or "last+0x0)" not in places[1] or "last+0xffff)" not in places[2]:
+        return failed("run addresses: %s" % places)
+    return passed("run addresses: symbol distances, tied exports and return addresses at segment boundaries")
+
+
+def check_thread_readings(link):
+    """Check missing registers, the two thread entry points and the startup signal mask."""
+    def row(tid, call):
+        return tid, tid == 1, call, None, None, b""
+
+    first = [row(1, None), row(2, 3), row(3, None), row(4, None)]
+    second = [row(1, 0), row(2, 4), row(4, None), row(5, 3)]
+    with patch("os.kill"), link.replaced(stand_still=lambda pid: None, thread_snapshot=lambda pid: second):
+        found = link.stop_and_snapshot(os.getpid(), first)
+    if found != [second[0], *first[1:]]:
+        return failed("thread readings: %s" % found)
+    if link.thread_snapshot(-1) or link.thread_census(-1)["threads"]:
+        return failed("thread readings: threads found without a process")
+    table = {"a": [(link.THREAD_ENTRY, "W", 0), (link.THREAD_WRAP, "T", 0)]}
+    if link.thread_wrap_on(table) or not link.thread_library_on(table):
+        return failed("thread readings: wrong strong definitions")
+    flags = link.THREAD_OPENED | link.THREAD_BLOCKED | (link.THREAD_BLOCKED << 2)
+    thread = dict(name="worker", what=flags, blocked=[])
+    census = dict(pid=1, taken=1, threads={2: thread})
+    for words in (link.census_thread_words(census, 2), link.census_summary(census)):
+        if "blocking a bad address, an illegal instruction" not in words:
+            return failed("thread readings: %s" % words)
+    return passed("thread readings: missing registers, strong definitions and signals blocked at the start")
+
+
+def check_drive_paths(link, out):
+    """A nested drive takes precedence. A missing root gives no drives and a fresh run clears old files."""
+    root = fresh(out / "drive-paths")
+    nested = root / "a" / "inner"
+    nested.mkdir(parents=True)
+    (nested / "file").write_bytes(b"abc")
+    trace = root / "trace"
+    trace.write_text('1 openat(AT_FDCWD, "%s", O_RDONLY) = 3\n' % (nested / "file"))
+    with link.replaced(drive_folders=lambda path: {"a": str(root / "a"), "b": str(nested)}):
+        rows, other = link.traced_files(trace, root)
+    if other or rows != [("b", "file", 1, 0, 0, "", 3, "file")]:
+        return failed("drive paths: %s, %s" % (rows, other))
+    link.fresh_folder(root)
+    if list(root.iterdir()) or link.drive_summary(nested) or link.run_made_folders(nested, set()):
+        return failed("drive paths: stale drive folders")
+    shutil.rmtree(root)
+    return passed("drive paths: longest match, fresh run and unreadable root")
+
+
+def check_call_plans(link):
+    """A local definition suppresses a runtime call. Only callers of the sound function get the counter."""
+    game = [{"object": "one"}, {"object": "two"}]
+    port = [{"object": "port", "file": "port.c"}]
+    tables = {"one": [("work", "U", 0), ("copy", "w", 0), ("own", "U", 0)],
+              "two": [("copy", "U", 0), ("own", "t", 0)],
+              "port": [("work", "T", 0), ("port_game_copy", "T", 0), ("copy", "U", 0)]}
+    host = SimpleNamespace(code={"own"}, helper={}, runtime={})
+    rows, renamed = link.game_runtime_plan(tables, game, port, host)
+    if rows != [["copy", "runtime", ["one", "two"], ["port"], "port.c", ""]] or \
+            renamed != {obj: {"copy": "port_game_copy"} for obj in ("one", "two")}:
+        return failed("call plans: %s, %s" % (rows, renamed))
+    _, counted, name = link.work_call_plan(tables, game, {}, "work")
+    if name != "work" or counted != {"one": {"work": link.WORK_ENTRY}}:
+        return failed("call plans: %s, %s" % (name, counted))
+    return passed("call plans: runtime and sound calls, with weak references and local definitions")

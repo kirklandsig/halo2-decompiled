@@ -21,7 +21,14 @@ HS_THREAD_SIZE, HS_NODE_SIZE = 0x418, 0x14                     # s_hs_thread, s_
 HS_THREAD_STACK = 0x18                                         # s_hs_thread::stack, the bottom frame
 HS_THREAD_KINDS = ("script", "global initialize", "runtime evaluate", "expression evaluate", "command script")
 GAME_TIME_OFFSET = 8                                           # s_game_time_globals::game_time
+HS_NODE_KIND, HS_NODE_FLAGS = 2, 6                            # function index, script index or constant type, then flags
 HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression_node::next_node_index, value
+
+# e_hs_expression_node_flags in include/hs_scheduler.h
+HS_PRIMITIVE, HS_SCRIPT_CALL, HS_GLOBAL_REFERENCE = 1, 2, 4
+HS_MAX_THREADS = 0x140                # k_maximum_hs_threads
+HS_FUNCTION_LIMIT = 0x1000            # reject function indexes at or above this value
+HS_FRAME_LIMIT = 32                   # frames to follow per thread
 
 # Limit call depth and arguments per call. All levels share one budget of nodes.
 HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODE_FACTOR = 8, 16, 32
@@ -56,6 +63,11 @@ def script_globals(image):
     return got if all(n in got for n in SCRIPT_GLOBALS) else {}
 
 
+def node_kind_and_flags(node):
+    """Read the flags and the field they identify as a function index, script index or constant type."""
+    return struct.unpack_from("<h", node, HS_NODE_KIND)[0], node[HS_NODE_FLAGS]
+
+
 def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
     """An expression as the runtime walks it: ('call', function index, its evaluator's address, [arguments]), ('script',
     index, [arguments]), ('global', index), ('value', type, value), or ('...',) where a limit or an unreadable node cuts
@@ -66,12 +78,10 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
     if nb is None:
         return ("...",)
     budget[0] -= 1
-    # The flags select what the short at offset 2 means in s_hs_expression_node.
-    # It holds a function index, a script index or a constant's type.
-    fi, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
+    fi, nflags = node_kind_and_flags(nb)
     value = struct.unpack_from("<i", nb, HS_NODE_VALUE)[0]
-    if nflags & 1:
-        return ("global", value & 0xffff) if nflags & 4 else ("value", fi, value & 0xffffffff)
+    if nflags & HS_PRIMITIVE:
+        return ("global", value & 0xffff) if nflags & HS_GLOBAL_REFERENCE else ("value", fi, value & 0xffffffff)
     args = []
     if depth > 0:
         name = node_at(value)
@@ -87,9 +97,28 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
             nxt = struct.unpack_from("<i", nb2, HS_NODE_NEXT)[0] if nb2 else -1
     else:
         args.append(("...",))
-    if nflags & 2:
+    if nflags & HS_SCRIPT_CALL:
         return ("script", fi, args)
     return ("call", fi, evaluator(fi), args)
+
+
+def script_readers(read_mem, addrs):
+    """Bind unsigned and signed word reads and function evaluator lookup to the sampled process."""
+    def u32(address):
+        data = read_mem(address, 4)
+        return struct.unpack("<I", data)[0] if data and len(data) == 4 else None
+
+    def s32(address):
+        value = u32(address)
+        return value - (1 << 32) if value is not None and value >= 0x80000000 else value
+
+    def evaluator(index):
+        if not 0 <= index < HS_FUNCTION_LIMIT:
+            return None
+        entry = u32(addrs["g_hs_functions_table"] + 4 * index)
+        return u32(entry + 4) if entry else None
+
+    return u32, s32, evaluator
 
 
 def read_scripts(read_mem, addrs):
@@ -99,13 +128,7 @@ def read_scripts(read_mem, addrs):
     script's index and sleep its sleep_until.
     Frames run innermost first. Each is ('function', index, evaluator address), ('script', index) or ('value',).
     An innermost function frame also holds its expression as a fourth item."""
-    def u32(a):
-        b = read_mem(a, 4)
-        return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
-
-    def s32(a):
-        v = u32(a)
-        return v - (1 << 32) if v is not None and v >= 0x80000000 else v
+    u32, s32, evaluator = script_readers(read_mem, addrs)
     gt = u32(addrs["g_game_time_globals"])
     game_time = s32(gt + GAME_TIME_OFFSET) if gt else None
     pool, nodes = u32(addrs["g_hs_threads"]), u32(addrs["g_hs_expression_nodes"])
@@ -114,7 +137,7 @@ def read_scripts(read_mem, addrs):
         return game_time, []
     count, data = s32(pool + POOL_HIGH_WATER), u32(pool + POOL_DATA)
     ndata = u32(nodes + POOL_DATA)
-    if not data or not ndata or count is None or not 0 <= count <= 0x140:
+    if not data or not ndata or count is None or not 0 <= count <= HS_MAX_THREADS:
         return game_time, []
     raw = read_mem(data, count * HS_THREAD_SIZE) or b""
     threads = []
@@ -123,12 +146,6 @@ def read_scripts(read_mem, addrs):
         nb = read_mem(ndata + (index & 0xffff) * HS_NODE_SIZE, HS_NODE_SIZE) if index != -1 else None
         return nb if nb and len(nb) == HS_NODE_SIZE else None
 
-    def evaluator(fi):
-        entry = u32(addrs["g_hs_functions_table"] + 4 * fi) if 0 <= fi < 0x1000 else None
-        return u32(entry + 4) if entry else None
-
-    def tree(index, depth, budget):
-        return hs_expression(node_at, evaluator, index, depth, budget)
     for i in range(len(raw) // HS_THREAD_SIZE):
         base = i * HS_THREAD_SIZE
         salt, kind, flags, script, sleep, _, frame = struct.unpack_from("<hBBiiiI", raw, base)
@@ -136,21 +153,22 @@ def read_scripts(read_mem, addrs):
             continue
         frames, seen = [], set()
         lo, hi = data + base + HS_THREAD_STACK, data + base + HS_THREAD_SIZE
-        while frame and lo <= frame < hi and frame not in seen and len(frames) < 32:
+        while frame and lo <= frame < hi and frame not in seen and len(frames) < HS_FRAME_LIMIT:
             seen.add(frame)
             nxt, node = struct.unpack_from("<Ii", raw, frame - data)
-            nb = read_mem(ndata + (node & 0xffff) * HS_NODE_SIZE, HS_NODE_SIZE) if node != -1 else None
-            if nb and len(nb) == HS_NODE_SIZE:
-                index, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
-                if nflags & 2:
+            nb = node_at(node)
+            if nb is not None:
+                index, nflags = node_kind_and_flags(nb)
+                if nflags & HS_SCRIPT_CALL:
                     frames.append(("script", index))
-                elif nflags & 1:
+                elif nflags & HS_PRIMITIVE:
                     frames.append(("value",))
                 else:
-                    entry = u32(addrs["g_hs_functions_table"] + 4 * index) if 0 <= index < 0x1000 else None
-                    # the innermost frame also gets its expression: what a waiting thread tests at each poll
-                    frames.append(("function", index, u32(entry + 4) if entry else None) +
-                                  ((tree(node, HS_TREE_DEPTH, [HS_TREE_NODES]),) if not frames else ()))
+                    call = ("function", index, evaluator(index))
+                    if not frames:
+                        # The innermost expression shows what a waiting thread tests at each poll.
+                        call += (hs_expression(node_at, evaluator, node, HS_TREE_DEPTH, [HS_TREE_NODES]),)
+                    frames.append(call)
             frame = nxt
         threads.append(Thread((salt & 0xffff) << 16 | i, kind, script, sleep, flags, frames))
     return game_time, threads
@@ -166,13 +184,7 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
     """Reads the bodies of the level's scripts selected by wanted, or all of them if wanted is None.
     Returns (script count, bodies by index, block key), or None if the required data is unavailable.
     Each selection needs its own cache, which checks both the script block and the expression nodes."""
-    def u32(a):
-        b = read_mem(a, 4)
-        return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
-
-    def s32(a):
-        v = u32(a)
-        return v - (1 << 32) if v is not None and v >= 0x80000000 else v
+    u32, s32, read_evaluator = script_readers(read_mem, addrs)
     if SCENARIO_GLOBAL not in addrs:
         return None
     scenario, nodes = u32(addrs[SCENARIO_GLOBAL]), u32(addrs["g_hs_expression_nodes"])
@@ -196,13 +208,15 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
         i = index & 0xffff
         return nraw[i * HS_NODE_SIZE:(i + 1) * HS_NODE_SIZE] if index != -1 and \
             (i + 1) * HS_NODE_SIZE <= len(nraw) else None
+
+    # A whole body can call the same function many times. Cache its address only for this reading.
     evaluators = {}
 
     def evaluator(fi):
         if fi not in evaluators:
-            entry = u32(addrs["g_hs_functions_table"] + 4 * fi) if 0 <= fi < 0x1000 else None
-            evaluators[fi] = u32(entry + 4) if entry else None
+            evaluators[fi] = read_evaluator(fi)
         return evaluators[fi]
+
     got = {}
     for i in (range(count) if wanted is None else wanted):
         if not 0 <= i < count:

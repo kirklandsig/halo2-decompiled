@@ -9,15 +9,14 @@ import re
 import struct
 import threading
 import time
-import zlib
 from pathlib import Path
 
 from .call_chains import WINDOWS_IN_IMAGE, WINDOWS_OUTSIDE
 from .common import ROOT, run
 from .progress import PROGRESS_FIELDS, PROGRESS_INTERVAL
-from .run_files import frame_numbers
 from .run_names import host_place
 from .run_threads import read_maps
+from .samples import Sampler
 from .scripts import SCENARIO_GLOBAL, SCRIPT_GLOBALS, read_scripts
 from .watches import watch_moved, watched_row, WatchList
 from .windows_objects import WINDOWS_BASE, WINDOWS_MAPPED_SUFFIXES, coff_section, windows_map, WindowsCode
@@ -96,6 +95,7 @@ class WindowsSampler(WatchList):
     With WindowsPlaceRequests, take() asks the start-up code where each thread is executing.
     poll() adds the answer to the sample that requested it. Only one request can be pending.
     Samples taken meanwhile, and requests that time out, leave the thread list empty."""
+    picture = Sampler.picture   # Both samplers read the same bitmap through self.frame_file.
     stops = 0
     ran_words = "was in the image's code"
     unowned = "the image"
@@ -153,6 +153,7 @@ class WindowsSampler(WatchList):
         return now - self.last >= self.every
 
     def take(self, read_mem, seconds, pid=None):
+        """Record one sample. The Windows play driver also passes its process ID here."""
         self.last = time.monotonic() if self.now is None else self.now
         self.look_for_watches(seconds)
         rows = []
@@ -165,16 +166,7 @@ class WindowsSampler(WatchList):
             vals = watched_row(read_mem, self.watches)
             if vals is not None:
                 self.watched.append((seconds, vals))
-        picture = None
-        if self.frame_file is not None:
-            try:
-                raw = Path(self.frame_file).read_bytes()
-                fn = frame_numbers(self.frame_file) if raw[:2] == b"BM" else None
-                if fn:
-                    picture = ("%08x" % (zlib.crc32(raw[54:]) & 0xffffffff), fn[2], fn[3])
-            except OSError:
-                pass
-        self.samples.append((seconds, rows, scripts, picture))
+        self.samples.append((seconds, rows, scripts, self.picture()))
 
     def poll(self, pid=None, last=False):
         """Checks once for the requested thread locations and adds them to the sample that asked for them.

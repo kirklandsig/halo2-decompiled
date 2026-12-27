@@ -18,7 +18,7 @@ import zlib
 from pathlib import Path
 
 from .call_chains import ImageCode
-from .run_files import frame_numbers
+from .run_files import BMP_HEADER_BYTES, frame_numbers
 from .run_threads import read_maps, stand_still, thread_snapshot
 from .scripts import read_scripts, script_globals
 from .watches import WATCH_LABEL_RE, watch_text, watched_row, WatchList
@@ -199,7 +199,7 @@ class Sampler(WatchList):
             numbers = frame_numbers(self.frame_file) if raw[:2] == b"BM" else None
         except OSError:
             return None
-        return ("%08x" % (zlib.crc32(raw[54:]) & 0xffffffff), numbers[2], numbers[3]) if numbers else None
+        return ("%08x" % (zlib.crc32(raw[BMP_HEADER_BYTES:]) & 0xffffffff), numbers[2], numbers[3]) if numbers else None
 
     def mapping_ends(self, pid):
         """Where the run's mappings end, in order, read before a sample stops it when the thread list changes or cannot

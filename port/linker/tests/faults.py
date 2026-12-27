@@ -9,6 +9,7 @@ import functools
 import re
 import resource
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -66,8 +67,8 @@ class Calls:
             keys = [rel(o) for o in self.objects]
             tables = dict((key, link.read_symbols(ROOT / key)) for key in keys)
             self.link_names, self.unlink = link.link_name_map(tables)
-            self.renamed, self.note = link.rename_objects(self.objects, keys, tables, self.link_names,
-                                                          self.folder / "link-objects", 1)
+            self.renamed, _ = link.rename_objects(self.objects, keys, tables, self.link_names,
+                                                  self.folder / "link-objects", 1)
 
     @functools.cached_property
     def sizes(self):
@@ -181,9 +182,10 @@ def check_fault(calls):
         status, text = calls.run(mode, *words)
         report = calls.fault(text)
         note = link.fault_note(*report, len(calls.data) if mode == "stop" else 0) if report else ""
-        if status != link.STOP_EXIT or not report or report[0] != 11 or report[2] not in address or said not in note or \
+        if status != link.STOP_EXIT or not report or report[0] != signal.SIGSEGV or report[2] not in address or said not in note or \
                 link.fault_access(report[0], *report[3:]) != access:
             faults.append("%s: exit %s, %r read as %r" % (" ".join(words), status, text[:200], note))
+    # The test program discards the sum. A clean exit only tells us the read succeeded without a fault.
     status, text = calls.run("globals", "fault")
     if status or "port link: signal" in text:
         faults.append("a read of a global with a stand-in: exit %s, %r" % (status, text[:200]))
@@ -195,14 +197,15 @@ def check_traps(calls):
     """Faults the processor gives no address for, named from the instruction: the compiler's trap for unreachable code, and an
     aligned store to an address that is not, with the operand's address from the registers."""
     link, faults = calls.link, []
-    for word, signal, trap, instruction, said in (
-            ("unreachable", 4, link.INVALID_OPCODE_TRAP, "ud2", ["unreachable"]),
-            ("aligned", 11, link.PROTECTION_TRAP, "movaps", ["16-byte aligned", "port_test_bytes+0x4 ", "4 bytes past a 16-byte"])):
+    for word, expected_signal, trap, instruction, said in (
+            ("unreachable", signal.SIGILL, link.INVALID_OPCODE_TRAP, "ud2", ["unreachable"]),
+            ("aligned", signal.SIGSEGV, link.PROTECTION_TRAP, "movaps",
+             ["16-byte aligned", "port_test_bytes+0x4 ", "4 bytes past a 16-byte"])):
         status, text = calls.run("stop", word)
         report = calls.fault(text)
         found = link.instruction_at(calls.program("stop"), report[1]) if report else ""
         note = calls.described("stop", text)[1] if report else ""
-        if status != link.STOP_EXIT or not report or (report[0], report[4]) != (signal, trap) or \
+        if status != link.STOP_EXIT or not report or (report[0], report[4]) != (expected_signal, trap) or \
                 not (found or "").startswith(instruction) or any(words not in note for words in said):
             faults.append("%s: exit %s, %s at %r read as %r" % (word, status, report, found, note))
     return verdict("traps", faults, "ud2 and a store to an address that is not aligned, with its operand")
@@ -245,7 +248,7 @@ def check_overflow(calls):
         status, text = calls.run("stop", "overflow")
         runs += 1
         registers, report = link.REGISTERS_RE.search(text), calls.fault(text)
-        if status != link.STOP_EXIT or not registers or not report or report[0] != 11:
+        if status != link.STOP_EXIT or not registers or not report or report[0] != signal.SIGSEGV:
             faults.append("exit %s, %r" % (status, text[-300:]))
             break
         # Group 5 is ESP. At a page boundary the call pushes its return address into the page below.
@@ -257,7 +260,7 @@ def check_overflow(calls):
                 words != link.STACK_WORDS or len(chain) < 8 or set(chain) != {"port_test_overflow"}:
             faults.append("run %d: %d stack words, the chain %s, read as %r" % (runs, words, chain[:4], note))
     status, text = calls.run("stop", "overflow", "plain")
-    if status != -11 or "port link: signal" in text:
+    if status != -signal.SIGSEGV or "port link: signal" in text:
         faults.append("with no alternate stack: exit %s, %r" % (status, text[-200:]))
     return verdict("overflow", faults, "reported whole on a thread with an alternate stack, and by the signal alone without one; "
                    "%s" % ("a call at a page's first byte too (run %d)" % runs if edge else
@@ -370,7 +373,6 @@ def check_stack_limit(link, out):
     """--stack-limit with no game run: the run's soft stack limit is the one asked for, set in the started process alone
     (a shell run by Run.go says it; the test's own is unchanged, and a run without the option gets the test's), and the
     option is refused before anything is built without --run or under the least."""
-    import resource
     sdir = out / "stacklimit"
     sdir.mkdir(parents=True, exist_ok=True)
     before = resource.getrlimit(resource.RLIMIT_STACK)

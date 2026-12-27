@@ -9,9 +9,9 @@ import time
 from pathlib import Path
 
 from .common import ROOT, SAID_MOST, find_tool, gnu_ld, say
-from .reuse import COMPILER_SETTINGS, READ, changed_meanwhile, file_mark, made_of, tool_files, tools_state
+from .reuse import COMPILER_SETTINGS, READ, changed_meanwhile, file_mark, tool_files, tools_state
 from .run_endings import TIME_GRACE, TIME_SIGNAL
-from .run_files import run_root
+from .run_files import fresh_folder, run_root
 from .run_image import InterruptNotes, started_image
 from .run_settings import off_the_network
 from .streams import stream_readers
@@ -75,9 +75,7 @@ class EarlyRun(object):
     def __init__(self, args, out, image, kept):
         self.kept = kept
         self.rdir = out / "run"
-        if self.rdir.exists():
-            shutil.rmtree(self.rdir)
-        self.rdir.mkdir()
+        fresh_folder(self.rdir)
         self.root = run_root(args.port_root, self.rdir)
         self.notes = InterruptNotes()
         try:

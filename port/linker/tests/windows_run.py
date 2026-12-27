@@ -17,6 +17,8 @@ import threading
 import time
 from pathlib import Path
 
+from linker.windows_objects import COFF_I386, PE_HEADER_OFFSET, PE_SIGNATURE
+
 from .case import fresh, options_with, refusals_missed, rel, small_link, verdict
 
 
@@ -149,13 +151,15 @@ def check_port_root_refused(link, out):
 
 # winsample: the made-up image's places (offsets from its first byte) and its map; the stand-in process writes a pointer to a
 # record and one to a game time record, then counts a global three times and the game time with it
+WINSAMPLE_SIZE = 0x2000
 WINSAMPLE_PLACES = {"value": 0x1000, "pointer": 0x1010, "times": 0x1020, "record": 0x1100, "clock": 0x1200}
 
 WINSAMPLE_CHILD = r"""
-import ctypes, os, struct, sys, time
+import ctypes, mmap, os, struct, sys, time
 # the image file mapped from its first byte below 4 GB, as a 32-bit
 # process has it (its pointers are 4 bytes): private, at the first free
 # place of a few tried (mmap's MAP_FIXED_NOREPLACE)
+MAP_FIXED_NOREPLACE = 0x100000  # Linux refuses to replace an existing mapping at the requested address
 libc = ctypes.CDLL(None, use_errno=True)
 libc.mmap.restype = ctypes.c_void_p
 libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
@@ -163,7 +167,7 @@ fd = os.open(sys.argv[1], os.O_RDONLY)
 size = os.fstat(fd).st_size
 base = None
 for hint in range(0x30000000, 0x70000000, 0x01000000):
-    got = libc.mmap(hint, size, 3, 0x02 | 0x100000, fd, 0)
+    got = libc.mmap(hint, size, mmap.PROT_READ | mmap.PROT_WRITE, mmap.MAP_PRIVATE | MAP_FIXED_NOREPLACE, fd, 0)
     if got == hint:
         base = got
         break
@@ -217,19 +221,20 @@ WINREQUEST_CODE = [(0x40, "_port_test_wait", "port__test.obj"), (0x50, "_port_te
 WINREQUEST_CALLS = [(0x50, 0x40), (0x60, 0x50), (0x70, 0x60), (0x80, 0x70), (0x90, 0x80)]
 
 
-def winrequest_image(size=0x2000):
+def winrequest_image():
     """The made-up image's bytes: the two signatures and the section table pe_reader reads (the header at 0x100, one section
     of code from the file's first byte), and at each of WINREQUEST_CALLS' functions three bytes, then a call by displacement
     to the function it names."""
-    data = bytearray(size)
+    data = bytearray(WINSAMPLE_SIZE)
     data[0:2] = b"MZ"
-    struct.pack_into("<I", data, 0x3c, 0x100)
-    data[0x100:0x104] = b"PE\0\0"
-    struct.pack_into("<HH", data, 0x104, 0x14c, 1)          # the machine, one section
-    struct.pack_into("<H", data, 0x114, 0)                  # no optional header
-    data[0x118:0x120] = b".text\0\0\0"
-    struct.pack_into("<IIII", data, 0x120, 0x200, 0, 0x200, 0)
-    struct.pack_into("<I", data, 0x13c, 0x60000020)         # code, executed, read
+    pe = 0x100
+    struct.pack_into("<I", data, PE_HEADER_OFFSET, pe)
+    coff = struct.pack("<HH16x", COFF_I386, 1)   # one section, no optional header
+    code_size = 0x200
+    readable_executable_code = 0x60000020
+    section = struct.pack("<8sIIII12xI", b".text", code_size, 0, code_size, 0, readable_executable_code)
+    header = PE_SIGNATURE + coff + section
+    data[pe:pe + len(header)] = header
     for at, target in WINREQUEST_CALLS:
         data[at + 3] = 0xe8
         struct.pack_into("<i", data, at + 4, target - (at + 8))
@@ -296,6 +301,38 @@ class WinRequestAnswers(threading.Thread):
         self.join(5)
 
 
+def check_windows_tables(link, out):
+    """Check missing names and duplicate definitions across two C libraries, including which stand-ins a run needs."""
+    folder = fresh(out / "windows-tables")
+    # Supply the linker results directly so this check needs no Windows tools or DLLs.
+    windows = link.WindowsLink.__new__(link.WindowsLink)
+    windows.out = folder
+    windows.images = [
+        link.Image("second", None, {"_data": ["b"], "_other": ["c"]}, {"_b": (["b", "c"], "c")}, ""),
+        link.Image("first", None, {"_data": ["a"], "_call": ["a"], "__imp__skip": ["a"]},
+                   {"_b": (["a", "b"], "a"), "_a": (["b", "c"], "")}, "")]
+    windows.group_of = lambda name: ("platform", name)
+    windows.group_missing()
+    windows.list_duplicates()
+    duplicates = (folder / "duplicates.tsv").read_text().splitlines()[1:]
+    faults = []
+    if duplicates != ["_a\t_a\tb, c\t\tfirst", "_b\t_b\ta, b\ta\tfirst", "_b\t_b\tb, c\tc\tsecond"]:
+        faults.append("duplicates.tsv: %s" % duplicates)
+    data = [(r.name, r.where, r.objects, libraries) for r, libraries in windows.rows if r.mangled == "_data"]
+    if data != [("data", "data", ["a", "b"], ["second", "first"])]:
+        faults.append("missing data: %s" % data)
+    windows.link = small_link(folder, tables={"a": [("data", "D", 20), ("call", "T", 0)]})
+    # Without a symbol table entry, the linker uses the Microsoft name and declaration.
+    for mangled, plain in (("?value@@3HA", "int value"), ("?f@@YAXXZ", "void f()"), ("?unknown", "unknown")):
+        windows.rows.append((link.Missing("platform", plain, mangled, [], "", "", ""), ["first"]))
+    got = link.missing_kinds(windows, "first")
+    want = ([("_call", "call", "platform"), ("?f@@YAXXZ", "void f()", "platform")],
+            [("_data", 20), ("?value@@3HA", link.WINDOWS_GLOBAL_DEFAULT_SIZE), ("?unknown", link.WINDOWS_GLOBAL_DEFAULT_SIZE)])
+    if got != want:
+        faults.append("stand-ins: %s" % (got,))
+    return verdict("windows tables", faults, "duplicates ordered by name and library, missing functions and globals separated")
+
+
 def check_windows_log(link):
     """windows/run.log: each stream's last characters under plain headings, by which a harness reads the run folder's whole
     streams; and the words for the streams it cut, each with its length and its whole file, none for those that fit."""
@@ -339,21 +376,27 @@ class SampledProcess:
     """A host process that stands in for the Windows run's (WINSAMPLE_CHILD), its made-up program and map, and a WindowsSampler
     that reads it while it runs."""
 
-    def __init__(self, link, folder, image=b"MZ" + bytes(0x2000 - 2), code=None):
+    def __init__(self, link, folder, image=b"MZ" + bytes(WINSAMPLE_SIZE - 2), code=None):
         self.link, self.image, self.map = link, folder / "image-run.exe", folder / "image-run.map"
         self.image.write_bytes(image)
         self.map.write_text(winsample_map(link.WINDOWS_BASE, code))
         self.root = "Z:" + str(folder / "run" / "root")
         self.marker = "HALO2_PORT_ROOT=" + self.root
 
-    def sampled(self, sampler):
-        """The sampler, once the process has ended."""
+    def sampled(self, sampler, during_run=None):
+        """Run the child under the sampler and return the sampler after the child exits.
+        If supplied, during_run receives the child process immediately after it starts."""
         reader = self.link.WindowsProgressReader(self.image, self.marker, [], time.monotonic(), sampler)
+        script = WINSAMPLE_CHILD % dict(WINSAMPLE_PLACES, offset=self.link.GAME_TIME_OFFSET)
         reader.start()
-        subprocess.run([sys.executable, "-I", "-c", WINSAMPLE_CHILD % dict(WINSAMPLE_PLACES, offset=self.link.GAME_TIME_OFFSET),
-                        str(self.image)], env=dict(os.environ, HALO2_PORT_ROOT=self.root))
-        reader.join(5)
-        reader.stop()
+        try:
+            with subprocess.Popen([sys.executable, "-I", "-c", script, str(self.image)],
+                                  env=dict(os.environ, HALO2_PORT_ROOT=self.root)) as child:
+                if during_run:
+                    during_run(child)
+            reader.join(5)
+        finally:
+            reader.stop()
         return sampler
 
 
@@ -372,6 +415,27 @@ def check_windows_globals(link, out):
     right = names == want and start == link.WINDOWS_BASE + 0x10 and "port_test_function" in name
     return verdict("windows globals", [] if right else ["%s (want %s); the function at +0x18 %s" % (names, want, name)],
                    "%d data names from a made-up map, its code names left out, a function by address (%s)" % (len(names), name))
+
+
+def check_windows_picture(link, out):
+    """Check the bitmap checksum and pixel counts, including missing and incomplete frames."""
+    folder = fresh(out / "windows-picture")
+    frame = folder / "frame.bmp"
+    sampler = link.WindowsSampler(folder / "empty.map", 0.2, frame)
+    # A black pixel followed by two of the same colour.
+    pixels = bytes(4) + b"\x01\x02\x03\0" * 2
+    # The file header gives the pixel offset. The 40-byte information header describes one row of 32-bit pixels.
+    info = struct.pack("<IiiHHIIiiII", 40, 3, 1, 1, 32, 0, len(pixels), 0, 0, 0, 0)
+    header = struct.Struct("<2sIHHI")
+    offset = header.size + len(info)
+    bitmap = header.pack(b"BM", offset + len(pixels), 0, 0, offset) + info + pixels
+    for i, content in enumerate((None, b"bad", bitmap[:-1], bitmap)):
+        if content is not None:
+            frame.write_bytes(content)
+        sampler.take(lambda address, size: None, i)
+    got = [sample[3] for sample in sampler.samples]
+    faults = [] if got == [None, None, None, ("366145be", 2, 2)] else ["pictures: %s" % got]
+    return verdict("windows picture", faults, "only a complete bitmap gives a checksum and pixel counts")
 
 
 def check_windows_sample(link, out):
@@ -631,7 +695,15 @@ def check_windows_places_after_requests(link, out):
     asked = begun + winrequest_lines(1, WINPLACES_BASE) + ["a line of the game's"] + winrequest_lines(2, WINPLACES_BASE)[:-1] + rest
     lists, text = link.windows_request_lists("\n".join(asked) + "\n")
     got = [(l["number"], l["said"], l["lines"], len(l["places"]), l["ended"]) for l in lists]
-    right = places.read(*asked) == places.read(*WINPLACES_LINES) and got == [(1, 2, 2, 2, 2), (2, 2, 2, 2, None)] and \
+    rows = places.read(*asked)
+    right = rows == places.read(*WINPLACES_LINES) and got == [(1, 2, 2, 2, 2), (2, 2, 2, 2, None)] and \
         text == "\n".join(begun + ["a line of the game's"] + rest) + "\n"
-    return verdict("windows places after requests", [] if right else ["%s; the lists %s" % (places.read(*asked), got)],
+    faults = [] if right else ["%s; the lists %s" % (rows, got)]
+    # A damaged thread line counts toward the total but supplies no location.
+    damaged = winrequest_lines(3, WINPLACES_BASE)
+    damaged[1] = "port windows: thread incomplete"
+    lists, text = link.windows_request_lists("\n".join(damaged))
+    if len(lists) != 1 or lists[0]["lines"] != 2 or len(lists[0]["places"]) != 1 or text:
+        faults.append("damaged thread line: %s, %r" % (lists, text))
+    return verdict("windows places after requests", faults,
                    "two lists written on request before them are left out of the rows")

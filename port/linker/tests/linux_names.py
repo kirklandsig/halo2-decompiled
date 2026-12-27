@@ -239,18 +239,16 @@ def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
         return passed("replaced: no part of a link with Linux names")
     rdir = fresh(out / "replaced")
 
-    game, port = rdir / "game.cpp", rdir / "port.c"
-    game.write_text(REPLACED_GAME)
-    port.write_text(REPLACED_PORT)
-    for src, cmd in ((game, list(compile_cmd)), (port, asm + ["-std=c99", "-O1"])):
-        q = link.run(cmd + ["-c", "-o", rel(src.with_suffix(".o")), rel(src)])
-        if q.returncode:
-            return failed("replaced: %s does not compile: %s" % (src.name, q.stderr[-500:]))
+    try:
+        game, port = built_files(link, rdir, (
+            ("game.cpp", REPLACED_GAME, compile_cmd),
+            ("port.c", REPLACED_PORT, asm + ["-std=c99", "-O1"])))
+    except SystemExit as error:
+        return failed("replaced: %s" % error)
     name = "?port_test_decorated@@YGJJPAJ@Z"
-    keys = [rel(game.with_suffix(".o")), rel(port.with_suffix(".o"))]
-    built, port_built = ([{"file": rel(f), "status": "built", "object": k}] for f, k in zip((game, port), keys))
+    keys = [game["object"], port["object"]]
     tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
-    rows, weaken = link.port_replacements(tables, built, port_built)
+    rows, weaken = link.port_replacements(tables, [game], [port])
     if dict(weaken) != {keys[0]: {name}} or [r[5].split(" (")[0] for r in rows] != ["replaced"]:
         return failed("replaced: the marks read as %s, %s" % (rows, dict(weaken)))
     names, unlink = link.link_name_map(tables)
@@ -273,11 +271,11 @@ def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
                     return failed("replaced: %s: the link failed: %s" % (what, q.stderr[-500:]))
                 said = subprocess.run([str(image)], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout.strip()
                 table = [list(r[:6]) for r in rows]
-                count = link.replaced_in_image(image, table, tables, port_built, unlink)
-                ours = weaken_game or order[0] == 1
+                count = link.replaced_in_image(image, table, tables, [port], unlink)
+                port_wins = weaken_game or order[0] == 1
                 if kind != ("W" if weaken_game else "T") or \
-                        said != "port test: replaced %s" % ("101 40" if ours else "2 7") or \
-                        count != ours or table[0][7].startswith("the port's") != ours:
+                        said != "port test: replaced %s" % ("101 40" if port_wins else "2 7") or \
+                        count != port_wins or table[0][7].startswith("the port's") != port_wins:
                     return failed("replaced: %s: the game's definition is %s, the program says %r, the count is %d of 1, %s" % (
                         what, kind, said, count, table[0][6:]))
     return passed("replaced: a port file's function in the place of the game's with a decorated name: the program calls it in "
@@ -339,7 +337,15 @@ def runtime_answers(text):
 
 def runtime_faults(tested, answers, text, began):
     """What is wrong with the answers, and with what three of the calls do beside: the time, printf's line and atexit's order."""
-    faults = ["%s: %s" % (n, answers.get(n)) for n in tested if answers.get(n, ("",) * 4)[::2] != ("ok", "same")]
+    faults = []
+    for name in tested:
+        answer = answers.get(name)
+        if answer is None:
+            faults.append("%s: None" % name)
+            continue
+        result, _, stack, _ = answer
+        if result != "ok" or stack != "same":
+            faults.append("%s: %s" % (name, answer))
     if "time" in tested and "time" in answers:
         said = re.match(r"\d+", answers["time"][3])
         if not said or abs(int(said.group(0)) - began) > 10:
@@ -351,6 +357,15 @@ def runtime_faults(tested, answers, text, began):
     if {"atexit", "__cxa_atexit"} & set(tested) and ran != ["second", "first"]:
         faults.append("atexit: the destructors ran %s (expected second, then first)" % ran)
     return faults
+
+
+def check_runtime_answers():
+    """Check that a missing result, a failed call and a moved stack each get a separate diagnostic."""
+    text = "a ok calls 0 sp same\nb FAIL calls 1 sp same\nc ok calls 2 sp differs\n"
+    faults = runtime_faults(["a", "b", "c", "d"], runtime_answers(text), text, 0)
+    want = ["b: ('FAIL', 1, 'same', '')", "c: ('ok', 2, 'differs', '')", "d: None"]
+    return verdict("runtime answers", [] if faults == want else faults or ["no faults"],
+                   "failed, unbalanced and absent calls reported in order")
 
 
 def check_runtime(case, link, compiler, ms_names):

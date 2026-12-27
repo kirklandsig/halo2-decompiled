@@ -1,14 +1,13 @@
 """--run: the program run once, with what the options ask of it, and its report."""
 
 import os
-import shutil
 from pathlib import Path
 
 from .common import SAID_MOST, SHORT_LINE, find_tool, say
 from .objects import STRONG_TYPES, WEAK_TYPES
 from .progress import progress_fields
 from .run_endings import INTERRUPT_STATUS
-from .run_files import run_root
+from .run_files import fresh_folder, run_root
 from .run_image import InterruptNotes, Run
 from .run_report import Report
 from .run_settings import off_the_network, pad_script, runtime_pad_script
@@ -73,13 +72,6 @@ def sampler_of(link, sources, picture):
     return Sampler(link.program_file, args.sample, link.unlink, sources, picture, args.watch, script_bodies(args),
                    args.sample_module_loaded, out / SAMPLE_MODULE_LOG, watch_file_of(args), out / WATCH_ADDED_FILE) \
         if args.sample else None
-
-
-def fresh_folder(folder):
-    """Delete the folder and its contents, then make it anew."""
-    if folder.exists():
-        shutil.rmtree(folder)
-    folder.mkdir()
 
 
 def run_program(link):

@@ -30,19 +30,22 @@ static double port_seconds(void)
 static void port_test(void)
 {
 	/* After this many cache updates, retries check the time elapsed since the first request. */
-	static struct { long looks; real seconds; } const waits[] = { { 30, 0.1f }, { 90, 1.0f } };
+	static struct { long maximum_updates; real seconds; } const waits[] = {
+		{ k_texture_loan_short_updates, k_texture_loan_short_seconds },
+		{ k_texture_cache_borrow_attempts, k_texture_cache_borrow_timeout_seconds }
+	};
 
 	port_cache.page_count = 1;
-	for (int i = 0; i < 2; i++)
+	for (int i = 0; i < NUMBEROF(waits); i++)
 	{
 		port_asked = port_updates = 0;
 		double const start = port_seconds();
 		long const memory = texture_cache_borrow_with_timeout(0x10000, 0, 0, 0,
-			waits[i].looks, waits[i].seconds);
+			waits[i].maximum_updates, waits[i].seconds);
 		double const length = port_seconds() - start;
 		printf("a wait of up to %g seconds is given up after %.3f, having asked %s than %ld times\n",
-			waits[i].seconds, length, port_asked > waits[i].looks ? "more" : "no more", waits[i].looks);
-		port_check(!memory && port_updates == waits[i].looks,
+			waits[i].seconds, length, port_asked > waits[i].maximum_updates ? "more" : "no more", waits[i].maximum_updates);
+		port_check(!memory && port_updates == waits[i].maximum_updates,
 			"the cache is asked to let go of old pictures first");
 		port_check(length >= waits[i].seconds - 0.001, "the wait is not given up too soon");
 	}

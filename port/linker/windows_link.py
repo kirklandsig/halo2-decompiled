@@ -185,9 +185,9 @@ class WindowsLink:
         self.plain = demangle_all(sorted(set(self.missing) | set(n for i in self.images for n in i.twice)))
         self.rows = []
         for name, images in self.missing.items():
-            group, where = self.group_of(windows_elf_name(name))
-            plain = windows_elf_name(name)
-            plain = self.plain.get(name, name) if name.startswith("?") else c_name(plain)
+            elf_name = windows_elf_name(name)
+            group, where = self.group_of(elf_name)
+            plain = self.plain.get(name, name) if name.startswith("?") else c_name(elf_name)
             self.rows.append((Missing(group, plain, name, sorted(set(f for i in images for f in i.missing[name])), where, "", ""),
                               [i.library for i in images]))
         self.rows.sort(key=lambda r: (GROUPS.index(r[0].group), -len(r[0].objects), r[0].name))
@@ -213,10 +213,13 @@ class WindowsLink:
         return group, where
 
     def list_duplicates(self):
-        write_table(self.out / "duplicates.tsv", ("symbol", "mangled", "defined by", "kept from", "with"), (
-            (self.plain.get(name, name), name, ", ".join(files), kept, image.library)
-            for name, image in sorted(((n, i) for i in self.images for n in i.twice), key=lambda x: (x[0], x[1].library))
-            for files, kept in [image.twice[name]]))
+        """List duplicate definitions by mangled name, then by C library."""
+        rows = []
+        for image in self.images:
+            for name, (files, kept) in image.twice.items():
+                rows.append((self.plain.get(name, name), name, ", ".join(files), kept, image.library))
+        rows.sort(key=lambda row: (row[1], row[4]))
+        write_table(self.out / "duplicates.tsv", ("symbol", "mangled", "defined by", "kept from", "with"), rows)
 
     def find_lacking(self):
         """List missing symbols referenced by the port separately from those reachable from the entry point or root sections.
@@ -255,7 +258,7 @@ class WindowsLink:
         files, reused = self.files, collections.Counter(o.parent.name for o in self.files.reused)
         yield "windows link (lld-link, %s; flags: port/probe.py's WINDOWS_LINK_FLAGS; import libraries from the DLLs in %s): %d " \
             "game objects (COFF; %d keep units in place of their files' objects%s%s)%s" % (
-                files.flags, self.dlls, len(files.game), files.units,
+                files.flags, self.dlls, len(files.game), files.units_used,
                 "; not used: " + ", ".join(files.units_refused) if files.units_refused else "",
                 "; %d game files do not compile for it (windows/codegen-fail.txt)" % files.game_refused if files.game_refused
                 else "", "; objects kept from an earlier build (--reuse): %d (game %d, keep units %d, port %d)" % (

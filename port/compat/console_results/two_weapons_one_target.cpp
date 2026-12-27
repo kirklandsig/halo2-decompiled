@@ -14,11 +14,15 @@ s_tag_instance *g_tag_instances;
 s_simulation_world *g_simulation_shared_game;
 bool port_mouse_aims(long player_index) { return player_index == 0; }
 s_object *object_try_get(long index, dword) { return (s_object *)control_unit_get(index); }
-long simulation_object_get_owned_entity(long index) { return index + 5; }
-long simulation_object_get_received_entity(long index) { return index + 5; }
-long simulation_entity_get_object(long index) { return index - 5; }
+
+/* Keep the simulated entity indices distinct from the object indices. */
+static long const entity_index_offset = 5;
+long simulation_object_get_owned_entity(long index) { return index + entity_index_offset; }
+long simulation_object_get_received_entity(long index) { return index + entity_index_offset; }
+long simulation_entity_get_object(long index) { return index - entity_index_offset; }
 void bitstream_write_flag(s_bitstream *stream, bool value) { stream_write_bit(stream, value); }
 
+/* Send the aim through a bitstream and resolve the received entity back to an object. */
 static s_object_aim_target port_send_aim(s_aim_target_result const *aim)
 {
 	dword bits[4] = {};
@@ -37,12 +41,12 @@ static s_object_aim_target port_send_aim(s_aim_target_result const *aim)
 static void port_test(void)
 {
 	static s_record_pool objects;
-	static s_object_header_datum headers[3];
-	static s_unit_record units[3];
-	static s_tag_instance tags[2];
-	static s_weapon_definition definitions[2];
+	static s_object_header_datum headers[1 + k_unit_hand_count];
+	static s_unit_record units[NUMBEROF(headers)];
+	static s_tag_instance tags[k_unit_hand_count];
+	static s_weapon_definition definitions[k_unit_hand_count];
 	static s_weapon_trigger_definition trigger;
-	static s_weapon_barrel_definition barrels[2];
+	static s_weapon_barrel_definition barrels[k_unit_hand_count];
 	static long world[3]; /* The shared world state follows two pointers. */
 	g_simulation_shared_game = (s_simulation_world *)world;
 	g_tag_instances = tags;
@@ -72,7 +76,7 @@ static void port_test(void)
 	port_check(!packet.send_aim_target, "two straight shots carry no target");
 	for (long hand = 0; hand < k_unit_hand_count; ++hand)
 	{
-		barrels[hand].flags_low = 1;
+		barrels[hand].flags_low = k_barrel_track_aim;
 		simulation_control_read_weapon_triggers(0, &aim, &packet);
 		s_object_aim_target target = port_send_aim(&packet.aim_target);
 		port_check(target.target_object_index == 2 && target.target_marker_index == 3 && target.primary_aim_strength > 0.0f,

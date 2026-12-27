@@ -8,19 +8,17 @@ tests which threads get call chains and when the sampler computes them.
 
 import contextlib
 import json
-import os
 import re
 import shlex
 import shutil
 import struct
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
 
-from .case import ROOT, failed, fresh, passed, refusals_missed, rel, verdict
-from .windows_run import WINSAMPLE_CHILD, WINSAMPLE_PLACES, winsample_map
+from .case import failed, fresh, passed, plain_c_command, refusals_missed, rel, verdict
+from .windows_run import SampledProcess
 
 
 WATCH_SPECS = ["g_game_time_globals->8:4", "g_hs_threads", "port_test_absent:2", "unit=port_test_place_index",
@@ -103,6 +101,12 @@ def check_sample(link, out, image, unlink):
                    "value 7" % len(sampler.samples))
 
 
+def watched_texts(link, sampler):
+    """Format the values present at each sample, including rows taken before later watches were added."""
+    return [[link.watch_text(value, watch[3]) for value, watch in zip(values, sampler.watches)]
+            for _, values in sampler.watched]
+
+
 def check_watches(link, out, image, unlink):
     """--watch (WATCH_SPECS): a pointer's field, a global's value, an index by an earlier watch's label and masked (the salt in
     the high half) times a record's size, the same index read by an expression of its own, the game's none as an index (no
@@ -110,7 +114,7 @@ def check_watches(link, out, image, unlink):
     folder, faults = fresh(out / "watches"), []
     sampler = sampled(link, folder, image, unlink, watch=WATCH_SPECS)
     note, _ = lists_of(link, folder, sampler)
-    texts = [[link.watch_text(value, watch[3]) for value, watch in zip(values, sampler.watches)] for _, values in sampler.watched]
+    texts = watched_texts(link, sampler)
     why = dict((spec, sampler.watch_why.get(spec)) for spec in sampler.watch_bad)
     if why != WATCH_BAD or [watch[0] for watch in sampler.watches] != [spec for spec in WATCH_SPECS if spec not in WATCH_BAD]:
         faults.append("not read: %s" % why)
@@ -494,8 +498,7 @@ def check_module_streams(link, out):
         module, path, _ = link.load_sample_module(shlex.quote(str(file)))
         source_file, image, calls = folder / "lines.c", folder / "lines.elf", folder / "calls.txt"
         source_file.write_text(SAMPLE_LINES_SOURCE)
-        command = [f for f in (link.folder_c_command("port/link") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS)
-                   if f != "-c"]
+        command = [f for f in plain_c_command(link, "port/link") if f != "-c"]
         p = link.run(command + ["-o", rel(image), rel(source_file)])
         if p.returncode:
             return failed("module streams: the program does not build: %s" % p.stderr[-300:])
@@ -611,7 +614,7 @@ def growth_values(link, sampler):
     """What is wrong with what was watched, and with the values of each sample."""
     specs, wanted = zip(*GROWTH_WANT)
     counts = [len(values) for _, values in sampler.watched]
-    texts = [[link.watch_text(v, w[3]) for v, w in zip(values, sampler.watches)] for _, values in sampler.watched]
+    texts = watched_texts(link, sampler)
     faults = []
     if tuple(w[0] for w in sampler.watches) != specs or sampler.watch_why != GROWTH_WHY or sorted(sampler.watch_bad) != sorted(GROWTH_WHY):
         faults.append("watched %s, not read %s" % ([w[0] for w in sampler.watches], sampler.watch_why))
@@ -623,7 +626,7 @@ def growth_values(link, sampler):
 def growth_lists(link, sampler, folder, log, added):
     """What is wrong with watch.tsv, the report's words, the answers in the added watches' file and the module's log."""
     specs, wanted = zip(*GROWTH_WANT)
-    note, _ = link.write_samples(folder, sampler, lambda a: "0x%08x" % a, lambda fn: "port_test" in fn[1])
+    note, _ = lists_of(link, folder, sampler)
     table = [line.split("\t") for line in (folder / "watch.tsv").read_text().splitlines()]
     times = tuple("%.1f" % seconds for seconds, _ in sampler.watched)
     faults = []
@@ -684,22 +687,18 @@ def check_windows_watch_growth(link, out):
     """The same of a Windows run, over a stand-in for its process (WINSAMPLE_CHILD) with the program moved in memory: the file
     grows once the program's place is known."""
     folder = fresh(out / "watch-growth-windows")
-    image, map_file, listed = folder / "image-run.exe", folder / "image-run.map", folder / "windows.txt"
-    image.write_bytes(b"MZ" + bytes(0x2000 - 2))
-    map_file.write_text(winsample_map(link.WINDOWS_BASE))
+    process = SampledProcess(link, folder)
+    listed, log = folder / "windows.txt", folder / link.WATCH_ADDED_FILE
     listed.write_text("")
-    log, setting = folder / link.WATCH_ADDED_FILE, "Z:" + str(folder / "run" / "root")
-    sampler = link.WindowsSampler(map_file, 0.2, None, ["g_4e0001"], watch_file=link.WatchFile(str(listed)), watch_log=log)
-    reader = link.WindowsProgressReader(image, "HALO2_PORT_ROOT=" + setting, [], time.monotonic(), sampler)
-    reader.start()
-    child = subprocess.Popen([sys.executable, "-I", "-c", WINSAMPLE_CHILD % dict(WINSAMPLE_PLACES, offset=link.GAME_TIME_OFFSET),
-                              str(image)], env=dict(os.environ, HALO2_PORT_ROOT=setting))
-    while not sampler.watched and child.poll() is None:
-        time.sleep(0.02)
-    listed.write_text("deep=port_test_pointer->8\ng_4e0999\nport_test_pointer->4+[deep&0x6]:2\n")
-    child.wait()
-    reader.join(5)
-    reader.stop()
+    sampler = link.WindowsSampler(process.map, 0.2, None, ["g_4e0001"], watch_file=link.WatchFile(str(listed)), watch_log=log)
+
+    def add_watches(child):
+        """Wait for the first reading before adding watches that depend on the loaded address."""
+        while not sampler.watched and child.poll() is None:
+            time.sleep(0.02)
+        listed.write_text("deep=port_test_pointer->8\ng_4e0999\nport_test_pointer->4+[deep&0x6]:2\n")
+
+    process.sampled(sampler, add_watches)
     sampler.take(lambda place, size: None, 99.0)             # a sample that comes as the program ends leaves no row
     values = [v for _, v in sampler.watched]
     note, _ = link.write_samples(folder, sampler, lambda a: "0x%x" % a, lambda f: True)
@@ -742,6 +741,7 @@ int main(void)
 """
 
 
+STOPPED_STATES = "Tt"              # /proc reports T for a signal stop and t for a tracing stop
 CHAIN_THREADS = 7                   # the main thread and 6 that wait
 
 
@@ -770,7 +770,7 @@ class ChainRun:
 
     def work_faults(self):
         """When the chains were worked out, and how often."""
-        faults, still = [], [work for work in self.worked if work[0] in "Tt"]
+        faults, still = [], [work for work in self.worked if work[0] in STOPPED_STATES]
         if still:
             faults.append("%d of %d chains worked out while the run stood still" % (len(still), len(self.worked)))
         if any(size > self.link.SAMPLE_STACK_BYTES for _, size in self.worked):
@@ -838,3 +838,61 @@ def check_kept_chains(link, out, image):
     faults = [] if asked == [4096, 8192, 12288, 8192, 12288, 8192, 12288] and first == second else \
         ["worked out at the stacks %s" % asked]
     return verdict("kept chains", faults, "worked out again where a thread's place or stack is another one, and where it was away")
+
+
+def check_sample_frames(link, out):
+    """Compare a live frame with its script body and check how the report treats return addresses."""
+    from types import SimpleNamespace
+
+    memory = MadeUpScripts(link)
+    memory.load()
+    pool, data, clock = 0x7000, 0x8000, 0x9000
+    memory.word(memory.addresses["g_hs_threads"], pool)
+    memory.word(memory.addresses["g_game_time_globals"], clock)
+    memory.word(clock + link.GAME_TIME_OFFSET, 0xffffffff)
+    memory.word(pool + link.POOL_SIZE, link.HS_THREAD_SIZE)
+    memory.word(pool + link.POOL_HIGH_WATER, 1)
+    memory.word(pool + link.POOL_DATA, data)
+    frame = data + link.HS_THREAD_STACK
+    memory.put(data, bytes(link.HS_THREAD_SIZE))
+    memory.put(data, struct.pack("<hBBiiiI", 1, 0, 0, 0, 0, 0, frame))
+    memory.put(frame, struct.pack("<IiIiIi", frame + 8, 0, frame + 16, 4, 0, 2))
+    tick, threads = link.read_scripts(memory.read, memory.addresses)
+    body = link.read_script_bodies(memory.read, memory.addresses, [0])[1][0]
+    expected = [("function", 9, memory.EVALUATOR, body[4]), ("script", 0), ("value",)]
+    if tick != -1 or len(threads) != 1 or threads[0].frames != expected:
+        return failed("sample frames: %s, %s" % (tick, threads))
+    memory.word(pool + link.POOL_HIGH_WATER, 0x141)
+    if link.read_scripts(memory.read, memory.addresses) != (-1, []):
+        return failed("sample frames: invalid thread count")
+    places = []
+    code = SimpleNamespace(function=places.append)
+    row = (1, True, None, 0, 0, [(12, "direct"), (20, "indirect"), (32, "direct")])
+    sampler = SimpleNamespace(code=code, samples=[(1, [row], None, None)])
+    link.SampleReport(out, sampler, None, None).say_main_thread()
+    if places != [0, 11, 31]:
+        return failed("sample frames: looked up %s" % places)
+    return passed("sample frames: live expression, signed clock and caller addresses")
+
+
+def check_watch_updates(link, out):
+    """Move nested indexes with the image and retry a rejected watch without repeating the log entry."""
+    log = out / "watch-updates.tsv"
+    watches = link.WatchList()
+    watches.start_watches(None, {"a": 0xfffffff0, "b": 4, "c": 8}, [], log=log)
+    watches.watch_shift = 32
+    spec = "a+[b+[c]]"
+    watches.add_watches([spec, "missing"], 1.0)
+    read = watches.watches[0]
+    if link.watch_names((read[1], read[2])) != [16, 36, 40]:
+        return failed("watch updates: %s" % (read,))
+    old = watches.watch_why
+    watches.add_watches(["missing"], 2.0)
+    watches.watch_addrs["missing"] = 12
+    watches.add_watches(["missing"], 3.0)
+    lines = log.read_text().splitlines()
+    log.unlink()
+    if not old or watches.watch_why or watches.watch_bad or len(lines) != 4 or \
+            lines[2:] != ["1.00\tmissing\tno: not in the image: missing", "3.00\tmissing\tfrom the next sample"]:
+        return failed("watch updates: %s, %s" % (watches.watch_why, lines))
+    return passed("watch updates: nested indexes move and a repeated refusal is logged only once")

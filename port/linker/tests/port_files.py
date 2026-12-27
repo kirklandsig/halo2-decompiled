@@ -4,7 +4,6 @@ See check_twice_named for name conflicts and check_source_pairs for replacement 
 The compiler flag checks start at check_nopic."""
 
 import collections
-import contextlib
 import itertools
 import os
 import re
@@ -14,8 +13,10 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
-from .case import ROOT, build_these, failed, fresh, options_with, passed, rel, small_link, verdict
+from .case import ROOT, build_these, failed, fresh, interrupt_as_before, options_with, passed, plain_c_command, rel, small_link, \
+    verdict
 from .endings import press_ctrl_c
 
 
@@ -87,16 +88,6 @@ def check_left_out_words(link, out):
                    "first error, fails its link unless %s and comes first in port-left-out.tsv" % link.LEFT_OUT_FLAG)
 
 
-@contextlib.contextmanager
-def interrupt_as_before():
-    """Install Python's default Ctrl+C handler for the test and restore the previous handler on exit."""
-    before = signal.signal(signal.SIGINT, signal.default_int_handler)
-    try:
-        yield
-    finally:
-        signal.signal(signal.SIGINT, before if before is not None else signal.SIG_DFL)
-
-
 def check_interrupt_notes(link):
     """InterruptNotes: a Ctrl+C is noted and not raised, and Python's own handler is back at the end; an interrupt that this
     process ignores is left alone."""
@@ -111,6 +102,13 @@ def check_interrupt_notes(link):
             faults.append("noted %s, taken %s then %s, the handler now "
                           "%s" % (notes.times, first, again, signal.getsignal(signal.SIGINT)))
         signal.signal(signal.SIGINT, signal.SIG_IGN)
+        # A check that raises must still leave the next one with its original handler.
+        try:
+            with interrupt_as_before():
+                raise KeyboardInterrupt
+        except KeyboardInterrupt:
+            if signal.getsignal(signal.SIGINT) is not signal.SIG_IGN:
+                faults.append("the interrupt handler changed after a raised interrupt")
         ignored = link.InterruptNotes()
         kept = signal.getsignal(signal.SIGINT) is signal.SIG_IGN
         ignored.close()
@@ -194,13 +192,15 @@ def check_source_pairs(link, out):
     made_files(folder, "port/a/in.c", "port/a/in.cpp", "port/a/in_test.c", "port/a/b/deep.c", "port/top.c", "forms/form.c", "forms/form.cpp")
     outside.write_text("\n")
     pairs = lambda *words: link.scratch_sources(list(words), root=folder, cwd=folder)
-    if link.port_link_files(folder) != ["port/a/in.c", "port/a/in.cpp"]:
-        faults.append("the files the link takes: %s" % link.port_link_files(folder))
+    files = link.port_link_files(folder)
+    if files != ["port/a/in.c", "port/a/in.cpp"]:
+        faults.append("the files the link takes: %s" % files)
     for words, want in ((("port/a/in.c=forms/form.c", "./port/a/in.cpp=%s" % (folder / "forms/form.cpp")),
                          {"port/a/in.c": "forms/form.c", "port/a/in.cpp": "forms/form.cpp"}),
                         (("port/a/in.c=%s" % outside,), {"port/a/in.c": str(outside)})):
-        if pairs(*words) != (want, "") and pairs(*words) != (want, None):
-            faults.append("%s: %s" % (words, pairs(*words)))
+        result = pairs(*words)
+        if result not in ((want, ""), (want, None)):
+            faults.append("%s: %s" % (words, result))
     refused = ((("port/a/in_test.c=forms/form.c",), "is a test"), (("port/a/b/deep.c=forms/form.c",), "is no file of the port"),
                (("port/top.c=forms/form.c",), "is no file of the port"), (("port/a/none.c=forms/form.c",), "is no file of the port"),
                (("port/a/in.c=forms/none.c",), "no file forms/none.c"), (("port/a/in.c",), "wants PORTFILE=FILE"),
@@ -234,8 +234,9 @@ def check_source_built(link, out):
     form.write_text(SOURCE_FORM)
     bad.write_text(SOURCE_FORM + "int port_test_source_bad(void) { return no_such_name; }\n")
     for pairs, want in (({}, ([], "port/a/in.c")), ({"port/a/in.c": "forms/form.c"}, (["-iquote", "port/a"], "forms/form.c"))):
-        if link.source_built("port/a/in.c", pairs) != want:
-            faults.append("source_built: %s" % (link.source_built("port/a/in.c", pairs),))
+        got = link.source_built("port/a/in.c", pairs)
+        if got != want:
+            faults.append("source_built: %s" % (got,))
     good = built_from(link, folder, target, form)
     if (good["status"], good["file"], good.get("built_from")) != ("built", target, rel(form)) or \
             not good["object"].endswith("port__runtime__paths.o"):
@@ -277,7 +278,7 @@ def check_nopic(link, out):
     The runtime source gets -fno-pic once, before the flag supplied by --port-flag.
     The test object uses the global offset table with -fPIC and accesses the variable directly with -fno-pic."""
     fails = []
-    base = link.folder_c_command("port/link") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
+    base = plain_c_command(link, "port/link")
     for cmd, want in ((base, base + ["-fno-pic"]), (base + ["-fPIC"], base + ["-fPIC"]),
                       (base + ["-fno-pic"], base + ["-fno-pic"]), (base + ["-fno-pie", "-w"], base + ["-fno-pie", "-w"]),
                       (base + ["-fpicture"], base + ["-fpicture", "-fno-pic"])):
@@ -293,7 +294,7 @@ def check_nopic(link, out):
     objdump = link.find_tool("objdump") or "objdump"
     for flag in ("-fno-pic", "-fPIC"):
         obj = out / "nopic.o"
-        q = link.run(base + [flag, "-c", "-o", os.path.relpath(obj, ROOT), os.path.relpath(src, ROOT)])
+        q = link.run(base + [flag, "-c", "-o", rel(obj), rel(src)])
         if q.returncode != 0:
             fails.append("the variable's reader does not compile with %s: %s" % (flag, q.stderr[-300:]))
             continue
@@ -311,6 +312,7 @@ def check_nopic(link, out):
 
 
 def check_compiler(link):
+    """Check the default compiler and the explicit choice of GCC."""
     if link.read_options([]).compiler != "clang" or link.read_options(["--compiler", "gcc"]).compiler != "gcc":
         return failed("compiler: expected clang by default and gcc on request")
     return passed("compiler: clang by default and gcc on request")
@@ -320,14 +322,14 @@ def check_portopt(link, out):
     """--port-opt: with_port_opt leaves a port C command as it is without a level, and with one gives the command with one -O
     flag (the level asked), every other flag in its order; the software pixel stage's file (port/graphics/graphics_pixel.c)
     compiles with its folder's command at -O3."""
-    base = link.folder_c_command("port/graphics") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
+    base = plain_c_command(link, "port/graphics")
     made = link.with_port_opt(base, "3")
     rest = [f for f in base if not re.fullmatch(r"-O[0-3sz]?", f)]
     levels = [f for f in made if re.fullmatch(r"-O[0-3sz]?", f)]
     if link.with_port_opt(base, None) != base or levels != ["-O3"] or made[:-1] != rest:
         return failed("portopt: the command at -O3 is %s (from %s)" % (made, base))
     obj = out / "portopt-pixel.o"
-    q = link.run(made + ["-c", "-o", os.path.relpath(obj, ROOT), "port/graphics/graphics_pixel.c"])
+    q = link.run(made + ["-c", "-o", rel(obj), "port/graphics/graphics_pixel.c"])
     if q.returncode != 0 or not obj.exists():
         return failed("portopt: port/graphics/graphics_pixel.c does not compile at -O3: %s" % q.stderr[-500:])
     # --port-flag: a flag added once to a port C file's own command
@@ -335,7 +337,7 @@ def check_portopt(link, out):
     form.write_text("#ifdef PORT_TEST_FLAG\nint port_test_flag_given = 1;\n#else\nint port_test_flag_not = 1;\n#endif\n")
     flag, said, seen = "-DPORT_TEST_FLAG", {}, {}
     for flags in ([], [flag]):
-        overrides = dict(scratch_sources={target: os.path.relpath(form, ROOT)}, port_flag=flags)
+        overrides = dict(scratch_sources={target: rel(form)}, port_flag=flags)
         seen[len(flags)] = build_these(link, [target], out / ("portflag%d" % len(flags)), **overrides)[0]
         said[len(flags)] = link.port_c_note(options_with(link, **overrides))
 
@@ -397,7 +399,7 @@ def check_hostfp(link, out):
     """--host-fp: a port C command gets those of HOST_FP_FLAGS it lacks, at its end; one that names an -mfpmath of its own or
     turns SSE off stays as it is, and so does each with 'folder'. With them a double is multiplied by SSE2."""
     folder, flags = fresh(out / "hostfp"), list(link.HOST_FP_FLAGS)
-    sound = link.folder_c_command("port/sound") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
+    sound = plain_c_command(link, "port/sound")
     sound = [f for f in sound if f not in flags and not f.startswith("-mfpmath=")]
     cases = [("a command that names neither", sound, "sse", sound + flags),
              ("the same, 'folder'", sound, "folder", sound),
@@ -502,3 +504,40 @@ def check_status_order(link, out):
     if link.end_status(step, False) != (False, 0):
         return failed("status order: a complete link failed")
     return passed("status order: 3, 4, 6, 7, 8 and success")
+
+
+def check_tool_sources(link, out):
+    """Check which folders supply C compilers and how the Windows link selects replacements."""
+    root = fresh(out / "tool-sources")
+    files = ("port/a/b.c", "port/a/a.c", "port/b/test.cpp", "port/runtime/backend.c",
+             "port/skip/a_test.c", "port/skip/a_test_helper.c")
+    for name in files:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).touch()
+    windows = link.WindowsFiles.__new__(link.WindowsFiles)
+    windows.out, windows.args = root, options_with(link)
+    windows.runtime = SimpleNamespace(WINDOWS_RUNTIME=[])
+    windows.command, windows.c_commands = ["c++"], {"port": ["cc"]}
+    windows.scratch, windows.not_built = {"port/a/b.c": "form.c"}, {}
+    with link.replaced(ROOT=root, folder_c_command=lambda folder: ["cc"]):
+        compilers = link.port_c_compilers(windows.args)
+        jobs = windows.port_jobs()
+    # Even a rejected unit must still be visible to the next scan after the build records its count.
+    unit = root / "keep" / "example.cpp"
+    unit.parent.mkdir()
+    unit.touch()
+    windows.link, windows.game, windows.tools = SimpleNamespace(out=root), [], {"nm": "nm"}
+    windows.put_units_in({unit: (unit.with_suffix(".obj"), False)})
+    if windows.units_used != 0 or windows.unit_sources() != [unit]:
+        return failed("tool sources: the count or source list changed after refusing an inline unit")
+    shutil.rmtree(root)
+    if compilers != {"cc": ["port/a", "port/runtime"]} or [job[0] for job in jobs] != sorted(files[:3]) or \
+            jobs[1][2][-6:-2] != ["-iquote", "port/a", "-c", "form.c"]:
+        return failed("tool sources: %s, %s" % (compilers, jobs))
+    for nm, want in ((None, ""), ("", ""), ("made-up-nm", "made-up-nm"), ("nm", shutil.which("nm") or "nm")):
+        tools = link.Tools()
+        probe = SimpleNamespace(nm_tool=lambda: nm, windows_dll_dir=lambda args: "")
+        link.add_windows_tools(tools, windows.args, probe)
+        if next(path for name, path, *_ in tools.rows if name == "llvm-nm") != want:
+            return failed("tool sources: wrong nm path for %r" % nm)
+    return passed("tool sources: C folders, Windows sources, replacement includes and the tool for names")

@@ -19,6 +19,9 @@ from .streams import stream_readers
 from .tag_folder import HELD
 
 WAIT_STEP = 0.25                # how often a run's wait looks for its end and for a noted Ctrl+C
+CLEANUP_WAIT_SECONDS = 5
+READER_JOIN_SECONDS = 5
+SNAPSHOT_RETRY_SECONDS = 0.02
 STACK_LIMIT_LEAST = 64          # KB: the least --stack-limit
 PR_SET_PDEATHSIG = 1            # prctl's option for the signal a process gets when its parent ends
 
@@ -115,7 +118,8 @@ def stack_limiter(limit):
 def run_children(pid):
     """The processes pid started (its main thread's children)."""
     try:
-        return [int(k) for k in open("/proc/%d/task/%d/children" % (pid, pid)).read().split()]
+        with open("/proc/%d/task/%d/children" % (pid, pid)) as children:
+            return [int(k) for k in children.read().split()]
     except (OSError, ValueError):
         return []
 
@@ -168,7 +172,7 @@ class Run(object):
             finally:
                 if self.proc.poll() is None:
                     self.kill()
-                    self.wait(5)
+                    self.wait(CLEANUP_WAIT_SECONDS)
             late = own and bool(self.notes.take())
             return self
         finally:
@@ -201,7 +205,7 @@ class Run(object):
         self.stamps.extend(self.streams[1].stamps)
         if module:
             self.sampler.run_module("end", self.proc.pid, time.monotonic() - self.began)
-        self.out, self.err = (stream.text().decode("latin-1") for stream in self.streams)
+        self.out, self.err = (stream.joined_bytes().decode("latin-1") for stream in self.streams)
 
     def wait(self, limit):
         """Return True if the program exits, False on timeout or Ctrl+C. None means no time limit.
@@ -217,7 +221,7 @@ class Run(object):
                 try:
                     self.proc.wait(timeout=step)
                     for stream in self.streams:
-                        stream.join(5)
+                        stream.join(READER_JOIN_SECONDS)
                     return True
                 except subprocess.TimeoutExpired:
                     self.pressed.extend(self.notes.take())
@@ -262,7 +266,7 @@ class Run(object):
             threads = thread_snapshot(pid)
             if not any(is_main and call is None for _, is_main, call, *_ in threads):
                 break
-            time.sleep(0.02)
+            time.sleep(SNAPSHOT_RETRY_SECONDS)
         if not self.trace and any(thread[2] is None for thread in threads):
             threads = stop_and_snapshot(pid, threads)
         self.threads.extend(threads)
@@ -270,7 +274,7 @@ class Run(object):
 
     def stop_reader(self):
         self.reader.done.set()
-        self.reader.join(5)
+        self.reader.join(READER_JOIN_SECONDS)
 
     def kill(self):
         """Kills the program; under strace the program first, which strace's end would leave running."""
