@@ -111,8 +111,9 @@ bool __fastcall path_choose_leap_marker(
 bool __fastcall path_choose_climb_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
-/* Chooses the object's marker for a vault: the upright one whose span is nearest to the actor when
-   distance counts once along the marker's left axis and three times as much perpendicular to it. */
+/* Chooses the upright vault marker with the lowest weighted distance from the actor to its projection.
+   The projection keeps the margin from both ends when the span permits it. Distance counts once
+   along the marker's left axis and three times as much perpendicular to it. */
 bool __fastcall path_choose_vault_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 

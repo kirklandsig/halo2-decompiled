@@ -41,7 +41,8 @@ struct s_object_seat;
 /* Returns the index of the first free seat that suits the mode, or NONE. Searches up to 64 seats on the unit
    and its variant children, the units attached by its model variant.
    k_actor_seat looks for a seat for an actor. It skips type 0 and the types 3 and 4 for carried vehicles.
-   The other modes require the one type in their names. Modes 6 and 7 never match.
+   Modes 1 and 2 require types 1 and 2 respectively. Mode 3 requires type 5.
+   Modes 4 and 5 require types 3 and 4 respectively. Modes 6 and 7 never match.
    selected_object, if supplied, receives the seat owner on success. occupied_count, if supplied, grows by
    the number of occupied seats, even those after the match. */
 short __fastcall squad_find_available_seat(
@@ -51,7 +52,7 @@ short __fastcall squad_find_available_seat(
    object_index is the first vehicle of the chain. A squad being placed passes the ones it has made so far.
    Only vehicles of the given palette entry count.
    The least occupied vehicle with a match wins, the first on ties. Writes seat_index only on success.
-   k_mode_for_seat_type_5 and k_spawn_vehicle_only skip the search and return NONE. */
+   k_actor_new_vehicle_mode and k_spawn_vehicle_only skip the search and return NONE. */
 long __fastcall squad_choose_vehicle_for_seat(
 	long object_index, short palette_index, short mode, short *seat_index);
 

@@ -6,6 +6,7 @@
 #define OBSERVED_QUERY_VOLUME_H
 
 #include "havok_shape_owner.h"
+#include "havok_virtual_methods.h"
 
 /* Marks the memory of query volumes for the physics allocator. */
 #define k_havok_volume_allocation_tag 0x2c
@@ -56,25 +57,7 @@ public:
 
 	/* Returns the physics library's description of this class. */
 	virtual void *get_type_descriptor();
-#if GAME_BUILD
-	/* Returns 0 for a box and 1 for a placed shape. The physics world calls both kinds
-	   through the same virtual functions. */
-	virtual long kind() = 0;
-
-	/* Writes the lower and upper world corners to out[0] and out[1]. */
-	virtual void get_bounds(__m128 *out) const = 0;
-
-	/* Adds an entering body to the list unless the overlap listeners reject it. With duplicate checks on, a body
-	   that is already in the list still reaches the listeners but is never added twice. With them off, an accepted
-	   body can appear more than once. A placed shape ignores bodies without a shape here and in remove_body. */
-	virtual void add_body(void *body, bool check_duplicates) = 0;
-
-	/* Takes a leaving body off the list and tells the overlap listeners, even if the list did not have it. */
-	virtual void remove_body(void *body) = 0;
-
-	/* Does nothing in any volume. What the physics world means by this call is unknown. */
-	virtual void empty_overlap_callback();
-#endif
+	HAVOK_QUERY_VOLUME_METHODS
 
 	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)
 };

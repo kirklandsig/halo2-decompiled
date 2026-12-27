@@ -9,7 +9,6 @@ enum { POINTS = k_liquid_maximum_arc_points, LEVELS = k_liquid_noise_level_count
 
 static long told;
 extern "C" void __cdecl port_game_note(char const *) { told++; }
-long __fastcall liquid_get_arc_count(s_liquid_definition const *definition) { return definition->arc_count; }
 real __fastcall tag_function_evaluate(s_tag_data const *, real, real) { return 1.0f; }
 
 static s_liquid_arc arc;
@@ -18,15 +17,15 @@ static s_liquid_arc_noise noise;
 /* The number of points of an arc whose segments are halved so often. */
 static long points_of(short exponent, bool reduced)
 {
-	static s_noise_basis ends[2];
-	s_noise_point *points = (s_noise_point *)memory_before_a_wall(POINTS * sizeof(s_noise_point));
+	static transform4x3f ends[2];
+	s_sprite_strip_point *points = (s_sprite_strip_point *)memory_before_a_wall(POINTS * sizeof(s_sprite_strip_point));
 
-	ends[1].origin[0] = 8.0f;
+	ends[1].position.x = 8.0f;
 	arc.subdivision_exponent = exponent;
 	arc.active_levels = 0xffff;
 	arc.vertical_bias = 1.0f;
 	long count = liquid_build_noise_arc(reduced, 0, &arc, &noise, ends, 0.0f, points);
-	return points[0].position[0] == 0.0f && fabs(points[count - 1].position[0] - 8.0f) < 0.001f ? count : NONE;
+	return points[0].position.x == 0.0f && fabs(points[count - 1].position.x - 8.0f) < 0.001f ? count : NONE;
 }
 
 /* The number of noises that go on with time for such an arc, NONE when what stands behind them is changed. */

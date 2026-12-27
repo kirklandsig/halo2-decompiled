@@ -18,6 +18,7 @@
 #include "record_pool.h"
 #include "multiplayer_map_packages.h"
 #include "map_types.h"
+#include "port_differences.h"
 
 /* The campaign levels and the multiplayer maps are two lists in the same block of the globals tag. */
 struct s_campaign_level_table
@@ -368,10 +369,7 @@ void level_build_campaign_list(s_record_pool *list, long campaign_id)
 		{
 			s_campaign_path_entry *entry = level_get_campaign_path_entry(level_get_campaign_path_table(), i);
 
-#if GAME_BUILD /* The console's code writes a 21st level past the end of map_ids. */
-			if (count >= k_campaign_level_limit)
-				break;
-#endif
+			PORT_BREAK_IF(count >= k_campaign_level_limit); // the console writes a 21st level past the end
 			if (entry->campaign_id == campaign_id && entry->map_id != NONE)
 				map_ids[count++] = entry->map_id;
 		}
@@ -414,10 +412,7 @@ void level_build_multiplayer_list(s_record_pool *list)
 		{
 			s_multiplayer_level_entry *entry = level_get_multiplayer_level_entry(level_get_multiplayer_level_table(), i);
 
-#if GAME_BUILD /* The console's code writes a 51st map past the end of map_ids. */
-			if (count >= k_multiplayer_level_limit)
-				break;
-#endif
+			PORT_BREAK_IF(count >= k_multiplayer_level_limit); // the console writes a 51st map past the end
 			if (entry->map_id != NONE)
 			{
 				map_ids[count++] = entry->map_id;

@@ -33,9 +33,12 @@ PRIVATE __forceinline s_object_common_datum *scripted_object_get(long object_ind
 	return OBJECT_DATUM_AT(object_index);
 }
 
-// Tries to attach other_object_index to a marker of object_index. Does nothing if either index is NONE or the other
-// object already has a parent or is a carried item. Otherwise it deactivates and moves the other object, even if the
-// link is then rejected because it would make an object its own ancestor.
+// Tries to attach other_object_index to object_index by bringing two named points on their models together.
+// marker_name selects the point on the parent. other_marker_name selects the point on the child.
+// With NONE or zero for the child's marker, the child's origin goes to the parent's marker.
+// Does nothing if either index is NONE or the child already has a parent or is a carried item.
+// Otherwise it deactivates and moves the child, even if the link is then rejected because it would
+// make an object its own ancestor.
 // @retail 0x10af20
 void object_attach_at_markers(long object_index, long marker_name, long other_object_index, long other_marker_name)
 {

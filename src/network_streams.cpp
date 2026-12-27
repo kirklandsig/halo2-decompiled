@@ -264,7 +264,7 @@ void message_stream_reset(s_network_stream_header *header)
 
 // Tells whether any fragment waits to be sent. It needs a numbered packet so the stream can track its delivery.
 // @retail 0x94df0
-bool c_network_message_stream::has_data(bool *pending)
+bool c_network_message_stream::has_data(bool *reliable)
 {
 	bool result = false;
 	if (sequence_window_count(&m_message_window))
@@ -284,7 +284,7 @@ bool c_network_message_stream::has_data(bool *pending)
 		}
 	}
 	if (result)
-		*pending = true;
+		*reliable = true;
 	return result;
 }
 
@@ -455,21 +455,18 @@ long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream
 	{
 		for (;;)
 		{
-			// Read both prefix bits against the same limit. The inclusive test allows a bit at the limit.
+			// Read both prefix bits against the same limit.
 			long prefix_capacity = stream->size_in_bytes;
 			prefix_capacity <<= k_bits_per_byte_shift;
-#if GAME_BUILD /* The bit at the limit is the first behind the data. */
-			prefix_capacity--;
-#endif
 			long position = stream->bit_position;
 			bool relative = false;
-			if (position <= prefix_capacity)
+			if (STREAM_HOLDS_BIT(position, prefix_capacity))
 				relative = (stream->data[position / k_stream_bits_per_byte] &
 					(1 << (position % k_stream_bits_per_byte))) != 0;
 			stream->bit_position = position + 1;
 			long second_position = stream->bit_position;
 			bool second_bit = false;
-			if (second_position <= prefix_capacity)
+			if (STREAM_HOLDS_BIT(second_position, prefix_capacity))
 				second_bit = (stream->data[second_position / k_stream_bits_per_byte] &
 					(1 << (second_position % k_stream_bits_per_byte))) != 0;
 			stream->bit_position = second_position + 1;
@@ -525,12 +522,9 @@ long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream
 			// A final fragment carries its bit count minus one, even for a full block.
 			long length_capacity = stream->size_in_bytes;
 			length_capacity <<= k_bits_per_byte_shift;
-#if GAME_BUILD
-			length_capacity--;
-#endif
 			long last_flag_position = stream->bit_position;
 			bool is_final_fragment = false;
-			if (last_flag_position <= length_capacity)
+			if (STREAM_HOLDS_BIT(last_flag_position, length_capacity))
 				is_final_fragment = (stream->data[last_flag_position / k_stream_bits_per_byte] &
 					(1 << (last_flag_position % k_stream_bits_per_byte))) != 0;
 			stream->bit_position = last_flag_position + 1;
@@ -603,7 +597,7 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 // Tells whether receipts or unfinished sends give a reason to send a packet.
 // Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
-bool c_network_acknowledgement_stream::has_data(bool *pending)
+bool c_network_acknowledgement_stream::has_data(bool *reliable)
 {
 	bool result = false;
 	if (m_acknowledgement_window.valid &&
@@ -616,7 +610,7 @@ bool c_network_acknowledgement_stream::has_data(bool *pending)
 	return result;
 }
 
-// The window advances past received packets until it reaches the first gap.
+// Advance the receive window past consecutive received packets. Stop at the first gap.
 // @retail 0x96c50
 void c_network_acknowledgement_stream::advance_acknowledgements()
 {
@@ -1107,8 +1101,9 @@ static __forceinline bool acknowledgement_stream_can_retire_oldest(
 	return result;
 }
 
-// Takes the oldest packet out of the send window if the stream is done with it. Returns true with its sequence
-// and _packet_event_forgotten, or false with _packet_event_none. A delivered packet can go at once.
+// Return true if the stream removes the oldest packet from the send window.
+// On success, give its sequence and _packet_event_forgotten. Otherwise return false with
+// _packet_event_none and leave the sequence alone. A delivered packet can go at once.
 // A lost packet can retire on a late acknowledgement or once its age reaches the current timeout
 // plus the extra retention time.
 // Forced retirement skips the wait but still requires the connection to have processed the packet.
@@ -1133,8 +1128,8 @@ bool __stdcall acknowledgement_stream_retire_oldest(
 	return result;
 }
 
-// A packet's outcome applies to every fragment it carried. Lost fragments go back on the queue.
-// Delivered fragments are freed in order so a gap keeps its place in the window.
+// Mark every fragment the packet carried as delivered or queue it again if the packet was lost.
+// Free delivered fragments in order so a gap keeps its place in the window.
 // @retail 0x95410
 void c_network_message_stream::message_retired(long identifier, bool delivered)
 {

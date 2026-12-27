@@ -22,7 +22,8 @@
 
 // Inlining is off and the sum of squares spans the store to has_direct_movement to match the original's code.
 #pragma inline_depth(0)
-// Steers a strafing vehicle out of the way of a hazard using its predicted position half a second ahead.
+// Steers a strafing vehicle away from a hazard. Compares the driver's predicted position half a second
+// ahead with the hazard's current position.
 // Steers away from slow hazards and across the path of fast ones, aims along the escape direction,
 // requests boost once facing that way and requests fire if the current target is tracked at threat level
 // _threat_perceived or higher.

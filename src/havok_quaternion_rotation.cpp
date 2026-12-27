@@ -4,6 +4,7 @@
 #include "havok_quaternions.h"
 #include "havok_joint_solver.h"
 #include "havok_matrix_compare.h"
+#include "float_rounding.h"
 
 #include <xmmintrin.h>
 
@@ -69,13 +70,7 @@ void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_q
 {
 	__m128 const input_vector = vector.v;
 	float const w = rotation.v.m128_f32[k_havok_quaternion_scalar_lane];
-#if GAME_BUILD
-	/* The PC version evaluates the factor in double precision to match the original rounding
-	   to float only after the subtraction. */
-	v = _mm_mul_ps(havok_vector_from_one_number((float)((double)w * w * 2.0 - 1.0)), input_vector);
-#else
-	v = _mm_mul_ps(havok_vector_from_one_number(w * w * 2.0f - 1.0f), input_vector);
-#endif
+	v = _mm_mul_ps(havok_vector_from_one_number(PORT_UNROUNDED(w) * w * 2.0f - 1.0f), input_vector);
 
 	// The vector part retains the sine of the half angle as its length.
 	__m128 vector_part = rotation.v;

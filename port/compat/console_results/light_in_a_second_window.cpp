@@ -13,8 +13,8 @@
 s_structure_bsp_tag *g_loaded_level_section;
 s_lightmap_tag_view *g_level_baked_lighting;    // (none: the light comes from straight above)
 
-static bool full_detail;
-bool split_screen_has_full_detail() { return full_detail; }
+byte g_render_split_screen_active = true;
+extern "C" long __cdecl port_split_screen_full_detail(void) { return 0; }
 bool geometry_cache_block_acquire(s_geometry_block_info *, dword) { return true; }
 
 /* the finest level of detail and the next one, and the part of the model that each draws */
@@ -57,7 +57,7 @@ static bool window_shows(long object, long level, real *light = NULL)
 	static point3f const center = {};
 	light_transfer_light_object((s_coefficient_layout const *)&model, level, object,
 		(s_render_model_matrix_set const *)&nodes, 1, &part, NONE, &center);
-	long entry = find_table_entry(object);
+	long entry = find_light_transfer_entry(object);
 	if (light && entry != NONE)
 		memcpy(light, table_entry_data(g_light_transfer_objects[entry].data_handle), k_node_reals * sizeof(real));
 	return light_transfer_get_vertex_stream(object, &model, level == k_near ? k_near_part : k_far_part) != NULL;
@@ -79,7 +79,7 @@ static void port_test(void)
 		"off: another level in the second window finds no light, as on the console");
 	port_check(window_shows(1, k_near) && g_light_transfer_entry_count == 1, "off: the first window's level finds it");
 
-	full_detail = true;
+	g_split_screen_full_detail = true;
 	begin_picture();
 	window_shows(1, k_near);
 	port_check(window_shows(1, k_far, light) && !memcmp(light, alone_far, sizeof(light)),

@@ -60,10 +60,12 @@ enum
 #define k_leap_span_margin 0.1f
 #define k_friendly_vehicle_clearance 4.0f
 #define k_obstacle_vertical_threshold 0.2f
+#define k_obstacle_vertical_weight_squared 4.0f
 #define k_retry_biped_speed 2.0f
 #define k_corner_cross_tolerance 0.0001f
 #define k_corner_side_tolerance 0.001
 #define k_path_corner_clearance 0.05
+#define k_corner_maximum_distance_factor_squared 4.0f
 
 /* Flag bits on an object, a biped's vitality flags and an object definition that exclude an object
    from obstacles. With restricted_spheres only spheres with k_obstacle_sphere_on_restricted_object_flag count. */
@@ -92,11 +94,11 @@ struct s_obstacle_definition_flags
 #define k_object_ai_destructible_flag 2 /* in the flags of s_object_ai_properties */
 
 /* Short view of s_object_ai_properties. The path search tests the destructible bit in a word.
-   Using the full record here changes the generated code. */
+   The skipped bytes include the dialogue kind. Using the full record here changes the generated code. */
 struct s_obstacle_ai_properties
 {
 	word flags; /* The low byte is flags_low there. */
-	byte field_2[0xc - 2];
+	byte unused_before_obstacle_priority[0xc - 2];
 	short obstacle_priority;
 };
 
@@ -117,7 +119,7 @@ struct s_obstacle_sphere
 /* Short view of a collision model */
 struct s_obstacle_collision_model_view
 {
-	byte field_0[0x24];
+	byte unused_before_sphere_count[0x24];
 	long count;
 	s_obstacle_sphere *spheres;
 };
@@ -160,38 +162,18 @@ void tangent_directions(point2f const *direction, point2f *right_direction, poin
 	negative_sine = 0.0f - sine;
 	point2f_set(right_direction, direction->x * cosine - negative_sine * direction->y,
 		direction->x * negative_sine + cosine * direction->y);
-#if GAME_BUILD
-	/* The original does not round the products of the second pair before adding them, but it does round those
-	   of the first pair. The PC version follows that. */
-	point2f_set(left_direction, (real)((double)cosine * direction->x - (double)sine * direction->y),
-		(real)((double)direction->x * sine + (double)cosine * direction->y));
-#else
 	point2f_set(left_direction, cosine * direction->x - sine * direction->y,
 		direction->x * sine + cosine * direction->y);
-#endif
 	*tangent_length = cosine * distance;
 }
 
 /* Normalizes a vector in place and returns its length, or 0 when that is below 0.0001. */
-#if GAME_BUILD
-/* The original rounds neither the sum of the squares nor the root before testing it, and the PC version does
-   the same. kept_y is the second part as the original still holds it: the difference of the two points before
-   rounding, or the vector's own part where it has been stored first. */
-static inline real path_normalize_planar_direction(point2f *v, double kept_y)
-{
-	double root = sqrt(kept_y * v->y + (double)v->x * v->x);
-	real magnitude = (real)root;
-
-	if (fabs(root) < k_real_math_minimum_length)
-	{
-#else
 static inline real path_normalize_planar_direction(point2f *v)
 {
 	real magnitude = (real)sqrt(length_sq2f(v));
 
 	if (fabs(magnitude) < k_real_math_minimum_length)
 	{
-#endif
 		magnitude = 0.0f;
 	}
 	else
@@ -216,11 +198,7 @@ void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *li
 	real distance;
 
 	vector2d_from_points2d(point, &obstacle->center, &direction);
-#if GAME_BUILD
-	distance = path_normalize_planar_direction(&direction, (double)obstacle->center.y - point->y);
-#else
 	distance = path_normalize_planar_direction(&direction);
-#endif
 	if (distance > 0.0f)
 	{
 		tangent_directions(&direction, right_direction, left_direction, distance,
@@ -236,7 +214,8 @@ void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *li
 	}
 }
 
-/* Adds an ungrouped obstacle and counts flags at insertion. Returns false if the list is full. */
+/* Returns true if it adds an ungrouped obstacle and counts its flags at insertion.
+   Returns false if the list is full. */
 // @retail 0x2c0d00
 bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius)
 {
@@ -288,7 +267,7 @@ struct s_obstacle_object_view
 	short team;
 	byte unknown13a[2];
 	long player_index;
-	real position;
+	real machine_open_fraction;
 	byte unknown144[0x1cc - 0x144];
 	byte machine_flags;
 	byte unknown1cd[0x248 - 0x1cd];
@@ -316,379 +295,389 @@ static inline s_obstacle_object_view *obstacle_object_get(long object_index)
 	return (s_obstacle_object_view *)ai_object_get(object_index);
 }
 
-/* Fills the two lists with the objects near the position that are in the actor's way, as circles on the ground plane.
-   The circles come from the obstacle spheres in the collision models of the objects. Objects that the actor can act
-   on, for example smash or vault, go into blocking_obstacles or are skipped if it is NULL. So do friendly vehicles
-   driving ahead when the actor is in a vehicle. The other objects in the way go into obstacles. Each list holds up to
-   64 circles. Requires non-NULL settings. */
+/* Appends circles for nearby objects in the actor's way to the caller's obstacle lists.
+   Initialize the lists before calling. Each holds up to 64 circles on the ground plane.
+   The circles come from the obstacle spheres in the objects' collision models.
+   Objects the actor can smash, vault or otherwise act on go into blocking_obstacles.
+   So do friendly vehicles driving ahead when the actor is in a vehicle.
+   If blocking_obstacles is NULL, the function skips these objects.
+   The other objects in the way go into obstacles. Requires non-NULL settings. */
 // @retail 0x2c0d60
 void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
-    s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
-    vector3f const *direction, vector3f const *previous_direction, long unit_index, long ignore_index)
+	s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
+	vector3f const *direction, vector3f const *actor_forward, long unit_index, long ignore_index)
 {
-    short ignore_priority = 0;
-    short smash_priority = 0;
-    short minimum_jump_priority = 0;
-    short maximum_jump_priority = 0;
-    s_obstacle_object_view *self_unit = NULL;
-    s_actor_view *actor = NULL;
-    bool straight = true;
-    bool aligned = true;
-    bool has_vehicle = false;
-    if (actor_index != NONE)
-    {
-        actor = actor_get(actor_index);
-        s_obstacle_object_view *unit = obstacle_object_get(actor->unit_index);
-        /* With a previous direction, smashing, leaping and climbing require a turn under 30 degrees.
-           Vaulting allows about 18 degrees. */
-        if (previous_direction)
-        {
-            real dot = dot3f(direction, previous_direction);
-            straight = dot > k_vault_approach_cosine;
-            aligned = dot > k_cosine_30_degrees;
-        }
-        has_vehicle = actor->vehicle_index != NONE;
-        if (unit->type == _object_kind_biped)
-            self_unit = unit;
-        /* Bits 0, 1 and 2 enable the priority limits for ignoring, jumping over and smashing objects. */
-        if (settings)
-        {
-            if (TEST_FIELD_BIT(flags & k_obstacle_collect_ignore)) ignore_priority = settings->max_ignore_priority;
-            if (TEST_FIELD_BIT(flags & k_obstacle_collect_smash)) smash_priority = settings->max_smash_priority;
-            if (TEST_FIELD_BIT(flags & k_obstacle_collect_jump))
-            {
-                minimum_jump_priority = settings->min_jump_priority;
-                maximum_jump_priority = settings->max_jump_priority;
-            }
-        }
-    }
-    else
-    {
-        straight = true;
-    }
-    // Without a unit, a slightly raised point identifies the search location.
-    s_location location;
-    if (unit_index != NONE) // the eight bytes of the location are copied as one number to match the original's code
-        *(__int64 *)&location = *(__int64 *)&obstacle_object_get(unit_index)->location;
-    else
-    {
-        point3f raised;
-        vector3f_add_scaled((vector3f const *)position, g_real_math_up3d, k_obstacle_location_raise, (vector3f *)&raised);
-        location_find_for_position(&location, &raised);
-    }
-    long object_indices[k_maximum_nearby_objects];
-    short object_count = objects_search_by_radius(k_search_collidable_objects_flag,
-        k_object_units_scenery_machines_crates_mask, &location, position, radius, object_indices, k_maximum_nearby_objects);
-    s_object_marker vault_markers[k_maximum_transition_markers];
-    s_object_marker leap_markers[k_maximum_transition_markers];
-    s_object_marker climb_markers[k_maximum_transition_markers];
-    for (short i = 0; i < object_count; ++i)
-    {
-        long object_index = object_indices[i];
-        s_obstacle_object_view *object = obstacle_object_get(object_index);
-        real inflation = 0.0f;
-        bool skip_classification = false;
-        bool only_marked_spheres = false;
-        bool restricted_spheres = false;
-        if (object_index == unit_index || object_index == ignore_index)
-            continue;
-        if (TEST_FIELD_BIT(object->flags.restricted_spheres))
-            restricted_spheres = true;
-        else if (TEST_FIELD_BIT(object->flags.no_obstacle))
-            continue;
-        if (object_or_parent_hidden(object_index))
-            continue;
-        // The biped can ignore the object it stands on.
-        if (self_unit && self_unit->physics_mode == _biped_physics_walking && object_index == self_unit->support_object_index)
-            continue;
-        long type = obstacle_object_get(object_index)->type;
-        if (type == _object_kind_biped)
-        {
-            if (TEST_FIELD_BIT(obstacle_object_get(object_index)->unit_flags.no_obstacle))
-                continue;
-            if (actor_index != NONE)
-            {
-                // Skip a biped if the actor has a reference to it but has yet to perceive it.
-                long reference_index = actor_resolve_object_prop(object_index, actor_index, false);
-                if (reference_index != NONE && prop_ref_get(reference_index)->state < _prop_perceived)
-                    continue;
-            }
-            long other_actor_index = object->actor_index;
-            if (other_actor_index != NONE)
-            {
-                s_actor_view *other = actor_get(other_actor_index);
-                bool enemy = actor && game_is_team_hostile(other->team, actor->team);
-                // Actors on foot can ignore bipeds moving away from them.
-                if (other->is_moving && (!actor || actor->vehicle_index == NONE))
-                {
-                    point3f center;
-                    object_get_world_position(object_index, &center);
-                    vector3f offset;
-                    vector3d_from_points3d(position, &center, &offset);
-                    if (vector3f_normalize_get_length(&offset) > 0.0f)
-                    {
-                        real dot = dot3f(&offset, &other->path_direction);
-                        if (dot > magnitude3d(&other->path_direction) * k_cosine_45_degrees)
-                            continue;
-                    }
-                }
-                // Drivers give friendly bipeds extra room.
-                if (actor)
-                {
-                    if (actor->vehicle_index != NONE && !enemy)
-                        inflation = 1.0f;
-                    else if (enemy && actor->is_close_approach_enabled)
-                        inflation = 0.5f;
-                }
-                skip_classification = !enemy;
-            }
-            else if (actor && object->player_index != NONE)
-            {
-                bool enemy = team_is_enemy(actor->team, k_ai_player_team);
-                if (actor->vehicle_index != NONE && !enemy)
-                    inflation = 1.0f;
-                else if (enemy && actor->is_close_approach_enabled)
-                    inflation = 0.5f;
-                skip_classification = !enemy;
-            }
-        }
-        else if (type == _object_kind_vehicle)
-        {
-            if (actor && actor->vehicle_index == NONE)
-            {
-                short team = obstacle_object_get(object_index)->team;
-                if (team == actor->team || !game_is_team_hostile(team, actor->team))
-                    skip_classification = true;
-            }
-        }
-        else if (type == _object_kind_machine)
-        {
-            s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)
-                g_tag_instances[obstacle_object_get(object_index)->definition_index & k_tag_index_mask].bytes;
-            /* A door at 1 is fully open. */
-            if (!(device->machine_flags & k_machine_is_obstacle_flag) ||
-                ((device->machine_flags & k_machine_is_clear_when_open_flag) &&
-                    (obstacle_object_get(object_index)->position == 1.0f || !(obstacle_object_get(object_index)->machine_flags & k_machine_not_automatic_flag))))
-                only_marked_spheres = true;
-        }
-        else if (type == _object_kind_crate)
-        {
-            // A crate whose bodies all have level 0 or 1 is not in the way.
-            long component_index = obstacle_object_get(object_index)->component_index;
-            if (component_index != NONE && havok_component_get(component_index)->maximum_body_level <= 1)
-                continue;
-        }
-        real object_radius = object->radius + radius;
-        vector3f offset;
-        vector3d_from_points3d(position, &object->center, &offset);
-        real distance_squared = length_sq3f(&offset);
-        if (!(distance_squared <= object_radius * object_radius))
-            continue;
-        s_object_definition const *definition =
-            (s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
-        if (TEST_FIELD_BIT(((s_obstacle_definition_flags const *)&definition->flags)->no_obstacle))
-            continue;
-        s_obstacle_ai_properties *ai_properties = NULL;
-        bool blocking = false;
-        dword obstacle_flags = 0;
-        dword sphere_flags = 0;
-        bool is_intact = true;
-        // The actor avoids repeating a maneuver at the same obstacle.
-        if (settings->transition_object_index != object_index && !skip_classification)
-        {
-            short priority = 0;
-            if (definition->ai_properties.count > 0)
-            {
-                ai_properties = (s_obstacle_ai_properties *)definition->ai_properties.address;
-                if ((ai_properties->flags & k_object_ai_destructible_flag) && object->body_vitality <= 0.0f)
-                    is_intact = false;
-                else
-                    priority = ai_properties->obstacle_priority;
-            }
-            // The physics body supplies the priority when the tag gives none.
-            if (priority == 0)
-            {
-                long component_index = object->component_index;
-                if (component_index != NONE)
-                    priority = havok_component_get(component_index)->maximum_body_level;
-                if (!is_intact)
-                    continue;
-            }
-            if (priority > 0)
-            {
-                if (ignore_priority >= priority)
-                    continue;
-                if (smash_priority >= priority && aligned)
-                {
-                    obstacle_flags = k_obstacle_flag_smashable;
-                    blocking = true;
-                }
-                else if (minimum_jump_priority <= priority && maximum_jump_priority >= priority &&
-                    object->type != _object_kind_biped)
-                {
-                    obstacle_flags = k_obstacle_flag_jumpable;
-                    blocking = true;
-                }
-            }
-            /* A marker is a named position and orientation on the object.
-               Bits 3, 4 and 5 enable the checks for vault, leap and climb markers, respectively. */
-            if (TEST_FIELD_BIT(flags & k_obstacle_collect_vault) && straight)
-            {
-                short count = path_collect_vault_markers(object_index, vault_markers, k_maximum_transition_markers, (word)settings->marker_flags);
-                for (short m = 0; m < count; ++m)
-                {
-                    s_object_marker const *marker = &vault_markers[m];
-                    if (path_marker_is_upright(marker))
-                    {
-                        vector3f offset;
-                        vector3d_from_points3d(&marker->matrix.position, position, &offset);
-                        real dot = dot3f(&marker->matrix.up, &offset);
-                        if (dot >= -k_vault_span_extension && dot < marker->scale + k_vault_span_extension &&
-                            fabs(dot3f(&marker->matrix.left, direction)) >= k_marker_approach_cosine)
-                        {
-                            obstacle_flags |= k_obstacle_flag_vaultable;
-                            blocking = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            // A leap needs room inside both ends of the marker.
-            if (TEST_FIELD_BIT(flags & k_obstacle_collect_leap) && aligned)
-            {
-                short count = path_collect_leap_markers(object_index, leap_markers, k_maximum_transition_markers, (word)settings->marker_flags);
-                for (short m = 0; m < count; ++m)
-                {
-                    s_object_marker const *marker = &leap_markers[m];
-                    if (path_marker_is_upright(marker))
-                    {
-                        vector3f offset;
-                        vector3d_from_points3d(&marker->matrix.position, position, &offset);
-                        real dot = dot3f(&marker->matrix.up, &offset);
-                        if (dot >= k_leap_span_margin && dot < marker->scale - k_leap_span_margin &&
-                            fabs(dot3f(&marker->matrix.left, direction)) >= k_marker_approach_cosine)
-                        {
-                            obstacle_flags |= k_obstacle_flag_leapable;
-                            blocking = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (TEST_FIELD_BIT(flags & k_obstacle_collect_climb) && aligned)
-            {
-                short count = path_collect_climb_markers(object_index, climb_markers, k_maximum_transition_markers, (word)settings->marker_flags);
-                for (short m = 0; m < count; ++m)
-                {
-                    if (path_marker_is_upright(&climb_markers[m]))
-                    {
-                        obstacle_flags |= k_obstacle_flag_climbable;
-                        blocking = true;
-                        break;
-                    }
-                }
-            }
-            // Drivers leave extra space behind friendly vehicles moving ahead.
-            if (actor && actor->vehicle_index != NONE && ((1 << object->type) & k_object_unit_mask))
-            {
-                point3f center;
-                object_get_world_position(object_index, &center);
-                vector3f offset;
-                vector3d_from_points3d(position, &center, &offset);
-                real dot = dot3f_kij(&offset, direction);
-                if (dot > 0.0f && object->driver_index != NONE)
-                {
-                    short team = object->team;
-                    if (team == actor->team || !game_is_team_hostile(team, actor->team))
-                    {
-                        long vehicle_actor_index = obstacle_object_get(object->driver_index)->actor_index;
-                        s_actor_view *vehicle_actor = NULL;
-                        if (vehicle_actor_index != NONE)
-                            vehicle_actor = actor_get(vehicle_actor_index);
-                        if ((vehicle_actor_index != NONE && vehicle_actor->is_moving &&
-                                vector3d_dot_product_zyx(&vehicle_actor->path_direction, direction) > 0.0f) ||
-                            vector3d_dot_product_zyx(&object->velocity, direction) > 0.0f)
-                        {
-                            obstacle_flags |= k_obstacle_flag_friendly_vehicle;
-                            blocking = true;
-                            inflation = k_friendly_vehicle_clearance;
-                        }
-                    }
-                }
-            }
-            /* Bit 6 marks destructible objects only in the ordinary obstacle list. */
-            if (ai_properties && TEST_FIELD_BIT(flags & k_obstacle_collect_destructible) &&
-                (ai_properties->flags & k_object_ai_destructible_flag))
-                sphere_flags = k_obstacle_flag_destructible;
-        }
-        if (definition->model_tag_index == NONE)
-            continue;
-        // The model tag begins with references. The second is the collision model (collision_model_index of
-        // s_model_tag_view). It is read as a reference to match the original's code.
-        s_tag_reference const *model =
-            (s_tag_reference const *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
-        if (model[1].tag_index == NONE)
-            continue;
-        s_obstacle_collision_model_view *collision_model =
-            (s_obstacle_collision_model_view *)g_tag_instances[model[1].tag_index & k_tag_index_mask].bytes;
-        if (collision_model->count <= 0)
-            continue;
-        transform4x3f object_matrix;
-        object_compute_world_transform(object_index, &object_matrix);
-        for (short s = 0; s < collision_model->count; ++s)
-        {
-            s_obstacle_sphere const *sphere = &collision_model->spheres[s];
-            if ((only_marked_spheres && !(collision_model->spheres[s].flags & k_obstacle_sphere_on_clear_machine_flag)) ||
-                (restricted_spheres && !(collision_model->spheres[s].flags & k_obstacle_sphere_on_restricted_object_flag)) ||
-                (!has_vehicle && (collision_model->spheres[s].flags & k_obstacle_sphere_for_vehicles_flag)))
-                continue;
-            // Each sphere follows its model node or the whole object.
-            point3f center;
-            real bounding_reach;
-            if (collision_model->spheres[s].node != NONE)
-            {
-                transform4x3f *matrix = object_node_transform(object_index, collision_model->spheres[s].node);
-                transform4x3f_apply_point(matrix, &sphere->center, &center);
-                bounding_reach = sphere->radius * matrix->scale;
-            }
-            else
-            {
-                transform4x3f_apply_point(&object_matrix, &sphere->center, &center);
-                bounding_reach = sphere->radius * object_matrix.scale;
-            }
-            if (position->z > center.z + bounding_reach + g_math_real_one && direction->k > -k_obstacle_vertical_threshold)
-                continue;
-            if (center.z - bounding_reach - g_math_real_one > position->z && direction->k < k_obstacle_vertical_threshold)
-                continue;
-            vector3f difference;
-            vector3d_from_points3d(position, &center, &difference);
-            /* The radius test doubles vertical separation before squaring it. */
-            real squared = difference.i * difference.i + difference.j * difference.j + difference.k * difference.k * 4.0f;
-            if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
-                continue;
-            // A second attempt can ignore fast bipeds moving ahead.
-            dword ordinary_obstacle_flags = 0;
-            if (object->type == _object_kind_biped)
-            {
-                real dot = dot3f(&difference, direction);
-                if (dot > 0.0f && vector3d_dot_product_zyx(&object->velocity, direction) > k_retry_biped_speed)
-                    ordinary_obstacle_flags = k_obstacle_flag_ignore_on_retry;
-            }
-            ordinary_obstacle_flags |= sphere_flags | obstacle_flags;
-            if (blocking)
-            {
-                if (blocking_obstacles)
-                    obstacle_list_add(blocking_obstacles, (word)obstacle_flags, (point2f const *)&center,
-                        object_index, bounding_reach + inflation);
-            }
-            else
-                obstacle_list_add(obstacles, (word)ordinary_obstacle_flags, (point2f const *)&center, object_index, bounding_reach + inflation);
-        }
-    }
+	short ignore_priority = 0;
+	short smash_priority = 0;
+	short minimum_jump_priority = 0;
+	short maximum_jump_priority = 0;
+	s_obstacle_object_view *self_unit = NULL;
+	s_actor_view *actor = NULL;
+	bool straight = true;
+	bool aligned = true;
+	bool has_vehicle = false;
+	if (actor_index != NONE)
+	{
+		actor = actor_get(actor_index);
+		s_obstacle_object_view *unit = obstacle_object_get(actor->unit_index);
+		/* When the caller supplies the actor's facing direction, smashing, leaping and climbing
+		   require the proposed direction to be less than 30 degrees from it.
+		   Vaulting allows about 18 degrees. */
+		if (actor_forward)
+		{
+			real dot = dot3f(direction, actor_forward);
+			straight = dot > k_vault_approach_cosine;
+			aligned = dot > k_cosine_30_degrees;
+		}
+		has_vehicle = actor->vehicle_index != NONE;
+		if (unit->type == _object_kind_biped)
+			self_unit = unit;
+		/* Bits 0, 1 and 2 enable the priority limits for ignoring, jumping over and smashing objects. */
+		if (settings)
+		{
+			if (TEST_FIELD_BIT(flags & k_obstacle_collect_ignore)) ignore_priority = settings->max_ignore_priority;
+			if (TEST_FIELD_BIT(flags & k_obstacle_collect_smash)) smash_priority = settings->max_smash_priority;
+			if (TEST_FIELD_BIT(flags & k_obstacle_collect_jump))
+			{
+				minimum_jump_priority = settings->min_jump_priority;
+				maximum_jump_priority = settings->max_jump_priority;
+			}
+		}
+	}
+	else
+	{
+		straight = true;
+	}
+
+	// Without a unit, a slightly raised point identifies the search location.
+	s_location location;
+	if (unit_index != NONE) // the eight bytes of the location are copied as one number to match the original's code
+		*(__int64 *)&location = *(__int64 *)&obstacle_object_get(unit_index)->location;
+	else
+	{
+		point3f raised;
+		vector3f_add_scaled((vector3f const *)position, g_real_math_up3d, k_obstacle_location_raise, (vector3f *)&raised);
+		location_find_for_position(&location, &raised);
+	}
+	long object_indices[k_maximum_nearby_objects];
+	short object_count = objects_search_by_radius(k_search_collidable_objects_flag,
+		k_object_units_scenery_machines_crates_mask, &location, position, radius, object_indices, k_maximum_nearby_objects);
+	s_object_marker vault_markers[k_maximum_transition_markers];
+	s_object_marker leap_markers[k_maximum_transition_markers];
+	s_object_marker climb_markers[k_maximum_transition_markers];
+	for (short i = 0; i < object_count; ++i)
+	{
+		long object_index = object_indices[i];
+		s_obstacle_object_view *object = obstacle_object_get(object_index);
+		real inflation = 0.0f;
+		bool skip_classification = false;
+		bool only_marked_spheres = false;
+		bool restricted_spheres = false;
+		if (object_index == unit_index || object_index == ignore_index)
+			continue;
+		if (TEST_FIELD_BIT(object->flags.restricted_spheres))
+			restricted_spheres = true;
+		else if (TEST_FIELD_BIT(object->flags.no_obstacle))
+			continue;
+		if (object_or_parent_hidden(object_index))
+			continue;
+		// The biped can ignore the object it stands on.
+		if (self_unit && self_unit->physics_mode == _biped_physics_walking && object_index == self_unit->support_object_index)
+			continue;
+		long type = obstacle_object_get(object_index)->type;
+		if (type == _object_kind_biped)
+		{
+			if (TEST_FIELD_BIT(obstacle_object_get(object_index)->unit_flags.no_obstacle))
+				continue;
+			if (actor_index != NONE)
+			{
+				// Skip a biped if the actor has a reference to it but has yet to perceive it.
+				long reference_index = actor_resolve_object_prop(object_index, actor_index, false);
+				if (reference_index != NONE && prop_ref_get(reference_index)->state < _prop_perceived)
+					continue;
+			}
+			long other_actor_index = object->actor_index;
+			if (other_actor_index != NONE)
+			{
+				s_actor_view *other = actor_get(other_actor_index);
+				bool enemy = actor && game_is_team_hostile(other->team, actor->team);
+				// Actors on foot can ignore bipeds moving away from them.
+				if (other->is_moving && (!actor || actor->vehicle_index == NONE))
+				{
+					point3f center;
+					object_get_world_position(object_index, &center);
+					vector3f offset;
+					vector3d_from_points3d(position, &center, &offset);
+					if (vector3f_normalize_get_length(&offset) > 0.0f)
+					{
+						real dot = dot3f(&offset, &other->path_direction);
+						if (dot > magnitude3d(&other->path_direction) * k_cosine_45_degrees)
+							continue;
+					}
+				}
+				// Drivers give friendly bipeds extra room.
+				if (actor)
+				{
+					if (actor->vehicle_index != NONE && !enemy)
+						inflation = 1.0f;
+					else if (enemy && actor->is_close_approach_enabled)
+						inflation = 0.5f;
+				}
+				skip_classification = !enemy;
+			}
+			else if (actor && object->player_index != NONE)
+			{
+				bool enemy = team_is_enemy(actor->team, k_ai_player_team);
+				if (actor->vehicle_index != NONE && !enemy)
+					inflation = 1.0f;
+				else if (enemy && actor->is_close_approach_enabled)
+					inflation = 0.5f;
+				skip_classification = !enemy;
+			}
+		}
+		else if (type == _object_kind_vehicle)
+		{
+			if (actor && actor->vehicle_index == NONE)
+			{
+				short team = obstacle_object_get(object_index)->team;
+				if (team == actor->team || !game_is_team_hostile(team, actor->team))
+					skip_classification = true;
+			}
+		}
+		else if (type == _object_kind_machine)
+		{
+			s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)
+				g_tag_instances[obstacle_object_get(object_index)->definition_index & k_tag_index_mask].bytes;
+			/* A door at 1 is fully open. */
+			if (!(device->machine_flags & k_machine_is_obstacle_flag) ||
+				((device->machine_flags & k_machine_is_clear_when_open_flag) &&
+					(obstacle_object_get(object_index)->machine_open_fraction == 1.0f ||
+						!(obstacle_object_get(object_index)->machine_flags & k_machine_not_automatic_flag))))
+				only_marked_spheres = true;
+		}
+		else if (type == _object_kind_crate)
+		{
+			// A crate whose bodies all have level 0 or 1 is not in the way.
+			long component_index = obstacle_object_get(object_index)->component_index;
+			if (component_index != NONE && havok_component_get(component_index)->maximum_body_level <= 1)
+				continue;
+		}
+		real object_radius = object->radius + radius;
+		vector3f offset;
+		vector3d_from_points3d(position, &object->center, &offset);
+		real distance_squared = length_sq3f(&offset);
+		if (!(distance_squared <= object_radius * object_radius))
+			continue;
+		s_object_definition const *definition =
+			(s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+		// The bit field picks out the exclusion bit in the definition flags.
+		if (TEST_FIELD_BIT(((s_obstacle_definition_flags const *)&definition->flags)->no_obstacle))
+			continue;
+		s_obstacle_ai_properties *ai_properties = NULL;
+		bool blocking = false;
+		dword obstacle_flags = 0;
+		dword sphere_flags = 0;
+		bool is_intact = true;
+
+		// The actor avoids repeating a maneuver at the same obstacle.
+		if (settings->transition_object_index != object_index && !skip_classification)
+		{
+			short priority = 0;
+			if (definition->ai_properties.count > 0)
+			{
+				ai_properties = (s_obstacle_ai_properties *)definition->ai_properties.address;
+				if ((ai_properties->flags & k_object_ai_destructible_flag) && object->body_vitality <= 0.0f)
+					is_intact = false;
+				else
+					priority = ai_properties->obstacle_priority;
+			}
+			// The physics body supplies the priority when the tag gives none.
+			if (priority == 0)
+			{
+				long component_index = object->component_index;
+				if (component_index != NONE)
+					priority = havok_component_get(component_index)->maximum_body_level;
+				if (!is_intact)
+					continue;
+			}
+			if (priority > 0)
+			{
+				if (ignore_priority >= priority)
+					continue;
+				if (smash_priority >= priority && aligned)
+				{
+					obstacle_flags = k_obstacle_flag_smashable;
+					blocking = true;
+				}
+				else if (minimum_jump_priority <= priority && maximum_jump_priority >= priority &&
+					object->type != _object_kind_biped)
+				{
+					obstacle_flags = k_obstacle_flag_jumpable;
+					blocking = true;
+				}
+			}
+			/* A marker is a named position and orientation on the object.
+			   Bits 3, 4 and 5 enable the checks for vault, leap and climb markers, respectively. */
+			if (TEST_FIELD_BIT(flags & k_obstacle_collect_vault) && straight)
+			{
+				short count = path_collect_vault_markers(object_index, vault_markers, k_maximum_transition_markers, (word)settings->marker_flags);
+				for (short m = 0; m < count; ++m)
+				{
+					s_object_marker const *marker = &vault_markers[m];
+					if (path_marker_is_upright(marker))
+					{
+						vector3f offset;
+						vector3d_from_points3d(&marker->matrix.position, position, &offset);
+						real dot = dot3f(&marker->matrix.up, &offset);
+						if (dot >= -k_vault_span_extension && dot < marker->scale + k_vault_span_extension &&
+							fabs(dot3f(&marker->matrix.left, direction)) >= k_marker_approach_cosine)
+						{
+							obstacle_flags |= k_obstacle_flag_vaultable;
+							blocking = true;
+							break;
+						}
+					}
+				}
+			}
+			// A leap needs room inside both ends of the marker.
+			if (TEST_FIELD_BIT(flags & k_obstacle_collect_leap) && aligned)
+			{
+				short count = path_collect_leap_markers(object_index, leap_markers, k_maximum_transition_markers, (word)settings->marker_flags);
+				for (short m = 0; m < count; ++m)
+				{
+					s_object_marker const *marker = &leap_markers[m];
+					if (path_marker_is_upright(marker))
+					{
+						vector3f offset;
+						vector3d_from_points3d(&marker->matrix.position, position, &offset);
+						real dot = dot3f(&marker->matrix.up, &offset);
+						if (dot >= k_leap_span_margin && dot < marker->scale - k_leap_span_margin &&
+							fabs(dot3f(&marker->matrix.left, direction)) >= k_marker_approach_cosine)
+						{
+							obstacle_flags |= k_obstacle_flag_leapable;
+							blocking = true;
+							break;
+						}
+					}
+				}
+			}
+			if (TEST_FIELD_BIT(flags & k_obstacle_collect_climb) && aligned)
+			{
+				short count = path_collect_climb_markers(object_index, climb_markers, k_maximum_transition_markers, (word)settings->marker_flags);
+				for (short m = 0; m < count; ++m)
+				{
+					if (path_marker_is_upright(&climb_markers[m]))
+					{
+						obstacle_flags |= k_obstacle_flag_climbable;
+						blocking = true;
+						break;
+					}
+				}
+			}
+			// Drivers leave extra space behind friendly vehicles moving ahead.
+			if (actor && actor->vehicle_index != NONE && ((1 << object->type) & k_object_unit_mask))
+			{
+				point3f center;
+				object_get_world_position(object_index, &center);
+				vector3f offset;
+				vector3d_from_points3d(position, &center, &offset);
+				real dot = dot3f_kij(&offset, direction);
+				if (dot > 0.0f && object->driver_index != NONE)
+				{
+					short team = object->team;
+					if (team == actor->team || !game_is_team_hostile(team, actor->team))
+					{
+						long vehicle_actor_index = obstacle_object_get(object->driver_index)->actor_index;
+						s_actor_view *vehicle_actor = NULL;
+						if (vehicle_actor_index != NONE)
+							vehicle_actor = actor_get(vehicle_actor_index);
+						if ((vehicle_actor_index != NONE && vehicle_actor->is_moving &&
+								vector3d_dot_product_zyx(&vehicle_actor->path_direction, direction) > 0.0f) ||
+							vector3d_dot_product_zyx(&object->velocity, direction) > 0.0f)
+						{
+							obstacle_flags |= k_obstacle_flag_friendly_vehicle;
+							blocking = true;
+							inflation = k_friendly_vehicle_clearance;
+						}
+					}
+				}
+			}
+			/* Bit 6 marks destructible objects only in the ordinary obstacle list. */
+			if (ai_properties && TEST_FIELD_BIT(flags & k_obstacle_collect_destructible) &&
+				(ai_properties->flags & k_object_ai_destructible_flag))
+				sphere_flags = k_obstacle_flag_destructible;
+		}
+		if (definition->model_tag_index == NONE)
+			continue;
+
+		// The model tag begins with references. The second is the collision model (collision_model_index of
+		// s_model_tag_view). It is read as a reference to match the original's code.
+		s_tag_reference const *model =
+			(s_tag_reference const *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
+		if (model[1].tag_index == NONE)
+			continue;
+		s_obstacle_collision_model_view *collision_model =
+			(s_obstacle_collision_model_view *)g_tag_instances[model[1].tag_index & k_tag_index_mask].bytes;
+		if (collision_model->count <= 0)
+			continue;
+		transform4x3f object_matrix;
+		object_compute_world_transform(object_index, &object_matrix);
+
+		for (short s = 0; s < collision_model->count; ++s)
+		{
+			s_obstacle_sphere const *sphere = &collision_model->spheres[s];
+			if ((only_marked_spheres && !(collision_model->spheres[s].flags & k_obstacle_sphere_on_clear_machine_flag)) ||
+				(restricted_spheres && !(collision_model->spheres[s].flags & k_obstacle_sphere_on_restricted_object_flag)) ||
+				(!has_vehicle && (collision_model->spheres[s].flags & k_obstacle_sphere_for_vehicles_flag)))
+				continue;
+			// Each sphere follows its model node or the whole object.
+			point3f center;
+			real bounding_reach;
+			if (collision_model->spheres[s].node != NONE)
+			{
+				transform4x3f *matrix = object_node_transform(object_index, collision_model->spheres[s].node);
+				transform4x3f_apply_point(matrix, &sphere->center, &center);
+				bounding_reach = sphere->radius * matrix->scale;
+			}
+			else
+			{
+				transform4x3f_apply_point(&object_matrix, &sphere->center, &center);
+				bounding_reach = sphere->radius * object_matrix.scale;
+			}
+			if (position->z > center.z + bounding_reach + g_math_real_one && direction->k > -k_obstacle_vertical_threshold)
+				continue;
+			if (center.z - bounding_reach - g_math_real_one > position->z && direction->k < k_obstacle_vertical_threshold)
+				continue;
+			vector3f difference;
+			vector3d_from_points3d(position, &center, &difference);
+			/* The radius test doubles vertical separation before squaring it. */
+			real squared = difference.i * difference.i + difference.j * difference.j +
+				difference.k * difference.k * k_obstacle_vertical_weight_squared;
+			if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
+				continue;
+			// A second attempt can ignore fast bipeds moving ahead.
+			dword ordinary_obstacle_flags = 0;
+			if (object->type == _object_kind_biped)
+			{
+				real dot = dot3f(&difference, direction);
+				if (dot > 0.0f && vector3d_dot_product_zyx(&object->velocity, direction) > k_retry_biped_speed)
+					ordinary_obstacle_flags = k_obstacle_flag_ignore_on_retry;
+			}
+			ordinary_obstacle_flags |= sphere_flags | obstacle_flags;
+			if (blocking)
+			{
+				if (blocking_obstacles)
+					obstacle_list_add(blocking_obstacles, (word)obstacle_flags, (point2f const *)&center,
+						object_index, bounding_reach + inflation);
+			}
+			else
+				obstacle_list_add(obstacles, (word)ordinary_obstacle_flags, (point2f const *)&center, object_index, bounding_reach + inflation);
+		}
+	}
 }
 
-/* Returns the first circle containing the point after expansion by radius, including the rim.
-   Skips ignore_index and returns NONE if no circle qualifies. */
+/* Returns the list index of the first circle that contains the point after expansion by radius.
+   The rim counts. Skips ignore_index and returns NONE if no circle qualifies. */
 // @retail 0x2c1c00
 short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_index, point2f const *point, real radius)
 {
@@ -715,9 +704,10 @@ short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_in
 	return NONE;
 }
 
-/* Finds the nearest hit strictly before maximum_distance after expanding each circle by radius.
-   Only centers strictly ahead count, even for a circle containing the origin, which gives a hit at
-   distance zero. ignore_flagged skips obstacles with bit 0 set. */
+/* Returns true if the ray hits an expanded circle strictly before maximum_distance and writes
+   the nearest hit. Supply a unit direction. Each circle grows by radius.
+   Only centers strictly ahead count, even for a circle containing the origin, which gives a hit
+   at distance zero. ignore_flagged skips obstacles with bit 0 set. */
 // @retail 0x2c1c70
 bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, point2f const *origin, point2f const *direction,
 	real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit)
@@ -858,22 +848,12 @@ PRIVATE __forceinline void path_scale_offset_direction(real scale, point2f const
 	out->y = v->y * scale;
 }
 
-/* Normalizes a vector in place and returns its length. A vector shorter than 0.0001 stays as it is and gives 0.
-   The threshold and the rounding of the PC version are those of path_normalize_planar_direction. */
-#if GAME_BUILD
-PRIVATE __forceinline real path_normalize_offset_direction(point2f *v, double kept_y)
-{
-    double root = sqrt(kept_y * v->y + (double)v->x * v->x);
-    real magnitude = (real)root;
-    if (fabs(root) < k_real_math_minimum_length)
-        magnitude = 0.0f;
-#else
+/* Normalizes a vector in place and returns its length. A vector shorter than 0.0001 stays as it is and gives 0. */
 PRIVATE __forceinline real path_normalize_offset_direction(point2f *v)
 {
-    real magnitude = (real)sqrt(length_sq2f(v));
-    if (fabs(magnitude) < k_real_math_minimum_length)
-        magnitude = 0.0f;
-#endif
+	real magnitude = (real)sqrt(length_sq2f(v));
+	if (fabs(magnitude) < k_real_math_minimum_length)
+		magnitude = 0.0f;
 	else
 	{
 		path_scale_offset_direction(1.0f / magnitude, v, v);
@@ -911,35 +891,27 @@ void path_corner_build_waypoint(point2f const *points, point2f const *center, po
 		result->y = y;
 		point2f delta;
 		vector2d_from_points2d(center, result, &delta);
-		if (!(length_sq2f(&delta) > radius * radius * 4.0f))
+		if (!(length_sq2f(&delta) > radius * radius * k_corner_maximum_distance_factor_squared))
 		{
 			return;
 		}
 	}
 	point2f direction;
-	point2f normal;
+	point2f incoming_unit_direction;
 	vector2d_from_points2d(previous, points, &direction);
-#if GAME_BUILD
-    /* As in path_normalize_planar_direction, the PC version keeps the unrounded y difference for one factor. */
-    double root = sqrt(((double)points->y - previous->y) * direction.y + (double)direction.x * direction.x);
-    real magnitude = (real)root;
-    if (fabs(root) < k_real_math_minimum_length)
-        magnitude = 0.0f;
-#else
-    real magnitude = (real)sqrt(length_sq2f(&direction));
-    if (fabs(magnitude) < k_real_math_minimum_length)
-        magnitude = 0.0f;
-#endif
+	real magnitude = (real)sqrt(length_sq2f(&direction));
+	if (fabs(magnitude) < k_real_math_minimum_length)
+		magnitude = 0.0f;
 	else
 	{
-		path_scale_offset_direction(1.0f / magnitude, &direction, &normal);
+		path_scale_offset_direction(1.0f / magnitude, &direction, &incoming_unit_direction);
 	}
 	if (magnitude == 0.0f)
 	{
-		normal = *g_real_math_unit_j2d;
+		incoming_unit_direction = *g_real_math_unit_j2d;
 	}
-	result->x = points[0].x + normal.x * radius;
-	result->y = points[0].y + normal.y * radius;
+	result->x = points[0].x + incoming_unit_direction.x * radius;
+	result->y = points[0].y + incoming_unit_direction.y * radius;
 }
 
 /* Finds where a tangent from the point touches the circle. Of the two, as one looks from the point toward the center,
@@ -972,17 +944,9 @@ void path_corner_get_tangent_point(point2f const *point, point2f const *center, 
 	{
 		point2f offset;
 		vector2d_from_points2d(center, point, &offset);
-#if GAME_BUILD
-        /* Here the PC version squares both rounded components and tests the unrounded root. */
-        double root = sqrt((double)offset.y * offset.y + (double)offset.x * offset.x);
-        real magnitude = (real)root;
-        if (fabs(root) < k_real_math_minimum_length)
-            magnitude = 0.0f;
-#else
-        real magnitude = (real)sqrt(length_sq2f(&offset));
-        if (fabs(magnitude) < k_real_math_minimum_length)
-            magnitude = 0.0f;
-#endif
+		real magnitude = (real)sqrt(length_sq2f(&offset));
+		if (fabs(magnitude) < k_real_math_minimum_length)
+			magnitude = 0.0f;
 		else
 		{
 			path_scale_offset_direction(1.0f / magnitude, &offset, &candidates[0]);
@@ -1010,7 +974,8 @@ PRIVATE __forceinline bool path_sector_is_open(s_pathfinding_data const *pathfin
 			!pathfinding_sector_has_broken_surface(pathfinding, &pathfinding->nodes[index]));
 }
 
-/* Applies the same walkability test to the sector on one side of an edge. */
+/* Returns true if the sector on the given side of the edge exists, is walkable
+   and does not lie on a broken surface. */
 PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *pathfinding, s_pathfinding_edge const *edge,
 	long side)
 {
@@ -1024,12 +989,14 @@ PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *pa
 		(!(node->flags & k_pathfinding_sector_breakable_flag) || !pathfinding_sector_has_broken_surface(pathfinding, node));
 }
 
-/* Finds the corner around which an actor can pass the closed sector behind edge_index: the right corner of the closed
-   area as one looks at it from the open side of the edge, or the left one if right_side is false. Follows the boundary
-   to that side until it turns away from the path of the given radius around origin. Sector edge records (surface
-   records of type 0, which join two edges) can lead to another edge and restart the loop check. Fails if neither side
-   of the edge is open, the walk returns to its first vertex or circles a vertex, an edge is missing or it takes over 50
-   advances at one vertex. The second parameter is unused. */
+/* Returns true if it finds a corner around the closed area behind edge_index and writes it to result.
+   Look from the open side of the edge. right_side selects the right corner, false the left.
+   The walk follows the boundary on that side until it turns away from the path of the given radius
+   around origin. A portal is a type 0 surface record that joins two edges. It can lead the walk
+   to another edge and restart the loop check.
+   The search fails if neither side of the edge is open, the walk returns to its first vertex
+   or circles a vertex, an edge is missing or the walk takes over 50 advances at one vertex.
+   The second parameter is unused. */
 // @retail 0x2c3030
 bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const *unused_can_cross_broken_surfaces, point2f const *origin, real radius,
 	long edge_index, bool right_side, point2f *result)
@@ -1083,11 +1050,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		point2f direction;
 		vector2d_from_points2d(start, end, &direction);
 		point2f normal = { direction.y, 0.0f - direction.x };
-#if GAME_BUILD
-        path_normalize_offset_direction(&normal, normal.y);
-#else
-        path_normalize_offset_direction(&normal);
-#endif
+		path_normalize_offset_direction(&normal);
 		point2f positive_origin;
 		point2f negative_origin;
 		positive_origin.x = origin->x + normal.x * radius;
@@ -1205,6 +1168,7 @@ next_edge:;
 	}
 }
 
+// The corner comparison calls normalize2d out of line to match the original's code.
 __declspec(noinline) real normalize2d(point2f *v);
 
 /* Returns true to try the right corner first when routing around a blocking edge, false to try the left.
@@ -1218,11 +1182,7 @@ bool path_is_right_corner_preferred(point2f const *previous_point, point2f const
 	point2f direction;
 	vector2d_from_points2d(previous_point, endpoint, &direction);
 	bool result;
-#if GAME_BUILD
-    if (path_normalize_offset_direction(&direction, direction.y) <= 0.0f)
-#else
-    if (path_normalize_offset_direction(&direction) <= 0.0f)
-#endif
+	if (path_normalize_offset_direction(&direction) <= 0.0f)
 	{
 		result = true;
 	}
@@ -1233,15 +1193,9 @@ bool path_is_right_corner_preferred(point2f const *previous_point, point2f const
 		point2f right_to_previous;
 		point2f left_to_previous;
 		vector2d_from_points2d(right_corner, previous_point, &right_to_previous);
-#if GAME_BUILD
-        path_normalize_offset_direction(&right_to_previous, (double)previous_point->y - right_corner->y);
-        vector2d_from_points2d(left_corner, previous_point, &left_to_previous);
-        path_normalize_offset_direction(&left_to_previous, (double)previous_point->y - left_corner->y);
-#else
-        path_normalize_offset_direction(&right_to_previous);
-        vector2d_from_points2d(left_corner, previous_point, &left_to_previous);
-        path_normalize_offset_direction(&left_to_previous);
-#endif
+		path_normalize_offset_direction(&right_to_previous);
+		vector2d_from_points2d(left_corner, previous_point, &left_to_previous);
+		path_normalize_offset_direction(&left_to_previous);
 		real left_corner_side = dot_product2d(&left_to_previous, &normal);
 		real right_corner_side = dot_product2d(&right_to_previous, &normal);
 		if (fabs(left_corner_side) < k_corner_side_tolerance)
@@ -1298,26 +1252,9 @@ bool path_is_right_corner_preferred(point2f const *previous_point, point2f const
 			vector2d_from_points2d(endpoint, right_corner, &endpoint_to_right);
 			vector2d_from_points2d(current_point, left_corner, &current_to_left);
 			vector2d_from_points2d(endpoint, left_corner, &endpoint_to_left);
-#if GAME_BUILD
-            /* The original squares the first corner's two offsets unrounded and the second corner's
-               rounded, and rounds no root or sum before the comparison. The PC version follows that. */
-            double current_to_right_x = (double)right_corner->x - current_point->x,
-                current_to_right_y = (double)right_corner->y - current_point->y;
-            double endpoint_to_right_x = (double)right_corner->x - endpoint->x,
-                endpoint_to_right_y = (double)right_corner->y - endpoint->y;
-            double right_distance = sqrt(current_to_right_y * current_to_right_y + current_to_right_x * current_to_right_x) +
-                sqrt(endpoint_to_right_y * endpoint_to_right_y + endpoint_to_right_x * endpoint_to_right_x);
-            real current_to_left_x = PORT_ROUNDED(current_to_left.x), current_to_left_y = PORT_ROUNDED(current_to_left.y);
-            real endpoint_to_left_x = PORT_ROUNDED(endpoint_to_left.x), endpoint_to_left_y = PORT_ROUNDED(endpoint_to_left.y);
-            double left_distance =
-                sqrt((double)current_to_left_y * current_to_left_y + (double)current_to_left_x * current_to_left_x) +
-                sqrt((double)endpoint_to_left_y * endpoint_to_left_y + (double)endpoint_to_left_x * endpoint_to_left_x);
-            result = right_distance < left_distance;
-#else
-            real right_distance = (real)sqrt(length_sq2f(&current_to_right)) + (real)sqrt(length_sq2f(&endpoint_to_right));
-            real left_distance = (real)sqrt(length_sq2f(&current_to_left)) + (real)sqrt(length_sq2f(&endpoint_to_left));
-            result = right_distance < left_distance;
-#endif
+			real right_distance = (real)sqrt(length_sq2f(&current_to_right)) + (real)sqrt(length_sq2f(&endpoint_to_right));
+			real left_distance = (real)sqrt(length_sq2f(&current_to_left)) + (real)sqrt(length_sq2f(&endpoint_to_left));
+			result = right_distance < left_distance;
 		}
 	}
 	return result;
@@ -1388,12 +1325,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 					{
 						point2f direction;
 						vector2d_from_points2d(&origin, (point2f *)&points[candidate].point.point, &direction);
-#if GAME_BUILD
-                        real distance = path_normalize_planar_direction(&direction,
-                            (double)((point2f *)&points[candidate].point.point)->y - origin.y);
-#else
-                        real distance = path_normalize_planar_direction(&direction);
-#endif
+						real distance = path_normalize_planar_direction(&direction);
 						if (!(distance > 0.0f))
 						{
 							break;

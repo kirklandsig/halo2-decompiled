@@ -1,4 +1,5 @@
-/* A distributed game uses the world's entity table to find a live object and the registry to check its type. */
+/* A distributed game looks up an entity in the world's table. The entity's type selects a definition
+   in the registry that tells whether the entity has a live object. */
 
 #ifndef SIMULATION_WORLD_ENTITIES_H
 #define SIMULATION_WORLD_ENTITIES_H

@@ -23,6 +23,8 @@
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "vector_basis_and_quaternion.h"
+#include "port_differences.h"
+#include "mouse_aim.h"
 
 enum
 {
@@ -42,7 +44,6 @@ enum
 // The ranges and scales of the codes. Angles are in radians.
 #define k_motion_maximum_speed_squared 122500.0f
 #define k_aim_strength_scale 15.0f
-#define k_aim_half_step 0.5f
 #define k_control_yaw_limit 6.2831855f
 #define k_control_pitch_limit 3.1415927f
 #define k_control_yaw_scale 1303.6381f
@@ -78,19 +79,20 @@ void scenario_definition_index_encode(long definition_index, s_bitstream *stream
 	stream_write_checked(stream, list_index + 1, k_scenario_definition_index_bits);
 }
 
+// Returns true if the motion has an identifier, finite position and velocities, and perpendicular unit axes.
 // The validator reads the position as a vector of the same three coordinates.
 struct s_player_motion_state;
 __declspec(noinline) bool motion_state_is_valid(s_player_motion_state const *state);
 
-// Reads the simulation entity identifier, position, axes and velocities of a player's object from the stream.
-// Returns false for invalid motion. Neither this function nor its caller checks stream overflow separately.
+// Reads a player's object motion and returns true if the entity identifier, position, axes and velocities
+// pass motion_state_is_valid. Neither this function nor its caller checks stream overflow separately.
 // @retail 0xab960
 bool simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *state)
 {
 	long index = bitstream_read_number(stream, k_entity_index_bits);
 	byte salt = (byte)bitstream_read_number(stream, k_entity_salt_bits);
 	state->entity_identifier = index | ((dword)salt << k_entity_salt_shift);
-	simulation_read_position(stream, (real *)&state->position, k_motion_position_bits);
+	simulation_read_position(stream, state->position.n, k_motion_position_bits);
 	bitstream_read_forward_and_up(stream, &state->forward, &state->up);
 	bitstream_read_direction_and_length(stream, &state->linear_velocity,
 		k_motion_minimum_speed, k_motion_maximum_speed, k_linear_speed_bits);
@@ -162,15 +164,8 @@ PRIVATE inline void write_aim_strength(s_bitstream *stream, real strength)
 // @retail 0xab5e0
 void simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream)
 {
-#if GAME_BUILD
-	// Omit weak gamepad assistance that would round to the tracking signal.
-	bool tracking = state->primary_strength == 0.0f && state->secondary_strength == 0.0f;
-	if (state->entity_identifier != NONE && (tracking ||
-		PORT_ROUNDED(state->primary_strength * k_aim_strength_scale) > k_aim_half_step ||
-		PORT_ROUNDED(state->secondary_strength * k_aim_strength_scale) > k_aim_half_step))
-#else
-	if ((state->primary_strength > 0.0f || state->secondary_strength > 0.0f) && state->entity_identifier != NONE)
-#endif
+	if (PORT_OR_CONSOLE(aim_target_is_sent(state, k_aim_strength_scale),
+		(state->primary_strength > 0.0f || state->secondary_strength > 0.0f) && state->entity_identifier != NONE))
 	{
 		stream_write_bit(stream, true);
 		real primary = state->primary_strength > 0.0f ? state->primary_strength : 0.0f;
@@ -205,7 +200,7 @@ PRIVATE __forceinline void limit_angular_velocity(vector3f *velocity, real maxim
 void simulation_write_player_motion(s_bitstream *stream, s_player_object_motion const *state)
 {
 	simulation_write_entity_identifier(state->entity_identifier, stream);
-	simulation_write_position(stream, (real const *)&state->position, k_motion_position_bits, false);
+	simulation_write_position(stream, state->position.n, k_motion_position_bits, false);
 	bitstream_write_forward_and_up(stream, &state->forward, &state->up);
 
 	// The linear scale rounds to real before multiplication. The angular scale stays double.

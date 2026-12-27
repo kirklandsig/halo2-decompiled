@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 
-// Each update checks for menu input, tracks connected devices and checks for changes
+// Each update checks for menu input, tracks devices and reconnect requests and checks for changes
 // to friends status and clan details for the four local player slots.
 
 #include "base_definitions.h"
@@ -18,10 +18,10 @@
 #include "online_teams.h"
 #include "online_clan_name_cache.h"
 #include "session_local_users.h"
+#include "window_manager_variables.h"
 
-#if !GAME_BUILD // The PC build reads the time from the window manager in globals.h.
-extern dword g_window_manager_time_ms;
-#endif
+// This file also uses the storage that follows the four slots.
+#undef g_player_slots
 
 // The online lookups write XONLINE_TEAM and XONLINE_TEAM_MEMBER directly into the slot.
 // s_player_slot_view in player_slots.h uses the menu's views of those records.
@@ -73,7 +73,7 @@ PRIVATE inline XUID const *slot_update_id(XONLINE_USER const *user)
 
 PRIVATE inline s_slot_update_view *slot_update_get(long index)
 {
-	return &((s_slot_update_view *)g_player_slots)[index];
+	return &((s_slot_update_view *)g_player_slots.slots)[index];
 }
 
 PRIVATE inline bool slot_update_connected(short index)
@@ -92,24 +92,24 @@ void player_slots_update()
 	long memory_units[k_player_slot_count][2] = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 } };
 
 	/* the menus: the next event that waits, or what the players press now */
-	if (((s_player_slots_storage *)g_player_slots)->events[0].type)
+	if (g_player_slots.events[0].type)
 	{
-		s_controller_event *event = ((s_player_slots_storage *)g_player_slots)->events;
+		s_controller_event *event = g_player_slots.events;
 
 		window_manager_dispatch_controller_event(event);
 		for (long i = 0; i < (long)k_controller_event_capacity - 1; i++)
 		{
 			event[i] = event[i + 1];
 		}
-		memset(((s_player_slots_storage *)g_player_slots)->events + ((long)k_controller_event_capacity - 1),
+		memset(g_player_slots.events + ((long)k_controller_event_capacity - 1),
 			0, sizeof(s_controller_event));
 	}
-	else if (!((s_player_slots_storage *)g_player_slots)->menu_input_blocked)
+	else if (!g_player_slots.menu_input_blocked)
 	{
 		controllers_update_menu_input(g_window_manager_time_ms);
 	}
 
-	bool *reconnect_flags = ((s_player_slots_storage *)g_player_slots)->reconnect;
+	bool *reconnect_flags = g_player_slots.reconnect;
 	long index = 0;
 
 	do

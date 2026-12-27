@@ -6,14 +6,16 @@
 #include "loop_allocator_zlib.h"
 #include "texture_cache_allocation_retry.h"
 #include "zlib_inflate_streams.h"
+#include "port_differences.h"
 
 enum { k_zlib_decompression_pool_size = 0x10000 };
 
+// Reads the unpacked byte count from the block header. Returns zero if the header is incomplete.
 // Keep zlib_block_get_unpacked_size out of line to match the original's code.
 __declspec(noinline) dword zlib_block_get_unpacked_size(void *block, dword size);
 
 // Unpacks a block into destination and returns true on success. The size in the header gives the destination
-// capacity. On success, writes the actual byte count to decompressed_size. Outside GAME_BUILD, passes the whole
+// capacity. On success, writes the actual byte count to decompressed_size. The matching build passes the whole
 // block size for the data after the header, overstating the available input by the size of the header.
 // @retail 0x199740
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size)
@@ -30,12 +32,9 @@ bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination,
 		// The callbacks take the address of the pool pointer.
 		s_loop_allocator *allocator = pool;
 		*decompressed_size = zlib_block_get_unpacked_size(buffer, size);
-#if GAME_BUILD /* Data that breaks off must not be read on past its end. */
+		// Data that breaks off must not be read on past its end.
 		if (zlib_unpack_buffer(destination, decompressed_size, buffer + k_zlib_block_header_size,
-			size > k_zlib_block_header_size ? size - k_zlib_block_header_size : 0,
-#else
-		if (zlib_unpack_buffer(destination, decompressed_size, buffer + k_zlib_block_header_size, size,
-#endif
+			PORT_OR_CONSOLE(size > k_zlib_block_header_size ? size - k_zlib_block_header_size : 0, size),
 			loop_allocator_zalloc, loop_allocator_zfree, &allocator) == _zlib_ok)
 			result = true;
 		texture_cache_take_back_block((long)pool);

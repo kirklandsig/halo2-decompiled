@@ -156,23 +156,18 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 		mask |= 1 << (long)_match_round_state_bit;
 	}
 
-	// The presence bit and optional game_finished bit are read this way to match the original's code. As in
-	// stream_read_bit, the console's test lets the first bit past the end of the data through. With GAME_BUILD
-	// that bit is false like all others past the end.
+	// The presence bit and optional game_finished bit are read this way to match the original's code.
 	long end = stream->size_in_bytes << (long)k_bits_per_byte_shift;
-#if GAME_BUILD /* The bit at the limit is the first behind the data. */
-	end--;
-#endif
 	long position = stream->bit_position;
 	bool present = false;
-	if (position <= end)
+	if (STREAM_HOLDS_BIT(position, end))
 		present = (stream->data[position / k_stream_bits_per_byte] & (1 << (position % k_stream_bits_per_byte))) != 0;
 	stream->bit_position = position + 1;
 	if (present)
 	{
 		position = stream->bit_position;
 		bool finished = false;
-		if (position <= end)
+		if (STREAM_HOLDS_BIT(position, end))
 			finished = (stream->data[position / k_stream_bits_per_byte] & (1 << (position % k_stream_bits_per_byte))) != 0;
 		stream->bit_position = position + 1;
 		update->game_finished = finished;

@@ -18,9 +18,12 @@ class c_progress_screen : public c_ui_screen
 public:
 	c_progress_screen(long channel, long window_slot, word user_flags);
 	virtual ~c_progress_screen();
-	/* Keeps the final report visible during the closing animation. */
+	/* Polls the task and updates the description and progress bar. When the task finishes,
+	   runs the optional cleanup and starts closing the screen. The final report stays visible
+	   during the closing animation. */
 	virtual void update_tree();
-	/* Consumes button presses so the player cannot dismiss the screen. */
+	/* Returns true for button presses so the player cannot dismiss the screen. Returns false
+	   for other events. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();

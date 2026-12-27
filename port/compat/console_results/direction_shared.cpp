@@ -8,4 +8,4 @@
 
 static void port_direct(vector3f *out, real const *given) { direction_from_angles(out, given[0], given[1]); }
 
-static void port_test(void) { port_check_directions(port_direct); }
+static void port_test(void) { port_check_directions(port_direct, port_rounded_sines); }

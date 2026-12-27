@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Draws the sprites of particles and beams. Start at particle_sprite_bind_shader_pass to see how a pass
+/* Draws the sprites of particles and beams. Each sprite is a textured quadrilateral.
+   Start at particle_sprite_bind_shader_pass to see how a pass
    sets up the vertex shader, its constants and its inputs. Then follow effect_sprite_draw_quad to see
    how one sprite's attributes and four corners reach the graphics device. */
 
@@ -97,7 +98,8 @@ void effect_sprite_upload_shader_constants(void)
 	}
 }
 
-/* The original calls this function and does not put it in line. */
+/* Assigns each sprite attribute to a vertex input slot.
+   The original calls this function and does not put it in line. */
 __declspec(noinline) void effect_sprite_set_attribute_slots(void);
 
 // Sets the vertex inputs that the attributes of sprites and beams go to.
@@ -135,13 +137,13 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 {
 	bool result = false;
 	dword kind = g_tag_instances[(short)tag].group_tag;
-	long const *reference;
+	long const *template_index_address;
 	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
-		reference = particle_get_tag_interface(tag)->shader_reference();
+		template_index_address = particle_get_tag_interface(tag)->shader_reference();
 	else
-		reference = &((s_material_shader *)g_tag_instances[tag & k_tag_index_mask].bytes)->data->template_index;
+		template_index_address = &((s_material_shader *)g_tag_instances[tag & k_tag_index_mask].bytes)->data->template_index;
 	s_shader_pass_tables *tables =
-		((s_material_shader_template *)g_tag_instances[*reference & k_tag_index_mask].bytes)->tables;
+		((s_material_shader_template *)g_tag_instances[*template_index_address & k_tag_index_mask].bytes)->tables;
 	long first_stage = SHADER_RANGE_FIRST(tables->groups->stage_range);
 	long first_pass = SHADER_RANGE_FIRST(tables->stage_ranges[first_stage + stage]);
 	// Read tables->passes[first_pass + pass].pass_tag by byte offset to match the original's code.

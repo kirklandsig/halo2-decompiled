@@ -8,16 +8,9 @@
 
 __forceinline void direction_from_angles(vector3f *direction, real yaw, real pitch)
 {
-#if GAME_BUILD
-	/* The PC version keeps the cosine in double precision to avoid rounding before multiplication. */
-	double cosine = cos(pitch);
-	direction->i = (real)(cos(yaw) * cosine);
-	direction->j = (real)(sin(yaw) * cosine);
-#else
 	real cosine = (real)cos(pitch);
 	direction->i = (real)cos(yaw) * cosine;
 	direction->j = (real)sin(yaw) * cosine;
-#endif
 	direction->k = (real)sin(pitch);
 }
 

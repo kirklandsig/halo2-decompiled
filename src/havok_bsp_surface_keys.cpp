@@ -30,6 +30,7 @@
 #include "collision_bsp_queries.h"
 #include "object_datum.h"
 #include "object_dispatch.h"
+#include "scenario_object_placement.h"
 #include "havok_bsp_shape_owner.h"
 #include "physics_model_body_assembly.h"
 #include "havok_tree_shape_key_queries.h"
@@ -331,7 +332,7 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_collision_
    kind 5  one surface of an instance of the geometry; the 13 bits are the surface
    For scenery the 13 bits are the region of its model (5 bits) and above them the permutation (8 bits). */
 
-/* Tests whether the child of the level's shape named by the key is active. Whole instances always count.
+/* Returns true if the child named by the key is active. Whole instances always count.
    Breakable surfaces must be intact. Scenery needs a mapped object with the selected permutation and no
    pending deletion. The owner is unused. */
 // @retail 0x1ef3e0
@@ -463,6 +464,7 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 		region_index = position & k_scenery_key_region_mask;
 		choice_index = (position >> k_scenery_key_permutation_shift) & k_scenery_key_permutation_mask;
 	}
+	// For a physics model, follow both mappings and check the first body's obstacle level.
 	if (surface_object_has_physics(object_index))
 	{
 		s_physics_node_matrices transforms;
@@ -499,6 +501,7 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 	}
 	else
 	{
+		// Without a physics model, a collision mapping for both the region and its permutation suffices.
 		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
@@ -551,10 +554,11 @@ static __forceinline long surface_object_count()
 {
 	short offset = g_object_type_definition_table[_object_kind_scenery]->scenario_datums_offset;
 	// The object type supplies the offset of the placement block, which starts with its count.
-	return *(long *)((byte *)g_scenario + offset);
+	return ((s_scenario_block *)((byte *)g_scenario + offset))->count;
 }
 
-// Tells whether a place in g_havok_scenery_map has an object that supplies a shape and lies in a cluster.
+// Tells whether a place in g_havok_scenery_map has an object that supplies a shape
+// and lies in a cluster (a section of the level).
 static __forceinline bool surface_object_has_choices(long index, long *objects, s_record_pool *pool)
 {
 	long object_index = objects[index];

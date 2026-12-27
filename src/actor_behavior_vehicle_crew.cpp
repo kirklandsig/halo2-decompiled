@@ -346,7 +346,8 @@ void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 }
 
-// Chooses a firing position for the driver in combat. An empty search stops further path updates this tick.
+// Chooses a firing position for the driver in combat and returns true unless the search finds no position.
+// An empty search stops further path updates this tick. Skipping the search counts as success.
 // A position the driver cannot adopt goes into the history, but the move still succeeds.
 // @retail 0x1bcab0
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot)
@@ -399,7 +400,7 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 	return result;
 }
 
-// Aims at the target, allows fire and lets the vehicle pass through its goal without stopping.
+// Aims at the target, requests fire and lets the vehicle pass through its goal without stopping.
 // @retail 0x1bcc50
 void __stdcall actor_behavior_vehicle_combat_control(long actor_index, s_slot *slot)
 {

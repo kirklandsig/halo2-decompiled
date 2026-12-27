@@ -8,9 +8,10 @@ union point3f;
 struct s_path_node_position;
 
 /* Writes the actor's next approach point and returns true for a vertical approach or when the ground
-   probe finds a path sector. On the ground, probes below the target or a sideways detour and writes
-   sector_index only if it finds a sector. Even if no sector is found, approach_point receives the hit
-   or, on a miss, the chosen destination.
+   probe finds a path sector. A sector is a piece of walkable ground used by the path search.
+   On the ground, probes below the target or a sideways detour and writes sector_index only if it
+   finds a sector. Even if no sector is found, approach_point receives the hit or, on a miss,
+   the chosen destination.
    A vertical approach skips the probe and leaves sector_index untouched. It aims one unit above the
    target until within two horizontal units. is_detour marks either a sideways or an upward offset.
    Both sector_index and is_detour are optional. */

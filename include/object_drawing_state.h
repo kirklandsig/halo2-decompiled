@@ -16,6 +16,9 @@ enum
 	k_object_tint_limit = 4,
 	k_render_view_limit = 4,
 	k_model_region_limit = 16,
+	k_default_region_damage_state = 0,
+	k_region_state_flags_clear = 0,
+	k_sky_model_cache_bytes = 0x6a8,
 	k_view_stamp_frame_bits = 30,
 	k_view_stamp_frame_mask = (1 << k_view_stamp_frame_bits) - 1,
 	k_view_stamp_view_bits = 2,
@@ -131,8 +134,9 @@ CHECK_OFFSET(s_object_drawing_state, permutations, 0xc0);
 /* Read the scripted lighting bit as a byte. All objects with this bit set share the same lights. */
 #define OBJECT_IS_LIT_BY_SCRIPT(object) \
 	(((byte const *)(object))[k_scripted_lighting_flag_byte] & k_scripted_lighting_byte_mask)
+/* The shared lighting record spans ambient_color and scripted_lighting_tail. */
 #define SCRIPTED_LIGHTING_GET() \
-	((s_lighting_record *)((byte *)g_object_globals + (long)offsetof(s_object_globals, ambient_color)))
+	((s_lighting_record *)&g_object_globals->ambient_color)
 
 /* Requires a live slot in the drawing cache declared in object_render_cache.h. */
 #define OBJECT_RENDER_STATE_AT(cache_index) \

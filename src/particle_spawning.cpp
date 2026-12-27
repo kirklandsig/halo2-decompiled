@@ -26,21 +26,10 @@
 #define k_particle_disc_probe_height 1.f
 #define k_particle_birth_material 0
 
-#if GAME_BUILD
-/* The PC version works in double precision here, because the original keeps the number in a wider register
-   until it is cut to a word. */
-typedef double t_particle_random_fraction;
-PRIVATE __forceinline void particle_spawn_random_fraction(dword *seed, double &fraction)
-{
-	fraction = (double)_random(seed, 0, 0) * (1.f / k_random_word_maximum_real);
-}
-#else
-typedef real t_particle_random_fraction;
 PRIVATE __forceinline void particle_spawn_random_fraction(dword *seed, real &fraction)
 {
 	fraction = random_next_real(seed, 0, 0);
 }
-#endif
 
 // Adds a particle to the emitter at the given point and creates the systems that are attached to it, which get the
 // particle's lifetime. The particle moves along the given velocity with the speed that the system's first emitter
@@ -65,7 +54,7 @@ void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_partic
 		added_particle->normalized_age = 0.f;
 
 		// Each particle keeps the same four random seeds throughout its lifetime.
-		t_particle_random_fraction random_fraction;
+		real random_fraction;
 		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
 		added_particle->horizontal_flip_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
 		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
@@ -187,7 +176,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 		added_particle->normalized_age = 0.f;
 
 		// Each particle keeps the same four random seeds throughout its lifetime.
-		t_particle_random_fraction random_fraction;
+		real random_fraction;
 		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
 		added_particle->horizontal_flip_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
 		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);

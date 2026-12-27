@@ -50,7 +50,8 @@ void c_havok_transform_agent::cleanup()
 	((c_havok_single_child_owner *)this)->havok_transform_agent_cleanup();
 }
 
-// This agent keeps the original body order and shares the stream writer's false answer.
+// Writes false because this agent keeps the original body order.
+// It uses the stream writer's implementation of a query that always answers false.
 void c_havok_transform_agent::is_swapped(bool *result)
 {
 	((c_havok_stream_writer *)this)->c_havok_stream_writer::seek_supported(result);

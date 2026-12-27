@@ -84,7 +84,7 @@ CHECK_SIZE(s_havok_shared_string_header, 0xc);
 CHECK_SIZE(s_havok_text_record, 0xc);
 CHECK_OFFSET(c_havok_text_record_service, records, 0xc);
 
-// The array releases its storage without deleting the objects it points to.
+// Free the pointer array's storage if the array owns it. Leave the objects it points to alive.
 // @retail 0x372680
 c_havok_pointer_array_service::~c_havok_pointer_array_service() {}
 

@@ -70,6 +70,9 @@ static void port_test(void)
 
 	limit_check(slots_of(38, 5, 8) == 38 + 5 * 8 && groups == 3, "each surface gets a slot");
 	limit_check(slots_of(SLOTS, 0, 0) == SLOTS && groups == 8 && told == 0, "256 of them");
+	g_breakable_surface_slot_tables.slot_identifiers[1] = 0;
+	limit_check(breakable_surface_get_group_entity(40, NONE) == 0 && breakable_surface_get_group_entity(40 - SLOTS, 0) == NONE,
+		"a surface with a negative number is not taken for one of the level itself");
 	limit_check(slots_of(2, 3, 9) == 2 + 3 * 8 && told > 0, "the ninth surface of a piece gets none, and the limit is told");
 	limit_check(breakable_surface_get_group_entity(255, k_structure_instance_limit + 5000) == NONE,
 		"a piece that the tables do not have is in no group");

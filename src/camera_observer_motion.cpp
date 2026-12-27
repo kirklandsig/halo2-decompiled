@@ -231,6 +231,7 @@ PRIVATE inline void camera_basis_set_position(point3f *point, real x, real y, re
 	point->z = z;
 }
 
+// Builds a camera frame at the origin with unit scale. The left axis is up crossed with forward.
 PRIVATE inline void camera_observer_build_basis(vector3f const *forward, vector3f const *up, transform4x3f *matrix)
 {
 	matrix->scale = 1.0f;
@@ -271,12 +272,12 @@ void camera_observer_get_state_difference(real const *current, real const *targe
 	} while (++value_index < _camera_state_forward);
 	for (; value_index < _camera_state_forward + 1; value_index++)
 	{
-		axes_get_rotation_between((vector3f const *)current, (vector3f const *)(current + 3),
-			(vector3f const *)target, (vector3f const *)(target + 3), (vector3f *)difference);
+		axes_get_rotation_between((vector3f const *)current, (vector3f const *)(current + k_vector3f_component_count),
+			(vector3f const *)target, (vector3f const *)(target + k_vector3f_component_count), (vector3f *)difference);
 		/* a forward and an up vector in the states, a rotation in the difference */
-		current += 6;
-		target += 6;
-		difference += 3;
+		current += 2 * k_vector3f_component_count;
+		target += 2 * k_vector3f_component_count;
+		difference += k_vector3f_component_count;
 	}
 }
 
@@ -372,7 +373,8 @@ void camera_observer_step_state(long user_index)
 					current[i] = value[i] + current[i];
 			}
 			else
-				axes_rotate_by_vector((vector3f const *)value, (vector3f *)current, (vector3f *)(current + 3));
+				axes_rotate_by_vector((vector3f const *)value, (vector3f *)current,
+					(vector3f *)(current + k_vector3f_component_count));
 		}
 		current += g_camera_observer_state_stride_table[channel];
 		target += g_camera_observer_state_stride_table[channel];
@@ -515,7 +517,8 @@ PRIVATE __forceinline void visibility_list_mark_used(dword *valid, long index)
 	valid[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
-/* The original calls this helper even when a window starts a new list. */
+/* Adds a window to the head of a cluster's list.
+   The original calls this helper even when a window starts a new list. */
 __declspec(noinline) void short_list_table_push(s_visibility_window_lists *table, short list_index, short value);
 
 // Puts a value at the head of one list in a table of short lists.
@@ -559,7 +562,8 @@ void visibility_window_queue_push(s_visibility_window_queue *buffer, short value
 /* how camera_observer_is_near_point measures: 0 leaves the distance as it is */
 enum { _camera_distance_with_zoom = 1 };
 
-/* Returns the next local player after index, or the first for NONE.
+/* Returns the next assigned local user index after index, or NONE if none remains.
+   Pass NONE to start with the first assigned user.
    This file keeps its own loop to match the original's code. */
 static inline long local_player_next(long index)
 {
@@ -720,7 +724,8 @@ static inline short list_head(s_visibility_window_lists const *lists, short list
 		lists->heads[list] : NONE;
 }
 
-/* The window after index. The walk along the list has no effect on the result. */
+/* Returns the index of the next window, or NONE at the end of the list.
+   The walk along the list has no effect on the result. */
 static inline short list_next(s_visibility_window_lists const *lists, short list, short index)
 {
 	short current = lists->heads[list];
@@ -748,9 +753,10 @@ void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_co
 	if (cluster_index != NONE)
 	{
 		dword visible[k_visibility_cluster_limit / k_bit_vector_dword_bits];
-		s_structure_bsp_tag const *bits = g_loaded_level_section;
-		cluster_get_visible_clusters(cluster_index, (s_cluster_visibility_bits_view const *)bits, visible);
-		for (long i = 0; i < bits->cluster_count; ++i)
+		s_structure_bsp_tag const *structure = g_loaded_level_section;
+		// The visibility view reads the structure's rows of bits, doors and clusters.
+		cluster_get_visible_clusters(cluster_index, (s_cluster_visibility_bits_view const *)structure, visible);
+		for (long i = 0; i < structure->cluster_count; ++i)
 		{
 			if ((visible[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask))) &&
 				collection->cluster_count < k_visible_cluster_limit)
@@ -854,6 +860,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 	return result;
 }
 
+// Returns the first window in the cluster list, or NONE if the list is unused.
 PRIVATE __forceinline long visibility_cluster_get_first_window(s_visibility_window_lists const *lists, short index)
 {
 	if (visibility_list_is_used(lists->valid, index))
@@ -883,6 +890,7 @@ void visibility_windows_add_all_clusters(s_visibility_window_lists const *lists,
 	}
 }
 
+// Expands rect to the smallest rectangle that encloses both windows.
 static inline void box2f_union(box2f *rect, box2f const *other)
 {
 	real value;
@@ -1122,24 +1130,6 @@ struct s_portal_projection_cache
    g_real_math_empty_bounds3d (frustum_projection.cpp) all six. */
 s_bounds3d g_math_empty_bounds;
 box2f *g_real_math_empty_bounds2d = (box2f *)&g_math_empty_bounds;
-#if GAME_BUILD
-/* The bounds are zero until the program starts, which sets every minimum to the largest number and every
-   maximum to the lowest, so that the first point added sets both. */
-extern real const g_real_math_lowest_float, g_real_math_highest_float;
-struct c_empty_bounds_initializer
-{
-	c_empty_bounds_initializer()
-	{
-		g_math_empty_bounds.x0 = g_real_math_highest_float;
-		g_math_empty_bounds.x1 = g_real_math_lowest_float;
-		g_math_empty_bounds.y0 = g_real_math_highest_float;
-		g_math_empty_bounds.y1 = g_real_math_lowest_float;
-		g_math_empty_bounds.z0 = g_real_math_highest_float;
-		g_math_empty_bounds.z1 = g_real_math_lowest_float;
-	}
-};
-static c_empty_bounds_initializer initialize_empty_bounds;
-#endif
 
 CHECK_SIZE(s_visibility_window_outline, 0x18);
 CHECK_OFFSET(s_visibility_window, rect, 0xc);
@@ -1449,8 +1439,9 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 	}
 }
 
-// Tests the line from start to end for an obstruction to the camera. Writes the clear fraction on a hit
-// and leaves it unchanged on a miss. The two masks differ only in whether fog planes count.
+// Returns true if an obstruction blocks the camera's path from start to end.
+// A hit writes the fraction of the line clear before impact. A miss leaves it unchanged.
+// The two masks differ only in whether fog planes count.
 // @retail 0x171d00
 bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool exclude_fog_planes)
 {
@@ -1485,6 +1476,8 @@ bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fr
 enum
 {
 	k_wall_probe_count = 4,
+	k_wall_probe_axis_mask = 1,
+	k_wall_probe_positive_flag = 2,
 	/* To find the edge of an obstacle, the stretch between the center and the blocked probe is halved this often. */
 	k_wall_edge_halvings = 10
 };
@@ -1562,8 +1555,8 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		s_collision_test_result collision;
 		collision.material_type = NONE;
 		/* The low bit selects up or sideways. The next bit selects the sign. */
-		real sign = (real)((sample & 2) ? 1 : -1);
-		vector3f const *displacement = &offsets[sample & 1];
+		real sign = (real)((sample & k_wall_probe_positive_flag) ? 1 : -1);
+		vector3f const *displacement = &offsets[sample & k_wall_probe_axis_mask];
 		point3f target;
 		target.x = displacement->i * sign + center.x;
 		target.y = displacement->j * sign + center.y;
@@ -1615,17 +1608,17 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			lower_fraction = hit ? found_fraction : 1.0f;
 		}
 		// The blend uses signed lower offsets but absolute upper offsets.
-		real direction;
+		real use_signed_offset;
 		if (upper_fraction > lower_fraction)
 		{
-			direction = lower;
+			use_signed_offset = lower;
 		}
 		else
 		{
-			direction = (real)(upper >= 0.0f);
+			use_signed_offset = (real)(upper >= 0.0f);
 		}
 		real blend;
-		if (direction != 0.0f)
+		if (use_signed_offset != 0.0f)
 		{
 			blend = upper_fraction > lower_fraction ? lower : upper;
 		}

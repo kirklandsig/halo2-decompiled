@@ -5,8 +5,8 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Registers the contact, overlap, closest-point and cast handlers for a sphere and a triangle in both orders.
-   With the triangle first, the cast reverses the direction of travel. */
+/* Registers the agent factory and the overlap, closest point and cast queries for a sphere and a triangle
+   in both orders. With the triangle first, the cast reverses the direction of travel. */
 void __cdecl havok_sphere_triangle_agent_register(s_havok_collision_dispatcher *table);
 
 #endif

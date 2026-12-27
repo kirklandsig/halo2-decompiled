@@ -20,8 +20,8 @@ enum { k_object_type_hierarchy_size = 16 };
    function queries stop at the first answer.
    Per-object callbacks take the object index first. adjust_placement runs before allocation and takes the
    placement alone.
-   Two files fill in this table through a layout of their own: object_base_type.cpp takes the callbacks as a
-   pointer array (s_object_base_type_definition), and garbage.cpp groups the slots that it leaves empty
+   Several files use their own layouts for this table. For example, object_base_type.cpp takes the callbacks
+   as a pointer array (s_object_base_type_definition), and garbage.cpp groups the slots that it leaves empty
    (s_garbage_type_definition_view). */
 struct s_object_type_definition
 {
@@ -51,7 +51,8 @@ struct s_object_type_definition
 		};
 	};
 
-	/* A false result tells the caller to undo creation. The last two arguments are the addresses
+	/* Sets up the new object for this type and returns true on success.
+	   A false result tells the caller to undo creation. The last two arguments are the addresses
 	   of the placement and a flag the type can set to report a memory shortage. */
 	bool (__stdcall *create)(long object_index, long placement, long out_of_memory_address);
 	/* places the object from its scenario datum */
@@ -83,7 +84,9 @@ struct s_object_type_definition
 	bool (__stdcall *on_parent_destroyed)(long object_index);
 	/* The type can adjust the proposed position and axes before the move. Omitted vectors have address zero. */
 	void (__stdcall *adjust_move)(long object_index, long position, long forward, long up);
-	/* the animation's node orientations, the root matrix and the node matrices are ready to be adjusted */
+	/* Adjusts the sampled node orientations before pose blending. The root callback then adjusts
+	   the first matrix before the game builds the other node matrices. The last callback can
+	   change the finished array of matrices. */
 	void (__stdcall *adjust_node_orientations)(long object_index, long node_mask, long node_count,
 		long orientations);
 	void (__stdcall *adjust_root_matrix)(long object_index, long matrices);

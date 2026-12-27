@@ -3,8 +3,9 @@
 #ifndef ONLINE_PLAYER_STATUS_TEXTS_H
 #define ONLINE_PLAYER_STATUS_TEXTS_H
 
-/* online_friend_get_flags sets the first nine bits. The menus add the message and clan invitation bits.
-   Received requests and invitations came from the listed player. */
+/* online_friend_get_flags sets the first nine bits. The lists also use flags from online_presence_get_flags,
+   which can report a message and a received clan invitation. The menus track sent clan invitations too.
+   Received requests and invitations come from the listed player. */
 enum e_friend_flag_bit
 {
 	_friend_flag_online_bit = 0,

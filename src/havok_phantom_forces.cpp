@@ -1,4 +1,4 @@
-// A phantom can push or turn overlapping bodies without generating contacts.
+// A phantom is a volume that can push or turn overlapping bodies without generating contacts.
 // havok_component_apply_phantom_forces combines point, radial and forward motion, then
 // adjusts alignment. After all overlaps it updates the component's activity and speed ratio.
 #include "object_kinds.h"
@@ -96,6 +96,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 	real peak_ratio = 0.0f;
 	if (component->phantom_overlaps && enabled)
 	{
+		// The common object record leads through the object and model tags to the physics model.
 		s_object_common_datum *owner = (s_object_common_datum *)havok_object_get(component->object_index);
 		const s_object_definition *definition =
 			(const s_object_definition *)g_tag_instances[owner->definition_index & k_tag_index_mask].bytes;
@@ -160,8 +161,9 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 					havok_component_rigid_body_angular_velocity_get(other, target_index, &angular_velocity);
 					havok_component_rigid_body_linear_velocity_get(other, target_index, &linear_velocity);
 
-					// Each response uses the absolute value of incoming speed along its direction
-					// divided by its speed limit. A limit with magnitude at most 0.001 gives a zero ratio.
+					// Each response divides the incoming velocity along its direction by its speed limit
+					// and takes the absolute value of the result. A limit with magnitude at most 0.001
+					// gives a zero ratio.
 					// The point response acts along the line from the center of mass to the marker.
 					if (rule->point_acceleration != 0.0f && rule->point_speed_limit != 0.0f)
 					{

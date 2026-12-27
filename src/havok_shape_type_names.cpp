@@ -4,8 +4,9 @@
 #include "havok_shape_type_names.h"
 
 // Returns the diagnostic name of a collision shape type.
-// Returns "unknown" for unlisted types, including _havok_shape_type_child_wrapper,
-// the shape that wraps a collision tree for the welding agents.
+// Returns "unknown" for unlisted types, including _havok_shape_type_child_wrapper.
+// This shape wraps a collision tree for the welding agents.
+// These agents discard contacts hidden by neighboring shapes.
 // @retail 0x2e6220
 char const *__cdecl havok_shape_type_get_name(long type)
 {

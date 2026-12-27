@@ -34,7 +34,8 @@ void __stdcall simulation_watcher_after_game_state_load(void *watcher_address, d
 /* Replaces the world's player list with everyone who has not left. */
 void __stdcall simulation_world_rebuild_players(void *world_address);
 
-/* Clears k_variant_player_limit s_session_player records and fills the first ones with signed-in players.
+/* Lists the players signed in on this machine. Supply space for k_variant_player_limit
+   s_session_player records. The function clears them all and fills the first ones with the players.
    machine_address receives an s_machine_address and player_count receives a long. */
 void __stdcall player_slots_list_local_players(void *player_entries, void *machine_address, void *player_count);
 
@@ -66,7 +67,9 @@ void sound_effect_tracks_restore(void);
 void havok_bsp_remove_body(void);
 void havok_bsp_create_structure_shapes(void);
 
-/* Replaces old components, puts resting islands to sleep and records the rebuild tick. */
+/* Rebuilds the objects' physics components after the caller disposes of the old ones.
+   Puts resting islands to sleep and records the rebuild tick. An island is a group of
+   physics bodies that wake and sleep together. */
 void havok_objects_rebuild(void);
 
 void __fastcall decal_vertex_cache_initialize();

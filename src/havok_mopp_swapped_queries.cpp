@@ -11,8 +11,9 @@
 #include "havok_mopp_cast.h"
 
 // Casts the first body, which has the tree, against the second. The search keeps the tree still and moves the
-// other body along the reversed path. The original direction maps the hits back to the moving body.
-// The optional second collector shifts starting contacts by the original displacement times their signed separation.
+// other body along the reversed path. To put each sweep hit back in the caller's frame, the collector adds
+// the original displacement times the fraction of the path traveled.
+// The optional second collector uses the signed separation in place of the fraction for starting contacts.
 // @retail 0x2eb7d0
 void __cdecl havok_mopp_query_linear_cast_swapped(void const *mopp_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {

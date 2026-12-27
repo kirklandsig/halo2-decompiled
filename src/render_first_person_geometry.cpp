@@ -49,7 +49,8 @@ struct s_planar_camera_source;
 // places the plane between them, measured from the near plane. The search uses the view's cluster and
 // ignores cluster_index.
 // @retail 0x3f2c0
-void visibility_build_for_camera(s_planar_camera_source const *source, byte const *view, long object_index, long cluster_index)
+void visibility_build_for_camera(
+	s_planar_camera_source const *camera_source, byte const *projection, long object_index, long cluster_index)
 {
 	// Nothing uses this copy. It stands to match the original's code.
 	long const *cluster_index_reference = &cluster_index;
@@ -57,7 +58,7 @@ void visibility_build_for_camera(s_planar_camera_source const *source, byte cons
 	(void)cluster_index_copy;
 	s_planar_camera camera;
 	real plane_offset = 0.0f;
-	planar_camera_from_view(source, &camera, view);
+	planar_camera_from_view(camera_source, &camera, projection);
 	s_timed_effect_globals *effect = timed_effect_update(0);
 	bool is_split = effect && effect->is_depth_blur_active;
 	if (is_split)
@@ -172,16 +173,18 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 	}
 }
 
-// Draws the light of each cached light on the first-person geometry of a depth layer, without shadows. mode is
-// an e_depth_layer_mode. The result is always true.
+// Lights the first-person geometry of a depth layer with the cached lights and always returns true.
+// Skips lights with no geometry and draws no shadows. mode is an e_depth_layer_mode.
 // @retail 0x404b0
 bool first_person_geometry_draw_lights(long mode)
 {
+	// Starting at the first light keeps the block offset out of the loop, as in the original.
+	s_render_index_cache_block const *lights = &FIRST_PERSON_LIGHT_BLOCK(0);
 	for (long cache_index = 0; cache_index < g_first_person_light_count; ++cache_index)
 	{
-		if (FIRST_PERSON_LIGHT_RECORDS[cache_index].count <= 0)
+		if (lights[cache_index].count <= 0)
 			continue;
-		long light_index = FIRST_PERSON_LIGHT_RECORDS[cache_index].index;
+		long light_index = lights[cache_index].index;
 		s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & k_record_pool_index_mask) * (long)sizeof(s_light_datum));
 		byte *definition = g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 		s_light_shape shape;
@@ -222,9 +225,9 @@ bool first_person_geometry_draw_lights(long mode)
 	return true;
 }
 
-// Queues the visible first-person parts and particles of a depth layer and draws their passes, or only their fog
-// with only_fog set. Each layer calls it twice, before and after the lights. mode chooses the layer, as in
-// first_person_geometry_queue_lit. The result is always true.
+// Queues and draws the visible first-person parts and particles of a depth layer and always returns true.
+// Each layer calls it twice. The first call draws the passes before lighting. The second sets only_fog
+// and draws just the fog after lighting. mode chooses the layer, as in first_person_geometry_queue_lit.
 // @retail 0x3fdf0
 bool first_person_geometry_draw(long mode, bool only_fog)
 {

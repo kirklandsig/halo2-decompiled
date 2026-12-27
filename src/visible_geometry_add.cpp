@@ -4,6 +4,7 @@
    A cluster is a region of the level. An instance places a copy of shared geometry in the level. */
 
 #include "visible_geometry_list.h"
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "visibility_query_record.h"
 #include "globals.h"
@@ -34,7 +35,8 @@ __declspec(noinline) void *visible_geometry_get_section_data(short index, bool i
 // Unavailable geometry can still leave a group and material recorded.
 // @retail 0x2cbf0
 short visible_geometry_add(long section_index, dword flags, long tag, dword transform_table_handle, long matrix_count,
-	short instance_or_lightmap, long region_index, s_shader_input_context *object, short cluster_mask_or_position, byte opacity,
+	short instance_or_lightmap, long region_index, s_shader_input_context *object_shader_inputs,
+	short cluster_mask_or_position, byte opacity,
 	void *instance_transform, long override_material_index, real projected_diameter, long group, long group_type,
 	bool has_unbounded_bounds, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength,
 	real overlay_opacity, real depth, word sort_level, point3f const *position, real radius)
@@ -53,7 +55,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		entry->transform_table_handle = transform_table_handle;
 		entry->render_flags = (entry->render_flags & k_visible_entry_lightmap_kind_mask) | (flags & k_visible_entry_flags_mask) |
 			(((dword)matrix_count & k_visible_entry_matrix_count_mask) << k_visible_entry_matrix_count_shift);
-		VISIBLE_ENTRY_OBJECT(entry) = object;
+		VISIBLE_ENTRY_OBJECT(entry) = object_shader_inputs;
 		VISIBLE_ENTRY_OPACITY(entry) = opacity;
 		VISIBLE_ENTRY_TRANSFORM(entry) = (transform4x3f const *)instance_transform;
 		entry->flags = (entry->flags & k_visible_entry_vertex_kind_mask) |
@@ -126,8 +128,8 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			weight = real_floored_to_long(scaled_diameter);
 		g_visible_geometry.list.weights[index] = (byte)weight;
 
-		// The first pointer in draw_context is the object's shader input context. An override updates
-		// either its camouflage strength or its overlay opacity.
+		// The first pointer in draw_context is VISIBLE_ENTRY_OBJECT(entry), the object's shader inputs.
+		// An override updates the camouflage or overlay_opacity member of s_shader_input_context.
 		// Both fields are addressed by byte offset to match the original's code.
 		byte *shader_inputs = *(byte **)entry->draw_context;
 		if (shader_inputs && override_material_index != NONE)

@@ -6,6 +6,8 @@
 // A render target is the image being drawn into. A texture stage reads an image for a shader.
 // Vertex streams supply positions, colors and other inputs. A pass draws geometry with one set of shaders.
 // Start at render_device_initialize at the end for setup and render_view_draw_scene just above it for drawing.
+// The byte arrays g_shader_cache.binding_cache and g_shader_input_state.data hold an s_shader_cache
+// and an s_render_reset_state respectively. The latter records what the last pass changed.
 // Many draws put their pixel shader together here. pixel_shader_words.h explains its words.
 // Locals named ..._reference hold the address of a parameter, which keeps the parameter on the stack as in the
 // original's code.
@@ -114,12 +116,11 @@
 #include "font_loading.h"
 #include "particle_tag_interface.h"
 
+// Each texture stage has five bits in PSTextureModes.
+enum { k_texture_mode_bits = 5 };
+
 // The packed shader words specify how each stage combines color and alpha (pixel_shader_words.h).
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
-#if !GAME_BUILD // in the game build these are entries of g_render_state_cache (render_state_cache.h)
-extern dword  g_render_state_depth_function;
-extern dword g_render_state_depth_write_enabled;
-#endif
 PRIVATE inline dword select_global_vertex_shader(long index);
 PRIVATE inline bool apply_pixel_shader_program(D3DPIXELSHADERDEF const *program);
 byte g_light_shader_rendering, g_light_bitmap_missing_seen;
@@ -134,6 +135,8 @@ extern byte g_first_person_rendering;
 #include "render_model_matrix_set.h"
 #include "floor_to_long.h"
 #include "vector_magnitudes.h"
+#include "port_differences.h"
+#include "render_depth_state.h"
 
 /* Where a quad over all of _render_target_small_first starts and ends, as the device counts pixels */
 #define k_first_pixel_center 0.53125f
@@ -361,7 +364,7 @@ __declspec(noinline) bool device_palette_new(long index, D3DPalette **out);
 const long g_palette_color_count_table[4] = { 32, 64, 128, 256 };
 enum { k_palette_of_256_colors = 3 };
 
-// Creates a palette of 32 to 256 colors. The result reports creation even if no colors are copied.
+// Creates a palette of 32 to 256 colors and returns true if creation succeeds, even if no colors are copied.
 // @retail 0x1d3f0
 bool palette_create_from_colors(long index, void const *colors, D3DPalette **out)
 {
@@ -445,13 +448,14 @@ void *g_render_device;
 
 bool texture_build_cubemap(long edge, short format, long levels, long usage_index,
 	D3DCubeTexture **out);
+// Creates a volume texture and returns true if the device supplies one.
 // usage_index comes first here, unlike in texture_create_2d and texture_build_cubemap, to match the original's
 // code.
 bool texture_build_volume(long usage_index, short format, long width, long height, long depth,
 	long levels, D3DVolumeTexture **out);
 
-// Creates an empty flat, volume or cube texture for a bitmap and returns whether creation succeeds.
-// Without a device it makes no texture and still returns true.
+// Prepares a bitmap's texture and returns true if creation succeeds or there is no device.
+// With a device it creates an empty flat, volume or cube texture. Without one it leaves the texture null.
 // @retail 0x1d000
 bool bitmap_create_texture(byte *data)
 {
@@ -744,8 +748,8 @@ D3DTexture *bitmap_get_full_texture(s_bitmap_view *bitmap)
 	return fetch_bitmap_texture(bitmap, k_bitmap_fetch_load_and_wait | k_bitmap_fetch_full_size_flag, 0.0f);
 }
 
-// Requests a bitmap's texture and makes it the one wanted in a texture stage, with the bitmap's size.
-// Always returns true.
+// Requests a bitmap's texture for a stage, records its size and always returns true.
+// A null bitmap leaves the stage unchanged.
 // @retail 0x14390
 bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real level_bias)
 {
@@ -761,8 +765,8 @@ bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real level
 	return true;
 }
 
-// Binds the indexed bitmap if ready, wrapping the index by the bitmap count. Returns true only if the
-// request yields no texture. A missing tag or bitmap leaves the stage unchanged and returns false.
+// Tries to bind the indexed bitmap and returns true only if the request yields no texture.
+// The index wraps at the bitmap count. A missing tag or bitmap leaves the stage unchanged and returns false.
 // @retail 0x14480
 bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
 {
@@ -787,6 +791,8 @@ bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
 }
 
 // Binds the indexed bitmap if its type matches, or the default for the requested type.
+// Here and in texture_stage_try_typed_bitmap, bitmap_type indexes three consecutive members of
+// s_render_globals_definition. They are default_bitmap, default_volume_bitmap and default_cube_map_bitmap.
 // @retail 0x144f0
 void texture_stage_bind_typed_bitmap(short stage, long bitmap_type, long tag, short fallback_index, short index, real level_bias)
 {
@@ -814,8 +820,10 @@ void texture_stage_bind_typed_bitmap(short stage, long bitmap_type, long tag, sh
 
 short g_texture_stage_bitmap_width, g_texture_stage_bitmap_height;
 
-// Binds a bitmap and records its size. A missing tag, empty group or wrong type selects the default for
-// that type. A request that yields no texture returns true before the type check and leaves the stage unchanged.
+// Tries to bind a bitmap and returns true only if the request yields no texture.
+// That result leaves the stage unchanged and comes before the type check.
+// A missing tag, empty group or wrong type selects the default for that type.
+// A bind records the bitmap's size. All other paths return false.
 // @retail 0x14560
 bool texture_stage_try_typed_bitmap(short stage, long tag, long bitmap_type, short fallback_index, short index)
 {
@@ -879,9 +887,9 @@ void *bitmap_lock_pixels(s_bitmap_view *bitmap, long wait, long *pitch)
 	return result;
 }
 
-// Makes a bitmap of a tag the one wanted in a texture stage and records its size. A missing tag or an index out of
-// range gives the first bitmap of the default tag. Returns true if it finds a bitmap, even if the texture cache
-// has no texture for it.
+// Requests a bitmap for a texture stage and returns true if it finds the bitmap, even without a texture.
+// It records the bitmap's size. A missing tag or an index out of range selects the first bitmap
+// of the default tag.
 // @retail 0x143c0
 bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real level_bias)
 {
@@ -1193,6 +1201,8 @@ short_point2d const g_stipple_pixel_order_table[k_stipple_pattern_pixels] =
 	{1, 0}, {3, 2}, {0, 3}, {2, 1}
 };
 
+#define k_stipple_opacity_tolerance 0.0001f
+
 // Builds the 17 stipple patterns of 32 by 32 pixels, from empty to full, that stand for opacity.
 // @retail 0x1c1b0
 void stipple_patterns_build(void)
@@ -1235,7 +1245,7 @@ bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool is_
 			D3DDevice_SetRenderTarget(target, depth);
 		g_texture_stage_storage.target = target;
 		g_texture_stage_storage.depth = depth;
-		g_texture_stage_storage.last_surface_change_flag = is_frame_buffer;
+		g_texture_stage_storage.last_target_is_frame_buffer = is_frame_buffer;
 	}
 	return true;
 }
@@ -1596,7 +1606,7 @@ void vertex_shader_cache_initialize(void)
 	g_texture_stage_storage.unused_cache_flag = false;
 	g_texture_stage_storage.target = NULL;
 	g_texture_stage_storage.depth = NULL;
-	g_texture_stage_storage.last_surface_change_flag = false;
+	g_texture_stage_storage.last_target_is_frame_buffer = false;
 	memset(g_texture_stage_storage.textures[_texture_stage_row_device], 0, sizeof(g_texture_stage_storage.textures[_texture_stage_row_device]));
 	memset(g_texture_stage_storage.textures[_texture_stage_row_next_draw], 0, sizeof(g_texture_stage_storage.textures[_texture_stage_row_next_draw]));
 	g_vertex_shader_cache = physical_memory_new("vertex shader lruv cache", k_vertex_instruction_limit, 0, k_vertex_shader_binding_count,
@@ -2046,6 +2056,7 @@ long g_render_main_target_index;
 
 #define k_clear_channel_mask 0x1e
 #define k_device_depth_stencil_mask 3
+enum { k_clear_channel_shift = 3, k_clear_depth_stencil_shift = 5 };
 
 // Clears the chosen parts of the current target. The flags are the k_clear_ ones of render_targets.h. For a
 // scaled frame with the frame buffer as main target, any such clear first clears the current target to black.
@@ -2054,7 +2065,8 @@ void __stdcall render_target_clear(dword flags, dword color, real depth, byte st
 {
 	// The four channels lie three bits higher in the device's flags, depth and stencil five bits lower.
 	dword clear_flags = (flags & k_clear_color ? k_device_clear_color : 0) |
-		((flags & k_clear_channel_mask) << 3) | ((flags >> 5) & k_device_depth_stencil_mask);
+		((flags & k_clear_channel_mask) << k_clear_channel_shift) |
+		((flags >> k_clear_depth_stencil_shift) & k_device_depth_stencil_mask);
 	if (clear_flags)
 	{
 		if (g_frame_storage.scaled && !g_render_main_target_index)
@@ -2072,8 +2084,18 @@ void bitmap_format_from_surface_format(long format, bool alternate, long *result
 	// These include the linear formats for the usual colors of bitmaps (k_device_format_..._linear).
 	switch (format)
 	{
-	case 0x10: case 0x11: case 0x12: case 0x13: case 0x16: case 0x17:
-	case 0x1b: case 0x1c: case 0x1d: case 0x1e: case 0x1f: case 0x20:
+	case k_device_format_alpha_1_color_5_linear:
+	case k_device_format_red_5_green_6_blue_5_linear:
+	case k_device_format_color_linear:
+	case k_device_format_gray_8_linear:
+	case 0x16:
+	case k_device_format_two_channels_linear:
+	case k_device_format_alpha_gray_8_linear:
+	case 0x1c:
+	case k_device_format_alpha_4_color_4_linear:
+	case k_device_format_color_no_alpha_linear:
+	case k_device_format_alpha_8_linear:
+	case k_device_format_alpha_8_gray_8_linear:
 	case 0x35: case 0x37: case 0x3d: case 0x3e: case 0x3f: case 0x40: case 0x41:
 		*linear = true;
 		break;
@@ -2117,6 +2139,8 @@ struct s_bloom_settings
 #define BLOOM_FADE_VALUES(entry, field) ((real *)(g_bloom_settings + offsetof(s_bloom_settings, entries[entry].field)))
 
 // Gets the bloom's current base strength and its adjustment, faded between their start and end values.
+// The first byte of g_bloom_settings is the low byte of is_cutscene_active.
+// A nonzero byte selects the cutscene fade. Zero selects the game fade.
 // @retail 0x137a0
 void __stdcall bloom_get_current_settings(real *strength, real *adjustment)
 {
@@ -2234,7 +2258,8 @@ void __stdcall transparent_item_run_object_callback(s_render_pair_request const 
 
 byte g_transparent_queue_overflowed;
 
-// Queues a callback with two values, such as an object and a datum, sorted by depth.
+// Queues a callback with two values and sorts it by the depth of position.
+// The antenna caller passes the object index and the antenna index.
 // @retail 0x47870
 void transparent_queue_add_object_callback(long first, long second, point3f const *position, t_render_pair_callback callback)
 {
@@ -2319,8 +2344,8 @@ typedef bool (__stdcall *t_cache_compare)(void const *, void const *);
 __declspec(noinline) hash_table *fixed_hash_table_allocate(char const *name, long data_size, long bucket_count,
 	t_cache_hash hash, t_cache_compare compare, long maximum_count, c_data_allocator *allocator);
 
-// Allocates space for 1024 transparent draws, their sort indices and a table of 2048 planes.
-// The return value checks only the draw records.
+// Sets up the transparent queue and returns true if it allocates the 1024 draw records.
+// It also allocates their sort indices and a table of 2048 planes. The result covers only the draw records.
 // @retail 0x1e110
 bool transparent_queue_initialize(void)
 {
@@ -2377,10 +2402,13 @@ struct s_shader_transform_entry
 /* A view of s_render_model_matrix_set (render_model_matrix_set.h) */
 struct s_shader_transform_table
 {
-	long unknown00;
+	short base_matrix_count;
+	short region_count;
 	s_shader_transform_entry entries[k_model_region_limit];
 	s_shader_transform_row transforms[1][3];
 };
+
+CHECK_LAYOUT(offsetof(s_shader_transform_table, transforms) == offsetof(s_render_model_matrix_set, transforms));
 
 s_shader_transform_table *g_render_model_transform_table;
 
@@ -2497,7 +2525,7 @@ void transparent_queue_draw(void)
 	}
 	device_state_write_cached(D3DRS_STIPPLEENABLE, 0);
 	// What apply_stipple_opacity does for 1, written out with a cast to match the original's code
-	if (!(fabs(*(real const *)&g_stipple_opacity - 1.0f) < 0.0001f))
+	if (!(fabs(*(real const *)&g_stipple_opacity - 1.0f) < k_stipple_opacity_tolerance))
 	{
 		long index = real_to_long(1.0f * 16.0f);
 		if (index < 0)
@@ -2513,15 +2541,16 @@ void transparent_queue_draw(void)
 PRIVATE inline void apply_stipple_opacity(real opacity)
 {
 	opacity = clamp_real(opacity, 0.0f, 1.0f);
-	if (!(fabs(g_stipple_opacity - opacity) < 0.0001f))
+	if (!(fabs(g_stipple_opacity - opacity) < k_stipple_opacity_tolerance))
 	{
 		D3DDevice_SetStipple(opacity_mask_for_value(opacity));
 		g_stipple_opacity = opacity;
 	}
 }
 
-// Queues a draw callback, sorted by the depth of a position. The callback gets a copy of the data, which must
-// fit in the item's 64-byte payload. The size is unchecked. Returns false when the queue is full.
+// Queues a draw callback at the depth of position and returns true if the queue has room.
+// The callback gets a copy of the data, which must fit in the item's 64-byte payload.
+// The size is unchecked. A full queue returns false.
 // @retail 0x1e4e0
 bool transparent_queue_add_callback(long size, point3f const *position, t_transparent_draw_callback callback, void const *data)
 {
@@ -2567,8 +2596,9 @@ CHECK_SIZE(s_transparent_geometry_payload, sizeof(((s_transparent_draw_item *)0)
 
 void __stdcall transparent_item_draw_geometry(void *payload);
 
-// Queues a draw for transparent_item_draw_geometry. begin, fill and end are callbacks: the first and the last
-// may be null. The data must fit in 36 bytes. The size is unchecked. Returns false if the queue is full.
+// Queues transparent geometry for drawing and returns true if the queue has room.
+// transparent_item_draw_geometry calls fill to supply the vertices. The begin and end callbacks may be null.
+// The data must fit in 36 bytes. The size is unchecked. A full queue returns false.
 // @retail 0x1e5e0
 bool transparent_queue_add_geometry(long size, long begin, long fill, long end,
 	long primitive, long layout, long stride, long count, void const *data, point3f const *position)
@@ -2680,23 +2710,28 @@ void vertex_constants_set_nodes(long handle, long index)
 	}
 }
 
+enum { k_prefetch_block_bytes = 32 };
+
 // Prefetches each complete 32-byte block and advances the caller's pointer by that many bytes.
 PRIVATE __inline void prefetch_table_lines(byte *&data, long size)
 {
-	for (long i = size / 32; i > 0; --i, data += 32)
+	for (long i = size / k_prefetch_block_bytes; i > 0; --i, data += k_prefetch_block_bytes)
 		_mm_prefetch((char const *)data, _MM_HINT_T0);
 }
 
 /* The part of s_visible_geometry_entry that says where it lies */
 struct s_render_transform_record
 {
-	dword unknown00;
+	dword render_flags;
 	long tag;
-	long handle;
+	long transform_table_handle;
 	dword flags;
-	byte unknown10[0xc];
+	byte draw_context_before_transform[k_visible_transform_offset];
 	transform4x3f const *transform;
 };
+CHECK_SIZE(s_render_transform_record, sizeof(s_visible_geometry_entry));
+CHECK_LAYOUT(offsetof(s_render_transform_record, transform_table_handle) ==
+	offsetof(s_visible_geometry_entry, transform_table_handle));
 
 // Uploads the transform or the node transforms of a visible entry to the vertex constants.
 // @retail 0x4d830
@@ -2722,13 +2757,14 @@ void visible_entry_set_transform(s_render_transform_record const *record)
 		D3DDevice_SetVertexShaderConstantFast(_vertex_constant_nodes, constants, 3);
 		g_single_node_upload_unused = 0;
 	}
-	else if (record->handle != NONE)
+	else if (record->transform_table_handle != NONE)
 	{
-		byte *data = (byte *)table_entry_data(record->handle);
-		long entry_count = (word)((s_render_model_matrix_set const *)data)->base_matrix_count;
+		byte *data = (byte *)table_entry_data(record->transform_table_handle);
+		long base_matrix_count = (word)((s_shader_transform_table const *)data)->base_matrix_count;
 		long size = 0;
-		if (entry_count > 0)
-			size = entry_count * sizeof(((s_shader_transform_table *)0)->transforms[0]) + offsetof(s_shader_transform_table, transforms);
+		if (base_matrix_count > 0)
+			size = base_matrix_count * sizeof(((s_shader_transform_table *)0)->transforms[0]) +
+				offsetof(s_shader_transform_table, transforms);
 		prefetch_table_lines(data, size);
 		dword flags = record->flags;
 		// Vertices that all follow one node need only that node's transform.
@@ -2737,7 +2773,7 @@ void visible_entry_set_transform(s_render_transform_record const *record)
 			long index = render_model_section_get_node(VISIBLE_ENTRY_SECTION(flags), record->tag);
 			if (index != NONE)
 			{
-				s_shader_transform_table *table = (s_shader_transform_table *)table_entry_data(record->handle);
+				s_shader_transform_table *table = (s_shader_transform_table *)table_entry_data(record->transform_table_handle);
 				s_shader_transform_row *constants;
 				if (table->entries[VISIBLE_ENTRY_REGION(flags)].count == 1)
 					constants = table->transforms[table->entries[VISIBLE_ENTRY_REGION(flags)].first];
@@ -2751,7 +2787,7 @@ void visible_entry_set_transform(s_render_transform_record const *record)
 				}
 			}
 		}
-		vertex_constants_set_nodes(record->handle, VISIBLE_ENTRY_REGION(flags));
+		vertex_constants_set_nodes(record->transform_table_handle, VISIBLE_ENTRY_REGION(flags));
 	}
 }
 
@@ -3010,8 +3046,8 @@ PRIVATE __forceinline dword stream_register_mask(byte const *descriptor)
 	return mask;
 }
 
-// Sets the vertex streams of a geometry part and up to three extra streams. The directions always
-// use packed normals. Returns true if the streams together supply every input in the mask.
+// Sets the vertex streams for a geometry part and returns true if they supply every input in the mask.
+// Up to three extra streams can supply inputs. The directions always use packed normals.
 // @retail 0x1c8c0
 bool vertex_streams_set_for_geometry(byte const *definition, dword mask,
 	s_vertex_buffer_view const *light_transfer, s_vertex_buffer_view const *directions, s_vertex_buffer_view const *colors)
@@ -3051,9 +3087,9 @@ bool vertex_streams_set_for_geometry(byte const *definition, dword mask,
 	return mask == 0;
 }
 
-// Loads the variant of a vertex program that suits a part and sets the part's vertex streams. info is the
-// s_geometry_part_summary of its section. Returns true if the streams supply all the inputs that the program
-// needs.
+// Loads a part's vertex program and sets its streams, returning true if they supply every input it needs.
+// info is the s_geometry_part_summary of the section. The part type selects the lightmapped
+// or unlightmapped program for that section.
 // @retail 0x1caa0
 bool geometry_part_set_vertex_shader(long tag, byte const *info, word const *kind, byte const *definition,
 	s_vertex_buffer_view const *light_transfer, s_vertex_buffer_view const *directions, s_vertex_buffer_view const *colors)
@@ -3129,8 +3165,8 @@ bool render_device_create_basic()
 	return result;
 }
 
-// Fills in a bitmap that points to the locked surface's pixels. Leaves the surface locked on success.
-// Returns false for an unknown format.
+// Returns true when the bitmap points to the surface's pixels and the surface remains locked.
+// An unknown format returns false before the lock.
 // @retail 0x1d2f0
 bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap)
 {
@@ -3196,8 +3232,8 @@ s_runtime_device_configuration g_runtime_device_configuration;
 long g_render_flicker_filter_level = NONE, g_render_soft_display_filter_state = NONE;
 bool g_frame_buffers_need_rebuild;
 
-// Stores the display settings and creates the device with them, or resets the one there is.
-// Returns true if the device pointer is nonnull, even after a failed reset.
+// Creates or resets the device and returns true if the device pointer is nonnull, even after a failed reset.
+// It stores the requested display settings before either operation.
 // @retail 0x128c0
 bool render_device_configure(s_render_device_settings const *settings)
 {
@@ -3222,11 +3258,13 @@ bool render_device_configure(s_render_device_settings const *settings)
 		break;
 	case 1:
 		parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-		parameters.FullScreen_PresentationInterval = 1 + ((byte)(g_runtime_device_configuration.flags >> 8) != 0 ? 0x80000000 : 0);
+		parameters.FullScreen_PresentationInterval = 1 +
+			((byte)(g_runtime_device_configuration.flags >> 8) != 0 ? D3DPRESENT_INTERVAL_IMMEDIATE : 0);
 		break;
 	case 2:
 		parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-		parameters.FullScreen_PresentationInterval = 2 + ((byte)(g_runtime_device_configuration.flags >> 8) != 0 ? 0x80000000 : 0);
+		parameters.FullScreen_PresentationInterval = 2 +
+			((byte)(g_runtime_device_configuration.flags >> 8) != 0 ? D3DPRESENT_INTERVAL_IMMEDIATE : 0);
 		break;
 	default:
 		parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -3738,7 +3776,7 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 	if (VISIBLE_ENTRY_OPACITY(entry) != k_opaque)
 	{
 		real opacity = (real)VISIBLE_ENTRY_OPACITY(entry) * (1.0f / 255.0f);
-		if (!(fabs(g_stipple_opacity - opacity) < 0.0001f))
+		if (!(fabs(g_stipple_opacity - opacity) < k_stipple_opacity_tolerance))
 		{
 			D3DDevice_SetStipple(opacity_mask_for_value(opacity));
 			g_stipple_opacity = opacity;
@@ -4030,8 +4068,8 @@ struct s_model_section_lookup
 enum { k_neutral_sort_level = 5 };
 #define k_no_breakable_surface_bit 0xff
 
-// Gets a visible part's material, its position and priority for sorting and, if it has one, its sort plane.
-// Returns false for missing geometry or a broken surface.
+// Returns true when it gets the part's material, sort position, priority and any sort plane.
+// Missing geometry, a model without a selected section or a broken surface returns false.
 // @retail 0x45ce0
 bool visible_part_get_sort_info(short index, s_visible_part_sort_context *context, short part, short region_index)
 {
@@ -4263,7 +4301,15 @@ void screen_flash_draw(void)
 	D3DDevice_End();
 }
 
+enum
+{
+	k_depth_sprite_screen_coordinates = 1,
+	k_depth_sprite_bitmap_coordinates = 2,
+	k_depth_sprite_color = 5
+};
+
 // Draws a rotated sprite at a given depth, with its screen position as texture coordinates.
+// The vertex program takes screen coordinates in attribute 1, bitmap coordinates in 2 and color in 5.
 // @retail 0x484b0
 void __stdcall sprite_draw_at_depth(point3f const *point, real depth, real half_width, real half_height, real cosine, real sine, dword color)
 {
@@ -4283,25 +4329,25 @@ void __stdcall sprite_draw_at_depth(point3f const *point, real depth, real half_
 			w = k_maximum_depth;
 		texture_stages_apply();
 		D3DDevice::Begin(D3DPT_TRIANGLEFAN);
-		D3DDevice::SetVertexDataColor(5, color);
-		D3DDevice::SetVertexData2f(2, 1.0f, 0.0f);
+		D3DDevice::SetVertexDataColor(k_depth_sprite_color, color);
+		D3DDevice::SetVertexData2f(k_depth_sprite_bitmap_coordinates, 1.0f, 0.0f);
 		/* Width and height are half sizes. Rotation precedes conversion to pixels. */
-		D3DDevice::SetVertexData2f(1, screen[0] + (half_width * cosine - half_height * sine) * extent[0],
+		D3DDevice::SetVertexData2f(k_depth_sprite_screen_coordinates, screen[0] + (half_width * cosine - half_height * sine) * extent[0],
 			screen[1] - (half_width * sine + half_height * cosine) * extent[1]);
 		D3DDevice::SetVertexData4f(k_vertex_attribute_position, screen[0] + (half_width * cosine - half_height * sine) * extent[0],
 			screen[1] - (half_width * sine + half_height * cosine) * extent[1], z, w);
-		D3DDevice::SetVertexData2f(2, 1.0f, 1.0f);
-		D3DDevice::SetVertexData2f(1, screen[0] + (half_width * cosine + half_height * sine) * extent[0],
+		D3DDevice::SetVertexData2f(k_depth_sprite_bitmap_coordinates, 1.0f, 1.0f);
+		D3DDevice::SetVertexData2f(k_depth_sprite_screen_coordinates, screen[0] + (half_width * cosine + half_height * sine) * extent[0],
 			screen[1] - (half_width * sine - half_height * cosine) * extent[1]);
 		D3DDevice::SetVertexData4f(k_vertex_attribute_position, screen[0] + (half_width * cosine + half_height * sine) * extent[0],
 			screen[1] - (half_width * sine - half_height * cosine) * extent[1], z, w);
-		D3DDevice::SetVertexData2f(2, 0.0f, 1.0f);
-		D3DDevice::SetVertexData2f(1, screen[0] - (half_width * cosine - half_height * sine) * extent[0],
+		D3DDevice::SetVertexData2f(k_depth_sprite_bitmap_coordinates, 0.0f, 1.0f);
+		D3DDevice::SetVertexData2f(k_depth_sprite_screen_coordinates, screen[0] - (half_width * cosine - half_height * sine) * extent[0],
 			screen[1] + (half_width * sine + half_height * cosine) * extent[1]);
 		D3DDevice::SetVertexData4f(k_vertex_attribute_position, screen[0] - (half_width * cosine - half_height * sine) * extent[0],
 			screen[1] + (half_width * sine + half_height * cosine) * extent[1], z, w);
-		D3DDevice::SetVertexData2f(2, 0.0f, 0.0f);
-		D3DDevice::SetVertexData2f(1, screen[0] - (half_width * cosine + half_height * sine) * extent[0],
+		D3DDevice::SetVertexData2f(k_depth_sprite_bitmap_coordinates, 0.0f, 0.0f);
+		D3DDevice::SetVertexData2f(k_depth_sprite_screen_coordinates, screen[0] - (half_width * cosine + half_height * sine) * extent[0],
 			screen[1] + (half_width * sine - half_height * cosine) * extent[1]);
 		D3DDevice::SetVertexData4f(k_vertex_attribute_position, screen[0] - (half_width * cosine + half_height * sine) * extent[0],
 			screen[1] + (half_width * sine - half_height * cosine) * extent[1], z, w);
@@ -4433,9 +4479,8 @@ void transparent_queue_add_merged_groups(void)
 	}
 }
 
-#if !GAME_BUILD // in the game build these are entries of g_render_state_cache (render_state_cache.h)
- dword  g_render_state_depth_function, g_render_state_depth_write_enabled;
-#endif
+CONSOLE_ONLY(dword g_render_state_depth_function;)
+CONSOLE_ONLY(dword g_render_state_depth_write_enabled;)
 
 enum
 {
@@ -4648,14 +4693,12 @@ void sprite_set_default_states(void)
 		/* Turns the alpha test off and clears the color sign of stage 0. The barrier is there to match the
 		   original's code. */
 		D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 0);
-#if GAME_BUILD // the port's device may still draw by its tables beside the game, so they are its own
-		D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
-#else
-		D3D__DirtyFlags |= D3DDIRTYFLAG_TEXTURE_STATE_0;
-		_ReadWriteBarrier();
-		D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
-		D3D__TextureState[0][D3DTSS_COLORSIGN] = 0;
-#endif
+		// The port's device may still draw by its tables beside the game, so they are its own.
+		PORT_ONLY(D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);)
+		CONSOLE_ONLY(D3D__DirtyFlags |= D3DDIRTYFLAG_TEXTURE_STATE_0;)
+		CONSOLE_ONLY(_ReadWriteBarrier();)
+		CONSOLE_ONLY(D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;)
+		CONSOLE_ONLY(D3D__TextureState[0][D3DTSS_COLORSIGN] = 0;)
 		D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 		g_render_state_cache[_render_state_alpha_blend_enabled] = 1;
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
@@ -5024,9 +5067,9 @@ struct s_shader_pass_lookup
 	long program;
 };
 
-// Applies the requested pass or all passes of a shader stage, skipping variants without a vertex program.
-// With copy set, each pass fills the target levels. Otherwise it only selects the target. Returns true if
-// at least one pass was applied.
+// Applies shader passes to a target and returns true if it applies at least one pass.
+// It selects the requested pass or all passes for NONE. It skips variants without a vertex program.
+// With copy set, each pass fills the target levels. Otherwise it only selects the target.
 // @retail 0x16610
 bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, long variant,
 	long target, bool copy)
@@ -5183,8 +5226,8 @@ struct s_filter_coordinates
 };
 enum { k_filter_coordinates_scale_with_far_distance_flag = 1 };
 
-/* The results of the blurs of a screen effect have at least this many pixels a side, and altogether at most
-   those of 320 by 240. */
+/* Each blur result has at least 64 pixels on each side and at most as many pixels as a 320 by 240 image.
+   The limit applies separately to each filter. */
 enum
 {
 	k_screen_filter_minimum_size = 64,
@@ -5532,7 +5575,7 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 {
 	shader_inputs_set_context(0);
 	g_shader_input_state.bitmap_index = NONE;
-	if ((stage == _render_mode_offscreen || stage == _render_mode_after_lights || stage == _render_mode_transparent) && !(fabs(g_stipple_opacity - 1.0f) < 0.0001f))
+	if ((stage == _render_mode_offscreen || stage == _render_mode_after_lights || stage == _render_mode_transparent) && !(fabs(g_stipple_opacity - 1.0f) < k_stipple_opacity_tolerance))
 	{
 		D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
 		g_stipple_opacity = 1.0f;
@@ -5907,6 +5950,7 @@ void __stdcall interface_quad_set_material(void *material)
 		// The pixel shader. The first two stages multiply each bitmap by its color and the first bitmap by the
 		// color of the vertices as well.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+		// This form stands to match the original's code.
 		g_render_pixel_shader_definition.PSTextureModes = (((source->bitmaps[2] != 0) << 5) |
 			(source->bitmaps[1] != 0)) << 5 | (source->bitmaps[0] != 0);
 		color4f colors[k_interface_quad_stage_count];
@@ -6053,9 +6097,10 @@ void vertex_constants_set_current_nodes(long index);
 /* The detail level of a model drawn without an object: the second finest of the six */
 enum { k_model_without_object_detail_level = 4 };
 
-// Draws a whole model without an object from given node transforms, if its sections are loaded. Uses the
-// passes of the transparent stage, and only parts that take no light from a lightmap.
-// Leaves the shader input context pointing to a local variable.
+// Draws a whole model without an object from given node transforms, if its sections are loaded.
+// It uses the passes of the transparent stage and only parts that take no light from a lightmap.
+// When it sets the shader input context, it leaves that context pointing to a local variable
+// that is no longer valid after the call.
 // @retail 0x4c690
 void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
 {
@@ -6141,9 +6186,9 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
 							shader_pass_set(material->shader_tag_index, 0, _render_mode_transparent, pass, 0, 1024.0f);
 							D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 							long count = part->count;
-							word const *vertices = geometry->indices + part->first;
+							word const *indices = geometry->indices + part->first;
 							texture_stages_apply();
-							D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLESTRIP, count, vertices);
+							D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLESTRIP, count, indices);
 						}
 					}
 				}
@@ -6428,7 +6473,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
 	g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 	g_render_pixel_shader_definition.PSCombinerCount = 2;
 	g_render_pixel_shader_definition.PSConstant0[0] = 0xb0b080;  // a yellow and white, mixed by the texture
-	g_render_pixel_shader_definition.PSConstant1[0] = 0xffffff;
+	g_render_pixel_shader_definition.PSConstant1[0] = k_pixel32_rgb_mask;
 	g_render_pixel_shader_definition.PSAlphaInputs[0] =
 		PS_COMBINERINPUTS(_combiner_texture0 | k_combiner_expanded, _combiner_one, 0, 0);
 	g_render_pixel_shader_definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
@@ -6615,9 +6660,11 @@ struct s_texture_stage_transform
 	struct { real x, y, z, w; } rows[2];
 };
 
-// Draws a strip of sprites and returns false if the bitmap request yields no texture.
+// Tries to draw a strip of sprites and returns true if the bitmap check allows drawing to proceed.
+// A request that yields no texture returns false. True does not guarantee that any sprite is visible.
 // Point sprites use the supplied cosine and sine. Sprites at segment midpoints follow the projected
-// segments when projection succeeds. Filtered sprites draw only when the depth ramp changes their depth.
+// segments when projection succeeds. Mode 0 of the depth ramp shader maps the sprite's depth range
+// to a value from 0 to 1. Filtered sprites draw only when the adjusted depth differs from their depth.
 // @retail 0x4f7e0
 bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, long count, long bitmap,
 	real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -6689,6 +6736,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
 				real high = PIN(depth + radius, g_render_view_storage.camera.near_distance, g_render_view_storage.camera.far_distance);
 				if (high > low && depth != 0.0f)
 				{
+					// _depth_ramp_sprites returns the start of the fade in world units, clamped to the near plane.
 					real adjusted_depth;
 					if (depth_ramp_set_pixel_shader((byte const *)NONE, low, high, 0, true, true, true, false, &adjusted_depth) && depth != adjusted_depth)
 					{
@@ -6764,8 +6812,9 @@ PRIVATE inline real clamp_real(real x, real low, real high);
 /* A strip of quads, for which the headers of the graphics device used here have no name */
 enum { k_primitive_quad_strip = 9 };
 
-// Draws a layer of a weather tag over the view from three moving textures, within its depth range.
-// Returns true even when nothing is drawn.
+// Tries to draw a weather layer over the view from three moving textures and always returns true.
+// Mode 3 of the depth ramp shader maps the layer's depth range to a value from 0 to 1.
+// An unusable range skips the draw.
 // @retail 0x37a60
 bool __stdcall weather_layer_draw(void *context)
 {
@@ -6828,6 +6877,8 @@ bool __stdcall weather_layer_draw(void *context)
 	configuration.final_color.red = PIN(input->final_color.red, 0.0f, 1.0f);
 	configuration.final_color.green = PIN(input->final_color.green, 0.0f, 1.0f);
 	configuration.final_color.blue = PIN(input->final_color.blue, 0.0f, 1.0f);
+	// _depth_ramp_weather returns the start of the fade, clamped to the near plane.
+	// The layer uses that depth for its vertices and only tests depth beyond the near plane.
 	real depth;
 	if (depth_ramp_set_pixel_shader((byte const *)&configuration, input->ramp_start, input->ramp_end, 3,
 		false, false, true, true, &depth))
@@ -6875,7 +6926,7 @@ bool __stdcall weather_layer_draw(void *context)
 		device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_ONE);
 		device_state_write_cached(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 		device_state_write_cached(D3DRS_BLENDOP, D3DBLENDOP_ADD);
-		device_state_write_cached(D3DRS_BLENDCOLOR, 0xffffff);
+		device_state_write_cached(D3DRS_BLENDCOLOR, k_pixel32_rgb_mask);
 		device_state_write_cached(D3DRS_ALPHATESTENABLE, 1);
 		device_state_write_cached(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
 		device_state_write_cached(D3DRS_ALPHAREF, 0);
@@ -6986,6 +7037,10 @@ PRIVATE __forceinline void scenario_screen_effects_draw()
 	}
 }
 
+#define k_default_bloom_threshold 0.9f
+#define k_bloom_blur_passes 3.992f
+#define k_bloom_blur_falloff 0.25f
+
 // Resets exposure if available, then draws bloom, scenario screen effects and additive lens flares in that order.
 // @retail 0x13870
 void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
@@ -7002,10 +7057,10 @@ void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 	{
 		real strength = 0.0f;
 		real extra = 0.0f;
-		real brightness_threshold = 0.9f;
+		real brightness_threshold = k_default_bloom_threshold;
 		bloom_get_current_settings(&strength, &extra);
 		if (state)
-			brightness_threshold = (1.0f - (1.0f - state->curve.range.smoothed_high)) * 0.9f;
+			brightness_threshold = (1.0f - (1.0f - state->curve.range.smoothed_high)) * k_default_bloom_threshold;
 		if (strength > 0.0f)
 		{
 			real scaled = (extra + 1.0f) * strength * 0.5f;
@@ -7015,7 +7070,8 @@ void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 				brightness_threshold = (g_render_view_storage.view_context.brightness_threshold - brightness_threshold) * g_render_view_storage.view_context.gamma_weight + brightness_threshold;
 				strength = (g_render_view_storage.view_context.bloom_strength - strength) * g_render_view_storage.view_context.gamma_weight + strength;
 			}
-			render_filter_bloom(3.992f, brightness_threshold, strength, 0.25f, 0.0f, true, g_frame_parameters.mode == _frame_mode_without_lens_flares);
+			render_filter_bloom(k_bloom_blur_passes, brightness_threshold, strength, k_bloom_blur_falloff,
+				0.0f, true, g_frame_parameters.mode == _frame_mode_without_lens_flares);
 		}
 	}
 	scenario_screen_effects_draw();
@@ -7359,6 +7415,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 	{
 		// Up to three bitmaps have a color and an alpha each. The default white is stored as a point.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+		// This form stands to match the original's code.
 		g_render_pixel_shader_definition.PSTextureModes = (((quad->bitmaps[2] != 0) << 5) |
 			(quad->bitmaps[1] != 0)) << 5 | (quad->bitmaps[0] != 0);
 		color4f colors[k_interface_quad_stage_count];
@@ -7606,7 +7663,7 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
 	device_state_write_cached(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	device_state_write_cached(D3DRS_ZBIAS, 0);
 	render_state_set_blend_mode(((s_contrail_shader *)shader)->blend_mode);
-	if (!(fabs(g_stipple_opacity - 1.0f) < 0.0001f))
+	if (!(fabs(g_stipple_opacity - 1.0f) < k_stipple_opacity_tolerance))
 	{
 		D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
 		g_stipple_opacity = 1.0f;
@@ -7666,7 +7723,8 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
 		count = 1;
 	}
 	g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
-	// The alpha of the vertices' first color fades the ribbon, in a way that suits the blend mode.
+	// Stage 0 copies the second vertex color's alpha into the first color register.
+	// The next stage uses that alpha to fade the ribbon according to the blend mode.
 	if (!(flags & k_contrail_keeps_strength_flag))
 	{
 		switch (((s_contrail_shader *)shader)->blend_mode)
@@ -7809,15 +7867,13 @@ enum
 // @retail 0x1f5c0
 void __stdcall font_render_cache_add_character(long character_index)
 {
-	// As in the original, neither the decoder nor the row copy checks that the pixels fit.
+	// On the console neither the decoder nor the row copy checks that the pixels fit.
 	word pixels[k_character_pixel_limit];
 	if (font_cache_character_render_index_get(character_index) != NONE)
 		return;
 	s_font_character_header *header = font_cache_character_get_header(character_index);
-#if GAME_BUILD /* The console's code gives the character a place first and never asks whether its pixels came. */
-	if (!font_cache_character_copy_pixels(character_index, pixels))
-		return;
-#endif
+	// Without pixels, or with too many, the character gets no place. The console never asks.
+	PORT_LEAVE_IF(!font_cache_character_copy_pixels(character_index, pixels));
 	bool removed = false;
 	// A new line when the character does not fit behind the last one
 	if (header->width + g_glyph_cache.cursor.fields.x > k_glyph_bitmap_size)
@@ -7868,9 +7924,7 @@ void __stdcall font_render_cache_add_character(long character_index)
 	font_render_entry_get(slot)->character_index = character_index;
 	font_render_entry_get(slot)->position.x = g_glyph_cache.cursor.fields.x;
 	font_render_entry_get(slot)->position.y = g_glyph_cache.y;
-#if !GAME_BUILD
-	font_cache_character_copy_pixels(character_index, pixels);
-#endif
+	CONSOLE_ONLY(font_cache_character_copy_pixels(character_index, pixels);)
 	// The device may still read the pixels of a character that was taken off, so wait for it in that case.
 	long wait = 0;
 	if (removed)
@@ -7972,6 +8026,7 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 	g_render_cull_mode = D3DCULL_CCW;
 	g_render_reverse_cull_mode = D3DCULL_CW;
 	render_view_set_constants(frame->scaled, frame->view, (real const *)frame->projection, frame->mode);
+	// The saved frame names the fields inside target_clear_settings.
 	if (((s_saved_frame_view *)g_frame_storage.data)->clears_target)
 	{
 		dword color = 0;
@@ -8013,6 +8068,8 @@ extern long g_render_view_stack_top;
 struct s_render_camera_viewport;
 
 // Clears alpha for split screen, leaves the current view and restores the saved view below it if there is one.
+// The copy starting at camera.position restores the whole s_camera_storage record.
+// The restored camera supplies the new projection matrices.
 // @retail 0x13c20
 void view_stack_pop()
 {

@@ -28,7 +28,8 @@ CHECK_OFFSET(s_pathfinding_object, scenery_pathfinding_index, 0x130);
 CHECK_OFFSET(s_pathfinding_object, machine_pathfinding_index, 0x1d4);
 
 /* Fill up to maximum_count slots in scenario order for scenery, then machines.
-   Missing objects and BSP instance slots hold NONE. Return the full slot count, including
+   A placement at or beyond maximum_count ends the walk for that object type.
+   Unfilled slots and BSP instance slots hold NONE. Return the full slot count, including
    BSP instances and slots beyond the end of the buffer. */
 long __fastcall path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count);
 

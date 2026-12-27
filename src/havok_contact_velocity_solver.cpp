@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /Op
-// Builds a velocity-biased contact constraint and appends a solver callback to bias its friction rows.
+// Builds a contact constraint that accounts for a moving surface. A solver callback adds the
+// signed surface velocity along each of the two friction directions to the corresponding row.
 // The builder reads the velocity from body A's surface velocity property and ignores the modifier's
 // stored velocity pointer. The contact modifier supplies the sign in scale_b.
 #include "havok_contact_modifiers.h"

@@ -320,9 +320,10 @@ void object_widget_delete(long object_index, long handle)
 	}
 }
 
-// Fills the surface's sort record and returns true if the material pass has a shader variant for this stage.
-// Uses the object lightmap variant and, for an object shadow in the small shadow map, the single-object
-// shadow-caster variant. Other stages keep the material's choice. NONE skips the stage and returns false.
+// Fills the surface's sort record and returns true if the selected shader variant is not NONE.
+// The lightmap stage always uses the object lightmap variant. The shadow caster stage uses the
+// single-object variant for an object shadow in the small shadow map and the model variant otherwise.
+// Both stages override the material's choice. Other stages keep it. NONE skips the stage and returns false.
 // @retail 0xd4bc0
 bool __stdcall render_queue_fill_surface_record(long tag, long context, long detail_pass, long stage,
 	long stage_entry_index, long handle, void *record)

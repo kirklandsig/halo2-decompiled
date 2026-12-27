@@ -337,11 +337,11 @@ void creature_apply_impulse(long object_index, vector3f const *impulse)
 		vector3f axis;
 		cross3f(g_real_math_up3d, impulse, &axis);
 		vector3f_normalize_get_length(&axis);
-		real first_axis = axis.i;
+		real axis_i = axis.i;
 		real fraction = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
 		real magnitude = (real)sqrt(impulse->i * impulse->i + (impulse->j * impulse->j + impulse->k * impulse->k));
 		real scale = fraction * magnitude * k_creature_impulse_spin_radians;
-		object->angular_velocity.i += scale * first_axis;
+		object->angular_velocity.i += scale * axis_i;
 		object->angular_velocity.j += scale * axis.j;
 		object->angular_velocity.k += scale * axis.k;
 	}
@@ -563,7 +563,8 @@ CHECK_OFFSET(s_creature_animation_request, uses_move_animation, 8);
 CHECK_OFFSET(s_creature_animation_request, forces_restart, 0xb);
 
 // Advances the base animation and returns true if the creature is alive or its animation reports its end.
-// A true result keeps the creature active. The swarm can mark a dead creature for deletion at that point.
+// A true result keeps the creature active. When a request ends, the swarm can revive the dead biped
+// the creature rides and mark the creature for deletion, even if it fails to create the new actor.
 // Fills in request with the next animation. An explicit request comes first.
 // A request that still plays can hold back a movement animation.
 // @retail 0x119380
@@ -942,6 +943,7 @@ long creature_strike_enemy_in_path(long creature_index)
 			else if ((bool)((definition->flags >> _creature_attaches_on_hit_bit) & 1))
 			{
 				// Face into the surface and begin the repeating damage timer.
+				// From here to the end of this branch, velocity holds the new forward direction.
 				vector3f_negate(&hit_normal, &velocity);
 				vector3f attached_left;
 				vector3f attached_up;
@@ -976,7 +978,7 @@ long creature_strike_enemy_in_path(long creature_index)
 	return target_index != NONE;
 }
 
-// Updates movement, animation and attacks. Returns true while the creature needs another tick.
+// Updates movement, animation and attacks and returns true if the creature needs another tick.
 // @retail 0x118700
 bool __stdcall creature_update(long object_index)
 {

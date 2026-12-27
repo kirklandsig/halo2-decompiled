@@ -36,11 +36,11 @@
 #include "object_placement_data.h"
 #include "game_engine_shared_rules.h"
 #include "simulation_event_dispatch_and_controls.h"
+#include "port_differences.h"
 #include <limits.h>
 
 enum
 {
-	k_byte_to_bit_shift = k_bits_per_byte_shift,
 	k_unit_team_bits = 4,
 	k_unit_controller_bits = 4,
 	k_unit_controller_slot_count = 1 << k_unit_controller_bits,
@@ -113,7 +113,7 @@ void c_unit_type::write_creation_data(long data_size, s_entity_info *info, long 
 {
 	simulation_object_write_creation(info, stream, this);
 	player_appearance_encode(stream, &((s_unit_entity_state const *)info)->appearance);
-	if ((stream->size_in_bytes << k_byte_to_bit_shift) - stream->bit_position >= 1 &&
+	if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= 1 &&
 		((s_unit_entity_state const *)info)->team_index != NONE)
 		stream->data[stream->bit_position / CHAR_BIT] |= (byte)(1 << (stream->bit_position % CHAR_BIT));
 	stream->bit_position++;
@@ -192,8 +192,8 @@ long c_unit_type::place_object(long data_size, s_entity_info *info, long *flags,
 	return unit_index;
 }
 
-// Reads a weapon definition, which is sent as its place in the scenario's list plus one, in 9 bits. Returns
-// NONE for 0 or a place outside the list.
+// Returns the weapon definition index from the scenario's list, or NONE for a missing or invalid entry.
+// The stream carries the position in the list plus one in 9 bits. Zero means no weapon.
 static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream)
 {
 	long result = NONE;
@@ -278,17 +278,17 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 
 	if (bitstream_read_flag(stream))
 	{
-		// Zero means no selection. As in the original, distinct slots 4 through 6 pass despite the four-slot inventory.
+		// Zero means no selection.
 		update->weapon_set_identifier = (short)(bitstream_read_number(stream, k_unit_weapon_set_bits) - 1);
 		update->desired_primary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 		update->desired_secondary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 		*flags |= k_unit_update_weapon_set;
 		if (update->desired_primary_slot != NONE && update->desired_primary_slot == update->desired_secondary_slot)
 			is_valid = false;
-#if GAME_BUILD /* The three bits reach slot 6, which the unit would take over and look up. */
-		if (update->desired_primary_slot >= k_unit_weapon_slot_count || update->desired_secondary_slot >= k_unit_weapon_slot_count)
-			is_valid = false;
-#endif
+		// The three bits reach slot 6, but a unit has four. The console takes two different ones of the others too, and
+		// the unit looks them up.
+		PORT_SET_IF(update->desired_primary_slot >= k_unit_weapon_slot_count ||
+			update->desired_secondary_slot >= k_unit_weapon_slot_count, is_valid, false);
 	}
 
 	// Each slot can carry a new weapon, new ammunition or both.
@@ -330,22 +330,19 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 
 	// Camouflage has a presence bit and a separate on/off bit.
 	// The next two bits are read in place to match the original's code.
-	// As in the original, a read right at capacity takes a bit past the end before the final check fails.
+	// On the console a read right at capacity takes a bit past the end before the final check fails (STREAM_HOLDS_BIT).
 	long capacity = stream->size_in_bytes;
-	capacity <<= k_byte_to_bit_shift;
-#if GAME_BUILD /* The bit at the limit is the first behind the data. */
-	capacity--;
-#endif
+	capacity <<= k_bits_per_byte_shift;
 	long position = stream->bit_position;
 	bool has_camouflage_update = false;
-	if (position <= capacity)
+	if (STREAM_HOLDS_BIT(position, capacity))
 		has_camouflage_update = (stream->data[position / CHAR_BIT] & (1 << (position % CHAR_BIT))) != 0;
 	stream->bit_position = position + 1;
 	if (has_camouflage_update)
 	{
 		long next_position = stream->bit_position;
 		bool active = false;
-		if (next_position <= capacity)
+		if (STREAM_HOLDS_BIT(next_position, capacity))
 			active = (stream->data[next_position / CHAR_BIT] & (1 << (next_position % CHAR_BIT))) != 0;
 		stream->bit_position = next_position + 1;
 		update->has_active_camouflage = active;
@@ -395,7 +392,7 @@ static __forceinline void unit_update_write_checked(s_bitstream *stream, dword v
 // Writes one bit if there is room for it. The position moves on either way.
 static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 {
-	if ((stream->size_in_bytes << k_byte_to_bit_shift) - stream->bit_position >= 1 && value)
+	if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= 1 && value)
 		stream->data[stream->bit_position / CHAR_BIT] |= (byte)(1 << (stream->bit_position % CHAR_BIT));
 	stream->bit_position++;
 }
@@ -615,7 +612,9 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 	if (update_flags & k_unit_update_camouflage)
 	{
 		s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
-		// These two byte-based stores keep the object table reloads between changes.
+		// The first store sets unit->camouflage_strength to the received strength. On activation the second
+		// sets camouflaged_unit->camouflage_fade_rate to k_initial_camouflage_fade_rate until the final store.
+		// These byte-based stores keep the object table reloads between changes.
 		*(real *)((byte *)unit + offsetof(s_unit_record, camouflage_strength)) = update->camouflage_strength;
 		if (update->has_active_camouflage)
 		{

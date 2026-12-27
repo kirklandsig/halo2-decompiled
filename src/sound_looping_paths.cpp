@@ -133,7 +133,8 @@ PRIVATE inline real sound_inside_gain(s_loop_path_sound const *sound)
 	return 1.0f;
 }
 
-// The background sound that an ambient loop plays, or NONE for any other loop.
+// Returns the index of the loop's background sound in the level, or NONE if it has none.
+// Nonambient loops and the listener's separate detail loop give NONE.
 PRIVATE inline long loop_path_source(s_loop_path_datum const *sound)
 {
 	return sound->type == _object_looping_sound_ambient ? (long)sound->ambient_source_index : NONE;

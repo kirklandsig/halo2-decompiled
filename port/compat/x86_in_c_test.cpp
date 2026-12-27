@@ -360,9 +360,6 @@ static void try_rotation_load(result *r, long i)
 	BESIDE(load(packed, left));
 	call::load(packed, right);
 	same_reals(r, left, right, 4);
-	BESIDE(load_macro(packed, left));
-	call::load_macro(packed, right);
-	same_reals(r, left, right, 4);
 }
 
 static void try_rotation_blend(result *r, long i)

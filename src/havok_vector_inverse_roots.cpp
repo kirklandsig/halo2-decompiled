@@ -13,5 +13,5 @@ void __cdecl havok_vector_inverse_sqrt_xyz(float *vector)
 	vector[0] = 1.0f / (float)sqrt(vector[0] + FLT_EPSILON);
 	vector[1] = 1.0f / (float)sqrt(vector[1] + FLT_EPSILON);
 	vector[2] = 1.0f / (float)sqrt(vector[2] + FLT_EPSILON);
-	memset(vector + 3, 0, 4);
+	memset(vector + 3, 0, sizeof(float));
 }

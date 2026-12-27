@@ -213,8 +213,10 @@ struct s_sound_source_callbacks
 	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker,
 		s_sound_source_location *location);
 
-	/* on_voice_start also runs when a sound keeps its voice. on_voice_update supplies the
-	   current permutation address and playback time in seconds as real bits. */
+	/* on_voice_start tells the source that the sound gets or keeps a voice.
+	   on_voice_update tells the source which variation of the sound is playing and how far
+	   playback has advanced. It supplies the permutation address and the playback time
+	   in seconds as real bits. */
 	void (__stdcall *on_voice_start)(long object_index, long tag_index, long sound_index, long marker_address);
 	void (__stdcall *on_voice_update)(long object_index, long marker_address, long tag_index,
 		long pitch_range_index, long permutation_address, long playback_time_bits);
@@ -227,7 +229,8 @@ struct s_sound_source_callbacks
 	void (__stdcall *stop)(long object_index, long sound_index, long reason);
 	void (__stdcall *detach)(long object_index, long sound_index);
 
-	/* compare tests markers for voice sharing. same_source groups objects for voice limits. */
+	/* compare returns true if the markers allow two sounds to share a voice.
+	   same_source returns true if two objects count as one source for voice limits. */
 	bool (__stdcall *compare)(void const *first_marker, void const *second_marker);
 	bool (__stdcall *same_source)(long first_object_index, s_sound_source_state const *first,
 		long second_object_index, s_sound_source_state const *second);

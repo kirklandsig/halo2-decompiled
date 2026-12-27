@@ -39,7 +39,8 @@ struct s_unit_grenade_release_event_data
 };
 CHECK_SIZE(s_unit_grenade_release_event_data, 0x1c);
 
-/* A melee attack starts with a normal strike (1) or a lunge (2). A grenade throw starts with type 0 or 1. */
+/* A melee attack starts with a normal strike (1) or a lunge (2).
+   For a grenade throw, type selects grenade definition 0 or 1 in the globals tag. */
 struct s_unit_action_event_data
 {
 	short type;

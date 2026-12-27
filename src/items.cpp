@@ -505,7 +505,8 @@ PRIVATE inline void item_iterator_new(s_object_table_cursor *iterator)
 	iterator->object_index = NONE;
 }
 
-// Find the first item with a running detonation timer. On failure the caller's index stays unchanged.
+// Returns true and writes the index of the first active item with a running detonation timer.
+// On failure the caller's index stays unchanged.
 // @retail 0x10ca00
 bool __stdcall items_find_detonating(long *item_index)
 {
@@ -698,6 +699,7 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 		s_bsp3d *collision = &bsp->instance_definitions[instance.definition_index].bsp;
 		bsp3d_get_plane(collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
 		matrix_transform_vector(&instance.transform, &plane.n, &plane.n);
+		// The translation along the normal adds to the plane distance.
 		plane.d = dot3f((vector3f const *)&instance.transform.position, &plane.n) + instance.transform.scale * plane.d;
 	}
 }
@@ -993,7 +995,7 @@ void item_align_to_surface(long object_index, vector3f const *surface_normal, po
 				cross3f(&marker.matrix.up, surface_normal, &axis);
 				vector3f_scale(&axis, 1.0f / root, &rotation.vector);
 				rotation.scalar = root * 0.5f;
-				quaternion_rotate_point(&rotation, (point3f const *)&marker.matrix.forward, (point3f *)&forward);
+				quaternion_rotate_point(&rotation, &marker.matrix.forward.xyz, &forward.xyz);
 			}
 			else
 			{
@@ -1298,7 +1300,7 @@ void __stdcall item_update_motion(long object_index)
 	}
 }
 
-/* Advances the item by one tick and reports whether it needs another update.
+/* Advances the item by one tick and returns true to keep it awake for another update.
    The tick that requests deletion after a detonation still returns true.
    In the level's clusters, check the support under a resting item, damp its spin and advance
    the detonation timer. If the support breaks or disappears, gravity can start the item
@@ -1400,7 +1402,8 @@ bool __stdcall item_advance_tick(long object_index)
 			}
 			keep_awake = true;
 		}
-		// Owned items can request textures here. Outside the clusters they need a parent.
+		// An item can request textures here if it has an object credited for its effects.
+		// Outside the clusters it needs a parent instead.
 		if (item->object.owner_object_index != NONE && definition->bitmaps.count > 0)
 			bitmap_references_request_textures((s_bitmap_tag_reference_list *)&definition->bitmaps);
 	}

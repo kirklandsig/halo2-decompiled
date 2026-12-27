@@ -129,7 +129,9 @@ public:
 };
 
 // The boxes count as touching if the separation along all fifteen axes is at most contact_tolerance.
-// A negative separation gives the depth of overlap along that axis.
+// The magnitude of a negative separation gives the depth of overlap along that axis.
+// After testing nearly parallel edges, the query stores -1e17 in place of their separation
+// to discourage the contact search from choosing that axis.
 class c_havok_box_box_overlap_view
 {
 public:

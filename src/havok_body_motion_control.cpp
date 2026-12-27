@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// Havok (third-party physics library): sets a rigid body's linear velocity or applies a point impulse,
-// waking the body's simulation island (a group of bodies that wake and sleep together) if it is asleep.
+// Havok sets a rigid body's linear velocity or applies an impulse at a point.
+// Both operations request activation if the body's simulation island is asleep.
+// An island is a group of bodies that wake and sleep together. Havok is a third-party physics library.
 
 #include "havok_body_motion_control.h"
 

@@ -31,8 +31,7 @@ enum
 {
 	_firing_position_retreat = 1,
 	_aim_origin_alternate_head = 2,
-	k_retreat_fallback_line = 0xc,
-	k_retreat_dialogue_priority = 0xd
+	k_retreat_fallback_line = 0xc
 };
 
 #define k_retreat_repeller_weight 10.0f
@@ -167,6 +166,7 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 	{
 		actor_update_path_location(route->threat_actor_index);
 		s_actor_view *threat = actor_get(route->threat_actor_index);
+		// The full object record supplies the cluster containing the unit.
 		s_object_common_datum *unit = (s_object_common_datum *)object_get(threat->unit_index);
 		request.has_explicit_point = true;
 		request.explicit_point = threat->position;
@@ -210,6 +210,7 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 	long unit_index = actor->unit_index;
 	s_unit_record *unit = (s_unit_record *)((s_object_header_view *)g_object_headers->data)
 		[unit_index & k_record_pool_index_mask].object;
+	// The dialogue state lies at a variable offset inside the unit.
 	if (((s_unit_dialogue_state *)((byte *)unit + unit->dialogue_offset))->request.priority <= 0)
 	{
 		if (((s_retreat_slot_state *)slot)->route.dialogue_delay_ticks > 0)
@@ -248,12 +249,12 @@ bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *
 			point3f aim_origin;
 			path_point_get_world_position(&destination->point, &retreat_point);
 			// For a position on a moving object, looks up the cluster above its world point and discards the result, as in the original.
-			if (destination->output_index != NONE)
+			if (destination->binding_index != NONE)
 				structure_find_cluster_above_point(g_loaded_level_section, &retreat_point);
 			actor_predict_aim_origin(actor->unit_index, _aim_origin_alternate_head, &retreat_point, NULL, NULL, &aim_origin);
 			long ignored_object_index = threat_prop->object_index;
-			s_object_common_datum *threat_object = (s_object_common_datum *)object_get(ignored_object_index);
-			if (threat_object->object_type == _object_kind_biped && threat_object->parent_index != NONE)
+			s_slot_object_view *threat_object = object_get(ignored_object_index);
+			if (threat_object->type == _object_kind_biped && threat_object->parent_index != NONE)
 				ignored_object_index = threat_object->parent_index;
 			ignored_object_index = object_get_controlling_parent(ignored_object_index);
 			short sight_rating = ai_rate_line_of_sight(destination->cluster_index, &aim_origin,

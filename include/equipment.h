@@ -8,7 +8,9 @@
 #include "tag_links.h"
 
 /* Touching _equipment_none does nothing. A player can consume _equipment_no_effect and get the
-   pickup message and sound without gaining a power. */
+   pickup message and sound without gaining a power.
+   _equipment_second_timed_effect adds time to the player's second powerup timer.
+   Both timers count down, but only camouflage changes the unit when it starts, extends or expires. */
 enum e_equipment_kind
 {
 	_equipment_none = 0,

@@ -12,7 +12,8 @@
 #include "havok_scenery_map.h"
 #include "scenario_object_placement.h"
 
-// Reserve space in game state for up to 2000 scenery objects on the first call.
+// Reserve the scenery lookup table in game state on the first call.
+// The table holds up to 2000 object indices.
 // havok_allocate_simulation_resources calls this function.
 // @retail 0x1edbc0
 void havok_scenery_map_allocate(void)

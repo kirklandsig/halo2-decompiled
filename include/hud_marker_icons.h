@@ -22,7 +22,7 @@ struct s_hud_marker_icon_placement
 	real forward_i;
 	real forward_j;
 	point2f position; /* Pointer tip in screen pixels. */
-	real size; /* Zero inside the view, one at the edge to double the pointer width. */
+	real extra_width_fraction; /* Zero inside the view, one at the edge to double the pointer width. */
 	bool is_at_edge;
 	byte is_offscreen; /* Projection sets this to 1 exactly when it sets is_at_edge. */
 	bool is_blocked; /* The camera trace hit an obstacle before the target. */

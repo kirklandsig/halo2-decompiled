@@ -365,7 +365,9 @@ long sound_effect_start_standalone(long platform_playback, real scale, short sou
 	return effect_index;
 }
 
-// Starts the end sounds and asks companion loops to end. The next sound_effects_update deletes the effect.
+// Starts the end sounds and sends the final requests to companion loops.
+// A loop that follows its parent takes its request from the parent's playback state.
+// Other loops get an end request. The next sound_effects_update deletes the effect.
 // @retail 0x21d360
 void sound_effect_stop(long effect_index)
 {
@@ -377,9 +379,10 @@ void sound_effect_stop(long effect_index)
 	effect->is_pending_deletion = true;
 }
 
-// Tells sound_effects_update whether to continue an effect this frame. Standalone effects continue until stopped.
-// Effects of looping sounds never update here. A sound's original source can refuse an update.
-// Once it lets go, later updates skip the source.
+// Returns true if sound_effects_update should continue the effect this frame.
+// Standalone effects continue until stopped. Effects of looping sounds never update here.
+// If a sound's original source refuses an update, later updates skip the source.
+// The effect can still continue this frame if the sound plays once and its class allows it.
 // @retail 0x21d5a0
 bool sound_effect_can_update(long effect_index)
 {

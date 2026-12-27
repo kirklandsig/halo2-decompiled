@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* What happens when a player touches a flag or bomb that lies on the ground. */
+/* Handles a player touching a flag or bomb, including one attached to a crate or machine. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -21,13 +21,13 @@ enum
 	_statistic_ctf_bomb_returns = 0x16
 };
 
-/* the team that an event names: none for the neutral slot 8 */
+/* Returns the team number for the event, or NONE for neutral slot 8. */
 static __forceinline long event_team(short team)
 {
 	return team == _objective_slot_neutral ? NONE : team;
 }
 
-/* Returns a friendly flag or an opposing bomb when a player touches it away from home.
+/* Sends a friendly flag or an opposing bomb home when a player touches it away from home.
    Ignores neutral items. With touch return off, the game can warn the player instead.
    Distributed clients leave returns to the host. The finish countdown disables returns.
    Both returns count toward statistics. Only flag returns earn a medal.

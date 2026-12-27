@@ -37,8 +37,9 @@ enum
 	k_text_property_count = 2      /* text and language */
 };
 
-// Copies all of the user's received messages into entries, which must have room for k_maximum_messages.
+// Copies the user's inbox summaries into entries, which must have room for k_maximum_messages.
 // The count is output only. It stays zero if the service is unavailable.
+// online_message_details starts reading the contents of an individual message.
 // @retail 0x8e750 standard
 void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count)
 {
@@ -68,7 +69,8 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	for (long i = 0; i < count; i++)
 	{
 		s_online_message_entry *entry = &entries[i];
-		// The entry keeps the sender's XUID as three longs.
+		// The first two longs form the 64-bit account ID in an Xbox user ID (XUID).
+		// The third holds flags, including the guest number, which this search ignores.
 		if (((XUID const *)&entry->sender)->qwUserID == sender->qwUserID &&
 			(mode == _selected_player_friend || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
 			(mode == _selected_player_clan_member || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
@@ -93,6 +95,7 @@ bool online_messages_has_friend_request_from(const XUID *sender, DWORD controlle
 	online_messages_enumerate(controller_index, entries, &count);
 	for (long i = 0; i < count; i++)
 	{
+		// The first two longs hold the account ID. Guest flags do not affect this test.
 		if (((XUID const *)&entries[i].sender)->qwUserID == sender->qwUserID &&
 			TEST_FIELD_BIT(entries[i].flag_bits.is_friend_request))
 		{
@@ -374,7 +377,8 @@ static inline void user_interface_free_inline(void *pointer)
 	loop_free_inline(g_ui_heap, &pointer);
 }
 
-/* Resets a message block and returns it to the user interface's heap, where it was allocated. */
+/* Returns a message block to the user interface's heap, where it was allocated.
+   Resets the block first if it is active. */
 // @retail 0x8fa30
 void online_message_block_free(s_online_message_block *block)
 {
@@ -390,7 +394,8 @@ static inline void local_clan_clear(void)
 	memset(&g_online_player_data.local_clan.info, 0, sizeof(g_online_player_data.local_clan.info));
 }
 
-/* Ends the wait screen. This is online_task_screen_finish, written out too. */
+/* Stops polling and releases the task so the wait screen closes on its next update.
+   This is online_task_screen_finish, written out too. */
 static inline void online_task_screen_finish_inline(c_online_task_screen *screen)
 {
 	screen->poll_task = 0;
@@ -619,7 +624,7 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_online_mess
 }
 
 // Starts sending the message as an invitation to the user's own clan, to a user id or, without one, to a gamertag.
-// Fails if the user has no clan.
+// Returns the service result or E_FAIL if the request cannot start, including when the user has no clan.
 // @retail 0x8f500
 HRESULT online_message_block_send_team_recruit(s_online_message_block *block, long controller_index, const XUID *xuid,
 	const char *gamertag)
@@ -677,6 +682,7 @@ done:
 }
 
 // Starts sending the message as an invitation to the game session, to one or more users.
+// Returns the service result or E_FAIL without a task. XNKID is the service's session ID.
 // @retail 0x8f7e0
 HRESULT online_message_block_send_game_invite(long controller_index, s_session_id *session_id,
 	s_online_message_block *block, const XUID *recipients, long recipient_count)
@@ -705,7 +711,8 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_session_i
 	return E_FAIL;
 }
 
-// Starts sending a plain message to one or more users. Advances the task once before the wait screen opens.
+// Starts sending a plain message to one or more users and returns the service result or E_FAIL without a task.
+// Advances the task once before the wait screen opens.
 // @retail 0x8f8b0
 HRESULT online_message_block_send_message(long controller_index, s_online_message_block *block, const XUID *recipients,
 	long recipient_count)
@@ -733,7 +740,8 @@ HRESULT online_message_block_send_message(long controller_index, s_online_messag
 	return result;
 }
 
-// Follows the send task for the wait screen. When the task ends, frees the draft and closes the screen.
+// Checks the send task for the wait screen. When the task ends, frees the draft and stops polling
+// so the screen closes on its next update.
 // A failed send shows an error dialog unless the error maps to _dialog_not_shown_after_send.
 // A clan invitation invalidates the cached clan details even if the send fails.
 // @retail 0x8f960

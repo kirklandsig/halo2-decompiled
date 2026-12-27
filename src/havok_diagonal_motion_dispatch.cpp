@@ -17,13 +17,15 @@ void const *c_havok_diagonal_inertia_motion::read_state(s_havok_motion_step cons
 	return havok_diagonal_motion_apply_solution(&step->delta_time, scale, result);
 }
 
-// Advances the pose and returns the next solver result. This motion keeps the scaled mean velocities used for the sweep.
+// Advances the pose and returns the next solver result. This motion multiplies the accumulated
+// velocities by scale and keeps the resulting mean velocities after the sweep.
 void const *c_havok_mean_velocity_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {
 	return havok_mean_velocity_motion_advance(&step->delta_time, scale, result);
 }
 
-// Stores inverse moments from the diagonal of three padded columns. hkRotation names those columns.
+// Stores the reciprocals of the three diagonal entries of the inertia matrix.
+// hkRotation names the three padded columns.
 void c_havok_diagonal_inertia_motion::set_inertia(float const *columns)
 {
 	set_inertia_diagonal(*(hkRotation const *)columns);

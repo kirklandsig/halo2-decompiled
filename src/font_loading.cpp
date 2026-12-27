@@ -285,10 +285,12 @@ static __forceinline long font_table_get_language(void)
 	return g_font_active_locale;
 }
 
-// Returns true if the cached table's time and language match or if the font copies finish successfully.
-// When either changes, copies the table and its fonts anew. First deletes up to 11 files from the
-// cache directory, regardless of name. Clearing the saved language makes an interrupted copy retry
-// at startup. Failure to read the table's time or text or to open or copy a font returns false.
+// Returns true if the disc table's time and language match the saved preferences or if every
+// font copy reports success. A match skips the copy without checking the files on the utility drive.
+// When either value changes, copies the table and its fonts anew. First deletes up to 11 files
+// from the cache directory, regardless of name. Clearing the saved language makes an interrupted
+// copy retry at startup. Failure to read the table's time or text or to open a font returns false.
+// A reported font copy failure also returns false. A short write can count as a successful copy.
 // Whether the table was written is not checked.
 // @retail 0x121b00
 bool fonts_copy_to_utility_drive(void)

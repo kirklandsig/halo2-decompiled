@@ -22,7 +22,8 @@ enum
 	k_animation_node_bit_mask = 0x1f
 };
 
-/* Written this way to match the original's code. */
+/* Returns the fraction of the blend duration covered by progress_ticks.
+   Written this way to match the original's code. */
 #pragma optimize("p", on)
 PRIVATE __forceinline real animation_blend_tick_fraction(real progress_ticks, real duration_ticks)
 {
@@ -143,6 +144,7 @@ real animation_blend_seconds_remaining(s_blend_counter const *counter)
 	return result;
 }
 
+// Returns the blend fraction eased in and out along a quintic curve.
 // Keep the curve out of line when the original compiler builds the weight calculation.
 __declspec(noinline) inline real animation_blend_quintic_curve(real fraction);
 

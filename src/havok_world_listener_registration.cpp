@@ -2,7 +2,8 @@
 // The physics world registers listeners for island, contact and destruction events.
 // An island is a group of bodies that wake and sleep together.
 // The world also enables the contact threshold, which can reject new contacts below a separation limit.
-// The world lock determines when listeners hear about constraint removals.
+// The world also removes constraints from their owning islands. A locked world queues
+// the removal and delays notification until it processes the request.
 #include "havok_boolean.h"
 #include "contact_threshold_listener.h"
 #include "havok_growable_array.h"

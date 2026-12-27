@@ -150,7 +150,9 @@ void __cdecl havok_bounding_volume_query_penetrations_swapped(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body,
 	s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);
 
-/* These handlers take the bounded body second and turn the results back. */
+/* Find closest points or sweep the first shape against the second body's bounded shape.
+   Both queries report hits in the caller's body order. The factory below creates an agent
+   that accepts the same order. */
 void __cdecl havok_bounding_volume_query_closest_points_swapped(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body,
 	s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);

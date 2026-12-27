@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // These conversions give a script expression the scalar type its caller expects.
-// The boolean casts return true for zero or an empty string.
+// The boolean casts return true for an integer zero, a positive real zero or an empty string.
+// A negative real zero gives false because its sign bit is set.
 
 #include "hs.h"
 #include "hs_scalar_casts.h"

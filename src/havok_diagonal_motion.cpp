@@ -4,6 +4,7 @@
 // Each body axis has its own moment of inertia, the resistance to turning about that axis.
 #define MOTION_STEP_LOCAL_MASK
 #include "havok_diagonal_motion.h"
+#include "float_rounding.h"
 #include <string.h>
 
 // Clears the fourth component while preserving the three spatial ones.
@@ -32,7 +33,7 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(*step), world_linear_velocity);
 	// This form stands to match the original's code.
 	havok_motion_as_vector(previous_centre_and_sweep)(3) =
-		MOTION_UNROUNDED sweep_radius * *step * havok_motion_as_vector(world_angular_velocity).xyz_length();
+		PORT_UNROUNDED(sweep_radius) * *step * havok_motion_as_vector(world_angular_velocity).xyz_length();
 
 	// Integrate the rotation with angular velocity as a quaternion whose scalar part is zero.
 	c_havok_rotation_quaternion spin;

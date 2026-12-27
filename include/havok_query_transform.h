@@ -5,6 +5,7 @@
 #define HAVOK_QUERY_TRANSFORM_H
 
 #include "layout_checks.h"
+#include "havok_matrix_compare.h"
 #include <xmmintrin.h>
 
 enum { k_havok_query_axis_count = 3 };
@@ -18,20 +19,22 @@ struct c_query_transform
 	/* Express the source placement in the reference frame. The result must be separate from reference. */
 	void inverse_product(const c_query_transform *reference, const c_query_transform *source);
 
-	/* A point takes the rotation and the translation, a direction only the rotation. */
+	/* Returns the point after rotating it and adding the translation.
+	   Each splat copies one coordinate to all four lanes to scale its axis. */
 	__m128 apply(__m128 const &point) const
 	{
-		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))), position);
-		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(point, point, _MM_SHUFFLE(1, 1, 1, 1)));
-		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(point, point, _MM_SHUFFLE(0, 0, 0, 0)));
+		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, k_havok_splat_z)), position);
+		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(point, point, k_havok_splat_y));
+		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(point, point, k_havok_splat_x));
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 
+	/* Returns the rotated direction without adding the origin. */
 	__m128 rotate(__m128 const &direction) const
 	{
-		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(2, 2, 2, 2)));
-		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(1, 1, 1, 1)));
-		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(0, 0, 0, 0)));
+		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(direction, direction, k_havok_splat_z));
+		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(direction, direction, k_havok_splat_y));
+		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(direction, direction, k_havok_splat_x));
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
@@ -46,7 +49,8 @@ struct s_havok_turned_direction
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-/* A point moves from local space to world space. */
+/* Stores the point in the destination frame of the supplied transform.
+   That frame can be world space or another shape's local frame. */
 struct c_transformed_point
 {
 	__m128 value;

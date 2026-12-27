@@ -279,7 +279,9 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			start_projection = segment->start.m128_f32[0] - segment->start.m128_f32[1] - segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[1] - segment->end.m128_f32[2];
 			goto split_with_byte_offset;
-		// Axis splits with a single shared split coordinate, 16-bit child offsets or an 8-bit second-child offset.
+		// The first form of axis split stores one coordinate. The first child ends one cell unit
+		// beyond the start of the second before the box widens both limits.
+		// The other forms store two limits and either two 16-bit offsets or one 8-bit offset.
 		case _havok_tree_command_split_x_plane:
 		case _havok_tree_command_split_y_plane:
 		case _havok_tree_command_split_z_plane:
@@ -537,7 +539,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			commands += 5;
 			continue;
 		}
-		// Commands select one of four slots. With GAME_BUILD the state has room for all four. The console's holds only
+		// Commands select one of four slots. In the PC version the state has room for all four. The console's holds only
 		// slot zero, and any other slot writes past the array, as in the original code. record_value
 		// saves slot zero before the first writable-state request can overwrite copy with the parent's state.
 		case _havok_tree_command_set_value_8_slot_0:

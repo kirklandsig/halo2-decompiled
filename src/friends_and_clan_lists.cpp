@@ -2,6 +2,7 @@
 /* Shows the wait screen while an online task runs and maintains the lists behind the online menus: the user's
    friends, and the members of the user's clan together with the players who sent or received a clan invitation.
    Online tasks fill the lists and update presence (who is online and what they play) for the users in the request.
+   c_online_task_screen::update_tree polls the task on the wait screen.
    For the lists, start at friends_lists_update, at the end. */
 
 #include "transport_and_bandwidth.h"
@@ -46,6 +47,7 @@
 #include "online_player_status_texts.h"
 #include "settings_menu_rows.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 /* The labels of the wait screen. */
 enum
@@ -705,7 +707,7 @@ bool clan_display_name_find(XUID const *xuid, word *name)
 	return result;
 }
 
-/* Copies at most count - 1 characters and ends the copy with a zero. */
+/* Copies at most count - 1 characters and ends the copy with a zero. Returns destination. */
 static inline char *string_copy(char *destination, char const *source, long count)
 {
 	strncpy(destination, source, count);
@@ -1146,11 +1148,9 @@ void friends_list_update()
 }
 
 long network_clock_now(void);
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
 
-/* Makes the lists for the user of a controller and starts the tasks that fill them. */
+/* Makes the lists for the user of a controller and starts the tasks that fill them.
+   Also saves the most recent eligible player's online ID and flags. */
 // @retail 0x1a303b
 void friends_lists_create(long controller_index)
 {
@@ -1229,11 +1229,12 @@ void friends_lists_create(long controller_index)
 	iterator = g_recent_players_file.newest_met_index;
 	while (player_configuration_cache_next_recent_player(&player, &iterator))
 	{
-		XUID const *xuid = (XUID const *)&player.identity; /* The cache stores the ID and flags as 32-bit words. */
+		XUID const *xuid = (XUID const *)&player.identity; /* The list copies the ID and flags together. */
 
-		/* A player with an account that exists only on their console does not count. */
-		if (xuid->qwUserID && !XOnlineIsUserGuest(xuid->dwUserFlags) &&
-			(xuid->qwUserID >> (int)k_offline_account_mark_shift) != k_offline_account_mark &&
+		/* A player with an account that exists only on their console does not count.
+		   The list repeats the iterator's checks on the account and name. */
+		if (player.xuid && !XOnlineIsUserGuest(player.xuid_flags) &&
+			(player.xuid >> (int)k_offline_account_mark_shift) != k_offline_account_mark &&
 			player.name[0])
 		{
 			g_online_player_data.recent_player_xuid = *xuid;

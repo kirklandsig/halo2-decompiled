@@ -2,7 +2,10 @@
 // Local cameras blend between commands and use their positions to predict which resources to load.
 // Cluster visibility and tag references guide requests for geometry, lighting and textures and checks for cached
 // sounds. A cluster is a part of the level, such as a room, and portals lead from one to the next.
-// Start at camera_observer_update_all, at the end.
+// The observer moves the camera toward the view requested by the current camera mode.
+// Start at camera_observer_update_all, at the end. predicted_resources_request handles a tag's list.
+// geometry_part_list_find_index finds the geometry part that contains a strip index.
+// structure_bsp_build_instance_shapes builds collision shapes for instances of level geometry.
 
 #include "base_definitions.h"
 #include "bitmap_sequences.h"
@@ -194,6 +197,51 @@ void resource_loading_start_requested_waits(void)
 	}
 }
 
+/* The command and its result as the observer sets them up. s_camera_observer_motion
+   in camera_observer_motion.cpp walks the blended fields from position to up as current. */
+struct s_camera_observer
+{
+	dword signature;
+	s_observer_command *command;
+	s_camera_command_defaults_view target;
+	bool is_awaiting_command;
+	bool has_received_command;
+	bool is_following_object;
+	byte unknown0b7;
+	s_view_setup view;  /* the view shown to the player */
+
+	// The blended channels are relative to the followed object when there is one.
+	point3f position;
+	vector3f offset;
+	real screen_shift_x;
+	real screen_shift_y;
+	real distance;
+	real field_of_view;
+	vector3f forward;
+	vector3f up;
+	transform4x3f object_matrix;
+
+	// The curves run in time remaining, so the first derivative is the negative of velocity.
+	real first_derivative[k_camera_curve_value_count];
+	real second_derivative[k_camera_curve_value_count];
+	real fifth[k_camera_curve_value_count];
+	real fourth[k_camera_curve_value_count];
+	real third[k_camera_curve_value_count];
+	real second[k_camera_curve_value_count];
+	real first[k_camera_curve_value_count];
+	real constant[k_camera_curve_value_count];
+	real delta[k_camera_curve_value_count];
+	dword end_signature;
+};
+CHECK_SIZE(s_camera_observer, sizeof(s_camera_observer_state_view));
+CHECK_OFFSET(s_camera_observer, target, 8);
+CHECK_OFFSET(s_camera_observer, is_following_object, 0xb6);
+CHECK_OFFSET(s_camera_observer, view, 0xb8);
+CHECK_OFFSET(s_camera_observer, position, 0x10c);
+CHECK_OFFSET(s_camera_observer, object_matrix, 0x14c);
+CHECK_OFFSET(s_camera_observer, first_derivative, 0x180);
+CHECK_OFFSET(s_camera_observer, end_signature, 0x354);
+
 // Locates each active camera in the new structure. After play starts, a change outside a cutscene
 // also requests a short wait for geometry and textures.
 // @retail 0x16f120
@@ -205,10 +253,11 @@ void camera_observer_cameras_enter_level_part(void)
 	{
 		if (local_player_is_active(user_index))
 		{
+			// The full observer names the location stored as bytes in the shared view.
 			// The inline depth is set here to match the original's code.
 #pragma inline_depth(0)
-			location_find_for_position((s_location *)g_camera_observer_cameras[user_index].view.location,
-				&g_camera_observer_cameras[user_index].view.position);
+			location_find_for_position(&((s_camera_observer *)g_camera_observer_cameras)[user_index].view.location,
+				&((s_camera_observer *)g_camera_observer_cameras)[user_index].view.position);
 #pragma inline_depth()
 		}
 	}
@@ -364,8 +413,9 @@ __forceinline s_level_cluster *prediction_cluster_get(s_structure_bsp_tag *struc
 	return result;
 }
 
-// Tells whether a cluster has the fog of a tag, or any fog for NONE. A reference can name the palette entry directly or
-// through a plane.
+// Returns true if the cluster has the requested fog or the global override accepts the cluster.
+// A fog tag of NONE accepts any fog. A reference can name the palette entry directly or through a plane.
+// A missing scenario, structure or cluster always fails.
 // @retail 0x16e210
 bool cluster_contains_fog(long cluster_index, long fog_tag_index)
 {
@@ -422,51 +472,6 @@ enum
 	k_camera_curve_rotation = 10
 };
 
-/* The command and its result as the observer sets them up. s_camera_observer_motion
-   in camera_observer_motion.cpp walks the blended fields from position to up as current. */
-struct s_camera_observer
-{
-	dword signature;
-	s_observer_command *command;
-	s_camera_command_defaults_view target;
-	bool is_awaiting_command;
-	bool has_received_command;
-	bool is_following_object;
-	byte unknown0b7;
-	s_view_setup view;  /* the view shown to the player */
-
-	// The blended channels are relative to the followed object when there is one.
-	point3f position;
-	vector3f offset;
-	real screen_shift_x;
-	real screen_shift_y;
-	real distance;
-	real field_of_view;
-	vector3f forward;
-	vector3f up;
-	transform4x3f object_matrix;
-
-	// The curves run in time remaining, so the first derivative is the negative of velocity.
-	real first_derivative[k_camera_curve_value_count];
-	real second_derivative[k_camera_curve_value_count];
-	real fifth[k_camera_curve_value_count];
-	real fourth[k_camera_curve_value_count];
-	real third[k_camera_curve_value_count];
-	real second[k_camera_curve_value_count];
-	real first[k_camera_curve_value_count];
-	real constant[k_camera_curve_value_count];
-	real delta[k_camera_curve_value_count];
-	dword end_signature;
-};
-CHECK_SIZE(s_camera_observer, sizeof(s_camera_observer_state_view));
-CHECK_OFFSET(s_camera_observer, target, 8);
-CHECK_OFFSET(s_camera_observer, is_following_object, 0xb6);
-CHECK_OFFSET(s_camera_observer, view, 0xb8);
-CHECK_OFFSET(s_camera_observer, position, 0x10c);
-CHECK_OFFSET(s_camera_observer, object_matrix, 0x14c);
-CHECK_OFFSET(s_camera_observer, first_derivative, 0x180);
-CHECK_OFFSET(s_camera_observer, end_signature, 0x354);
-
 // Resets one local camera to the default view. Leaves the command pointer and blend derivatives intact.
 // @retail 0x16f4b0
 void __stdcall camera_observer_reset(void *observer_memory)
@@ -486,6 +491,7 @@ void __stdcall camera_observer_reset(void *observer_memory)
 }
 
 // Returns a bitmap of a tag as the texture cache takes it.
+// The cache and the predictor each use their own view of an s_bitmap_element.
 static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag *group, long bitmap_index)
 {
 	return (s_bitmap_data *)&group->bitmaps[bitmap_index];
@@ -511,7 +517,7 @@ bool lightmap_request_cluster_bitmap(long cluster_index)
 			if (bitmap_index != NONE)
 			{
 				s_bitmap_tag *group =
-					(s_bitmap_tag *)g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bytes;
+					g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bitmap;
 
 				result = texture_cache_bitmap_request(bitmap_group_bitmap(group, bitmap_index));
 			}
@@ -540,7 +546,7 @@ bool lightmap_request_instance_bitmap(long instance_index)
 			if (bitmap_index != NONE)
 			{
 				s_bitmap_tag *group =
-					(s_bitmap_tag *)g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bytes;
+					g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bitmap;
 
 				result = texture_cache_bitmap_request(bitmap_group_bitmap(group, bitmap_index));
 			}
@@ -714,21 +720,22 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 		{
 		// The bitmap lookup is written out here to match the original's code.
 		// Lightmap requests use bitmap_group_bitmap.
-		// A texture can be predicted, requested immediately or skipped altogether.
+		// The mode selects a full-size fetch at raised priority, an ordinary cache request or no request.
+		// Neither request waits for the texture to load.
 		case _predicted_resource_bitmap:
 			if (mode != _predicted_resources_without_bitmaps)
 			{
 				if (mode == _predicted_resources_textures_only_predicted)
 				{
 					s_bitmap_tag *group =
-						(s_bitmap_tag *)g_tag_instances[resource->tag_index & k_tag_index_mask].bytes;
+						g_tag_instances[resource->tag_index & k_tag_index_mask].bitmap;
 
 					bitmap_predict_texture((s_bitmap_data *)&group->bitmaps[resource->index]);
 				}
 				else
 				{
 					s_bitmap_tag *group =
-						(s_bitmap_tag *)g_tag_instances[resource->tag_index & k_tag_index_mask].bytes;
+						g_tag_instances[resource->tag_index & k_tag_index_mask].bitmap;
 
 					texture_cache_bitmap_request((s_bitmap_data *)&group->bitmaps[resource->index]);
 				}
@@ -870,7 +877,7 @@ void render_model_request_resources(long tag_index, long section_index)
 						if (reference->bitmap_tag_index != NONE)
 						{
 							s_bitmap_tag *group =
-								(s_bitmap_tag *)g_tag_instances[reference->bitmap_tag_index & k_tag_index_mask].bytes;
+								g_tag_instances[reference->bitmap_tag_index & k_tag_index_mask].bitmap;
 							long bitmap_index;
 
 							for (bitmap_index = 0; bitmap_index < group->bitmap_count; bitmap_index++)
@@ -1015,7 +1022,7 @@ void camera_observer_fit_curves(long user_index)
 	s_camera_observer_curves *state = (s_camera_observer_curves *)g_camera_observer_cameras + user_index;
 	real *acceleration = state->second_derivative;
 	real *delta = state->delta;
-	real *velocity = state->first_derivative;
+	real *slope = state->first_derivative;
 	real *fifth = state->fifth;
 	real *fourth = state->fourth;
 	real *third = state->third;
@@ -1024,8 +1031,8 @@ void camera_observer_fit_curves(long user_index)
 	real *constant = state->constant;
 	real *time = state->times;
 
-	// Each channel has one timer for all its components.
-	camera_command_make_valid((s_observer_command *)((byte *)state + offsetof(s_camera_observer, target)));
+	// Validation takes the whole target command. Each channel has one timer for all its components.
+	camera_command_make_valid(&((s_camera_observer *)state)->target);
 	for (short group = 0; group < k_camera_channel_count; ++time, ++group)
 	{
 		if ((state->flags & k_camera_command_sets_view_flag) && *time > g_camera_observer_time_step)
@@ -1039,9 +1046,9 @@ void camera_observer_fit_curves(long user_index)
 			for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
 			{
 				fifth[i] = acceleration[i] * inverse3 * 0.5f -
-					((real)(delta[i] * inverse5 * 6.0f) + (real)(velocity[i] * inverse4 * 3.0f));
-				fourth[i] = delta[i] * inverse4 * 15.0f + velocity[i] * inverse3 * 7.0f - acceleration[i] * inverse2;
-				third[i] = acceleration[i] * inverse * 0.5f - (delta[i] * inverse3 * 10.0f + velocity[i] * inverse2 * 4.0f);
+					((real)(delta[i] * inverse5 * 6.0f) + (real)(slope[i] * inverse4 * 3.0f));
+				fourth[i] = delta[i] * inverse4 * 15.0f + slope[i] * inverse3 * 7.0f - acceleration[i] * inverse2;
+				third[i] = acceleration[i] * inverse * 0.5f - (delta[i] * inverse3 * 10.0f + slope[i] * inverse2 * 4.0f);
 				second[i] = 0.0f;
 				first[i] = 0.0f;
 				constant[i] = delta[i];
@@ -1068,7 +1075,7 @@ void camera_observer_fit_curves(long user_index)
 		real *next_constant = constant + count;
 		acceleration += count;
 		delta += count;
-		velocity += count;
+		slope += count;
 		constant = next_constant;
 	}
 }
@@ -1289,12 +1296,13 @@ void camera_observer_apply_effects(long user_index)
 		}
 	}
 
-	// Inside fog, the camera uses a narrower trace that ignores fog planes.
+	// The obstruction test ignores fog planes when the fog entry has a material and the fog
+	// fills the cluster or the adjusted camera lies behind the fog plane.
 	if (!(OBSERVER_FIELD(dword, target.flags) & k_camera_command_ignores_walls_flag))
 	{
 		s_location location;
 		location_find_for_position(&location, &point);
-		bool narrow = false;
+		bool exclude_fog_planes = false;
 		if (location.cluster_index != NONE)
 		{
 			s_structure_bsp_tag *geometry = g_loaded_level_section;
@@ -1305,7 +1313,7 @@ void camera_observer_apply_effects(long user_index)
 					&geometry->fog_planes[cluster->fog_reference & k_fog_reference_index_mask];
 				if (entry->material_type != NONE)
 				{
-					narrow = !(cluster->fog_reference & k_fog_reference_plane_flag) ||
+					exclude_fog_planes = !(cluster->fog_reference & k_fog_reference_plane_flag) ||
 						plane_distance_to_point(&entry->plane, &point) < 0.0f;
 				}
 			}
@@ -1313,7 +1321,7 @@ void camera_observer_apply_effects(long user_index)
 
 		// The camera stops short of the obstruction.
 		real fraction;
-		if (camera_trace_obstruction(original_position, &point, &fraction, narrow))
+		if (camera_trace_obstruction(original_position, &point, &fraction, exclude_fog_planes))
 		{
 			real amount = fraction * k_obstructed_camera_distance_fraction;
 			real_point3d_set(&point,

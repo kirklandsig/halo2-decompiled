@@ -15,12 +15,6 @@ extern char const *g_loading_awaited_map_name;  /* NULL outside a wait. */
 /* Requests the next missing map or changes the priority of the introduction. */
 void __fastcall map_load_request_update(void);
 
-#if GAME_BUILD
-/* Advances the map copy for this frame. In the main menu or before a scenario loads, a second step can
-   start the next piece of map data in the same frame that the last one finishes. */
-void map_copy_advance_for_picture(void);
-#endif
-
 /* Returns true if no map is being copied or queued. A queued map keeps the copier busy even between transfers. */
 bool __fastcall map_copy_is_idle(void);
 

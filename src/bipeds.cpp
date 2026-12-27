@@ -20,6 +20,7 @@
 #include "character_physics_records.h"
 #include "scratch_pose.h"
 #include "player_datum.h"
+#include "player_control_gamepad_input.h"
 #include "unit_record.h"
 
 #include "base_definitions.h"
@@ -129,6 +130,7 @@
 #include "object_datum.h"
 #include "physics_model_body_assembly.h"
 #include "value_limits.h"
+#include "whole_byte.h"
 #include <stddef.h>
 
 enum
@@ -346,17 +348,6 @@ PRIVATE inline real biped_tick_length()
 	return g_game_time_globals->seconds_per_tick;
 }
 
-struct s_biped_player_control
-{
-	byte unknown00[0x20];
-	real sprint_delay;
-	real sprint_duration;
-	real sprint_rest_scale;
-	real sprint_speed;
-};
-CHECK_OFFSET(s_biped_player_control, sprint_delay, 0x20);
-CHECK_OFFSET(s_biped_player_control, sprint_speed, 0x2c);
-
 struct s_biped_player_information
 {
 	byte unknown00[0x78];
@@ -462,11 +453,7 @@ struct s_biped
 	vector3f looking_direction;
 	byte unknown198[0x1b0 - 0x198];
 	vector3f control;
-#if GAME_BUILD
-	byte aiming_mode; /* a number and not a bool: a recorded animation puts any value here */
-#else
-	bool aiming_mode;
-#endif
+	t_whole_byte aiming_mode; /* a recorded animation puts any value here */
 	byte unknown1bd[0x1fc - 0x1bd];
 	short seat_index;
 	byte unknown1fe[0x212 - 0x1fe];
@@ -520,7 +507,7 @@ struct s_biped
 	point3f camera_head_offset;
 	long character_definition_index;
 	byte physics_mode;
-	byte lunge_countdown; /* Ticks left to ignore impacts with bodies that have a component. */
+	byte lunge_countdown; /* Ticks left to ignore impacts when the other component index differs from NONE. */
 	byte unknown3de[2];
 	long physics_object_index;
 	// Walking physics remembers a support and confirms it on a repeated contact.
@@ -586,8 +573,15 @@ struct s_biped_header
 	byte unknown00[3];
 	byte type;
 	byte unknown04[4];
-	s_biped *biped;
+	union
+	{
+		s_biped *biped;
+		s_vehicle_record *vehicle;
+		s_object_common_datum *object;
+	};
 };
+CHECK_SIZE(s_biped_header, sizeof(s_object_header_datum));
+CHECK_OFFSET(s_biped_header, vehicle, offsetof(s_object_header_datum, object));
 
 #define BIPED_GET(index) (((s_biped_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].biped)
 #define BIPED_DEFINITION_GET(biped) (g_tag_instances[(biped)->definition_index & k_tag_index_mask].bytes)
@@ -978,6 +972,7 @@ void __stdcall biped_advance_touchdown_recovery(long biped_object_index, long *a
 void biped_play_skid_effect(long biped_object_index);
 void biped_play_pivot_effect(long biped_object_index);
 
+// The common object exposes body_depleted. Fatal falls also test immunity in the same word.
 struct s_biped_vitality_flags
 {
 	word : 1;
@@ -986,13 +981,6 @@ struct s_biped_vitality_flags
 	word : 4;
 	word is_damage_immune : 1;
 };
-
-struct s_biped_parent_vehicle
-{
-	byte unknown000[0x34b];
-	byte inverted_contact_ticks;
-};
-CHECK_OFFSET(s_biped_parent_vehicle, inverted_contact_ticks, 0x34b);
 
 // Updates movement and animation each tick and returns whether the biped needs another update.
 // Riders follow their parent. Other bipeds turn, move and choose an animation using the previous contact test.
@@ -1023,7 +1011,7 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 
 			if (parent_type == _object_kind_vehicle)
 			{
-				s_biped_parent_vehicle *vehicle = (s_biped_parent_vehicle *)header->biped;
+				s_vehicle_record *vehicle = header->vehicle;
 
 				biped_request_vehicle_airborne_dialogue(biped_object_index);
 				if (g_current_game->simulation_mode != _simulation_distributed_client)
@@ -1055,7 +1043,7 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 			}
 			else if (parent_type == _object_kind_biped)
 			{
-				animation_request[1] = TEST_FIELD_BIT(((s_biped_vitality_flags *)&header->biped->vitality_flags)->body_depleted) ?
+				animation_request[1] = TEST_FIELD_BIT(header->object->body_depleted) ?
 					_animation_on_dead_biped : _animation_on_live_biped;
 				changed = true;
 			}
@@ -1065,7 +1053,7 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 			s_biped_movement_input movement_input;
 
 			// Walkers normally turn in the horizontal plane.
-			if (TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->body_depleted) ||
+			if (TEST_FIELD_BIT(((s_object_common_datum *)biped)->body_depleted) ||
 				(biped->physics_mode != _biped_physics_flying &&
 					!(TEST_FIELD_BIT((definition->biped.physics.flags >> _biped_align_to_surface_bit) & 1))))
 			{
@@ -1146,7 +1134,7 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 		biped_camera_update_offset(biped_object_index);
 
 		// An unfinished base animation keeps a resting dead body awake unless frozen.
-		if (TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->body_depleted) &&
+		if (TEST_FIELD_BIT(((s_object_common_datum *)biped)->body_depleted) &&
 			(((s_object_common_datum *)biped)->motion_state_flags & k_motion_at_rest))
 		{
 			if (unit_animation_base_is_unfinished(biped_object_index))
@@ -1191,11 +1179,7 @@ struct s_biped_damage_event_view
 	byte unknown14[0x7c - 0x14];
 	short material_index;
 	byte unknown7e[0x84 - 0x7e];
-#if GAME_BUILD
-	byte attack_category; /* a kind of damage and two flags: see damage.cpp */
-#else
-	bool attack_category;
-#endif
+	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
 	byte unknown85[0x88 - 0x85];
 };
 #undef s_biped_damage_event_view
@@ -1564,7 +1548,8 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 {
 	s_biped *biped = BIPED_GET(biped_object_index);
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
-	s_unit_definition *unit_tag = UNIT_DEFINITION(biped);
+	// Separate tag lookups for the unit and biped fields match the original's code.
+	s_biped_definition *unit_tag = BIPED_DEFINITION(biped);
 	s_biped_struct_definition *biped_record = &BIPED_DEFINITION(biped)->biped;
 	long component_index = biped->havok_component_index;
 	s_havok_component *component = havok_component_get(component_index);
@@ -1841,10 +1826,11 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 	}
 }
 
-/* Applies the push of a hit and the spin it gives, unless the unit's definition blocks damage impulses.
-   Living bipeds take half the impulse and spin only if they fly or align themselves to surfaces. An impulse
-   over 1.4 marks the biped airborne, frees a fallen body from its platform and ragdoll, and spins a dead
-   biped. */
+/* Applies the push and spin of a hit unless the unit's definition blocks damage impulses.
+   Living bipeds take half the push and spin only if they fly or align themselves to surfaces.
+   A hit of strength 1.4 or less gives a biped in fallen physics no linear push, even if it is alive.
+   A stronger hit marks the biped airborne, frees a fallen body from its platform and ragdoll,
+   and spins a dead biped. */
 // @retail 0xde620
 void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f const *impulse)
 {
@@ -1860,12 +1846,12 @@ void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f cons
 		vector3f spin = *g_real_math_zero_vector3d;
 
 		// Living bipeds take half the push. Only a strong hit spins a dead body.
-		if (!(TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->body_depleted)))
+		if (!(TEST_FIELD_BIT(((s_object_common_datum *)biped)->body_depleted)))
 		{
 			vector3f_scale(&velocity, 0.5f, &velocity);
 		}
 		word_flags_set(&biped->biped_flags, _biped_slipping_bit, true);
-		if ((TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->body_depleted)) ||
+		if ((TEST_FIELD_BIT(((s_object_common_datum *)biped)->body_depleted)) ||
 			(TEST_FIELD_BIT((definition->biped.physics.flags >> _biped_align_to_surface_bit) & 1)) ||
 			biped->physics_mode == _biped_physics_flying)
 		{
@@ -1882,7 +1868,7 @@ void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f cons
 			spin.i = axis.i * (angle = spin_fraction * magnitude * k_impulse_spin_angle);
 			spin.j = axis.j * angle;
 			spin.k = axis.k * angle;
-			spinning = strong || !(TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->body_depleted));
+			spinning = strong || !(TEST_FIELD_BIT(((s_object_common_datum *)biped)->body_depleted));
 			if (!spinning)
 			{
 				goto apply;
@@ -2056,7 +2042,8 @@ real biped_get_speed_scale(long biped_object_index)
 	if (biped->player_index != NONE)
 	{
 		real sprint = 0.0f;
-		s_biped_player_control *globals = (s_biped_player_control *)g_globals_tag->player_control;
+		// The player control block uses the same sprint settings as the gamepad.
+		s_player_look_settings *globals = (s_player_look_settings *)g_globals_tag->player_control;
 		s_player_datum *player = PLAYER_DATUM_AT(biped->player_index);
 		long delay = real_to_long(g_game_time_globals->ticks_per_second * globals->sprint_delay);
 		long duration = real_to_long(g_game_time_globals->ticks_per_second * globals->sprint_duration);
@@ -2093,7 +2080,8 @@ void biped_clear_ground_cache(long biped_object_index)
 	biped->ground_probe_time = NONE;
 }
 
-/* Exposes the current eye, standing eye, crouching eye and offset modes of biped_eye_point. */
+/* Writes the point from which the biped aims. Calls biped_eye_point with the requested mode
+   for the current eye, standing eye, crouching eye or offsets from an origin. */
 // @retail 0xdef60
 void __stdcall biped_get_aim_origin(point3f *point, long biped_object_index, short mode, point3f const *origin,
 	vector3f const *forward, real const *offsets)
@@ -2468,7 +2456,9 @@ void biped_restore_height_after_lunge(long biped_object_index)
 	word_flags_set(&biped->biped_flags, _biped_lunge_height_started_bit, false);
 }
 
-/* Finds the height correction left after a lunge. Kept out of line to match the original's code. */
+/* Writes the height correction left after a lunge and returns true if any steps remain.
+   Otherwise it returns false and leaves the output alone.
+   Kept out of line to match the original's code. */
 __declspec(noinline) bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
 /* Writes the signed height offset from the physics body to the biped in world units and returns true. Without
@@ -2706,7 +2696,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 {
 	s_biped *biped = BIPED_GET(biped_object_index);
 	byte *ragdoll_state = &biped->ragdoll_mode;
-	bool fallen = *ragdoll_state == _ragdoll_active;
+	bool was_active_ragdoll = *ragdoll_state == _ragdoll_active;
 	bool preserve_pose = (biped->object_flags >> _object_keeps_node_orientations_bit) & 1;
 
 	if (preserve_pose)
@@ -2744,7 +2734,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 			}
 		}
 	}
-	if (fallen)
+	if (was_active_ragdoll)
 	{
 		g_current_game->active_ragdoll_count--;
 	}
@@ -2985,7 +2975,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 	return result;
 }
 
-bool biped_melee_target_is_reachable(vector3f const *aim, bool melee_weapon);
+bool biped_melee_target_is_reachable(vector3f const *measurement, bool melee_weapon);
 
 /* Turns a vector about an axis by the angle with this sine and cosine. It is right only for a vector square
    to the axis. */
@@ -3196,19 +3186,21 @@ bool __stdcall biped_update_facing(long biped_object_index, long *animation_requ
 	if (biped->melee_target_index != NONE && biped->physics_mode == _biped_physics_lunge)
 	{
 		real limit = biped_tick_length() * k_lunge_turn_radians_per_second;
-		vector3f aim;
+		vector3f initial_aim_measurement;
 
-		biped_measure_melee_target(biped_object_index, biped->melee_target_index, &biped->lunge_initial_aim, &aim.xyz);
-		if (biped_melee_target_is_reachable(&aim, weapon_is_melee_weapon(unit_action_pool_hand_weapon_get(g_object_headers,
-			biped_object_index, _unit_hand_primary))))
+		biped_measure_melee_target(biped_object_index, biped->melee_target_index, &biped->lunge_initial_aim,
+			&initial_aim_measurement.xyz);
+		if (biped_melee_target_is_reachable(&initial_aim_measurement, weapon_is_melee_weapon(
+			unit_action_pool_hand_weapon_get(g_object_headers, biped_object_index, _unit_hand_primary))))
 		{
-			vector3f look;
+			vector3f current_aim_measurement;
 
-			biped_measure_melee_target(biped_object_index, biped->melee_target_index, &biped->aiming_direction, &look.xyz);
-			if (biped_melee_target_is_reachable(&look, weapon_is_melee_weapon(unit_inventory_weapon_index(biped_object_index,
-				BIPED_GET(biped_object_index)->current_weapon_index))))
+			biped_measure_melee_target(biped_object_index, biped->melee_target_index, &biped->aiming_direction,
+				&current_aim_measurement.xyz);
+			if (biped_melee_target_is_reachable(&current_aim_measurement, weapon_is_melee_weapon(
+				unit_inventory_weapon_index(biped_object_index, BIPED_GET(biped_object_index)->current_weapon_index))))
 			{
-				real yaw = PIN(look.i, -limit, limit);
+				real yaw = PIN(current_aim_measurement.i, -limit, limit);
 				vector3f axis;
 
 				vector3f_get_up_for_forward(&biped->aiming_direction, &axis);
@@ -3219,7 +3211,7 @@ bool __stdcall biped_update_facing(long biped_object_index, long *animation_requ
 				biped_rotate(&biped->aiming_direction, &axis, sine, yaw_cosine);
 				if (biped->is_fast_lunge)
 				{
-					real pitch = PIN(look.j, -limit, limit);
+					real pitch = PIN(current_aim_measurement.j, -limit, limit);
 					vector3f *heading = &biped->aiming_direction;
 
 					sine = (real)sin(pitch);
@@ -3442,7 +3434,7 @@ bool __stdcall biped_update_stun_recovery(long biped_object_index)
 	// Restore the default movement mode when a stunned biped can stand again.
 	if (biped->biped_stun_ticks > 0 && biped->physics_mode == _biped_physics_ragdoll &&
 		(TEST_FIELD_BIT((definition->biped.flags >> _biped_definition_fall_when_stunned_bit) & 1)) &&
-		!TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->body_depleted) && biped->biped_stun_ticks == 1)
+		!TEST_FIELD_BIT(((s_object_common_datum *)biped)->body_depleted) && biped->biped_stun_ticks == 1)
 	{
 		biped_restore_default_physics(biped_object_index);
 		unit_animation_base_change(biped_object_index, _string_id_default, _string_id_current, _string_id_current,
@@ -3735,11 +3727,12 @@ void biped_check_long_fall(long biped_object_index)
 __declspec(noinline) long unit_animation_get_overlay_name(long object_index);
 void biped_update_tumble_rotation(long biped_object_index);
 
-/* Kills a walker that falls faster than the fatal speed, unless it is immune or the game is multiplayer. Its
-   descent counts relative to its platform. A vehicle's rider takes fall damage only if the vehicle's
-   definition allows it, and then its unadjusted vertical velocity counts.
-   Above the limit, a biped outside the level structure is also deleted, dead or alive, unless it is a
-   player's or a client copy. */
+/* Kills a walker that falls faster than the fatal speed unless it is immune or the game is multiplayer.
+   Descent counts relative to the platform. A vehicle's rider takes fall damage only if the vehicle's
+   definition allows it. In that case the test uses the root object's unadjusted vertical velocity.
+   Multiplayer skips the speed test. So does a rider without immunity whose vehicle rules out fall damage.
+   A walker that exceeds the limit outside the level structure is marked for deletion, dead or alive,
+   unless it belongs to a player or is a client copy. */
 // @retail 0xe3700
 void biped_check_fatal_descent(long biped_object_index)
 {
@@ -3790,7 +3783,7 @@ void biped_check_fatal_descent(long biped_object_index)
 	// An out-of-bounds body can still need deletion even if it is already dead.
 	if (biped->physics_mode == _biped_physics_walking && 0.0f - ((s_falling_damage_settings *)globals)->fatal_fall_speed > falling)
 	{
-		if (!immune && !TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->body_depleted))
+		if (!immune && !TEST_FIELD_BIT(((s_object_common_datum *)biped)->body_depleted))
 		{
 			s_damage_event damage;
 
@@ -3930,6 +3923,8 @@ void __stdcall biped_request_vehicle_airborne_dialogue(long biped_object_index)
 			bool falling = false;
 
 			// A missed downward probe leaves one more chance to find ground along the flight path.
+			// The predicted drop is gravity times half the square of the two-second lookahead.
+			// This gives the factor 2.0f in the vertical displacement.
 			biped->last_fall_dialogue_time = time;
 			if (!biped_probe_ground(NULL, g_real_math_down3d, NONE, biped_object_index, NONE, k_vehicle_fall_probe_length,
 				NULL, NULL, NULL, NULL, NULL, NULL))
@@ -4050,7 +4045,7 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *ani
 		}
 
 		// A living biped can finish the stun in a crouch.
-		if (!(TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->body_depleted)) &&
+		if (!(TEST_FIELD_BIT(((s_object_common_datum *)biped)->body_depleted)) &&
 			(TEST_FIELD_BIT((definition->biped.flags >> _biped_definition_fall_when_stunned_bit) & 1)) &&
 			BIPED_GET(biped_object_index)->biped_stun_ticks > 0)
 		{
@@ -4327,9 +4322,11 @@ done:
 	return result;
 }
 
-/* Gives a dying biped the physics of a fallen body. One that rises in the air is first lifted a little, by at
-   most twice the contact margin. The hit node and direction are saved for the push of the ragdoll.
-   Placing a biped dead freezes the final pose and rules out a ragdoll. */
+/* Gives a dying biped the physics of a fallen body. Before entering fallen physics, an unattached
+   airborne biped rising faster than k_minimum_rising_speed gets a lift if its crouching height
+   exceeds twice its radius. The lift is at most twice the contact margin.
+   On entering fallen physics, the biped saves the hit for the ragdoll's push if both a node and
+   a direction are supplied. Placing a biped dead freezes the final pose and rules out a ragdoll. */
 // @retail 0xe4a20
 void __stdcall biped_on_death(long biped_object_index, long hit_node_index, point3f const *hit_direction, bool placed_dead)
 {
@@ -4384,9 +4381,10 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
 	}
 }
 
-/* Plays the pivot effect when a biped stops stepping or lands and then idles or turns for more than 0.1
-   seconds. Its sounds are scaled by the strength of the last footstep (footstep_scale, 127 is full). A turn
-   at frame zero or without a valid animation can also trigger the effect, with its sounds at full scale. */
+/* Plays the pivot effect when a biped switches from a step or airborne animation to idle or a turn
+   and the timer passes 0.1 seconds. The last step or airborne tick counts as the first tick.
+   The strength of the last footstep scales the sounds (footstep_scale, 127 is full).
+   A turn at frame zero or without a valid animation can also trigger the effect at full sound scale. */
 // @retail 0xe4c50
 void biped_play_pivot_effect(long biped_object_index)
 {
@@ -4565,7 +4563,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 		}
 	}
 	if (!((((s_object_common_datum *)biped)->motion_state_flags & k_motion_at_rest) &&
-		TEST_FIELD_BIT(((s_object_vitality_flags *)biped)->body_depleted) &&
+		TEST_FIELD_BIT(((s_object_common_datum *)biped)->body_depleted) &&
 		((state->flags & k_animation_state_is_frozen_flag) || (field_bit_test(*animation_flags, _animation_control_motion_bit)))))
 	{
 		character_physics_compute_move(&move, &biped->physics_mode, movement_input);
@@ -4777,6 +4775,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 	return result;
 }
 
+// This view of the biped definition exposes the flight bit in the physics flags.
 struct s_biped_motion_definition
 {
 	byte unknown00[offsetof(s_biped_definition, biped.physics)];
@@ -4797,6 +4796,7 @@ struct s_biped_motion_definition
 long biped_get_default_physics_mode(long biped_index)
 {
 	s_biped *biped = BIPED_GET(biped_index);
+	// The pointer into the vitality word matches the original's code.
 	s_biped_vitality_flags *flags =
 		(s_biped_vitality_flags *)&biped->vitality_flags;
 
@@ -4917,9 +4917,9 @@ void biped_get_animation_motion(long biped_object_index, point3f *position, vect
    up or down. The yaw limit falls from 50 degrees at the biped to 15 at 1.2 units and reaches zero
    at about 1.7 units, so the last part of the longer range is never used. */
 // @retail 0xe63b0
-bool biped_melee_target_is_reachable(vector3f const *aim, bool melee_weapon)
+bool biped_melee_target_is_reachable(vector3f const *measurement, bool melee_weapon)
 {
-	real distance = aim->k < 0.0f ? 0.0f : aim->k;
+	real distance = measurement->k < 0.0f ? 0.0f : measurement->k;
 	real range = k_melee_weapon_range;
 	bool result = false;
 
@@ -4933,8 +4933,8 @@ bool biped_melee_target_is_reachable(vector3f const *aim, bool melee_weapon)
 		real range_fraction = distance * k_inverse_melee_range;
 		real limit = (1.0f - range_fraction) * k_melee_close_yaw + range_fraction * k_melee_far_yaw;
 
-		result = PIN(aim->i, 0.0f - limit, limit) == aim->i &&
-			PIN(aim->j, -k_melee_max_pitch, k_melee_max_pitch) == aim->j;
+		result = PIN(measurement->i, 0.0f - limit, limit) == measurement->i &&
+			PIN(measurement->j, -k_melee_max_pitch, k_melee_max_pitch) == measurement->j;
 	}
 	return result;
 }

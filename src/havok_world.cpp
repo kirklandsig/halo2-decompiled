@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The game attaches objects to the Havok world through physics components,
+/* The game attaches objects to the Havok physics world through physics components,
    which hold each object's rigid bodies and joints. These routines manage
    world resources, motion, contacts and island activity, make room for new bodies and report resource use.
    An island is a group of bodies that wake and sleep together. A keyframed body follows
@@ -54,9 +54,8 @@
 #include "havok_component_body_creation.h"
 #include "contact_rule_filter.h"
 #include "havok_collection_agent.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
+#include "havok_making_room.h"
 
 #include "havok_world.h"
 #include "havok_simulation_island.h"
@@ -85,7 +84,7 @@ public:
 // @retail 0x1c5690
 real c_world_contact_update::evaluate(void const *body, void const *ray_index)
 {
-	// The bounds search supplies the sweep handle inside the contact record.
+	// The bounds search supplies the sweep handle, the part of the contact record that identifies the box.
 	s_contact_body_view const *root = body ?
 		(s_contact_body_view const *)((byte const *)body - (long)offsetof(s_contact_body_view, sweep_box_index)) : NULL;
 	// The world's collision filter exposes the body test through its second base.
@@ -207,8 +206,8 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 /* The startup and runtime pools share a page-aligned block of virtual memory. */
 void *g_havok_memory_block;
 
-// The game reserves the object counter and the storage for components and impacts
-// before the first structure begins simulation.
+// Allocates the resources for physics simulation before the first structure begins simulation.
+// Initializes the object counter, scenery map, impact records, components and memory pools.
 // @retail 0x1c25a0
 void havok_allocate_simulation_resources(void)
 {
@@ -266,7 +265,9 @@ inline s_havok_component *havok_component_bodies_get(long component_index)
 // @retail 0x1c3930
 bool havok_object_type_can_have_component(long definition_index)
 {
-	byte type = *g_tag_instances[definition_index & k_tag_index_mask].bytes;
+	// The byte lookup matches the original code for the component limit test.
+	byte type =
+		g_tag_instances[definition_index & k_tag_index_mask].bytes[(long)offsetof(s_object_definition, object_type_low)];
 	bool result = true;
 
 	if ((1 << type) & k_object_units_machines_crates_creatures_mask)
@@ -475,7 +476,7 @@ struct s_physics_object
 {
 	long tag_index;
 	byte unknown004[0xc - 0x4];
-	long next_object_index;
+	long next_sibling_index;
 	long first_child_index;
 	byte unknown014[0xb4 - 0x14];
 	long havok_component_index;
@@ -546,12 +547,6 @@ struct s_model_view
 	s_model_region_view *regions;
 };
 
-struct s_object_definition_view
-{
-	byte unknown00[0x38];
-	long model_tag_index;
-};
-
 PRIVATE inline s_physics_object_header *physics_object_header_get(long object_index)
 {
 	return &((s_physics_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask];
@@ -580,7 +575,8 @@ void havok_bsp_remove_body(void)
 }
 
 // Builds a physics component for an eligible object and adds it to the world if the object's physics is active.
-// The object's root must be in a cluster and the object must be clear of the deletion flag.
+// The root (the outermost object in the attachment chain) must be in a cluster.
+// The object must be clear of the deletion flag.
 // The caller detaches any old component first. Eligible objects count even when component creation is disabled.
 // @retail 0x1c35f0
 void __stdcall havok_object_attach(long object_index)
@@ -623,7 +619,7 @@ void __stdcall havok_object_attach(long object_index)
 // The walk attaches missing components to each object and its children. It stops following
 // a child list if the list leads back to the starting parent.
 // @retail 0x1c36f0
-void __stdcall havok_object_attach_recursive(long parent_index, long object_index)
+void __stdcall havok_object_attach_recursive(long starting_parent_index, long object_index)
 {
 	s_physics_object *object = physics_object_get(object_index);
 	long child_index = object->first_child_index;
@@ -639,12 +635,12 @@ void __stdcall havok_object_attach_recursive(long parent_index, long object_inde
 	{
 		s_physics_object *child = physics_object_get(child_index);
 
-		if (child_index == parent_index)
+		if (child_index == starting_parent_index)
 		{
 			break;
 		}
-		havok_object_attach_recursive(parent_index, child_index);
-		child_index = child->next_object_index;
+		havok_object_attach_recursive(starting_parent_index, child_index);
+		child_index = child->next_sibling_index;
 	}
 }
 
@@ -696,7 +692,7 @@ void havok_object_on_permutation_change(char const *previous, long object_index)
 	if (object->havok_component_index != NONE &&
 		TEST_FIELD_BIT(havok_component_flags_get(object->havok_component_index)->uses_physics_model))
 	{
-		s_object_definition_view *definition = (s_object_definition_view *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 		s_model_view *model = (s_model_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		char const *current = (char const *)object + object->region_permutations_offset;
 		long i;
@@ -804,31 +800,18 @@ enum
 // Tries to evict objects until the world has 846 entities or fewer.
 // Insertion calls this at 850 entities or more. The incoming component is exempt.
 // The search tries fixed and inactive islands before active ones.
-// The console repeats the last attempt if it finds no candidate. GAME_BUILD stops in that case
-// or after 32 successful eviction calls that fail to reduce the count.
+// The console repeats the last attempt if it finds no candidate. The PC version stops (havok_making_room.h).
 // @retail 0x1c51c0
 void havok_enforce_entity_limit(long component_index)
 {
 	bool search_active_islands = false;
 	long attempt = _havok_evict_garbage;
-#if GAME_BUILD
-	/* The console repeats the last attempt for ever if nothing can go. The world has room for more bodies, so here
-	   they stay. A copy of another machine's object is only rebuilt. That makes no room, and its new bodies come
-	   here again. */
-	enum { k_rebuild_limit = 32 };
-	static bool is_making_room;
-	long rebuild_count = 0;
-
-	if (is_making_room)
-		return;
-	is_making_room = true;
-#endif
+	PORT_ONLY(c_havok_making_room room;)
+	PORT_LEAVE_IF(room.is_nested());
 
 	while (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
 	{
-#if GAME_BUILD
-		long count_before = g_havok_world_entity_count;
-#endif
+		PORT_ONLY(room.begin_attempt();)
 		if (!havok_evict_object(attempt, search_active_islands, false, true, component_index))
 		{
 			if (attempt < _havok_evict_uncontrolled_units)
@@ -840,21 +823,12 @@ void havok_enforce_entity_limit(long component_index)
 				search_active_islands = true;
 				attempt = _havok_evict_garbage;
 			}
-#if GAME_BUILD
-			else
-				break;
-#endif
+			PORT_ONLY(else break;)
 		}
-#if GAME_BUILD
-		else if (g_havok_world_entity_count >= count_before && ++rebuild_count == k_rebuild_limit)
-			break;
-#endif
+		PORT_ONLY(else if (room.is_stuck()) break;)
 	}
-#if GAME_BUILD
-	is_making_room = false;
-	if (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
-		port_game_note("this level has more than 846 solid bodies at once, and none of them may go: they all stay");
-#endif
+	PORT_ONLY(if (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
+		port_game_note("this level has more than 846 solid bodies at once, and none of them may go: they all stay");)
 }
 
 struct s_physics_object_flags_view
@@ -1183,12 +1157,9 @@ void havok_trim_crowded_islands()
 void havok_entity_request_late_update(hkEntity const *entity)
 {
 	long component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
-#if GAME_BUILD
 	// Memory cleanup can remove a sleeping body's component before this step's late updates.
 	// The console passes NONE to havok_component_get, which masks it to slot 0xffff.
-	if (component_index == NONE)
-		return;
-#endif
+	PORT_LEAVE_IF(component_index == NONE);
 	s_havok_component *component = havok_component_get(component_index);
 	if (TEST_FIELD_BIT(component->is_in_world))
 		object_request_late_update(component->object_index);
@@ -1276,7 +1247,7 @@ PRIVATE __forceinline hkBool contact_metadata_flag(s_shape_material const *mater
 	return result;
 }
 
-// Decides whether the first body can collide with the selected shape of the second body.
+// Returns true if the first body can collide with the selected shape of the second body.
 // A key of NONE selects the second body's own shape. A material flag can exclude a convex shape
 // from contact with the fixed BSP body. Otherwise the two root bodies' collision group keys decide.
 // @retail 0x1c32d0
@@ -1331,9 +1302,10 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
 		(long)(sizeof(c_contact_rule_fallback) + sizeof(pair_object_filter))))->accepts(root->filter_key, key_b);
 }
 
-// Tests one child of a shape collection against the first body through the level collision filter.
+// Returns true if the level collision filter allows the first body to collide with the selected
+// child of the second body. A key of NONE selects the second body's own shape.
 hkBool c_havok_bsp_collision_filter::havok_mask_filter_test_child(
-	s_havok_shape_kind_flags const *const *query, s_havok_filtered_shape_chain const *first_body,
+	s_havok_collision_dispatcher const *const *query, s_havok_filtered_shape_chain const *first_body,
 	long second_body_address, c_havok_filtered_collection const *container, long key)
 {
 	pair_collection_filter *collection = this;
@@ -1541,7 +1513,7 @@ PRIVATE __forceinline void contact_query_center(s_object_common_datum const *obj
 	*center = object->bounds_center;
 }
 
-// Wake each movable body overlapping a temporary box around the object. The box extends
+// Wakes each nonfixed rigid body overlapping a temporary box around the object. The box extends
 // two contact margins beyond the object's radius in each direction.
 // @retail 0x1c5710
 void havok_object_wake_neighbors(long object_index)
@@ -1636,7 +1608,8 @@ static inline long fixed_memory_debug_size(s_fixed_memory_statistics_16 const *s
 #define k_havok_memory_total_kb 1045.109375
 #define BYTES_TO_KB(bytes) ((real)(bytes) / 1024.0f)
 
-/* The report counts active, inactive and fixed entities separately. For each kind of component
+/* Formats statistics on simulation islands, entities, memory pools and component storage.
+   The report counts active, inactive and fixed entities separately. For each kind of component
    storage it gives the total in kilobytes and the largest amount used by one component in bytes.
    The flags argument is unused. The game formats each line through havok_printf without displaying it. */
 // @retail 0x1c4590 standard

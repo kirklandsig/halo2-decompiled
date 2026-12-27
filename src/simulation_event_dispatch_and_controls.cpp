@@ -10,9 +10,7 @@
 #include "simulation_controller_action.h"
 #include <string.h>
 #include "unit_control_input.h"
-#if GAME_BUILD
 #include "mouse_aim.h"
-#endif
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_event_dispatch_and_controls.h"
@@ -25,6 +23,7 @@
 #include "simulation_entity_object.h"
 #include "simulation_world_and_updates.h"
 #include "simulation_control_packets.h"
+#include "port_differences.h"
 
 enum
 {
@@ -48,7 +47,7 @@ c_replication_view_storage::c_replication_view_storage()
 
 // Writes the pending control, motion or both for one control slot. The slot's index comes in the argument that
 // holds an event node for the event channel. If the write would leave fewer than reserved_bits, it is taken back
-// and both parts stay pending.
+// and the pending bits stay unchanged.
 // @retail 0x8b9e0
 void c_control_replicator::write_item(s_replication_event_node *control_slot, long entity_operation, long observers,
 	long key, s_bitstream *stream, long reserved_bits)
@@ -531,9 +530,7 @@ long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_
 // @retail 0x82b30
 void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_aim_target *result)
 {
-#if !GAME_BUILD
-	if (source->primary_strength > 0.0f || source->secondary_strength > 0.0f)
-#endif
+	CONSOLE_ONLY(if (source->primary_strength > 0.0f || source->secondary_strength > 0.0f))
 	{
 		long entity_identifier = source->entity_identifier;
 		if (entity_identifier != NONE)
@@ -545,13 +542,7 @@ void simulation_aim_target_to_object(const s_aim_target_result *source, s_object
 				result->target_marker_index = source->marker_index;
 				result->primary_aim_strength = source->primary_strength;
 				result->secondary_aim_strength = source->secondary_strength;
-#if GAME_BUILD
-				if (!result->primary_aim_strength && !result->secondary_aim_strength)
-				{
-					result->primary_aim_strength = 1.0f;
-					result->aim_flags |= k_aim_tracking_only;
-				}
-#endif
+				PORT_ONLY(restore_tracking_target(result);)
 			}
 		}
 	}

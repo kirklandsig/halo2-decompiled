@@ -56,7 +56,8 @@ void __fastcall lights_update_distance_fades();
 /* Fills in the drawing part of a shape from the light's frame. A sphere has both radii scaled by
    frame->radius_scale and is drawn with the larger one. The other kinds get their direction, slopes, near
    and far distances and the sizes at both ends, and a bitmap multiplies their height-to-width ratio by its
-   own. The origin lies at the light, or behind it for a kind that widens from a width of its own. */
+   own. The origin lies at the light. For a light that widens from a width of its own, the origin
+   moves behind the light if the horizontal slope exceeds 0.0001. */
 void __fastcall light_shape_compute_extents(
 	s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition);
 

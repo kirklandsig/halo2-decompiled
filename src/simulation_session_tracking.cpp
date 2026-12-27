@@ -66,6 +66,7 @@ static inline void simulation_world_set_local_address(c_simulation_world_state *
 // @retail 0x83000
 void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 {
+	// The running game stores its options starting at game_type.
 	s_game_options *options = (s_game_options *)&g_current_game->game_type;
 	if (g_current_game->game_type == _game_state_campaign || g_current_game->game_type == _game_state_multiplayer)
 	{
@@ -533,6 +534,7 @@ void simulation_view_open_channel(c_simulation_view *view,
 
 // Creates a view of the remote machine and returns true if it attaches the view to the channel.
 // Both the observer channel and its link must be established. The view type names the remote machine's role.
+// Each session member starts with its identity, the full XNADDR passed here.
 // The address is read through a volatile pointer to match the original's code.
 // @retail 0x84630
 bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner *watcher,
@@ -546,6 +548,7 @@ bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner
 		s_network_observer_channel *channel = &(watcher->channel_monitor)->channels[channel_index];
 		if (channel->state == _network_observer_channel_state_established)
 		{
+			// The link_connection_get lookup is written out to match the original's code.
 			s_link_connection *connection = &((s_link_connection *)g_link_connections)[channel->connection_index];
 			if (connection->state == _link_connection_state_established)
 			{
@@ -619,6 +622,7 @@ bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
 			long channel = NONE;
 			if (member >= 0 && member < session->member_count)
 			{
+				// Read has_channel and channel_index from session->member_states[member].
 				// The host lookup uses byte addressing to match the original's code.
 				byte *entry = (byte *)session + (long)offsetof(c_network_game_session, member_states) +
 					member * (long)sizeof(s_network_session_member_state);
@@ -1005,7 +1009,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 			}
 		}
 
-		// The next tick and player acknowledgment use the new list.
+		// Save the new machine list for the next tick and request a player acknowledgment.
 		watcher->machine_update_number = change_count;
 		watcher->membership_version = membership_version;
 		watcher->machine_mask = mask;

@@ -36,6 +36,7 @@
 #include "script_object_list.h"
 #include "object_list_storage.h"
 #include "reference_lists.h"
+#include "port_differences.h"
 
 // Indices into g_hs_functions_table.
 enum
@@ -67,8 +68,9 @@ enum
 enum
 {
 	k_hs_comparison_operands = 2,
+	k_hs_filter_all_objects = -1,
 	k_hs_filter_count = _hs_type_scenery - _hs_type_object + 1,
-	// The unit filter uses mask 1. Mask 0 has no function of its own: 23 is the verbose evaluator.
+	// The unit filter uses table entry 1. Entry 0 has no filter function of its own. Function 23 is the verbose evaluator.
 	k_hs_filter_function_base = _hs_function_unit_filter - 1,
 	k_hs_verbose_buffer_size = 1024,
 	k_hs_default_poll_interval = 30
@@ -1713,6 +1715,7 @@ extern char const g_hs_usage_expressions[] = "<expression(s)>";
 long hs_thread_allocate(long script_index, byte type);
 long hs_cast_primitive_value(long thread_index, short value_type, short type, long value);
 
+// Thread and expression indices carry a generation number above the pool slot number.
 inline s_hs_thread *hs_thread_get(long thread_index)
 {
 	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
@@ -1748,8 +1751,8 @@ extern s_hs_builtin_signature const g_hs_wake_script_signature =
 	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_wake_named_script, g_hs_usage_script_name, 0, { 0 }
 };
 
-// Puts the named script to sleep until it is woken. Without a script argument the caller sleeps.
-// The named script goes dormant even if it had finished.
+// Makes the named script dormant. Without a script argument the caller goes dormant.
+// A wake or a timed delay can end the suspension. Even a finished script can go dormant.
 // The script argument must be a constant or global.
 // @retail 0x208750
 void __stdcall hs_evaluate_suspend_script_until_woken(short function_index, long thread_index, bool initialize)
@@ -1879,11 +1882,7 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 			break;
 		}
 		}
-#if GAME_BUILD
-		/* The original sets only the low byte and leaves three bytes of stack data.
-		   The PC version clears them so every build returns the same 32-bit value. */
-		result.bits = 0;
-#endif
+		PORT_SET(result.bits, 0); // the original sets only the low byte and leaves three of the stack's
 
 		result.byte_value = comparison;
 		hs_thread_return_value(thread_index, result.bits);
@@ -1925,10 +1924,7 @@ void __stdcall hs_evaluate_compare_typed_values(short function_index, long threa
 		bool equal = memcmp(arguments, arguments + 1, g_hs_type_size_table[types[0]]) == 0;
 		if (function_index == _hs_function_not_equal)
 			equal = !equal;
-#if GAME_BUILD
-		/* The PC version clears the three unused bytes for a consistent result across builds. */
-		result.bits = 0;
-#endif
+		PORT_SET(result.bits, 0); // the unused bytes too
 		result.byte_value = equal;
 		hs_thread_return_value(thread_index, result.bits);
 	}
@@ -2274,10 +2270,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	else
 	{
 		script_value returned;
-#if GAME_BUILD
-		/* The PC version clears the three unused bytes for a consistent result across builds. */
-		returned.bits = 0;
-#endif
+		PORT_SET(returned.bits, 0); // the unused bytes too
 		returned.byte_value = *result;
 		hs_thread_return_value(thread_index, returned.bits);
 	}
@@ -2530,7 +2523,11 @@ extern s_hs_builtin_signature const g_hs_sequence_signature =
 };
 
 // The masks cover objects, units, vehicles, weapons, devices and scenery in script type order.
-extern short const g_hs_object_filter_mask_table[k_hs_filter_count] = { -1, k_object_unit_mask, k_object_vehicle_flag, k_object_weapon_flag, k_object_device_mask, k_object_scenery_flag };
+extern short const g_hs_object_filter_mask_table[k_hs_filter_count] =
+{
+	k_hs_filter_all_objects, k_object_unit_mask, k_object_vehicle_flag,
+	k_object_weapon_flag, k_object_device_mask, k_object_scenery_flag
+};
 
 // Evaluates a conversion from any object to one kind of object. The object index passes through only if the
 // object's type matches the mask of the function. A mismatch returns NONE.
@@ -2629,11 +2626,8 @@ void hs_thread_run(long thread_index)
 		{
 			short function_index = expression->function_index;
 
-#if GAME_BUILD /* Function 3 has no code, so the console's code jumps to address 0. Here it gives zero. */
-			if (!g_hs_functions_table[function_index]->evaluate)
-				hs_thread_return_value(thread_index, 0);
-			else
-#endif
+			// Function 3 has no code, so the console jumps to address 0. Here it gives zero.
+			PORT_ONLY(if (!g_hs_functions_table[function_index]->evaluate) hs_thread_return_value(thread_index, 0); else)
 			g_hs_functions_table[function_index]->evaluate(function_index, thread_index, initialize);
 		}
 		else
@@ -2935,6 +2929,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 			if (!external)
 				index -= k_hs_engine_global_count;
 			short global_index = (index & k_hs_global_index_mask) | (external ? k_hs_external_global_flag : 0);
+			// The scenario branch reads g_scenario->globals[global_index & k_hs_global_index_mask].type.
 			// Byte addressing keeps the scenario type load at two bytes to match the original's code.
 			short type = (global_index & k_hs_external_global_flag) ?
 				g_hs_builtin_global_lookup_table[global_index & k_hs_global_index_mask]->type :
@@ -2961,6 +2956,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 				{
 					if (list_index != NONE)
 					{
+						// The two reads below are list->count and list->first_reference_index on s_script_object_list.
 						// The list address uses byte arithmetic to match the original's code.
 						byte *list = g_object_list_headers->data +
 							(list_index & k_record_pool_index_mask) * (long)sizeof(s_script_object_list);

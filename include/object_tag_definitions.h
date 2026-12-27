@@ -85,10 +85,10 @@ struct s_object_definition
 	s_tag_array ai_properties;                          /* 0x5c, s_object_ai_properties */
 	s_tag_array functions;                              /* 0x64, s_object_function_definition in object_regions.h, 0x20 bytes each */
 	real apply_collision_damage_scale;                  /* 0x6c */
-	real_bounds game_acceleration;                      /* 0x70 */
-	real_bounds game_scale;                             /* 0x78 */
-	real_bounds abs_acceleration;                       /* 0x80 */
-	real_bounds abs_scale;                              /* 0x88 */
+	real_bounds transferred_force_bounds;               /* 0x70 */
+	real_bounds transferred_damage_scale;               /* 0x78 */
+	real_bounds contact_impulse_bounds;                 /* 0x80 */
+	real_bounds contact_damage_scale;                   /* 0x88 */
 	short hud_text_message_index;                       /* 0x90 */
 	byte pad_92[2];
 	/* Marker lookup keeps a flat count and pointer in s_object_attachment_definitions for the original read order. */

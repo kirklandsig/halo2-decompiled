@@ -1,9 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 /* Animation sampling uses these decoders to read a node's rotation, translation and scale from byte
    and word keyframe codecs. The reverse forms use the same decoders. Each node channel pairs its keys
-   with sorted byte or word frame numbers. A binary search finds the last key at or before the requested
-   frame for blending toward the next key. Whole-frame rotation samples need a key at or beyond the
-   requested frame. The other samplers hold the last key when there is no next key.
+   with sorted byte or word frame numbers. A key is the value stored at one of those frames.
+   A binary search finds the last key at or before the requested frame for blending toward the next key.
+   Whole-frame rotation samples need a key at or beyond the requested frame. The other samplers hold
+   the last key when there is no next key.
+   Each run gives the first key index and key count for one channel. Frame and key offsets are in bytes
+   from the start of codec_data.
    The rotation weights are distances in frames. Normalizing the quaternion removes their common scale.
    Start with animation_codec_byte_keyframe_translation_sample to follow the search and the blend.
    The byte decoders for positions between frames are in src/animation_channel_decoders.cpp. */
@@ -398,11 +401,11 @@ void animation_codec_word_keyframe_translation_sample()
 		dword key_frame = frames[low];
 		if (g_sampling_settings.frame_index != key_frame)
 		{
-			real fraction = (real)(long)g_sampling_settings.frame_index - (real)(long)key_frame;
+			real offset = (real)(long)g_sampling_settings.frame_index - (real)(long)key_frame;
 			real frame_span = (real)(long)(frames[low + 1] - key_frame);
 			real reciprocal;
 			RECIPROCAL(reciprocal, frame_span);
-			fraction = reciprocal * fraction;
+			real fraction = reciprocal * offset;
 			vector3f next = key[1];
 			translation->i += (next.i - translation->i) * fraction;
 			translation->j += (next.j - translation->j) * fraction;

@@ -33,6 +33,8 @@
 #include "layout_checks.h"
 #include "havok_bounded_ray.h"
 #include "value_limits.h"
+#include "unrounded_products.h"
+#include "port_differences.h"
 
 #define ABSOLUTE(n) ((n) >= 0.0f ? (n) : 0.0f - (n))
 
@@ -152,17 +154,7 @@ static inline void contact_split(vector3f const *vector, vector3f const *normal,
 // unchanged and gives zero.
 static __inline real contact_normalize(vector3f *vector)
 {
-#if GAME_BUILD
-	/* On the PC, calling contact_dot would round the sum before the square root. */
-#ifdef PORT_X86_IN_C_H
-	// Keep the order in contact_dot on ARM and the existing x86 rounding on PC.
-	real length = (real)sqrt(vector->j * vector->j + vector->k * vector->k + vector->i * vector->i);
-#else
-	real length = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
-#endif
-#else
-	real length = (real)sqrt(contact_dot(vector, vector));
-#endif
+	real length = (real)sqrt(PORT_OR_CONSOLE(length_sq3f_unrounded_jki(vector), contact_dot(vector, vector)));
 	if (!(fabs(length) < k_real_epsilon))
 		contact_scale(vector, 1.f / length, vector);
 	else
@@ -463,7 +455,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						contact_definition->material, NONE, NONE, *(c_surface_material_index const *)&contact->material_index,
 						&position, &contact->normal, i, NULL);
 
-					/* Each point has its own impact. Points with the same materials share a sound. */
+					/* Each point can have its own impact. Points with the same materials
+				   in the same order can share a sound. */
 					vehicle_update_contact_impact(&state->object_index,
 						&impact_data, &slip_direction, excess_slip_speed, contact->braking || contact->locked);
 					impact_data.is_shared_sound = true;

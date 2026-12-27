@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The vehicle object type creates and places vehicles and updates their controls, physics and animations.
-// It also supplies model inputs and answers questions about a vehicle: the ground below it, its brakes, the seats
-// that actors have reserved, how gravity acts on it and whether it blocks a checkpoint.
+// It also supplies model inputs, sets and clears actors' seat reservations and scales the effect of gravity.
+// It finds the ground below a vehicle, checks its brakes and identifies vehicles that block a checkpoint.
 // Start at vehicle_on_simulation_tick for the drive and suspension, or g_object_type_vehicle at the end for the
 // callbacks. The tag holds the settings shared by vehicles of one kind. A marker is a named
 // position and orientation on the model.
@@ -88,6 +88,7 @@
 #include "object_base_type.h"
 #include "havok_bounded_ray.h"
 #include "value_limits.h"
+#include "float_rounding.h"
 
 #ifndef FLAG
 #define FLAG(bit) (1 << (bit))
@@ -404,8 +405,7 @@ struct s_vehicle_skating_state
 };
 
 // The unit supplies driver and gunner power. With unmanned power the vehicle can run without a driver.
-// throttle, steering and lift_input are the three components of s_unit_record::throttle. Where the code takes the
-// address of throttle as a vector, it reads or writes all three.
+// movement_input is s_unit_record::throttle. The drive also uses its components separately.
 // Each contact bit marks a wheel that slides or misses the ground. The suspension stores a byte per animation for the
 // last ray sample and another for the smoothed compression.
 struct s_vehicle
@@ -449,9 +449,16 @@ struct s_vehicle
 	byte unknown14c[4];
 	vector3f facing_goal;
 	byte unknown15c[0x1b0 - 0x15c];
-	real throttle;
-	real steering;
-	real lift_input;
+	union
+	{
+		vector3f movement_input;
+		struct
+		{
+			real throttle;
+			real steering;
+			real lift_input;
+		};
+	};
 	byte unknown1bc[0x248 - 0x1bc];
 	long driver_index;
 	byte unknown24c[0x25c - 0x24c];
@@ -539,6 +546,7 @@ struct s_vehicle
 
 CHECK_SIZE(s_vehicle, 0x428);
 CHECK_OFFSET(s_vehicle, node_matrices_offset, 0x116);
+CHECK_OFFSET(s_vehicle, movement_input, 0x1b0);
 CHECK_OFFSET(s_vehicle, driving_flags, 0x348);
 CHECK_OFFSET(s_vehicle, lift_speed, 0x370);
 CHECK_OFFSET(s_vehicle, contact_flags, 0x38e);
@@ -770,8 +778,9 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	}
 }
 
-// Sets up a new vehicle and returns false if it lacks a physics model. If the vehicle has an animation
-// state, it starts at the end of its opening animation, or idle if it cannot play that animation.
+// Sets up a new vehicle and returns true if it has a physics model. Without one it returns false.
+// If the vehicle has an animation state, it starts at the end of its opening animation or tries
+// the idle animation if it cannot play the opening animation.
 // @retail 0xeeb80
 bool __stdcall vehicle_create(long vehicle_index, void const *placement, long out_of_memory_address)
 {
@@ -924,7 +933,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 	vector2f heading;
 	vector2f input;
 
-	real input_magnitude_squared = length_sq3f((vector3f const *)&vehicle->throttle);
+	real input_magnitude_squared = length_sq3f(&vehicle->movement_input);
 
 	// The driver's heading puts the stick direction in world space.
 	stick_forward.xy = vehicle->facing_goal.xy;
@@ -963,7 +972,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 	else
 		offset = 0.0f;
 	angle = offset + angle;
-	vehicle->gear = length_sq3f((vector3f const *)&vehicle->throttle) != 0.0f ? !reversing : vehicle->gear;
+	vehicle->gear = length_sq3f(&vehicle->movement_input) != 0.0f ? !reversing : vehicle->gear;
 
 	// The slide rates limit how quickly the turn changes.
 	real steer = PIN(definition->steering_scale * angle, -k_vehicle_eighth_turn, k_vehicle_eighth_turn) * k_inverse_vehicle_eighth_turn;
@@ -1043,7 +1052,7 @@ void __stdcall vehicle_update_controls(long vehicle_index, real *heading_error)
 		word_flags_set(&vehicle->driving_flags, _vehicle_boosting_bit, vehicle->boost_time > vehicle->boost_cooldown_time);
 		if (boost_requested)
 		{
-			vector3f *input = (vector3f *)&vehicle->throttle;
+			vector3f *input = &vehicle->movement_input;
 
 			*input = *g_real_math_forward3d;
 			if (performing_trick)
@@ -1449,7 +1458,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 
 					while (child_index != NONE)
 					{
-						s_vehicle *child = VEHICLE_GET(child_index);
+						s_object_common_datum *child = OBJECT_DATUM_AT(child_index);
 
 						if (((1 << child->object_type) & k_object_biped_flag) &&
 							!TEST_FIELD_BIT(VEHICLE_VITALITY_FLAGS(child->vitality_flags)->is_invulnerable))
@@ -1460,7 +1469,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 							damage_event_initialize(&damage, fall->fatal_fall_damage_index);
 							damage_apply_to_object(&damage, child_index, NONE, NONE, NONE, NULL);
 						}
-						child_index = child->next_object_index;
+						child_index = child->next_sibling_index;
 					}
 				}
 			}
@@ -1584,8 +1593,9 @@ struct s_render_model_tag_view;
 typedef void (__stdcall *vehicle_animation_value_callback)(long vehicle_index, s_render_model_tag_view *render_model,
 	c_animation_channel *channel, real ratio, real pitch, real weight, void *user);
 
-/* Samples one of the vehicle's value-driven animations: an aiming screen with the value as its yaw, any other
-   animation at the frame that the value, 0 to 1, stands for. */
+/* Samples a vehicle animation at the pose selected by ratio. An aiming screen is a grid of poses
+   selected by yaw and pitch in radians. For a screen, ratio supplies the yaw. For other animations,
+   ratio runs from 0 at the first frame to 1 at the last. */
 // @retail 0xf06e0
 void __stdcall vehicle_sample_animation_value(long vehicle_index, s_render_model_tag_view *render_model,
 	c_animation_channel *channel, real ratio, real pitch, real weight, void *user)
@@ -1816,27 +1826,6 @@ void vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion)
 	}
 }
 
-// What the ray for the ground hit: a view of s_collision_test_result with the fields that this query uses.
-// The low byte of the BSP key selects the object's node.
-struct s_vehicle_ground_collision
-{
-	byte unknown00[8];
-	point3f point;
-	byte unknown14[0x24 - 0x14];
-	short material_type;
-	byte unknown26[0x3c - 0x26];
-	long geometry_instance_index;
-	long object_index;
-	byte unknown44[4];
-	long bsp_key;
-	byte unknown4c[4];
-	long surface_index;
-	byte unknown54[0x5c - 0x54];
-};
-
-CHECK_SIZE(s_vehicle_ground_collision, sizeof(s_collision_test_result));
-CHECK_OFFSET(s_vehicle_ground_collision, bsp_key, 0x48);
-
 // Finds the ground beneath the vehicle with at most one downward ray per tick. Every output can be NULL.
 // A miss returns the vehicle position but leaves the cached hit unchanged for later callers that tick.
 // @retail 0xf1070
@@ -1856,7 +1845,7 @@ void vehicle_get_ground_location(
 		// Record the tick before tracing. A miss also consumes this tick's query.
 		if (g_game_time_globals->game_time > vehicle->ground_query_time)
 		{
-			s_vehicle_ground_collision collision;
+			s_collision_test_result collision;
 			point3f origin;
 			vector3f vector;
 
@@ -1869,19 +1858,20 @@ void vehicle_get_ground_location(
 			vector.i = g_real_math_down3d->i * k_vehicle_ground_probe_length;
 			vector.j = g_real_math_down3d->j * k_vehicle_ground_probe_length;
 			vector.k = g_real_math_down3d->k * k_vehicle_ground_probe_length;
-			if (!collision_trace_line(k_collision_pathfinding_mask, &origin, &vector, NONE, NONE, (s_collision_test_result *)&collision))
+			if (!collision_trace_line(k_collision_pathfinding_mask, &origin, &vector, NONE, NONE, &collision))
 			{
 				break;
 			}
 			vehicle->support_position = collision.point;
-			vehicle->ground_surface_index = collision.surface_index;
-			vehicle->ground_object_index = collision.object_index;
-			vehicle->ground_bsp_key = collision.bsp_key;
-			if (collision.surface_index != NONE)
+			vehicle->ground_surface_index = collision.bsp_surface_reference[_bsp_link_to_surface];
+			vehicle->ground_object_index = collision.struck_object_index;
+			// The low byte of the packed BSP key selects the object's node. The cache uses signed keys.
+			vehicle->ground_bsp_key = (long)collision.bsp_key;
+			if (collision.bsp_surface_reference[_bsp_link_to_surface] != NONE)
 			{
-				vehicle->ground_sector_index = pathfinding_find_contact_sector(collision.geometry_instance_index, collision.surface_index,
-					collision.object_index, collision.bsp_key,
-					&collision.point);
+				vehicle->ground_sector_index = pathfinding_find_contact_sector(collision.geometry_instance_index,
+					collision.bsp_surface_reference[_bsp_link_to_surface], collision.struck_object_index,
+					(long)collision.bsp_key, &collision.point);
 			}
 			else
 			{
@@ -1936,7 +1926,7 @@ void vehicle_get_ground_location(
 	}
 }
 
-// Returns whether the vehicle goes along when the game moves its player elsewhere. Only the no-drive type stays behind.
+// Returns true if the game can try to move the vehicle along with its player. Only the no-drive type is excluded.
 // @retail 0xf12e0
 bool vehicle_can_relocate_with_player(long vehicle_index)
 {
@@ -2031,12 +2021,7 @@ void __stdcall vehicle_compute_limited_acceleration(vector3f const *current, vec
 	length_squared = acceleration->k * acceleration->k + acceleration->j * acceleration->j + acceleration->i * acceleration->i;
 	if (length_squared > aligned_limit * aligned_limit)
 	{
-#if GAME_BUILD
-		/* The original does not round factor before it multiplies with it. */
-		double factor = aligned_limit / sqrt((double)length_squared);
-#else
-		real factor = aligned_limit / (real)sqrt(length_squared);
-#endif
+		unrounded_real factor = aligned_limit / (unrounded_real)sqrt(length_squared);
 
 		acceleration->i = seconds * factor;
 		acceleration->j *= factor;
@@ -3008,7 +2993,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 		s_hover_point_definition const *point = &definition->physics.hover_points[i];
 		state->points[i].driver_power_scale = driver_power_scale;
 		if (field_bit_test(point->flags, _hover_wobble_by_damage_bit) && point->region_index >= 0 && point->region_index < region_count)
-			state->points[i].wobble = point->strengths[regions[point->region_index].damage_state];
+			state->points[i].wobble = point->wobble_by_damage_state[regions[point->region_index].damage_state];
 		else
 			state->points[i].wobble = 0.0f;
 	}
@@ -3174,6 +3159,7 @@ bool __stdcall vehicle_build_trick_orientation(long vehicle_index, matrix3x3 *fa
 	real fraction = vehicle_get_trick_progress(vehicle_index);
 	bool performing_trick = fraction > 0.0f;
 
+	// The projection removes any bank from the driver's starting orientation.
 	facing->forward = vehicle->facing_goal;
 	facing->up = *g_real_math_up3d;
 
@@ -3352,7 +3338,7 @@ void vehicle_update_idle_timer(long vehicle_index)
 	}
 	else
 	{
-		vector3f const *input = (vector3f const *)&vehicle->throttle;
+		vector3f const *input = &vehicle->movement_input;
 
 		pushed = input->i * input->i + input->j * input->j + input->k * input->k
 			> k_vehicle_idle_input_threshold * k_vehicle_idle_input_threshold;
@@ -4046,10 +4032,11 @@ PRIVATE __forceinline long vehicle_players_on_foot(long *unit_indices, point3f *
 	iterator.index = NONE;
 	while ((player = data_iterator_next_inlined(&iterator)) != NULL && count < k_checkpoint_player_capacity)
 	{
-		if (((s_player_datum *)player)->unit_index != NONE && VEHICLE_GET(((s_player_datum *)player)->unit_index)->parent_object_index == NONE)
+		if (((s_player_datum *)player)->unit_index != NONE &&
+			OBJECT_DATUM_AT(((s_player_datum *)player)->unit_index)->parent_index == NONE)
 		{
 			unit_indices[count] = ((s_player_datum *)player)->unit_index;
-			centers[count] = VEHICLE_GET(((s_player_datum *)player)->unit_index)->center;
+			centers[count] = OBJECT_DATUM_AT(((s_player_datum *)player)->unit_index)->bounds_center;
 			count++;
 		}
 	}
@@ -4073,9 +4060,9 @@ PRIVATE inline void vehicle_iterator_new(s_object_table_cursor *iterator)
 	iterator->object_index = NONE;
 }
 
-/* Returns true and writes the first vehicle index it finds within ten units of a player on foot
-   at a speed of at least 1 unit per second. The distance must be less than ten units.
-   Such a vehicle blocks checkpoint_can_save. On failure the index stays unchanged. */
+/* Returns true if a vehicle moving at least 1 unit per second is less than ten units from a player on foot.
+   Such a vehicle blocks checkpoint_can_save. Writes the first matching vehicle index on success.
+   On failure the index stays unchanged. */
 // @retail 0xf7a60
 bool __stdcall vehicle_find_moving_near_player(long *vehicle_index)
 {
@@ -4094,7 +4081,7 @@ bool __stdcall vehicle_find_moving_near_player(long *vehicle_index)
 
 			for (i = 0; i < count; i++)
 			{
-				if (VEHICLE_GET(unit_indices[i])->parent_object_index != iterator.iterator.object_index)
+				if (OBJECT_DATUM_AT(unit_indices[i])->parent_index != iterator.iterator.object_index)
 				{
 					point3f const *center = &centers[i];
 					real dx = iterator.vehicle->center.x - center->x;
@@ -4130,6 +4117,7 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 	byte *player;
 	long count = 0;
 
+	// Riders count here too. Only their own parent vehicle is exempt from the distance test.
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	while ((player = data_iterator_next_inlined(&iterator)) != NULL)
@@ -4137,7 +4125,7 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 		if (((s_player_datum *)player)->unit_index != NONE)
 		{
 			unit_indices[count] = ((s_player_datum *)player)->unit_index;
-			centers[count] = VEHICLE_GET(((s_player_datum *)player)->unit_index)->center;
+			centers[count] = OBJECT_DATUM_AT(((s_player_datum *)player)->unit_index)->bounds_center;
 			count++;
 		}
 	}
@@ -4153,7 +4141,7 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 
 			for (i = 0; i < count; i++)
 			{
-				if (VEHICLE_GET(unit_indices[i])->parent_object_index != iterator.iterator.object_index)
+				if (OBJECT_DATUM_AT(unit_indices[i])->parent_index != iterator.iterator.object_index)
 				{
 					point3f const *center = &centers[i];
 					real dx = iterator.vehicle->center.x - center->x;

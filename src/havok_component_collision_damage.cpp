@@ -5,6 +5,7 @@
    prescribed motion. The damage owner identifies who gets credit for the damage. */
 
 #include "object_kinds.h"
+#include "object_datum.h"
 #include "base_definitions.h"
 #include "array_construction.h"
 #include "globals.h"
@@ -29,48 +30,26 @@
 #define OBJECT_NO_COLLISION_DAMAGE_BIT 5
 #define k_minimum_collision_impulse 0.001f
 
-struct s_struck_object
-{
-	long definition_index;
-	byte unknown04[0xc2 - 0x4];
-	short owner_team;
-	long owner_player_index;
-	long owner_object_index;
-	byte unknowncc[0x10a - 0xcc];
-	word unknown0 : 1;
-	word unknown1 : 1;
-	word body_depleted : 1;
-	word : 13;
-};
-
-struct s_struck_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_struck_object *object;
-};
-
 /* A fixed or keyframed hit keeps the impulse of this contact and the strongest world impulse seen so far. */
 struct s_world_collision
 {
 	point3f position;
-	long other_object_index;
+	long target_object_index;
 	real speed;
 	vector3f velocity;
-	long object_index;
-	real object_impulse;
+	long striker_object_index;
+	real contact_impulse;
 	real world_impulse;
 };
 
 struct s_damage_event;
 
-inline s_struck_object *collision_object_get(long object_index)
+inline s_object_common_datum *collision_object_get(long object_index)
 {
-	return ((s_struck_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+	return ((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 }
 
+// Returns the mass used for collision damage, with a minimum of one.
 PRIVATE inline real havok_rigid_body_clamped_mass(hkRigidBody *body)
 {
 	return MAX(1.0f, body->m_motion->getMass());
@@ -117,7 +96,7 @@ void havok_component_apply_collision_damage(long component_index)
 		return;
 	}
 
-	s_struck_object_header *headers = (s_struck_object_header *)g_object_headers->data;
+	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 
 	// A biped settled on a platform skips collision damage here.
 	if (component->object_index == NONE ||
@@ -131,9 +110,9 @@ void havok_component_apply_collision_damage(long component_index)
 		vector_constructor_iterator(surface_damage_entries, sizeof(s_collision_damage_entry),
 			MAXIMUM_COLLISIONS, collision_damage_entry_initialize);
 
-		s_struck_object_header *object_entry =
-			&((s_struck_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
-		s_struck_object *object = object_entry->object;
+		s_object_header_datum *object_entry =
+			&((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask];
+		s_object_common_datum *object = object_entry->object;
 		long surface_damage_count = 0;
 		long world_collision_count = 0;
 		long definition_index = collision_object_get(object_index)->definition_index;
@@ -253,11 +232,11 @@ void havok_component_apply_collision_damage(long component_index)
 				}
 
 				world_collisions[world_collision_count].position = component->contacts.data[best_contact_index].position;
-				world_collisions[world_collision_count].other_object_index = other_object_index;
+				world_collisions[world_collision_count].target_object_index = other_object_index;
 				world_collisions[world_collision_count].speed = 0.0f;
 				world_collisions[world_collision_count].velocity = *g_real_math_zero_vector3d;
-				world_collisions[world_collision_count].object_index = object_index;
-				world_collisions[world_collision_count].object_impulse = adjusted_contact_impulse;
+				world_collisions[world_collision_count].striker_object_index = object_index;
+				world_collisions[world_collision_count].contact_impulse = adjusted_contact_impulse;
 				world_collisions[world_collision_count].world_impulse = adjusted_world_impulse;
 				world_collision_count++;
 			}
@@ -282,7 +261,7 @@ void havok_component_apply_collision_damage(long component_index)
 					s_damage_owner owner;
 
 					object_get_damage_owner(other_component->object_index, &owner);
-					object->owner_player_index = owner.player_index;
+					object->credited_player_index = owner.player_index;
 					object->owner_object_index = owner.object_index;
 					object->owner_team = owner.team;
 				}
@@ -347,8 +326,8 @@ void havok_component_apply_collision_damage(long component_index)
 		/* Now this object is the striker. The fixed or keyframed object takes the damage. */
 		for (i = 0; i < world_collision_count; i++)
 		{
-			havok_collision_apply_transferred_damage(&world_collisions[i].position, world_collisions[i].other_object_index,
-				world_collisions[i].speed, world_collisions[i].object_index, world_collisions[i].object_impulse,
+			havok_collision_apply_transferred_damage(&world_collisions[i].position, world_collisions[i].target_object_index,
+				world_collisions[i].speed, world_collisions[i].striker_object_index, world_collisions[i].contact_impulse,
 				world_collisions[i].world_impulse);
 		}
 	}

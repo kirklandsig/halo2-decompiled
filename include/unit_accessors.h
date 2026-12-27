@@ -20,7 +20,9 @@ struct s_object_child_iterator
 	short parent_seat_index; /* NONE for a unit attached outside a seat. */
 };
 
-/* Climbs from a variant child to its root unit before starting the walk. */
+/* Starts the rider walk at the root unit. A variant child is an object that its parent's
+   model variant creates. The walk starts by climbing to the parent while the current
+   object is a variant child and its parent is a biped or vehicle. */
 void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_index);
 
 /* Advances to the next rider and returns true when the iterator holds its index, parent and seat.
@@ -46,7 +48,9 @@ void __fastcall unit_animation_clear_sound_trigger(long object_index, long sound
    Returns zero once only the cooldown remains. */
 real __fastcall unit_get_boost_fraction(long object_index);
 
-/* Returns the other hand's remaining firing time divided by 0.3 seconds, clamped to [0, 1].
+/* Returns the weight of the weapon's alternate spread and damage settings.
+   A shot or failed shot starts a timer for the other hand when that hand fires.
+   The weight is the time left on that timer divided by 0.3 seconds, clamped to [0, 1].
    Returns one if either index is NONE. */
 real __fastcall unit_weapon_get_barrel_blend(long object_index, long weapon_index);
 

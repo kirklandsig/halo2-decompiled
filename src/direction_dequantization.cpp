@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "bitstream_vectors.h"
 #include "vector_magnitudes.h"
+#include "port_differences.h"
 
 #define k_direction_coordinate_bits 6
 #define k_direction_coordinate_mask 0x3f
@@ -31,15 +32,14 @@ PRIVATE __forceinline void direction_face_point(s_direction_face const *face, ve
 
 /* Unpacks a direction index into a unit vector and returns its length before normalization.
    The low bits give two coordinates on an icosahedron face. The remaining bits select the face.
-   GAME_BUILD replaces an index with an invalid face with the last valid direction index.
+   The PC version replaces an index with an invalid face with the last valid direction index.
    Other builds require a valid face. */
 // @retail 0x24f6b0
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction)
 {
-#if GAME_BUILD /* The 17 bits can name 32 faces. All invalid faces select the last grid point on face 19. */
-	if (index >> k_direction_face_shift >= k_direction_face_count)
-		index = (k_direction_face_count << k_direction_face_shift) - 1;
-#endif
+	// The 17 bits can name 32 faces. All invalid faces select the last grid point on face 19.
+	PORT_SET_IF(index >> k_direction_face_shift >= k_direction_face_count, index,
+		(k_direction_face_count << k_direction_face_shift) - 1);
 	int signed_index = (int)index;
 	long x_coordinate = signed_index & k_direction_coordinate_mask;
 	long y_coordinate = (signed_index >> k_direction_coordinate_bits) & k_direction_coordinate_mask;

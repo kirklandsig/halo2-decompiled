@@ -9,6 +9,8 @@
 #include "sphere_box_contact.h" // Float sign and magnitude masks.
 #include "havok_tree_visibility.h"
 #include "havok_query_transform.h"
+#include "havok_tree_commands.h"
+#include "port_differences.h"
 
 enum
 {
@@ -44,9 +46,7 @@ struct s_havok_tree_root_state_view
 {
 	long offset;
 	long command_value;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long other_command_values[3];
-#endif
+	PORT_ONLY(long other_command_values[HAVOK_TREE_VALUE_SLOTS - 1];)
 	long corner_x;
 	long corner_y;
 	long corner_z;

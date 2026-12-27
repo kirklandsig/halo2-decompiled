@@ -88,10 +88,11 @@ s_font_header *font_get(long file_index);
    translation. The first call checks the disc and remembers the choice. buffer_size is in bytes. */
 char *__fastcall font_table_get_name(char *buffer, long buffer_size);
 
-/* Returns true if the cached table's timestamp and language match or if the font copies
-   finish successfully. A mismatch calls for a fresh copy of the table and its fonts.
-   Returns false on a missing timestamp, table read failure or failed font open or copy.
-   The table write itself is unchecked. */
+/* Returns true if the disc table's timestamp and language match the saved preferences
+   or if every font copy reports success. A match skips the check of the cached files.
+   A mismatch calls for a fresh copy of the table and its fonts.
+   Returns false on a missing timestamp, table read failure, failed font open or reported
+   copy failure. A short write can count as a successful copy. The table write itself is unchecked. */
 bool __fastcall fonts_copy_to_utility_drive(void);
 
 /* Queues the file open and header read. Only a waiting caller checks the version.

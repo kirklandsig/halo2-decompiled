@@ -51,7 +51,7 @@ void vocalization_queues_initialize_for_map(void)
 	while (side < k_ai_side_count);
 }
 
-// Takes a record out of a queue without freeing it. Returns whether it was there.
+// Returns true if it finds the record in the queue and unlinks it. Does not free the record.
 // @retail 0x20f8b0
 bool vocalization_queue_unlink(s_vocalization_queue *queue, long node_index)
 {
@@ -73,6 +73,7 @@ bool vocalization_queue_unlink(s_vocalization_queue *queue, long node_index)
 	return result;
 }
 
+// Frees the record and clears the speaker's reference if it still points to that record.
 // The separate declaration controls inlining at the calls before the definition.
 PRIVATE __forceinline void release_audio_queue_node(long node_index);
 

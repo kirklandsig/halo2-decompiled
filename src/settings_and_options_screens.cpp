@@ -115,6 +115,8 @@
 #include "visible_geometry_parts.h"
 #include "render_single_views.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
+#include "port_differences.h"
 
 c_ui_screen *__stdcall level_select_screen_load_campaign(s_screen_parameters *parameters);
 c_ui_screen *__stdcall level_select_screen_load_squad(s_screen_parameters *parameters);
@@ -259,6 +261,8 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long screen_r
 
 #include "window_channels.h"
 
+#define k_widget_color_channel_scale 255.0f /* full intensity in one color byte */
+
 /* While the window manager displays the numbers of the widgets, each image outside the background channel gets its
    definition index and an orange outline. */
 color3f const *g_color_rgb_orange = (color3f const *)&g_color_opaque_orange.red;
@@ -271,11 +275,12 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long screen_r
 {
 	s_ui_globals_definition *globals = ui_definition_get();
 	// the bar's color
-	dword alpha = (long)(globals ? globals->progress_bar_color.alpha * 255.0f : 255.0f);
-	dword red = (long)(globals ? globals->progress_bar_color.red * 255.0f : 255.0f);
-	dword green = (long)(globals ? globals->progress_bar_color.green * 255.0f : 255.0f);
-	dword blue = (long)(globals ? globals->progress_bar_color.blue * 255.0f : 255.0f);
-	dword color = (((alpha << 8) | red) << 8 | green) << 8 | blue;
+	dword alpha = (long)(globals ? globals->progress_bar_color.alpha * k_widget_color_channel_scale : k_widget_color_channel_scale);
+	dword red = (long)(globals ? globals->progress_bar_color.red * k_widget_color_channel_scale : k_widget_color_channel_scale);
+	dword green = (long)(globals ? globals->progress_bar_color.green * k_widget_color_channel_scale : k_widget_color_channel_scale);
+	dword blue = (long)(globals ? globals->progress_bar_color.blue * k_widget_color_channel_scale : k_widget_color_channel_scale);
+	dword color = (((alpha << k_ui_color_channel_bits) | red) << k_ui_color_channel_bits | green)
+		<< k_ui_color_channel_bits | blue;
 	short y, x;
 	ui_get_split_screen_offset((short_rectangle2d const *)screen_rect_address, &x, &y);
 	bool show_label = g_window_manager.debug_display_flags[_debug_display_widget_numbers] &&
@@ -349,10 +354,10 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long screen_rect_ad
 	{
 		long mode = 0;
 		// the widget's color, as faded as its animation has it
-		dword color = real_to_long(alpha * 255.0f);
-		color = (color << 8) | real_to_long(widget->color.red * 255.0f);
-		color = (color << 8) | real_to_long(widget->color.green * 255.0f);
-		color = (color << 8) | real_to_long(widget->color.blue * 255.0f);
+		dword color = real_to_long(alpha * k_widget_color_channel_scale);
+		color = (color << k_ui_color_channel_bits) | real_to_long(widget->color.red * k_widget_color_channel_scale);
+		color = (color << k_ui_color_channel_bits) | real_to_long(widget->color.green * k_widget_color_channel_scale);
+		color = (color << k_ui_color_channel_bits) | real_to_long(widget->color.blue * k_widget_color_channel_scale);
 		s_bitmap_element *bitmap = bitmap_widget_get_bitmap(widget);
 		// the whole image, and its place on the screen
 		s_float_rect source;
@@ -381,6 +386,7 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long screen_rect_ad
 		}
 		else
 		{
+			// The adjacent horizontal and vertical offsets form the scroll position.
 			ui_draw_scrolling_bitmap((s_sprite_element *)bitmap, &rectangle, (point2f const *)&widget->scroll_offset_x,
 				color, (short)mode);
 		}
@@ -884,7 +890,8 @@ animate:
 	get_screen()->start_animation(_widget_animation_close);
 }
 
-// Closes the list. The list owns the saved header, so it waits for the reader to stop first.
+// Closes the list and disposes of its children. The list owns the saved header, so it then asks
+// any pending reader to stop and waits for it to finish.
 // @retail 0x2b1845
 void c_campaign_options_list::dispose()
 {
@@ -1278,6 +1285,7 @@ void c_thumbstick_settings_screen::update_tree()
 				break;
 			}
 			datum = list.get_focused_datum();
+			// The low half of the list handle is the row index within this set of panes.
 			select_pane((short *)&datum);
 			gamepad_type = type;
 		}
@@ -1453,6 +1461,7 @@ void c_button_settings_screen::update_tree()
 				break;
 			}
 			datum = list.get_focused_datum();
+			// The low half of the list handle is the row index within this set of panes.
 			select_pane((short *)&datum);
 			gamepad_type = type;
 		}
@@ -2550,6 +2559,7 @@ void c_multiple_choice_list::set_choices(long count, long *string_ids)
 	}
 }
 
+// Sets the labels of the choices in the order given by the caller.
 // @retail 0x2b8bd6
 void multiple_choice_screen_set_choices(c_multiple_choice_screen *screen, long count, long *string_ids)
 {
@@ -3118,6 +3128,13 @@ enum
 	k_playlist_name_offset = 0x0c
 };
 
+/* The cached playlist starts after the file key. Its name follows the first word. */
+struct s_playlist_data
+{
+	long playlist_start;
+	word name[(k_playlist_cache_entry_bytes - k_playlist_name_offset) / (long)sizeof(word)];
+};
+
 struct s_playlist_entry
 {
 	s_playlist_entry();
@@ -3125,12 +3142,10 @@ struct s_playlist_entry
 	byte type;
 	byte unknown01[3];
 	long index;
-	/* The playlist starts here, four bytes before its name. */
-	long playlist_start;
-	word name[(k_playlist_cache_entry_bytes - k_playlist_name_offset) / (long)sizeof(word)];
+	s_playlist_data playlist;
 };
 CHECK_SIZE(s_playlist_entry, k_playlist_cache_entry_bytes);
-CHECK_OFFSET(s_playlist_entry, name, k_playlist_name_offset);
+CHECK_OFFSET(s_playlist_entry, playlist.name, k_playlist_name_offset);
 
 /* A row of the list: a matchmaking playlist, the command to create a playlist or, with neither flag set, a saved
    playlist. A matchmaking playlist is called a hopper. It has the rules for matching players and choosing maps and
@@ -3183,7 +3198,7 @@ public:
 
 	void handle_item(s_controller_reference **controller, long *item);
 	void fill();
-	long *find_playlist(byte type, long index);
+	s_playlist_data *find_playlist(byte type, long index);
 
 	c_ui_list_entry items[k_listed_playlist_count];
 	s_playlist_entry playlists[k_listed_playlist_count];
@@ -3207,6 +3222,7 @@ public:
 	long mode;
 };
 
+// Marks this playlist cache entry as having no file.
 // @retail 0x2b1ece
 s_playlist_entry::s_playlist_entry()
 {
@@ -3289,6 +3305,7 @@ void c_playlist_saved_game_file_list::fill()
 		long files[k_maximum_saved_playlists];
 		long count = k_maximum_saved_playlists;
 
+		// The file list reads and writes just the low half of count.
 		saved_game_list_by_type(get_controller_index(), _saved_game_type_playlist, (word *)&count, files, 0);
 		for (i = 0; i < (word)count; i++)
 		{
@@ -3343,10 +3360,10 @@ void playlist_list_focus_playlist(c_playlist_saved_game_file_list *list)
 // A match returns the start of the cached playlist data. Its name starts four bytes later.
 // The search returns null if no slot matches.
 // @retail 0x2b221d
-long *c_playlist_saved_game_file_list::find_playlist(byte type, long index)
+s_playlist_data *c_playlist_saved_game_file_list::find_playlist(byte type, long index)
 {
 	dword i;
-	long *result = 0;
+	s_playlist_data *result = 0;
 
 	for (i = 0; i < k_listed_playlist_count; i++)
 	{
@@ -3356,7 +3373,7 @@ long *c_playlist_saved_game_file_list::find_playlist(byte type, long index)
 			/* The original adds the offset of the entry last. */
 			dword const &entry_offset = offset;
 
-			result = (long *)((byte *)&playlists[0].playlist_start + entry_offset);
+			result = (s_playlist_data *)((byte *)&playlists[0].playlist + entry_offset);
 			break;
 		}
 	}
@@ -3386,15 +3403,10 @@ void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long in
 			{
 				word *name = (word *)L"";
 
-#if GAME_BUILD
-				// The text widget copies the name below both branches.
-				word hopper_name[k_matchmaking_hopper_name_length];
-#endif
+				PORT_ONLY(word hopper_name[k_matchmaking_hopper_name_length];) // the text widget copies the name below both branches
 				if (item->is_hopper)
 				{
-#if !GAME_BUILD
-					word hopper_name[k_matchmaking_hopper_name_length];
-#endif
+					CONSOLE_ONLY(word hopper_name[k_matchmaking_hopper_name_length];)
 
 					if (matchmaking_hopper_get_name(item->index, hopper_name))
 					{
@@ -3403,13 +3415,11 @@ void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long in
 				}
 				else
 				{
-					long *playlist = find_playlist(_playlist_cache_saved_file, item->index);
+					s_playlist_data *playlist = find_playlist(_playlist_cache_saved_file, item->index);
 
 					if (playlist)
 					{
-						// The name, four bytes on, is reached from playlist_start, where the search ends.
-						name = (word *)((byte *)playlist +
-							(long)(offsetof(s_playlist_entry, name) - offsetof(s_playlist_entry, playlist_start)));
+						name = playlist->name;
 					}
 				}
 				text->widget_get_text_buffer()->set_text(name);
@@ -3728,6 +3738,7 @@ void squad_privacy_setting_list_focus_current(c_squad_privacy_setting_list *list
 	}
 }
 
+// Opens the list with the current party privacy setting in focus.
 // @retail 0x2b52d5
 void c_squad_privacy_setting_list::initialize()
 {
@@ -3794,6 +3805,7 @@ void c_mp_player_settings_game_list::handle_item(s_controller_reference **contro
 	}
 }
 
+// Requests the selected privacy setting and returns to the previous screen.
 // @retail 0x2b5324
 void c_squad_privacy_setting_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3874,6 +3886,7 @@ static inline bool saved_game_file_is_builtin(long file_index)
 
 bool player_slot_profile_in_use(long profile_index);
 
+// Requests deletion of the custom game variant and returns true to close the dialog.
 // @retail 0x2ba6a4
 bool __stdcall dialog_callback_delete_game_variant(long controller)
 {
@@ -3881,6 +3894,7 @@ bool __stdcall dialog_callback_delete_game_variant(long controller)
 	return true;
 }
 
+// Requests deletion of the edited profile and returns true to close the dialog.
 // @retail 0x2ba949
 bool __stdcall dialog_callback_delete_profile(long controller)
 {
@@ -3955,6 +3969,7 @@ void actions_list_delete_profile(long controller)
 	}
 }
 
+// Opens the variant editor or plays the error sound for a built-in variant.
 // @retail 0x2ba9ab
 void actions_list_edit_game_variant(long controller)
 {
@@ -3997,6 +4012,7 @@ void actions_list_rename_game_variant(long controller)
 	}
 }
 
+// Asks for confirmation before deleting a custom variant. A built-in variant plays the error sound.
 // @retail 0x2baa60
 void actions_list_delete_game_variant(c_actions_list *list, long controller)
 {
@@ -4379,25 +4395,25 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 			switch (g_window_manager.edited_variant.engine_type)
 			{
 			case _match_engine_capture_the_flag:
-				page = k_first_variant_own_page + _variant_page_type_capture_the_flag;
+				page = k_first_variant_game_rules_page + _variant_page_type_capture_the_flag;
 				break;
 			case _match_engine_slayer:
-				page = k_first_variant_own_page + _variant_page_type_slayer;
+				page = k_first_variant_game_rules_page + _variant_page_type_slayer;
 				break;
 			case _match_engine_oddball:
-				page = k_first_variant_own_page + _variant_page_type_oddball;
+				page = k_first_variant_game_rules_page + _variant_page_type_oddball;
 				break;
 			case _match_engine_king_of_the_hill:
-				page = k_first_variant_own_page + _variant_page_type_king_of_the_hill;
+				page = k_first_variant_game_rules_page + _variant_page_type_king_of_the_hill;
 				break;
 			case _match_engine_juggernaut:
-				page = k_first_variant_own_page + _variant_page_type_juggernaut;
+				page = k_first_variant_game_rules_page + _variant_page_type_juggernaut;
 				break;
 			case _match_engine_territories:
-				page = k_first_variant_own_page + _variant_page_type_territories;
+				page = k_first_variant_game_rules_page + _variant_page_type_territories;
 				break;
 			case _match_engine_assault:
-				page = k_first_variant_own_page + _variant_page_type_assault;
+				page = k_first_variant_game_rules_page + _variant_page_type_assault;
 				break;
 			default:
 				break;
@@ -4725,7 +4741,6 @@ void c_clan_options_list::bind_item_row(c_ui_widget *item, long unused)
 // @retail 0x2b2494 deleting c_clan_options_list
 
 bool player_slot_get_clan(long index, s_local_clan_info *identity);
-struct _XUID;
 
 /* Requests that the player leave the clan and always returns true to close the confirmation dialog.
    For the last member, it requests deletion of the clan. If a task starts, the game opens
@@ -4733,17 +4748,18 @@ struct _XUID;
 // @retail 0x2b278e
 bool __stdcall dialog_callback_leave_clan(long controller_index)
 {
-	dword user[sizeof(XONLINE_USER) / sizeof(dword)];
+	XONLINE_USER user;
 	s_local_clan_info clan;
 
-	player_slot_get_online_user(controller_index, user);
+	// The slot copies the complete online user through a buffer of 32-bit words.
+	player_slot_get_online_user(controller_index, (dword *)&user);
 	if (player_slot_get_clan(controller_index, &clan))
 	{
 		long task_index;
 
 		if (clan.member_count > 1)
 		{
-			task_index = online_team_member_remove(controller_index, &clan.xuid, (_XUID const *)user);
+			task_index = online_team_member_remove(controller_index, &clan.xuid, &user.xuid);
 		}
 		else
 		{
@@ -5374,6 +5390,7 @@ void y_menu_player_promote_to_leader(bool *close)
 	*close = true;
 }
 
+// Opens feedback for the selected player and leaves the player menu open.
 // @retail 0x2b5f6a
 void y_menu_player_open_feedback(s_controller_reference **controller, bool *close)
 {
@@ -5391,6 +5408,7 @@ void y_menu_player_send_squad_invite(s_controller_reference **controller)
 	}
 }
 
+// Asks for confirmation before removing the selected player from the clan.
 // @retail 0x2b5fab
 void y_menu_player_remove_from_clan(s_controller_reference **controller)
 {
@@ -5453,6 +5471,7 @@ bool __stdcall dialog_callback_boot_selected_player(long controller_index)
 	return true;
 }
 
+// Asks for confirmation before removing the selected player's machine from the party.
 // @retail 0x2b60e3
 void y_menu_player_boot(s_controller_reference **controller)
 {
@@ -5721,7 +5740,8 @@ void model_widget_set_tint_color(c_ui_model_view *widget, long color_index, poin
 
 #include "online_tasks.h"
 
-// Polls sign-in and the connection probe. A true result means the caller waits unless completion is true.
+// Polls sign-in and the connection probe and returns true if the caller should wait or the probe has finished.
+// The caller waits only when the result is true and completion is false.
 // Successful sign-in starts a probe lookup. A failed lookup leaves the next call free to retry.
 // A finished probe sets completion, releases its handle and still returns true.
 // A failed sign-in returns false.
@@ -5771,8 +5791,8 @@ bool online_logon_update_qos_probe(long task_index, bool *completion)
 
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_index, long mode);
 
-// Tries to hand squad leadership to the chosen player. On success, it tries to interrupt the countdown
-// if the lobby is starting.
+// Tries to hand squad leadership to the chosen player. After a transfer it asks to interrupt the
+// countdown if one is running or the party's game is starting or already in progress.
 // When joining a friend, the game tries the first remote player if the transfer fails, but skips both
 // attempts if the chosen slot is empty. It still tries to join the friend.
 // @retail 0x2b8497
@@ -5790,7 +5810,7 @@ void c_potential_squad_leader_player_list::handle_item(s_controller_reference **
 			if (!session_party_transfer_leadership(NONE))
 				goto finish;
 		}
-		if (session_lobby_is_starting())
+		if (session_lobby_is_counting_down_starting_or_playing())
 		{
 			session_party_machine_count();
 			session_lobby_interrupt_countdown((*controller)->controller_index, k_countdown_restart_seconds);
@@ -5846,6 +5866,7 @@ void __stdcall campaign_loading_update_progress(char const *map_name)
 		else if (progress > 1.0f) progress = 1.0f;
 	}
 	else progress = 1.0f;
+	// The music state includes the stop tick just past the window manager's music fields.
 	real target =
 		main_menu_music_silence_fraction((s_main_menu_music const *)&g_window_manager.main_menu_music) *
 			k_music_share_of_loading_bar + progress * k_map_share_of_loading_bar;
@@ -5928,6 +5949,7 @@ void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, 
 		color3f colors[k_appearance_color_count];
 		player_get_appearance_colors(NONE, false, (s_player_appearance const *)appearance, colors);
 		model_widget_set_emblem(widget, (dword const *)&((s_player_appearance const *)appearance)->emblem_foreground);
+		// The tint setter takes the three RGB components as the coordinates of a point.
 		model_widget_set_tint_color(widget, 0, (point3f *)&colors[0]);
 		model_widget_set_tint_color(widget, 1, (point3f *)&colors[1]);
 		model_widget_set_tint_color(widget, 2, (point3f *)&colors[2]);
@@ -5945,10 +5967,11 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
 {
 	long controller = list->get_controller_index();
 	s_target_player_selection selection;
-	dword identity[sizeof(XONLINE_USER) / sizeof(dword)];
+	XONLINE_USER identity;
 	s_player_clan_roster_entry own_clan_entry;
 	window_manager_get_target_player(&selection);
-	player_slot_get_online_user(controller, identity);
+	// The slot copies the complete online user through a buffer of 32-bit words.
+	player_slot_get_online_user(controller, (dword *)&identity);
 	player_slot_get_clan_roster_entry(controller, &own_clan_entry);
 	XUID const *xuid = player_selection_get_xuid(&selection);
 	if (xuid && xuid->qwUserID)
@@ -5959,14 +5982,15 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
 		dword flags;
 		DWORD title;
 		friends_lists_get_user(xuid, &listed_friend, &on_clan_members_list, &flags, &title, &in_any_session, 0);
-		bool from_friends = selection.type == _target_player_friend;
-		bool self = xuid_equal(xuid, (XUID *)identity, false);
+		// The clan list can supply an XONLINE_FRIEND too.
+		bool has_friend_record = selection.type == _target_player_friend;
+		bool self = xuid_equal(xuid, &identity.xuid, false);
 		bool online = (bool)(flags & k_friend_is_online_flag);
 		bool in_session = network_session_interface_has_user(xuid);
 		long player = session_party_find_xuid(xuid);
 		bool in_party = session_party_has_xuid(xuid);
 		bool joinable = ((flags & k_friend_is_joinable_flag) != 0 || in_session);
-		bool can_join = online && in_any_session && joinable && !self && !in_party && from_friends;
+		bool can_join = online && in_any_session && joinable && !self && !in_party && has_friend_record;
 		bool can_join_title = online_title_is_this_title(title) && can_join;
 		long mode = list->mode;
 		bool has_message = online_messages_find_from(xuid, controller, mode);
@@ -6084,7 +6108,7 @@ struct s_bitmap_view;
    s_shader_resource_view::predicted_resources is in hs_game_evaluators.cpp. */
 enum { k_shader_predicted_resources_offset = 0x2c };
 
-// Requests the emblem's bitmap and any resources listed by its second tag before drawing.
+// Requests the emblem's bitmap and the resources its shader expects to need before drawing.
 // @retail 0x2b1179
 void c_emblem_widget::update_tree()
 {
@@ -6204,11 +6228,9 @@ void c_emblem_widget::render(long screen_rect_address)
 	}
 }
 
-#if !GAME_BUILD // The PC build reads the clock in milliseconds from the window manager.
-extern dword g_window_manager_time_ms;
-#endif
-
 #define k_slowest_animated_image 0.001f
+#define k_image_milliseconds_per_second 1000.0f
+#define k_image_seconds_per_millisecond 0.001f
 
 // Brings the image up to date. A bar's width follows a fill fraction from 0 to 1. Other images cycle through the
 // frames in their bitmap tag. Frame timing stops below 0.001 frames per second or above 1000, where the frame duration
@@ -6225,12 +6247,13 @@ void c_ui_image::update_tree()
 		real rate = block->frames_per_second;
 		real period;
 		if (rate >= k_slowest_animated_image)
-			period = 1000.0f / block->frames_per_second;
+			period = k_image_milliseconds_per_second / block->frames_per_second;
 		else
 			period = 0.0f;
 		dword frame_duration = (long)period;
 		dword elapsed = now - start_time;
-		real seconds = (dword)previous_frame_time > 0 ? (real)(dword)(now - previous_frame_time) * 0.001f : 0.0f;
+		real seconds = (dword)previous_frame_time > 0 ?
+			(real)(dword)(now - previous_frame_time) * k_image_seconds_per_millisecond : 0.0f;
 		// the size: that of the filled part of a bar, or that of the frame to show
 		if ((byte)bitmap_widget_is_progress_bar(this))
 		{

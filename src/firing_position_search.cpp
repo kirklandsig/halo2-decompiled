@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Finds firing positions in the actor's squad areas and dynamic sets, with a fallback to its current claim.
+   A dynamic set holds positions at an object's cover markers or in rings around the object.
    Start at firing_position_search_with_fallback, which calls actor_find_firing_position
    in actor_firing_position_request.cpp. That function calls back here to prepare the request
    and collect candidates. The request, search and scoring context are views of the same storage.
@@ -447,9 +448,9 @@ bool firing_position_evaluate_fallback(long actor_index, s_firing_position_searc
 	return position->is_valid;
 }
 
-// Tells whether the areas of the actor's squad hold a firing position within radius of the point. If
-// path_distance is above 0, the path there must be shorter than that. For a flying actor there must be a
-// clear flight instead, from 0.1 units above the point.
+// Returns true if a firing position in the squad's areas lies strictly inside the radius and passes
+// the route test. Ground actors need a valid starting sector. If path_distance is positive, the
+// ground route must be shorter than that. Flyers need clear flight from 0.1 units above the point.
 // @retail 0x2601f0
 bool squad_has_nearby_firing_position(long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance)
 {
@@ -816,13 +817,13 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 	if (weapon)
 	{
-		vector3f *direction = &weapon->weapon_aim_offset;
-		if (length_sq3f(direction) > k_minimum_aim_offset_squared)
+		vector3f *aim_offset = &weapon->weapon_aim_offset;
+		if (length_sq3f(aim_offset) > k_minimum_aim_offset_squared)
 		{
 			context->has_weapon_aim_offset = 1;
 			// The destination is context->aim_offset. The whole vector is copied into the union
 			// by byte address to match the original's code.
-			*(vector3f *)((byte *)parameters + (long)offsetof(s_firing_position_search_context, aim_offset)) = *direction;
+			*(vector3f *)((byte *)parameters + (long)offsetof(s_firing_position_search_context, aim_offset)) = *aim_offset;
 			goto weapon_done;
 		}
 	}

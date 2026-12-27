@@ -37,6 +37,7 @@
 #include "render_lights_shadows_sky.h"
 #include "dynamic_lights.h"
 #include "screen_widgets.h"
+#include "port_differences.h"
 
 struct s_view_camera_fields;
 struct s_render_camera_viewport;
@@ -198,13 +199,10 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	frame.effects.flash_blend_mode = _screen_flash_off;
 	frame.effects.unknown1c = 0;
 	frame.effects.unused_effect_flag = false;
-#if GAME_BUILD
-	/* The console leaves both fields unset. The fog flag reads as true, so the empty fog state clears
-	   the previous view's fog. The PC sets it explicitly and disables scaling. With the scaling flag
-	   set, the shaders get no copy of the screen. */
-	frame.effects.sets_fog = true;
-	frame.scaled = false;
-#endif
+	// The console leaves both unset. If the fog flag reads as true, the empty fog state clears the previous view's
+	// fog. Otherwise the menu scene can keep that fog. With the scaling flag set, the shaders get no copy of the screen.
+	PORT_SET(frame.effects.sets_fog, true);
+	PORT_SET(frame.scaled, false);
 	// Left, right, bottom and top have the same order as the two ranges of a box2f.
 	real clip[4];
 	render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.view, clip);

@@ -1,4 +1,6 @@
-/* Each local user keeps two weapon slots. Each slot has a current pose and a saved pose for blending. */
+/* Stores each local user's two weapon slots and the sway and camera adjustment they share.
+   The weapon slots hold the node matrices. A separate orientation buffer holds each slot's
+   current pose followed by its saved pose for blending. */
 
 #ifndef FIRST_PERSON_STORAGE_H
 #define FIRST_PERSON_STORAGE_H

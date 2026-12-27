@@ -47,7 +47,7 @@ bool new_hud_overlay_is_ready(s_new_hud_overlay_widget const *widget, long local
 	if (effect_index != NONE && widget->bitmap_tag_index != NONE)
 	{
 		s_bitmap_tag *tag =
-			(s_bitmap_tag *)g_tag_instances[widget->bitmap_tag_index & k_tag_index_mask].bytes;
+			g_tag_instances[widget->bitmap_tag_index & k_tag_index_mask].bitmap;
 		long sequence_index = 0;
 		switch (layout_size)
 		{
@@ -68,6 +68,7 @@ bool new_hud_overlay_is_ready(s_new_hud_overlay_widget const *widget, long local
 			if (sequence_index < sequence_block->sequence_count)
 			{
 				s_bitmap_sequence *sequence = &sequence_block->sequences[sequence_index];
+				// The texture cache reads each s_bitmap_element as s_bitmap_data.
 				// A sequence holds sprites, which are parts of images, or whole images.
 				// The alternate HUD style uses the second one when available.
 				if (sequence->sprite_count > 0)

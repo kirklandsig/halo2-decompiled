@@ -160,7 +160,8 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
    Stop at the first action that fails and keep earlier copies in destination. */
 bool simulation_update_actions_are_close(void *source, void *destination);
 
-/* Pack the selected standings and counters. Decoding checks counter ranges and stream overflow. */
+/* Pack the selected standings and counters. The decoder returns true if every counter
+   is in range and the stream has enough data. */
 void game_results_update_encode(s_bitstream *stream, void *results);
 byte game_results_update_decode(s_bitstream *stream, void *results);
 

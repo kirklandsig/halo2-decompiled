@@ -1,4 +1,5 @@
-/* The lengths of vectors and their scaling to unit length, and the planar vector type. */
+/* Defines planar vectors and lines. Provides functions to measure vector lengths and squared
+   distances, scale vectors to unit length and make a vector perpendicular to an axis. */
 
 #ifndef VECTOR_MAGNITUDES_H
 #define VECTOR_MAGNITUDES_H

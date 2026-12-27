@@ -56,8 +56,9 @@ void c_profile_selection_list_base::dispose()
 	((c_widget *)this)->c_widget::dispose();
 }
 
-/* Waits for outstanding saves before refreshing the cache. When an edit ends or the pending deletion
-   clears, rebuilds the list and keeps the same row number if it still exists. */
+/* Refreshes the cached profiles for the visible rows. When an edit ends or the pending deletion
+   clears, rebuilds the list and keeps the same row number if it still exists.
+   Outstanding saved game requests postpone both operations. The widget still updates. */
 // @retail 0x24a01f
 void c_profile_selection_list_base::update_tree()
 {

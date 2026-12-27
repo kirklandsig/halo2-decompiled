@@ -5,6 +5,7 @@
 #define HAVOK_DEFAULT_FILTER_H
 
 #include "havok_referenced_objects.h"
+#include "havok_virtual_methods.h"
 
 #define k_havok_filter_tag 0x22
 
@@ -16,15 +17,8 @@ class c_havok_filter_reference_base
 public:
 	c_havok_filter_reference_base() : reference_count(1) {}
 	virtual c_havok_default_collision_filter *havok_default_filter_destroy(unsigned int flags) = 0;
-#if GAME_BUILD
-	/* Copy the filter's name from the shared PC object name registry and return its full length.
-	   A name of size bytes or more leaves no terminator. No name leaves the buffer untouched and returns zero. */
-	virtual unsigned int copy_name(char *buffer, unsigned int size);
-	virtual void set_name(char const *name);
-	virtual void *get_type_descriptor();
-	virtual void add_referenced_object(dword object) {}
-#endif
-	unsigned short size_and_flags; /* Allocation size in bytes. The PC name registry uses the high bit. */
+	HAVOK_FILTER_METHODS
+	unsigned short size_and_flags; /* Allocation size in bytes. The high bit says that the object has a name. */
 	unsigned short reference_count;
 };
 

@@ -219,8 +219,9 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 	havok_timer_try_append("Et");
 }
 
-// The closest-point queries report the point on the capsule surface without acquiring a contact ID.
-// They use the same perpendicular fallback as process_contacts when the centre lies on the segment.
+// Report a point on the capsule surface to the collector when the gap is below the tolerance.
+// Neither closest-point query acquires a contact ID. When the sphere center lies on the segment,
+// both use the same perpendicular normal as process_contacts. This requires distinct capsule ends.
 __forceinline void havok_sphere_capsule_report_contact(void const *sphere_body, void const *capsule_body, void const *input_, void *collector_)
 {
 	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)sphere_body;

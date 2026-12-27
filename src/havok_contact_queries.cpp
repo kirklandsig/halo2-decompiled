@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Vehicle suspension and ground forces use ray and sphere queries to find nearby surfaces.
+// A physics component groups the rigid bodies of one object.
 // havok_bounded_ray_find_nearest follows one ray. havok_component_query_ground_contacts tests all spheres of a
 // vehicle at once, and c_query_batch_collector::collect, at the end, decides which of the hits count.
 // havok_components_find_closest_points compares the bodies of two components to find their closest points.
@@ -94,17 +95,17 @@ static __forceinline hkEntity *query_node_entity(s_node *node)
 // @retail 0x1829b0
 void c_nearest_query_callback::query(s_node *node, s_query_hit const *hit)
 {
-	long excluded;
+	long excluded_component_index;
 	if (hit->fraction < 1.0f)
 	{
 		real hit_fraction = hit->fraction;
 		s_vehicle_ray *query_result = result;
 		if (query_result->t > hit_fraction)
 		{
-			excluded = excluded_component;
-			hkEntity *entity = excluded != NONE ? query_node_entity(node) : NULL;
+			excluded_component_index = excluded_component;
+			hkEntity *entity = excluded_component_index != NONE ? query_node_entity(node) : NULL;
 			bool include = true;
-			if (entity && havok_entity_component_index_get(entity) == excluded)
+			if (entity && havok_entity_component_index_get(entity) == excluded_component_index)
 			{
 				include = false;
 			}
@@ -353,6 +354,7 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 					long type_b = body_b_shape->shape_kind();
 					long type_a = body_a_shape->shape_kind();
 					context.dispatcher->closest_point_queries[type_a][type_b](shape_a_slot, shape_b_slot, &context, &collector);
+					// The array stores complete contacts behind an untyped data pointer.
 					// The fourth component of a contact's position holds the signed separation.
 					s_havok_stored_contact *contacts = (s_havok_stored_contact *)collector.entries.data;
 					for (long contact_index = 0; contact_index < collector.entries.count; contact_index++)
@@ -386,8 +388,8 @@ struct s_batch_contact
 	real distance;
 	vector3f normal;
 	real normal_w; // Fourth component of the normal. Nothing reads it.
-	s_contact_body_view const *first;
-	s_contact_body_view const *second;
+	s_contact_body_view const *query_body;
+	s_contact_body_view const *hit_body;
 };
 
 // Follows child shapes back to the body that owns them.
@@ -449,13 +451,15 @@ PRIVATE inline void vector3f_assign_from(vector3f *result, vector3f const *vecto
 }
 
 /* Keeps the nearest eligible rigid body contact for each sphere. The sphere radius
-   converts the signed separation into a distance from the center. */
+   converts the signed separation into a distance from the center.
+   A closer candidate can change the material, surface velocity or plane normal even
+   if it fails the plane or slope test. An accepted contact supplies its own normal. */
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
 	// Ignore contacts that do not hit a rigid body, or component contacts whose material excludes query hits.
-	s_contact_body_view const *query_body = contact->first;
-	s_contact_body_view const *hit_body = contact->second;
+	s_contact_body_view const *query_body = contact->query_body;
+	s_contact_body_view const *hit_body = contact->hit_body;
 	s_contact_body_view const *hit_root = batch_contact_root(hit_body);
 	if (contact_body_type_get(hit_root).value != _havok_collidable_kind_rigid_body || !hit_root->entity)
 	{
@@ -572,6 +576,8 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	}
 	else
 	{
+		// The material lookup walks the chain again after the shape queries. In the ray
+		// query's view of the same body, s_node::next is the parent link.
 		hkEntity *entity = query_node_entity((s_node *)hit_body);
 		real friction;
 		real restitution;

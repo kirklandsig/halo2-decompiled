@@ -49,7 +49,7 @@ struct s_session_parameters_snapshot
 	byte is_end_requested;
 	byte unknown4d[0x3];
 
-	long matchmaking_list_index; /* NONE if no hopper is selected. */
+	long matchmaking_list_index; /* The matchmaking playlist, called a hopper in the message. NONE if none is selected. */
 	s_session_property_value progress;
 	byte has_round_id;
 	byte unknown71[0x7];
@@ -356,7 +356,10 @@ struct s_message_parameters_update
 		{
 			dword game_machine_mask; /* One bit per address sent, low bit first. */
 			byte addresses[MAXIMUM_PLAYERS_PER_SESSION][sizeof(s_machine_address)];
-			byte unknown61c[8];
+			/* Space for the local machine flag, address and trailing byte in s_game_options.
+			   Each machine supplies its own flag and address when it starts the game. */
+			byte local_machine_fields[offsetof(s_game_options, players) -
+				offsetof(s_game_options, local_machine_valid)];
 		};
 	};
 	s_message_parameters_update_player entries[MAXIMUM_PLAYERS_PER_SESSION];

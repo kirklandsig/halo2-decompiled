@@ -30,16 +30,16 @@ enum
    k_render_model_has_region_nodes_flag keeps only the first matrix and the copies for its sections. Its full
    set is built in scratch space, and the sections copy from there.
    This helper stays separate from render_model_build_matrix_set to match the original's code. */
-PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f const *nodes, byte const *region_sections,
-	s_render_model_matrix_set *matrix_set, s_render_model_tag_view *model, long blend_group_index)
+PRIVATE __forceinline void node_matrices_build(long render_model_index, transform4x3f const *nodes, byte const *region_sections,
+	s_render_model_matrix_set *matrix_set, s_render_model_tag_view *render_model, long blend_group_index)
 {
 	__declspec(align(16)) s_node_matrix scratch_matrices[k_node_matrix_limit];
-	s_node_matrix *matrices = (model->flags & k_render_model_has_region_nodes_flag) ? scratch_matrices : matrix_set->transforms;
-	matrix_set->region_count = (short)model->region_count;
-	long matrix_count = render_model_build_vertex_matrices(model_index, matrices, nodes);
+	s_node_matrix *matrices = (render_model->flags & k_render_model_has_region_nodes_flag) ? scratch_matrices : matrix_set->transforms;
+	matrix_set->region_count = (short)render_model->region_count;
+	long matrix_count = render_model_build_vertex_matrices(render_model_index, matrices, nodes);
 
 	// Append blends for this detail level. The fourth node gets the weight left by the first three.
-	s_model_blend_list *blend_group = TABLE_ENTRY(s_model_blend_list, model->blend_groups, blend_group_index);
+	s_model_blend_list *blend_group = TABLE_ENTRY(s_model_blend_list, render_model->blend_groups, blend_group_index);
 	for (long blend_index = 0; blend_index < blend_group->blend_count; blend_index++)
 	{
 		s_render_model_node_blend *blend = &blend_group->blends[blend_index];
@@ -71,7 +71,7 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 	}
 
 	// Sections with their own lists can still copy from the full set in scratch space.
-	if (model->flags & k_render_model_has_region_nodes_flag)
+	if (render_model->flags & k_render_model_has_region_nodes_flag)
 	{
 		matrix_set->transforms[0] = matrices[0];
 		matrix_count = 1;
@@ -79,15 +79,16 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 	matrix_set->base_matrix_count = (short)matrix_count;
 
 	// Record where each region starts and how many matrices its section uses.
-	for (long region_index = 0; region_index < model->region_count; region_index++)
+	for (long region_index = 0; region_index < render_model->region_count; region_index++)
 	{
 		byte section_index = region_sections[region_index];
 		if (section_index != k_no_render_model_section)
 		{
-			s_model_section_record *section = TABLE_ENTRY(s_model_section_record, model->sections, section_index);
+			s_model_section_record *section = TABLE_ENTRY(s_model_section_record, render_model->sections, section_index);
 			// A visible section must already be in memory. This lookup starts no read.
 			s_render_model_section_geometry *geometry = NULL;
 			if (!g_geometry_cache_memory || geometry_cache_block_acquire(&section->block, k_geometry_block_resident_only))
+				// The section stores draw geometry. Its render model view also names the node map.
 				geometry = (s_render_model_section_geometry *)section->geometry;
 			// render_model_count_matrices reserved section->info.own_node_count copies for this map.
 			if (geometry->node_count > 0)
@@ -105,8 +106,8 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 				matrix_set->region_matrix_ranges[region_index][_region_matrix_count] = section->info.node_count;
 				if (!matrix_set->region_matrix_ranges[region_index][_region_matrix_count])
 					matrix_set->region_matrix_ranges[region_index][_region_matrix_count] =
-						(short)(model->node_count < k_default_section_node_limit ?
-							model->node_count : k_default_section_node_limit);
+						(short)(render_model->node_count < k_default_section_node_limit ?
+							render_model->node_count : k_default_section_node_limit);
 			}
 		}
 		else
@@ -122,12 +123,13 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 // need nodes that the last pose left out. Completing them can update the supplied node matrices in place.
 // Unit overlays go into a shared copy that the next unit with overlays overwrites.
 // @retail 0x137800
-void render_model_build_matrix_set(long object_index, long model_index, transform4x3f const *nodes, byte const *region_sections,
+void render_model_build_matrix_set(long object_index, long render_model_index, transform4x3f const *nodes, byte const *region_sections,
 	long detail_level, bool skip_node_completion, s_render_model_matrix_set *matrix_set)
 {
-	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
-	long blend_group_index = model->level_blend_groups[detail_level];
+	s_render_model_tag_view *render_model =
+		(s_render_model_tag_view *)g_tag_instances[render_model_index & k_tag_index_mask].bytes;
+	long blend_group_index = render_model->level_blend_groups[detail_level];
 	if (!skip_node_completion && object_index != NONE)
 		nodes = object_nodes_complete_for_rendering(object_index, region_sections, nodes);
-	node_matrices_build(model_index, nodes, region_sections, matrix_set, model, blend_group_index);
+	node_matrices_build(render_model_index, nodes, region_sections, matrix_set, render_model, blend_group_index);
 }

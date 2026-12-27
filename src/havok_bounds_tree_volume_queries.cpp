@@ -5,6 +5,7 @@
 // same byte commands with fixed-point coordinates and differ in test_box, which rejects a branch, takes it whole
 // or lets the walk go on into it. A walk records branches taken whole as pairs of first and last leaf offsets and
 // lists leaves reached individually in a separate array.
+// A leaf identifies a piece of geometry. A split gives two branches to search. A clip narrows one box.
 #include <xmmintrin.h>
 #include "sphere_box_contact.h"
 #include "havok_tree_visibility.h"
@@ -26,17 +27,15 @@ enum
 	k_havok_all_four_planes_mask = 0xf
 };
 
-// havok_tree_visibility.cpp initializes the root. The walk copies this state on the first change.
+// havok_tree_visibility.cpp initializes the root. Each branch makes a local copy when it first
+// changes the leaf offset or a value. A rescale builds the local state with a new corner and shift.
+// It carries over the leaf offset and only the first value slot.
 // The first fields match s_havok_tree_position, the part the leaf collectors read.
 // Each leaf adds offset to its index. Each byte coordinate is shifted relative to the corner.
 struct s_havok_tree_walk_state
 {
 	long offset;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long values[4];
-#else
-	long values[1];
-#endif
+	long values[HAVOK_TREE_VALUE_SLOTS];
 	long corner[3];
 	long shift;
 };
@@ -78,8 +77,18 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 // Commands 0x05 to 0x07 skip bytes. Commands 0x09 and 0x0a add to the leaf offset and 0x0b replaces it.
 // Commands 0x10 to 0x12 and 0x20 to 0x25 split a box along x, y or z in repeating groups of three.
 // Commands 0x13 to 0x1c visit both branches with the whole box.
-// Commands 0x26 to 0x28 give one-byte bounds relative to the current corner and shift.
-// Commands 0x29 to 0x2b give absolute three-byte bounds in tree units.
+// Branch offsets count bytes from the end of the split command. Commands 0x10 to 0x1c take
+// four bytes including the command byte, two limits and the offset to the second branch.
+// Commands 0x20 to 0x22 take three bytes because the two branches share one limit.
+// The last byte gives the distance from the first branch to the second. It is commands[3]
+// in a four-byte split and commands[2] in a three-byte split. After the advance it is commands[-1].
+// In both formats the first branch follows the command. Commands 0x23 to 0x25 take seven bytes.
+// Two limits precede the two-byte branch offsets at byte positions 3 and 5, counting from zero.
+// Both clip formats store the lower bound before the upper.
+// Commands 0x26 to 0x28 take three bytes including the command byte and two one-byte bounds
+// relative to the current corner and shift.
+// Commands 0x29 to 0x2b take seven bytes including the command byte and two absolute
+// three-byte bounds in tree units.
 // Commands 0x30 to 0x4f encode a leaf directly and 0x50 to 0x53 read its offset from the following bytes.
 // Commands 0x60 to 0x6b select one of four value slots. The three groups of four commands
 // read one, two or four bytes respectively. The console's walk state has storage for slot zero only.
@@ -402,7 +411,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			continue;
 		}
 		// These commands name one of four slots, but the console's state has only the first. There the others
-		// are written past it, into the corner of the copy. With GAME_BUILD all four have room.
+		// are written past it, into the corner of the copy. In the PC version all four have room.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:
@@ -512,8 +521,8 @@ struct s_havok_sphere_box_test
 	}
 };
 
-// The walk that collects what a sphere touches. leaf_indices takes the leaves the walk arrives at, and scale is
-// the size of one tree unit.
+// The walk collects leaves the sphere may touch. leaf_indices receives leaves reached individually.
+// The walk tests branch boxes and does not test the geometry of each leaf. scale is the size of one tree unit.
 class c_havok_tree_sphere_collector
 {
 public:
@@ -753,7 +762,7 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			continue;
 		}
 		// These commands name one of four slots, but the console's state has only the first. There the others
-		// are written past it, into the corner of the copy. With GAME_BUILD all four have room.
+		// are written past it, into the corner of the copy. In the PC version all four have room.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:

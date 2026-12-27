@@ -14,7 +14,7 @@ void __cdecl havok_child_transform_free(void *block)
 	g_havok_memory_allocator->release_block((long)block, sizeof(c_child_transform), k_havok_shape_memory_tag);
 }
 
-// Returns the allocation for c_havok_axis_sweep if construction fails.
+// Releases the block allocated for c_havok_axis_sweep if construction fails.
 // Before construction, the allocator writes the byte count into the whole size_and_flags word.
 // @retail 0x1c24d0
 void __cdecl havok_axis_sweep_free(void *block)
@@ -23,7 +23,7 @@ void __cdecl havok_axis_sweep_free(void *block)
 		((c_havok_referenced_object *)block)->size_and_flags, c_havok_axis_sweep::_havok_memory_tag_sweep);
 }
 
-// Returns a collision shape's allocation if construction fails.
+// Releases the block allocated for a collision shape if construction fails.
 // Before construction, the allocator writes the byte count into the whole size_and_flags word.
 // @retail 0x1c2560
 void __cdecl havok_shape_block_free(void *block)

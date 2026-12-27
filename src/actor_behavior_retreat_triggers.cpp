@@ -247,8 +247,9 @@ short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Rally if retreat still has high priority but is disabled for this decision.
-// Starting a target search clears the block on further retreats.
+// Requests a rally and blocks further retreats if retreat still has high priority
+// but is disabled for this decision. The block keeps the retreat group out of later
+// decisions until a target search starts.
 // @retail 0x1b5470
 short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *slot)
 {

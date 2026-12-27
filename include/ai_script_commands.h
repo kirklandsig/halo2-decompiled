@@ -175,7 +175,8 @@ void ai_set_cleanup_eligibility(long ai_index, bool allow_cleanup);
 /* Change hearing for whole squads while AI is active. Individual selections have no effect. */
 void ai_suppress_squad_hearing(long ai_index, bool is_deaf);
 
-/* A single actor can be blinded directly. Squad changes require active AI. */
+/* Make the selected squads or a single actor blind, or let them see again.
+   A single actor can change even while AI is inactive. Squad changes require active AI. */
 void ai_set_blindness(long ai_index, bool is_blind);
 
 /* Reveal the object for five seconds to squad members who already track it.
@@ -339,8 +340,8 @@ void __fastcall ai_restore_vitality_and_grenades(long ai_index);
    a second. */
 short __fastcall ai_play_vocalization(long ai_index, long line_name);
 
-/* Return the same line length as ai_play_vocalization, zero without speech. The first actor
-   also tries to watch the highest rated player for two seconds. */
+/* Make the first selected actor speak a line and try to watch the highest rated player for
+   two seconds. Return the line length in ticks of a thirtieth of a second, or zero without speech. */
 short __fastcall ai_speak_to_player(long ai_index, long line_name);
 
 /* Return the nearest player unit the actor perceives, has just lost, remembers or is reacquiring.

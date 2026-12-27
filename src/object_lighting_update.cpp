@@ -33,13 +33,13 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 	bool takes_target_at_once = false;
 	long frames_since_drawn = g_render_frame_number - state->last_drawn_frame;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	bool is_new = !state->has_lighting || !state->has_light;
+	bool needs_initial_sample = !state->has_lighting || !state->has_light;
 	if (frames_since_sample < 0)
 		frames_since_sample = 1;
 
 	// The first sample can be taken even at rest. Both branches set sample to true to match the original's code.
 	bool sample;
-	if (is_new)
+	if (needs_initial_sample)
 	{
 		sample = true;
 		takes_target_at_once = true;
@@ -80,9 +80,10 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 		if (!near_last_sample)
 		{
 			state->last_sample_frame = g_render_frame_number;
-			// is_new also serves as hits_objects. Until a sample succeeds, the rays can hit any type of object with
-			// lightmap models. Later rays hit only the level, scenery and machines.
-			if ((byte)object_lighting_sample_environment(object_index, is_new, &state->target_light))
+			// If the cache lacks a sample or the lighting built from it,
+			// the rays can hit any object with lightmap models. Otherwise they hit only the level, scenery
+			// and machines.
+			if ((byte)object_lighting_sample_environment(object_index, needs_initial_sample, &state->target_light))
 			{
 				state->has_light = true;
 				state->sample_position = object->bounds_center;
@@ -92,8 +93,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 	if (!state->has_light)
 		return;
 	// Move the light toward the sample. The rate grows with the speed of the object, from 0 at a speed of 0.15
-	// to its full value at 30. An object that is new or was not drawn in the last frame takes the sample at
-	// once.
+	// to its full value at 30. An object with invalidated lighting or a missed frame takes the sample at once.
 	if (state->has_lighting && g_object_lighting_blend_enabled && !takes_target_at_once)
 	{
 		s_light_sample *light = &state->light;

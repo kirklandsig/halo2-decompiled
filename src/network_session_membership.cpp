@@ -19,6 +19,7 @@
 #include "network_session_reservation_find.h"
 #include "matchmaking_hopper.h"
 #include "matchmaking_hopper_list.h"
+#include "port_differences.h"
 
 /* The highest level and rating in the roster summary. A hopper is a matchmaking playlist, and each player has a
    level and a rating in it. The summary uses five bits for both counts and party indices.
@@ -43,7 +44,8 @@ static inline long network_clock_elapsed(long time)
 	return network_clock_now() - time;
 }
 
-// Finds the active reservation for this online user ID (XUID), if there is one.
+// Returns true if this online user ID (XUID) has an active reservation.
+// The optional output receives the first match. A miss leaves it untouched.
 static inline bool session_find_reservation(c_network_game_session *session, const XUID *identity, s_network_session_reservation **reservation)
 {
 	return network_session_find_reservation(session, identity, reservation);
@@ -235,6 +237,7 @@ long network_session_get_open_slot_count(c_network_game_session *session)
 	return session->max_player_count - session->player_count - pending;
 }
 
+// Cancels the reservations for a party session ID and returns the number released.
 // The noinline declaration matches the original's code.
 __declspec(noinline) long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id);
 
@@ -255,7 +258,7 @@ long network_session_cancel_reservations(c_network_game_session *session, const 
 	return count;
 }
 
-// Returns the place of this machine in the map, or NONE. The map lists machines by their six-byte addresses.
+// Returns the last map slot that matches the supplied member's six-byte machine address, or NONE.
 // @retail 0x63ba0
 long session_peer_map_find_machine(s_session_peer_map *map, const s_session_member_identity *member)
 {
@@ -281,8 +284,8 @@ static inline long session_peer_map_add_machine(s_session_peer_map *map, const s
 	return index;
 }
 
-// Marks a machine as one that the proposed host can reach, adding it to the map if necessary.
-// Returns its place in the map, or NONE if the map is full.
+// Marks a machine as one that the proposed host can reach and returns its slot in the map.
+// Adds the machine if necessary. Returns NONE only if the machine is absent and the map is full.
 // @retail 0x63c00
 long session_peer_map_add_reachable(s_session_peer_map *map, const s_session_member_identity *member)
 {
@@ -294,8 +297,8 @@ long session_peer_map_add_reachable(s_session_peer_map *map, const s_session_mem
 	return index;
 }
 
-// Marks a machine as one that agrees on the proposed host, adding it to the map if necessary.
-// Returns its place in the map, or NONE if the map is full.
+// Marks a machine as one that agrees on the proposed host and returns its slot in the map.
+// Adds the machine if necessary. Returns NONE only if the machine is absent and the map is full.
 // @retail 0x63c50
 long session_peer_map_add_agreement(s_session_peer_map *map, const s_session_member_identity *member)
 {
@@ -474,8 +477,8 @@ void network_session_enter_state_election(c_network_game_session *session)
 	session->state = _network_session_state_election;
 }
 
-// Removes a party and all its players from the summary. Returns false if the party is not listed.
-// Later party indices shift down by one.
+// Returns true if it finds the party and removes it and all its players from the summary.
+// Returns false if the party is absent. Later party indices shift down by one.
 // The rebuild preserves the remaining players' IDs, levels and ratings, but clears all clan IDs.
 // @retail 0x633c0
 bool s_session_summary::remove_party(s_session_id *id)
@@ -543,7 +546,7 @@ done:
 	return added;
 }
 
-// Returns true if the map says that the proposed host can reach this machine.
+// Returns true if the map says that the proposed host can reach the supplied member.
 static inline bool session_peer_map_is_reachable(s_session_peer_map *map, const s_session_member_identity *member)
 {
 	bool result = false;
@@ -582,7 +585,7 @@ done:
 	return result;
 }
 
-// Returns true if the map says that this machine agrees on the proposed host.
+// Returns true if the map says that the supplied member agrees on the proposed host.
 static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_session_member_identity *member)
 {
 	bool result = false;
@@ -592,8 +595,9 @@ static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_sess
 	return result;
 }
 
-// Records whether a peer agrees with the proposed host and reports a change so the election
-// can restart its stability timer. A new vote counts as a change even when the machine list is full.
+// Records whether a peer agrees on the proposed host and returns true when its vote changes.
+// The election uses that result to restart its stability timer.
+// A new vote in favor counts as a change even when the machine list is full and cannot record it.
 // @retail 0x62ca0
 bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)
 {
@@ -704,10 +708,8 @@ void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *s
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 {
 	summary->party_count = bitstream_read_number(stream, k_session_count_bits);
-#if GAME_BUILD /* Either count can say 31, and session_summary_valid looks at them only after the lists are filled. */
-	if (summary->party_count > NUMBEROF(summary->party_session_ids))
-		return false;
-#endif
+	// Either count can say 31, and session_summary_valid looks at them only after the lists are filled.
+	PORT_RETURN_IF(summary->party_count > NUMBEROF(summary->party_session_ids), false);
 	for (long i = 0; i < summary->party_count; i++)
 	{
 		bitstream_read_buffer(stream, &summary->party_session_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
@@ -719,10 +721,7 @@ byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 	}
 
 	summary->player_count = bitstream_read_number(stream, k_session_count_bits);
-#if GAME_BUILD
-	if (summary->player_count > NUMBEROF(summary->player_users))
-		return false;
-#endif
+	PORT_RETURN_IF(summary->player_count > NUMBEROF(summary->player_users), false);
 	for (long j = 0; j < summary->player_count; j++)
 	{
 		bitstream_read_buffer(stream, &summary->player_users[j], sizeof(XUID) * k_stream_bits_per_byte);

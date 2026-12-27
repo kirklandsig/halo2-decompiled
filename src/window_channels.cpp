@@ -26,15 +26,15 @@
 #include "render_filters_and_visibility.h"
 #include "render_targets.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
+#include "port_differences.h"
 
-// The port reads these fields through the window manager in globals.h.
-#if !GAME_BUILD
-char g_window_manager_shell_mode;
-extern dword g_window_manager_time_ms;
-real g_window_manager_near_depth;
-real g_window_manager_reference_depth;
-real g_window_manager_far_depth;
-#endif
+// In the PC version these are fields of the window manager (window_manager_variables.h).
+CONSOLE_ONLY(char g_window_manager_shell_mode;)
+CONSOLE_ONLY(real g_window_manager_near_depth;)
+CONSOLE_ONLY(real g_window_manager_reference_depth;)
+CONSOLE_ONLY(real g_window_manager_far_depth;)
+CHECK_WINDOW_MANAGER_VARIABLES
 
 __declspec(noinline) void window_channel_blur_background(real fade);
 void window_channel_load_menu_background(c_window_channel *channel);
@@ -286,7 +286,7 @@ void c_window_channel::remove(c_ui_screen *screen)
 	user_interface_memory_pool_return_block(screen);
 }
 
-// Frees the screens but keeps a request, marked by its type, to load the current one again.
+// Frees the screens but keeps a request, marked by k_screen_reload_type, to load the current one again.
 // @retail 0x2352d3
 void c_window_channel::unload_screens()
 {
@@ -307,10 +307,10 @@ void c_window_channel::unload_screens()
 // @retail 0x23531c
 void c_window_channel::reload_screen()
 {
-	if (request.type == k_screen_reload_type)
+	if (request.open_flags == k_screen_reload_type)
 	{
 		s_screen_request new_request;
-		request.type = k_screen_no_flags;
+		request.open_flags = k_screen_no_flags;
 		// build copies the new request's uninitialized focus into the old request, as in the original.
 		new_request.build(k_screen_no_flags, request.id, request.user_flags, request.channel, request.window_slot,
 			(long)request.load);
@@ -558,7 +558,7 @@ void window_channel_load_menu_background(c_window_channel *channel)
 {
 	s_screen_request request;
 
-	request.type = k_screen_no_flags;
+	request.open_flags = k_screen_no_flags;
 	request.user_flags = k_screen_no_users;
 	request.channel = _window_channel_background;
 	request.window_slot = k_window_channel_shared_window;
@@ -650,7 +650,7 @@ void c_screen_history_channel::dispose()
 // @retail 0x2354aa
 void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_request)
 {
-	if (current && !(new_request->type & (k_screen_skips_history_flag | k_screen_clears_history_flag)))
+	if (current && !(new_request->open_flags & (k_screen_skips_history_flag | k_screen_clears_history_flag)))
 	{
 		c_ui_screen *active = current;
 		{
@@ -665,7 +665,7 @@ void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters
 			window_channel_push_request(this, &previous_request, active->screen_id);
 		}
 	}
-	if (new_request->type & k_screen_clears_history_flag)
+	if (new_request->open_flags & k_screen_clears_history_flag)
 		window_channel_clear_history(this);
 	c_window_channel::set_next(screen, new_request);
 }
@@ -698,7 +698,7 @@ void c_screen_history_channel::go_back_by(short count)
 	if (queue)
 	{
 		window_channel_pop_request(this, &request);
-		request.type |= k_screen_is_return_flag | k_screen_skips_history_flag;
+		request.open_flags |= k_screen_is_return_flag | k_screen_skips_history_flag;
 		request.load(&request);
 	}
 	else if (closes_when_history_empty && current)
@@ -876,7 +876,7 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 	{
 		s_screen_request request;
 
-		request.type = k_screen_no_flags;
+		request.open_flags = k_screen_no_flags;
 		request.user_flags = k_screen_no_users;
 		request.channel = _window_channel_online_menu;
 		request.window_slot = k_window_channel_shared_window;
@@ -905,8 +905,8 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 	}
 }
 
-// Shows a notice for the first controller slot whose message has a deadline and removes it once the deadlines of all
-// slots have passed. The notice keeps the message it opened with. The update that opens it ignores the deadlines.
+// Shows a notice for the first controller slot with a nonzero deadline and removes it once all deadlines have passed.
+// The notice keeps the message it opened with. The update that opens it does not check whether the deadline has passed.
 // @retail 0x235abc
 void window_channel_update_notification(c_online_notification_channel *channel)
 {

@@ -1,7 +1,7 @@
 /* A binding ties path points to a moving part of an object, such as a lift.
    The level supplies a table of sectors and placed objects. path_rebuild_node_bindings
    uses it to fill the runtime table for the loaded part of the level (the structure BSP).
-   A path point's output_index selects a binding, or NONE for a point in world space. */
+   A path point's binding_index selects a binding, or NONE for a point in world space. */
 
 #ifndef PATH_NODE_BINDINGS_H
 #define PATH_NODE_BINDINGS_H
@@ -30,7 +30,7 @@ struct s_path_node_binding
 /* Maps path points to the objects and nodes they move with. */
 extern s_path_node_binding *g_path_node_bindings;
 
-/* Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false. */
+/* Fills in the node bindings of a placed machine or scenery object and always returns false. */
 bool __fastcall path_bind_object_nodes(s_path_object_sector_table *table, long object_index);
 
 /* Returns the index in g_path_node_bindings of an object's node, or NONE if the node has none. The low byte of the
@@ -41,21 +41,24 @@ short __fastcall path_get_object_node_index(long object_index, long bsp_key);
    sector that belongs to no object. */
 short __fastcall path_get_sector_node_index(long sector_index);
 
-/* Transform a path point into world space. All four node conversions copy the input for NONE and
-   return true. A missing object or invalid node also copies the input but returns false. */
+/* Converts a path point to world space and returns true if the conversion succeeds or the binding is NONE.
+   All four node conversions copy the input for NONE and return true.
+   A missing object or invalid node also copies the input but returns false. */
 bool __fastcall path_node_point_to_world(short binding_index, point3f const *point, point3f *out);
 
 /* Write the world position to out and return out. A missing binding leaves the stored coordinates. */
 point3f *__fastcall path_point_get_world_position(s_path_node_position const *point, point3f *out);
 
-/* Converts a vector that is relative to an object node into the world, as path_node_point_to_world does
-   for a point. */
+/* Converts a vector to world space and returns true if the conversion succeeds or the binding is NONE.
+   It handles missing objects and invalid nodes as path_node_point_to_world does for a point. */
 bool __fastcall path_node_vector_to_world(short binding_index, vector3f const *vector, vector3f *out);
 
-/* Express a world point relative to an object node. */
+/* Expresses a world point relative to an object node and returns true if the conversion succeeds
+   or the binding is NONE. */
 bool __fastcall path_node_point_from_world(short binding_index, point3f const *point, point3f *out);
 
-/* Express a world vector relative to an object node. */
+/* Expresses a world vector relative to an object node and returns true if the conversion succeeds
+   or the binding is NONE. */
 bool __fastcall path_node_vector_from_world(short binding_index, vector3f const *vector, vector3f *out);
 
 /* Return the distance in world units from a path point to a world position. */

@@ -10,7 +10,7 @@
    for the byte count in the block's four-byte prefix. On success, decompressed_size holds the actual byte
    count. On failure it holds the count from the prefix, or zero for a block shorter than that. It stays
    unchanged if the texture cache cannot lend the workspace.
-   The original tells the decoder that size bytes follow the prefix, four too many. With GAME_BUILD the
+   The original tells the decoder that size bytes follow the prefix, four too many. In the PC version the
    decoder gets the number of bytes that do. */
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 

@@ -19,7 +19,8 @@ PRIVATE inline point2f *planar_scale(point2f const *vector, real scale, point2f 
 	return result;
 }
 
-/* Returns the old length. Below the minimum length the vector stays unchanged and the result is zero. */
+/* Scales the vector in place to length 1 and returns its old length.
+   Below the minimum length the vector stays unchanged and the result is zero. */
 PRIVATE inline real planar_normalize(point2f *vector)
 {
 	real length = (real)sqrt(vector->x * vector->x + vector->y * vector->y);

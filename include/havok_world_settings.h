@@ -1,4 +1,6 @@
-/* World settings give the solver its starting values and set the bounds of the broad phase. */
+/* World settings give the solver its starting values and set the bounds of the broad phase,
+   the search for bodies whose bounding boxes overlap. They also control when islands can sleep.
+   An island is a group of bodies that wake and sleep together. */
 
 #ifndef HAVOK_WORLD_SETTINGS_H
 #define HAVOK_WORLD_SETTINGS_H

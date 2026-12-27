@@ -11,9 +11,7 @@
 #include "fog_records.h"
 #include "structure_geometry.h"
 #include "value_limits.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
 
 /* Returns the scenario's fog entry at index, or NULL if the index is out of range. */
 static inline s_fog_entry *entry_at_index(s_loaded_scenario *scenario, long index)
@@ -82,13 +80,8 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 				memset(amounts, 0, sizeof(amounts));
 				for (link_index = 0; link_index < base_entry->ramp_link_count; link_index++)
 				{
-#if GAME_BUILD /* The console's code writes a third amount past the end of amounts. */
-					if (link_index >= k_fog_ramp_link_limit)
-					{
-						port_game_note("a fog of this level changes into more than 2 others: the rest is left out");
-						break;
-					}
-#endif
+					PORT_BREAK_WITH_NOTE_IF(link_index >= k_fog_ramp_link_limit,
+						"a fog of this level changes into more than 2 others: the rest is left out");
 					s_fog_entry_ramp_link *link = &base_entry->ramp_links[link_index];
 					if (PIN(link->fog_entry_index, 0, g_scenario->fog_entry_count - 1) == link->fog_entry_index &&
 						PIN(link->interpolator_index, 0, g_scenario->interpolator_count - 1) == link->interpolator_index)
@@ -102,23 +95,15 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 				}
 				if (total_amount > 0.0f)
 				{
-#if GAME_BUILD /* The console's code writes a 25th fog past the end of output. */
-					if (blended_count >= k_ramped_fog_entry_limit)
-					{
-						port_game_note("more than 24 places around the viewer have a fog that changes: the rest keep theirs");
-						break;
-					}
-#endif
+					PORT_BREAK_WITH_NOTE_IF(blended_count >= k_ramped_fog_entry_limit,
+						"more than 24 places around the viewer have a fog that changes: the rest keep theirs");
 					// Normalize the linked fogs by their combined weight.
 					s_fog_entry average;
 					memset(&average, 0, sizeof(average));
 					real inverse_total = 1.0f / total_amount;
 					for (link_index = 0; link_index < base_entry->ramp_link_count; link_index++)
 					{
-#if GAME_BUILD
-						if (link_index >= k_fog_ramp_link_limit)
-							break;
-#endif
+						PORT_BREAK_IF(link_index >= k_fog_ramp_link_limit);
 						real weight = amounts[link_index];
 						if (weight > 0.0f)
 						{

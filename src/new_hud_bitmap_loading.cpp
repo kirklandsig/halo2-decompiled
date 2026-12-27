@@ -1,4 +1,5 @@
 // @flags /O1 /arch:SSE /Gr
+// Requests the image for a HUD widget before the player switches layouts.
 
 #include "hud_widgets.h"
 #include "base_definitions.h"
@@ -30,7 +31,8 @@ bool new_hud_bitmap_is_ready(long player_or_bitmap_index,
 			&width, &height, &bounds);
 		if (player_or_bitmap_index != NONE)
 		{
-			s_bitmap_tag *tag = (s_bitmap_tag *)g_tag_instances[widget->bitmap_tag & k_tag_index_mask].bytes;
+			s_bitmap_tag *tag = g_tag_instances[widget->bitmap_tag & k_tag_index_mask].bitmap;
+			// The texture cache calls the same image record s_bitmap_data.
 			if (!bitmap_predict_texture((s_bitmap_data *)&tag->bitmaps[player_or_bitmap_index]))
 				result = false;
 		}

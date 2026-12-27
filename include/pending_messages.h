@@ -79,7 +79,7 @@ typedef bool (__stdcall *pending_request_handler)(s_pending_request *request);
 /* A download to memory must match this header before the owner can use the file. */
 struct s_online_file_header
 {
-	dword crc;      /* checked over all bytes following this word */
+	dword crc;      /* checked over all bytes after the first four */
 	dword version;
 	dword size;     /* total bytes including this header */
 	dword unknown0c;
@@ -141,8 +141,8 @@ extern s_pending_message g_pending_messages[k_maximum_pending_messages];
 
 /* Queues an upload of size bytes from data. This call and the next return a message index and require
    space in the table and the corresponding queue.
-   For a fixed buffer the upload replaces the first word with a checksum over all size bytes,
-   computed with the first four bytes set to 0xff. */
+   For a fixed buffer the upload replaces the first four bytes with a checksum over all size bytes.
+   It sets those four bytes to 0xff before computing the checksum. */
 long pending_message_add(long size, s_pending_request *request, void *data);
 
 /* Queues a download into data with room for size bytes. A borrowed buffer can start with NULL and zero.

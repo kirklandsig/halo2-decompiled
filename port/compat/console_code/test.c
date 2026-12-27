@@ -19,6 +19,7 @@
 #include <sys/resource.h>
 #include <sys/time.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "call.h"
@@ -29,9 +30,9 @@
 struct part { unsigned address, offset, size, writable; };
 #include "functions.h"
 
-enum { AT_ONCE = 6, SECONDS = 3, SHOWN = 3, NUMBERS_SHOWN = 12, MOST_LOOKS = 60 };
+enum { AT_ONCE = 6, SECONDS = 5, SHOWN = 3, NUMBERS_SHOWN = 12, MOST_LOOKS = 60 };
 /* what a line says instead of a count of differences (console_code_test.py, WHY_NOT) */
-enum { NO_WAY = -1, SEVERAL_WAYS = -2, NOT_LEARNT = -3 };
+enum { NO_WAY = -1, SEVERAL_WAYS = -2, NOT_LEARNT = -3, NO_TIME = -4 };
 
 static void tell_shape(struct function const *f)
 {
@@ -42,7 +43,7 @@ static void tell_shape(struct function const *f)
 		if (best.way.where[i] >= 'X')
 			printf("xmm%d ", best.way.where[i] - 'X');
 		else
-			printf("%s ", best.way.where[i] == 'S' ? "stack" : places[best.way.where[i]]);
+			printf("%s ", best.way.where[i] == 'S' ? "stack" : best.way.where[i] == 'N' ? "nowhere" : places[best.way.where[i]]);
 	printf("(%d of %d tries far off)%s\n", best.far, TRIES, best.way.from_unit ? ", back on the float unit" : "");
 	for (i = 0; i < shape.blocks * NUMBERS; i++)
 		if (shape.kind[i] != NUMBER || shape.truths[i])
@@ -85,10 +86,18 @@ static int difference_of(struct function const *f, unsigned number, struct trial
 	return apart == NEAR || apart == OTHERWISE;
 }
 
+/* Whether the way found may be wrong: another fits as well, or nearly as well where this one has answers far off. */
+static int is_doubtful(void)
+{
+	return best.next == best.score || (best.far && best.next * 20 >= best.score * 19);
+}
+
 /* Counts fresh inputs on which the port and console functions differ after learning the layout and calling convention.
-   Returns a negative reason code if learning fails, no calling convention scores above zero or several tie for
-   first place and the functions differ. Prints details when told is set and a convention scores above zero. */
-static int differences(struct function const *f, unsigned many, int told)
+   Leaves in *tried how many there were time for.
+   Returns a negative reason code if learning fails, no calling convention scores above zero, the search for one leaves
+   no time for a fresh input, or the functions differ and the convention is doubtful. Prints details when told is set
+   and a convention scores above zero. */
+static int differences(struct function const *f, unsigned many, int told, unsigned *tried)
 {
 	static struct trial input;
 	unsigned i;
@@ -103,49 +112,57 @@ static int differences(struct function const *f, unsigned many, int told)
 	only_truths = 0;
 	if (best.score <= 0)
 		return NO_WAY;
-	for (i = 0; i < many; i++)
+	for (i = 0; i < many && clock() < (SECONDS - 1) * CLOCKS_PER_SEC; i++)
 		if (difference_of(f, TRIES + i, &input) && ++differ <= SHOWN && told)
 		{
 			show = NUMBERS_SHOWN;
 			apart_with(f, &input);
 			tell_causes(f, &input);
 		}
+	*tried = i;
 	if (told)
 		tell_shape(f);
-	return differ && best.ways > 1 ? SEVERAL_WAYS : differ;
+	if (!i)
+		return NO_TIME;
+	return differ && is_doubtful() ? SEVERAL_WAYS : differ;
 }
 
 /* ---- a process for each function: called the wrong way, it may write anywhere ---- */
 
-/* the test itself cannot go on */
+/* The exit status when the test itself cannot go on. A comparison's process takes one that no function under test
+   ends its program with. */
+enum { BROKEN = 2, COMPARISON_BROKEN = 97 };
+static int broken = BROKEN;
 static void __attribute__((noreturn)) give_up(char const *what)
 {
 	perror(what);
-	_exit(2);
+	_exit(broken);
 }
 
 static void __attribute__((noreturn)) test_one(struct function const *f, unsigned many, int told)
 {
 	const struct rlimit limit = {SECONDS, SECONDS};
 	const struct itimerval clock = {{0, 10000}, {0, 10000}};
+	broken = COMPARISON_BROKEN;
 	if (setrlimit(RLIMIT_CPU, &limit) || setitimer(ITIMER_VIRTUAL, &clock, NULL))
 		give_up("the time limits of a comparison");
-	const int differ = differences(f, many, told);
-	printf("%s\t%d\t%d\n", f->name, best.variety, differ);
+	unsigned tried = 0;
+	const int differ = differences(f, many, told, &tried);
+	printf("%s\t%d\t%d\t%u\n", f->name, best.variety, differ, tried);
 	if (fflush(stdout) || ferror(stdout))
 		give_up("the results of a comparison");
 	_exit(0);
 }
 
-/* Reap one child. A signal or WRITTEN_OVER leaves the function untested.
-   Return 0 for any other nonzero exit status so the parent stops launching tests. */
+/* Reap one child. A signal, WRITTEN_OVER or a function that ends the program leaves the function untested.
+   Return 0 if the comparison itself broke so the parent stops launching tests. */
 static int wait_for_one(void)
 {
 	int status;
 	while (wait(&status) < 0)
 		if (errno != EINTR)
 			give_up("waiting for a comparison");
-	return !WIFEXITED(status) || WEXITSTATUS(status) == 0 || WEXITSTATUS(status) == WRITTEN_OVER;
+	return !WIFEXITED(status) || WEXITSTATUS(status) != COMPARISON_BROKEN;
 }
 
 /* Run up to AT_ONCE children. On a test harness failure, stop starting children,

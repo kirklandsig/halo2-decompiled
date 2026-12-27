@@ -52,7 +52,8 @@ public:
 	virtual void on_objective_picked_up(long item_index, long unit_index) {}
 	virtual void on_objective_dropped(long item_index, long unit_index) {}
 
-	/* The default leaves the clock alone. A mode can extend play into overtime. */
+	/* Return the number of ticks left in the round after any overtime adjustment.
+	   The default returns ticks_remaining unchanged. A mode can extend play into overtime. */
 	virtual long get_round_ticks_remaining(long ticks_remaining, bool updates_overtime, bool allows_overtime);
 
 	/* Return the team that comes first when the bases of the map (its team designators) are handed out,
@@ -68,8 +69,9 @@ public:
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
 
-	/* Slayer and Juggernaut accept selector 1, Capture the Flag and Assault selector 0 and the other modes none.
-	   Nothing calls the method, so what a selector stands for is unknown. */
+	/* Return true if the game mode accepts the selector.
+	   Slayer and Juggernaut accept 1. Capture the Flag and Assault accept 0.
+	   The other modes accept none. Nothing calls the method, so what a selector stands for is unknown. */
 	virtual bool accepts_selector(long selector) { return false; }
 
 	/* Return true if the player has the requested bonus.
@@ -84,7 +86,8 @@ public:
 	virtual long get_simulation_entity_type();
 	virtual void on_authority_transfer();
 
-	/* Each group of three methods initializes state, builds an update and applies it on a client.
+	/* Clear the shared settings and set every team designator to NONE.
+	   Each group of three methods initializes state, builds an update and applies it on a client.
 	   The groups cover shared settings, the whole game mode and a single player, in that order. */
 	virtual void initialize_shared_settings(s_engine_settings *settings);
 
@@ -181,7 +184,8 @@ public:
 class c_hill_game_engine : public c_oddball_hill_engine_base
 {
 public:
-	/* As in the original, equipment placement sees inactive even though the hill engine is registered at 4. */
+	/* Return _match_engine_inactive for equipment placement.
+	   As in the original, the hill engine is registered at 4 despite this return value. */
 	virtual long get_type() { return _match_engine_inactive; }
 	virtual long get_simulation_entity_type() { return _simulation_entity_king_globals; }
 	virtual bool initialize_for_map();

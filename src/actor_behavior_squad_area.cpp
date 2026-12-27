@@ -105,7 +105,7 @@ void __stdcall actor_behavior_squad_area_control(long actor_index, s_slot *slot)
 }
 
 // @retail 0x1bced0
-short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	return g_actor_behavior_result_continue;
 }

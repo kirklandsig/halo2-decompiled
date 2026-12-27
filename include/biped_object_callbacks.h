@@ -1,5 +1,6 @@
 /* These callbacks in g_object_type_biped adjust a biped's placement and orientation, report its state to
-   object functions and clear references when objects or scenery disappear. */
+   object functions and clear references when objects or scenery disappear. They also remove deleted
+   bipeds from the count of active ragdolls (bodies moved by physics). */
 
 #ifndef BIPED_OBJECT_CALLBACKS_H
 #define BIPED_OBJECT_CALLBACKS_H

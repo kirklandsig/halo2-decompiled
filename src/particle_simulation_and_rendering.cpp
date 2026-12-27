@@ -93,23 +93,22 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 // Fills the draw record of a particle system for a shader pass and always returns true.
 // The render queue calls it for particle_system_queue_tree.
 // @retail 0x173cb0
-bool __stdcall particle_fill_sort_record(long tag_index, long unused, long pass, long stage, long entry, short system_index,
-	s_sort_record *record)
+bool __stdcall particle_fill_sort_record(long tag_index, long unused, long stage_group, long stage, long shader_pass,
+	short system_index, s_sort_record *record)
 {
-	/* The copies through pointers match the original's code, here and in the two other callbacks below. Here pass
-	   selects a stage group and entry selects a pass within the requested stage. */
+	/* The copies through pointers match the original's code, here and in the two other callbacks below. */
 	long const *tag_argument = &tag_index;
 	long const *unused_argument = &unused;
-	long const *pass_argument = &pass;
+	long const *stage_group_argument = &stage_group;
 	long const *stage_argument = &stage;
-	long const *entry_argument = &entry;
+	long const *shader_pass_argument = &shader_pass;
 	short const *system_argument = &system_index;
 	s_sort_record *const *record_argument = &record;
 	tag_index = *tag_argument;
 	unused = *unused_argument;
-	pass = *pass_argument;
+	stage_group = *stage_group_argument;
 	stage = *stage_argument;
-	entry = *entry_argument;
+	shader_pass = *shader_pass_argument;
 	system_index = *system_argument;
 	record = *record_argument;
 	long const *template_index;
@@ -119,8 +118,8 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long pass,
 	else
 		template_index = TAG_MATERIAL_REFERENCE(tag_index);
 	s_shader_pass_tables *tables = TAG_GET(s_material_shader_template, *template_index)->tables;
-	long index = SHADER_RANGE_FIRST(TABLE_ENTRY(s_shader_stage_group, tables->groups, pass)->stage_range) + stage;
-	index = SHADER_RANGE_FIRST(tables->stage_ranges[index]) + entry;
+	long index = SHADER_RANGE_FIRST(TABLE_ENTRY(s_shader_stage_group, tables->groups, stage_group)->stage_range) + stage;
+	index = SHADER_RANGE_FIRST(tables->stage_ranges[index]) + shader_pass;
 	long pass_tag = TABLE_ENTRY(s_shader_pass_entry const, tables->passes, index)->pass_tag;
 	s_shader_pass_tag *definition = TAG_GET(s_shader_pass_tag, pass_tag);
 	s_sort_record *out = record;
@@ -184,29 +183,29 @@ void __stdcall particle_on_transparent_draw(s_particle_render_request const *req
 
 // Draws every location of the system at system_index for a record of the render queue.
 // @retail 0x173d80
-void __stdcall particle_system_on_material_draw(long tag_index, long context, long pass, long stage, long entry,
-	long system_index, s_sort_record *record)
+void __stdcall particle_system_on_material_draw(long tag_index, long context, long stage_group, long stage,
+	long shader_pass, long system_index, s_sort_record *record)
 {
 	long const *tag_argument = &tag_index;
 	long const *context_argument = &context;
-	long const *pass_argument = &pass;
+	long const *stage_group_argument = &stage_group;
 	s_sort_record *const *record_argument = &record;
 	tag_index = *tag_argument;
 	context = *context_argument;
-	pass = *pass_argument;
+	stage_group = *stage_group_argument;
 	record = *record_argument;
 	long const *stage_argument = &stage;
-	long const *entry_argument = &entry;
+	long const *shader_pass_argument = &shader_pass;
 	long const *index_argument = &system_index;
 	stage = *stage_argument;
-	entry = *entry_argument;
+	shader_pass = *shader_pass_argument;
 	system_index = *index_argument;
 	s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, system_index);
 	long index = system->location_index;
 	while (index != NONE)
 	{
 		s_particle_location_datum *location = DATUM(g_particle_location_pool, s_particle_location_datum, index);
-		particle_system_draw_with_cluster_fog(system, location, stage, entry);
+		particle_system_draw_with_cluster_fog(system, location, stage, shader_pass);
 		index = location->next_index;
 	}
 }
@@ -286,7 +285,8 @@ void particle_systems_update_locations(void)
 	}
 }
 
-// Deletes a system with its particles and child systems and gives back its slot in the effect.
+// Deletes a system with its particles and child systems. If an effect tag defines the system
+// and the system still belongs to an effect, this also frees its event slot.
 // The caller unlinks the system first.
 // @retail 0x174180
 void __stdcall particle_system_destroy_tree(long particle_system_index)
@@ -1126,7 +1126,8 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
 	}
 }
 
-/* The flags of a definition read as a byte, to match the original's code */
+/* Reads s_effect_particle_system_definition::recycles_particles from the low byte of the flags.
+   The definition declares the same field in a word. The byte read matches the original's code. */
 struct s_particle_system_tag_flags
 {
 	byte unknown00[offsetof(s_effect_particle_system_definition, flags_low)];

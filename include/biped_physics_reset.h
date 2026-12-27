@@ -1,4 +1,5 @@
-/* Returns a biped to its default physics mode, also after it has been a ragdoll.
+/* Restores a biped's default physics mode. When a biped comes back to life, biped_on_reanimation
+   first ends its ragdoll mode, in which physics moves the limp body.
    biped_restore_default_physics is BirchWoodGod's decompilation. */
 
 #ifndef BIPED_PHYSICS_RESET_H

@@ -40,7 +40,9 @@ void particle_emitter_clear_particles(s_particle_emitter_datum *emitter)
 	emitter->first_particle_index = NONE;
 }
 
-/* Puts an emitter at the end of a list. Its index is made of the salt and its place in the pool. */
+/* Puts an emitter at the end of a list. Both append functions combine the slot number
+   in the low 16 bits of the index with a salt in the high 16 bits. The salt lets a lookup
+   detect an index left over from an earlier use of the slot. */
 PRIVATE __forceinline void particle_emitter_list_append(s_particle_emitter_datum *emitter,
 	long *first_index, long *last_index, s_record_pool *pool, long salt)
 {

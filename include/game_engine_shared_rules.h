@@ -68,9 +68,9 @@ struct s_event_name_buffer
 
 struct s_player_score_display;
 
-/* What a player's markers show: where the player died, until the next life, and a short activity such as damage over
-   the head. The next activity takes over when the current one expires. The countdown uses signed ticks here.
-   s_game_engine_player_state stores them as words. */
+/* A player's markers show where the player died and a brief activity such as damage above the player's head.
+   The death marker lasts until its countdown expires or the game clears it. The next activity takes over when
+   the current one expires. The countdown uses signed ticks here. s_game_engine_player_state stores them as words. */
 struct s_game_engine_player_info
 {
 	byte has_death_marker;
@@ -377,7 +377,8 @@ void __fastcall game_engine_check_round_survivors(void);
 /* Updates the teams after a known player came back, tells the engine and announces it. */
 void __fastcall game_engine_on_player_rejoined(long player_index);
 
-/* Moves the speed factor of each player to the one that the engine sets, down at once and up by 0.15 a second. */
+/* Moves the speed factor of each player with a unit toward the value the engine sets.
+   It falls at once and rises by 0.15 a second. */
 void __fastcall game_engine_update_player_speeds(void);
 
 /* Sets the damaged state shown for a player and tells the engine who did the damage. */
@@ -395,7 +396,8 @@ void __fastcall game_engine_on_player_joined(dword player_index);
    Returns false if no message is selected. */
 bool __fastcall game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score);
 
-/* Chooses the status message of each local player and looks up its texts when it changed. */
+/* Chooses each local player's status message and finds its definition when the message changes.
+   game_engine_get_status_text selects the wording and retrieves the text. */
 void __fastcall game_engine_update_status_messages(void);
 
 /* Sets lives and respawn time, announces the kill and awards medals. The low six damage bits give the
@@ -418,8 +420,7 @@ long __fastcall game_engine_rank_team(long team);
 /* Tells whether all teams that have taken part share the first place, also those whose players have left. */
 bool __fastcall game_engine_teams_are_all_tied();
 
-/* Tells whether all players share the first place. The answer is false for a player who is alone in the
-   game. */
+/* Tells whether all players who have not left share first place. Returns false if only one player remains. */
 bool __fastcall game_engine_players_are_all_tied();
 
 /* Gives a new unit its starting weapons and sets its two kinds of grenades by the options and the weapon

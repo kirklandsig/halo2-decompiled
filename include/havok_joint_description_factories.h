@@ -11,7 +11,8 @@ struct s_havok_limited_hinge_description;
 class c_havok_hinge;
 struct s_havok_hinge_description;
 
-/* Start with zero pivots and axes, no friction and about 30 degrees of twist in either direction. */
+/* Construct a ragdoll description in the supplied storage.
+   It starts with zero pivots and axes, no friction and about 30 degrees of twist in either direction. */
 void __cdecl havok_ragdoll_description_initialize(void *storage);
 
 /* Construct a limited hinge description in the supplied storage.

@@ -6,7 +6,8 @@
 #include <xmmintrin.h>
 #include "havok_components.h"
 
-/* Normalizing scales all four components in place. */
+/* Normalization scales all four components in place to give the quaternion
+   unit length. The input must be nonzero. */
 struct s_havok_rotation_quaternion
 {
 	__m128 components;
@@ -30,8 +31,8 @@ struct s_havok_quaternion
 {
 	__m128 v;
 
-	/* For unit quaternions the difference rotates from current to target.
-	   The destination must be separate from both inputs. */
+	/* Stores the rotation from current to target in this quaternion.
+	   Both inputs must be unit quaternions. The destination must be separate from both inputs. */
 	void havok_quaternion_get_difference(s_havok_quaternion const &target, s_havok_quaternion const &current);
 
 	/* Stores the unit axis of the shorter rotation in the first three components of out.

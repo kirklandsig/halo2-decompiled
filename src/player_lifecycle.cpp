@@ -3,7 +3,11 @@
    users and controllers, their units and respawning, their settings, and what happens to them in each tick,
    from checking and applying their input to timers, boundaries and pickups. Also the screen flashes of
    pickups, the two tests that let a player hold back a checkpoint and the values of a player's emblem that
-   tags ask for. Start at players_update_spawns_and_actions and players_late_update, at the end. */
+   tags ask for. Start at players_update_spawns_and_actions and players_late_update, at the end.
+
+   A local user has a view on this machine. A player's unit is the biped or vehicle they control.
+   g_local_player_assignments covers the start of s_players_globals. The full record also maps
+   controllers to players and holds the list of machines. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -61,9 +65,7 @@
 #include "weapons.h"
 #include "cutscene_state.h"
 #include "player_relocation.h"
-#if GAME_BUILD
 #include "campaign_players.h"
-#endif
 #include "damage.h"
 #include "damage_report.h"
 #include "player_timed_effects.h"
@@ -94,6 +96,8 @@
 #include "value_limits.h"
 #include "angles.h"
 #include "teleporters.h"
+#include "whole_byte.h"
+#include "port_differences.h"
 
 enum
 {
@@ -232,7 +236,7 @@ void players_deactivate_on_map_unload(void)
 	}
 }
 
-// Each representation supplies the unit tag and the variant used at spawn.
+// Each representation (player model) supplies the unit tag and the variant used at spawn.
 struct s_player_representation
 {
 	byte unknown00[0xb4];
@@ -524,8 +528,9 @@ void player_action_initialize(s_player_action *action)
 	target->melee_target_index = NONE;
 }
 
-// Checks input ranges, slot numbers and target references. Both weapon pressures must be finite, but only
-// the main pressure must be between 0 and 1. A nonzero targeting score or weight flag bit 0 needs a target.
+// Returns true if the action passes the checks on input ranges, slot numbers and target references.
+// Both weapon pressures must be finite, but only the main pressure must be between 0 and 1.
+// A nonzero targeting score or weight flag bit 0 needs a target.
 // @retail 0x14d0a0
 bool player_action_input_has_valid_values(s_player_action const *action)
 {
@@ -672,12 +677,12 @@ void players_update_connections(void)
 // @retail 0x14dde0
 long players_first_active_local_player(void)
 {
-	s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
+	s_local_player_assignments *globals = g_local_player_assignments;
 	long result = NONE;
 
 	for (long i = 0; i < k_local_player_limit; i++)
 	{
-		if (globals->players_by_user[i] != NONE)
+		if (globals->entries[i] != NONE)
 		{
 			result = i;
 			break;
@@ -686,7 +691,8 @@ long players_first_active_local_player(void)
 	return result;
 }
 
-/* Kept out of line to match the original's code; local_player_next_inline in globals.h is the inline copy. */
+/* Returns the next local user slot with a player, or NONE after the last.
+   Kept out of line to match the original's code. The inline copy is local_player_next_inline in globals.h. */
 __declspec(noinline) long players_next_active_local_player(long user_index);
 
 // Returns the next local user slot with a player, starting at the first for NONE, or NONE after the last.
@@ -706,7 +712,7 @@ long players_next_active_local_player(long user_index)
 
 	for (long i = user_index; i < k_local_player_limit; i++)
 	{
-		if (((s_players_globals *)g_local_player_assignments)->players_by_user[i] != NONE)
+		if (g_local_player_assignments->entries[i] != NONE)
 		{
 			result = i;
 			break;
@@ -752,8 +758,8 @@ static inline s_object_common_datum *object_get_unchecked(long object_index)
 	return OBJECT_DATUM_AT(object_index);
 }
 
-// Finds the first player unit with a depleted shield, which holds back a checkpoint.
-// Returns true and writes its index if one is found.
+// Returns true and writes the first player unit's index if it finds a player unit with a depleted shield.
+// A depleted shield holds back a checkpoint. A false result leaves unit_index untouched.
 // @retail 0x14deb0
 bool __stdcall players_find_shield_depleted_unit(long *unit_index)
 {
@@ -774,7 +780,8 @@ bool __stdcall players_find_shield_depleted_unit(long *unit_index)
 	return false;
 }
 
-// The checkpoint test reads the root flags and the airborne counter of a vehicle through this view.
+// The checkpoint test uses one view for a unit that can be a biped or a vehicle.
+// It reads the outside flag even when the root is another kind of object.
 struct s_unit_vehicle_view
 {
 	long definition_index;
@@ -868,8 +875,10 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 		}
 		else
 		{
+			// The pragmas keep the parent and vehicle lookups out of line here.
 #pragma inline_depth(0)
-			s_unit_vehicle_view *vehicle = (s_unit_vehicle_view *)object_try_get(object_get_controlling_parent(unit_object->parent_index), k_object_vehicle_flag);
+			s_vehicle_record *vehicle = (s_vehicle_record *)object_try_get(
+				object_get_controlling_parent(unit_object->parent_index), k_object_vehicle_flag);
 #pragma inline_depth()
 
 			if (vehicle &&
@@ -1094,16 +1103,16 @@ void __stdcall player_set_local_user(long player_index, long user_index)
 		{
 			player_control_set_unit(player->user_index, NONE);
 			first_person_user_set_unit(NONE, player->user_index, NONE);
-			((s_players_globals *)g_local_player_assignments)->players_by_user[player->user_index] = NONE;
-			((s_players_globals *)g_local_player_assignments)->user_count--;
+			g_local_player_assignments->entries[player->user_index] = NONE;
+			g_local_player_assignments->user_count--;
 			player->user_index = NONE;
 		}
 		else
 		{
 			player_set_local_user(player_index, NONE);
 			player->user_index = (short)user_index;
-			((s_players_globals *)g_local_player_assignments)->players_by_user[user_index] = player_index;
-			((s_players_globals *)g_local_player_assignments)->user_count++;
+			g_local_player_assignments->entries[user_index] = player_index;
+			g_local_player_assignments->user_count++;
 			player_control_set_unit(player->user_index, player->unit_index);
 
 			long representation_index = player->settings.representation_index;
@@ -1135,7 +1144,7 @@ void __stdcall player_update_controller_binding(long player_index, long controll
 		if (controller_index == NONE)
 		{
 			((s_players_globals *)g_local_player_assignments)->controller_player_indices[player->controller_index] = NONE;
-			((s_players_globals *)g_local_player_assignments)->bound_gamepad_count--;
+			g_local_player_assignments->bound_gamepad_count--;
 			player->controller_index = NONE;
 		}
 		else
@@ -1143,7 +1152,7 @@ void __stdcall player_update_controller_binding(long player_index, long controll
 			player_update_controller_binding(player_index, NONE);
 			player->controller_index = controller_index;
 			((s_players_globals *)g_local_player_assignments)->controller_player_indices[controller_index] = player_index;
-			((s_players_globals *)g_local_player_assignments)->bound_gamepad_count++;
+			g_local_player_assignments->bound_gamepad_count++;
 		}
 	}
 }
@@ -1157,17 +1166,15 @@ static inline s_players_globals *players_get_globals()
 	return (s_players_globals *)g_local_player_assignments;
 }
 
-/* Restores a living unit kept for the campaign player or uses a reserved or new unit at a spawn point.
+/* Returns true if the player spawns or a distributed client accepts the spawn without creating a unit.
+   Restores a living unit kept for the campaign player or uses a reserved or new unit at a spawn point.
    Multiplayer supplies starting equipment. Elsewhere a new unit can use a saved loadout or starting profile.
-   Distributed clients succeed without creating a unit. Success sets the spawn protection timer to one second. */
+   Success sets the spawn protection timer to one second. */
 // @retail 0x14f2e0
 bool __stdcall player_spawn_unit(long player_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
-#if GAME_BUILD
-	bool start_beside_teammate = player->kept_unit_index != NONE && player->is_initial_spawn &&
-		campaign_find_unit_to_start_beside(player_index) != NONE;
-#endif
+	PORT_ONLY(bool starts_beside_teammate = campaign_first_unit_was_kept(player_index);)
 	bool result = false;
 	long unit_index;
 
@@ -1191,7 +1198,7 @@ bool __stdcall player_spawn_unit(long player_index)
 					unit->object_flags &= ~(long)k_object_hidden_flag;
 					if (object_root_is_in_clusters(unit_index))
 					{
-						object_relink_attached_lights(unit_index, 0, 1, 0, false);
+						object_relink_attached_lights(unit_index, 0, k_add_attached_lights, 0, false);
 					}
 					object_refresh_cluster_record(unit_index);
 				}
@@ -1215,14 +1222,8 @@ bool __stdcall player_spawn_unit(long player_index)
 
 			player_get_representation(player_index, &tag_index, &model_variant);
 			short location_index = (short)player_choose_spawn_location(player_index, tag_index, true, false);
-#if GAME_BUILD /* a level has two starting places: a third and a fourth player begin beside a teammate */
-			if (location_index == NONE && g_scenario->starting_location_count > 0 &&
-				campaign_find_unit_to_start_beside(player_index) != NONE)
-			{
-				location_index = 0;
-				start_beside_teammate = player->is_initial_spawn;
-			}
-#endif
+			// A level has two starting places: a third and a fourth player begin beside a teammate.
+			PORT_ONLY(starts_beside_teammate |= campaign_share_starting_place(player_index, &location_index);)
 			if (location_index != NONE && tag_index != NONE)
 			{
 				s_players_globals *globals = players_get_globals();
@@ -1321,13 +1322,7 @@ bool __stdcall player_spawn_unit(long player_index)
 		}
 	}
 
-#if GAME_BUILD
-	if (result)
-		player->waits_for_ride = false;
-	// On later spawns the countdown already chose a grounded teammate.
-	if (result && start_beside_teammate)
-		result = campaign_start_beside_teammate(player_index);
-#endif
+	PORT_ONLY(result = result && campaign_finish_spawn(player_index, starts_beside_teammate);)
 	if (result)
 	{
 		// Spawn protection lasts one second. Effects and input from the last life are cleared.
@@ -1472,7 +1467,7 @@ void player_action_update_latches(long player_index, s_player_action *action)
 	}
 }
 
-void game_engine_on_local_player_spawned(long index);
+void game_engine_on_local_player_spawned(long user_index);
 
 /* Moves a player to another unit, or to none: unlinks the old unit, links the new one and tells the player's
    controls and first-person view. In a match the new unit starts with the maximum shield. Each unit is
@@ -1570,9 +1565,7 @@ void player_release_slot(long player_index)
 	player_set_unit(player_index, NONE);
 	player_set_local_user(player_index, NONE);
 	player_update_controller_binding(player_index, NONE);
-#if GAME_BUILD
-	campaign_release_kept_unit(player_index);
-#endif
+	PORT_ONLY(campaign_release_kept_unit(player_index);)
 	record_pool_release(g_player_records, player_index);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
@@ -1586,7 +1579,7 @@ void player_release_slot(long player_index)
 	objects_notify_player_removed(player_index);
 }
 
-bool object_change_color_store(long object_index, long index, point3f const *point);
+bool object_change_color_store(long object_index, long tint_index, point3f const *color);
 
 // Gives an object the player's emblem, player colors when enabled or its own tints otherwise,
 // and the player's team if it is a biped or vehicle.
@@ -1614,13 +1607,13 @@ void player_apply_object_appearance(long player_index, long object_index)
 void game_engine_on_player_index_changed(long previous_index, long player_index);
 
 // Returns the player in a slot of the pool, or NULL for an empty slot or an index out of range.
-static inline s_player_datum *player_get_absolute(long index)
+static inline s_player_datum *player_get_absolute(long slot_index)
 {
 	s_player_datum *result = NULL;
 	s_record_pool *pool = g_player_records;
-	if (index != NONE && index >= 0 && index < pool->high_water_index)
+	if (slot_index != NONE && slot_index >= 0 && slot_index < pool->high_water_index)
 	{
-		s_player_datum *player = (s_player_datum *)(pool->data + pool->size * index);
+		s_player_datum *player = (s_player_datum *)(pool->data + pool->size * slot_index);
 		if (player->identifier != 0)
 			result = player;
 	}
@@ -1630,11 +1623,11 @@ static inline s_player_datum *player_get_absolute(long index)
 // Swaps two slots, either of which may be empty. Match statistics follow the swap except on distributed clients.
 // The game engine in a match and the AI in campaign receive each moved player's new index.
 // @retail 0x14c320
-void players_swap_slots(long first, long second)
+void players_swap_slots(long first_slot_index, long second_slot_index)
 {
 	// The references keep the slot arguments on the stack throughout the swap.
-	long const *first_reference = &first;
-	long const *second_reference = &second;
+	long const *first_reference = &first_slot_index;
+	long const *second_reference = &second_slot_index;
 	s_player_datum *first_player = player_get_absolute(*first_reference);
 	s_player_datum *second_player = player_get_absolute(*second_reference);
 	long first_old = NONE;
@@ -1939,7 +1932,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	player->latched_object_index = NONE;
 	player->latched_marker_index = NONE;
 	player->speed_scale = 1.0f;
-	player->unknown1a4 = NONE;
+	player->unused_after_join = NONE;
 	player->name_target_index = NONE;
 	player->betrayer_player_index = NONE;
 	player->alive_ticks = NONE;
@@ -1968,7 +1961,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 			if (controller == NONE)
 			{
 				((s_players_globals *)g_local_player_assignments)->controller_player_indices[old_controller] = NONE;
-				--((s_players_globals *)g_local_player_assignments)->bound_gamepad_count;
+				--g_local_player_assignments->bound_gamepad_count;
 				current->controller_index = NONE;
 			}
 			else
@@ -1977,7 +1970,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 				player_update_controller_binding(player_index, none_controller);
 				current->controller_index = controller;
 				((s_players_globals *)g_local_player_assignments)->controller_player_indices[controller] = player_index;
-				++((s_players_globals *)g_local_player_assignments)->bound_gamepad_count;
+				++g_local_player_assignments->bound_gamepad_count;
 			}
 		}
 	}
@@ -2173,7 +2166,7 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 		unit_remove_carried_item(unit_index);
 	}
 
-	// Fire takes precedence over a melee press. A melee weapon can lunge
+	// With a weapon selected, fire takes precedence over a melee press. A melee weapon can lunge
 	// when the aim is strong enough and the target is far enough away.
 	if ((action->buttons & k_melee_button) || (action->buttons & k_fire_button))
 	{
@@ -2476,15 +2469,12 @@ void players_update_respawn_countdown(void)
 			((s_players_globals *)g_local_player_assignments)->respawn_block_reason = _respawn_blocked_by_airborne_teammate;
 	}
 
-	// Everyone returning this tick is placed near the same teammate. Any failed placement is tried again.
+	// Everyone returning this tick shares the same target teammate. A failed spawn or teleport keeps the
+	// request pending. The next pass tries only connected players still in the game who have no unit.
 	if (last_unit != NONE)
 	{
 		bool failed = false;
-#if GAME_BUILD
-		// Check the whole group before a respawn can change who is riding.
-		bool all_ride = campaign_all_players_ride();
-		bool is_retry = globals->bypass_respawn_checks;
-#endif
+		PORT_ONLY(s_campaign_respawn const respawn = campaign_respawn_begin();)
 		iterator.data = g_player_records;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
@@ -2494,21 +2484,7 @@ void players_update_respawn_countdown(void)
 			if (!(player->flags_word & k_player_has_left_flag) && (player->flags_word & k_player_connected_flag) && player->unit_index == NONE)
 			{
 				long index = iterator.datum_index;
-#if GAME_BUILD
-				// Leave placement beside a teammate to the initial spawn.
-				if ((player->flags_word & k_player_initial_spawn_flag) && campaign_find_unit_to_start_beside(index) != NONE)
-					continue;
-				// A player who fell still has to wait for the next countdown.
-				if (is_retry && campaign_player_has_fallen(index))
-					continue;
-				if (player->waits_for_ride && all_ride)
-				{
-					globals->bypass_respawn_checks = false;
-					globals->respawn_delay_ticks = game_seconds_to_ticks_round(k_coop_respawn_seconds);
-					failed = true;
-					continue;
-				}
-#endif
+				PORT_CONTINUE_IF(campaign_respawn_must_wait(&respawn, index, &failed));
 				if (!player_spawn_unit(index) || !player_teleport_biped(index, last_unit, &last_position))
 					failed = true;
 			}
@@ -2574,11 +2550,7 @@ struct s_teleporter_damage_event_view
 	short shot_identifier;
 	void const *material_response;
 	// The port uses a byte so copies preserve all bits of the category.
-#if GAME_BUILD
-	byte attack_category;
-#else
-	bool attack_category;
-#endif
+	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
 	byte unknown85[3];
 };
 #undef s_teleporter_damage_event_view
@@ -2600,9 +2572,10 @@ struct s_unit_damage_flags
 	word : 10;
 };
 
-/* Updates player timers, BSP switch requests, pickups and hints late in the tick. Except on distributed clients,
-   more than half a second of detected time outside the world marks a unit for death. Blocking a teleporter
-   builds up a warning and causes damage at three seconds unless death is already pending. */
+/* Updates player timers, BSP switch requests, pickups and hints late in the tick.
+   More than half a second of detected time outside the world marks a unit for death.
+   Blocking a teleporter builds up a warning and causes damage at three seconds unless death is already pending.
+   Distributed clients skip both the death marking and the damage. They still give the warning. */
 // @retail 0x14d8b0
 void players_late_update(void)
 {
@@ -2699,7 +2672,7 @@ void players_late_update(void)
 			{
 				long slot = game_engine_multiplayer_state()->slots[(short)index];
 				if (slot != NONE)
-					simulation_entity_mark_changed(slot, k_player_update_teleporter_flag);
+					simulation_entity_mark_changed(slot, k_player_update_teleporter_warning_flag);
 			}
 			long user = player_get(index)->user_index;
 			if (user != NONE)
@@ -2771,7 +2744,8 @@ void players_late_update(void)
 	}
 }
 
-__declspec(noinline) bool player_can_boot_betrayer(long);
+// The betrayal check stays out of line here to match the original's code.
+__declspec(noinline) bool player_can_boot_betrayer(long player_index);
 
 // Updates connections and spawns, rechecking multiplayer respawns in random order. Applies valid input
 // to controllable units. A local player without an active unit can respond to a prompt to boot a betrayer.
@@ -2805,11 +2779,8 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		}
 		else if (g_current_game->game_type == _game_state_campaign && g_current_game->simulation_mode != _simulation_distributed_client)
 		{
-#if GAME_BUILD
 			// A first spawn with a kept unit must wait until the cutscene ends.
-			if ((flags & k_player_initial_spawn_flag) && player->kept_unit_index != NONE && cutscene_is_playing())
-				continue;
-#endif
+			PORT_CONTINUE_IF((flags & k_player_initial_spawn_flag) && player->kept_unit_index != NONE && cutscene_is_playing());
 			if (flags & k_player_initial_spawn_flag)
 				player_spawn_unit(index);
 			else if (game_is_cooperative() && game_allows_cooperative_respawn())

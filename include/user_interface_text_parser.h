@@ -1,5 +1,6 @@
-/* Menu and HUD text can contain pictures of controls and weapons, emoticons and tokens
-   for live values such as player names, scores and the lobby countdown. */
+/* Defines the glyphs and tokens used in menu and HUD text. The parser turns emoticons into
+   pictures and expands tokens into values such as player names, scores and the lobby countdown.
+   It also replaces private-use characters in received messages with hollow squares. */
 
 #ifndef USER_INTERFACE_TEXT_PARSER_H
 #define USER_INTERFACE_TEXT_PARSER_H

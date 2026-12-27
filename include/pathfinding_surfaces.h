@@ -34,9 +34,10 @@ enum
 
 struct s_contact_surface_owner;
 
-/* The block of s_pathfinding_data again, for the sectors of objects and of structure instances (pieces of geometry
-   placed in the level). An owner is one object or instance with its sectors. The first short of each mapping pair
-   gives the owner of a structure instance, or NONE. */
+/* Reads the owner and instance tables in the same memory as s_pathfinding_data.
+   An owner is an object or a structure instance with sectors of its own. A structure instance is
+   a piece of geometry placed in the level. Its instance index selects a pair in mapping.
+   The first short of that pair is its index in owners, or NONE if it has no owner. */
 struct s_contact_surface_table
 {
 	long node_count; /* the number of sectors */

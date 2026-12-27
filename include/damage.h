@@ -62,6 +62,7 @@ enum e_damage_reporting_kind
 	_damage_sniper_medal_first = 0xd,
 	_damage_sniper_medal_second = 0xe,
 	_damage_melee_battery_drain = 0x14,  /* A kill can drain the attacking weapon's battery. */
+	_damage_nonsticky_grenade = 0x15,
 	_damage_sticky = 0x16,
 	_damage_melee_17 = 0x17,
 	_damage_melee_18 = 0x18,
@@ -216,8 +217,9 @@ CHECK_SIZE(s_damage_effect_definition, 0x48);
 struct s_damage_screen_response;
 
 /* Blast distances use world units and angles use radians. A positive player_radius sets the range
-   of screen feedback and can extend the search. Each target gets its own event copy, so the single
-   creature rule only stops subsequent hits that share that copy. */
+   of controller rumble, camera kick and camera shake and can extend the search. The screen flash
+   uses the damage scale. Each target gets its own event copy, so the single creature rule only
+   stops subsequent hits that share that copy. */
 struct s_damage_definition
 {
 	real minimum_radius; /* start of blast falloff */

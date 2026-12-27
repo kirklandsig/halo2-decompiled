@@ -12,9 +12,10 @@
 #include "simulation_control_to_action.h"
 #include "player_lifecycle.h"
 
-// Returns true if it writes the player's latest valid, unexpired action to output.
+// Returns true if it writes the player's cached action to output after checking its age and validity.
 // Otherwise it leaves output untouched. A send-only controller never supplies an action.
 // In a distributed game the host takes remote controls from the player's machine. A client takes them from the host.
+// A new packet replaces the cached action before the checks. If it fails them, the old action is gone.
 // A stored action expires after g_network_configuration.control_expiry_time seconds.
 // @retail 0x84990
 bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output)

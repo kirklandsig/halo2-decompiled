@@ -88,7 +88,8 @@ void __fastcall async_queue_start(void);
    until its callback finishes. */
 long __fastcall async_count_pending_tasks(void);
 
-/* Changes the priority of a queued task and moves it to its new place. False if the task is gone. */
+/* Returns true if it finds the queued task, sets its priority and reinserts it in the work list.
+   Returns false if the task is gone. */
 bool __fastcall async_task_set_priority(long task_id, long priority);
 
 /* Return true to put task before other_task. Higher priority wins, then positioned reads.
@@ -110,7 +111,7 @@ bool async_task_should_run_before(
    can displace the head. The caller holds the work list mutex. */
 void async_work_list_insert(s_job_node *node);
 
-/* Assigns a task number, wakes the worker and returns the number. */
+/* Adds the supplied node to the work list, assigns a task number, wakes the worker and returns the number. */
 long async_task_queue(s_job_node *node);
 
 /* Returns true while the work list holds a task of this category, including one whose callback still runs. */
@@ -153,7 +154,8 @@ long async_copy_position(s_file_handle source, s_file_handle destination, void *
 	dword source_offset, dword destination_offset, long category, long priority,
 	dword *bytes_copied, bool volatile *done);
 
-/* Sets the end of the file and reports the result through success if supplied. */
+/* Queues a task to shorten or extend the file to size bytes and returns the task number.
+   The worker reports the result through success if supplied. */
 long async_resize_queue_task(s_file_handle file, dword size, long category, long priority,
 	bool *success, bool volatile *done);
 
@@ -165,7 +167,8 @@ long async_load_whole_queue_task(char const *path, void *buffer, dword buffer_si
 
 long async_close_queue_task(s_file_handle file, long category, long priority, bool volatile *done);
 
-/* Writes the file size or NONE on failure. */
+/* Queues a file size request and returns the task number. The call clears *size to zero.
+   The worker writes the file size in bytes to *size, or NONE on failure. */
 long async_size_queue_task(s_file_handle file, long category, long priority, dword *size, bool volatile *done);
 
 long async_flush_file(s_file_handle file, long category, long priority, bool volatile *done);
@@ -173,9 +176,10 @@ long async_flush_file(s_file_handle file, long category, long priority, bool vol
 /* Waits for the flush without reporting errors. */
 void async_flush_file_blocking(s_file_handle file, long category);
 
-/* Copies from the start of both files and waits. Returns false for an invalid handle or a failed seek,
-   read or write. A write that succeeds but falls short leaves out the rest of its block and still returns
-   true. A longer destination keeps its tail. */
+/* Copies from the start of both files, waits and returns true if both handles are valid and all seeks,
+   reads and writes succeed. An invalid handle or a failed seek, read or write returns false.
+   A successful short write skips the rest of its block and still counts as success.
+   A longer destination keeps its tail. */
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category);
 
 #endif

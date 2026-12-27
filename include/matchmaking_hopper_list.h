@@ -79,8 +79,9 @@ bool __fastcall matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper);
 /* True when the rules let a party form a team of its own. */
 bool __fastcall matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper);
 
-/* Returns the lowest level that can still play with this one, which runs from 0 to 127. The search walks down from
-   it and stops at the first lower level whose upper limit excludes it. */
+/* Returns the bottom of the continuous range of levels that can play with the given level.
+   The given level runs from 0 to 127. The search walks down from it and stops at the first lower
+   level whose upper limit excludes it. */
 long __fastcall matchmaking_hopper_lowest_matched_level(long level, s_matchmaking_hopper *hopper);
 
 /* Milliseconds to wait for more players since the roster last reached a new high. A full game has zero
@@ -116,8 +117,9 @@ bool __fastcall matchmaking_hopper_is_always_listed(long index);
    The original accepts any count. */
 bool __fastcall matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_block *block);
 
-/* Copy the name or the description of a hopper in the current language. The UTF-16 buffers hold 16 and 128 code
-   units respectively. Both functions return false and leave the buffer alone for an invalid slot. */
+/* Both functions copy the hopper's text in the current language and return true for a valid slot.
+   The UTF-16 buffers hold 16 code units for the name and 128 for the description.
+   Both functions return false and leave the buffer alone for an invalid slot. */
 bool __fastcall matchmaking_hopper_get_name(long index, word *name);
 
 bool __fastcall matchmaking_hopper_get_description(long index, word *description);
@@ -127,9 +129,10 @@ bool __fastcall matchmaking_hopper_get_description(long index, word *description
    _hopper_map_status_invalid_hopper. */
 long __fastcall matchmaking_hopper_get_map_status(long index);
 
-/* Draws a map and the variant to play on it for a match. The slot must be from 0 to 15, and settings needs room
-   for k_game_variant_size bytes. The draw gives missing maps zero weight and limits each available map's weight
-   to 1 through 1000. A failed read or draw returns false and leaves both outputs unchanged. */
+/* Draws a map and its game variant for a match and returns true if it fills both outputs.
+   The slot must be from 0 to 15, and settings needs room for k_game_variant_size bytes.
+   The draw gives missing maps zero weight and limits each available map's weight to 1 through 1000.
+   A failed read or draw returns false and leaves both outputs unchanged. */
 bool __fastcall matchmaking_hopper_choose_map(long index, long *map_id, byte *settings);
 
 #endif

@@ -22,27 +22,21 @@
 #include "bitmap_tag_lookups.h"
 #include "layout_checks.h"
 
-#if GAME_BUILD
 #include <new.h>
 #include "shader_cache.h"
+#include "port_differences.h"
 
-// The start-up code of the original builds the shader cache in place. The PC version does it here, as nothing
-// later would.
+// The original's start-up code builds the shader cache in place.
 CHECK_SIZE(s_shader_cache, sizeof(g_shader_cache.binding_cache));
-
-struct c_shader_cache_initializer
-{
-	c_shader_cache_initializer() { ::new (g_shader_cache.binding_cache) s_shader_cache; }
-};
-
-static c_shader_cache_initializer g_shader_cache_initializer;
-#endif
+PORT_ONLY(static s_shader_cache *const g_shader_cache_in_place = ::new (g_shader_cache.binding_cache) s_shader_cache;)
 
 // A color combiner is a pixel shader stage that multiplies two pairs of inputs and can add
-// the products. The second stage blends the bitmap with one of these constant inputs.
-// See pixel_shader_words.h for the registers and the layout of the packed shader words.
+// the products. For the two multiply layers, the second stage blends the bitmap with
+// white or half gray. See pixel_shader_words.h for the registers and the layout of the
+// packed shader words.
 enum
 {
+	k_decal_default_image_index = 1,
 	_decal_second_vertex_color = 5,
 	k_decal_combiner_half_gray = 0xa0, // Half minus the zero register.
 	k_decal_combiner_white = _combiner_one,
@@ -70,11 +64,11 @@ void __stdcall decal_layer_set_render_state(long layer)
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
-	// Start with the default bitmap until a decal supplies its own.
+	// Use the second image in the default bitmap tag until a decal supplies its own.
 	long tag = render_globals_get()->default_bitmap.tag_index;
 	if (tag != NONE)
 	{
-		s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 1);
+		s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, k_decal_default_image_index);
 		if (bitmap)
 			texture_stage_bind_bitmap(0, bitmap, 0.0f);
 	}
@@ -113,7 +107,9 @@ void __stdcall decal_layer_set_render_state(long layer)
 	{
 	case _decal_layer_before_lights:
 	case _decal_layer_after_lights:
-		// The bitmap times the color of the decal, over the picture by the alpha
+		// Multiply the bitmap by the decal color, including alpha. Multiply the resulting
+		// RGB by that alpha and the second vertex color's alpha. Only the first of
+		// these two alpha factors determines how much of the picture underneath remains.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
@@ -181,7 +177,10 @@ void __stdcall decal_layer_set_render_state(long layer)
 		device_state_write_cached(D3DRS_BLENDOP, k_blend_operation_maximum);
 		break;
 	case _decal_layer_inverse_alpha:
-		// The bitmap times the color and the alpha, over the picture by one minus the alpha of the bitmap
+		// Multiply the bitmap color by the first vertex color. For opacity, multiply
+		// one minus the bitmap alpha by the first vertex alpha and the blue component
+		// of the second vertex color. The second stage also mixes the bitmap alpha
+		// with texture 3 to scale the outgoing color.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 		g_render_pixel_shader_definition.PSCombinerCount = 2 | k_combiner_constants_per_stage;

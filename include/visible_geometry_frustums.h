@@ -128,7 +128,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 
 /* Marks all subparts of each hit part of an entry. With ranges set, the first list holds inclusive tree ranges.
    Otherwise both lists hold individual part indices. */
-void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed_ranges,
+void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed,
 	s_geometry_visibility_list const *leaf_indices);
 
 /* Marks subparts visible through any view volume of the cluster at cluster_position in the query.

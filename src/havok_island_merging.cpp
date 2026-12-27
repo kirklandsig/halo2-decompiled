@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// havok_world_merge_islands transfers bodies, actions and constraints to the first island.
+// An island is a group of bodies that the physics solver advances together.
+// havok_world_merge_islands, near the end, transfers bodies, actions and constraints to the first island.
 // It merges sorted collision records by endpoint ID and appends overlaps awaiting the next
 // bounding box sweep. It combines solver storage totals and preserves pending split and recovery requests.
 #include "havok_growable_array.h"
@@ -18,28 +19,29 @@ struct s_havok_pair_body_id
 class c_havok_island_pair_contact_manager
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
+	virtual void destructor_slot() {}
+	virtual void add_contact_slot() {}
+	virtual void remove_contact_slot() {}
+	virtual void contacts_processed_slot() {}
 	virtual void cleanup() {}
 };
 
 class c_havok_island_pair_agent
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void penetration_query_slot() {}
+	virtual void closest_points_query_slot() {}
+	virtual void linear_cast_slot() {}
+	virtual void process_collision_slot() {}
 	virtual void cleanup() {}
 
 	long size_and_reference_count;
 	c_havok_island_pair_contact_manager *contact_manager;
 };
 
-// Each pair stores its broad-phase endpoints in ID order.
+// The broad phase finds overlaps between bounding boxes. Each pair stores its endpoints
+// in ID order. The agent finds contacts and the contact manager tracks them between steps.
 struct s_havok_island_collision_pair
 {
 	s_havok_pair_body_id const *first;
@@ -174,11 +176,12 @@ HAVOK_GROWABLE_ARRAY(s_havok_merged_actions, s_havok_merged_action *);
 HAVOK_GROWABLE_ARRAY(s_havok_merged_constraints, s_havok_merged_constraint *);
 HAVOK_GROWABLE_ARRAY(s_havok_deferred_pairs, s_havok_deferred_pair);
 
-// This view of c_havok_body_group exposes slot 0 to match the original's code.
+// This view of c_havok_body_group exposes the deleting destructor to match the original's code.
 class c_havok_body_group_merge_view
 {
 public:
-	// The deleting destructor runs without a null check.
+	// Destroy the island and free its storage if the caller sets the free flag.
+	// The caller invokes the deleting destructor without a null check.
 	virtual void destroy(unsigned int flags) {}
 
 	long unknown4;

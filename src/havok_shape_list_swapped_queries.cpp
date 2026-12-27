@@ -6,11 +6,10 @@
 #include "havok_shape_list_swapped.h"
 #include "havok_collision_output.h"
 #include "havok_collection_queries.h"
+#include "havok_flip_forwarding.h"
+#include "port_differences.h"
 #include <float.h>
 #include <xmmintrin.h>
-#if GAME_BUILD
-#include "havok_flip_collectors.h"
-#endif
 
 // Each word flips the sign of one float when the mask is read as a vector.
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_collection_cast_lanes] =
@@ -24,15 +23,7 @@ class c_havok_shape_list_pair_swapper : public c_havok_shape_list_stop_collector
 {
 public:
 	virtual ~c_havok_shape_list_pair_swapper() {}
-#if GAME_BUILD
-	// Forwards each overlapping pair to the caller's collector in reverse order.
-	// The PC build needs this virtual slot for child queries.
-	virtual void add_pair(void const *first, void const *second)
-	{
-		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
-			(s_havok_child_query_body const *)first, (s_havok_child_query_body const *)second);
-	}
-#endif
+	PORT_ONLY(virtual void add_pair(void const *first, void const *second) { HAVOK_FORWARD_FLIPPED_PAIR(first, second) })
 
 	long output_collector;
 
@@ -54,14 +45,7 @@ class c_havok_shape_list_hit_flipper : public c_havok_shape_list_nearest_base
 {
 public:
 	virtual ~c_havok_shape_list_hit_flipper() {}
-#if GAME_BUILD
-	// Moves the hit to the other body, reverses its normal and forwards it to the caller's collector.
-	// The PC build needs this virtual slot for child queries.
-	virtual void add_hit(void const *hit)
-	{
-		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);
-	}
-#endif
+	PORT_ONLY(virtual void add_hit(void const *hit) { HAVOK_FORWARD_FLIPPED_CONTACT(hit) })
 
 	long output_collector;
 
@@ -85,7 +69,8 @@ void c_havok_shape_list_agent::havok_shape_list_agent_penetrations_swapped(long 
 }
 
 // Finds the closest points on the children and the other body and reports them in the caller's order.
-// The collector moves each point to the other body, reverses the normal and keeps the distance.
+// The collector moves each point from the other body to the list child.
+// It reverses the normal and keeps the distance.
 // @retail 0x2edf30
 void c_havok_shape_list_agent::havok_shape_list_agent_closest_points_swapped(long other_body, s_havok_shape_list_side const *list_body, long input, long output_collector)
 {

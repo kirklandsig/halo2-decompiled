@@ -29,6 +29,7 @@ enum { k_text_measure_size = 1000 };
 void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data,
 	real const *input_values)
 {
+	// The layout passes both records as bytes. The shader treats the four widget inputs as one color.
 	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
 	s_text_widget const *widget = (s_text_widget const *)widget_data;
 	/* The original keeps these on the stack; taking the address does that here. */
@@ -52,7 +53,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			point2f origin;
 			short_rectangle2d clip;
 			short_rectangle2d text_bounds;
-			short_rectangle2d placed_bounds;
+			short_rectangle2d line_bounds;
 
 			/* The shader and the color of the text. */
 			shader_inputs_mark_light_changed();
@@ -95,7 +96,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			clip.right = k_text_measure_size;
 			clip.bottom = k_text_measure_size;
 
-			text_measure_string(text, &clip, &text_bounds, &placed_bounds, 1.0f);
+			text_measure_string(text, &clip, &text_bounds, &line_bounds, 1.0f);
 			long width = (short)(text_bounds.right - text_bounds.left);
 			long height = (short)(text_bounds.bottom - text_bounds.top);
 			text_set_color_unlimited(g_color_argb_white);

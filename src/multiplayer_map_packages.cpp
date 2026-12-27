@@ -83,6 +83,7 @@ struct s_map_package
 };
 CHECK_SIZE(s_map_package, 0x2d3fc);
 
+// Return true if the package has the expected type and its checksum matches.
 // Keep the checksum call out of line in the original compiler.
 __declspec(noinline) bool map_file_checksum_valid(s_map_file_header *header);
 

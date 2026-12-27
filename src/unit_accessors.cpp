@@ -272,9 +272,10 @@ real unit_get_boost_fraction(long object_index)
 /* The firing blend falls by one in 0.3 seconds. */
 #define k_unit_barrel_blend_rate (10.0f / 3.0f)
 
-// Returns the other hand's firing blend: 1 right after a shot or a failed shot, falling to 0 in 0.3 seconds. The
-// weapon in the current slot looks at the second hand's timer, any other weapon at the first hand's. Returns
-// 1 without a unit or weapon.
+// Returns the weight of the weapon's alternate spread and damage settings. It is 1 just after
+// the other hand fires or fails to fire and falls to 0 in 0.3 seconds. The weapon in the current
+// slot uses the second hand's timer. Any other weapon uses the first hand's timer.
+// Returns 1 without a unit or weapon.
 // @retail 0xd1490
 real unit_weapon_get_barrel_blend(long object_index, long weapon_index)
 {

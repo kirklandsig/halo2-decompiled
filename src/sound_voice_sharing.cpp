@@ -150,10 +150,11 @@ long sound_classes_match(long class_a, long class_b)
 }
 #pragma inline_depth(255)
 
-// Tests whether a sound can share an existing voice. Both need compatible classes, the same ambient flag and the
-// same table of source callbacks, which keep a sound at its object.
-// With callbacks, the objects must be the same and the callback compare must accept the two markers.
-// Without them, the clusters and leaves must be the same and the positions and velocities nearly equal.
+// Returns true if sharing is enabled and the sound can use this voice. Both need compatible classes,
+// the same ambient flag and the same table of source callbacks.
+// With callbacks, object_index must match and compare must accept the two markers. A looping sound
+// uses its loop index in place of an object index.
+// Without callbacks, the clusters and leaves must match and the positions and velocities must be nearly equal.
 // @retail 0x21e0b0
 long sound_voice_matches(s_voice_playing_sound const *sound, s_shared_driver_voice const *voice)
 {
@@ -190,7 +191,7 @@ long sound_voice_matches(s_voice_playing_sound const *sound, s_shared_driver_voi
 }
 
 // Copies the sound's position to the shared voice and returns true only on the first update at each system time.
-// first_placement says whether the voice has ever received an update before this call. It is true on the first one.
+// Sets first_placement to true if the voice has never received an update, false otherwise.
 // @retail 0x21dff0
 bool sound_voice_update(s_voice_playing_sound const *sound, bool *first_placement, long voice_index)
 {

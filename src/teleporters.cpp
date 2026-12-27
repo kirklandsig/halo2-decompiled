@@ -181,7 +181,7 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 					{
 						s_player_datum *blocking_player = PLAYER_DATUM_AT(blocking_player_index);
 						blocking_player->blocking_teleporter = true;
-						game_engine_player_mark_changed(object->player_index_short, k_player_update_teleporter_flag);
+						game_engine_player_mark_changed(object->player_index_short, k_player_update_teleporter_warning_flag);
 					}
 				}
 			}

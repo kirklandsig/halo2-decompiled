@@ -1,4 +1,6 @@
-/* Object functions drive tints, sounds and effects. A script can override a named value for one object. */
+/* Looks up the named object values that drive tints, sounds and effects.
+   A script can override a value for one object. The same calculation gives each object
+   a fixed random value and an offset for periodic functions. */
 
 #ifndef OBJECT_FUNCTION_LOOKUP_H
 #define OBJECT_FUNCTION_LOOKUP_H

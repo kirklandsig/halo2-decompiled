@@ -7,9 +7,9 @@
 #include "havok_entity_contact_events.h"
 
 // Other listener lists use the same slots for different events.
-#define HAVOK_CONTACT_ADDED_SLOT slot0
-#define HAVOK_CONTACT_REMOVED_SLOT slot1
-#define HAVOK_CONTACTS_UPDATED_SLOT slot2
+#define HAVOK_CONTACT_ADDED_SLOT contact_added
+#define HAVOK_CONTACT_REMOVED_SLOT contact_removed_or_volume_removed_or_world_destroyed
+#define HAVOK_CONTACTS_UPDATED_SLOT contacts_updated_or_membership_changed
 
 // Reports the new contact to the receiving body's listeners.
 // @retail 0x315d20

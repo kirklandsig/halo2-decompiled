@@ -511,8 +511,10 @@ long async_resize_queue_task(s_file_handle file, dword size, long category, long
 	return async_task_submit(priority, &task, category, async_set_file_size_callback, done);
 }
 
-// Performs one step of loading a whole file into the caller's buffer. Opens the file, gets its size
-// and reads it on separate turns. Reports the full size even when only a prefix fits.
+// Performs one step of loading a file into the caller's buffer and returns 1 when the task ends,
+// including on failure. Returns 0 for another turn. Opens the file, gets its size and reads it on
+// separate turns. Reports the full size even when only a prefix fits. The optional success output
+// tells whether all three steps succeeded.
 // @retail 0x1a13a0
 long __stdcall async_read_entire_file_callback(s_async_task *task)
 {

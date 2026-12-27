@@ -30,6 +30,7 @@
 #include "signin_screen.h"
 #include "movie_player.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 // Requests the texture of every bitmap in a bitmap tag. A tag index of NONE does nothing.
 // The texture request loop is inlined here to match the original's code.
@@ -49,10 +50,6 @@ static __forceinline void bitmap_tag_load(long tag_index)
 }
 
 bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite);
-
-#if !GAME_BUILD // in the PC version this is a field of the window manager (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
 
 enum
 {
@@ -232,9 +229,8 @@ bool __stdcall press_start_join_invite_confirmed(void *unused)
 	return true;
 }
 
-/* Opens the profile screen or warns that online play requires a network, and always returns true.
-   As the second choice of the full drive dialog, it lets the player continue without making room.
-   The true result tells the dialog to close. */
+/* Opens the profile screen or warns that online play requires a network, and always returns true to close the dialog.
+   As the second choice of the full drive dialog, it lets the player continue without making room. */
 // @retail 0x22f3a1
 bool __stdcall press_start_sign_in(long controller_index)
 {

@@ -8,17 +8,10 @@
 #define HAVOK_MOTION_INTEGRATION_H
 #include "havok_motion_base.h"
 #include "havok_quaternions.h"
+#include "float_rounding.h"
 
 #define k_havok_motion_keep_lane 0xffffffff
 #define k_havok_motion_half_step 0.5f
-
-/* The PC build widens the first factor so the sweep distance rounds only when stored,
-   as it does in the original floating-point calculation. */
-#if GAME_BUILD
-#define MOTION_UNROUNDED (double)
-#else
-#define MOTION_UNROUNDED
-#endif
 
 /* The integrator uses the same four lanes for arithmetic on velocities, centres and rotations. */
 struct s_havok_motion_vector
@@ -69,7 +62,7 @@ inline __m128 havok_motion_rotate_vector(s_havok_motion_rotation_matrix const &r
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-/* The vector operations act on the existing four lanes in place. */
+/* Return a reference to the same four lanes as a motion vector. Writes change the original vector. */
 inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 {
 	return *(s_havok_motion_vector *)&vector;
@@ -88,7 +81,7 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 		previous_centre_and_sweep = world_centre_and_fraction; \
 		havok_motion_as_vector(world_centre_and_fraction).add_mul( \
 			havok_motion_broadcast_scalar(*step), world_linear_velocity); \
-		havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED sweep_radius * \
+		havok_motion_as_vector(previous_centre_and_sweep)(3) = PORT_UNROUNDED(sweep_radius) * \
 			*step * havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 		c_havok_rotation_quaternion spin; \
 		havok_motion_as_vector(spin.vector).set_mul( \

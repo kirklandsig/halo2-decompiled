@@ -12,7 +12,7 @@ struct s_object_marker
 	short node_index;
 	short unknown02;
 	transform4x3f node_matrix;  /* marker relative to its node */
-	transform4x3f matrix;  /* marker in world space */
+	transform4x3f matrix;  /* marker in the space of the node matrices, world space for object_find_markers */
 	real scale;  /* copied from the model marker, zero for a fallback */
 };
 

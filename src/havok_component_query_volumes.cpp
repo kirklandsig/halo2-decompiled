@@ -15,37 +15,18 @@
 #include "vehicles.h"
 #include "vehicle_contact_bounds.h"
 #include "vehicle_tag_definition.h"
+#include "shape_child_list.h"
 
 #define k_vehicle_fixed_motion_bit 2
 #define k_vehicle_query_allow_when_disabled_bit 1
 
 // These declarations keep the matrix lookup and the vehicle builder out of line.
 __declspec(noinline) void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
-
-// The list of sphere sets that map loading builds at the start of a vehicle's s_vehicle_contact_geometry.
-// Each set holds up to eight friction point spheres, and child_count returns the number of sets. The slots
-// before it stand for the list's other functions and keep child_count in its place in the table.
-class c_havok_vehicle_shape_list
-{
-public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual void slot5() = 0;
-	virtual void slot6() = 0;
-	virtual void slot7() = 0;
-	virtual void slot8() = 0;
-	virtual void slot9() = 0;
-	virtual long child_count() = 0;
-};
-
 __declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component *component);
 
 // Builds a vehicle's bodies from its model. A valid main body allows two optional query volumes
-// on the vehicle layer. Sphere sets supply the friction point volume. Damage can suppress the box
-// independently. havok_component_add_to_world inserts the volumes later.
+// on the vehicle layer. Sphere sets supply the friction point volume. Each set holds up to eight spheres.
+// Damage can suppress the box independently. havok_component_add_to_world inserts the volumes later.
 // @retail 0x1d56f0
 void havok_component_build_vehicle_bodies(s_havok_component *component)
 {
@@ -68,9 +49,10 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 				if (shape->sphere_set_count > 0)
 				{
 					// Map loading places the list at the start of the record. A lone sphere set
-					// follows the record and serves as the shape by itself. The byte step
-					// matches the original calculation. Incrementing the typed pointer changes the code.
-					if (((c_havok_vehicle_shape_list *)shape)->child_count() <= 1)
+					// serves as the shape by itself. It follows the record, where children[0].sphere_set
+					// points. The byte step matches the original calculation. Incrementing the typed
+					// pointer changes the code.
+					if (((c_physics_model_shape_list *)shape)->child_count() <= 1)
 						shape = (s_vehicle_contact_geometry *)((byte *)shape + (long)sizeof(s_vehicle_contact_geometry));
 					if (shape)
 					{
@@ -108,11 +90,11 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 }
 
 /* Moves the body to the first clear height and returns true if it finds one. Tests vertical offsets
-   from step_count * step_height back toward zero, excluding zero. On success settled_steps counts
+   from step_count * step_height back toward zero, excluding zero. On success signed_test_count counts
    the tests made, with the sign of step_count. On failure the body stays in place. */
 // @retail 0x1d5120
 bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index, long collision_layer, long shape_address,
-	real step_height, long step_count, long *settled_steps)
+	real step_height, long step_count, long *signed_test_count)
 {
 	bool is_adjusted = false;
 	// Floating point exceptions stay masked after the tests. The status flags are cleared.
@@ -142,7 +124,7 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 		((c_contact_query_dispatch *)volume)->query_penetrations(&presence);
 		if (!presence.found)
 		{
-			*settled_steps = step_count - remaining_steps;
+			*signed_test_count = step_count - remaining_steps;
 			hkTransform body_transform;
 			body_transform.m_rotation.m_col0.set(pose.m_rotation.m_col0(0), pose.m_rotation.m_col0(1), pose.m_rotation.m_col0(2));
 			body_transform.m_rotation.m_col1.set(pose.m_rotation.m_col1(0), pose.m_rotation.m_col1(1), pose.m_rotation.m_col1(2));

@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "whole_byte.h"
 
 /* The attacker records the collision for unit_apply_melee_damage. */
 struct s_unit_melee_hit
@@ -17,11 +18,7 @@ struct s_unit_melee_hit
 	byte unknown12[2];
 	real damage_scale; /* 0 gives minimum damage, 1 the full damage roll. */
 	/* The whole byte becomes the damage event's attack category, even in the console bool field. */
-#if GAME_BUILD
-	byte damage_reporting_type;
-#else
-	bool damage_reporting_type;
-#endif
+	t_whole_byte damage_reporting_type;
 };
 
 CHECK_SIZE(s_unit_melee_hit, 0x1c);

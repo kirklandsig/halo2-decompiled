@@ -54,15 +54,17 @@ bool __fastcall word_bit_iterator_next(s_word_bit_iterator *iterator, long *bit_
 bool __fastcall camera_find_cluster(point3f *point, long *cluster, long *leaf);
 
 /* Builds visibility for the current camera and records the clusters it sees.
-   local_player_index is a local user slot from 0 to 3, or NONE. In first person the query includes
-   that user's unit. Placed objects have a separate visibility test when enabled. */
-void __fastcall render_view_build_visibility(long local_player_index);
+   local_user_index is a local user slot from 0 to 3, or NONE.
+   In first person the query adds that user's unit if the search misses it and the object list
+   has room before its last slot. Placed objects have a separate visibility test when enabled. */
+void __fastcall render_view_build_visibility(long local_user_index);
 
 /* Requests all predicted resources for the cluster and every cluster potentially visible from it. Skips NONE. */
 void __fastcall cluster_predict_visible_resources(long cluster_index);
 
-/* Requests resources except bitmaps for the cluster and for unseen neighbors of visible clusters that could be
-   seen from it. Skips NONE. */
+/* Requests resources other than bitmaps for the given cluster and nearby unseen clusters.
+   The search starts at clusters already seen this frame. It requests an unseen neighbor
+   only if that neighbor is potentially visible from the given cluster. Skips NONE. */
 void __fastcall cluster_predict_adjacent_resources(long cluster_index);
 
 /* Clears the visible nodes of placed objects when a new level section becomes active. */
@@ -111,15 +113,17 @@ long __fastcall shader_external_index_get(long switch_index, dword stage_mask);
 /* Empties the lists of first-person geometry and of the lights that fall on it, for a new view. */
 void __fastcall first_person_geometry_reset(void);
 
-/* Checks whether the root object belongs to the local player in first-person view. */
+/* Returns true if the camera is in first person and the local player controls the biped
+   at the root of the object's attachment chain. */
 bool __fastcall object_is_in_first_person_view(long object_index);
 
 /* Returns the cached first-person model count, or checks for a render model on the object. */
 short __fastcall object_get_render_model_count(long object_index, bool uses_first_person_models);
 
-/* Requests the selected model sections and returns true if all of them are loaded. The geometry cache is asked to
-   wait for missing ones but skips such waits (g_geometry_cache_wait_disabled). section_indices holds one section
-   index per region of the render model tag.
+/* Requests the selected model sections and returns true if all of them are loaded.
+   The cache normally skips the requested wait because g_geometry_cache_wait_disabled is set.
+   It still waits for urgent reads on the last frame of the loading countdown.
+   section_indices holds one section index per region of the render model tag.
    The function skips k_no_render_model_section. */
 bool __fastcall render_model_sections_are_loaded(long tag, byte const *section_indices);
 
@@ -139,8 +143,9 @@ void __fastcall object_render_batch_prepare(
 void __fastcall visibility_object_lists_add_light_carrier(
 	s_visibility_query *query, bool casts_shadow, long object_index);
 
-/* Tests the light's first-person and third-person restrictions. Only a light attached by a marker
-   to an object in the viewer's first-person view counts as first-person. NONE returns false. */
+/* Returns true if the light's first-person and third-person restrictions allow it in this view.
+   A light counts as first-person only if it has an attachment slot and its owner passes
+   object_is_in_first_person_view. NONE returns false. */
 bool __fastcall light_allowed_in_view_mode(long index);
 
 /* Returns true if the light should be drawn and its shape is ready.
@@ -148,8 +153,9 @@ bool __fastcall light_allowed_in_view_mode(long index);
    Preparation and the view size and cluster tests must all pass. A first-person camera light needs no cluster. */
 bool __fastcall light_should_draw(long index, s_light_shape *shape);
 
-/* Keeps the view queue. For other groups prefers the lit queue, then shadow casters, or NONE if neither flag is
-   set. */
+/* Returns the render queue for a visible part. The view group always uses the view queue.
+   Other groups use the lit queue if is_lit is set, then the shadow caster queue if
+   casts_shadow is set. With neither flag set they get NONE. */
 long __fastcall render_queue_choose(long group, bool is_lit, bool casts_shadow);
 
 /* Returns the vertex memory of a decal cache block, marked as just used, for writing. */

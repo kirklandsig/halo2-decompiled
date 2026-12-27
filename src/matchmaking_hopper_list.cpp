@@ -32,6 +32,7 @@
 #include "zlib_block_decompress.h"
 #include "texture_cache_allocation_retry.h"
 #include "online_storage.h"
+#include "port_differences.h"
 
 enum
 {
@@ -316,7 +317,8 @@ whole_game:
 
 __declspec(noinline) bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper);
 
-// Checks the rules of a hopper. It must pass the shared checks before the game reads the limits specific to its type.
+// Returns true if the hopper passes the shared checks and the checks for its type.
+// The game reads the limits specific to the type only after the shared checks pass.
 // @retail 0x1934f0
 bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper)
 {
@@ -433,7 +435,8 @@ struct s_matchmaking_hopper_file
 	s_matchmaking_hopper_map_block blocks[k_matchmaking_hopper_count];
 };
 
-/* Writes size bytes to the open file. The size comes before the buffer to match the original's code. */
+/* Writes size bytes to the open file and returns true only if it writes them all.
+   The size comes before the buffer to match the original's code. */
 PRIVATE inline bool file_write_sized(s_file_location *file, dword size, void const *buffer)
 {
 	return file_ref_write(file, size, buffer);
@@ -489,11 +492,7 @@ bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_bloc
 				true) &&
 				file_ref_read(&file, sizeof(*block), block, true))
 			{
-#if GAME_BUILD /* The console's code takes any number of maps, also one past the end of the block. */
-				result = block->map_count <= k_hopper_map_limit;
-#else
-				result = true;
-#endif
+				result = true PORT_AND(block->map_count <= k_hopper_map_limit); // the console takes any number of maps
 			}
 			file_ref_close(&file);
 		}
@@ -502,7 +501,8 @@ bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_bloc
 	return result;
 }
 
-// Copies the name of a hopper in the current language for the menu. An invalid slot returns false.
+// Copies the hopper's name in the current language for the menu and returns true for a valid slot.
+// An invalid slot returns false and leaves the buffer unchanged.
 // @retail 0x1944c0
 bool matchmaking_hopper_get_name(long index, word *name)
 {
@@ -517,7 +517,8 @@ bool matchmaking_hopper_get_name(long index, word *name)
 	return result;
 }
 
-// Copies the description of a hopper in the current language for the menu. An invalid slot returns false.
+// Copies the hopper's description in the current language for the menu and returns true for a valid slot.
+// An invalid slot returns false and leaves the buffer unchanged.
 // @retail 0x194540
 bool matchmaking_hopper_get_description(long index, word *description)
 {

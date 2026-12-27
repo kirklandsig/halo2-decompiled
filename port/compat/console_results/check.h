@@ -11,6 +11,37 @@ static void port_check(bool right, char const *what)
 	port_failed += !right;
 }
 
+/* How far a number may be from the console's in a build without optimization, in steps of its last digit. There every
+   step of a calculation is rounded (port/compat/docs/float_rounding.md). The player's build is optimized and gets no
+   allowance by this. */
+#ifdef __OPTIMIZE__
+#define PORT_UNOPTIMIZED(steps) 0
+#else
+#define PORT_UNOPTIMIZED(steps) (steps)
+#endif
+
+/* Whether each of COUNT numbers is the console's bit by bit, but for as many steps of its last digit as ALLOWED has for
+   this one number. A test that allows any says why. */
+static bool port_same(float const *ours, float const *console, int const *allowed, int count)
+{
+	bool same = true;
+
+	for (int i = 0; i < count; i++)
+	{
+		long const a = ((long const *)ours)[i], b = ((long const *)console)[i];
+
+		/* Steps are counted between numbers of one sign alone: the bits of the others are too far apart for a long. */
+		if ((a ^ b) < 0)
+			printf("number %d is %.9g, and the console's %.9g has the other sign\n", i, (double)ours[i], (double)console[i]);
+		else if ((a > b ? a - b : b - a) > allowed[i])
+			printf("number %d is %.9g, %ld steps from the console's\n", i, (double)ours[i], a - b);
+		else
+			continue;
+		same = false;
+	}
+	return same;
+}
+
 /* the game's random step, and its result as a float in [0, 1] */
 static unsigned long port_seed;
 static float port_draw(void)

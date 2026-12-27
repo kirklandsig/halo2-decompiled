@@ -23,6 +23,8 @@
 #include "simulation_event_senders.h"
 #include "game_havok_world.h"
 #include "bit_vector.h"
+#include "port_differences.h"
+#include "breakable_surface_places.h"
 
 #define k_breakable_surface_query_hit_capacity 0x200
 #define k_damage_event_collision_flag_bit 8
@@ -183,10 +185,7 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		return;
 	}
 
-#if GAME_BUILD
-	if (!breakable_surface_has_place(geometry_instance_index, bit_index))
-		return;
-#endif
+	PORT_LEAVE_IF(!breakable_surface_has_place(geometry_instance_index, bit_index));
 
 	// An instance shares its collision faces with the other copies of its definition.
 	s_structure_bsp_tag *structure = g_loaded_level_section;

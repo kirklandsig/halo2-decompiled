@@ -36,7 +36,7 @@ enum
 
 // Returns the estimate for the smallest waiting group of s_game_engine_globals_update, or zero if none waits.
 // The bits of *flags_pointer (k_match_update_teams and the rest) tell which groups wait.
-// The team estimate is fixed at 74 bits even though the team mask controls how many indices are sent.
+// The team estimate stays at 74 bits. The writer sends one team index for each base marked in assigned_bases.
 // A game type with fields of its own adds their presence bits to the result. The definition is not used.
 // @retail 0xa4950
 long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition const *definition, dword *flags_pointer)

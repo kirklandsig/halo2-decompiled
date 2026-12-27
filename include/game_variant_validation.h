@@ -215,7 +215,7 @@ struct s_game_variant
 			dword tiebreaker_enabled : 1;
 			dword allows_no_team : 1;
 			dword allows_team_switching : 1;
-			dword flags_bits7 : 25;
+			dword remaining_rule_flags : 25;  /* bits 7 through 31, starting with friendly fire */
 		};
 	};
 	long round_limit;  /* 0..3 play 1, 2, 4 or 6 rounds. 4..6 end at 2, 3 or 4 wins. */

@@ -45,7 +45,8 @@ public:
 
 // Applies the description's motion settings, friction and restitution to an existing body.
 // The resulting motion kind governs which settings apply because a change to dynamic motion can fail.
-// Fixed bodies take only friction and restitution. Keyframed bodies skip mass, inertia and center of mass.
+// Fixed bodies take only friction and restitution. Keyframed bodies follow prescribed velocities.
+// They skip mass, inertia and center of mass.
 // @retail 0x312150
 void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_motion_description const *description)
 {

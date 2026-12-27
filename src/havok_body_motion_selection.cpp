@@ -33,9 +33,11 @@ enum
 // current centers of mass, then the world transform.
 #define k_havok_motion_placement_offset 0x60
 
-// The methods of a motion, in the order of its table. This file calls those with a comment, to read and change the
-// motion while the body switches between motion kinds. The others only keep their places in the table, without their
-// parameters. c_motion_dispatch in havok_motion_base.h declares them in full.
+// The methods of a motion appear in the order of its virtual table. This file calls the methods with
+// comments to read and change the motion when the body switches kinds. The others only keep their
+// places in the table and omit their parameters. c_motion_dispatch in havok_motion_base.h declares
+// the methods through snapshot_into in full. c_havok_keyframed_motion in havok_motion_accessors.h
+// declares set_source, which fixed motion inherits.
 class c_havok_body_motion
 {
 public:

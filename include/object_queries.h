@@ -8,7 +8,9 @@
 
 struct s_object;
 
-/* The object stores its leaf and cluster in a structure BSP. Either can be NONE outside the map. */
+/* Records where the object lies in a section of the level. The section's binary space partition
+   (BSP) tree divides space into leaves. A cluster groups leaves into a region of the level.
+   The leaf and cluster can each be NONE outside the map. */
 struct s_location
 {
 	long leaf_index;
@@ -19,7 +21,7 @@ struct s_location
 /* Returns a pointer into the live node array. The caller supplies a valid node index. */
 transform4x3f *object_node_transform(long object_index, short node_index);
 
-/* True if this object or any ancestor is hidden or pending deletion. */
+/* Returns true if this object or any ancestor is hidden or pending deletion. */
 bool object_or_parent_hidden(long object_index);
 
 /* Copies the topmost parent's location into location and returns that pointer. */
@@ -30,10 +32,12 @@ s_location *object_get_root_location(long object_index, s_location *location);
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 
 /* Writes the number of model regions and the addresses of three arrays inside the live object, with one
-   entry per region. The arrays move with the object when it grows or garbage collection compacts memory.
-   region_count is required. Each array output may be NULL. The first two arrays hold one byte per region for
-   the current permutation and the one saved at creation. The last holds one s_region_permutation_choice per
-   region. saved_permutations and choices receive addresses as longs. */
+   entry per region. A region is a model part. A permutation is one version of that part.
+   The first two arrays hold one byte per region for the current permutation and the one saved at creation.
+   The last holds one s_region_permutation_choice per region.
+   The arrays move with the object when it grows or garbage collection compacts memory.
+   region_count is required. Each array output may be NULL. saved_permutations and choices receive
+   addresses as longs. */
 void __fastcall object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
 	long *saved_permutations, long *choices);
 

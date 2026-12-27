@@ -166,13 +166,13 @@ static inline real normalize2d(vector2f *vector)
 	return length;
 }
 
-/* Whether the two points are at least epsilon apart on either axis. */
+/* Returns true if the points differ by at least 0.0001 on either axis. */
 static inline bool points2d_differ(point2f const *from, point2f const *to)
 {
 	return !(fabs(to->x - from->x) < k_real_epsilon && fabs(to->y - from->y) < k_real_epsilon);
 }
 
-/* Whether the two points lie within epsilon of each other on both axes. */
+/* Returns true if the points differ by less than epsilon on both axes. */
 PRIVATE __forceinline bool polygon2d_is_same_point(point2f const *from, point2f const *to, real epsilon)
 {
 	return fabs(to->x - from->x) < epsilon && fabs(to->y - from->y) < epsilon;

@@ -36,9 +36,10 @@ void __fastcall main_map_release_memory_stage(bool unload);
 void __fastcall main_map_unload_caches(void);
 
 /* Gives the subsystems the memory that the next game needs. Each kind of game has a stage, a division of
-   memory among the subsystems. Menus, multiplayer, distributed campaigns and null options use the shared
-   stage. Other campaigns select a stage by online sign-in and cooperative play. A change of stage releases
-   the old heap between the cleanup and startup callbacks. */
+   memory among the subsystems. Menus, multiplayer and null options use the shared stage. So do campaigns
+   with distributed simulation, where the host decides and clients predict. Other campaigns select a stage
+   by online sign-in and cooperative play. A change of stage releases the old heap between the cleanup
+   and startup callbacks. */
 void __fastcall game_memory_switch_stage(s_game_options const *options);
 
 /* Requests the menu map with one local player. If the menu map is already running, the window manager opens

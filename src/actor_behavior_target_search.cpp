@@ -97,7 +97,8 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 	return result;
 }
 
-// Starts the search and sets its duration. If the actor ever saw the target, it also schedules a callout.
+// Starts the search, sets its duration and always returns true.
+// If the actor ever saw the target, it also schedules a callout.
 // @retail 0x1b5c00
 bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 {
@@ -219,7 +220,8 @@ bool prop_search_has_visited_area(long prop_index, short zone_index, short area_
 	return result;
 }
 
-// Makes the area the current search area for this prop unless it is still in the recent search history.
+// Sets the current search area and returns true if the area is absent from the recent history.
+// Otherwise returns false and leaves the current area alone.
 // @retail 0x1b60d0
 bool prop_search_set_new_area(long prop_index, short zone_index, short area_index)
 {
@@ -397,7 +399,8 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				}
 			}
 
-			// The request lasts one second. It adds ally support as a child of the target search group.
+			// Ask the ally's target search group to consider giving support for one second.
+			// The queue can reject the request.
 			if (nearest_ally_index != NONE)
 			{
 				s_actor_view *supporter = actor_get(nearest_ally_index);
@@ -405,7 +408,8 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				supporter->support_ally_index = actor_index;
 				supporter->support_behavior_type = _behavior_track_target;
 				supporter->support_dialogue_type = _dialogue_support_tracking;
-				// The new child comes right after inspection in that group, even if the ally searches in a joint.
+				// Request a place just after inspection in that group, even if the ally is searching
+				// together with other actors in a joint search.
 				actor_behavior_queue_request(nearest_ally_index, _behavior_support_ally,
 					g_game_time_globals->ticks_per_second, k_actor_priority_high,
 					_behavior_target_search, _behavior_inspect, _insertion_after);

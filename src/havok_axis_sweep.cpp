@@ -29,8 +29,9 @@ extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[k_havok
 extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[k_havok_sweep_vector_size] = {k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling};
 extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[k_havok_sweep_vector_size] = {0.0f, 0.0f, 0.0f, 0.0f};
 
-// The high bit of capacity marks borrowed storage. The destructor releases only blocks the array owns. Written as a
-// macro, like the next one, to match the original's code.
+// Defines a temporary array that releases only the storage it owns.
+// The high bit of capacity marks borrowed storage. This definition and the next use macros
+// to match the original's code.
 #define HAVOK_SWEEP_ARRAY(name, T) \
 	struct name \
 	{ \

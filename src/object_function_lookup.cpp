@@ -29,16 +29,15 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 		return true;
 
 	// A recognized name can be off. Only a missing name lets the search continue.
-	// At the final return, found selects which variable holds the answer. True selects enabled.
-	// The constant one and a failed search both set found to false so the function returns result.
-	bool found = true;
+	// The constant one and a failed search supply their own result.
+	bool use_enabled_result = true;
 	bool result;
 	// An empty name also means the constant one.
 	if (name == 0 || name == _object_function_one)
 	{
 		*value = 1.0f;
 		result = true;
-		found = false;
+		use_enabled_result = false;
 	}
 	// The constant zero counts as off.
 	else if (name == _object_function_zero)
@@ -48,8 +47,8 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 	}
 	else if (object_index != NONE)
 	{
-		found = object_dispatch_query_function_value(object_index, name, value, &enabled);
-		if (!found)
+		use_enabled_result = object_dispatch_query_function_value(object_index, name, value, &enabled);
+		if (!use_enabled_result)
 		{
 			object = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 			s_object_definition *definition =
@@ -62,10 +61,10 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 				if (function->output_name == name)
 				{
 					enabled = object_function_evaluate(function, object_index, value);
-					found = true;
+					use_enabled_result = true;
 				}
 			}
-			if (!found)
+			if (!use_enabled_result)
 			{
 				if (TEST_FIELD_BIT(object->is_variant_child) && object->parent_index != NONE)
 				{
@@ -77,7 +76,7 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 			}
 		}
 	}
-	if (!found)
+	if (!use_enabled_result)
 		return result;
 	return enabled;
 }

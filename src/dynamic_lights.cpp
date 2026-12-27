@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The dynamic lights: how they are made for the scenario, for object attachments and for effects, how their
    place, color and radius follow their object, which clusters (regions) of the level they reach, and the shape
-   and the projections from which they are drawn. Start at lights_advance_tick, near the end. */
+   and the projections from which they are drawn. The partition lists the lights that reach each cluster.
+   Start at lights_advance_tick, near the end. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -88,14 +89,15 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 	real x = point->x - g_render_view_storage.camera.position.x;
 	real y = point->y - g_render_view_storage.camera.position.y;
 	real z = point->z - g_render_view_storage.camera.position.z;
-	radius = (real)sqrt((z * z + x * x) + y * y) - radius - start_distances[index];
-#define LIGHT_FADE_RATIO (radius / (range > k_light_minimum_fade_range ? range : k_light_minimum_fade_range))
+	real distance_past_start = (real)sqrt((z * z + x * x) + y * y) - radius - start_distances[index];
+#define LIGHT_FADE_RATIO (distance_past_start / (range > k_light_minimum_fade_range ? range : k_light_minimum_fade_range))
 	return 1.0f - (LIGHT_FADE_RATIO < 0.0f ? 0.0f : LIGHT_FADE_RATIO > 1.0f ? 1.0f : LIGHT_FADE_RATIO);
 #undef LIGHT_FADE_RATIO
 }
 
 enum { k_light_limit = 350, k_light_cluster_limit = 512 };
 
+// Empties the light pool and the cluster partition and resets the light globals.
 // Declared noinline to match the original's code: the caller keeps a separate call.
 __declspec(noinline) void lights_reset();
 
@@ -265,6 +267,7 @@ real light_switch_get_fraction()
 	return result;
 }
 
+// Marks the light as visited and returns true on its first visit in the current visibility pass.
 // Declared noinline to match the original's code: the visibility query keeps a separate call.
 __declspec(noinline) bool light_mark_visited(long index);
 
@@ -705,6 +708,9 @@ bool light_prepare_for_render(long light_index, s_light_shape *shape, bool respe
 
 enum
 {
+	_light_face_positive_x = 1,
+	_light_face_negative_x = 3,
+	k_light_cube_face_count = 6,
 	k_light_face_corner_count = 4,
 	k_light_volume_corner_count = 8,
 	k_light_corner_right = 1,
@@ -937,11 +943,11 @@ void light_compute_bounding_sphere(long light_index)
 struct s_view_frustum;
 
 /* Projects a direction onto the plane at distance 1 in front of a camera matrix. */
-PRIVATE inline void light_project_point(transform4x3f const *matrix, vector3f const *point, point2f *result)
+PRIVATE inline void light_project_direction(transform4x3f const *matrix, vector3f const *direction, point2f *result)
 {
-	real vi = point->i;
-	real vj = point->j;
-	real vk = point->k;
+	real vi = direction->i;
+	real vj = direction->j;
+	real vk = direction->k;
 	if (matrix->scale != 1.0f)
 	{
 		real scale = 1.0f / matrix->scale;
@@ -958,12 +964,13 @@ PRIVATE inline void light_project_point(transform4x3f const *matrix, vector3f co
 	result->y = scale * transformed[1];
 }
 
-// Builds the projections of a light, each a camera of the visibility search: six for a sphere, one for each face of a
-// cube round it, and one along its direction for the other kinds. A zero origin offset gives a division by zero.
+// Builds the cameras used to search for visible clusters from the light.
+// A sphere uses six cameras, one for each face of a cube around it. Other shapes use one camera
+// looking along the light. For these shapes, a zero origin offset gives a division by zero.
 // @retail 0xc1d90
 void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *entries, short *count)
 {
-	*count = (short)shape->kind == _light_kind_sphere ? 6 : 1;
+	*count = (short)shape->kind == _light_kind_sphere ? (long)k_light_cube_face_count : 1;
 	for (long i = 0; i < *count; i++)
 	{
 		s_planar_camera *entry = &entries[i];
@@ -971,10 +978,10 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 		memset(entry, 0, sizeof(*entry));
 		if ((short)shape->kind == _light_kind_sphere)
 		{
-			// The corners of the cube, the four of each face and the way that each face looks
+			// The faces and viewing directions run in the order -Z, +X, +Y, -X, -Y, +Z.
 			real radius = shape->sphere_render.radius;
 			real negative_radius = -radius;
-			vector3f vertices[8];
+			vector3f vertices[k_light_volume_corner_count];
 			vector3f *vertex = vertices;
 			vector3f_assign(vertex, radius, radius, negative_radius);
 			vertex++;
@@ -991,11 +998,11 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			vector3f_assign(vertex, negative_radius, negative_radius, radius);
 			vertex++;
 			vector3f_assign(vertex, radius, negative_radius, radius);
-			long faces[6][4] = {
+			long faces[k_light_cube_face_count][k_light_face_corner_count] = {
 				{ 0, 1, 2, 3 }, { 0, 3, 7, 4 }, { 0, 4, 5, 1 },
 				{ 1, 5, 6, 2 }, { 2, 6, 7, 3 }, { 4, 7, 6, 5 }
 			};
-			vector3f directions[6];
+			vector3f directions[k_light_cube_face_count];
 			vector3f *direction = directions;
 			vector3f_assign(direction, 0.0f, 0.0f, -1.0f);
 			direction++;
@@ -1008,7 +1015,8 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			vector3f_assign(direction, 0.0f, -1.0f, 0.0f);
 			direction++;
 			vector3f_assign(direction, 0.0f, 0.0f, 1.0f);
-			// A camera at the light that looks through this face
+			// Put a camera at the light looking through this face. Faces 1 and 3 look along the X axis.
+			// Use the left axis as their reference because the forward axis is parallel to the viewing direction.
 			entry->far_distance = shape->sphere_render.radius;
 			entry->is_orthogonal = false;
 			entry->has_near_plane = false;
@@ -1016,7 +1024,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			direction = &directions[i];
 			vector3f_negate_inline(direction, &entry->matrix.up);
 			vector3f reference = *g_real_math_forward3d;
-			if (i == 1 || i == 3)
+			if (i == _light_face_positive_x || i == _light_face_negative_x)
 				reference = *g_real_math_left3d;
 			cross3f_staged(&entry->matrix.up, &reference, &entry->matrix.left);
 			vector3f *left = &entry->matrix.left;
@@ -1031,16 +1039,16 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			s_projection_outline *outline = &entry->outline;
 			vertex = &vertices[faces[i][0]];
 			point2f *point = &outline->points[0];
-			light_project_point(matrix, vertex, point);
+			light_project_direction(matrix, vertex, point);
 			vertex = &vertices[faces[i][1]];
 			point = &outline->points[1];
-			light_project_point(matrix, vertex, point);
+			light_project_direction(matrix, vertex, point);
 			vertex = &vertices[faces[i][2]];
 			point = &outline->points[2];
-			light_project_point(matrix, vertex, point);
+			light_project_direction(matrix, vertex, point);
 			vertex = &vertices[faces[i][3]];
 			point = &outline->points[3];
-			light_project_point(matrix, vertex, point);
+			light_project_direction(matrix, vertex, point);
 			outline->count = k_projection_outline_capacity;
 			box2f_include_points(&bounds, entry->outline.points, outline->count);
 		}
@@ -1064,7 +1072,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			entry->far_distance = shape->cone_render.far_distance + shape->origin_offset;
 			// The lit rectangle around the direction
 			point2f center;
-			light_project_point(&entry->matrix, &shape->cone_render.direction, &center);
+			light_project_direction(&entry->matrix, &shape->cone_render.direction, &center);
 			box2f *rectangle = &bounds;
 			rectangle->x0 = center.x - shape->cone_render.width / shape->origin_offset * 0.5f;
 			rectangle->y0 = center.y - shape->cone_render.height / shape->origin_offset * 0.5f;
@@ -1081,6 +1089,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 	}
 }
 
+// Removes a lit light from the cluster partition.
 // Declared noinline to match the original's code. Most of this file expands light_partition_clear instead.
 void __declspec(noinline) light_remove_from_cluster_partition(long light_index);
 

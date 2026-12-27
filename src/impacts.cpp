@@ -120,15 +120,9 @@ PRIVATE inline s_object_header_datum *impact_object_header_get(long object_index
 long g_impact_lowest_sorted_position;
 long g_impacts_by_priority[k_maximum_impacts];
 
-// The original takes the cosine of 45 radians. The literal keeps the same value
-// without adding a startup call to the console build.
-#if GAME_BUILD
-#define k_impact_matching_angle_radians 45.0
-real g_impact_matching_normal_cosine = (real)cos(k_impact_matching_angle_radians);
-#else
+// The original takes the cosine of 45 radians. The literal keeps the same value without a call at the start.
 #define k_impact_matching_cosine 0.52532196f
 real g_impact_matching_normal_cosine = k_impact_matching_cosine;
-#endif
 
 // Round the tick count with the current x87 rounding mode.
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
@@ -253,6 +247,7 @@ PRIVATE __forceinline bool impact_type_is_continuous(char type)
 real g_havok_contact_margin = k_havok_contact_margin_default;
 bool g_impacts_effects_enabled = true;
 
+// Allocates the pools for impacts and the lists that link them to components.
 // @retail 0x2263c0
 void impacts_initialize(void)
 {
@@ -261,6 +256,7 @@ void impacts_initialize(void)
 		0, g_memory_virtual_allocator);
 }
 
+// Releases both impact pools.
 // @retail 0x226440
 void impacts_dispose(void)
 {
@@ -321,6 +317,7 @@ long impacts_last_sorted(void)
 	return result;
 }
 
+// Returns true if either side still has a looping sound or an effect.
 // @retail 0x22a0e0
 bool impact_has_sounds_or_effects(
 	s_impact *impact)
@@ -394,6 +391,7 @@ real impact_distance_squared_to_nearest_player(
 	return result;
 }
 
+// Returns true if B exists and its object moves faster than A's.
 // @retail 0x2283e0
 bool impact_component_b_is_faster(
 	long component_a,
@@ -1118,6 +1116,7 @@ void impact_type_update(
 		rigid_body = component_a->rigid_bodies.data[rigid_body_index_a].rigid_body;
 		if (!rigid_body->m_fixed)
 		{
+			// The point view takes x, y and z from the four numbers of the physics velocity.
 			point3f const *linear_velocity = (point3f const *)&rigid_body->m_motion->m_linear_velocity;
 			velocity.i = linear_velocity->x;
 			velocity.j = linear_velocity->y;
@@ -1860,6 +1859,7 @@ void impact_update_sounds_and_effects(
 		rigid_body = component->rigid_bodies.data[rigid_body_index_a].rigid_body;
 		if (!rigid_body->m_fixed)
 		{
+			// The point view takes x, y and z from the four numbers of the physics velocity.
 			point3f const *linear_velocity = (point3f const *)&rigid_body->m_motion->m_linear_velocity;
 			velocity.i = linear_velocity->x;
 			velocity.j = linear_velocity->y;
@@ -1946,6 +1946,7 @@ void impact_update(
 			havok_component_get(impact->component_b)->rigid_body_matrix_get(rigid_body_index_b, &matrix);
 			matrix4x3_map_contact_point(&matrix, &impact->local_position_b, &position_b);
 			vector3d_from_points3d(&impact->position, &position_b, &delta);
+			// Adding half the separation to the first point gives the midpoint.
 			vector3f_add_scaled((vector3f const *)&impact->position, &delta, 0.5f, (vector3f *)&impact->position);
 		}
 	}
@@ -1999,6 +2000,7 @@ void impact_update(
 					normal.i = contact->normal.i + normal.i;
 					normal.j = contact->normal.j + normal.j;
 					normal.k = contact->normal.k + normal.k;
+					// Vector addition accumulates the coordinates for the mean contact point.
 					vector3f_add((vector3f const *)&position, (vector3f const *)&contact->position, (vector3f *)&position);
 				}
 				else
@@ -2047,14 +2049,14 @@ void impact_update(
 			{
 				havok_component_rigid_body_point_velocity_get(&velocity_b, rigid_body_index_b,
 					havok_component_get(impact->component_b), &impact->position);
-				vector3d_from_points3d((point3f const *)&velocity_b, (point3f const *)&velocity_a, &velocity_a);
+				vector3d_from_points3d(&velocity_b.xyz, &velocity_a.xyz, &velocity_a);
 			}
 			// Only relative motion along the contact plane contributes to tangential speed.
 			real dot;
 			vector3f scaled_normal;
 			dot = dot3f(&impact->normal, &velocity_a);
 			vector3f_scale(&impact->normal, dot, &scaled_normal);
-			vector3d_from_points3d((point3f const *)&scaled_normal, (point3f const *)&velocity_a, &impact->motion_direction);
+			vector3d_from_points3d(&scaled_normal.xyz, &velocity_a.xyz, &impact->motion_direction);
 			impact->tangential_speed = vector3f_normalize_get_length(&impact->motion_direction);
 			if (impact->tangential_speed == 0.0f)
 			{
@@ -2062,7 +2064,8 @@ void impact_update(
 			}
 		}
 
-		// Save the new center in each body's coordinates for the next update.
+		// Save the average contact position in each body's coordinates for the next update.
+		// A joint uses the first body's position instead.
 		vector3f_scale((vector3f const *)&position, 1.0f / impact->reference_count, (vector3f *)&position);
 		impact->position = position;
 		impact_local_positions_update(impact, rigid_body_index_a, rigid_body_index_b);
@@ -2074,7 +2077,7 @@ void impact_update(
 		{
 			s_havok_component_rigid_body const *rigid_body_b =
 				&havok_component_get(impact->component_b)->rigid_bodies.data[rigid_body_index_b];
-			vector3d_from_points3d((point3f const *)&rigid_body_b->linear_velocity, (point3f const *)&velocity, &velocity);
+			vector3d_from_points3d(&rigid_body_b->linear_velocity.xyz, &velocity.xyz, &velocity);
 		}
 		speed_squared = velocity.i * velocity.i;
 		speed_squared += velocity.k * velocity.k;
@@ -2394,8 +2397,9 @@ void impacts_merge_nearby(void)
 	}
 }
 
-// Sorts all impacts by priority. Lower values, which stand for nearer impacts, come first. If only the
-// global pool is full, havok_component_impact_make_room considers the last entry for removal.
+// Sorts impacts by priority, lowest value first. The priority is the squared distance to the
+// nearest local camera, multiplied by 1.5 during updates if a sound or effect is playing.
+// If only the global pool is full, havok_component_impact_make_room considers the last entry for removal.
 // @retail 0x227280
 void impacts_sort_by_priority(void)
 {
@@ -2503,8 +2507,8 @@ static __forceinline bool impact_component_center_get(s_havok_component *compone
 }
 
 // Tells a looping sound where to play and how loud. Shared vehicle sounds follow a marker or the
-// vehicle's position. Other loops start at the impact point and use a body's center of mass when
-// available. The sound level ranges from 0 to 1.
+// vehicle's position. Other loops use the impact point. While the impact has a reference,
+// they use component A's main body's center of mass if available. The sound level ranges from 0 to 1.
 // @retail 0x22a110
 void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *source_location, real *scale)
 {

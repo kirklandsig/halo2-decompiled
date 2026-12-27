@@ -89,7 +89,9 @@ __forceinline real portal_path_linear_gain(s_decibels decibels)
 	return (real)exp(scaled * k_natural_log_of_ten);
 }
 
-/* How far position lies from start to end, 0 to 1. increasing decides for an empty range. */
+/* Returns the fraction of the way from start to end, limited to 0 through 1.
+   For a span shorter than 0.0001, increasing gives 1 at or above start and 0 below.
+   A decreasing step reverses those values. */
 __forceinline real portal_path_fraction(real start, real end, real position, bool increasing)
 {
 	real fraction;

@@ -45,7 +45,7 @@ enum e_material_effect_event
 	_material_effect_footstep_jump = 4,
 	_material_effect_footstep_land = 5,
 	_material_effect_footstep_boost = 6,
-	_footstep_effect_for_event_10 = 7,
+	_footstep_effect_for_animation_event_10 = 7,
 	_material_effect_unknown_8 = 8,
 	_material_effect_unknown_9 = 9,
 	_material_effect_detonate = 15,
@@ -121,6 +121,7 @@ static inline s_global_material *global_material_at(s_tag_header_globals const *
 	return result;
 }
 
+// Returns the first global material with this key, or NULL if none matches.
 // This declaration keeps the original inlining of the key lookup.
 inline s_global_material *global_material_get_by_key(long key);
 
@@ -348,7 +349,7 @@ real material_effects_get_distance_limit(long event_index)
 	case _material_effect_footstep_jump:
 	case _material_effect_footstep_land:
 	case _material_effect_footstep_boost:
-	case _footstep_effect_for_event_10:
+	case _footstep_effect_for_animation_event_10:
 	case _material_effect_unknown_8:
 	case _material_effect_unknown_9:
 	case _material_effect_impact_size_0:
@@ -388,8 +389,8 @@ real material_effects_get_distance_limit(long event_index)
 	return result;
 }
 
-// Choose sounds and effects independently. Even when a parent supplies the entry,
-// its extra variant comes from the material that was hit.
+// Selects up to three sound tags and three effect tags independently. Missing tags are NONE.
+// Even when a parent supplies the entry, its extra variant comes from the material that was hit.
 // @retail 0x1883e0
 void material_effects_select_tags(
 	long tag_index, bool ignore_distance, point3f const *point,

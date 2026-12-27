@@ -149,7 +149,8 @@ void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short
    Finding the mode also requests its resources. */
 bool unit_is_seat_compatible(long unit_index, long object_index, short seat_index);
 
-/* Returns the seated unit's index or NONE if the seat is empty. */
+/* Returns the seated unit's index or NONE if the seat is empty.
+   A seat_index of NONE finds the first unseated child unit, or NONE if there is none. */
 long unit_seat_find_seated_child(long unit_index, short seat_index);
 
 /* Tells whether the unit is active (see unit_set_active). */

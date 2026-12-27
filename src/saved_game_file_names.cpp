@@ -19,6 +19,8 @@
 #include "localized_string_tables.h"
 #include "saved_game_localized_names.h"
 
+#define k_saved_game_hard_disk_letter 'u'
+
 /* Returns true if it finds a numbered save name that fails to open on the hard disk.
    Drive U is the hard disk's save drive. The search tries each name with the save type prefix
    if available and writes the first free name into the buffer without the prefix.
@@ -34,7 +36,7 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 	{
 		char root[k_drive_root_capacity] = "";
 		char path[k_saved_game_path_capacity] = "";
-		char letter = TEST_FIELD_BIT(g_input_globals.saved_game_drive.is_hard_disk_mounted) ? 'u' : 0;
+		char letter = TEST_FIELD_BIT(g_input_globals.saved_game_drive.is_hard_disk_mounted) ? k_saved_game_hard_disk_letter : 0;
 		string_format_bounded(root, sizeof(root), "%c:\\", letter);
 		long index = 0;
 		do
@@ -58,7 +60,9 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 	return name[0] != 0;
 }
 
-// Treats any failure to open the formatted save name on the hard disk as evidence that it is free.
+// Returns true if it tries to open the formatted save name on the hard disk and the open fails.
+// Any open error counts as a free name. A null or empty name, a missing cache or an unavailable
+// drive returns false without an open attempt.
 // @retail 0x216120
 bool saved_game_name_is_available(word *display_name, long type)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The physics world assigns each new entity an ID and a simulation island.
-// If the entity has a shape, the broad phase finds the overlaps it creates.
+// An island is a group of bodies that wake and sleep together.
+// If the entity has a shape, the broad phase finds the bounding boxes that overlap its box.
 
 #include "havok_world_membership_events.h"
 #include "havok_components.h"

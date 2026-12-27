@@ -19,6 +19,7 @@
 #include "game_havok_world.h"
 #include "havok_collision_listeners.h"
 #include "havok_component_insertion.h"
+#include "port_differences.h"
 
 // This view of c_havok_component_listener has its queue of bodies that fell asleep.
 struct s_havok_step_body_queue
@@ -93,15 +94,12 @@ void havok_world_step()
 		{
 			++queue->last_released_index;
 			c_havok_reference_counted *body = queue->retained_entities[queue->last_released_index];
-#if GAME_BUILD /* On the console the hold goes first. If it was the last one, the body that is asked is gone. */
-			if (!((hkRigidBody *)body)->body_is_simulating().m_bool)
-				havok_entity_request_late_update((hkEntity *)body);
-			havok_reference_remove(body);
-#else
+			// The hold can be the last one, and the console then asks a body that is gone.
+			PORT_ONLY(++body->reference_count;)
 			havok_reference_remove(body);
 			if (!((hkRigidBody *)body)->body_is_simulating().m_bool)
 				havok_entity_request_late_update((hkEntity *)body);
-#endif
+			PORT_ONLY(havok_reference_remove(body);)
 			queue = (s_havok_step_body_queue *)g_havok_component_listener;
 		}
 		havok_release_queued_entities((s_havok_entity_release_queue *)queue);

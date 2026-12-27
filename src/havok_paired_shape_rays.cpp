@@ -15,12 +15,12 @@ public:
 	__forceinline c_havok_pair_ray_body(const s_shape_query_body *body)
 	{
 		parent = body;
-		placement = body->range.placement;
+		placement = body->key_and_placement.placement;
 	}
 
 	__forceinline void set_shape(c_havok_pair_ray_target *ray_target)
 	{
-		key = parent->range.key;
+		key = parent->key_and_placement.key;
 		shape = ray_target;
 	}
 };
@@ -43,7 +43,8 @@ public:
 	virtual void collect_hit(void const *ray, const c_havok_pair_ray_body *query, void *collector) = 0;
 };
 
-// Returns the second shape's ray test result without testing the bounding shape.
+// Returns a nonzero result if the ray hits the second shape.
+// The ray test skips the bounding shape.
 // @retail 0x2fe1a0
 c_havok_ray_test_result c_pair_shape::cast_ray(
 	s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const

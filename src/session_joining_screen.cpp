@@ -37,7 +37,8 @@ public:
 	~c_session_joining_screen();
 
 	virtual void update_tree();
-	/* The screen consumes input so the player cannot back out while the simulation waits. */
+	/* Returns true for every event to mark it as handled. This keeps the player from backing
+	   out while the simulation waits. */
 	virtual bool handle_event(s_widget_event *event)
 	{
 		return true;

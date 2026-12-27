@@ -197,28 +197,33 @@ real actor_get_arrival_radius(long actor_index);
 /* Start moving toward the current waypoint, measuring from the vehicle or unit in flight. */
 void actor_path_update_direction(long actor_index);
 
-/* True only when advancing to another stored waypoint. At the last point, stop and
-   record arrival or mark the route incomplete. */
+/* Advance to the next stored waypoint and return true if there is one.
+   At the last point, stop and record arrival or mark the route incomplete. */
 bool actor_path_advance(long actor_index);
 
 /* Replan a following or failed route when due. Check arrival before steering toward the next point. */
 void actor_update_path_following(long actor_index);
 
-/* Test for arrival inside the radius. Without a vehicle, a pass-through goal ignores it and requires
-   crossing the plane through the destination perpendicular to the final segment.
-   A vehicle moving away from a pass-through goal gets half a unit of extra radius. */
+/* Return true if the actor reaches its destination.
+   Normally the actor must be inside the arrival radius. For a pass-through goal
+   without a vehicle, the actor must be on the final segment and past the plane
+   through the destination perpendicular to that segment. The radius does not matter.
+   For a pass-through goal in a vehicle, add half a unit to the radius when the
+   unit is moving away from the destination. */
 bool actor_has_reached_destination(long actor_index, real radius);
 
 /* Return true if the actor reached the destination or ran out of steps on a route it was following.
    The landing request can still fail. */
 bool actor_path_finish_on_arrival(long actor_index);
 
-/* Move along normal until the signed distance from the plane through point exceeds distance,
-   the timer expires or the actor gets stuck. Negative ticks disable the timer. Always returns true. */
+/* Start a move along normal and always return true.
+   The move ends when the signed distance from the plane through point exceeds distance,
+   the timer expires or the actor gets stuck. Negative ticks disable the timer. */
 bool actor_start_directional_move(
 	long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks);
 
-/* Write the active direction and count down one tick. Return false for an absent or finished move. */
+/* Return true and write the direction to normal while the move is active.
+   Count down one tick if the timer is positive. Return false for an absent or finished move. */
 bool actor_get_movement_override(long actor_index, vector3f *normal);
 
 /* Return true if the actor has a valid path and its route status is k_route_following.

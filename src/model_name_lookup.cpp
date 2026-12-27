@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-// A model tag lists variants and regions. Each region has its own list of permutations.
-// These lookups translate the names used by objects and scripts into indices in those lists.
+// These lookups turn model names used by objects and scripts into indices.
+// A region is a named part of the model. A permutation is one choice for that part.
+// A variant selects which choices can appear together. The model lists variants and
+// regions separately. Each region has its own list of permutations.
 
 #include "base_definitions.h"
 #include "globals.h"

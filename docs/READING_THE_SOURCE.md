@@ -96,10 +96,14 @@ is measured and what the compiler does.
 The build adds these options after its defaults. If the file has no such line
 in the first 30 lines, the build takes the options from `config/files.json`.
 
-`#if GAME_BUILD` selects code for the whole-game build and the native port.
-The checker leaves `GAME_BUILD` undefined when it compares functions with retail.
+`GAME_BUILD` is defined for the whole-game build and the native port. The checker
+leaves it undefined when it compares functions with retail. Most differences are one
+line of the source, by a name of `include/port_differences.h`: `PORT_RETURN_IF(...)`
+stands for nothing in the checker's build, and `CONSOLE_ONLY(...)` for nothing in the
+port. `include/float_rounding.h` has the names for where a number is rounded.
 
-For example, `include/render_state_cache.h` makes `g_render_state_depth_function`
+Longer code of the port's stands in a header of its own under `#if GAME_BUILD`.
+For example, `include/render_depth_state.h` makes `g_render_state_depth_function`
 and `g_render_state_depth_write_enabled` entries in `g_render_state_cache` at
 indices 57 and 64. The first selects the depth comparison. The second controls
 whether drawing writes depth. For the checker, `src/render_device.cpp` defines

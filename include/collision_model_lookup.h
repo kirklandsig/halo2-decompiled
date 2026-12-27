@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include "object_drawing_state.h"
 
-/* The low byte of a collision BSP key selects the node transform. */
+/* A collision tree (BSP) divides space with planes. The low byte of its key selects the node transform. */
 #define k_bsp_key_node_mask 0xff
 
 struct s_model_tag_view;

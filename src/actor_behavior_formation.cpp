@@ -23,6 +23,7 @@
 #include "ai.h"
 #include "command_scripts.h"
 #include "ai_path_locations.h"
+#include "port_differences.h"
 
 enum
 {
@@ -45,7 +46,6 @@ enum
 };
 
 #define k_formation_invitation_seconds 1.0f
-#define k_formation_invitation_score 1.0f
 #define k_line_spacing 0.45f
 #define k_wedge_row_offset -0.225f
 #define k_wedge_row_width_step 0.9f
@@ -73,7 +73,7 @@ __forceinline s_scenario_script_point *formation_script_point(long reference)
 // These are the coordinates used to find the horizontal heading.
 __forceinline point2f *formation_point_xy(long reference)
 {
-	return (point2f *)&formation_script_point(reference)->position;
+	return (point2f *)&formation_script_point(reference)->position.point;
 }
 
 vector2f *g_real_math_unit_i2d = (vector2f *)&g_matrix4x3_identity_transform.forward;
@@ -133,6 +133,7 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 	for (s_joint_invitation *entry = joint_next_unexpired_invitation(&iterator); entry;
 		entry = joint_next_unexpired_invitation(&iterator))
 	{
+		// The formation slot starts with the fields shared by all joint behaviors.
 		if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
 		{
 			long invited_joint_index = entry->joint_index;
@@ -274,8 +275,9 @@ short actor_formation_get_place_index(short index, s_slot_target_list *formation
 	return result;
 }
 
-// Chooses the nearest place a follower can claim in the formation. The leader gets the first place
-// without filling in position. A member keeps its claim if it is closer than the challenger by the claim margin.
+// Returns the nearest place a follower can claim in the formation, or NONE if none is available.
+// The leader gets the first place without filling in position. A member keeps its claim if it is closer
+// than the challenger by at least the claim margin.
 // @retail 0x1b1100
 short actor_formation_choose_position(long actor_index, s_formation_slot *state, s_slot_target_list *formation, point2f const *origin,
 	vector2f const *forward, vector2f const *left, point2f *position)
@@ -407,11 +409,7 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 		else
 		{
 			s_actor_view *actor = actor_get(actor_index);
-#if GAME_BUILD
-			// Alertness can outlast the target used to choose a side.
-			if (actor->prop_ref_index == NONE)
-				break;
-#endif
+			PORT_BREAK_IF(actor->prop_ref_index == NONE); // alertness can outlast the target used to choose a side
 			point3f *target = &prop_node_state(prop_node_get(actor->prop_ref_index))->position;
 			point2f direction;
 
@@ -549,7 +547,7 @@ short __stdcall actor_behavior_formation_gather_candidates(long actor_index, lon
 			other = (s_actor_view *)ai_actor_iterator_next(&group_iterator))
 		{
 			if (other != actor && actor->behavior_class == other->behavior_class &&
-				joint_add_candidate(joint_index, group_iterator.actor_index, k_joint_invitation_priority, k_formation_invitation_score))
+				joint_add_candidate(joint_index, group_iterator.actor_index, k_joint_invitation_priority, k_joint_default_invitation_score))
 			{
 				count++;
 			}
@@ -566,7 +564,7 @@ short __stdcall actor_behavior_formation_gather_candidates(long actor_index, lon
 		{
 			long index = squad_walk.actor_index;
 			if (other != actor && actor->behavior_class == other->behavior_class &&
-				joint_add_candidate(joint_index, index, k_joint_invitation_priority, k_formation_invitation_score))
+				joint_add_candidate(joint_index, index, k_joint_invitation_priority, k_joint_default_invitation_score))
 			{
 				count++;
 			}
@@ -668,13 +666,9 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				heading.j = route_vector.j;
 				if (normalize2d(&heading.xy) == 0.0f)
 					heading = *g_real_math_unit_i2d;
-				/* The original does not set origin on this path. */
-#if GAME_BUILD
-				/* The original goes on with route_vector as origin, because it lies in the same memory. The
-				   game build copies it there and gives the point no object to be relative to. */
-				origin.point = route_vector.xyz;
-				origin.binding_index = NONE;
-#endif
+				// The original does not set origin on this path and goes on with route_vector, which lies in the same memory.
+				PORT_SET(origin.point, route_vector.xyz);
+				PORT_SET(origin.binding_index, NONE);
 				origin_sector = start_point->sector_index;
 				has_script_route = true;
 			}

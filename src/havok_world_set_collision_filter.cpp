@@ -39,7 +39,7 @@ void c_havok_world::havok_world_set_collision_filter(c_havok_collision_group_fil
 		else
 		{
 			// Slot 0 runs the deleting destructor without a null check to match the original's code.
-			((c_havok_filter_disposer *)old)->destroy(1);
+			((c_havok_filter_disposer *)old)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 	// The world owns one reference. Both collision inputs point to the filter's collection interface.

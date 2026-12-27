@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "estimate_instructions.h"
 
 /* Returns the approximate reciprocal square root of a number. */
 PRIVATE __forceinline real vector_inverse_square_root(real squared)
@@ -13,11 +14,7 @@ PRIVATE __forceinline real vector_inverse_square_root(real squared)
 	real inverse;
 	__asm
 	{
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the PC version's own routine for this instruction */
-		PORT_RSQRTSS_XMM0_FROM(squared)
-#else
-		rsqrtss xmm0, squared
-#endif
+		ESTIMATE_INVERSE_ROOT_XMM0_FROM(squared)
 		movss inverse, xmm0
 	}
 	return inverse;

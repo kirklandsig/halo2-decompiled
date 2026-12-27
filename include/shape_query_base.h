@@ -9,9 +9,9 @@
 struct s_havok_shape_description_header;
 
 /* A child ray query inherits the parent key and placement when it follows a wrapper. */
-struct s_shape_query_range
+struct s_shape_query_key_and_placement
 {
-	long key;
+	long key; /* identifies a child in its parent shape, or NONE for a standalone shape */
 	long placement; /* address of the body's motion record, which holds its transform */
 };
 
@@ -19,7 +19,7 @@ struct s_shape_query_range
 struct s_shape_query_body
 {
 	long shape; /* address of the shape under test */
-	s_shape_query_range range;
+	s_shape_query_key_and_placement key_and_placement;
 };
 
 /* Shapes built in tag memory and shapes built from descriptions share these queries. */

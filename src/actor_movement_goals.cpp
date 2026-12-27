@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* These functions set an actor's movement goal and ask for a path to it. Start at actor_set_point_goal.
-   The goal types are 0 none, 1 stay in place, 2 a point in a path sector, 3 a point reached directly,
-   4 a firing position, 5 a firing position reached directly, 6 a perch and 7 a prop (an object or swarm
-   known to the actor).
+   The goal types are 0 none, 1 stay in place, 2 a point in a path sector (walkable ground),
+   3 a point reached directly, 4 a firing position, 5 a firing position reached directly,
+   6 a perch and 7 a prop (an object or swarm known to the actor).
    Repeating a point or firing position goal only triggers a new path search when one is due.
    actor_estimate_braking_travel estimates how far the actor travels if it brakes now or first
    accelerates to top speed and then brakes. */
@@ -57,11 +57,11 @@ CHECK_SIZE(s_path_location, 0x1c);
 // Return true if the actor sets a goal for the start of a cover or peek animation and claims the position.
 // Bit 0x8000 in block_or_type selects a dynamic cover marker instead of a scenario position.
 // Initialize available_out to false. A usable pose sets available_out before path planning.
-// Only success supplies the pose point, world direction and type.
+// Only success supplies the pose point, world direction and cover side.
 // @retail 0x1f4a20
 bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, long actor_index, s_reference reference,
 	s_object_marker const *markers, bool peek, s_path_node_position *pose_point_out, vector3f *direction_out,
-	signed char *type_out, bool *available_out)
+	signed char *cover_side_out, bool *available_out)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -71,7 +71,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 	s_path_node_position approach_point;
 	vector3f direction;
 	long sector;
-	signed char type;
+	signed char cover_side;
 
 	// Scenario poses already have a point and facing in the path node frame.
 	if (!(reference.block_or_type & k_dynamic_firing_position_flag))
@@ -82,9 +82,9 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 			pose->cover_side, peek, &pose->cover_point, &pose->cover_normal, &approach_point, &sector))
 			goto done;
 		pose_point.point = pose->cover_point;
-		pose_point.binding_index = target->output_index;
-		type = (signed char)pose->cover_side;
-		if (!path_node_vector_to_world(target->output_index, &pose->cover_normal, &direction))
+		pose_point.binding_index = target->binding_index;
+		cover_side = (signed char)pose->cover_side;
+		if (!path_node_vector_to_world(target->binding_index, &pose->cover_normal, &direction))
 			goto done;
 	}
 	else
@@ -102,7 +102,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 		if (pose->cover_side != _cover_pose_right && pose->cover_side != _cover_pose_left &&
 			pose->cover_side != _cover_pose_center)
 			goto done;
-		type = (signed char)pose->cover_side;
+		cover_side = (signed char)pose->cover_side;
 		direction.i = -1.0f * markers[reference.entry_index].matrix.up.i;
 		direction.j = -1.0f * markers[reference.entry_index].matrix.up.j;
 		direction.k = 0.0f;
@@ -111,7 +111,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 
 		// Find where the entry animation begins relative to the marker.
 		long mode = NONE;
-		switch (type)
+		switch (cover_side)
 		{
 		case _cover_pose_right:
 			mode = peek ? _animation_peek_1 : _animation_cover_1;
@@ -142,7 +142,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 
 	*available_out = true;
 	/* Keeps the current point if the actor already covers or peeks (modes 6 and 7) here facing this way. */
-	if (actor->path_location.point.binding_index == target->output_index)
+	if (actor->path_location.point.binding_index == target->binding_index)
 	{
 		s_slot_object_view *unit = object_get(actor->unit_index);
 		// Only the unit record gives the offset of the action block.
@@ -190,7 +190,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 		result = true;
 		*pose_point_out = pose_point;
 		*direction_out = direction;
-		*type_out = type;
+		*cover_side_out = cover_side;
 		actor_claim_firing_position(actor_index, reference);
 	}
 done:
@@ -233,9 +233,10 @@ bool __stdcall actor_hold_position(long actor_index)
 	return actor_plan_path(actor_index, 0);
 }
 
-// Sets a point goal and returns false if path planning fails. A ground actor without a destination
-// sector drops its goal and returns false. A point within 0.1 units of the current point goal in
-// the same sector keeps the old movement options.
+// Return true if the actor accepts the point as its goal. Return false if path planning fails.
+// A ground actor without a destination sector drops its goal and returns false.
+// A point within 0.1 units of the current point goal in the same sector keeps the old
+// movement options. Reusing the goal can return true without a new path search.
 // @retail 0x1f4460
 bool actor_set_point_goal(long actor_index, s_path_node_position const *point, long sector_index, long target_object_index, bool can_pass_through)
 {
@@ -324,6 +325,7 @@ bool __stdcall actor_set_firing_position_goal(long actor_index, short goal_type,
 	else
 	{
 		actor_reset_movement_goal(actor_index);
+		// The exclusion mask, link count and saved links form one s_path_location.
 		if (search)
 			memcpy(&actor->path_exclusion_mask, &((s_path_search_state *)search)->location, sizeof(s_path_location));
 		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
@@ -424,7 +426,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real g
 		else
 		{
 			actor->destination = state->path_position;
-			if (actor->path_destination.binding_index == state->output_index &&
+			if (actor->path_destination.binding_index == state->binding_index &&
 				actor->path_destination_sector_index == state->sector_index)
 			{
 				separation = path_point_distance(&actor->path_destination, &state->path_position);

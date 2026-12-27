@@ -24,6 +24,7 @@
 #include "physics_model_shapes.h"
 #include "material_impact_response.h"
 #include "physics_model_blocks.h"
+#include "port_differences.h"
 
 enum
 {
@@ -136,8 +137,10 @@ c_shape_reference::~c_shape_reference()
 
 #include "shape_bounds_projection.h"
 
-// The next functions pass a tree's queries on to the classes that hold the code for them. All of these classes
-// describe the same object.
+// Both reach functions return an upper bound on how far the shape extends along direction.
+// They project the farthest corner of its local bounding box onto direction.
+// The three tree searches append candidate child keys for a sphere, a transformed box or
+// an axis-aligned box. Each function passes the query to another view of the same object.
 float c_shape_reference::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
@@ -254,23 +257,17 @@ struct c_material_shape
 	virtual void cast_ray_slot() {}
 	virtual void collect_hit_slot() {}
 	virtual void child_count_slot() {}
-#if GAME_BUILD
- /* get_child occupies the slot of c_havok_shape_collection::make_shape, which takes the child buffer. */
- virtual long first_key() { return NONE; }
- virtual void next_key_slot() {}
- virtual c_material_shape *get_child(long key, void *buffer) { return NULL; }
-#else
- virtual long first_key(void *buffer) { return NONE; }
- virtual void next_key_slot() {}
- virtual c_material_shape *get_child(long key) { return NULL; }
-#endif
+	/* get_child takes the child buffer. The matching build gives it to first_key. */
+	virtual long first_key(CONSOLE_ONLY(void *buffer)) { return NONE; }
+	virtual void next_key_slot() {}
+	virtual c_material_shape *get_child(long key PORT_ALSO(void *buffer)) { return NULL; }
 };
 
 // Finds the material of a rigid body through the first shape it is made of. Returns the global material key, or zero
 // if the shape's material_index is NONE. The second key in the material entry takes precedence if it names a
-// global material. material_index receives surface_material_index.
+// global material. The surface material index is written even when the shape's material_index is NONE.
 // @retail 0x1eb020
-long physics_model_get_body_material(long tag_index, long body_index, short *material_index)
+long physics_model_get_body_material(long tag_index, long body_index, short *surface_material_index)
 {
 	__m128 buffer[k_shape_collection_child_buffer_vectors];
 	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
@@ -290,13 +287,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 		(kind > _havok_shape_type_multisphere && kind <= _havok_shape_type_triangle_collection);
 	if (collection_kind)
 	{
-#if GAME_BUILD
-  /* The whole-game build and native port pass the buffer to get_child.
-     The build that checks the original machine code passes it to first_key. */
-  shape = shape->get_child(shape->first_key(), buffer);
-#else
-  shape = shape->get_child(shape->first_key(buffer));
-#endif
+		shape = shape->get_child(shape->first_key(CONSOLE_ONLY(buffer)) PORT_ALSO(buffer));
 		if (shape->shape_kind() == _havok_shape_type_bounding_volume)
 		{
 			shape = shape->child;
@@ -329,7 +320,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 			result = material_entry->key;
 		}
 	}
-	*material_index = shape_materials->surface_material_index;
+	*surface_material_index = shape_materials->surface_material_index;
 	return result;
 }
 

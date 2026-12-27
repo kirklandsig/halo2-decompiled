@@ -128,8 +128,8 @@ real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback)
 	return 0.f;
 }
 
-// Finds the point on the plane whose two coordinates point3f_project_along_axis gives with the same axis and
-// side. The third coordinate is 0 when the plane runs almost along the axis.
+// Restores the coordinate that point3f_project_along_axis leaves out, using the same axis and side.
+// The omitted coordinate is 0 when the plane runs almost along that axis.
 // Use separate input and output points.
 // @retail 0x120790
 inline real *plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out)

@@ -13,7 +13,7 @@ void name_buffer_set(s_name_buffer *buffer, const wchar_t *name)
 	buffer->name[k_name_buffer_maximum_characters] = 0;
 }
 
-// Empties all 32 strings and leaves the list count unchanged.
+// Empties all 32 strings, leaves the count unchanged and returns the same list.
 // @retail 0x8cc00
 s_name_list *name_list_clear(s_name_list *list)
 {

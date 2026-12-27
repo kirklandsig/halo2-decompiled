@@ -11,6 +11,7 @@
 #include <math.h>
 #include "x87_round.h"
 #include "bitstream_reading_and_writing.h"
+#include "port_differences.h"
 
 enum
 {
@@ -95,9 +96,9 @@ void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *v
 		bitstream_write_flag(stream, true);
 }
 
-/* Turns a direction index into a point in the plane of an icosahedron face. The high bits of the index select
-   the face, and the low bits hold two places on a 64 by 64 grid. Both coordinates run from 0 to 2, the length
-   of an edge. The caller normalizes the result. */
+/* Turns a direction index into a point in the plane of an icosahedron face. The high bits select the face.
+   The low bits give the two coordinates of one point on a 64 by 64 grid. Both coordinates run from 0 to 2,
+   the length of an edge. The caller normalizes the result. */
 static __forceinline void decode_direction(long index, vector3f *direction)
 {
 	direction->k = 0.f;
@@ -160,10 +161,9 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 	if (!bitstream_read_flag(stream))
 	{
 		long index = (long)bitstream_read_number(stream, k_direction_bits);
-#if GAME_BUILD /* The bits can name 32 faces. Any index of faces 20 to 31 becomes the last valid index. */
-		if (index >= k_direction_face_count << (2 * k_face_coordinate_bits))
-			index = (k_direction_face_count << (2 * k_face_coordinate_bits)) - 1;
-#endif
+		// The bits can name 32 faces. Any index of faces 20 to 31 becomes the last valid index.
+		PORT_SET_IF(index >= k_direction_face_count << (2 * k_face_coordinate_bits), index,
+			(k_direction_face_count << (2 * k_face_coordinate_bits)) - 1);
 		vector3f direction;
 		decode_direction(index, &direction);
 		normalize_inline(&direction);

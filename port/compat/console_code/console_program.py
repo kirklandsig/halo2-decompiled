@@ -8,6 +8,7 @@ import struct
 import subprocess
 
 import same_code
+from registers import Registers
 
 MATHEMATICS = re.compile(r"__CI\w+|__ftol2?|_fmod")     # the C library's, as the console's compiler calls them
 STEP = re.compile(r"(?:mul|add|sub|div|sqrt)ss|f(?:mul|add|sub|div|sqrt|sin|cos|patan|imul|iadd|idiv|isub)\w*")
@@ -16,6 +17,14 @@ SYMBOL = re.compile(r"^ *[0-9a-f]{4}:[0-9a-f]{8} +(\S+) +([0-9a-f]{8}) (f?)", re
 TABLE = re.compile(r"\*4\+0x([0-9a-f]+)\]")
 ADDRESS = re.compile(r"0x([0-9a-f]{6,8})\b")
 NOT_ALONE = re.compile(r"rdtsc|int|in|out|hlt|cli|sti|wbinvd|(?:rd|wr)msr")
+
+
+def instructions(program):
+    """Yields (address, instruction, operands) for each line of a program's code."""
+    lines = subprocess.run(["objdump", "-d", "-M", "intel", "--no-show-raw-insn", str(program)], capture_output=True,
+                           text=True).stdout.splitlines()
+    for m in filter(None, map(INSTRUCTION.match, lines)):
+        yield int(m.group(1), 16), m.group(2), m.group(3).strip()
 
 
 class Console:
@@ -43,22 +52,17 @@ class Console:
                 functions.add(int(address, 16))
         self.starts, self.named = sorted(functions), sorted(self.name)
         self.code = self.read_code(program)
+        self.registers = Registers(self.code)
         self.facts = {}
 
     def read_code(self, program):
-        """{function: [(instruction, operands)]}, without the tables of a switch, which lie behind its function's code"""
+        """{function: [(address, instruction, operands)]}, without the tables of a switch, which lie behind its function's code"""
         code, tables = collections.defaultdict(list), {}
-        text = subprocess.run(["objdump", "-d", "-M", "intel", "--no-show-raw-insn", str(program)], capture_output=True,
-                              text=True).stdout
-        for line in text.splitlines():
-            m = INSTRUCTION.match(line)
-            if not m:
-                continue
-            address, word, operands = int(m.group(1), 16), m.group(2), m.group(3).strip()
+        for address, word, operands in instructions(program):
             function = self.function_at(address)
             if address >= tables.get(function, address + 1):
                 continue
-            code[function].append((word, operands))
+            code[function].append((address, word, operands))
             table = word == "jmp" and TABLE.search(operands)
             if table and self.function_at(int(table.group(1), 16)) == function:
                 tables[function] = min(int(table.group(1), 16), tables.get(function, self.base + self.size))
@@ -82,7 +86,7 @@ class Console:
         The stack count is None if the returns give no single answer.
         """
         calls, variables, steps, ends = set(), set(), 0, set()
-        for word, operands in self.code[start]:
+        for _, word, operands in self.code[start]:
             steps += bool(STEP.fullmatch(word))
             target = word[0] in "cj" and re.fullmatch(r"0x([0-9a-f]+)", operands)       # (a call or a jump)
             if word == "ret":

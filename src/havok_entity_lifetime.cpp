@@ -141,8 +141,9 @@ c_havok_physics_entity::~c_havok_physics_entity()
 	}
 }
 
-// Copies the entity's registered name to the buffer and returns its full length.
-// Uses bit 15 of the entity's flags to track whether it has a name in the registry.
+// Copies up to size bytes of the entity's registered name and returns its full length.
+// Bit 15 of the entity's flags tells whether it has a name in the registry.
+// An unnamed entity returns zero and leaves the buffer untouched.
 // A name of size bytes or more leaves no terminator.
 unsigned int c_havok_physics_entity::copy_name(char *buffer, unsigned int size)
 {

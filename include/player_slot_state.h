@@ -12,10 +12,10 @@ enum { k_default_campaign_level = 1 };
 
 struct s_player_properties;
 
-/* Gives what the session needs to know of the slot's player: the user ID (XUID) and the player's
-   properties, such as the name, colors and team. Starts with the session's current properties or
-   defaults, then fills in the slot's settings. Either output may be NULL.
-   Keeps an unassigned team as NONE and clamps other team numbers to 0 through 16. */
+/* Gets the slot's user ID (XUID) and builds the player's properties for the session, including
+   the name, colors and team. Either output may be NULL. A non-null xuid must have room for
+   a full XUID. Starts with the session's current properties or defaults, then fills in the
+   slot's settings. Keeps an unassigned team as NONE and clamps other team numbers to 0 through 16. */
 void __fastcall player_slot_get_session_record(long index, dword *xuid, s_player_properties *record);
 
 /* Sends the slot's record and voice flags only if it has a session user. */
@@ -100,7 +100,8 @@ long __fastcall player_slots_get_furthest_level(void);
 void __fastcall player_slot_open_profile_screen(long controller, bool online);
 
 /* Loads the saved profile and opens the account picker if already logged on or if the network is running
-   and no slot is signed in. Otherwise the slot signs in locally. */
+   and no slot is signed in. Otherwise it tries to sign in locally. Local sign-in requires a successful
+   profile load and a file index. */
 void __fastcall player_slot_sign_in_profile(long controller, long profile_index);
 
 /* Ends the logon, signs every slot out and leaves both network sessions. */
@@ -128,7 +129,8 @@ void __fastcall player_slot_clear_online_user(long index);
 /* Clears the online user, session user, profile and name when the player signs out. */
 void __fastcall player_slot_sign_out(long index);
 
-/* Saves the changed profile of each signed-in slot and waits for the writes. The unsaved flags stay set. */
+/* Saves changed profiles of signed-in slots with file indices and waits for the writes.
+   The unsaved flags stay set. */
 void __fastcall player_slots_save_changed_profiles(void);
 
 /* Starts saves for changed profiles in signed-in slots. request_group is the address of the

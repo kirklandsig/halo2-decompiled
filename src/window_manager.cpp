@@ -61,6 +61,7 @@
 #include "player_slots.h"
 #include "player_slot_sign_in.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 /* In this file a call through a cast to a base class of the window goes by its virtual table, and a call on the window
    itself is direct. Both forms stand to match the original's code. */
@@ -72,7 +73,7 @@ c_window_manager g_window_manager;
 #define k_any_controller_mask 0xffff
 #define k_all_controllers_mask 0xff
 
-// Leaves the first values of the plain fields to window_manager_initialize.
+// Constructs the menu windows. window_manager_initialize sets the plain fields.
 // @retail 0x147645
 c_window_manager::c_window_manager()
 {
@@ -119,7 +120,7 @@ void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 
 	if (window)
 	{
-		if (!(parameters->type & k_screen_is_return_flag) && screen_id != _screen_title)
+		if (!(parameters->open_flags & k_screen_is_return_flag) && screen_id != _screen_title)
 		{
 			ui_play_sound(_ui_sound_open_screen);
 		}
@@ -809,7 +810,7 @@ void profile_edit_delete()
 	g_window_manager.profile_edit.profile_index = NONE;
 }
 
-void global_preferences_set_playlist(long hopper_index);
+void global_preferences_set_playlist(long playlist_index);
 
 // Stores the index of the chosen matchmaking hopper, the playlist that players are matched in, and remembers it in
 // the preferences unless it is NONE.
@@ -916,7 +917,7 @@ void online_task_screen_open(long controller_index, long task_index, long poll_t
 	c_online_task_screen *screen;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_index < k_player_slot_count ?
+	screen_parameters_initialize(&parameters, 0, 0, controller_index < k_player_slot_count ?
 		1 << controller_index : k_all_controllers_mask, _window_channel_dialog, k_window_channel_shared_window,
 		(long)online_task_screen_load);
 	screen = (c_online_task_screen *)parameters.load(&parameters);
@@ -1087,7 +1088,7 @@ void window_manager_open_postgame_statistics(void)
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_clears_history_flag, 0,
+	screen_parameters_initialize(&parameters, k_screen_clears_history_flag, 0,
 		player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window,
 		(long)postgame_create_match_report);
 	parameters.load(&parameters);
@@ -1356,9 +1357,6 @@ bool session_user_has_ui_focus(long session_user_index)
 
 void player_slots_refresh_profile_indices(void);
 short player_slot_count_active(void);
-#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
-extern dword g_window_manager_time_ms;
-#endif
 
 /* Sends input to the first shared window with a current or queued screen. If the event is still unhandled,
    the first such window in the controller's own slot gets it. A window that is not ready for input counts
@@ -1366,6 +1364,7 @@ extern dword g_window_manager_time_ms;
 // @retail 0x147dbe
 void window_manager_dispatch_controller_event(s_controller_event *event)
 {
+	// Widgets use the first three fields of the controller event and ignore the button amount.
 	s_widget_event *message = (s_widget_event *)event;
 
 	if (bink_playback_has_open_movie())
@@ -1416,7 +1415,7 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 			// The player's own windows get the next chance.
 			if (index == k_window_channel_shared_window)
 			{
-				index = controller_get_window_index(message->controller_index);
+				index = controller_get_window_index(event->controller_index);
 				if (index != NONE)
 				{
 					continue;
@@ -1476,7 +1475,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		   The mask is a word, so NONE is stored through a short. */
 		*(short *)&parameters.user_flags = NONE;
 		parameters.channel = _window_channel_menu;
-		parameters.type = k_screen_clears_history_flag;
+		parameters.open_flags = k_screen_clears_history_flag;
 		parameters.window_slot = k_window_channel_shared_window;
 		memset(parameters.id, NONE, sizeof(parameters.id));
 		parameters.load = press_start_screen_open;
@@ -1512,10 +1511,6 @@ done:
 	g_window_manager.was_campaign_chosen = false;
 }
 
-#if !GAME_BUILD // The PC version keeps these in the window manager (globals.h).
-extern char g_window_manager_shell_mode;
-extern real g_window_manager_near_depth, g_window_manager_reference_depth, g_window_manager_far_depth;
-#endif
 void player_slots_initialize();
 
 // Clears the windows, assigns their controller indices and initializes the player slots and menu selections
@@ -1614,8 +1609,9 @@ PRIVATE inline long saved_game_next_controller(long index)
 	return result;
 }
 
-// Tries to delete a saved file. Even if that fails, it lowers the profile index of each signed-in player whose profile
-// comes later on the same storage unit.
+// Tries to delete a saved file and updates the profile indices of signed-in players even if deletion fails.
+// With a storage cache, each custom profile that comes later on the same storage unit moves down one slot
+// and takes the cache's current generation. Built-in indices and indices without a cache stay unchanged.
 // The profile index is read twice to match the original's code.
 // @retail 0x148b27
 void __stdcall saved_game_delete_and_reindex(long index)
@@ -1626,6 +1622,7 @@ void __stdcall saved_game_delete_and_reindex(long index)
 	{
 		s_player_profile_settings profile;
 		long profile_index;
+		// The slot copies the saved profile into the menu's view of the same bytes.
 		player_slot_get_profile(controller, (s_player_profile *)&profile, &profile_index);
 		if (profile_index != NONE)
 		{
@@ -1711,6 +1708,8 @@ enum
 	k_opening_fade_length = k_opening_fade_end - k_opening_black_end
 };
 
+#define k_opening_fade_per_millisecond 0.001f
+#define k_opening_opaque_alpha 255.f
 #define k_paused_game_shade 0x7f000000
 
 /* The safe frame spans 85 percent of each dimension of a 640 by 480 screen. Its edges are this far from the middle. */
@@ -1780,8 +1779,8 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 				{
 					fade_time = k_opening_fade_length;
 				}
-				real fade = (1.f - (real)fade_time * 0.001f) * 255.f;
-				color = (dword)real_to_long(fade) << 24;
+				real fade = (1.f - (real)fade_time * k_opening_fade_per_millisecond) * k_opening_opaque_alpha;
+				color = (dword)real_to_long(fade) << k_ui_alpha_shift;
 			}
 			else
 			{

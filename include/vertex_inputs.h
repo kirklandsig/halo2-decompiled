@@ -18,9 +18,9 @@ enum
 	k_vertex_attribute_decal_second_color = 11,  /* black */
 };
 
-/* First register of each block of vertex constants. The device numbers its 192 constant registers
-   from -96 to 95. Different programs reuse registers. For example, the weather offsets occupy
-   three of the shader pass's eight texture transform rows. */
+/* Register numbers for individual vertex constants and the starts of blocks of constants.
+   The device numbers its 192 constant registers from -96 to 95. Different programs reuse registers.
+   For example, the weather offsets occupy three of the shader pass's eight texture transform rows. */
 enum e_vertex_constant
 {
 	_vertex_constant_view = -96,  /* 12 rows from render_view_set_constants, projection first */

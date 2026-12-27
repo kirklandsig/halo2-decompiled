@@ -155,7 +155,7 @@ PRIVATE __forceinline long firing_position_reference_value(s_reference reference
 
 // Returns true if the actor can fly straight to the firing position or reach a cached point
 // in a flight group linked to its area.
-// origin points to a point3f. output_index identifies the path node used to convert the position
+// origin points to a point3f. binding_index identifies the path node used to convert the position
 // to world coordinates. NONE means the point is already in world coordinates. If conversion fails,
 // the test uses the stored point as it stands.
 // A blocked direct path requires a valid zone reference and a cache for the second test.
@@ -167,8 +167,8 @@ bool firing_position_has_flight_access(byte *origin, long ignored_object_index, 
 {
 	bool has_access = false;
 	point3f target_position;
-	if (position_record->output_index == NONE ||
-		!path_node_point_to_world(position_record->output_index, &position_record->position, &target_position))
+	if (position_record->binding_index == NONE ||
+		!path_node_point_to_world(position_record->binding_index, &position_record->position, &target_position))
 		target_position = position_record->position;
 	bool is_blocked = !path_is_flight_segment_clear((point3f *)origin, &target_position, ignored_object_index, NONE);
 	if (is_blocked && reachability &&

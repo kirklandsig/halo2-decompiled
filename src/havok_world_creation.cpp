@@ -25,7 +25,8 @@
 #include "havok_component_body_creation.h"
 #include "physics_model_body_assembly.h"
 
-// Reference-counted objects keep the block size in their header for the final release.
+// Allocates and returns a block for a reference-counted object.
+// It stores the block size in the object's header for the final release.
 PRIVATE __forceinline void *havok_allocate_sized_block(long size, long tag)
 {
 	void *block = ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(size, tag);
@@ -119,7 +120,7 @@ extern c_havok_reference_counted *g_havok_island_listener;
 extern c_havok_reference_counted *g_havok_overlap_listener;
 byte g_havok_contact_threshold_enabled = 1;
 byte g_havok_island_listener_enabled = 1;
-real g_havok_contact_penetration_limit = -0.00984f; // The library's default of 0.03 metres, in world units.
+real g_havok_contact_penetration_limit = -0.00984f; // The library's default of -0.03 meters, in world units.
 
 PRIVATE __forceinline void havok_array_reserve(s_havok_array *array, long required, long element_size)
 {

@@ -8,15 +8,15 @@
 #include "collision_queries.h"
 #include "quaternion_and_segment_math.h"
 #include "collision_result.h"
-#if GAME_BUILD
 #include "campaign_players.h"
-#endif
+#include "port_differences.h"
 
 enum { k_height_component = 2 };
 #define k_tested_flight_fraction 0.9f
 #define k_projectile_step_seconds 0.2f
 
-// Where a projectile is after the given time. gravity is added to the height, so it is negative for a fall.
+// Writes the projectile's predicted position after the given time.
+// Negative gravity bends the flight downward.
 PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin, vector3f const *velocity,
 	real elapsed_time, real gravity, point3f *predicted_position)
 {
@@ -41,12 +41,8 @@ PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin,
 bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
 	real flight_time, real gravity, long ignored_object_index, bool ignore_vehicles)
 {
-#if GAME_BUILD
-	// The collector appends players even when the other bipeds fill the array.
-	s_ai_capsule_view capsules[k_maximum_friendly_fire_capsules + MAXIMUM_CAMPAIGN_PLAYERS];
-#else
-	s_ai_capsule_view capsules[k_maximum_friendly_fire_capsules];
-#endif
+	// The collector appends players even when the other bipeds fill the array. On the console they run past its end.
+	s_ai_capsule_view capsules[k_maximum_friendly_fire_capsules PORT_ONLY(+ MAXIMUM_CAMPAIGN_PLAYERS)];
 	short capsule_count = ai_collect_friendly_fire_capsules(actor_index, k_maximum_friendly_fire_capsules, capsules);
 	long trace_flags = k_collision_ai_sight_any_hit_mask;
 	if (ignore_vehicles)

@@ -179,7 +179,7 @@ enum e_variant_settings_page
 	_variant_page_players = 0x09,
 	_variant_page_vehicles = 0x0b,
 	_variant_page_weapons = 0x0c,
-	k_first_variant_own_page = 0x0d,
+	k_first_variant_game_rules_page = 0x0d,
 	k_first_variant_lobby_page = 0x16,
 	k_first_variant_team_page = 0x1f
 };

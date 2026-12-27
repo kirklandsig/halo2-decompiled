@@ -2,6 +2,8 @@
    IN selects the generated .call file on every processor or the .inc file on 32-bit x86.
    CALLED selects the wrapper for product. Local names must match BLOCKS in x86_in_c_test.py. */
 
+#include "../../include/estimate_instructions.h"  /* names in the blocks: the plain instructions here */
+
 BLOCK long real_to_long(real value)
 {
 	long result;
@@ -133,10 +135,6 @@ BLOCK void between(real const *a, real const *b, real t, real *result)
 BLOCK void load(void const *packed, real *result)
 {
 #include IN(load)
-}
-BLOCK void load_macro(void const *packed, real *result)
-{
-#include IN(load_macro)
 }
 BLOCK void blend_macro(void const *a, void const *b, real t0, real t1, real *result)
 {

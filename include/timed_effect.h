@@ -12,8 +12,9 @@
 
 enum { k_timed_effect_value_count = 32 };
 
-/* What a frame shows. The game sets only modes 1 through 3. Modes 4 through 7 disable stippling and
-   visibility test reads. Modes 5 through 7 also skip depth blur and scenario screen effects. */
+/* What a frame shows. The game sets only modes 1 through 3. Modes 4 through 7 disable stippling,
+   which uses patterns of pixels to represent opacity. They also disable visibility test reads.
+   Modes 5 through 7 also skip depth blur and scenario screen effects. */
 enum e_frame_mode
 {
 	_frame_mode_interface = 1,

@@ -18,6 +18,7 @@
 #include "shader_pass_parameters.h"
 #include "color_conversion.h"
 #include "tag_function_data.h"
+#include "estimate_instructions.h"
 
 // How many reals each type of function has per range, and the numbers that go with the points and the colors.
 // A linear range starts with two points.
@@ -90,11 +91,7 @@ static __forceinline real square_root_ratio_approximate(real numerator, real div
 
 	__asm
 	{
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the PC version's own routine for this instruction */
-		PORT_RSQRTSS_XMM0_FROM(denominator)
-#else
-		rsqrtss xmm0, denominator
-#endif
+		ESTIMATE_INVERSE_ROOT_XMM0_FROM(denominator)
 		movss reciprocal, xmm0
 	}
 	return root * reciprocal;

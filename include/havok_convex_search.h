@@ -34,7 +34,8 @@ struct s_havok_convex_search_state
 	signed char first_vertex_limit;
 	signed char second_vertex_limit;
 
-	/* Seeds one support vertex per shape. The transform takes the second shape into the first frame. */
+	/* Starts the search with one support vertex from each shape. A support vertex lies farthest
+	   along a chosen direction. The transform takes the second shape into the first frame. */
 	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second,
 		c_query_transform const *transform);
 

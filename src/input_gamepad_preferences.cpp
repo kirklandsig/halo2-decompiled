@@ -16,6 +16,8 @@
 #include "gamepad_preferences.h"
 #include "movie_player.h"
 #include "player_lifecycle.h"
+#include "port_differences.h"
+#include "gamepad_change_grace.h"
 
 /* The look speeds of sensitivity 3, in degrees per second. */
 #define k_default_look_sensitivity_horizontal 120.0f
@@ -57,9 +59,7 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 }
 
 /* The PC version keeps the grace timer in g_input_gamepad_globals so clearing the record resets it. */
-#if !GAME_BUILD
-dword g_input_gamepad_change_grace_start_time;
-#endif
+CONSOLE_ONLY(dword g_input_gamepad_change_grace_start_time;)
 dword g_input_gamepad_first_insertion_time;
 
 /* Records the first gamepad insertion and ends eligible movies on a gamepad change.
@@ -96,8 +96,8 @@ static inline s_object_common_datum *input_object_get(long object_index)
 	return OBJECT_DATUM_AT(object_index);
 }
 
-/* True if the controller's player has a seat that can steer a hover or flight vehicle. Only then does the
-   setting that inverts pitch in flight apply. */
+/* Returns true if the controller's player can steer a hover or flight vehicle from the current seat.
+   Only then does the flight setting invert pitch. */
 // @retail 0x218510
 bool input_is_using_flight_controls(long controller_index)
 {

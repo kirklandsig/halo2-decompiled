@@ -68,10 +68,10 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_tracking_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (actor->is_swarm)
-		return 0;
+		return k_actor_priority_none;
 
 	if (actor->prop_ref_index != NONE)
 	{
@@ -92,9 +92,17 @@ struct s_target_tracking_state
 	short unused_tracking_value; // Tracking sets this to zero and never reads it.
 	short remaining_ticks;
 	short duration_ticks;
-	byte unknown0e[0x34 - 0xe];
+	byte unknown0e[k_slot_local_bytes - 0xe];
 };
 CHECK_SIZE(s_target_tracking_state, sizeof(s_slot) - sizeof(s_slot_header));
+
+struct s_target_tracking_slot
+{
+	s_slot_header header;
+	s_target_tracking_state tracking;
+};
+CHECK_SIZE(s_target_tracking_slot, sizeof(s_slot));
+CHECK_OFFSET(s_target_tracking_slot, tracking, offsetof(s_slot, local_variables));
 
 // Ends tracking when the actor checks the destination, gives up on the path or loses the target
 // reference or tracking view. Checking the destination and giving up can both prompt a call
@@ -103,7 +111,7 @@ CHECK_SIZE(s_target_tracking_state, sizeof(s_slot) - sizeof(s_slot_header));
 short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
+	s_target_tracking_state *state = &((s_target_tracking_slot *)slot)->tracking;
 	short result = g_actor_behavior_result_continue;
 
 	if (state->is_finished)
@@ -150,7 +158,7 @@ static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavi
 // @retail 0x1b2770
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 {
-	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
+	s_target_tracking_state *state = &((s_target_tracking_slot *)slot)->tracking;
 	s_actor_view *actor = actor_get(actor_index);
 	// The second actor_get matches the original's code.
 	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->prop_ref_index);
@@ -210,11 +218,11 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			// s_prop_view_fields ends before search_direction (0x94). Byte addressing keeps the three component calculations separate.
 			vector3f *direction = (vector3f *)((byte *)view + (long)offsetof(s_prop_tracking_view, search_direction));
 			s_prop_state_view *observation = prop_node_state(node);
-			s_sector_trace_result trace;
+			s_path_trace_result trace;
 
 			if ((real)sqrt(direction->i * direction->i + direction->j * direction->j + direction->k * direction->k) > 0.0f &&
 				(path_trace_sectors(pathfinding_get_current_block(), &observation->path_position.point,
-					observation->sector_index, NONE, direction, k_search_trace_distance, NULL, (s_path_trace_result *)&trace),
+					observation->sector_index, NONE, direction, k_search_trace_distance, NULL, &trace),
 					!trace.blocked || trace.distance > k_search_clearance))
 			{
 				real distance = trace.distance;
@@ -280,7 +288,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 // @retail 0x1b2bb0
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 {
-	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
+	s_target_tracking_state *state = &((s_target_tracking_slot *)slot)->tracking;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_ref_index != NONE)
@@ -337,7 +345,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 	}
 }
 
-// Starts tracking if the actor has a tracking view and the squad has a firing position near the
+// Starts tracking and returns true if the actor has a tracking record and the squad has a firing position near the
 // destination. At the last known position, a missing sector or firing position ends the whole search.
 // At an investigation point a missing firing position fails only this attempt.
 // Tracking starts with three seconds for the last known position. For an investigation point it
@@ -348,7 +356,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 	// The success result is volatile so it stays on the stack to match the original's code.
 	volatile bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
+	s_target_tracking_state *state = &((s_target_tracking_slot *)slot)->tracking;
 	s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 	s_prop_state_view *target_observation = prop_node_state(node);
 	s_prop_view_fields *view = prop_node_view(node);

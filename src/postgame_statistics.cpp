@@ -199,15 +199,18 @@ enum
 long g_postgame_player_count;
 long g_postgame_team_count;
 
-/* The six lists share one entry per player or team. Each list fills its own columns. */
+/* Each list makes its own entries and fills its own columns. The five player lists read the same
+   stored player rows. The team standings read the stored team rows. */
 class c_postgame_statistics_list : public c_ui_item_list
 {
 public:
 	c_postgame_statistics_list(bool selection_disabled, long count, long row_kind, word user_flags);
 
-	/* the original shares the code of c_legalese_acceptance_list here (user_interface_list_methods.cpp) */
+	/* Returns the array of row widgets. The original shares this code with
+	   c_legalese_acceptance_list (user_interface_list_methods.cpp). */
 	virtual void *get_item_data() { return items; }
-	/* the original shares the code of c_matchmaking_list here (user_interface_list_methods.cpp) */
+	/* Returns the number of row widgets, even when fewer results are in use.
+	   The original shares this code with c_matchmaking_list (user_interface_list_methods.cpp). */
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 	virtual bool focus_is_on_item(c_ui_widget *item);
@@ -1257,7 +1260,7 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	c_ui_widget *name;
 	c_ui_widget *killed;
 	c_ui_widget *killed_by;
-	long column;
+	long selected_player_row;
 
 	text[0] = 0;
 	header = item->find_child(_ui_widget_group, 0, false);
@@ -1266,11 +1269,11 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	killed_by = header->find_child(_ui_widget_label, 2, false);
 	if (get_focused_datum() != NONE)
 	{
-		column = get_focused_datum() & k_record_pool_index_mask;
+		selected_player_row = get_focused_datum() & k_record_pool_index_mask;
 	}
 	else
 	{
-		column = 0;
+		selected_player_row = 0;
 	}
 	show_row(row, item);
 	if (name)
@@ -1279,12 +1282,12 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	}
 	if (killed)
 	{
-		unicode_string_format(text, (const word *)L"%d", g_postgame_players[column].kills_against_player[row]);
+		unicode_string_format(text, (const word *)L"%d", g_postgame_players[selected_player_row].kills_against_player[row]);
 		killed->widget_get_text_buffer()->set_text(text);
 	}
 	if (killed_by)
 	{
-		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].kills_against_player[column]);
+		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].kills_against_player[selected_player_row]);
 		killed_by->widget_get_text_buffer()->set_text(text);
 	}
 }
@@ -1429,8 +1432,9 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 	}
 }
 
-/* Each of the six tabs makes its own list. All but the team standings tell the list whether the lobby opened the
-   screen, in which case its rows offer no online actions. */
+/* Creates the team standings tab and its list. Each of the other five tabs also makes its own list
+   and tells it whether the lobby opened the screen. When the lobby opens the screen, the player
+   rows offer no online actions. */
 // @retail 0x2337e9
 c_postgame_team_standings_tab::c_postgame_team_standings_tab(
 	long screen_id, long channel, long window_slot, word user_flags) :

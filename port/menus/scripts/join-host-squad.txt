@@ -14,7 +14,7 @@
 # members it is the choice dialog 0x8b): B closes it; B opens it again, and A
 # on its first entry makes that player's copy the lobby's leader
 # (session_party_transfer_leadership; session_lobby_interrupt_countdown then stops a countdown only if one runs,
-# session_lobby_is_starting): this copy stays in the lobby as a member. Its B then gives
+# session_lobby_is_counting_down_starting_or_playing): this copy stays in the lobby as a member. Its B then gives
 # the choice dialog 0x8b, and up, A leave; B back out of each screen to the
 # main menu, B there (the sign-out dialog) and B again (the profile stays
 # signed in). The runner's guard stops the run if the lobby is ever asked to

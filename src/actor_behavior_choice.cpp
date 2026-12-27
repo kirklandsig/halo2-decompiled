@@ -85,9 +85,9 @@ PRIVATE __forceinline bool action_type_bit_set(short behavior_type)
 #define ACTION_HANDLER_ENABLED(id) \
 	(g_actor_behavior_handler_table[id]->disabled_decision_stamp != g_actor_behavior_decision_stamp && (g_actor_behavior_handler_table[id]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask && action_type_bit_set(id))
 
-// Merges the extra children of an actor type into a group's own children, each in its place (kind in
-// s_candidate_entry), up to 50 in all. The list is used in its order: an entry waits for its place, and one
-// of kind _insertion_before, which is not handled here, holds back all that follow it.
+// Merges the actor type's extra children with the group's children and returns the number written, at most 50.
+// Each entry waits its turn in list order. Its kind in s_candidate_entry determines where it goes.
+// An _insertion_before entry holds back all later entries because this function never inserts it.
 // @retail 0x1a6ea0
 short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list, s_action_node *nodes, short node_count)
 {
@@ -469,15 +469,15 @@ s_action_node **actor_behavior_get_children(long owner_index, short group_type, 
 	return nodes;
 }
 
-// Writes the behavior type to try and its priority to out_id and out_priority.
+// Writes the behavior type and priority of a regular child or a linked request to out_id and out_priority.
 // A blocked child gets NONE and priority 0. A trigger (kind 0) can select a behavior at priority 3.
 // Timer -2 allows only the group's starting tick. Actor timers 0 to 13 require more than the specified
 // delay since the last evaluation. Evaluation resets the timer even if another child wins.
 // @retail 0x1a7430
-void actor_behavior_get_child_priority(long owner_index, s_action_node *request, short *out_id, short *out_priority,
+void actor_behavior_get_child_priority(long owner_index, s_action_node *candidate, short *out_id, short *out_priority,
 	s_slot *group_slot, long candidate_slot_address)
 {
-	short id = request->type;
+	short id = candidate->type;
 
 	*out_id = NONE;
 	*out_priority = k_actor_priority_none;
@@ -494,7 +494,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_node *request,
 		return;
 
 	s_actor_view *owner = actor_get(owner_index);
-	short timer = request->timer_index;
+	short timer = candidate->timer_index;
 	s_game_time_globals *time = g_game_time_globals;
 
 	// Timers limit checks to group startup or enforce a delay.
@@ -503,11 +503,11 @@ void actor_behavior_get_child_priority(long owner_index, s_action_node *request,
 		if (timer == _group_start_timer && group_slot->time == time->game_time)
 		{
 		}
-		else if (request->timer_index >= 0 && request->timer_index < k_actor_child_timer_count)
+		else if (candidate->timer_index >= 0 && candidate->timer_index < k_actor_child_timer_count)
 		{
 			long last_time = owner->times[timer];
 
-			if (last_time != NONE && !((real)(time->game_time - last_time) * g_game_time_globals->seconds_per_tick > request->delay_seconds))
+			if (last_time != NONE && !((real)(time->game_time - last_time) * g_game_time_globals->seconds_per_tick > candidate->delay_seconds))
 				return;
 		}
 		else
@@ -537,7 +537,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_node *request,
 	}
 
 	// Even a losing child restarts its timer.
-	timer = request->timer_index;
+	timer = candidate->timer_index;
 	if (timer >= 0 && timer < k_actor_child_timer_count)
 		owner->times[timer] = g_game_time_globals->game_time;
 }
@@ -611,8 +611,9 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 }
 
 // Starts at the actor root (1) or swarm root (0x72) and follows each group's choice until an action
-// accepts or the search backs out of the root. A failed choice disables that behavior for this step
-// so its parent can try again. Blocking retreat disables group 0x38 from the start.
+// accepts or the search backs out of the root. A group that chooses no child or an unavailable child
+// is disabled for this step. A child that fails to start is disabled so its parent can try again.
+// Blocking retreat disables group 0x38 from the start.
 // @retail 0x1a7cc0
 void __stdcall actor_behavior_run_decision_step(long actor_index)
 {

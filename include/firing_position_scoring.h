@@ -19,7 +19,7 @@
 struct s_firing_position_source_record
 {
 	point3f position;
-	short output_index; /* Path node for the position, or NONE for world coordinates. */
+	short binding_index; /* Path node for the position, or NONE for world coordinates. */
 	union
 	{
 		struct
@@ -35,7 +35,7 @@ struct s_firing_position_source_record
 };
 CHECK_SIZE(s_firing_position_source_record, 0x18);
 CHECK_OFFSET(s_firing_position_source_record, position, 0);
-CHECK_OFFSET(s_firing_position_source_record, output_index, 0xc);
+CHECK_OFFSET(s_firing_position_source_record, binding_index, 0xc);
 
 /* The search measures paths to the candidate from both the actor and the target.
    Distances are in world units. Unmeasured path lengths and clearance start at FLT_MAX.
@@ -68,9 +68,10 @@ struct s_firing_position_candidate
 {
 	s_firing_position_source_record *definition;
 	s_reference reference;
-	/* 0 means clear and 1 partial. On a blocked line at least one unit long, a hit within one
-	   unit of the source gives 2. Otherwise retreat and cover give 3 for a hit less than four
-	   units from the target. Other blocked lines and invisible clusters give 4. */
+	/* 0 means clear and 1 partial. A blocked line shorter than one unit gives 4.
+	   On longer lines, including lines exactly one unit long, a hit less than one unit
+	   from the source gives 2. Otherwise retreat and cover give 3 for a hit less than
+	   four units from the target. Other blocked lines and invisible clusters give 4. */
 	short visibility_rating;
 	byte unknown0a[2];
 	union

@@ -21,12 +21,14 @@ public:
 	virtual void release(void *block) {}
 };
 
-/* The voice chat and UI pools take whole pages from the top of the current physical memory stage.
+enum { k_physical_memory_source_default = 2 };
+
+/* The voice chat, UI and saved game pools take whole pages from the top of the current physical memory stage.
    Releasing a pool does nothing. The pages become available again when the stage ends. */
 class c_physical_memory_source : public c_memory_source
 {
 public:
-	c_physical_memory_source() : unknown04(2) {}
+	c_physical_memory_source() : unused_value(k_physical_memory_source_default) {}
 
 	/* Allocates size bytes from the current physical memory stage, rounded up to whole pages.
 	   Returns NULL if the stage has no room or the address is zero. */
@@ -34,7 +36,7 @@ public:
 	virtual void release(void *block) {}
 
 	/* Allocation and release both ignore this value. */
-	long unknown04; /* Both the voice and UI sources set this to 2. */
+	long unused_value;
 };
 
 /* The pool links blocks by this header, immediately before the caller's data. */
@@ -83,19 +85,21 @@ void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *na
 /* Clear the header and return the pool to its source. Requires a non-NULL source. */
 void loop_allocator_destroy(s_loop_allocator *loop);
 
-/* Allocate size bytes of data. By default only space at the end can be used. Pools that reuse
-   gaps try interior gaps, then the start, then the end. Allocation never compacts the pool.
-   On success store the data address in *pointer. For movable blocks the slot must remain valid
-   because compaction writes the new address there.
-   On failure return false and leave *pointer unchanged. Debug headers record file and line. */
+/* Returns true if the pool allocates size bytes of data and stores the data address in *pointer.
+   On failure it returns false and leaves *pointer unchanged.
+   By default only space at the end can be used. Pools that reuse gaps try interior gaps,
+   then the start, then the end. Allocation never compacts the pool.
+   For movable blocks the caller must keep the pointer slot valid because compaction writes
+   the new address there. Debug headers record file and line. */
 bool __fastcall loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 
 /* Unlink the block without moving its neighbors or clearing the caller's pointer. */
 void __fastcall loop_free(s_loop_allocator *loop, void **pointer);
 
-/* Resize to size bytes in place if possible, otherwise move the data and update *pointer.
+/* Returns true if the block is resized to size bytes.
+   The block stays in place if possible. Otherwise the allocator moves the data and updates *pointer.
    With debug headers the last block needs one extra debug header's worth of room to grow in place.
-   Return false and keep the original block if there is no room. */
+   If there is no room, the allocator returns false and keeps the original block. */
 bool __fastcall loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 
 /* Pack live blocks at the start and update their owners. Do nothing if compaction is disabled. */

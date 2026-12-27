@@ -16,6 +16,8 @@
 #include "simulation_position_encoding.h"
 #include "simulation_view_records.h"
 #include "unit_object_type.h"
+#include "port_differences.h"
+#include "message_checks.h"
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
@@ -130,8 +132,8 @@ void simulation_player_update_encode(s_bitstream *stream, const s_simulation_pla
 	}
 }
 
-// Reads a player update from a bit stream. Returns false if a value is out of range or a player would swap
-// slots with itself. The caller must check for stream overflow.
+// Reads a player update and returns true if its values pass the range and configuration checks
+// and a swap uses two different slots. The caller must check for stream overflow.
 // @retail 0x87ac0
 bool simulation_player_update_decode(s_bitstream *stream, s_simulation_player_update *update)
 {
@@ -200,18 +202,9 @@ static __forceinline void player_action_clear_before_decode(s_player_action *act
 }
 #pragma inline_depth(8)
 
-#if GAME_BUILD
-/* Tells whether the table of objects has a place for this index, or whether it is NONE. All 32 bits come from another machine,
-   and the game looks an object up by the low 16 without a test. */
-static bool action_object_has_place(long object_index)
-{
-	return object_index == NONE ||
-		(g_object_headers && (object_index & k_record_pool_index_mask) < g_object_headers->maximum_count);
-}
-#endif
-
 // Reads a player action and returns whether its values are valid. The caller must check for stream overflow.
-// The aimed player is sent as an index, and the salt comes from this machine's own player records.
+// The sender supplies the slot of the player under the aim. The local player record supplies
+// the salt, the identifier that forms the high half of the player index.
 // @retail 0x874c0
 byte player_action_decode(s_bitstream *stream, s_player_action *action)
 {
@@ -285,22 +278,16 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 	{
 		long player_slot = bitstream_read_number(stream, k_session_index_bits);
 		long player_index = NONE;
-#if GAME_BUILD
-		// The network can run before the game has made its table of players.
-		if (!g_player_records)
-			return false;
-#endif
+		PORT_RETURN_IF(!g_player_records, false); // the network can run before the game has made its table of players
 		if (player_slot != NONE)
 			player_index = (*(short *)(g_player_records->data + g_player_records->size * player_slot +
 				(long)offsetof(s_player_datum, identifier))
 				<< k_record_pool_salt_shift) | player_slot;
 		result->aimed_player_index = player_index;
 	}
-#if GAME_BUILD
-	if (!action_object_has_place(result->target.reference.index) || !action_object_has_place(result->target.melee_target_index) ||
-		!action_object_has_place(result->target_object_index))
-		return false;
-#endif
+	// All 32 bits come from another machine.
+	PORT_RETURN_IF(!object_index_has_place(result->target.reference.index) ||
+		!object_index_has_place(result->target.melee_target_index) || !object_index_has_place(result->target_object_index), false);
 	return player_action_input_has_valid_values(action) != false;
 }
 

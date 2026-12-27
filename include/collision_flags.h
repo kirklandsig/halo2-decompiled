@@ -7,6 +7,8 @@
    Object kinds occupy bits 4 through 16 in e_object_kind order. When collision_trace_line requests
    objects but selects no kinds, as in k_collision_shot_mask, it tests all kinds.
    collision_point_is_inside_solid requires explicit kinds.
+   If neither crossing direction is selected, collision_trace_line tests both entry into solid
+   space and exit from it.
    collision_flags_to_test_flags moves bits 23 through 28 down to bits 0 through 5.
    The collision tree (BSP) tests the first five. The searches over clusters and objects use the any-hit
    flag to stop early. */
@@ -39,7 +41,7 @@ enum e_collision_query_bits
 	k_collision_entering_solid_bit = 23,
 	k_collision_leaving_solid_bit = 24,
 	k_collision_skip_two_sided_bit = 25,
-	k_collision_skip_surface_bit_1_bit = 26, /* skips surfaces whose own flags include k_surface_bit_1_flag */
+	k_collision_skip_surface_bit_1_bit = 26, /* Shot and sight queries use this to skip surfaces with k_surface_bit_1_flag. */
 	k_collision_skip_breakable_bit = 27,
 	k_collision_any_hit_bit = 28,
 	k_collision_adjust_hit_point_bit = 29,
@@ -121,6 +123,8 @@ enum e_collision_query_flags
 		k_collision_level_geometry_mask | k_collision_skip_surface_bit_1_flag,
 	k_collision_geometry_any_hit_mask =
 		k_collision_level_geometry_skip_surface_bit_1_mask | k_collision_any_hit_flag,
+	/* lightmap_trace_triangle uses this mask to limit object hits to scenery and machines.
+	   Only k_collision_lightmap_objects_mask requires objects to have lightmap models. */
 	k_collision_lightmap_scenery_machines_mask =
 		k_collision_geometry_and_objects_mask | k_collision_scenery_flag |
 		k_collision_machine_flag | k_collision_skip_surface_bit_1_flag,
@@ -168,7 +172,7 @@ enum
 	_surface_moves_things_bit = 5,
 
 	k_surface_two_sided_flag = 1,
-	k_surface_bit_1_flag = 2,
+	k_surface_bit_1_flag = 2, /* Shot and sight queries pass through these surfaces. Decals cannot attach to them. */
 	k_surface_breakable_flag = 1 << _surface_breakable_bit,
 	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* what lies on it */
 	k_surface_without_decals_mask = k_surface_two_sided_flag | k_surface_bit_1_flag |

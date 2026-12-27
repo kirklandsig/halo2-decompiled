@@ -74,9 +74,9 @@ CHECK_OFFSET(s_global_preferences_globals, current, 8);
 
 extern s_global_preferences_globals global_preferences_globals;
 
-/* Loads preferences once and checks the saved values. A missing file, short read, wrong version or bad signature
-   restores defaults. If the file opened, the game tries to save the defaults and queues a resize to one
-   record. */
+/* Loads preferences once and checks the saved values. A missing file, failure to open the file, short read,
+   wrong version or bad signature restores defaults. If the file opens but the record fails a check,
+   the game tries to save the defaults and queues a resize to one record. */
 void __fastcall global_preferences_initialize(void);
 
 /* Saves changed preferences and flushes the file. If the file is open, it waits for pending writes
@@ -100,19 +100,19 @@ struct s_game_variant;
    Slayer defaults and returns NONE. */
 long __stdcall global_preferences_get_game_variant(s_game_variant *variant);
 
-/* Remembers the selected playlist unless hopper_index is NONE. */
-void __fastcall global_preferences_set_playlist(long hopper_index);
+/* Remembers the selected playlist unless its index is NONE. */
+void __fastcall global_preferences_set_playlist(long playlist_index);
 
 /* Remembers the difficulty chosen for the solo campaign, kept between easy and legendary. */
 void __fastcall global_preferences_set_solo_difficulty(long difficulty);
 
-/* Writes the solo campaign setting, clamped to easy through legendary. */
+/* Copies the saved solo campaign difficulty to *difficulty, clamped to easy through legendary. */
 void __fastcall global_preferences_get_solo_difficulty(long *difficulty);
 
 /* Remembers the campaign difficulty chosen in the lobby, kept between easy and legendary. */
 void __fastcall global_preferences_set_lobby_difficulty(long difficulty);
 
-/* Writes the lobby campaign setting, clamped to easy through legendary. */
+/* Copies the saved lobby campaign difficulty to *difficulty, clamped to easy through legendary. */
 void __fastcall global_preferences_get_lobby_difficulty(long *difficulty);
 
 #endif

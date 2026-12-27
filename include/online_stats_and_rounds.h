@@ -9,6 +9,6 @@ bool __fastcall online_stats_write_succeeded(long task_index);
 
 /* Advances the task and returns true only if the service says the round extension is unavailable.
    This error lets the round stay registered. */
-bool __fastcall online_task_service_unavailable(long task_index);
+bool __fastcall online_round_extension_unavailable(long task_index);
 
 #endif

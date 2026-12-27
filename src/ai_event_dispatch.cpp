@@ -6,6 +6,7 @@
 
 #include "object_kinds.h"
 #include "object_datum.h"
+#include "unit_record.h"
 #include "object_queries.h"
 #include "player_queries.h"
 #include "squads.h"
@@ -279,7 +280,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_actor_index, 
 					return NULL;
 				s_actor_view *actor = actor_get(index);
 				*current_index = index;
-				*next_index = actor->next_index;
+				*next_index = actor->next_clump_actor_index;
 				return actor;
 			}
 		};
@@ -327,35 +328,36 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	s_ai_unit_event *event)
 {
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
-	s_slot_object_view *source_object =
-		(s_slot_object_view *)headers[source_object_index & k_record_pool_index_mask].object;
+	s_unit_record *source_object =
+		(s_unit_record *)headers[source_object_index & k_record_pool_index_mask].object;
 	short team = NONE;
 	s_actor_view *actor = NULL;
 	point3f position;
 
 	// An attached source uses its own position and the root object's cluster.
 	object_get_world_position(source_object_index, &position);
-	s_location const *location = &((s_object_common_datum *)source_object)->location;
+	s_location const *location = &source_object->location;
 	if (source_object->parent_index != NONE)
 		location = &((s_object_common_datum *)headers[
 			object_get_root(source_object_index) & k_record_pool_index_mask].object)->location;
 
-	// Identify the sender and record a player shot before testing listeners.
+	// Only units have a controlling player. Other sources use just the common object fields.
+	// A biped's shot updates its player's timer before the hearing test.
 	if (actor_index != NONE)
 	{
 		actor = actor_get(actor_index);
 		team = actor->team;
 	}
-	else if (source_object->type == _object_kind_biped && source_object->player_index != NONE)
+	else if (source_object->object_type == _object_kind_biped && source_object->controlling_player != NONE)
 	{
 		s_player_datum *player = (s_player_datum *)(g_player_records->data +
-			(source_object->player_index & k_record_pool_index_mask) * sizeof(s_player_datum));
+			(source_object->controlling_player & k_record_pool_index_mask) * sizeof(s_player_datum));
 		team = player->team;
 	}
 
-	if (event->stimulus_kind == _ai_stimulus_gunfire && source_object->type == _object_kind_biped && source_object->player_index != NONE)
+	if (event->stimulus_kind == _ai_stimulus_gunfire && source_object->object_type == _object_kind_biped && source_object->controlling_player != NONE)
 	{
-		s_ai_player *ai_player = ai_player_get(source_object->player_index);
+		s_ai_player *ai_player = ai_player_get(source_object->controlling_player);
 		if (ai_player)
 			ai_player->last_shot_time = g_game_time_globals->game_time;
 	}
@@ -414,6 +416,6 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	if (event->stimulus_kind == _ai_stimulus_detonation)
 		flock_on_nearby_event(&position);
 	else if (event->stimulus_kind == _ai_stimulus_gunfire &&
-		((1 << source_object->type) & k_object_unit_mask) && source_object->player_index != NONE)
+		((1 << source_object->object_type) & k_object_unit_mask) && source_object->controlling_player != NONE)
 		g_ai_shared_state->last_player_shot_time = g_game_time_globals->game_time;
 }

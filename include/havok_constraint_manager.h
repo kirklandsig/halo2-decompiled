@@ -54,13 +54,15 @@ public:
 	c_havok_contact_constraint_manager(c_havok_world_constraint_removal_view *owner,
 		hkEntity *first, hkEntity *second);
 	virtual ~c_havok_contact_constraint_manager();
+	/* Returns the part of the constraint that adds and removes points in the solver arrays. */
 	__forceinline s_havok_contact_constraint_prefix &contacts()
 	{
 		return *(s_havok_contact_constraint_prefix *)&constraint;
 	}
 
-	/* Adds a point and reports it to the world and both bodies. Returns an ID, or 0xffff
-	   if more than 250 points already exist or a listener rejects the new one. */
+	/* Adds a point, reports it to the world and both bodies, and returns its ID.
+	   Returns k_havok_contact_id_none (0xffff) if more than 250 points already exist
+	   or a listener rejects the new one. */
 	virtual unsigned short add(s_havok_contact_entity_body const *first,
 		s_havok_contact_entity_body const *second,
 		void const *input, s_havok_solver_contact_point const *point);

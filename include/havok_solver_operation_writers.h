@@ -1,4 +1,5 @@
-/* Joint and contact builders share the solver's row and operation buffers. */
+/* Defines how joint and contact builders address their shared solver rows and operations.
+   It also declares the joint header writer and the type used to store solver callbacks. */
 
 #ifndef HAVOK_SOLVER_OPERATION_WRITERS_H
 #define HAVOK_SOLVER_OPERATION_WRITERS_H

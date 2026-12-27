@@ -27,6 +27,7 @@ enum
 	k_shader_vector_count = 42,
 	k_shader_switch_count = 8,
 	k_shader_texture_count = 64,
+	k_shader_texture_value_count = 8,
 	k_shader_combiner_part_count = 16,
 	k_shader_vertex_slot_count = 16,
 	k_shader_vertex_slot_components = 4
@@ -61,14 +62,21 @@ struct s_shader_texture_slot
 		real detail_bias;
 		long detail_bias_bits;
 	};
-	real frame; /* wraps at the bitmap count */
-	real scale_u;
-	real scale_v;
-	real scale_w;
-	real offset_u;
-	real offset_v;
-	real offset_w;
-	real rotation;  /* in turns */
+	union
+	{
+		real animated_values[k_shader_texture_value_count]; /* indexed by e_shader_texture_value */
+		struct
+		{
+			real frame; /* wraps at the bitmap count */
+			real scale_u;
+			real scale_v;
+			real scale_w;
+			real offset_u;
+			real offset_v;
+			real offset_w;
+			real rotation;  /* in turns */
+		};
+	};
 	byte unknown38[0x40 - 0x38];
 };
 
@@ -81,6 +89,7 @@ CHECK_OFFSET(s_shader_texture_slot, height, 0xc);
 CHECK_OFFSET(s_shader_texture_slot, detail_level, 0x10);
 CHECK_OFFSET(s_shader_texture_slot, detail_bias, 0x14);
 CHECK_OFFSET(s_shader_texture_slot, detail_bias_bits, 0x14);
+CHECK_OFFSET(s_shader_texture_slot, animated_values, 0x18);
 CHECK_OFFSET(s_shader_texture_slot, frame, 0x18);
 CHECK_OFFSET(s_shader_texture_slot, scale_u, 0x1c);
 CHECK_OFFSET(s_shader_texture_slot, rotation, 0x34);
@@ -95,7 +104,7 @@ struct s_render_reset_state
 	long part_material_index;  /* original tag even when the part uses the default material */
 	union
 	{
-		long fields[k_shader_pass_pointer_count];
+		long pass_pointer_words[k_shader_pass_pointer_count];
 		struct
 		{
 			s_material_shader_data const *material;
@@ -142,7 +151,7 @@ struct s_render_reset_state
 CHECK_SIZE(s_render_reset_state, 0x1fc0);
 CHECK_OFFSET(s_render_reset_state, index, 0x0);
 CHECK_OFFSET(s_render_reset_state, previous_index, 0x4);
-CHECK_OFFSET(s_render_reset_state, fields, 0xc);
+CHECK_OFFSET(s_render_reset_state, pass_pointer_words, 0xc);
 CHECK_OFFSET(s_render_reset_state, material, 0xc);
 CHECK_OFFSET(s_render_reset_state, tables, 0x10);
 CHECK_OFFSET(s_render_reset_state, stage_group, 0x14);

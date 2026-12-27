@@ -38,8 +38,9 @@ struct s_query_batch_result
 	vector3f surface_vector; // World units per second when has_surface_velocity is set
 };
 
-/* Initializes count results to misses, even without a query shape. Keeps the nearest eligible contact
-   per sphere whose upward normal component exceeds minimum_normal_z.
+/* Finds the nearest eligible ground contact for each sphere whose contact normal has an upward
+   component greater than minimum_normal_z.
+   Initializes count results to misses, even without a query shape.
    A closer candidate can overwrite the material, surface motion or plane normal even if rejected.
    An accepted candidate replaces the plane normal with the contact normal. */
 void __stdcall havok_component_query_ground_contacts(

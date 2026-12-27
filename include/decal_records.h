@@ -230,8 +230,8 @@ long __stdcall decal_copy_to_cluster(long cluster_index, long source_index);
    the level has been loaded. One that lies in no cluster stays in the list. */
 void decals_update_locations(void);
 
-/* Deletes the decals placed by the level and moves all others from the cluster lists to the unassigned
-   list. */
+/* Deletes permanent groups whose first decal is in a cluster with level decal placements.
+   Moves all remaining decals from the cluster lists to the unassigned list. */
 void decals_leave_structure_bsp(void);
 
 /* Places level decals in newly visible clusters and removes permanent groups headed in clusters

@@ -58,8 +58,8 @@ PRIVATE __forceinline vector3f *havok_component_normalize_forward(transform4x3f 
 	return &matrix->forward;
 }
 
-// Takes the component out of the world, if it is there, and releases its bodies. Returns whether it was
-// there, for havok_component_end_rebuild.
+// Releases the component's bodies and returns true if the component was in the world.
+// Removes it from the world first if necessary. Pass the result to havok_component_end_rebuild.
 static inline bool havok_component_begin_rebuild(s_havok_component *component)
 {
 	bool was_active = TEST_FIELD_BIT(component->is_in_world);

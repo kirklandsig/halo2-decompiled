@@ -1,4 +1,5 @@
 /* Defines the physics state and the requests and results for each tick of a biped or creature.
+   A physics component links a game object to its bodies. The support is the body the character stands on.
    Start with s_character_motion_header for the state kept between ticks.
    Follow s_biped_physics_input to s_biped_physics_result for ground contact.
    Follow s_biped_movement_input to s_biped_physics_move for motion. */
@@ -44,7 +45,8 @@ class c_shape_kind_view;
 struct s_character_motion_header
 {
 	byte mode; /* e_biped_physics_mode */
-	byte lunge_countdown; /* ticks, refreshed during a lunge and counted down afterward */
+	byte lunge_countdown; /* Ticks left to skip impacts when the opposing component index differs from NONE.
+	                         A lunge refreshes the count. It counts down afterward. */
 	byte unknown02[2];
 	long object_index;
 	long carrier_object_index; /* current carrier or NONE */
@@ -180,10 +182,10 @@ struct s_biped_movement_input
 	short animation_graph_index;
 	short animation_index;
 	long support_component_index;
-	transform4x3f matrix;
+	transform4x3f matrix; /* support's transform at the last contact */
 	vector3f support_normal;
 	real stun_fraction; /* fraction of stun recovery remaining */
-	vector3f direction;
+	vector3f direction; /* forward axis used to convert walking input to world motion */
 	bool has_external_force;
 	byte unknowna9[3];
 	vector3f support_direction; /* ragdoll ground normal, or world up after contact expires */
@@ -208,7 +210,7 @@ struct s_biped_movement_input
 	real acceleration; /* acceleration limit in world units per second squared */
 	union
 	{
-		long direct_acceleration_bits; /* Copied as a word from the player settings. */
+		long direct_acceleration_bits; /* Copied as a 32-bit integer from the player settings. */
 		real direct_acceleration;
 	};
 	c_shape_kind_view *requested_shape; /* NULL skips the standing test */
@@ -297,7 +299,7 @@ struct s_biped_physics_move
 		long signed_flags;
 	};
 	long direction; /* e_movement_direction */
-	byte may_interrupt; /* permits the new animation to interrupt the current one */
+	byte may_interrupt; /* permits idle to interrupt the current animation */
 	byte unknown09[0x3];
 	vector3f velocity;
 	vector3f forward;

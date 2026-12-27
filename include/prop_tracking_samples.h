@@ -9,7 +9,9 @@
 #include "object_queries.h"
 
 /* prop_sample_object_motion records the object's world position and the location and velocity
-   of its outermost parent. A unit or creature uses its head as the sight point. */
+   of its outermost parent. A unit or creature uses its head marker as the sight point.
+   If the marker is missing, a unit uses its first model node and a creature uses the center
+   of its bounds. Other objects use their world position. */
 struct s_prop_motion_sample
 {
 	point3f sight_point;

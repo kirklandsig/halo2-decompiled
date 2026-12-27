@@ -1,5 +1,6 @@
-/* A player who was killed by a teammate can remove the betrayer from the game: who it was, the prompt that asks, and
-   the removal. player_betrayal_limits.cpp keeps the scores behind it. */
+/* Records the first betrayer, offers the victim a chance to request removal and asks the host
+   to remove the betrayer's machine. A teammate who assists in the kill can be recorded before
+   the killer. player_betrayal_limits.cpp keeps the scores behind the prompt. */
 
 #ifndef PLAYER_BETRAYAL_PROMPT_H
 #define PLAYER_BETRAYAL_PROMPT_H

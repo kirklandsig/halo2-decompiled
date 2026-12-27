@@ -8,7 +8,8 @@
 #define k_havok_default_angular_damping 0.05f
 #define k_havok_default_restitution 0.4f
 
-// The identity quaternion has zero vector part and a scalar part of one.
+// Sets the body's rotation to the identity quaternion.
+// Its vector part is zero and its scalar part is one.
 inline void havok_body_set_identity_rotation(__m128 &rotation)
 {
 	rotation = _mm_setzero_ps();

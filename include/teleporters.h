@@ -20,7 +20,7 @@ enum e_teleporter_player_flags
 	   host reports that timer as running. */
 	_teleporter_player_blocking_teleporter_bit = 2,
 	_teleporter_player_near_entrance_bit = 7,       /* The unit is on foot near a ready entrance this tick. */
-	_teleporter_player_teleported_bit = 8,          /* A tick without near_entrance clears this bit. */
+	_teleporter_player_teleported_bit = 8,          /* A tick with a unit but no entrance mark clears this bit. */
 };
 
 /* The fields of a player in g_player_records that a teleporter uses. */

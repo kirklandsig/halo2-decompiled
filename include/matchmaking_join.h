@@ -1,4 +1,6 @@
-/* The party keeps its own session while its players join the match. */
+/* Matchmaking moves the party's players into a match while keeping the party session alive.
+   The party host tracks the transfer and requests the start if it hosts the match.
+   Otherwise the party waits for the match host to start play. */
 
 #ifndef MATCHMAKING_JOIN_H
 #define MATCHMAKING_JOIN_H
@@ -6,9 +8,10 @@
 class c_session_state;
 class c_session_state_matchmaking;
 
-/* Joins the match that the party leader has chosen, if the party is live and has a destination. Each machine closes
-   any other match before requesting to join with its own players. A machine already in the destination skips the
-   join. The leader requests places for the whole party, so followers leave their levels and ratings at NONE. */
+/* Requests entry to the leader's chosen match for the players on this machine.
+   The party must be live and have a destination. Each machine closes any other match first.
+   A machine already in the chosen match or without local players skips the request.
+   The leader requests places for the whole party, so followers leave their levels and ratings at NONE. */
 void __fastcall matchmaking_follow_leader(c_session_state *context);
 
 /* Returns true when this machine requests entry to the match or its postgame screen, asks the match

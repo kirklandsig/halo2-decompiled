@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Builds the marker that multiplayer games show over a player: at the head of the player's unit, colored by
-   voice chat and activity, or for a while at the place where the player died. */
+/* Builds the marker that multiplayer games show over a player. Voice chat and activity
+   determine its color at the unit's head. After death it can mark the place where the
+   player died for a while.
+   Also defines the shared RGB pointers for gray, red, blue and yellow. */
 
 #include "string_handles.h"
 #include "base_definitions.h"

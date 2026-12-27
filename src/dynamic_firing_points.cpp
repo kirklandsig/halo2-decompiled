@@ -67,7 +67,8 @@ enum
 #define DYNAMIC_FIRING_SET_GET(index) \
 	((s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data + ((index) & k_record_pool_index_mask) * sizeof(s_dynamic_firing_set)))
 
-// Release the set and even a scenario position claim. Remember the owner for a later retry.
+// Detaches the actor and releases its position claims, including any scenario claim.
+// The actor keeps the owner for a later retry.
 // The last user frees the set.
 // @retail 0x26dc20
 void dynamic_firing_points_detach_actor(long actor_index)
@@ -151,11 +152,12 @@ long dynamic_firing_points_create_cover(long object_index)
 	return result;
 }
 
-// Returns true if the owner still exists and its firing points remain valid.
-// Checks at most once per tick. The root object's ground point must still have a sector and
-// be within 0.05 units of the original point for cover or 0.2 for rings. For cover, the owner's
-// up and forward axes must also stay within about 26 and 8 degrees of their original directions,
-// respectively.
+// Returns true if the set passed its last check or was just created.
+// Checks at most once per tick. Deleting the owner leaves the cached result unchanged
+// until the next check. The owner must exist and the root object's ground point must
+// still have a sector. The point must stay within 0.05 units of its original position
+// for cover or 0.2 for rings. For cover, the owner's up and forward axes must also stay
+// within about 26 and 8 degrees of their original directions, respectively.
 // @retail 0x26dc90
 bool dynamic_firing_set_is_valid(long record_index)
 {
@@ -245,10 +247,10 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 				point.z = z;
 
 				// Test reachability in the same coordinate system as the owner's ground point.
-				short output_index = record->point.binding_index;
-				if (path_node_point_from_world(output_index, &point, &output->point))
+				short binding_index = record->point.binding_index;
+				if (path_node_point_from_world(binding_index, &point, &output->point))
 				{
-					output->binding_index = output_index;
+					output->binding_index = binding_index;
 					if (path_find_reachable_sector(&record->point.point, &output->point, record->sector_index, output_sector))
 					{
 						if (output_world_point)
@@ -516,7 +518,8 @@ long dynamic_firing_points_generate_rings(long object_index)
 					structure = g_loaded_level_section;
 					if (structure->pathfinding_count > 0)
 						saved_pathfinding = structure->pathfinding;
-					// The probe takes a long pointer but writes a complete path point.
+					// The probe writes the ground contact into entry->point.
+					// On a miss it writes the supplied world point and returns NONE.
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,
 						&entry->point, &collision);
 

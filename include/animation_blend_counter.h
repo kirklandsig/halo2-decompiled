@@ -26,8 +26,8 @@ struct s_blend_orientation;
    the counter alone, even if finished. */
 void __fastcall animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration);
 
-/* Advances the blend counter by one tick toward its end and marks it finished when it arrives.
-   Returns true on every advance, including the final tick. Disabled or finished counters return false. */
+/* Returns true when the counter advances one tick toward its end, including the final tick.
+   Marks the counter finished when it arrives. Disabled or finished counters return false. */
 bool __fastcall animation_blend_counter_advance(s_blend_counter *counter);
 
 real __fastcall animation_blend_seconds_remaining(s_blend_counter const *counter);

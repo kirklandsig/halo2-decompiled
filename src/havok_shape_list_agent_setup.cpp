@@ -85,8 +85,8 @@ void c_havok_shape_list_agent::is_swapped(bool *result)
 // Updates the child agents to reflect the current collision filter.
 // The virtual signature uses the swapped agent's argument types.
 // Here the first argument points to the list body and the second to its partner.
-void c_havok_shape_list_agent::update_filter(s_havok_shape_list_other_shape **list_body,
+void c_havok_shape_list_agent::update_filter(s_havok_shape_list_dispatch_shape **list_body,
 	s_havok_shape_list_side const *other, s_havok_shape_list_query_input const *context)
 {
-	havok_shape_list_agent_update_filter((s_havok_shape_list_side const *)list_body, (s_havok_shape_list_other_shape **)other, context);
+	havok_shape_list_agent_update_filter((s_havok_shape_list_side const *)list_body, (s_havok_shape_list_dispatch_shape **)other, context);
 }

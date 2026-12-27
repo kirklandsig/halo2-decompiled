@@ -315,7 +315,9 @@ public:
 	/* Create the listener that flags new contacts below the separation threshold for rejection.
 	   Registration is optional. Ignore calls while enabled. */
 	void havok_world_enable_contact_threshold(s_havok_world_option registration);
-	/* Disabling removes a registered listener and frees it even if it was never registered. */
+	/* Turns off the contact threshold and frees its listener.
+	   If the listener is registered, the world removes it from the contact list first.
+	   The world also frees a listener that was never registered. */
 	void havok_world_disable_contact_threshold();
 
 	void havok_world_add_island_listener(c_havok_island_listener *island_listener);

@@ -47,7 +47,7 @@ enum e_hud_widget_input
 	_hud_input_out_of_grenades, /* Tests only the selected grenade type. */
 	_hud_input_first_grenade_count,
 	_hud_input_second_grenade_count,
-	_hud_input_seconds_while_shield_low,
+	_hud_input_game_seconds_if_shield_low,
 	_hud_input_camouflage_left = 24,
 	_hud_input_zero_32 = 32,
 	_hud_input_zero_33,
@@ -59,7 +59,7 @@ enum e_hud_widget_input
 	_hud_input_barrel_cycle,
 	_hud_input_is_overheated,
 	_hud_input_loaded_fraction,
-	_hud_input_seconds_while_overheated,
+	_hud_input_game_seconds_if_overheated,
 	_hud_input_battery_fraction, /* Fraction remaining, as for battery_percent expressed in percent. */
 	_hud_input_target_fraction, /* Lock acquisition progress. Zero again once the target is locked. */
 
@@ -81,6 +81,8 @@ enum e_hud_condition_mask
 	k_hud_condition_mask_count
 };
 
+/* The player's model selects the HUD style. The alternate style uses a second set of images,
+   colors and sounds. See new_hud_is_alternate_style. */
 enum e_hud_unit_conditions
 {
 	k_hud_unit_always_flag = 1 << 0,

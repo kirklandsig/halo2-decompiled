@@ -6,7 +6,7 @@
 // The entry selects the sphere, but the child key counts down as the entries advance.
 // @retail 0x2e7dc0
 void c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok_transform_agent_side const *multisphere_body,
-	s_havok_transform_agent_side const *other_body, void const *input, void *collector)
+	s_havok_transform_agent_side const *other_body, void const *input, void *collision_output)
 {
 	s_havok_multisphere const *shape = (s_havok_multisphere const *)multisphere_body->shape;
 	s_havok_transform_agent_placement placement(*multisphere_body->placement);
@@ -23,6 +23,6 @@ void c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok
 		sphere.radius = point.m128_f32[k_havok_sphere_radius_lane];
 		child.shape = &sphere;
 		child.key = child_key;
-		entry->agent->process_collision(&child, other_body, input, collector);
+		entry->agent->process_collision(&child, other_body, input, collision_output);
 	}
 }

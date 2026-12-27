@@ -25,7 +25,8 @@ inline void *havok_stack_array_allocate(long size)
 	return block;
 }
 
-/* The high bit of the capacity tells the base destructor to leave the buffer alone. */
+/* Declares the base array whose destructor releases the current buffer if the array owns it.
+   The high bit of the capacity tells the destructor to leave the buffer alone. */
 #define HAVOK_OWNED_ARRAY(name, T) \
 	struct name \
 	{ \

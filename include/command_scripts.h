@@ -28,13 +28,16 @@ enum
 	_script_order_jump_by_angle = 7,           /* angle in degrees, then speed */
 	_script_order_jump_by_velocity = 8,        /* forward speed, then upward speed */
 	_script_order_play_recording = 9,          /* look up the recording by reference */
-	_script_order_play_animation = 10,         /* selector chooses an impulse animation */
+	_script_order_play_animation = 10,         /* selector requests a single animation, such as a flinch or dive.
+	                                             Selectors 9 and 10 only wait until the current animation can be interrupted. */
 	_script_order_wait_for_dialogue = 11,      /* fails to start despite the dialogue priority test on update */
 	_script_order_wait_for_condition = 12,     /* selector chooses an alertness test or a signal */
 	_script_order_kill = 13,                   /* selector controls whether the kill is silent */
 	_script_order_run_behavior = 14,           /* selector names the behavior */
-	_script_order_fly_to_point = 15,           /* primary_argument gives the arrival radius */
-	_script_order_fly_through = 16,            /* pass within primary_argument of the point */
+	/* All three flight orders use primary_argument as the arrival radius.
+	   Zero selects the actor's usual arrival radius. */
+	_script_order_fly_to_point = 15,           /* fly to the destination */
+	_script_order_fly_through = 16,            /* pass within the arrival radius of the point */
 	_script_order_fly_to_point_and_face = 17,  /* face second_reference on arrival */
 	_script_order_formation = 18,              /* form up between reference and second_reference */
 	_script_order_start_move = 19,             /* continue the script while the actor moves */
@@ -204,7 +207,8 @@ inline s_command_script *command_script_get(long cs_index)
 /* Allocate room for 40 command scripts and 10 joint scripts. */
 void __fastcall command_script_pools_initialize(void);
 
-/* The three queue operations return a command script index or NONE if the script pool is full.
+/* The three queue operations create a queued instance of the script definition named by script_index.
+   They return the instance's index in g_command_scripts or NONE if the script pool is full.
    Passing NONE for thread_index requests a new thread. If it cannot start, the script is still
    queued with thread_index set to NONE. */
 
@@ -263,8 +267,9 @@ void __fastcall command_script_clear_follow_target(long cs_index);
    those targets refer to something else. */
 void __fastcall command_script_forget_object(long actor_index, long object_index);
 
-/* Returns true and writes a positive speed only for a non-swarm actor whose first script is running
-   an order or ready to run its thread. Otherwise leaves crouch_speed_out untouched. */
+/* Returns true and writes the crouch speed if the actor is outside a swarm and its first script
+   supplies a positive speed while running an order or ready to run its thread.
+   Otherwise returns false and leaves crouch_speed_out untouched. */
 bool __fastcall command_script_get_crouch_speed(long actor_index, real *crouch_speed_out);
 
 /* Checks that both the point set and the point within it exist in the scenario. */
@@ -274,7 +279,8 @@ bool __fastcall command_script_point_is_valid(long reference);
    Firing takes priority over lowering the weapon. */
 void __fastcall command_script_apply_controls(long actor_index);
 
-/* Clears the pending impulse, ticks the three behavior requests and clears each expired request. */
+/* Clears the flag for a pending reaction to a physical impulse and counts down the three behavior requests.
+   The caller advances these timers after a behavior decision succeeds. Each expired request is cleared. */
 void __fastcall actor_behavior_tick_requests(long actor_index);
 
 #endif

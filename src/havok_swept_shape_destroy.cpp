@@ -9,13 +9,12 @@ public:
 	virtual void destroy(unsigned int flags) = 0; // The deleting destructor.
 };
 
-// Releases the child. The reference_count read through c_havok_referenced_object is the same
-// count the child inherits from c_sized_reference.
+// Releases the child and deletes an uncached child when its reference count reaches zero.
 // A cached child keeps one reference even when the wrapper releases the last one.
 // @retail 0x2dbc40
 c_havok_swept_shape::~c_havok_swept_shape()
 {
-	c_havok_referenced_object *object = (c_havok_referenced_object *)child;
+	c_havok_sweep_radius_base *object = child;
 	object->reference_count--;
 	if (object->reference_count == 0)
 	{

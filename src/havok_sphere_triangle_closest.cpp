@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Closest point queries transform the triangle's corners into world space.
-// Both shapes' radii count towards the contact distance.
+// These queries report the closest point on a rounded triangle when its gap from a sphere is below tolerance.
+// They transform the triangle's corners into world space and subtract both radii from the distance
+// between the sphere's center and the triangle.
 #include "havok_shuffle_orders.h"
 #include "havok_agent_queries.h"
 #include "havok_triangle_distance.h"

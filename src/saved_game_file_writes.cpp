@@ -29,7 +29,7 @@ bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void 
 	bool queued = false;
 	s_saved_game_file_task *write_task = task;
 	s_saved_game_file_location location;
-	location.name[0] = 0;
+	location.directory[0] = 0;
 	location.display_name[0] = 0;
 	if (saved_game_file_get_location(file_index, &location))
 	{

@@ -117,10 +117,12 @@ long clump_find_object_prop(long clump_index, long object_index);
 /* Start at the first member. clump_advance_member_walk returns each actor in turn. */
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
 
-/* Tells whether an actor may announce a search. The actor needs a clump and a live target
+/* Returns true if the actor may announce a search. The actor needs a clump and a live target
    whose search outcome has not been announced. For enemies of the players, no other actor
-   on their side may have contact with the target. Other clumps wait for a second without
-   player gunfire and for members to lose contact with their targets. */
+   on their side may have contact with the target. A side can include several teams, as
+   defined by ai_team_get_side. Other clumps wait for a second without player gunfire and
+   for members to lose contact with their targets. An actor that has just lost a target
+   still counts as having contact with it. */
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
 /* Update clump membership, shared props and alertness on a schedule.

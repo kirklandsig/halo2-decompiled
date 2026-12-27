@@ -1,5 +1,6 @@
-/* The scenario pairs each object placement with a palette entry. Some objects live across the map,
-   others appear and disappear as the player moves between structure BSPs, the sections of the map. */
+/* A scenario placement selects an object's tag through a palette entry. A palette index of NONE
+   means there is no entry. Some objects live across the map. Others appear and disappear as the
+   player moves between structure BSPs, the sections of the map. */
 
 #ifndef SCENARIO_OBJECT_PLACEMENT_H
 #define SCENARIO_OBJECT_PLACEMENT_H

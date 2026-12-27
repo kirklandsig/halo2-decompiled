@@ -122,7 +122,8 @@ static inline s_combat_unit_view *combat_unit_get(long object_index)
 // Updates the actor's aim, firing state and trigger commands for this tick.
 // A pending grenade attempt takes priority over gunfire. During a burst the actor skips target
 // selection. A jolt can still clear the target if the seat interrupts fire on acceleration
-// and the unit exceeds its acceleration limit. A failed aim calculation also clears the target.
+// and the unit exceeds its acceleration limit. Failure of the first barrel's aim check
+// also clears the target.
 // A blocked firing line extends the burst by one tick.
 // @retail 0x1fc7e0
 void __stdcall actor_update_weapon_fire(long actor_index)

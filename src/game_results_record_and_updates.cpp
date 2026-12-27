@@ -2,6 +2,8 @@
 /* The results of a multiplayer game: starting them, keeping them up to date and closing them, and the
    updates in which the host sends the changes to the other machines. Start at game_results_start, at the end.
    The game loop calls game_results_update each running tick. game_results_build_update compares snapshots.
+   The statistic table below sets both the limits on each counter and the bits used to send it.
+   game_results_list_players_and_teams sorts the final standings for display.
    The event recorder also uses player_get_body_position here to locate players for kills and objective events. */
 
 #include "base_definitions.h"
@@ -37,9 +39,6 @@
 
 enum
 {
-	k_first_damage_range = k_results_statistic_count,
-	k_first_pair_range = k_first_damage_range + k_results_category_statistics,
-	k_first_medal_range = k_first_pair_range + k_results_pair_statistics,
 	k_result_time_bits = k_stream_dword_bits,
 	k_result_standing_bits = 5,
 	k_result_score_bits = 16,
@@ -60,7 +59,8 @@ enum
 #define RESULT_DAMAGE_COUNTER(category) \
 	((long)s_game_results_snapshot::k_damage_counter_offset + (category) * (long)s_game_results_snapshot::k_damage_counter_stride)
 
-// Byte addressing keeps the original indexed load when the connection check is inlined.
+// Reads observer->channels[index].state. Byte addressing keeps the original indexed load
+// when the connection check is inlined.
 #define RESULTS_CHANNEL_STATE(observer, index) \
 	(*(long *)((byte *)(observer) + (index) * (long)sizeof(s_network_observer_channel) \
 		+ (long)offsetof(s_network_observer, channels) + (long)offsetof(s_network_observer_channel, state)))
@@ -955,6 +955,8 @@ long game_results_find_host_machine(byte *results)
 }
 
 // Match setup reads team and rating fields within the configuration of s_game_results_player_view.
+// The configuration follows s_player_settings_block. When each party is a team, the first
+// player's clan ID supplies the team identity if present.
 // Roster changes use s_result_player_identity for the signed address index.
 struct s_game_results_player
 {
@@ -964,10 +966,12 @@ struct s_game_results_player
 	byte unknown0e[2];
 	struct
 	{
-		byte unknown00[0x70];
+		byte name_appearance_and_group_title[offsetof(s_player_settings_block, team_index) -
+			sizeof(g_network_empty_identifier)];
 		byte team_identity[sizeof(g_network_empty_identifier)];
 		char team_index;
-		byte unknown7d[0xb];
+		byte handicap_through_rated_playlist[offsetof(s_player_settings_block, adjusted_skill_level) -
+			offsetof(s_player_settings_block, handicap)];
 		short adjusted_skill_level;
 		short hopper_skill_level;
 		long rating_points;
@@ -1072,10 +1076,9 @@ long network_observer_find_channel_by_machine(
 	s_network_observer *observer, long owner, s_machine_address const *address);
 
 /* Returns true if this is a team game and the team is marked as participating.
-   The next function reads the team's current round score, or NONE if unavailable.
-   These helpers do the same as game_engine_team_is_active and statborg_get_team_score.
+   These helpers do the same as game_engine_team_has_participated and statborg_get_team_score.
    They are inline to match the original's code. */
-static __forceinline bool game_results_team_is_in_game(long team)
+static __forceinline bool game_results_team_has_participated(long team)
 {
 	bool result = false;
 
@@ -1086,11 +1089,12 @@ static __forceinline bool game_results_team_is_in_game(long team)
 	return result;
 }
 
+// Returns the team's current round score, or NONE if unavailable.
 static __forceinline long game_results_read_running_team_score(long team)
 {
 	long result = NONE;
 
-	if (game_engine_statborg_inline() && game_engine_is_team_variant() && game_results_team_is_in_game(team))
+	if (game_engine_statborg_inline() && game_engine_is_team_variant() && game_results_team_has_participated(team))
 	{
 		result = game_engine_statborg_inline()->teams[team].round_score;
 	}
@@ -1115,7 +1119,7 @@ void game_results_update(void)
 		long team = 0;
 		while (team < (long)k_results_slot_count)
 		{
-			if (game_engine_team_is_active(team))
+			if (game_engine_team_has_participated(team))
 			{
 				if (!g_game_results.teams[team].active)
 				{
@@ -1383,7 +1387,7 @@ static inline s_player_datum *record_player_try_get(long index)
 	return result;
 }
 
-// Compares the player keys so the same player can be recognized in a different roster slot.
+// Returns true if the player keys match. This identifies a player who moves to another roster slot.
 static inline bool record_identifier_equal(void const *first, void const *second)
 {
 	return memcmp(first, second, sizeof(t_player_key)) == 0;
@@ -1405,8 +1409,7 @@ void game_results_rearrange_players(void)
 		s_result_player_identity *current_players = (s_result_player_identity *)game_results_get_player_view(0);
 		dword (*current_pairs)[k_results_slot_count] =
 			(dword (*)[k_results_slot_count])g_game_results.counters.pairs;
-		s_result_event *sample =
-			(s_result_event *)(*(s_game_results_event_words (*)[k_results_event_capacity])g_game_results.samples);
+		s_result_event *sample = (s_result_event *)g_game_results.samples;
 		s_result_player_identity *player_record;
 		long player_index;
 		long slot;
@@ -1498,6 +1501,7 @@ void game_results_rearrange_players(void)
 		}
 
 		// Remap player indices in recorded events and clear unmatched indices.
+		// The recorder copies each event as whole words. Here s_result_event exposes the two player slots.
 		for (i = 0; i < (long)k_results_event_capacity; i++, sample++)
 		{
 			char *player = sample->players;
@@ -1558,7 +1562,7 @@ void game_results_mark_active_teams(void)
 
 		for (team = 0; team < (long)k_results_slot_count; team++)
 		{
-			if (game_engine_team_is_active(team) && !g_game_results.teams[team].active)
+			if (game_engine_team_has_participated(team) && !g_game_results.teams[team].active)
 			{
 				g_game_results.teams[team].active = true;
 			}
@@ -1606,8 +1610,9 @@ static inline bool results_machine_is_connected(byte const *address)
 	return result;
 }
 
-/* Starts the results when a map begins: clears them and, in a multiplayer game, fills in the hopper (the settings
-   of a matchmaking playlist), the rules, the players, the teams and the machines from the options of the game.
+/* Initializes the results when a map begins. Clears the results block even if no multiplayer engine is active.
+   With an active engine, fills in the hopper (the settings of a matchmaking playlist), the rules, the players,
+   the teams and the machines from the game options.
    Recording starts too, except on distributed clients, which receive results from the host. */
 // @retail 0x195a40
 void game_results_start(void)

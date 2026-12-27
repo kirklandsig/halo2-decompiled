@@ -50,8 +50,9 @@ PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, rea
 	out->left.k = tkj + axis_sine.i;
 }
 
-// Draws one particle: a mesh that its random seed picks, turned and scaled by the properties of the tag.
-// Both modes that follow motion normalize the world velocity to get the model's up axis.
+// Draws one particle as a mesh chosen by its random seed and turned and scaled by the tag's properties.
+// Both modes that follow motion normalize the world velocity to get the up axis of the basis.
+// The model then turns about the left or up axis of that basis.
 // @retail 0x224fd0
 void __stdcall particle_on_model_draw(s_particle_datum const *particle, s_particle_input_cache *inputs,
 	point3f const *position, vector3f const *velocity, real scale, color4f const *color,

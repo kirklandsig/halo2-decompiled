@@ -1,6 +1,7 @@
 /* Every object type shares the scenario name table, cleanup list and script settings. The base type
-   supplies common function values and chooses the colors of each object. The cluster records and the
-   iterator below let collision tests visit the objects in a cluster, a region of the map. */
+   chooses each object's colors and supplies function values. A function value is a named number that
+   drives effects, colors or sounds. The cluster records and the iterator below let collision tests
+   visit the objects in a cluster, a region of the map. */
 
 #ifndef OBJECT_BASE_TYPE_H
 #define OBJECT_BASE_TYPE_H

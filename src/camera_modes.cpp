@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Chooses the camera of each local player and runs it: first person, following a unit in its seat, watching
-   a fatal fall or another player, the camera director's free camera, or the scripted camera. The command goes to
-   the camera observer, which moves the view. Start at camera_modes_update, near the end. */
+   a fatal fall or another player, the director's free or orbit camera, or the scripted camera.
+   The camera observer moves the view in response to the command. Start at camera_modes_update, near the end.
+   camera_compute_pose also finds a unit's view without switching cameras. */
 #include "object_kinds.h"
 #include "string_handles.h"
 #include "camera_modes.h"
@@ -217,7 +218,7 @@ void camera_update_seat_view(long local_index, bool force)
 				state->seat_index = NONE;
 				state->pitch = 0.0f;
 				state->yaw = 0.0f;
-				state->scale = 1.0f;
+				state->camera_offset_scale = 1.0f;
 				state->alternate = 0;
 				camera_install_update_callback(local_index, camera_follow_update, !force);
 			}
@@ -259,9 +260,10 @@ void __stdcall camera_scripting_set_enabled(byte is_enabled)
 	}
 }
 
-// Gives a local player the camera of the camera director. Sets it up if it was not in use, or with force.
+// Gives a local player control through the camera director. The director can run the free, orbit or
+// scripted camera. This function initializes the director if it was not in use or if force is true.
 // @retail 0x155d80
-void camera_activate_free_view(long local_index, bool force)
+void camera_activate_director(long local_index, bool force)
 {
 	s_camera_mode_state *entry = &g_camera_modes.entries[local_index];
 	if (force || entry->proc != camera_director_on_update)
@@ -486,13 +488,13 @@ void camera_modes_reset(void)
 #define k_first_person_cut_seconds 0.2f
 
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
-// camera_modes_update calls camera_activate_free_view in the original, so it must not be expanded there.
-__declspec(noinline) void camera_activate_free_view(long local_index, bool force);
+// camera_modes_update calls camera_activate_director in the original, so it must not be expanded there.
+__declspec(noinline) void camera_activate_director(long local_index, bool force);
 
-// Runs the camera of each assigned local player and passes its command to the observer. Each update routine gets only
-// the index of the local player and the elapsed seconds: its movement, look and zoom input is always zero. Only the
-// first assigned slot sees a pending reset or runs the scripted callback directly. A camera that sets no view sends
-// its last command again, without the flag for a view.
+// Runs the camera of each assigned local player and passes its command to the observer. Each update routine gets
+// the camera state, the input and a command to fill in. Only the local player index and elapsed seconds are filled
+// in on the input. Movement, look and zoom stay at zero. Only the first assigned slot sees a pending reset or runs
+// the scripted callback directly. A camera that sets no view sends its last command again with the view flag cleared.
 // @retail 0x1554b0
 void camera_modes_update(real elapsed)
 {
@@ -521,7 +523,7 @@ void camera_modes_update(real elapsed)
 				camera_update_player_mode(index, g_camera_modes.reset_pending);
 				break;
 			case _camera_control_director:
-				camera_activate_free_view(index, g_camera_modes.reset_pending);
+				camera_activate_director(index, g_camera_modes.reset_pending);
 				break;
 			case _camera_control_unchanged:
 				break;

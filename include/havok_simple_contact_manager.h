@@ -52,7 +52,8 @@ struct s_havok_contact_entity_body
 	s_havok_contact_entity *entity;
 };
 
-/* The world clears receiving_entity. Each entity then sets it for its own listeners. */
+/* Notify listeners when a contact ends or the manager reports contact results.
+   The world clears receiving_entity. Each entity then sets it for its own listeners. */
 void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *world,
 	s_havok_contact_event_header *event);
 void __cdecl havok_entity_notify_contact_removed(s_havok_event_listener_groups *entity,

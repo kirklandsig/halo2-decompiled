@@ -26,17 +26,12 @@
 #include "matrix_products.h"
 #include "camera_director_and_spectator.h"
 
+// Converts the free or orbit camera angles to a direction in world space.
 PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state const *state, vector3f *direction)
 {
-#if GAME_BUILD
-	double cosine = cos(state->pitch); /* kept as a double, as the original's float unit does not round it */
-	direction->i = (real)(cos(state->yaw) * cosine);
-	direction->j = (real)(sin(state->yaw) * cosine);
-#else
 	real cosine = (real)cos(state->pitch);
 	direction->i = (real)cos(state->yaw) * cosine;
 	direction->j = (real)sin(state->yaw) * cosine;
-#endif
 	direction->k = (real)sin(state->pitch);
 }
 
@@ -87,6 +82,7 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 	camera_command_make_valid(command);
 }
 
+// User zero shares the position at the start of the director state with the free camera.
 point3f *g_camera_director_primary_state;
 
 /* The object that the free camera moves along with (NONE for none) and the camera's position in the space of that
@@ -134,29 +130,29 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 	cross3f_staged(&side, forward, &command->up);
 	{
 		vector3f const *axis = &command->forward;
-		vector3f *v = &command->up;
+		vector3f *up = &command->up;
 		real sine = (real)sin(camera->roll);
 		real cosine = (real)cos(camera->roll);
 		real axis_k = axis->k;
-		real projection = axis->i * v->i;
-		projection += axis->j * v->j;
-		projection += axis_k * v->k;
+		real projection = axis->i * up->i;
+		projection += axis->j * up->j;
+		projection += axis_k * up->k;
 		projection *= 1.f - cosine;
-		real cross_i = axis->k * v->j - v->k * axis->j;
-		real cross_j = axis->i * v->k - axis->k * v->i;
-		real cross_k = axis->j * v->i - axis->i * v->j;
+		real cross_i = axis->k * up->j - up->k * axis->j;
+		real cross_j = axis->i * up->k - axis->k * up->i;
+		real cross_k = axis->j * up->i - axis->i * up->j;
 		real rotated_i = axis->i * projection;
-		rotated_i += cosine * v->i;
+		rotated_i += cosine * up->i;
 		rotated_i -= cross_i * sine;
-		v->i = rotated_i;
+		up->i = rotated_i;
 		real rotated_j = axis->j * projection;
-		rotated_j += cosine * v->j;
+		rotated_j += cosine * up->j;
 		rotated_j -= cross_j * sine;
-		v->j = rotated_j;
+		up->j = rotated_j;
 		real rotated_k = axis->k * projection;
-		rotated_k += cosine * v->k;
+		rotated_k += cosine * up->k;
 		rotated_k -= cross_k * sine;
-		v->k = rotated_k;
+		up->k = rotated_k;
 	}
 
 	/* The movement, in the world or along with the reference object. */

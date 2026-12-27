@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* Draws a view: render_view_passes, near the end, sets the order of the passes and is the place to start.
    The file also draws much of what they show: lights, the shadows of objects, the sky, weather, lens flares,
-   small placed models and the screen transition. Fade lists limit how many lights and shadows
-   a view keeps at full strength. Other functions lower the detail for a split screen, choose detail levels and
+   small placed models and the screen transition.
+   A depth group lets the renderer sort an object and its attachments together for camouflage or an overlay.
+   Fade lists limit how many lights and shadows a view keeps at full strength.
+   Other functions lower the detail for a split screen, choose detail levels and
    fades by distance, supply numbers to shaders and unpack colors, directions and vertex formats.
    screen_quad_get_vertex_attribute places screen images. object_submit_attachments queues flares,
    beams and liquids. transparent_objects_render and overlay_object_render draw over a copy of the scene. */
@@ -131,6 +133,7 @@
 #include "object_memory_and_update.h"
 #include "collision_result.h"
 #include "vector_magnitudes.h"
+#include "port_differences.h"
 
 matrix3x3 g_camera_tumbling_axes = {
 	{ 1.0f, 0.0f, 0.0f },
@@ -440,11 +443,16 @@ void placement_get_instance_colors(s_placement_variant const *settings, byte con
 }
 
 // Cuts a number down to a byte, limited to its range.
-PRIVATE inline byte placement_byte(real value)
+PRIVATE inline byte lens_flare_clamp_to_byte(real value)
 {
 	real clamped = 0.0f > value ? 0.0f : value > 255.0f ? 255.0f : value;
 	return (byte)clamped;
 }
+
+// Packing divides the direction range [-1, 1] and the amount range [0, 1] into 256 bins.
+// Both upper endpoints clamp to 255. Unpacking maps byte 255 back to exactly 1.
+#define k_flare_direction_scale 128.0f
+#define k_flare_amount_scale 256.0f
 
 // Packs a flare into its visibility slot. With k_lens_flare_stores_scale_flag the color field holds the scale
 // and the amount byte holds alpha. Otherwise the color includes alpha and the amount byte the flare strength.
@@ -455,17 +463,17 @@ void lens_flare_record_pack(long tag, point3f const *position, vector3f const *d
 	s_lens_flare_definition *definition = (s_lens_flare_definition *)g_tag_instances[tag & k_tag_index_mask].bytes;
 	record->tag = tag;
 	record->position = *position;
-	record->direction[0] = placement_byte((direction->i + 1.0f) * 128.0f);
-	record->direction[1] = placement_byte((direction->j + 1.0f) * 128.0f);
-	record->direction[2] = placement_byte((direction->k + 1.0f) * 128.0f);
+	record->direction[0] = lens_flare_clamp_to_byte((direction->i + 1.0f) * k_flare_direction_scale);
+	record->direction[1] = lens_flare_clamp_to_byte((direction->j + 1.0f) * k_flare_direction_scale);
+	record->direction[2] = lens_flare_clamp_to_byte((direction->k + 1.0f) * k_flare_direction_scale);
 	if (definition->flags_low & k_lens_flare_stores_scale_flag)
 	{
-		record->amount = placement_byte(alpha * 256.0f);
+		record->amount = lens_flare_clamp_to_byte(alpha * k_flare_amount_scale);
 		record->color = *(dword *)&scale;
 	}
 	else
 	{
-		record->amount = placement_byte(amount * 256.0f);
+		record->amount = lens_flare_clamp_to_byte(amount * k_flare_amount_scale);
 		record->color = pack_alpha_and_color3f(alpha, color);
 	}
 }
@@ -516,19 +524,6 @@ bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_
 byte g_render_placements_enabled;
 real g_render_object_screen_size_scale, g_render_split_screen_share;
 
-#if GAME_BUILD
-/* the player's setting, or NONE before it is read */
-static long g_split_screen_full_detail = NONE;
-
-/* Whether this is a split screen that keeps the detail of a single view, by the player's setting */
-bool split_screen_has_full_detail()
-{
-	if (g_split_screen_full_detail == NONE)
-		g_split_screen_full_detail = port_split_screen_full_detail();
-	return g_render_split_screen_active && g_split_screen_full_detail;
-}
-#endif
-
 // Sets the level of detail and enables or disables drawing passes according to the number of views.
 // Split screen reduces object detail and disables shadows, the bloom mask, placements and the passes
 // _render_mode_before_lights and _render_mode_after_lights.
@@ -572,11 +567,8 @@ void render_set_split_screen_detail(long view_count)
 		g_render_object_detail_level_limit = 4;
 		break;
 	}
-#if GAME_BUILD
-	/* The walls' cheaper forms are chosen by this scale: that of one view, if the player asks for it. */
-	if (split_screen_has_full_detail())
-		g_render_detail_scale = 0.85f;
-#endif
+	// The walls' cheaper forms are chosen by this scale: that of one view, if the player asks for it.
+	PORT_SET_IF(split_screen_has_full_detail(), g_render_detail_scale, 0.85f);
 	g_render_shadows_enabled = enabled;
 	g_render_pass_before_lights_enabled = enabled;
 	g_render_glow_pass_enabled = enabled;
@@ -657,9 +649,9 @@ struct s_node_matrix_cache
 	long count;
 	transform4x3f matrices[k_sky_cache_node_limit];
 };
-enum { k_sky_node_matrices_offset = 0x20, k_sky_render_cache_bytes = 0x6a8 };
-extern byte g_sky_render_cache[k_sky_render_cache_bytes];
-CHECK_LAYOUT(k_sky_node_matrices_offset + sizeof(s_node_matrix_cache) == k_sky_render_cache_bytes);
+enum { k_sky_node_matrices_offset = 0x20 };
+extern byte g_sky_render_cache[k_sky_model_cache_bytes];
+CHECK_LAYOUT(k_sky_node_matrices_offset + sizeof(s_node_matrix_cache) == k_sky_model_cache_bytes);
 #define SKY_NODE_MATRICES (*(s_node_matrix_cache *)(g_sky_render_cache + (long)k_sky_node_matrices_offset))
 
 extern long g_render_main_target_index;
@@ -1049,7 +1041,8 @@ PRIVATE __forceinline real color_delta(real value, real lower, real upper)
 	return value < lower ? lower : value > upper ? upper : value;
 }
 
-// Moves the red, green and blue of a packed color toward the target, each by at most step.
+// Moves each red, green and blue component toward the target by at most step on a scale from 0 to 1.
+// Packing rounds the resulting components to bytes and clears the alpha byte.
 // @retail 0x3e4e0
 void packed_color_approach(dword *current, dword const *target, real step)
 {
@@ -1783,7 +1776,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 	// From the light to the point opposite to it on the screen
 	vector3f reflected;
 	vector3f_scale(&g_render_view_storage.camera.forward, forward, &reflected);
-	vector3d_from_points3d((point3f const *)&delta, (point3f const *)&reflected, &reflected);
+	vector3d_from_points3d(&delta.xyz, &reflected.xyz, &reflected);
 	vector3f_scale(&reflected, 2.0f, &reflected);
 	// Depth and the projection of the vector to the viewer onto the flare direction weaken the flare.
 	real near_distance = definition->near_distance;
@@ -1975,16 +1968,9 @@ bool render_project_sphere_to_screen(point3f const *point, real radius, real *sc
 /* Gives the vector of length 1 that points along a heading and an elevation, both in radians. */
 PRIVATE __forceinline void direction_from_angle_pair(s_angle_pair const *angles, vector3f *direction)
 {
-#if GAME_BUILD
-	/* The PC build keeps the cosine products in double precision until assignment. */
-	double cosine = cos(angles->elevation);
-	direction->i = (real)(cos(angles->heading) * cosine);
-	direction->j = (real)(sin(angles->heading) * cosine);
-#else
 	real cosine = (real)cos(angles->elevation);
 	direction->i = (real)cos(angles->heading) * cosine;
 	direction->j = (real)sin(angles->heading) * cosine;
-#endif
 	direction->k = (real)sin(angles->elevation);
 }
 
@@ -2847,7 +2833,8 @@ void __stdcall object_submit_attachments(short group, long object_index)
 	}
 }
 
-/* The distance from the camera times its field of view ratio, as object_get_distance_fades takes it. */
+/* Returns the distance from the camera multiplied by its field of view ratio.
+   object_get_distance_fades uses this distance to calculate opacity. */
 PRIVATE __forceinline real object_view_distance(point3f const *position)
 {
 	real x = position->x - g_render_view_storage.camera.position.x;
@@ -3038,8 +3025,8 @@ void placement_submit_visible(void)
 			long batch_index = range->first_batch + i;
 			s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->placements, batch_index);
 			s_geometry_block_info *block = &TABLE_ENTRY(s_placement_block, table->pages, batch->page)->block;
-			signed char definition_index = batch->tag_reference_index;
-			if (definition_index < 0 || definition_index >= scenario->reference_count
+			signed char reference_index = batch->tag_reference_index;
+			if (reference_index < 0 || reference_index >= scenario->reference_count
 				|| batch->count <= 0 || !geometry_cache_block_acquire(block, k_geometry_block_read_and_wait)) continue;
 			s_tag_reference const *reference = &scenario->references[batch->tag_reference_index];
 			if (reference->tag_index == NONE)
@@ -3511,7 +3498,8 @@ long object_choose_detail_level(long object_index, real distance, s_model_distan
 		}
 		++level;
 	}
-	// Stay with the cached level near the border between two levels.
+	// Keep an adjacent cached level according to the fraction of the new distance band.
+	// Keep the nearer level below 0.8 and the farther level above 0.2.
 	signed char previous = object_get_cached_detail_level(object_index);
 	long previous_level = previous;
 	if (previous_level != NONE)
@@ -3765,6 +3753,9 @@ void light_lights_draw_all()
 	}
 }
 
+// The two dwords are depth_group_index and selection_mask in render_device.cpp's s_overlay_draw_request.
+enum { k_overlay_depth_group_word = 0, k_overlay_mask_word = 1 };
+
 // Draws one depth-sorted group for an object with an extra overlay shader, over a copy of the scene. payload holds
 // the index of the depth group and the flags of the entries to draw (transparent_queue_add_single_groups).
 // @retail 0x423c0
@@ -3772,8 +3763,9 @@ void __stdcall overlay_object_render(void *payload)
 {
 	dword const *selection = (dword const *)payload;
 	// The marked bit alone lets an entry through on either side of the depth layer's plane.
-	dword selection_mask = selection[1] | ~(VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) | VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit));
-	long depth_group_index = (long)selection[0];
+	dword selection_mask = selection[k_overlay_mask_word] |
+		~(VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) | VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit));
+	long depth_group_index = (long)selection[k_overlay_depth_group_word];
 	s_record_sources &group = g_render_queues.groups[_render_queue_view];
 	group.saved_flags = group.flags;
 	group.flags = 0;
@@ -3864,13 +3856,16 @@ PRIVATE __forceinline bool transparent_fog_pass_is_enabled()
 	return false;
 }
 
+// Byte positions of count and indices in render_device.cpp's s_merged_depth_groups.
+enum { k_merged_count_byte = 0, k_merged_indices_byte = 1 };
+
 // Draws a batch of see-through objects that do not overlap on screen, over a copy of the scene. payload holds the
 // number of depth groups and then the index of each, one byte apiece (transparent_queue_add_merged_groups).
 // @retail 0x41cc0
 void __stdcall transparent_objects_render(void *payload)
 {
 	byte const *depth_groups = (byte const *)payload;
-	long depth_group_count = depth_groups[0];
+	long depth_group_count = depth_groups[k_merged_count_byte];
 	dword mask = RENDER_MODE_FLAG(_render_mode_transparent_object);
 	if (transparent_fog_pass_is_enabled())
 		mask = RENDER_MODE_FLAG(_render_mode_transparent_object) | RENDER_MODE_FLAG(_render_mode_transparent_object_fog);
@@ -3881,7 +3876,8 @@ void __stdcall transparent_objects_render(void *payload)
 	group.first = group.count;
 	render_target_copy_screen(NONE, true);
 	for (long i = 0; i < depth_group_count; ++i)
-		visible_entries_queue_parts(_render_queue_view, NONE, depth_groups[i + 1], k_render_modes_of_transparent_objects, mask,
+		visible_entries_queue_parts(_render_queue_view, NONE, depth_groups[i + (long)k_merged_indices_byte],
+			k_render_modes_of_transparent_objects, mask,
 			RENDER_MODE_FLAG(_render_mode_transparent), RENDER_MODE_FLAG(_render_mode_transparent_object), false);
 	draw_render_mode(_render_mode_offscreen);
 	draw_render_mode(_render_mode_lightmap);
@@ -4011,10 +4007,10 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				}
 				// The first-person models, with a picture of what lies behind the crosshair for weapons that show it
 				g_first_person_rendering = 1;
-				long local_player = g_render_view_storage.view_context.local_user;
-				if (local_player != NONE && !camera_get_view_type(local_player) && local_player_is_active(local_player))
+				long local_user = g_render_view_storage.view_context.local_user;
+				if (local_user != NONE && !camera_get_view_type(local_user) && local_player_is_active(local_user))
 				{
-					long player = player_get_index(local_player);
+					long player = player_get_index(local_user);
 					long unit = PLAYER_DATUM_AT(player)->unit_index;
 					if (unit != NONE)
 					{
@@ -4059,7 +4055,7 @@ typedef bool (__stdcall *t_screen_quad_begin)(long);
 typedef bool (__stdcall *t_screen_quad_vertex)(long, real const *, real const *, real *, long);
 typedef void (__stdcall *t_screen_quad_end)(long);
 void screen_quad_draw(t_screen_quad_begin begin, real const *bounds, t_screen_quad_vertex vertex, t_screen_quad_end end, long user);
-/* The game time in seconds, or 0 while no game runs */
+/* Returns game time in seconds, or 0 if there is no active game. */
 PRIVATE __forceinline real screen_transition_get_game_time()
 {
 	real result;

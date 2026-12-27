@@ -44,6 +44,9 @@ real __fastcall vocalization_get_player_weight(long object_index);
 void __fastcall vocalization_on_playback_start(
 	long record_index, long object_index, short line_type, s_vocalization_context const *context);
 
+/* An event with no team information has this relation. Zero in a rule accepts any relation. */
+enum { _vocalization_no_teams = 0 };
+
 /* Tests one dialogue rule and appends at most one candidate with positive weight.
    It advances *count when it adds a candidate. The caller supplies room for it.
    target_type and source_type are the actors' zero-based behavior classes or NONE. ai_index names a squad or
@@ -53,10 +56,12 @@ void __fastcall vocalization_evaluate_rule(
 	long ai_index, short team_relation, short target_type, short source_type, short event_detail,
 	s_vocalization_selection *results, short *count);
 
-/* Appends the candidates that an event's rules give, up to maximum_count. group_index is the event's number. The
-   target is the requesting unit and the source is the other object. It works out how their teams stand to each
-   other for the rules: 0 when neither has a team, 3 for nonenemies, 4 for enemies and 5 for allies who have
-   turned hostile. An invalid group clears *count. */
+/* Appends the candidates that an event's rules give, up to maximum_count. group_index is the event's number.
+   For a unit's request, the target is the requesting unit and the source is the other object.
+   A squad request can leave both indices at NONE. For an event reply, the target is the listener
+   and the source is the original speaker.
+   The team relation is 0 when neither has a team, 3 for nonenemies, 4 for enemies and 5 for allies
+   who have turned hostile. An invalid group clears *count. */
 void __fastcall vocalization_collect_event_candidates(
 	short group_index, s_vocalization_table *table, long target_index, long source_index,
 	long previous_index, long ai_index, short event_detail, s_vocalization_selection *results, short maximum_count,

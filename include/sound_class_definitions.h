@@ -40,8 +40,10 @@ enum e_sound_class_pending_mode
 	_sound_class_pending_wait
 };
 
-/* Selects direct or split mix levels for the class's effect sends. When k_load_keep_sounds_flag
-   is set, sounds_after_load also keeps nonmusic loops with split sends playing. */
+/* Selects how the class routes sound to speakers and effects. Each route is called a send.
+   Split sends use separate front and rear levels from the mix. Direct sends can use effect
+   buffers or feed the speakers directly. When k_load_keep_sounds_flag is set, sounds_after_load
+   also keeps nonmusic loops with split sends playing. */
 enum e_sound_class_send_mode
 {
 	_sound_class_send_direct,

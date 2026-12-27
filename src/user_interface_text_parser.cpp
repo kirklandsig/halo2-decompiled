@@ -54,6 +54,8 @@
 #include "online_player_status_texts.h"
 #include "game_loop.h"
 #include "game_time_conversion.h"
+#include "window_manager_variables.h"
+#include "port_differences.h"
 
 enum
 {
@@ -74,21 +76,12 @@ wchar_t g_parse_last_map_name[k_parse_buffer_length];
 /* The name of the game type follows the name of the variant, and parse_gametype writes to it as the end of
    the variant's name. The PC version therefore keeps both in one array. The original's code needs two
    variables. */
-#if GAME_BUILD
-wchar_t g_parse_last_variant_name[2 * k_parse_buffer_length];
-#define g_parse_last_gametype_name (g_parse_last_variant_name + k_parse_buffer_length)
-#else
-wchar_t g_parse_last_variant_name[k_parse_buffer_length];
-wchar_t g_parse_last_gametype_name[k_parse_buffer_length];
-#endif
+wchar_t g_parse_last_variant_name[PORT_OR_CONSOLE(2 * k_parse_buffer_length, k_parse_buffer_length)];
+CONSOLE_ONLY(wchar_t g_parse_last_gametype_name[k_parse_buffer_length];)
 wchar_t g_parse_last_leader_name[k_parse_buffer_length];
 long g_parse_last_hopper_index;
 long g_parse_last_player_count;
 long g_parse_last_protocol_name_id;
-
-#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
-extern dword g_window_manager_time_ms;
-#endif
 
 /* Writes the text for a special character into buffer, which has room for 256 characters. text_token is
    the character itself, so that one procedure can serve several of them. */
@@ -255,7 +248,7 @@ void __stdcall parse_gametype(long text_token, word *buffer)
 		localized_text_copy(string_list_index, name_id, (word *)&g_parse_last_variant_name[k_parse_buffer_length]);
 	}
 done:
-	parse_copy(buffer, g_parse_last_gametype_name);
+	parse_copy(buffer, PORT_OR_CONSOLE(g_parse_last_variant_name + k_parse_buffer_length, g_parse_last_gametype_name));
 }
 
 /* Shows the name of the session's variant or, if there is none, of the variant being edited. */
@@ -414,7 +407,7 @@ void __stdcall parse_player_gamertag(long text_token, word *buffer)
 // @retail 0x22d730
 void __stdcall parse_countdown(long text_token, word *buffer)
 {
-	if (session_lobby_is_starting())
+	if (session_lobby_is_counting_down_starting_or_playing())
 	{
 		long seconds = session_lobby_countdown_seconds();
 		long minutes = seconds / k_seconds_per_minute;
@@ -626,14 +619,11 @@ unchanged:
 // @retail 0x22d99e
 void __stdcall parse_live_ui_driver_gamertag(long text_token, word *buffer)
 {
-	/* The console uses the fixed address of szGamertag. The PC finds it in the window manager's
-	   copy of XONLINE_USER, after the three double words of the user's account ID (XUID). */
-#if GAME_BUILD
-	ascii_string_to_unicode(((XONLINE_USER const *)g_window_manager.online_menu_user.data)->szGamertag,
+	// The console's code has the address of szGamertag as a number. The PC version finds it in the window manager's copy
+	// of XONLINE_USER, after the three double words of the user's account ID (XUID).
+	ascii_string_to_unicode(
+		PORT_OR_CONSOLE(((XONLINE_USER const *)g_window_manager.online_menu_user.data)->szGamertag, (const char *)0x54e438),
 		buffer, k_parse_buffer_length);
-#else
-	ascii_string_to_unicode((const char *)0x54e438, buffer, k_parse_buffer_length);
-#endif
 }
 
 /* Shows the clan name of the user who opened the online menu. */
@@ -1190,6 +1180,7 @@ void __stdcall parse_target_player_clan_name(long text_token, word *buffer)
 	}
 selected:
 	{
+		// The window manager copies clan and membership records as words. The text needs the clan name.
 		s_local_clan_info clan;
 		s_target_clan_member_words membership;
 
@@ -1232,7 +1223,7 @@ void __stdcall parse_target_player_game_title_name(long text_token, word *buffer
 			return;
 		}
 selected:
-		friends_lists_get_user((XUID const *)&target.xuid, &on_friends_list, &on_clan_members_list,
+		friends_lists_get_user(&target.xuid, &on_friends_list, &on_clan_members_list,
 			&status_flags, &title_id, &in_session, 0);
 	}
 	if (title_id)
@@ -1507,8 +1498,9 @@ extern wchar_t const g_parse_new_content_token[] = L"new-content";
 extern wchar_t const g_parse_map_load_percent_token[] = L"map_load_percent";
 extern wchar_t const g_parse_dual_fire_binding_token[] = L"button_dual_fire";
 
-/* Every special character with its name and the procedure that supplies its text.
-   Characters without a procedure stay in the text as glyphs. */
+/* Lists the names and character codes for tokens and fixed glyphs.
+   The parser calls the procedure for a token and leaves characters without a procedure unchanged.
+   Emoticons and stick animations supply their own glyphs. */
 s_text_parse_entry g_ui_text_substitutions_table[] =
 {
 	{ g_parse_ampersand_name, '&', 0 },

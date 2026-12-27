@@ -23,8 +23,8 @@ void c_havok_object_property_view::havok_world_object_get_description(s_havok_wo
 	description->collision_filter = collision_filter;
 }
 
-// Applying a description replaces only the filter and properties. The constructor sets
-// the shape and broad phase type separately.
+// Replaces only the filter and properties with those in the description.
+// The constructor sets the shape and broad phase type separately.
 // @retail 0x3124c0
 void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_world_object_description const *description)
 {

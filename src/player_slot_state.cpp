@@ -52,6 +52,9 @@
 #include "player_profile_storage.h"
 #include "value_limits.h"
 
+// This file also uses the storage that follows the four slots.
+#undef g_player_slots
+
 enum
 {
 	/* A stick counts as pushed for the menus from about 90 percent of the way on. */
@@ -84,10 +87,10 @@ CHECK_OFFSET(s_controller_settings, button_layout, sizeof(dword));
 CHECK_LAYOUT(offsetof(s_player_profile, type_flags) + offsetof(s_controller_settings, sensitivity) ==
 	offsetof(s_player_profile, look_sensitivity));
 
-// Gives the slot of a controller from 0 to 3.
+// Gives the slot of a controller from 0 to 3, including its profile and online account.
 inline s_player_slot_view *controller_get(long index)
 {
-	return (s_player_slot_view *)&g_player_slots[index];
+	return (s_player_slot_view *)&g_player_slots.slots[index];
 }
 
 // Goes on to the next controller, or gives NONE after the last one.
@@ -737,7 +740,8 @@ void player_slot_open_profile_screen(long controller, bool online)
 }
 
 /* Loads the saved profile and opens the account picker if already logged on or if the network
-   is running and no slot is signed in. Otherwise the slot signs in locally. */
+   is running and no slot is signed in. Otherwise it tries to sign in locally. Local sign-in
+   requires a successful profile load and a file index. */
 // @retail 0x19060a
 void player_slot_sign_in_profile(long controller, long profile_index)
 {
@@ -771,7 +775,8 @@ void player_slot_sign_in_profile(long controller, long profile_index)
 	}
 }
 
-/* Whether the account that a controller logged on with may talk. */
+/* Returns true if the controller's logged-on user has a nonzero user ID, is not a guest
+   and has no voice restriction. */
 __forceinline bool logon_user_voice_allowed(long index)
 {
 	XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
@@ -1238,6 +1243,7 @@ void player_slots_start_saving_profiles(long request_group)
 		if ((controller->flags & _player_slot_flag_signed_in) &&
 			(controller->flags & _player_slot_flag_profile_unsaved))
 		{
+			// The save request takes the menu view of the same profile bytes.
 			player_game_store_profile(index, controller->profile_index,
 				(s_player_profile_settings *)&controller->profile, request_group);
 		}
@@ -1353,9 +1359,9 @@ void controller_flag_for_reconnect(long index)
 			required = false;
 	}
 	if (required)
-		((s_player_slots_storage *)g_player_slots)->reconnect[index] = true;
+		g_player_slots.reconnect[index] = true;
 	else
-		((s_player_slots_storage *)g_player_slots)->reconnect[index] = false;
+		g_player_slots.reconnect[index] = false;
 }
 
 /* Returns true to close the dialog on confirmation if every controller that a signed-in slot or
@@ -1437,7 +1443,7 @@ void controller_reconnect_dialog_update(void)
 
 	for (index = 0; index < k_player_slot_count; index++)
 	{
-		if (((s_player_slots_storage *)g_player_slots)->reconnect[index])
+		if (g_player_slots.reconnect[index])
 		{
 			if (!controller_reconnect_dialog_is_shown() && controller_reconnect_dialog_allowed())
 			{
@@ -1475,7 +1481,7 @@ char const *player_slots_campaign_level_path(void)
 	return "";
 }
 
-// Requests status updates for friends of logged-on players who are not guests.
+// Sends the player's changed status to friends if the player is logged on and is not a guest.
 // Sets the playing and joinable flags only with a session. The playing flag requires a multiplayer mode.
 // @retail 0x190f9b
 void player_slot_update_friends_status(long index)

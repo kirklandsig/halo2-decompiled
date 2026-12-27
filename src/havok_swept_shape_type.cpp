@@ -4,7 +4,7 @@
 #include "havok_swept_shape.h"
 #include "havok_rounded_shape_types.h"
 
-extern descriptor_callback const g_havok_swept_shape_callback_table[6];
+extern descriptor_callback const g_havok_swept_shape_callback_table[k_havok_descriptor_callback_count];
 
 struct s_havok_swept_shape_type
 {
@@ -21,5 +21,5 @@ s_havok_swept_shape_type g_havok_swept_shape_type = {
 // @retail 0x2dc140
 void *c_havok_swept_shape::get_type_descriptor()
 {
-    return &g_havok_swept_shape_type;
+	return &g_havok_swept_shape_type;
 }

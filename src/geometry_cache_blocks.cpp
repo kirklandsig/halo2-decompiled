@@ -521,7 +521,8 @@ void geometry_cache_free_all_blocks(void)
 	}
 }
 
-// Finish outstanding reads and release cached blocks before the owning tag is unloaded.
+// Releases one tag's cached blocks and removes its pending requests before the tag is unloaded.
+// Releasing a block waits for its read to finish.
 // @retail 0x12e150
 void geometry_cache_unload_tag_blocks(long tag_index)
 {

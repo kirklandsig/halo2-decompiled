@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// havok_convex_find_closest_features finds the nearest vertices, edges or faces of two convex shapes.
+// havok_convex_find_closest_features, near the end, finds the nearest vertices, edges or faces of two convex shapes.
 // The search starts from cached vertices and alternates which shape it queries first.
 // It refines the separating plane or uses a penetration query when the shapes overlap.
 // When a feature reaches four vertices, search_reduce_features in convex_search_internal.h
@@ -214,7 +214,8 @@ inline bool search_same_position(__m128 const &first, __m128 const &second, __m1
 
 // Rebuilds the two features and their separating normal in the workspace and returns the penetration status.
 // The current features seed the query. The returned support pairs supply the new vertices.
-// The normal points opposite the penetration direction, or along positive x for a single pair.
+// A single pair gives a normal along positive x. Otherwise the search reverses the penetration direction.
+// If the simplex fails to grow, the query can leave that direction unset. The search still reads it.
 // The state argument is unused.
 // @retail 0x303dd0
 int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state)
@@ -444,7 +445,7 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	// The second shape's vertices stay in both frames so their IDs survive the transform.
 	s_havok_convex_search_features &s = *this;
 	s_havok_convex_search_state *counts = state;
-	unsigned short *vertex_ids = (unsigned short *)state;
+	unsigned short *vertex_ids = &state->first_id;
 	int iteration = 0;
 	float tolerance = k_search_initial_tolerance;
 	s.first_vertex_count = counts->first_count;
@@ -558,8 +559,9 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 
 	counts->first_count = (signed char)s.first_vertex_count;
 	counts->second_count = (signed char)s.second_vertex_count;
-	// The low 16 bits of each original vertex's fourth lane hold its ID. This is vertex.id
-	// in s_havok_tagged_support_vertex in havok_convex_search_initialization.cpp.
+	// The workspace stores plain vectors. Each cast reads just the low 16 bits of the
+	// fourth lane, the vertex.id of s_havok_tagged_support_vertex in havok_convex_search_initialization.cpp.
+	// The second shape's transformed points have lost those bits, so its IDs come from source_b.
 	int id_index = 0;
 	do
 	{

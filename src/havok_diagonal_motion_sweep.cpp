@@ -5,6 +5,7 @@
 #include "havok_diagonal_motion.h"
 #include "havok_motion_force_view.h"
 #include "havok_motion_integration.h"
+#include "float_rounding.h"
 
 // Reconstructs the body's pose at the requested fraction of the step using its saved velocities.
 // It first rewinds the stored fraction, then advances from the start of the sweep.
@@ -14,7 +15,7 @@
 void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_time)
 {
 	{
-		double step = MOTION_UNROUNDED -delta_time * sweep_fraction;
+		double step = PORT_UNROUNDED(-delta_time) * sweep_fraction;
 		previous_centre_and_sweep = world_centre_and_fraction;
 		havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step), saved_linear);
 		angular_sweep_distance = havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * step;
@@ -39,7 +40,7 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 
 	// Advance from the rewound pose using the same saved velocities.
 	{
-		double step = MOTION_UNROUNDED fraction * delta_time;
+		double step = PORT_UNROUNDED(fraction) * delta_time;
 		previous_centre_and_sweep = world_centre_and_fraction;
 		havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step), saved_linear);
 		angular_sweep_distance = havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * step;

@@ -18,7 +18,7 @@ enum
 #define k_havok_exclusion_mask 0xffff0000
 
 class c_havok_filtered_collection;
-struct s_havok_shape_kind_flags;
+struct s_havok_collision_dispatcher;
 struct s_havok_filtered_shape_chain;
 struct s_havok_mask_filter_descriptor;
 
@@ -35,7 +35,7 @@ public:
 class pair_collection_filter
 {
 public:
-	virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds,
+	virtual hkBool havok_mask_filter_test_child(s_havok_collision_dispatcher const *const *kinds,
 		s_havok_filtered_shape_chain const *chain, long other_body,
 		c_havok_filtered_collection const *other, long child_shape_key) = 0;
 	virtual ~pair_collection_filter() {}
@@ -74,7 +74,7 @@ class pair_filter_base : public c_contact_rule_fallback,
 {
 public:
 	virtual hkBool havok_mask_filter_test_bodies(void const *body_a, void const *body_b) = 0;
-	virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds,
+	virtual hkBool havok_mask_filter_test_child(s_havok_collision_dispatcher const *const *kinds,
 		s_havok_filtered_shape_chain const *chain, long other_body,
 		c_havok_filtered_collection const *other, long child_shape_key) = 0;
 	virtual hkBool havok_filter_test_ray_child(void const *ray, void const *collection, long child_shape_key) = 0;
@@ -118,7 +118,7 @@ public:
 	   Compares the child's filter key with the root key when chain->part is NONE.
 	   For a part, asks the first ancestor collection for that part's key, using zero if there
 	   is no such collection. This filter ignores other_body. */
-	virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds,
+	virtual hkBool havok_mask_filter_test_child(s_havok_collision_dispatcher const *const *kinds,
 		s_havok_filtered_shape_chain const *chain, long other_body,
 		c_havok_filtered_collection const *other, long child_shape_key);
 

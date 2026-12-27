@@ -35,6 +35,7 @@
 #include "sound_play_requests.h"
 #include "player_lifecycle.h"
 #include "teleporters.h"
+#include "port_differences.h"
 
 enum
 {
@@ -141,10 +142,9 @@ bool c_breakable_surface_damage_event_definition::apply(long entity_count, long 
 		damage.material_index = NONE;
 		damage.definition_index = event->damage_definition_index;
 		damage.direction = event->direction;
-#if GAME_BUILD /* The surface has to be there, as for a melee hit below. */
-		if (!breakable_surface_matches_index(event->instance_index, event->collision_surface_index, event->breakable_index))
-			return false;
-#endif
+		// The surface has to be there, as for a melee hit below.
+		PORT_RETURN_IF(!breakable_surface_matches_index(event->instance_index, event->collision_surface_index,
+			event->breakable_index), false);
 		if (*g_breakable_surface_state && damage.definition_index != NONE)
 			breakable_surface_play_effects(event->instance_index, event->breakable_index,
 				(s_surface_shatter_event const *)&damage, event->collision_surface_index);
@@ -280,7 +280,7 @@ bool c_damage_aftermath_event_definition::apply(long entity_count, long const *e
 }
 
 // Shows the pickup or blocked teleporter message to the local user who controls the unit and always returns false.
-// Only that user gets the pickup's sound or flash.
+// The flash goes to the controlling player. Pickup sounds play without a particular user as the listener.
 // @retail 0x9ffa0
 bool c_unit_pickup_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {

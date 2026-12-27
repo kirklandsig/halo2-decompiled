@@ -65,7 +65,8 @@ void __fastcall device_group_set_single_change(long group_index, bool single_cha
    that has used its one change prevents operation. */
 bool __fastcall device_can_be_operated(long device_index);
 
-/* Returns false only for a one-sided control whose facing marker points along the given direction
+/* Returns true if the control allows use from the given direction.
+   Returns false only for a one-sided control whose facing marker points along that direction
    (positive dot product). */
 bool __fastcall control_is_usable_from_direction(long control_index, vector3f const *direction);
 

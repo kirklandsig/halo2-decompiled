@@ -259,7 +259,8 @@ long online_task_get_description(long task_index);
 /* Set g_online_is_development_machine from the console hardware address. */
 void online_check_development_address(void);
 
-/* Read e_online_logon_status, falling back to the last status for a missing task. */
+/* Read e_online_logon_status or return the last status if the task is missing.
+   Reading the status can mark the sign-in task failed. */
 long online_task_get_logon_status(long task_index);
 
 static inline bool online_logon_connected(void)
@@ -277,7 +278,8 @@ static inline bool online_logon_connected(void)
 	return connected;
 }
 
-/* Close mute list readers before their startup task. Close sign-in last. */
+/* Close all online tasks. Close mute list readers before their startup task.
+   Close sign-in last. */
 void __fastcall online_tasks_dispose_all(void);
 
 /* Close all tasks and dispose of the pool. */

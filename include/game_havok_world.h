@@ -22,8 +22,9 @@ extern short g_havok_entity_iteration_depth;
    With force set, sleeping components also take the change and wake if they are in the world. */
 void __fastcall havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
 
-/* The game reserves the object counter and the storage for components and impacts before the first
-   structure begins simulation. */
+/* Allocates the physics simulation's memory before the first structure begins simulation.
+   Reserves the object counter and storage for components and impacts. Sets up the Havok memory
+   block and scratch pool. */
 void havok_allocate_simulation_resources(void);
 
 /* Releases the physics memory with the components and impacts. The overflow pools give back their borrowed
@@ -44,10 +45,13 @@ void __fastcall havok_component_mark_islands_cluster_entered(long component_inde
    An island can record both entry and exit in one tick. */
 void __fastcall havok_component_mark_islands_cluster_exited(long component_index);
 
-/* True in the tick of a full component rebuild and the next three ticks, when collision damage is skipped. */
+/* Returns true during the tick of a full component rebuild and the next three ticks.
+   The game skips collision damage during these ticks. */
 bool __fastcall havok_is_rebuild_recent(void);
 
-/* Returns the child key just below the first level shape or wrapper in the parent chain, or NONE. */
+/* Returns the key of the child shape directly below the nearest ancestor marked as the level's
+   collision shape or its wrapper. Searches upward from the hit body and returns NONE if no ancestor
+   has that marker. */
 long __fastcall havok_cd_body_shape_key_get(s_havok_cd_body const *body);
 
 /* Deletes the object's physics component, if it has one, and takes the object out of the count of objects with
@@ -61,15 +65,16 @@ void __fastcall havok_object_detach(long object_index);
    component creation is disabled. */
 void __stdcall havok_object_attach(long object_index);
 
-/* The walk attaches missing components to each object and its children. It stops following a child list if
-   the list leads back to the starting parent. */
-void __stdcall havok_object_attach_recursive(long parent_index, long object_index);
+/* Attaches missing physics components to object_index and its descendants.
+   Stops following a child list if it leads back to the starting parent, starting_parent_index. */
+void __stdcall havok_object_attach_recursive(long starting_parent_index, long object_index);
 
 /* Rebuilds the bodies with new flags in the same component slot. Only a component already in the world
    puts its new bodies back into the world. */
 void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
-/* Activation rebuilds a component that was created while its object was inactive. */
+/* Rebuilds the object's physics component on activation if the object was inactive
+   when the component was last built. */
 void __fastcall havok_object_on_activation(long object_index);
 
 /* Rebuilds the bodies only if a model region switches to a different set of physics shapes.

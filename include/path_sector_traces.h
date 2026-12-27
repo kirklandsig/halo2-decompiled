@@ -64,11 +64,12 @@ CHECK_SIZE(s_path_trace_result, sizeof(s_sector_trace_result));
 CHECK_OFFSET(s_path_trace_result, sector_index, offsetof(s_sector_trace_result, sector_index));
 CHECK_OFFSET(s_path_trace_result, edge_index, offsetof(s_sector_trace_result, edge_index));
 
-/* Traces from origin, which lies in sector_index, along direction up to distance or until it reaches
-   target_sector_index (NONE for no target). Returns true for a blockage, including a target missed
-   at the distance limit. Two tolerances apply at the limit. A crossing up to 0.0001 units beyond it is still tested for
-   a blockage like any other. Farther out only a crossing into the target counts, as clear, if it is less than 0.01
-   units beyond the limit.
+/* Traces across sectors and returns true for a blockage, a missing exit or a target missed
+   at the distance limit. Start at origin in sector_index and follow direction up to distance
+   or until the trace reaches target_sector_index (NONE for no target).
+   Two tolerances apply at the limit. A crossing up to 0.0001 units beyond it is still tested
+   for a blockage like any other. Farther out only a crossing into the target counts, as clear,
+   if it is less than 0.01 units beyond the limit.
    An optional location can rule out edges with bit 7 set. A crossing more than 0.1 units behind
    the previous one or another clear crossing after 201 crossings ends the trace as clear.
    The trace is clear if pathfinding is null, the start sector is invalid
@@ -102,7 +103,8 @@ bool __fastcall line_plane_intersection_parameter(
 	point3f const *point, vector3f const *direction, plane3f const *plane, real *parameter);
 
 /* Returns true for a missing start sector or a blocked route. Unless skip_edge_checks is set,
-   requires a +z start sector and tests the center and both sides at radius. A side hit counts only
+   the starting sector must face upward along +z. The trace then tests the center and both
+   sides at radius. A side hit counts only
    if the center or the way from the hit to the end is blocked. Obstacle tests still run with edge
    checks off. They skip ignored_obstacle and, with ignore_flagged, obstacles with bit 0 set.
    stop_at_goal discounts the last radius except for a blocked center outside the requested sector.

@@ -18,7 +18,7 @@ enum
 	k_object_shoot_blocker_flag = 1
 };
 
-// Both callbacks receive the slot; move accesses slot->local_variables while control casts the slot.
+// The movement callback saves the line-of-sight test for the next control update.
 struct s_shoot_obstacle_state
 {
 	bool has_clear_shot;
@@ -76,7 +76,7 @@ bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_shoot_obstacle_state *state = (s_shoot_obstacle_state *)slot->local_variables;
+	s_shoot_obstacle_state *state = &((s_shoot_obstacle_slot *)slot)->obstacle;
 
 	if (actor->can_update_path)
 	{
@@ -120,7 +120,7 @@ void __stdcall actor_behavior_shoot_obstacle_control(long actor_index, s_slot *s
 			actor->has_point_target = true;
 			actor->ignores_visibility = true;
 			actor->requested_target_point = object->bounds_center;
-			actor->target_output_index = NONE;
+			actor->target_binding_index = NONE;
 			actor->aiming_mode = _actor_aim_to_fire;
 			actor->aiming_direction_type = _actor_direction_object;
 			actor->aiming_target.object_index = actor->blocking_object_index;
@@ -151,7 +151,7 @@ void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *sl
 		actor->has_point_target = true;
 		actor->ignores_visibility = true;
 		actor->requested_target_point = object->bounds_center;
-		actor->target_output_index = NONE;
+		actor->target_binding_index = NONE;
 	}
 }
 

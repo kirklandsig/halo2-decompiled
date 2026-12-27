@@ -1,5 +1,6 @@
 /* A tree collision agent caches its last search box and keeps one agent per candidate child.
-   Children rejected by the collision filter share an empty agent. */
+   Children rejected by the collision filter share an empty agent.
+   Queries report hits to collectors. Collision updates append contacts to a shared list. */
 
 #ifndef HAVOK_BOUNDED_PAIR_AGENT_H
 #define HAVOK_BOUNDED_PAIR_AGENT_H
@@ -7,6 +8,7 @@
 #include "pair_agent_allocation.h"
 #include "havok_sized_reference.h"
 #include "physics_allocator.h"
+#include "havok_virtual_methods.h"
 #include <xmmintrin.h>
 
 /* The tree stores the agent address as a long. Queries call it through s_havok_part_agent_entry. */
@@ -101,29 +103,7 @@ public:
 		s_havok_tree_type_view **other, s_havok_tree_body_view const *wrapper_body,
 		s_havok_tree_filter_context const *context);
 
-#if GAME_BUILD
-	/* These methods handle collision queries, contact updates, cleanup, body order and filter changes
-	   for the pair. The tree comes second. The port calls these seven entries through the agent's
-	   virtual table. They follow the destructor in the original table. havok_tree_agent.cpp defines them. */
-	virtual void get_penetrations(
-		void const *other_body, void const *tree_body, void const *input, void *collector);
-	virtual void get_closest_points(
-		void const *other_body, void const *tree_body, void const *input, void *collector);
-	/* The optional start collector receives contacts at the initial position. */
-	virtual void linear_cast(
-		void const *other_body, void const *tree_body, void const *input, void *collector,
-		void *start_collector);
-	virtual void process_collision(
-		void const *other_body, void const *tree_body, void const *input,
-		struct s_havok_collision_output *collector);
-	virtual void cleanup();
-	virtual void is_swapped(bool *result);
-	/* Update the child agents after a filter change. The virtual signature follows the reversed agent,
-	   so this entry casts both bodies back to the types used by havok_tree_agent_update_filter. */
-	virtual void update_filter(
-		s_havok_tree_body_view const *other_body, s_havok_tree_type_view **tree_body,
-		s_havok_tree_filter_context const *context);
-#endif
+	HAVOK_AGENT_METHODS /* the tree is the second body */
 };
 
 #endif

@@ -33,8 +33,9 @@ struct s_player_slot_profile
 	   A failed load leaves the file index alone. */
 	void set_profile_index(long profile_index);
 
-	/* Signs the slot in locally with a saved profile and remembers or clears its gamertag.
-	   A failed load leaves the slot alone. */
+	/* Signs the slot in locally with a saved profile or with Guest for NONE.
+	   For a non-default profile with a file index, it remembers the online user's gamertag
+	   or clears it if there is no user ID. A failed load leaves the slot alone. */
 	void set_profile(long profile_index);
 
 	/* Asks for confirmation before signing out and keeps the callback for the result. */

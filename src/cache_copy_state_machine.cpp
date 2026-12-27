@@ -53,7 +53,8 @@ long const g_cache_copy_buffer_size_table[k_map_copy_priority_count] = {0x40000,
 // Takes one step of the copy and returns true if the step detects no failure, even when the copier is idle.
 // Waiting for a slot or buffer repeats the same step without counting a failure.
 // A failed step records the failure against the map, starts cleanup and returns false.
-// Cleanup requests another copy unless the map has failed too often.
+// After a failure, cleanup requests another copy unless the map has failed too often.
+// A successful copy clears the failure record. A canceled copy gets no retry.
 // @retail 0x2141f0
 bool cache_copy_advance(void)
 {

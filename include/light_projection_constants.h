@@ -12,8 +12,10 @@ struct s_light_projection_definition;
 union vector3f;
 struct vector4f;
 
-/* Writes the projection and falloff to result. Copies both texture rows to unshifted_u_axis and
-   unshifted_v_axis before applying the offsets. Parallel lights use the texture rows already in result.
+/* Builds the light's projection, falloff and colors in result.
+   Parallel lights use the texture rows already in result. In near-plane mode they also
+   keep the existing depth and falloff rows.
+   Copies both texture rows to unshifted_u_axis and unshifted_v_axis before applying the offsets.
    Scales both colors, halves them once for a peak above 1 or twice above 2, then clamps to [0, 1].
    halving_count receives 0, 1 or 2. */
 void __fastcall light_build_projection_constants(

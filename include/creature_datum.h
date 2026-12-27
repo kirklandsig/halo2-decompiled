@@ -61,7 +61,8 @@ struct s_creature_control_request
 		byte flags_low;
 	};
 	char speed_mode; /* 1 scales the turn limit and acceleration by the definition's speed scale */
-	bool forces_restart; /* restart even if the requested animation is already playing */
+	bool forces_restart; /* The short animation request sets this when the previous request ends.
+	                       It forces a restart even if the requested animation is already playing. */
 	vector3f throttle;
 	vector3f forward;
 	vector3f up;

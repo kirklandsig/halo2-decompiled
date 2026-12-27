@@ -8,7 +8,7 @@
 // @retail 0x30b710
 void c_havok_linear_cast_path::set(__m128 const *displacement, long tolerance_bits)
 {
-	direction = *displacement;
+	this->displacement = *displacement;
 	__m128 squares = _mm_mul_ps(*displacement, *displacement);
 	__m128 length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
 		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares));

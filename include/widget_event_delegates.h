@@ -11,7 +11,9 @@ struct s_widget_event;
    record index when focus changes. A list item passes the address of its event pointer on activation. */
 void __fastcall delegate_broadcast_argument(s_list_head *list, long argument);
 
-/* Passes the input event and selected list item or button key to each registered delegate. */
+/* Passes the input event and the selected entry's index to each registered delegate.
+   For a list, key points to a temporary copy of the selected record index.
+   For a button, it points to the button's short index in the screen's first pane. */
 void __fastcall delegate_broadcast_widget_activation(void *list_pointer, s_widget_event **event, long *key);
 
 #endif

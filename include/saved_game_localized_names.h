@@ -1,4 +1,5 @@
-/* Saved games use localized labels for file types and the built-in player profile. */
+/* Looks up localized labels for save types and the built-in player profile.
+   Also measures the length of a Unicode string up to a fixed limit. */
 
 #ifndef SAVED_GAME_LOCALIZED_NAMES_H
 #define SAVED_GAME_LOCALIZED_NAMES_H

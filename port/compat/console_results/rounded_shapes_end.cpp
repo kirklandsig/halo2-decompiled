@@ -4,17 +4,12 @@
 #include "physics_part_tables.h"
 #include "../../../src/havok_capsule_type_create.cpp"
 #include "../../../src/havok_sphere_type_create.cpp"
+#include "../../../src/havok_allocated_capsule.cpp"
+#include "../../../src/havok_allocated_sphere.cpp"
 #include "check.h"
 
-/* Constructs each test shape with the class definition its factory sees.
-   The capsule clears its name directly. The sphere calls the part registry. The test counts both calls. */
-c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_settings const &info)
-	: c_havok_rounded_shape_base(info) {}
-c_havok_allocated_sphere::c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info)
-	: c_havok_rounded_shape_base(info) {}
-
 static int removed;
-void c_havok_allocated_capsule::set_name(char const *name) { removed += !name; }
+/* Both shapes hand their names on to this. */
 void c_part_registry::set_name(char const *name) { removed += !name; }
 
 static void port_test(void)

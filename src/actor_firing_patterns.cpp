@@ -190,8 +190,9 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 	unit_clamp_aim_direction(object_index, direction, false);
 }
 
-// Gives the firing pattern for the current weapon. With two or more patterns the first two are blended,
-// from the first at blend 0 to the second at 1. False when the character has no pattern for the weapon.
+// Returns true if it writes the current weapon's firing pattern to pattern_out.
+// Copies a lone pattern or blends the first two, from the first at blend 0 to the second at 1.
+// Without an active weapon or a matching pattern, returns false and leaves pattern_out alone.
 // @retail 0x1fe1e0
 bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out)
 {
@@ -244,8 +245,8 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = prop_node_get(actor->target_prop_ref_index);
-	s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
+	s_prop_datum *node = (s_prop_datum *)prop_node_get(actor->target_prop_ref_index); // Node lookup retained for inlining.
+	s_actor_object_observation *state = prop_state_get_from_ref(node); // Takes the full prop reference.
 	if (state->vehicle_index != NONE)
 		return true;
 	s_ai_prop *prop = prop_get(node->prop_index);

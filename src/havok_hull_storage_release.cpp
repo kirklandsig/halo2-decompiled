@@ -82,9 +82,9 @@ public:
 	float low;
 	float high;
 	s_havok_hull_pointer_storage free_records;
-	char unknown14[0x19c];
+	char embedded_free_pointers_and_padding[0x19c];
 	s_havok_hull_face_allocation faces;
-	char unknown1bc[0x1f44];
+	char embedded_faces_and_padding[0x1f44];
 	s_havok_hull_vertex_allocation vertices;
 
 	~c_havok_penetration_hull_release_view();

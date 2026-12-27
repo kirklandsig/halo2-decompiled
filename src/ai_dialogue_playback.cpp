@@ -16,6 +16,7 @@
 #include "sound_impulse_playback.h"
 
 // A line can have a different sound and playback label for each voice.
+// The label selects the filters, oscillators and effects the sound device applies.
 struct s_vocalization_variant
 {
 	long dialogue_name;

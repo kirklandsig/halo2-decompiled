@@ -50,11 +50,9 @@
 #include "cluster_reference_lists.h"
 #include "array_sort.h"
 #include "ai.h"
+#include "port_differences.h"
 #include <stddef.h>
 #include <xmmintrin.h>
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
 
 #define k_pi 3.1415927f
 
@@ -172,8 +170,10 @@ CHECK_OFFSET(s_volume_overlap, camera_index, 0x98);
 // so that the compiler keeps the signed shift.
 #define QUERY_KEEPS_ALL(query) (((char)(query)->query_flags >> (long)_visibility_query_keeps_all_bit) != 0)
 
-// Adds a light to the query results at most once if it is bright enough and in reach.
-// A known visible light skips the sphere test. The query marks the light only after it fits in the list.
+// Adds a bright enough light to the query results at most once.
+// A light already known to be visible skips the sphere test. Otherwise the light must pass
+// the test unless the query keeps all items. The frustum test reuses visible to report
+// containment. The query marks the light only after it fits in the list.
 // @retail 0x132a30
 void visibility_add_light(s_visibility_query *query, long light_index, long cluster_slot, bool visible)
 {
@@ -212,9 +212,11 @@ PRIVATE __forceinline real point_get_distance_in_doubles(point3f const *first_po
 	return sqrt(delta_z * delta_z + delta_y * delta_y + delta_x * delta_x);
 }
 
-// Returns whether the sphere is in reach. A portal search for the camera treats a passing sphere of radius
-// 2.5 or less as contained, so its parts need no further tests. A filter miss clears both the lighting and
-// shadow flags without rejecting the sphere.
+// Returns true if the sphere passes the query's distance or view test.
+// A search by level visibility bits always passes. A portal search also passes when
+// skip_frustum_test is set. A camera portal search treats a passing sphere of radius
+// 2.5 or less as contained, so its parts need no further tests.
+// A filter miss clears both the lighting and shadow flags without rejecting the sphere.
 // @retail 0x132e60
 bool visibility_sphere_check_against_query(s_visibility_query *query, point3f const *center, real radius,
 	c_entry_list *filter_list, long item_index, short cluster_slot, bool skip_frustum_test,
@@ -313,7 +315,7 @@ long visibility_query_begin(s_visibility_query *query, long mode, s_planar_camer
 
 // Allocates a bit vector from the query's pool. Returns NULL for a nonpositive bit count.
 // A request that would fill or exceed the pool returns its start without advancing pool_used and can overlap earlier
-// allocations. With GAME_BUILD a vector larger than the whole pool gets NULL instead.
+// allocations. In the PC version a vector larger than the whole pool gets NULL instead.
 // @retail 0x1332b0
 dword *visibility_allocate_bit_vector(long bit_count, s_visibility_query *query)
 {
@@ -321,13 +323,8 @@ dword *visibility_allocate_bit_vector(long bit_count, s_visibility_query *query)
 	if (bit_count > 0)
 	{
 		long word_count = (bit_count + k_visibility_bit_mask) >> k_visibility_word_shift;
-#if GAME_BUILD /* The console's code gives out the whole pool, and the bits then go past its end. NULL shows all parts. */
-		if (word_count > k_visibility_query_pool_words)
-		{
-			port_game_note("a piece of this level has more than 16,384 parts: all of them are drawn");
-			return NULL;
-		}
-#endif
+		PORT_RETURN_WITH_NOTE_IF(word_count > k_visibility_query_pool_words, NULL, // NULL shows all parts
+			"a piece of this level has more than 16,384 parts: all of them are drawn");
 		result = query->pool;
 		if (query->pool_used + word_count < k_visibility_query_pool_words)
 		{
@@ -1041,9 +1038,10 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 	return result;
 }
 
-// Collects objects from both cluster partitions. Only the camera collects lights. While in a cluster,
-// it also collects first-person lights outside all clusters. Once a cluster is found, the view's sky index can supply
-// another cluster whose objects skip the frustum test.
+// Collects objects from each cluster's separate lists of colliding and noncolliding objects.
+// Only the camera collects lights. When the camera is in a cluster, it also collects
+// first-person lights outside all clusters. Once the search finds a cluster, the view's
+// sky index can supply another cluster whose objects skip the frustum test.
 // @retail 0x132220
 void __stdcall visibility_gather_objects_and_lights(s_visibility_query *query)
 {

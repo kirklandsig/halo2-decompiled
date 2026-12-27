@@ -12,6 +12,7 @@
 #include "havok_convex_pair.h"
 #include "havok_shuffle_orders.h"
 #include "havok_segment_closest_points.h"
+#include "float_rounding.h"
 
 // Bits of the edge inside-mask, one per edge opposite corners 0, 1 and 2.
 #define k_triangle_edge_opposite_0_flag 1
@@ -227,13 +228,6 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		return _segment_triangle_result_dropped_endpoint;
 	}
 	float const *old_dot = old_dots.m128_f32;
-#ifdef GAME_BUILD
-	// The PC build uses double precision to avoid rounding the products to floats before comparison
-	// and match the console's floating-point comparison.
-	typedef double kept;
-#else
-	typedef float kept;
-#endif
 	// Drop the corner opposite the first edge crossed. With two outside edges, compare the
 	// crossing fractions by cross multiplication using the edge dots at both endpoints.
 	if (inside == (k_triangle_edge_opposite_1_flag | k_triangle_edge_opposite_2_flag))
@@ -250,7 +244,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	}
 	if (inside == k_triangle_edge_opposite_0_flag)
 	{
-		if (((kept)edge_dot[1] - old_dot[1]) * old_dot[2] > ((kept)edge_dot[2] - old_dot[2]) * old_dot[1])
+		if (((unrounded_real)edge_dot[1] - old_dot[1]) * old_dot[2] > ((unrounded_real)edge_dot[2] - old_dot[2]) * old_dot[1])
 		{
 			goto drop_third;
 		}
@@ -258,7 +252,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	}
 	if (inside == k_triangle_edge_opposite_1_flag)
 	{
-		if (((kept)edge_dot[2] - old_dot[2]) * old_dot[0] > ((kept)edge_dot[0] - old_dot[0]) * old_dot[2])
+		if (((unrounded_real)edge_dot[2] - old_dot[2]) * old_dot[0] > ((unrounded_real)edge_dot[0] - old_dot[0]) * old_dot[2])
 		{
 			goto drop_first;
 		}
@@ -266,7 +260,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	}
 	if (inside == k_triangle_edge_opposite_2_flag)
 	{
-		if (((kept)edge_dot[0] - old_dot[0]) * old_dot[1] > ((kept)edge_dot[1] - old_dot[1]) * old_dot[0])
+		if (((unrounded_real)edge_dot[0] - old_dot[0]) * old_dot[1] > ((unrounded_real)edge_dot[1] - old_dot[1]) * old_dot[0])
 		{
 			goto drop_second;
 		}

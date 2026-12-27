@@ -6,7 +6,7 @@
 
 // @retail 0x2edff0
 void c_havok_shape_list_agent::havok_shape_list_agent_update_filter_swapped(
-	s_havok_shape_list_other_shape **other, s_havok_shape_list_side const *list_body,
+	s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_side const *list_body,
 	s_havok_shape_list_query_input const *context)
 {
 	havok_shape_list_agent_update_filter(list_body, other, context);

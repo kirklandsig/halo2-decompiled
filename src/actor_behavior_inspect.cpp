@@ -18,6 +18,7 @@
 #include "structure_point_cluster.h"
 #include "actor_movement_goals.h"
 #include "ai.h"
+#include "port_differences.h"
 
 enum
 {
@@ -81,7 +82,8 @@ short __stdcall actor_behavior_inspect_priority(long actor_index)
 	return result;
 }
 
-// Start only when the actor lacks clear visual contact.
+// Start inspection and return true if the actor has a target reference but lacks
+// clear visual contact with that target. Otherwise return false.
 // @retail 0x1b8540
 bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 {
@@ -153,11 +155,7 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
-#if GAME_BUILD
-		// The tick can end the search before the controls run.
-		if (!view)
-			return;
-#endif
+		PORT_LEAVE_IF(!view); // the tick can end the search before the controls run
 		s_inspection_state *state = (s_inspection_state *)slot->local_variables;
 
 		actor->wants_weapon_raised = true;

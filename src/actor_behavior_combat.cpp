@@ -90,7 +90,7 @@ short __stdcall actor_behavior_combat_evaluate(long actor_index, s_slot *slot, b
 	return actor_behavior_combat_priority(actor_index) > 0 ? g_actor_behavior_result_continue : g_actor_behavior_result_none;
 }
 
-// Begin combat with an empty history so the actor can retry old firing positions.
+// Starts combat and always returns true. Clears the firing position history so the actor can retry old positions.
 // @retail 0x1aebd0
 bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 {
@@ -239,7 +239,7 @@ PRIVATE __forceinline void actor_round_timer_ticks(real tick_count, short *timer
 	*timer = (short)rounded_ticks;
 }
 
-// Starts a ranged attack and schedules a dialogue attempt in three to ten seconds.
+// Starts a ranged attack and always returns true. Schedules a dialogue attempt in three to ten seconds.
 // When the 0.2-second timer expires, the actor clears its movement goal only if it has reached
 // a firing position and is not flying. An actor that starts standing suppresses crouching at rest.
 // @retail 0x1aefc0
@@ -303,9 +303,9 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Writes the weapon's minimum and maximum engagement ranges as real values through long pointers.
-// Returns false without weapon settings. The style can override the weapon's default ranges with a
-// one-based choice or its zero-based default.
+// Returns true if it finds weapon settings and writes both engagement limits as real values through
+// long pointers. Without settings it returns false and leaves both outputs alone.
+// The style can override the weapon's default ranges with a one-based choice or its zero-based default.
 // @retail 0x1af530
 bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long *maximum_range)
 {

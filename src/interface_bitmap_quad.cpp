@@ -85,15 +85,14 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 		D3DDevice_SetVertexDataColor(k_vertex_attribute_color, k_opaque_white);
 		s_widget_bitmap_corner const *vertex = vertices;
-		// The tag index now counts down the four vertices.
-		bitmap_tag_index = k_quad_corner_count;
+		long vertices_remaining = k_quad_corner_count;
 		do
 		{
 			D3DDevice_SetVertexData2f(k_vertex_attribute_texture_coordinates, vertex->texture_u, vertex->texture_v);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertex->screen_x,
 				vertex->screen_y, vertex->depth, vertex->position_w);
 			++vertex;
-		} while (--bitmap_tag_index);
+		} while (--vertices_remaining);
 
 		D3DDevice_End();
 	}

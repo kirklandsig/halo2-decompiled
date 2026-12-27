@@ -42,9 +42,11 @@ struct s_estimate_configuration
 	long reserve; /* subtracted from the smoothed rate */
 	long minimum; /* floor for either a measured or a probe-only estimate */
 	long minimum_measurement_time; /* milliseconds */
-	/* network_observer_get_bandwidth reports the fraction of measurement periods it counts as
-	   unconstrained. If either the peak or the smoothed rate falls below the estimate, that
-	   fraction must be below this limit to save the sample. */
+	/* network_observer_get_bandwidth reports the fraction of periods in which enough active
+	   channels meet their packet rate targets. A channel limited by the bandwidth budget
+	   must also meet the required delivery rate to count. The observer calls these periods
+	   unconstrained. If either the peak or the smoothed rate falls below the estimate,
+	   this fraction must be below the limit to save the sample. */
 	real maximum_over_threshold_fraction;
 	long probe_grace_count; /* faster probes that change nothing yet */
 	long probe_growth_margin; /* how far a probe must beat the estimate to count */

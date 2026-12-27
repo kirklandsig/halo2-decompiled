@@ -1,5 +1,5 @@
-/* When a linear cast swaps the two shapes, it reverses the direction of travel. The cast collector
-   converts hits back to the caller's frame. */
+/* A linear cast tests one shape along a straight path past another. Swapping the shapes
+   reverses the direction of travel. The cast collector converts hits back to the caller's frame. */
 
 #ifndef HAVOK_REVERSED_CAST_H
 #define HAVOK_REVERSED_CAST_H
@@ -14,7 +14,7 @@ struct s_havok_swapped_cast_header
 	long dispatcher;
 	long collision_filter;
 	long tolerance; /* Float bits. */
-	long config;
+	long cast_settings_address; /* Points to the cast tolerance and iteration limit. */
 };
 
 /* Like s_havok_linear_cast_query, this copies the distance limits of s_havok_linear_cast_input

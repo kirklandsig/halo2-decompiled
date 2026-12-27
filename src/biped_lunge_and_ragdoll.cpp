@@ -35,6 +35,7 @@
 #include "physics_part_tables.h"
 #include "havok_multisphere_query.h"
 #include "value_limits.h"
+#include "port_differences.h"
 #include <float.h>
 #include <xmmintrin.h>
 
@@ -61,7 +62,9 @@ enum
 	k_lunge_extra_ticks = 1
 };
 
-/* Speeds are in world units per second and distances in world units. */
+/* Speed limits are in world units per second and distances in world units.
+   The lunge converts speeds to distances per tick for acceleration and braking.
+   It saves braking_speed in world units per tick. */
 #define k_lunge_lead_speed_scale 1.5f
 #define k_lunge_lead_fraction_per_speed 0.4f
 #define k_lunge_residual_speed_scale 1.5
@@ -787,10 +790,8 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 	transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
 	for (long index = state->sphere_shape_index + 1; index < k_fallen_sphere_count; index++)
 	{
-#if GAME_BUILD /* The console reads on past the last one, and the body can take what stands there for its shape. */
-		if (index >= movement->definition->dead_sphere_shapes.count)
-			break;
-#endif
+		// The console reads on past the last one, and the body can take what stands there for its shape.
+		PORT_BREAK_IF(index >= movement->definition->dead_sphere_shapes.count);
 		s_physics_transformed_sphere const *shape =
 			&((s_physics_transformed_sphere const *)movement->definition->dead_sphere_shapes.address)[index];
 		real radius = MAX(g_havok_contact_margin, shape->sphere.radius - clearance);
@@ -818,8 +819,9 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 	return last_clear_index;
 }
 
-/* Returns true if it stores the main body's index in slot as a long. The main body stands for the whole
-   object. Returns false for NONE and leaves slot unchanged. */
+/* Converts the supplied body index from short to long and returns true if it stores the result in slot.
+   Returns false for NONE and leaves slot unchanged. The caller supplies the index of the main body,
+   which represents the whole object. */
 static inline bool movement_body_slot(short index, long *slot)
 {
 	if (index == NONE)

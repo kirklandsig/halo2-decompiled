@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The geometry of view frustums: building one behind a rectangle of a camera, and projecting spheres, line
-   segments and other frustums onto a view. For the projection of a frustum, start at frustum_project_onto_view. */
+   segments and other frustums onto a view. A frustum here starts as a pyramid with the eye at its tip.
+   For the projection of a frustum, start at frustum_project_onto_view. */
 
 #include "angles.h"
 #include "projection_storage.h"
@@ -362,29 +363,32 @@ struct s_projection_clip_bounds
 };
 
 /* Returns the ray parameter at the plane, or zero for a parallel ray.
+   A parameter of 1 reaches the end of the supplied vector.
    At each intersection vector3f_add_scaled treats the endpoints as position vectors. */
-PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const *direction,
+PRIVATE inline real ray_get_plane_parameter(point3f const *origin, vector3f const *direction,
 	s_plane const *plane)
 {
 	real dot = direction->i * plane->normal.i + direction->j * plane->normal.j + direction->k * plane->normal.k;
-	real distance;
+	real parameter;
 	if (dot != 0.0f)
 	{
 		real offset = origin->y * plane->normal.j + origin->z * plane->normal.k;
 		offset += plane->normal.i * origin->x;
-		distance = (offset - plane->d) * (-1.0f / dot);
+		parameter = (offset - plane->d) * (-1.0f / dot);
 	}
 	else
-		distance = 0.0f;
-	return distance;
+		parameter = 0.0f;
+	return parameter;
 }
 
 // Returns true if at least two frustum edges survive clipping and their projected bounds touch or overlap
 // the clip rectangle. Writes those bounds and trims only x and y to the rectangle.
 // The optional convex hull is the smallest convex outline around the projected points before trimming.
-// Usually the projection uses the eight edges of the source pyramid. A portal is an opening between
-// two rooms of the level. If its plane cuts the pyramid, the four rays from the eye meet that plane
-// at four new corners. The projection then uses the two four-sided outlines and the four edges joining them.
+// The projection uses the eight edges of the source pyramid when plane_index is NONE.
+// Otherwise plane_index names the plane of a portal, an opening between two rooms of the level.
+// The four rays from the eye give four new corners on that plane. The projection uses the two
+// four-sided outlines and the four edges joining them. It does not check whether the intersections
+// lie between the eye and the far corners.
 // @retail 0x1648d0
 bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_view *view,
 	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)
@@ -412,7 +416,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 		s_plane const *plane = (s_plane const *)&g_loaded_level_section->bsp->planes[source->plane_index];
 		for (long i = 0; i < k_frustum_corner_count; i++)
 		{
-			real fraction = ray_get_plane_distance(&source->corners[_pyramid_tip], &source->edges[i], plane);
+			real fraction = ray_get_plane_parameter(&source->corners[_pyramid_tip], &source->edges[i], plane);
 			points[i] = source->corners[i];
 			vector3f_add_scaled((vector3f const *)&source->corners[_pyramid_tip],
 				&source->edges[i], fraction, (vector3f *)&points[i + k_frustum_corner_count]);
@@ -547,7 +551,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 					point3f *p1 = &local_points[segment * 2 + 1];
 					vector3f delta;
 					vector3d_from_points3d(p0, p1, &delta);
-					real fraction = ray_get_plane_distance(p0, &delta, (s_plane const *)plane);
+					real fraction = ray_get_plane_parameter(p0, &delta, (s_plane const *)plane);
 					point3f intersection;
 					vector3f_add_scaled((vector3f const *)p0, &delta, fraction, (vector3f *)&intersection);
 					if (!inside[segment * 2])

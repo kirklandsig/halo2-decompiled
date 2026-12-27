@@ -72,10 +72,4 @@ enum
 
 extern dword g_render_state_cache[k_render_state_cache_count];
 
-#if GAME_BUILD
-/* These names must see the depth settings stored by device_state_write_cached. */
-#define g_render_state_depth_function (g_render_state_cache[_render_state_depth_function])
-#define g_render_state_depth_write_enabled (g_render_state_cache[_render_state_depth_write_enabled])
-#endif
-
 #endif

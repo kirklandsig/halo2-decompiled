@@ -541,8 +541,10 @@ void simulation_event_send_pickup_ammunition(long unit_index, long source_defini
 	}
 }
 
-/* Returns the player whose machine the host leaves out when it sends the event. That is the unit's controlling
-   player or, if it has none, the player of its gunner. Returns NONE if no machine is left out. */
+/* Returns the player whose machine the host tries to leave out when it sends the event.
+   Uses the unit's controlling player or, if it has none, the player of its gunner.
+   Returns NONE outside a distributed game or if neither player is available.
+   The sender leaves out a machine only if it can find it for that player. */
 PRIVATE __forceinline long event_player(long unit_index)
 {
 	long player = NONE;

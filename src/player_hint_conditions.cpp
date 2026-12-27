@@ -426,7 +426,8 @@ bool player_hint_has_met_goal(long local_index, long type)
 				}
 				break;
 
-			// On foot the unit has no parent, so its position already gives the world position.
+			// Measure walking from the unit's own position. This is a world position while the unit
+			// has no parent. The goal test keeps using it even if the player enters a vehicle.
 			case _hint_walk:
 				if (HINT_FIELD(long, current_hint_index) == _hint_walk)
 				{

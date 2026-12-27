@@ -31,10 +31,10 @@ struct s_counter_bits
 	long bits;
 };
 
-/* At the start of a team game, the first player on each team supplies the party identity, hopper
-   level and rating if the hopper uses team parties and the identity is present. Otherwise these
-   starting entries have a zero identity and NONE for both matchmaking values. s_grs_entry_source
-   copies identity as one record. s_match_rating_entry reads standing as signed. */
+/* Each team starts with the party identity, skill level and rating of its first player if the
+   matchmaking playlist (hopper) makes each party a team and the player has a party identity.
+   Otherwise the team starts with a zero identity and NONE for both matchmaking values.
+   s_grs_entry_source copies identity as one record. s_match_rating_entry reads standing as signed. */
 struct s_game_results_team_entry
 {
 	byte active;

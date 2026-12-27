@@ -1,5 +1,6 @@
-/* The block of memory in which the physics solver lays out the bodies, rows and operations of an island. An island
-   that needs more takes the rest from the allocator. */
+/* The physics solver uses this block of memory for the bodies, rows and operations of one island.
+   An island is a group of bodies that the solver processes together. If the island needs more
+   space, the solver takes the rest from the allocator. */
 
 #ifndef HAVOK_SOLVER_WORKSPACE_H
 #define HAVOK_SOLVER_WORKSPACE_H

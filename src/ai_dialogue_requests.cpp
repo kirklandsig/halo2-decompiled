@@ -20,6 +20,8 @@ enum
 	_nonhostile_order_dialogue_10 = 0x78
 };
 
+// Requests speech or sends a silent message for an actor. Returns true if the line is
+// accepted or queued, or the message is dispatched.
 // This declaration keeps the request out of line in the original build.
 __declspec(noinline) bool ai_dialogue_request_actor_line(short event_type, long actor_index,
 	s_ai_event_payload const *listener_event,

@@ -73,8 +73,7 @@ enum
 	k_region_state_bits = 3,
 	k_region_state_limit = 12,
 	k_joint_count_bits = 5,
-	k_joint_mask_bits = 16,
-	k_real_exponent_mask = 0x7f800000
+	k_joint_mask_bits = 16
 };
 
 // The ranges of the numbers that an update sends as small integers. A factor turns the value above its minimum into a code.
@@ -141,8 +140,9 @@ struct s_scenario_placement_transform
 CHECK_OFFSET(s_scenario_placement_transform, position, 8);
 CHECK_OFFSET(s_scenario_placement_transform, scale, 0x20);
 
-// Fills the cleared state an object starts with, from its definition and its placement in the scenario. Without a
-// placement it stands at the origin with scale 1. False if the definition is not that of an object.
+// Builds the initial state and returns true if the definition is an object tag.
+// The caller clears the state first. A valid scenario placement supplies the position, axes and scale.
+// Without one the object starts at the origin with scale 1.
 // @retail 0xa5bd0
 bool simulation_object_build_initial_state(s_entity_info const *info, s_simulation_object_state *state, c_object_type_definition const *object_definition)
 {
@@ -271,8 +271,9 @@ void simulation_object_mark_changed(long object_index, dword mask)
 		simulation_entity_mark_changed(object->replication_entity_index, mask);
 }
 
-// Reads the smoothed motion (s_object_smoothing_state) stored with an object's entity into block. Returns false if there is
-// none. Both the host and the client keep this state in distributed games. The type methods pass it as an array of longs.
+// Returns true if it copies the object's saved motion (s_object_smoothing_state) from its entity into block.
+// Returns false if no saved motion is available. Both the host and the client keep this state in distributed games.
+// The type methods pass it as an array of longs.
 // @retail 0xa9820
 bool simulation_object_get_smoothing(long *block, long object_index)
 {
@@ -407,8 +408,8 @@ bool simulation_object_get_smoothed_position(long object_index, vector3f *positi
 	return result;
 }
 
-// Gets the axes to show an object with while its turn is smoothed. Returns false when its own axes are to be used, as for
-// every object with a parent.
+// Returns true if it supplies the smoothed axes to use when displaying the object.
+// On false use the object's own axes. Objects with a parent always use their own axes.
 // @retail 0xa9940
 bool simulation_object_get_smoothed_orientation(long object_index, vector3f *forward, vector3f *up)
 {
@@ -520,8 +521,9 @@ void simulation_object_blend_position(long object_index, s_object_smoothing_stat
 	}
 }
 
-// Finds the player controlling a unit in a distributed game. If the unit has no player of its own,
-// tries the driver or gunner as requested. Returns false if neither supplies a player.
+// Returns true if it finds a player controlling the unit in a distributed game.
+// If the unit has no player of its own, it tries the driver or gunner as requested.
+// If supplied, player_out receives the player index on success or NONE on failure.
 // @retail 0xa7700
 bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat, long *player_out)
 {
@@ -749,9 +751,9 @@ void breakable_surface_group_create_entity(long slot)
 	}
 }
 
-// Fills the placement of a new object from the creation info and state received, and clears the flags of the
-// parts it used. state_address points to an s_simulation_object_state, and the flags are those of
-// simulation_object_write_update. False for an object that the scenario places.
+// Returns true if it fills the new object's placement from the received data and clears the flags it uses.
+// For a scenario placement it returns false and leaves both outputs unchanged.
+// state_address points to an s_simulation_object_state. The flags are those of simulation_object_write_update.
 // @retail 0xa5d90
 bool simulation_object_fill_placement(void *placement, s_entity_info *info, long *flags, long state_address, c_object_type_definition const *definition)
 {
@@ -812,11 +814,12 @@ PRIVATE inline real read_object_scalar(s_bitstream *stream, long bits, long maxi
 // Tells whether a number is neither infinite nor NaN, which both have every exponent bit set.
 PRIVATE inline bool object_scalar_is_finite(real value)
 {
-	return (*(long *)&value & k_real_exponent_mask) != k_real_exponent_mask;
+	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;
 }
 
-// Reads an update of an object's state: the fields in simulation_object_write_update order, each after its presence bit, and
-// adds the flags of those present to read_flags. Returns false on invalid values or a short stream. Earlier writes stand.
+// Reads an object update and returns true if the values pass their checks and the read fits in the stream.
+// Each field follows its presence bit in simulation_object_write_update order. The reader adds the flags of
+// present fields to read_flags. On failure earlier writes to the state and flags stand.
 // The joint count comes from the stream once and is reloaded from the state for each of the two joint masks to match the
 // original's code.
 // @retail 0xa6d50
@@ -833,8 +836,9 @@ bool simulation_object_read_update(dword *read_flags, long state_address, s_bits
 	}
 	if (bitstream_read_flag(stream))
 	{
-		simulation_read_position(stream, (real *)&state->position, k_motion_position_bits);
+		simulation_read_position(stream, state->position.n, k_motion_position_bits);
 		*flags |= k_object_position_flag;
+		// The vector check tests the same three coordinates for infinities and NaNs.
 		result = vector3f_is_finite((vector3f *)&state->position) != false;
 	}
 
@@ -995,9 +999,9 @@ PRIVATE inline void write_object_scalar(s_bitstream *stream, real value, real mi
 	bitstream_write_number(stream, real_to_long((value - minimum) * multiplier), bits);
 }
 
-// Writes the requested fields of an object's state to the stream and adds their flags to the written mask.
-// Returns false if the presence bits and reserved bits do not fit. Otherwise it skips individual fields
-// that do not fit and reports only those it wrote.
+// Writes an object update and returns true if all presence bits fit with reserved_bits left free.
+// Even on success it skips requested fields that do not fit. It adds only the flags of fields it writes
+// to written_flags.
 // @retail 0xa69a0
 bool simulation_object_write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_address, long stream_address, bool keep_inside_world, long reserved_bits)
@@ -1018,7 +1022,7 @@ bool simulation_object_write_update(long is_creation, long requested_flags, dwor
 		if (flags_writer_begin(&writer, k_object_position_field, "position-exists"))
 		{
 			bool try_keep_inside_world = (byte)is_creation != 0 || keep_inside_world;
-			simulation_write_position(stream, (real const *)&state->position, k_motion_position_bits, try_keep_inside_world);
+			simulation_write_position(stream, state->position.n, k_motion_position_bits, try_keep_inside_world);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_object_orientation_field, "forward-and-up-exists"))
@@ -1173,8 +1177,8 @@ void simulation_object_update_smoothing(long object_index)
 	}
 }
 
-// Gives a unit without a player the simulation actor slot that the host named, if that slot is free, and asks to activate
-// the unit. Returns true if the slot was assigned, even if the unit stays inactive.
+// Returns true if it assigns the actor slot named by the host, even if the unit stays inactive.
+// The unit must have no player and the slot must be free. After assignment it asks to activate the unit.
 // @retail 0xa9500
 bool simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index)
 {
@@ -1261,8 +1265,8 @@ PRIVATE inline long creation_definition_lookup(s_scenario_definition_list *scena
 	return result;
 }
 
-// Reads the common creation fields. Rejects a short stream, an unknown definition or a map item index
-// outside the scenario list. Zero on the wire becomes 0xff for no map item. The placement index is unchecked.
+// Reads the common creation fields and returns true if the read fits, the definition is known and any map item
+// is in the scenario list. Zero on the wire becomes 0xff for no map item. The placement index is unchecked.
 // @retail 0xa6810
 bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
@@ -1295,8 +1299,9 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c
 	return valid;
 }
 
-// Puts a player in control of a unit, whose actor slot is freed first. False if the player has left the game
-// or has a unit already. Success also runs the player's spawn routine.
+// Returns true if it puts the player in control of the unit and runs the player's spawn routine.
+// It frees the unit's actor slot before handing over control. It returns false if the player has left
+// the game or already has a unit.
 // @retail 0xa9440
 bool simulation_unit_set_player(long unit_index, long player_index)
 {

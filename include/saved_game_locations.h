@@ -19,9 +19,10 @@ void __stdcall saved_game_memory_initialize(long stage);
    inactive. */
 void __fastcall saved_game_memory_dispose(void);
 
-/* Copies the file's s_saved_game_file_location into location and returns true. The cache lookup uses the device
-   and slot, skips built-ins and ignores the generation. Without a cache, requires an exact retained index.
-   Returns false without changing location on a miss. */
+/* Returns true if it finds a matching entry and copies its location into location.
+   The cache lookup uses the device and slot, skips built-ins and ignores the generation.
+   Without a cache, the index must match a retained entry exactly. A built-in profile can match
+   even though the game saves no location for it. A miss returns false and leaves location unchanged. */
 bool __fastcall saved_game_file_get_location(long file_index, s_saved_game_file_location *location);
 
 /* Updates a file's location and returns true only for an update to the active cache.

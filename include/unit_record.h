@@ -90,6 +90,8 @@ struct s_unit_record : s_object_common_datum
 	};
 	short team;
 	short last_noise_priority;
+	/* The long holds the full player reference. The short reads the slot number from its low
+	   half for network updates. */
 	union
 	{
 		long controlling_player;

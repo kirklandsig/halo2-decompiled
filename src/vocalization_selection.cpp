@@ -96,7 +96,6 @@ enum
 // accepts any relation.
 enum
 {
-	_relation_no_teams = 0,
 	_relation_unspecified = 2, // the start value, which every pair of teams replaces
 	_relation_nonenemy = 3,
 	_relation_hostile = 4,
@@ -442,7 +441,8 @@ void vocalization_queue_release_marked(s_vocalization_queue *owner)
 	}
 }
 
-// Returns the minimum spacing between successive start times after an insertion, 0.2 seconds in ticks.
+// Returns the minimum gap in ticks between a displaced line's start and the preceding line's start.
+// The gap is 0.2 seconds.
 PRIVATE inline long vocalization_queue_spacing_ticks(void)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * k_line_spacing_seconds);
@@ -1072,8 +1072,9 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 // This search and the five below it each pick one speaker for a rule. A unit's score is the weight of its line times
 // its player weight (vocalization_get_player_weight), and the first unit wins a tie. The nearby search alone adds a
 // bonus for proximity to the score. The searches give back the two weights apart, without that bonus, in weight and
-// player_weight_out. vocalization_evaluate_rule multiplies them by the rule's weight for the later draw between
-// lines. tag_index and type receive the chosen line's sound and type.
+// player_weight_out. For the later draw between lines, vocalization_evaluate_rule starts with the weight
+// from the line definition, adjusts it for the rule's tests and multiplies it by both speaker weights.
+// tag_index and type receive the chosen line's sound and type.
 // @retail 0x20e460
 long vocalization_choose_group_speaker(long ai_index, s_vocalization_table *table, s_vocalization_rule const *rule,
 	long previous_index, long *tag_index, short *type, real *weight, real *player_weight_out)
@@ -1118,13 +1119,14 @@ long vocalization_choose_group_speaker(long ai_index, s_vocalization_table *tabl
 	return chosen;
 }
 
-// Gets the actor at index and moves the index to the next one of its clump. Returns false at the end.
+// Returns true if it supplies the actor at *index and advances *index to the next actor in the clump.
+// It returns false if *index is already NONE.
 static inline bool vocalization_next_clump_actor(long *index, s_actor_view **actor)
 {
 	if (*index == NONE)
 		return false;
 	*actor = actor_get(*index);
-	*index = (*actor)->next_index;
+	*index = (*actor)->next_clump_actor_index;
 	return true;
 }
 
@@ -1544,7 +1546,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, s_vocalization_rule
 		short required = rule->relation;
 		if (!required)
 		{
-			if (team_relation != _relation_no_teams && team_relation != NONE)
+			if (team_relation != _vocalization_no_teams && team_relation != NONE)
 				scale = k_unspecified_detail_weight;
 		}
 		else if (required != team_relation)
@@ -1755,7 +1757,8 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 	long relation = _relation_unspecified;
 	short source_type = NONE;
 	short target_type = NONE;
-	// A second pointer to the same table, to match the original's code.
+	// The second pointer and the lookup below match the original's code.
+	// The lookup finds &table->rule_groups[group_index] by counting pairs of shorts.
 	s_vocalization_table const *rule_table = table;
 	if (group_index >= 0 && group_index < rule_table->group_count)
 	{
@@ -1784,7 +1787,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 		}
 		// Dialogue rules distinguish broken alliances from ordinary hostility.
 		if (source_team == NONE && target_team == NONE)
-			relation = _relation_no_teams;
+			relation = _vocalization_no_teams;
 		else if (source_team != NONE && source_team == target_team)
 			relation = _relation_nonenemy;
 		else if (game_allegiance_has_hostile_allies((short)target_team, (short)source_team))

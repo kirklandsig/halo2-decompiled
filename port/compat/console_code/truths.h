@@ -7,56 +7,70 @@ static int apart_with(struct function const *f, struct trial const *input)
 	return compare(f, &best.way, input, &kinds);
 }
 
-/* Treat a byte as a bool only if both sides agree for 0 and 1 and fail to agree
-   for every other value tried. Several samples help rule out bytes of a float. */
+/* Treat a byte as a bool only if both sides agree for 0 and 1 and fail to agree for the other values tried.
+   Clang may look at the lowest bit alone, so the odd ones may also all agree. Several samples help
+   rule out bytes of a float. */
 static int is_truth(struct function const *f, struct trial *input, unsigned char *byte)
 {
-	static unsigned char const values[] = {0, 1, 2, 0x36, 0x55, 0x81, 0x99, 0xc4, 0xee, 0xff};
+	static unsigned char const even[] = {2, 0x36, 0xc4, 0xee}, odd[] = {0x55, 0x81, 0x99, 0xff};
 	const unsigned char was = *byte;
-	unsigned i;
+	unsigned i, agree = 0;
 	int good = 1;
-	for (i = 0; good && i < sizeof(values); i++)
+	for (i = 0; good && i < 2; i++)
 	{
-		*byte = values[i];
-		good = (apart_with(f, input) == SAME) == (values[i] < 2);
+		*byte = (unsigned char)i;
+		good = apart_with(f, input) == SAME;
+	}
+	for (i = 0; good && i < sizeof(even); i++)
+	{
+		*byte = even[i];
+		good = apart_with(f, input) != SAME;
+	}
+	for (i = 0; good && i < sizeof(odd); i++)
+	{
+		*byte = odd[i];
+		agree += apart_with(f, input) == SAME;
 	}
 	*byte = was;
-	return good;
+	return good && (agree == 0 || agree == sizeof(odd));
 }
 
-/* Test whether the results agree after limiting each byte of NUMBER words in [from, to) to 0 or 1. */
-static int agree_on_truths(struct function const *f, struct trial const *input, int from, int to)
+/* Limit each byte of the NUMBER words ahead of word TO to 0 or 1. */
+static void limit_to_truths(struct trial *input, int to)
 {
-	static struct trial changed;
 	int i;
-	memcpy(&changed, input, trial_size());
-	for (i = from; i < to; i++)
+	for (i = 0; i < to; i++)
 		if (shape.kind[i] == NUMBER)
-			changed.words[i] &= 0x01010101;
-	return apart_with(f, &changed) == SAME;
+			input->words[i] &= 0x01010101;
 }
 
-/* Halve the search range until one word remains. Test its four bytes and mark
-   the first likely bool in shape.truths. Return 0 if the search fails. */
-static int learn_truth(struct function const *f, struct trial *input)
+/* Find the shortest stretch from the start whose limiting makes the results agree. Several bools can cause
+   the difference together; the last word of that stretch holds one. With the words ahead of it limited, test
+   its four bytes and mark the first likely bool in shape.truths. Return 0 if the search fails. */
+static int learn_truth(struct function const *f, struct trial const *input)
 {
-	int from = 0, to = shape.blocks * NUMBERS, byte;
-	if (!agree_on_truths(f, input, from, to))
+	static struct trial limited;
+	int differ = 0, agree = shape.blocks * NUMBERS, byte;
+	memcpy(&limited, input, trial_size());
+	limit_to_truths(&limited, agree);
+	if (apart_with(f, &limited) != SAME)
 		return 0;
-	while (to - from > 1)
+	while (agree - differ > 1)
 	{
-		const int middle = (from + to) / 2;
-		if (agree_on_truths(f, input, from, middle))
-			to = middle;
-		else if (agree_on_truths(f, input, middle, to))
-			from = middle;
+		const int middle = (differ + agree) / 2;
+		memcpy(&limited, input, trial_size());
+		limit_to_truths(&limited, middle);
+		if (apart_with(f, &limited) == SAME)
+			agree = middle;
 		else
-			return 0;
+			differ = middle;
 	}
+	memcpy(&limited, input, trial_size());
+	limit_to_truths(&limited, differ);
 	for (byte = 0; byte < 4; byte++)
-		if (is_truth(f, input, (unsigned char *)&input->words[from] + byte))
+		if (is_truth(f, &limited, (unsigned char *)&limited.words[differ] + byte))
 		{
-			shape.truths[from] |= 1u << 8 * byte;
+			shape.truths[differ] |= 1u << 8 * byte;
 			return 1;
 		}
 	return 0;

@@ -18,6 +18,7 @@
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "layout_checks.h"
+#include "estimate_instructions.h"
 
 enum
 {
@@ -263,8 +264,8 @@ long animation_graph_find_flagged_node(s_graph_tag *graph, long flags)
 	return NONE;
 }
 
-// Finds the graph node of the same name for each node of a render model. A node without one gets NONE in the
-// map, and the result is then false.
+// Maps each render model node to a graph node of the same name and returns true if every node has a match.
+// Writes NONE for each missing node and returns false if any are missing.
 // @retail 0x1dd4c0
 bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map)
 {
@@ -867,18 +868,15 @@ PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame c
 		movaps xmm4, xmm0
 		shufps xmm4, xmm4, 0x11
 		addps xmm0, xmm4
-#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the PC version's own routine for this instruction */
-		PORT_RSQRTPS_XMM0
-#else
-		rsqrtps xmm0, xmm0
-#endif
+		ESTIMATE_INVERSE_ROOTS_XMM0
 		mulps xmm1, xmm0
 		movaps [eax], xmm1
 	}
 }
 
-// Gives the root node's transform in the first frame of an animation, which the graph stores apart from the
-// animation's data. An animation without one gives the identity and false. The output needs 16-byte alignment.
+// Writes the root node's first-frame transform and returns true if the graph has saved it.
+// The graph stores it separately from the animation data. Without it, the function writes the identity
+// and returns false. The output needs 16-byte alignment.
 // @retail 0x1dd8f0
 bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_graph animation_id,
 	real_quaternion_transform *transform)
@@ -908,8 +906,9 @@ bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_gr
 // Each sorted list below starts with a count followed by a pointer to its entries.
 // The address of the count serves as the s_sorted_array for the search.
 
-// Finds the next marker pair for the iterator's mode, then for "any". A missing mode resets the pair
-// index. An exhausted list carries the index into the fallback list, skipping its earlier pairs.
+// Returns true if the iterator advances to another marker pair for its mode or for "any".
+// A missing mode resets the pair index. An exhausted list carries the index into the fallback list,
+// skipping its earlier pairs.
 // @retail 0x1dcf20
 bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 {
@@ -965,8 +964,9 @@ bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *i
 // Each sorted list below starts with a count followed by a pointer to its entries.
 // The address of the count serves as the s_sorted_array for the search.
 
-// Finds the next marker pair for the iterator's mode and weapon class. The search tries both names
-// first, then "any" for the class, the mode, and finally both. Only a missing entry resets the index.
+// Returns true if the iterator advances to another marker pair for its mode and weapon class.
+// The search tries both names first, then "any" for the class, the mode, and finally both.
+// Only a missing entry resets the index.
 // @retail 0x1dcfa0
 bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 {

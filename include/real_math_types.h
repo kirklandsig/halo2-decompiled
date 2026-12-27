@@ -378,7 +378,7 @@ static inline real random_next_real(dword *seed, char const *file, long line)
 #undef k_random_result_shift
 #undef k_random_fraction_scale
 
-/* Rejects infinities and NaNs by testing for an exponent with every bit set. */
+/* Returns true if the number is finite. Infinities and NaNs have every exponent bit set. */
 static inline bool real_value_is_finite(real value)
 {
 	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;

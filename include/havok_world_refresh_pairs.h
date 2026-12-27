@@ -1,5 +1,7 @@
 /* The world rebuilds collision pairs and rechecks volume overlaps after a change of filter.
-   Each query volume tracks the bodies overlapping a box or shape. Fixed bodies skip the pair rebuild. */
+   An island is a group of bodies simulated together. The rebuild visits both active islands
+   and sleeping islands. Fixed bodies skip it.
+   Each query volume tracks the bodies overlapping a box or shape. */
 
 #ifndef HAVOK_WORLD_REFRESH_PAIRS_H
 #define HAVOK_WORLD_REFRESH_PAIRS_H

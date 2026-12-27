@@ -247,7 +247,7 @@ done:
 /* Advances the task and returns true only if the service says the round extension is unavailable.
    For this error, online_round_update keeps the round registered and tries again later. */
 // @retail 0x92750
-bool online_task_service_unavailable(long task_index)
+bool online_round_extension_unavailable(long task_index)
 {
 	bool result = false;
 	s_online_operation_record *task = online_task_try_and_get(task_index);

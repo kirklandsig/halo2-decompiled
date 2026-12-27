@@ -43,6 +43,8 @@
 #include "havok_rounded_shape_types.h"
 #include "level_collision_shape.h"
 #include "havok_shuffle_orders.h"
+#include "havok_multisphere_query.h"
+#include "havok_reversed_cast.h"
 
 #define k_havok_instance_query_tolerance 0.0001f
 
@@ -92,20 +94,20 @@ struct s_ray_test_hit
 
 /* The shape of one collision surface: a polygon of up to eight vertices. material_model_index is the model tag
    that has the surface's material, or NONE for the structure BSP, and material_index is the place of the
-   material there. kind is 1 for a surface of the structure BSP itself and 0 for any other. */
+   material there. is_structure_surface is 1 for the structure BSP itself and 0 for other polygons. */
 struct c_vertex_shape : c_havok_sweep_radius_base
 {
-	enum { k_vertex_capacity = 8 };
+	enum { k_vertex_capacity = 8, k_vertex_id_lane = 3 };
 
 	long surface_index;
 	long vertex_count;
 	short material_index;
 	byte flags;
-	byte kind;
+	byte is_structure_surface;
 	long material_model_index;
 	// Each group holds x, y, z and the packed index. Scalar storage keeps the shape's alignment.
-	real vertices_raw[k_vertex_capacity * 4];
-	c_vertex_shape(s_shape_source *source, byte kind, long material_model, long surface_index,
+	real vertices_raw[k_vertex_capacity * k_havok_vector_lane_count];
+	c_vertex_shape(s_shape_source *source, byte is_structure_surface, long material_model, long surface_index,
 		long user, const transform4x3f *matrix);
 
 	__m128 *vertices() { return (__m128 *)this->vertices_raw; }
@@ -168,11 +170,11 @@ PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const poi
    The low bits of the fourth component carry the vertex index for gather_vertices.
    The polygon margin is read indirectly to match the original's code. */
 // @retail 0x1edd00
-c_vertex_shape::c_vertex_shape(s_shape_source *source, byte surface_kind, long material_model, long index,
+c_vertex_shape::c_vertex_shape(s_shape_source *source, byte is_structure_surface, long material_model, long index,
 	long user_data, const transform4x3f *matrix) : c_havok_sweep_radius_base(*(real const *)&g_havok_bsp_polygon_margin)
 {
 	vertex_count = 0;
-	kind = surface_kind;
+	this->is_structure_surface = is_structure_surface;
 	surface_index = index;
 	material_model_index = material_model;
 	s_bsp_collision_surface *surface = &source->surfaces[index];
@@ -189,9 +191,10 @@ c_vertex_shape::c_vertex_shape(s_shape_source *source, byte surface_kind, long m
 			shape_transform_point(matrix, point, &transformed);
 			point = &transformed;
 		}
-		s_shape_vector4 *vertex = (s_shape_vector4 *)&vertices_raw[vertex_count * 4];
+		s_shape_vector4 *vertex = (s_shape_vector4 *)&vertices_raw[vertex_count * (long)k_havok_vector_lane_count];
 		vertex->set(point->x, point->y, point->z, 0.0f);
-		*(long *)&vertices_raw[vertex_count * 4 + 3] = vertex_count | k_havok_vertex_id_float_tag;
+		*(long *)&vertices_raw[vertex_count * (long)k_havok_vector_lane_count + k_vertex_id_lane] =
+			vertex_count | k_havok_vertex_id_float_tag;
 		vertex_count++;
 		edge_index = edge->next[side];
 	} while (edge_index != first_edge);
@@ -214,9 +217,10 @@ static __forceinline real plane_ray_fraction(vector3f const *normal, vector3f co
 	return fraction;
 }
 
-// Tests a ray against the polygon, without regard to the radius. A hit must lie nearer than the fraction in
-// result, and replaces it. The plane comes from the first three vertices. Whether the point lies inside the
-// polygon is tested in two dimensions, without the axis that is largest in the normal.
+// Returns a true hit flag if the ray hits the polygon before the fraction in result.
+// A hit replaces the fraction and writes the plane normal. The test ignores the radius.
+// The first three vertices define the plane. The test drops the axis with the largest absolute
+// normal component to check whether the point lies inside the polygon in two dimensions.
 // A parallel ray can hit at its start even off the plane.
 // @retail 0x1edf50
 s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_result *result)
@@ -229,7 +233,7 @@ s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_resu
 	real_point3d_set(&ray_start, ray->start.x, ray->start.y, ray->start.z);
 	vector3f direction;
 	vector3d_from_points3d(&ray_start, &ray_end, &direction);
-	// The first vertex serves as the origin for the plane test.
+	// The first vertex serves as the origin for the plane test. Each fourth float holds an index.
 	vector3f first, second;
 	point3f p1, p2;
 	real_point3d_set(&p1, vertices_raw[4], vertices_raw[5], vertices_raw[6]);
@@ -265,7 +269,7 @@ s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_resu
 			for (long i = 0; i < vertex_count; ++i)
 			{
 				point2f *vertex2d = &polygon[i];
-				point3f const *vertex = (point3f const *)&vertices_raw[i * 4];
+				point3f const *vertex = (point3f const *)&vertices_raw[i * (long)k_havok_vector_lane_count];
 				vertex2d->x = vertex->n[g_projection_axis_order_table[axis * 2 + positive][0]];
 				vertex2d->y = vertex->n[g_projection_axis_order_table[axis * 2 + positive][1]];
 			}
@@ -350,7 +354,7 @@ struct s_lookup_source
 	byte unknown00[0x18];
 	short material_index;
 	byte flags;
-	byte kind;
+	byte is_structure_surface;
 	long material_model_index;
 };
 
@@ -434,7 +438,7 @@ dword c_bsp_surface_collection::next_key(dword index) const
 // @retail 0x1ee4d0
 void const *c_bsp_surface_collection::make_shape(dword index, void *storage) const
 {
-	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, material_model_index, index, 0, NULL);
+	return new (storage) c_vertex_shape((s_shape_source *)owner, false, material_model_index, index, 0, NULL);
 }
 
 // Builds the shape of a surface in the caller's storage and gives it a user value. A matrix, if there is one,
@@ -443,7 +447,7 @@ void const *c_bsp_surface_collection::make_shape(dword index, void *storage) con
 c_vertex_shape *c_bsp_surface_collection::make_transformed_shape(long index, long user_data,
 	void *storage, const transform4x3f *matrix)
 {
-	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, material_model_index, index, user_data, matrix);
+	return new (storage) c_vertex_shape((s_shape_source *)owner, false, material_model_index, index, user_data, matrix);
 }
 
 #include "havok_bsp_shape_owner.h"
@@ -508,7 +512,7 @@ struct c_sphere_probe
 	c_sphere_probe(const __m128 *center, real radius)
 	{
 		value = *center;
-		value.m128_f32[3] = radius;
+		value.m128_f32[k_havok_sphere_radius_lane] = radius;
 	}
 };
 
@@ -649,7 +653,8 @@ void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *spher
 					query_remove_key(keys, i);
 					long first = keys->count;
 					--i;
-					((c_instance_surface_query *)shape->tree)->query_sphere(c_sphere_probe(&center.value, sphere->m128_f32[3]), keys);
+					((c_instance_surface_query *)shape->tree)->query_sphere(
+						c_sphere_probe(&center.value, sphere->m128_f32[k_havok_sphere_radius_lane]), keys);
 					query_remap_keys(&owner->level_collection, keys, first, instance_index);
 				}
 			}
@@ -738,6 +743,7 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 		(object_index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum)))->object;
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
+	// Direct indexing of the region, permutation or rigid body changes the generated code.
 	// The low five bits select a model region. The next eight select its permutation, a choice of geometry.
 	s_model_region_mapping *region = (s_model_region_mapping *)((byte *)model->region_mappings +
 		(position & k_scenery_key_region_mask) * sizeof(s_model_region_mapping));
@@ -864,7 +870,8 @@ float c_physics_transform_shape::reach(__m128 const &direction) const
 	return ((c_child_transform const *)this)->havok_transform_shape_get_reach(direction);
 }
 
-// Tests the ray in child coordinates and turns the hit normal back on success.
+// Returns a nonzero hit flag if the ray hits the child. The test runs in child coordinates.
+// On a hit, it rotates the normal back to the caller's coordinates.
 c_havok_child_ray_result c_physics_transform_shape::cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 {
 	return ((c_child_transform const *)this)->havok_transform_shape_cast_ray(ray, hit);

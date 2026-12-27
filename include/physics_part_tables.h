@@ -85,7 +85,7 @@ public:
 	virtual long shape_kind() const = 0;
 	virtual void get_bounds(
 		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const = 0;
-	/* Maximum vertex projection plus the radius. */
+	/* Returns the farthest vertex's projection along the unit direction plus the radius. */
 	virtual float reach(__m128 const *direction) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
 		s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const = 0;

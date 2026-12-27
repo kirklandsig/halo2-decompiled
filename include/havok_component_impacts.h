@@ -19,7 +19,8 @@ long __fastcall havok_component_impact_find(
    have room after any deletion. Returns false if the body cannot record impacts. NONE skips that test.
    A full list loses the last entry in list order whose priority exceeds maximum_camera_distance_squared.
    If only the pool is full, the same test applies to its last sorted slot.
-   Priority can include a factor of 1.5 for sounds or effects. */
+   Priority starts as the squared distance to the nearest local camera. The impact update
+   multiplies it by 1.5 for an impact with sounds or effects. */
 bool __fastcall havok_component_impact_make_room(
 	long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared);
 

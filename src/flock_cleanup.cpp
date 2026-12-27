@@ -19,7 +19,7 @@ struct s_flock_cleanup_iterator
 	long flock_index;
 };
 
-// The flock data that a creature carries, or NULL if it has no flock controller.
+// Returns a pointer to the creature's flock membership record, or NULL if it has no flock controller.
 PRIVATE __forceinline s_flock_member *flock_get_object_membership(s_flock_object *creature)
 {
 	return creature->controller_type == s_flock_object::_creature_controller_flock ?

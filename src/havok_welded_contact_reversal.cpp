@@ -6,17 +6,17 @@
 #include "havok_reversed_cast.h"
 
 // Updates contacts with the bodies swapped and reverses the normals of the new contacts.
-// The collector can already hold other contacts, so their normals stay unchanged.
+// The collision output can already hold other contacts, so their normals stay unchanged.
 // The new normals point from the caller's second body toward the first.
 // @retail 0x2faa60
 void c_havok_convex_contact_welder::havok_reversed_convex_welder_update(
-	void const *wrapper_body, void const *convex_body, void const *input, s_havok_collision_output *collector)
+	void const *wrapper_body, void const *convex_body, void const *input, s_havok_collision_output *collision_output)
 {
-	int i = collector->points->count;
-	havok_convex_welder_update_contacts(convex_body, wrapper_body, input, collector);
-	for (; i < collector->points->count; i++)
+	int i = collision_output->points->count;
+	havok_convex_welder_update_contacts(convex_body, wrapper_body, input, collision_output);
+	for (; i < collision_output->points->count; i++)
 	{
-		__m128 *normal = &collector->points->data[i].normal;
+		__m128 *normal = &collision_output->points->data[i].normal;
 		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

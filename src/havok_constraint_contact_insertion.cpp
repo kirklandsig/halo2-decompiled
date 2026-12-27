@@ -4,7 +4,8 @@
 #include "havok_contact_response.h"
 #include "havok_shape_type_names.h"
 #include "havok_constraint_manager.h"
-#include "havok_motion_accessors.h"
+#include "havok_motion_base.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_body_motion_entity.h"
 #include "layout_checks.h"
 #include "havok_world_step.h"
@@ -26,6 +27,7 @@ enum { k_maximum_count_before_add = 250 };
 	(*(float const *)((material) + ((long)offsetof(c_havok_rigid_body, field) - \
 		(long)offsetof(c_havok_rigid_body, material_kind))))
 
+// Follows child shapes back to the root body that identifies the entity.
 static __forceinline s_havok_contact_entity_body const *havok_contact_get_root_body(s_havok_contact_entity_body const *start)
 {
 	s_havok_contact_entity_body const *body = start;
@@ -36,10 +38,11 @@ static __forceinline s_havok_contact_entity_body const *havok_contact_get_root_b
 	return body;
 }
 
-static __forceinline c_havok_keyframed_motion *havok_constraint_contact_get_motion(s_havok_contact_entity const *entity)
+// Returns the rigid body's motion, whatever kind of motion it uses.
+static __forceinline c_motion_dispatch *havok_constraint_contact_get_motion(s_havok_contact_entity const *entity)
 {
 	// All motions share the velocity query and inverse mass fields of this view.
-	return (c_havok_keyframed_motion *)((c_havok_rigid_body const *)entity)->motion;
+	return (c_motion_dispatch *)((c_havok_rigid_body const *)entity)->motion;
 }
 
 // Returns a reference to the float at the given byte offset in a contact property record.
@@ -53,13 +56,14 @@ static __forceinline float &havok_contact_get_property_float(s_havok_contact_pro
 #define HAVOK_CONTACT_PROPERTY(property, field) \
 	havok_contact_get_property_float(property, (long)offsetof(s_havok_contact_property, field))
 
+// Copies the point, signed separation and normal into the solver.
 static __forceinline void havok_contact_copy_point_geometry(s_havok_solver_contact_point *to, s_havok_solver_contact_point const *from)
 {
 	// The separation is stored last, through a reference, to match the original's code.
-	float separation = from->position.m128_f32[3];
+	float separation = from->position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 	to->position = from->position;
 	to->normal = from->normal;
-	float &slot = to->position.m128_f32[3];
+	float &slot = to->position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 	slot = separation;
 }
 
@@ -142,10 +146,10 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 	float bias = HAVOK_CONTACT_PROPERTY(property, restitution) * substep_seconds *
 		relative_normal_speed * k_contact_bounce_distance_scale;
 	property->bias = bias;
-	HAVOK_CONTACT_PROPERTY(property, distance) = bias + point->position.m128_f32[3];
+	HAVOK_CONTACT_PROPERTY(property, distance) = bias + point->position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 	// The small denominator term covers two bodies with zero inverse mass.
-	float reduced_mass = 1.0f / (havok_constraint_contact_get_motion(entity_a)->local_centre_inverse_mass.m128_f32[3]
-		+ havok_constraint_contact_get_motion(entity_b)->local_centre_inverse_mass.m128_f32[3] + k_contact_inverse_mass_epsilon);
+	float reduced_mass = 1.0f / (havok_constraint_contact_get_motion(entity_a)->inverse_mass
+		+ havok_constraint_contact_get_motion(entity_b)->inverse_mass + k_contact_inverse_mass_epsilon);
 	property->impulse = reduced_mass *
 		(HAVOK_CONTACT_PROPERTY(property, restitution) + 1.0f) *
 		relative_normal_speed * k_contact_initial_impulse_fraction;

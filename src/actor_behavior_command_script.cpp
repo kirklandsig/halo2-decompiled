@@ -10,17 +10,16 @@
 #include "actor_behavior.h"
 #include "command_scripts.h"
 #include "props.h"
+#include "swarm.h"
+#include "port_differences.h"
 
 enum
 {
-	_behavior_priority_none = 0,
-	_behavior_priority_high = 3,
-	_swarm_order_command_script = 7,
 	_swarm_target_type_none = 0
 };
 
-/* The level of the actor's behavior stack that runs the given type, or NONE. Kept out of line to match the
-   original's code. */
+/* Returns the first level of the actor's behavior stack that matches the given type, starting at the root,
+   or NONE if there is no match. Kept out of line to match the original's code. */
 __declspec(noinline) short actor_behavior_find_level(long actor_index, short type);
 
 // @retail 0x1a6fe0
@@ -65,15 +64,10 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 			(g_actor_behavior_allowed_types[type >> k_behavior_type_word_shift] &
 				(1 << (type & k_behavior_type_bit_mask))) && child->state == _slot_running &&
-#if GAME_BUILD
-			/* Pass the whole address so the child evaluator can fill in the candidate slot. */
-			g_actor_behavior_handler_table[type]->evaluate_argument(actor_index, child, candidate_slot) ==
-				g_actor_behavior_result_continue)
-#else
-			/* The original call reads just the first byte of the address as a bool. */
-			g_actor_behavior_handler_table[type]->evaluate(actor_index, child, *(bool *)&candidate_slot) ==
-				g_actor_behavior_result_continue)
-#endif
+			/* The child evaluator fills in the candidate slot. The original passes just the first byte of its address,
+			   as a bool. */
+			g_actor_behavior_handler_table[type]->PORT_OR_CONSOLE(evaluate_argument, evaluate)(actor_index, child,
+				PORT_OR_CONSOLE(candidate_slot, *(bool *)&candidate_slot)) == g_actor_behavior_result_continue)
 		{
 			result = g_actor_behavior_result_continue;
 		}
@@ -91,7 +85,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 		else if (*(short const volatile *)&result != _behavior_at_rest)
 			state->child_active = true;
 	}
-	if (result != 0 && actor->swarm_index != NONE)
+	if (result != _behavior_empty && actor->swarm_index != NONE)
 	{
 		actor->swarm_order_type = _swarm_order_command_script;
 		actor->swarm_target_index = NONE;
@@ -100,18 +94,18 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	return result;
 }
 
-// Give an active command script high priority.
+// Returns high priority for an active command script and zero otherwise.
 // @retail 0x1b2da0
 short __stdcall actor_behavior_command_script_priority(long actor_index)
 {
-	short result = _behavior_priority_none;
+	short result = k_actor_priority_none;
 
 	if (actor_get(actor_index)->active_command_script_index != NONE)
-		result = _behavior_priority_high;
+		result = k_actor_priority_high;
 	return result;
 }
 
-// Start the script ready to choose its first child.
+// Prepares the command script behavior to choose its first child and always returns true.
 // @retail 0x1b2de0
 bool __stdcall actor_behavior_command_script_start(long actor_index, s_slot *slot)
 {

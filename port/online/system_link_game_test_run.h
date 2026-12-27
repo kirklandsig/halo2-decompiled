@@ -27,6 +27,7 @@
 #include "kill_volumes.h"
 #include "loading.h"
 #include "main_map_resources.h"
+#include "map_copy_pace.h"
 #include "object_markers.h"
 #include "saved_preferences.h"
 #include "online_host.h"   /* the scripted headset's push to talk and what was heard */

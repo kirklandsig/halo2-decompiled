@@ -7,7 +7,9 @@
 
 /* Each row holds 16 inputs followed by 13 console results. The console takes the square root of the
    sum of the two squares before rounding that sum to float. Some lengths use an unrounded y difference
-   in one factor of the square. The corner choice also depends on comparing unrounded path lengths. */
+   in one factor of the square. The corner choice also depends on comparing unrounded path lengths.
+   The port rounds these lengths and differences where the source stores them, so some results are off by the
+   steps in port_paths_off. */
 static unsigned long const port_paths[][29] =
 {
 	{ 0xc0af67e9, 0xbe5bb4c1, 0xbf4beeb2, 0x3e1e756e, 0xc0dfe279, 0xbf892c4b, 0xbee45671, 0xc0d036ab,
@@ -32,6 +34,18 @@ static unsigned long const port_paths[][29] =
 	  0x3f7ff944, 0xbc6ae57a, 0x3f7f9270, 0x3d6cbf7e, 0x401666b5 }
 };
 
+/* How many steps of its last digit each result may be off. The fifth of the fourth row, 0.023, is the difference of two
+   numbers near 1.5: one step of theirs is 64 of its own. */
+#define U PORT_UNOPTIMIZED
+static int const port_paths_off[][13] =
+{
+	{ 0, U(2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+	{ 0, 0, 0, 0, 0, 0, 0, 0, U(1), U(2), U(2), 1, U(1) },
+	{ U(1), U(1), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+	{ 0, 0, 0, 0, 128, 2, 0, 0, U(2), U(1), U(1), 1, U(1) },
+	{ 0, 0, 1, 1, 2, 2, 0, 0, 0, 0, 0, 0, 0 }
+};
+
 /* point2f_set supplies the tangent directions. The fixed angles decide between corners on the same side. */
 inline void point2f_set(point2f *point, real x, real y)
 {
@@ -49,9 +63,10 @@ static void port_test(void)
 
 	for (int i = 0; i < rows; i++)
 	{
-		real in[16], out[13];
+		real in[16], out[13], expected[13];
 
 		memcpy(in, port_paths[i], sizeof(in));
+		memcpy(expected, &port_paths[i][16], sizeof(expected));
 		memset(out, 0, sizeof(out));
 
 		/* Build a waypoint from two corner points, the centre, the previous point and the radius. */
@@ -71,6 +86,10 @@ static void port_test(void)
 		point2f origin = { in[0], 0.0f }, endpoint = { in[1], 0.0f }, first = { in[2], in[3] };
 		point2f second = { in[2], 0.0f - in[3] }, target = { in[4], 0.0f };
 		out[7] = path_is_right_corner_preferred(&origin, &endpoint, &first, &second, &target) ? 1.0f : 2.0f;
+#ifndef __OPTIMIZE__
+		/* The mirrored ways are equally long. Here both are rounded alike, so the right one is never the shorter. */
+		expected[7] = 2.0f;
+#endif
 
 		/* Record both tangent directions and the tangent length for one circular obstacle. */
 		port_obstacles.count = 1;
@@ -79,7 +98,7 @@ static void port_test(void)
 		port_obstacles.obstacles[0].radius = in[14] * 0.125f;
 		obstacle_tangent_directions((point2f const *)&in[10], &port_obstacles, 0, 0.0625f, (point2f *)&out[8],
 			(point2f *)&out[10], &out[12]);
-		wrong += memcmp(out, &port_paths[i][16], sizeof(out)) != 0;
+		wrong += !port_same(out, expected, port_paths_off[i], 13);
 	}
 	printf("%d of %d rows of obstacle paths otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a path round an obstacle");

@@ -3,7 +3,8 @@
    allocate_block serves every request. It takes a free block of the right size class or cuts a new batch
    from a page. Small blocks share pages across size classes. Larger blocks use a page per batch.
    allocate and allocate_aligned call it and put a header in front of the block, so that the caller can free
-   the block without its size. release_block has no header to read and needs the size. */
+   the block without its size. release_block has no header to read and needs the size.
+   get_statistics reports page and block usage. print_statistics only says that statistics are disabled. */
 
 #include "base_definitions.h"
 #include "havok_memory_pools.h"
@@ -32,7 +33,9 @@ enum
 /* The 16 bytes in front of the address that allocate or allocate_aligned returns. */
 struct s_havok_pool_block_header
 {
-	unsigned long marker; /* k_pool_live_block_marker, or k_pool_freed_block_marker once freed. */
+	unsigned long marker; /* Allocation writes k_pool_live_block_marker. Deallocation writes k_pool_freed_block_marker
+	                         before release_block puts the free list link in the first word of the raw block.
+	                         For an unaligned allocation that link replaces the marker. */
 	long size; /* Requested bytes, with the alignment allowance but without this header. */
 	long memory_class;
 	long aligned_offset; /* Bytes from the start of the block to the returned address. Only allocate_aligned sets it. */

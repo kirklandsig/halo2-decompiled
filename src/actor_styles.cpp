@@ -60,7 +60,8 @@ void *actor_get_style(long actor_index)
 		short order_index = *(volatile short *)&squad->order_index;
 		if (order_index != NONE)
 		{
-			// Byte addressing of orders[order_index] keeps the null test on the computed address.
+			// This computes &g_scenario->orders[order_index]. Using the same array through
+			// order_data keeps the null test on the computed address.
 			s_scenario_order *order = (s_scenario_order *)(g_scenario->order_data +
 				order_index * (long)sizeof(s_scenario_order));
 			if (order)

@@ -121,6 +121,7 @@ void simulation_view_close_channel(c_simulation_view *view)
 {
 	if (view->state != _view_inactive)
 		view->set_state(_view_inactive, NONE);
+	// The open and close paths spell out link_connection_get to match the original's code.
 	((s_link_connection *)g_link_connections)[view->connection_index].callback = 0;
 	((s_connection_callback *)view->connection_callback)->initialized = 0;
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
@@ -136,7 +137,7 @@ void simulation_view_close_channel(c_simulation_view *view)
 
 		// Reload the slot after releasing the entities, then detach the event sender.
 		index = view->world_index;
-		replication_event_channel_clear((c_replication_event_channel *)distribution->events.senders[index]);
+		replication_event_channel_clear(distribution->events.senders[index]);
 		distribution->events.sender_mask &= ~(1 << index);
 		distribution->events.senders[index] = 0;
 		view_clear_updates(&VIEW_STORAGE(view)->control_channel);
@@ -529,7 +530,7 @@ bool c_simulation_view::handle_player_update(bool is_out_of_sync, long action_se
 		{
 			last_acknowledged_update = acknowledged_update;
 			last_action_sequence = action_sequence;
-			simulation_world_store_remote_actions(world, (s_machine_address *)&address, user_mask, states);
+			simulation_world_store_remote_actions(world, &address, user_mask, states);
 		}
 		result = true;
 	}
@@ -677,6 +678,7 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 			is_out_of_sync = world->is_out_of_sync;
 		message.is_out_of_sync = is_out_of_sync;
 		message.user_mask = user_mask;
+		// Each action travels as the words of one s_simulation_player_state.
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
 		{
 			if (user_mask & (1 << i))
@@ -686,12 +688,13 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 	}
 }
 
-// Returns true if the view is established and updates its player mask.
-// Keeps slots in both incoming masks whose keys match the world and watcher.
+// Updates the view's player mask and returns true if the view is established.
+// The first incoming mask includes occupied slots, even those reserved for players who left.
+// The second selects players still in the game. Keep slots in both masks whose keys match the world and watcher.
 // Every confirmed player is required from the start of transfer, or from synchronization for a synchronous client.
 // Missing confirmed players fail the view but still return true.
 // @retail 0x85d00
-bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys)
+bool c_simulation_view::update_player_mask(dword occupied_mask, dword active_mask, const t_player_key *keys)
 {
 	bool result = false;
 	if (established())
@@ -699,7 +702,7 @@ bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, 
 		dword mask = 0;
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 		{
-			if ((player_mask & (1 << i)) && (valid_mask & (1 << i)) && simulation_world_player_valid(i, world, &keys[i]))
+			if ((occupied_mask & (1 << i)) && (active_mask & (1 << i)) && simulation_world_player_valid(i, world, &keys[i]))
 				mask |= 1 << i;
 		}
 		bool require_confirmed_players = type == _view_synchronous_client ? state >= _view_synchronized : state >= _view_start_transfer;
@@ -807,10 +810,12 @@ void link_connection_callback_initialize(s_connection_callback *callback, c_conn
 /* Makes a channel one of the three that fill the view's packets, and reserves the bits that it needs. */
 static __forceinline void view_add_child(c_replication_packet_client *packet_client, long index, c_view_replicator *child)
 {
-	packet_client->children[index] = child;
+	// The entity channel declares its virtual methods in c_view_replicator order without inheriting from it.
+	packet_client->children[index] = (c_view_replicator *)child;
 	long reserved_bits = child->get_terminator_bits();
 	packet_client->total_reserved_bits += reserved_bits;
 	packet_client->channel_reserved_bits[index] = reserved_bits;
+	// This form stands to match the original's code.
 	// All three channels keep child_index immediately after their virtual table pointer.
 	*(long *)((byte *)child + (long)offsetof(c_replication_event_channel, child_index)) = index;
 }
@@ -825,6 +830,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 	// Attach to the observer channel and record its connection and current sequence.
 	network_observer_attach_channel(observer, _simulation_channel_owner, address);
 	long connection_index = observer->channels[channel_index].connection_index;
+	// As in simulation_view_close_channel, the lookup stays inline to match the original's code.
 	s_link_connection *connection = &((s_link_connection *)g_link_connections)[connection_index];
 	view->connection_index = connection_index;
 	view->observer = observer;
@@ -895,6 +901,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 	long count = 0;
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
 	{
+		// This form stands to match the original's code.
 		types[0] = k_view_handler_flags;
 		clients[0] = (c_connection_client *)&VIEW_STORAGE(view)->packet_client;
 		count = 1;

@@ -7,7 +7,7 @@
 class c_animation_channel;
 struct s_animation_state;
 
-/* A channel needs both a graph and an animation within that graph. */
+/* Return true if the channel's graph tag index and animation index are both different from NONE. */
 bool __fastcall animation_channel_has_animation(c_animation_channel const *channel);
 
 /* Returns true if the state has a graph and its first channel has both a graph and a clip.

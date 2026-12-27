@@ -34,10 +34,10 @@ public:
 // 0xffff for a new contact, the agent discards the slot too.
 // @retail 0x2f1b80
 void c_havok_sphere_box_update::havok_sphere_box_agent_update(
-	void const *sphere_body, void const *box_body, void const *input, void *collector)
+	void const *sphere_body, void const *box_body, void const *input, void *collision_output)
 {
 	havok_timer_try_append("TtSphereBox");
-	s_havok_sphere_box_results *results = (s_havok_sphere_box_results *)collector;
+	s_havok_sphere_box_results *results = (s_havok_sphere_box_results *)collision_output;
 	s_havok_sphere_box_kept_contact *contact = &results->contacts->next_slot();
 	if (havok_sphere_box_compute_contact(sphere_body, box_body, input, contact->where))
 	{

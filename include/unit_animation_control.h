@@ -118,9 +118,10 @@ bool __fastcall unit_animation_base_is_unfinished(long unit_index);
 /* Tells whether an action overlay or the base animation of the unit has the given name. */
 bool __fastcall unit_animation_is_playing_name(long unit_index, long name);
 
-/* Tells whether a unit's base animation leaves control to its gunner. During opening it does so only before
-   the primary event, during closing only once that event is reached. Without the event both deny
-   control. NONE allows control. */
+/* Tells whether the unit's base animation allows gunner control. An opening clip allows control
+   only before its primary event. A closing clip allows it only once that event is reached.
+   Without the event both deny control. These restrictions end when the clip is about to finish
+   or has finished. A unit index of NONE allows control. */
 bool __fastcall unit_animation_allows_gunner(long unit_index);
 
 /* Fade to the aiming pose that permits fire over the given seconds. Ignore unit index NONE. */
@@ -155,13 +156,15 @@ bool __stdcall unit_animation_base_change(
 	long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool force,
 	long flags);
 
-/* Stops the first matching action overlay or requests the default set if the base animation matches.
-   Returns whether a name matched, even if the change to the default set fails. */
+/* Returns true if the name matches an action overlay or the base animation.
+   Stops the first matching overlay. If only the base matches, requests the default set.
+   A failed request still counts as a match. */
 bool __fastcall unit_animation_stop_name(long unit_index, long name);
 
-/* Play a set by its name. Tries an overlay, then keeps or starts the named base animation. On success output
-   can receive the channel. For an overlay, overlay_weapon_choice selects the current weapon (0), the primary
-   of a pair (2) or the offhand (1 or 3). Only 3 uses the second overlay channel. blend is in seconds. */
+/* Returns true if the unit starts the named overlay or starts or keeps the named base animation.
+   Tries the overlay first. On success, output can receive the channel.
+   For an overlay, overlay_weapon_choice selects the current weapon (0), the primary of a pair (2)
+   or the offhand (1 or 3). Only 3 uses the second overlay channel. blend is in seconds. */
 bool __stdcall unit_animation_play_name(
 	long unit_index, long name, real blend, c_animation_channel **output, long overlay_weapon_choice);
 
@@ -173,10 +176,12 @@ bool __fastcall unit_animation_set_mode(long unit_index, real blend, long flags,
    place. NONE while the unit plays nothing. */
 long __fastcall unit_animation_get_name(long unit_index);
 
-/* Changes the animations to those for another weapon. With primary it is the first weapon, else a second one
-   in the offhand, where the type _string_id_default means that the unit drops it and gets its original weapon
-   class back. Taking a second weapon returns false although the class changes, because the unit then refreshes
-   the offhand channel it has just cleared. A dead unit returns true without a change. */
+/* Requests animations for the new weapon and normally returns true if the base animation accepts
+   the weapon names, even if no clip starts. primary selects the first weapon. Otherwise the request
+   concerns the offhand weapon. The offhand type _string_id_default drops that weapon and restores
+   the original weapon class. Switching to two weapons returns false despite the class change
+   because the unit refreshes the offhand channel it just cleared.
+   A dead unit returns true without a change. */
 bool __fastcall unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_class, bool primary);
 
 /* Returns true if the scripted animation starts on the requested graph as a base animation or overlay.
@@ -211,8 +216,8 @@ bool __fastcall unit_dialogue_submit_fallback_then_entry(
 bool __fastcall unit_dialogue_request_entry(
 	short entry_index, short fallback_index, long unit_index, long priority, void const *context);
 
-/* Lets a hurt or killed unit cry out and returns whether it did. Death cries bypass the delays between
-   injury cries. */
+/* Selects an injury or death cry and returns true if the unit accepts it for playback.
+   Death cries bypass the delays between injury cries. */
 bool __fastcall unit_dialogue_react_to_damage(
 	long unit_index, bool killed_outright, real recent_body_damage, real recent_shield_damage,
 	long definition_index, bool was_lethal);
@@ -238,10 +243,13 @@ void __fastcall unit_dialogue_spoken_line_advance(long unit_index);
    can delete the unit. */
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request);
 
-/* Plays a flinch or death animation for a hit. type is a reaction from 0 to 7 (see damage_report.h). An
-   indexed reaction has a clip for each side of the hit (0 to 3) and each variant (0 to 10), with substitutes
-   for missing ones. Returns true for such a clip or for a change of the base set alone. Only an indexed clip
-   sets played_indexed_animation and reports the side and variant it uses. */
+/* Returns true if a hit starts an indexed flinch or death clip or the unit accepts the base set.
+   Accepting the set can suffice even if no clip starts. type is a reaction from 0 to 7
+   (see damage_report.h). An indexed reaction selects a clip by hit side (0 to 3) and variant
+   (0 to 10), with substitutes for missing clips.
+   The caller must supply played_indexed_animation. It receives true only if an indexed clip
+   starts. The optional side_out and variant_out receive the values found by the lookup,
+   even if that clip fails to start. */
 bool __fastcall unit_animation_play_hit_reaction(
 	long unit_index, long type, short side, short variant, bool *played_indexed_animation,
 	short *side_out, short *variant_out);

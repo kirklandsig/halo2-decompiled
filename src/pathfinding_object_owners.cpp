@@ -16,6 +16,7 @@
 #include <string.h>
 #include "object_transforms.h"
 #include "scenery.h"
+#include "port_differences.h"
 
 enum
 {
@@ -69,10 +70,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, &placement_index))
 		{
 			short slot = (short)placement_index;
-#if GAME_BUILD /* A place past 32,767 comes out negative, in front of objects. */
-			if (slot < 0)
-				break;
-#endif
+			PORT_BREAK_IF(slot < 0); // a place past 32,767 comes out negative, in front of objects
 			if (slot >= maximum_count)
 				break;
 			objects[slot] = state.iterator.object_index;
@@ -89,10 +87,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, &placement_index))
 		{
 			short slot = (short)(base_counts->scenery_count + (short)placement_index);
-#if GAME_BUILD
-			if (slot < 0)
-				break;
-#endif
+			PORT_BREAK_IF(slot < 0);
 			if (slot >= maximum_count)
 				break;
 			objects[slot] = state.iterator.object_index;
@@ -104,10 +99,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	for (short instance_index = 0; instance_index < instance_count; instance_index++)
 	{
 		short slot = (short)(path_count_placed_objects(counts) + instance_index);
-#if GAME_BUILD
-		if (slot < 0)
-			break;
-#endif
+		PORT_BREAK_IF(slot < 0);
 		if (slot >= maximum_count)
 			break;
 		objects[slot] = NONE;

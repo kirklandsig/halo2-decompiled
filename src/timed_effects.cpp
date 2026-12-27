@@ -1,8 +1,9 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-// The screen effects that scripts and cutscenes start: fades, a blur of the near and far parts of the view,
-// color changes and a fade from a saved picture of the screen. Most move from one value to another over time.
-// Start at timed_effect_update, which works out from the frame clock how much of each effect shows. The other
-// functions set up or clear the state. The script functions in hs_game_evaluators.cpp set up the rest.
+// Updates the screen effects that scripts and cutscenes start. These include fades, blur in the near and
+// far parts of the view, color changes and a fade from a saved picture of the screen.
+// Start at timed_effect_update, which uses the frame clock to work out how much of each effect shows.
+// Its helpers interpolate values and replace a black tint with green. The remaining functions set up
+// or clear the state. The script functions in hs_game_evaluators.cpp set up the rest.
 #include "base_definitions.h"
 #include <string.h>
 #include "crc.h"

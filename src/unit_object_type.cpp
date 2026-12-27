@@ -142,6 +142,11 @@
 #include "object_lifecycle.h"
 #include "physics_model_body_assembly.h"
 #include "value_limits.h"
+#include "whole_byte.h"
+#include "port_differences.h"
+#include "unrounded_products.h"
+#include "float_rounding.h"
+#include "unit_aim_directions.h"
 
 // Each hand uses a different part of the input word to build the same weapon commands.
 enum
@@ -496,8 +501,15 @@ struct s_unit_damage_event_view
 	s_damage_owner owner;
 	long owner_object_index;
 	long ignored_object_index;
-	long leaf_index; /* This and the next field are an s_location. */
-	long cluster_and_bsp;
+	union
+	{
+		s_location location;
+		struct
+		{
+			long leaf_index;
+			long cluster_and_bsp;
+		};
+	};
 	point3f position;
 	point3f origin;
 	vector3f direction;
@@ -514,13 +526,10 @@ struct s_unit_damage_event_view
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
-#if GAME_BUILD
-	byte attack_category; /* The PC version keeps the six damage kind bits and the two-bit modifier. See damage.cpp. */
-#else
-	bool attack_category;
-#endif
+	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
 	byte unknown85[3];
 };
+CHECK_OFFSET(s_unit_damage_event_view, location, 0x1c);
 CHECK_OFFSET(s_unit_damage_event_view, cluster_and_bsp, 0x20);
 #undef s_unit_damage_event_view
 
@@ -857,7 +866,7 @@ short unit_find_empty_weapon_slot(long unit_index)
 	return result;
 }
 
-/* how many grenades of a type the unit has; 0 for the type NONE */
+/* Returns the number of grenades of the given type that the unit carries. Returns zero for NONE. */
 // @retail 0xcdff0
 short unit_grenades_left_of_type(long unit_index, short grenade_type)
 {
@@ -1164,7 +1173,7 @@ real vehicle_get_open_fraction(long vehicle_index)
 	return result;
 }
 
-/* the definition of the seat the unit rides in, or 0 */
+/* Returns a pointer to the definition of the seat the unit occupies, or null if it has no seat on a parent unit. */
 // @retail 0xc8fc0
 s_unit_seat_definition *unit_get_seat_definition(long unit_index)
 {
@@ -1703,8 +1712,9 @@ void unit_empty_weapon_slots(long unit_index)
 	}
 }
 
-/* Counts down stun, the delay before the AI receives the peak damage report (ai_on_unit_damaged)
-   and the delay before death. Returns true if any timer advances. */
+/* Advances the unit's damage timers and returns true if any timer counts down.
+   The timers govern stun, the delay before the AI receives the peak damage report
+   (ai_on_unit_damaged) and the delay before death. */
 // @retail 0xc6740
 bool unit_update_damage_timers(long unit_index)
 {
@@ -2003,13 +2013,8 @@ void unit_begin_wandering(long unit_index)
 
 	if (!TEST_FIELD_BIT((unit->state_flags >> _unit_wander_bit) & 1))
 	{
-#if GAME_BUILD
-		// The PC version reserves all three components written by actor_get_movement_direction.
-		// The original reserves two, so the third write overruns the array.
-		real actor_vector[3];
-#else
-		real actor_vector[2];
-#endif
+		// actor_get_movement_direction writes three components. The original overruns its array with the third.
+		real actor_vector[PORT_OR_CONSOLE(3, 2)];
 		real range;
 
 		bit_vector_set(&unit->state_flags, _unit_wander_bit, true);
@@ -2318,8 +2323,9 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement)
 	}
 }
 
-/* Picks up a grenade if the unit has room for one more of its type, and deletes the object. A distributed
-   client only shows the player the hint and returns false. */
+/* Tries to pick up a grenade and returns true if the unit adds it to its inventory.
+   The unit needs room for one more of that type. A successful pickup requests deletion of the object.
+   A distributed client only shows the player the hint and returns false. */
 // @retail 0xccba0
 bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 {
@@ -2364,8 +2370,9 @@ struct s_unit_list_iterator
 	s_object_table_cursor iterator;
 };
 
-/* Finds a unit that throws a grenade, attacks in melee or still plays its death animation, on the ground or in the
-   air. Checkpoints and respawns can wait for that. Returns the first such unit through unit_index_out. */
+/* Returns true if an active unit throws a grenade, attacks in melee or still plays its death animation.
+   Death animations on the ground and in the air both count. Checkpoints and respawns can wait for these actions.
+   On success, writes the first matching unit's index to unit_index_out. On failure, leaves it unchanged. */
 // @retail 0xcc170
 bool __stdcall units_find_attacking_or_dying(long *unit_index_out)
 {
@@ -2685,10 +2692,11 @@ void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, 
 	}
 }
 
-/* Tries to synchronize two turns by shortening the faster turn's acceleration and braking phases and
-   recalculating its coast time. If almost no speed remains, the turn ends. Both use acceleration scale. */
+/* Tries to make the yaw and pitch turns finish together. Both use the same angular acceleration.
+   Shortens the acceleration and braking phases of the turn that would finish first and recalculates
+   how long it moves at constant speed. If almost no speed remains, that turn ends. */
 // @retail 0xc75d0
-void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real scale)
+void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real acceleration)
 {
 	if (!yaw->done && !pitch->done)
 	{
@@ -2715,9 +2723,10 @@ void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real
 		if (motion)
 		{
 			// Acceleration and braking shorten together to lower the peak speed.
-			real x = (difference + motion->coast_time) * scale;
+			real x = (difference + motion->coast_time) * acceleration;
 			real speed = (real)fabs(motion->ramp_up_duration * motion->acceleration + motion->velocity);
-			real step = ((real)sqrt(x * x - (0.0f - speed * difference) * scale * 4.0f) - x) / (scale + scale);
+			real step = ((real)sqrt(x * x - (0.0f - speed * difference) * acceleration * 4.0f) - x) /
+				(acceleration + acceleration);
 			real limit = motion->ramp_up_duration > motion->braking_duration ? motion->braking_duration :
 				motion->ramp_up_duration;
 
@@ -2870,9 +2879,10 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
 
 #pragma inline_depth()
 
-// Gets the frame, scales and limits for measuring the unit's acceleration. A rider uses the seat marker's
-// axes at the parent's position. Returns false if a named marker is missing. A zero marker name allows
-// the parent's first node as a fallback. An unseated unit supplies its own position, forward and up.
+// Returns true if it supplies the frame, scales and limits for measuring the unit's acceleration.
+// A rider uses the seat marker's axes at the parent's position. A missing named marker gives false.
+// A zero marker name allows the parent's first node as a fallback. An unseated unit supplies its own
+// position, forward and up.
 // @retail 0xd1080
 bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_seat_acceleration *acceleration_settings)
 {
@@ -3152,6 +3162,7 @@ void __stdcall unit_scatter_grenades(long unit_index)
 		{
 			do
 			{
+				// Distributed clients lose the grenade from the count even though they skip the drop.
 				if (g_current_game->simulation_mode != _simulation_distributed_client)
 				{
 					byte placement[sizeof(s_object_placement_data)];
@@ -3392,12 +3403,7 @@ static __forceinline void vector_scale_in_place(vector3f *vector, real scale)
 // returns zero for them.
 static inline real vector_normalize_in_place(vector3f *vector)
 {
-#if GAME_BUILD
-	/* one expression, so that the sum is not rounded first */
-	real length = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
-#else
-	real length = (real)sqrt(length_sq3f(vector));
-#endif
+	real length = (real)sqrt(length_sq3f_unrounded(vector));
 
 	if (!(fabs(length) < k_real_epsilon))
 	{
@@ -3508,9 +3514,9 @@ void unit_push_off_parent(long unit_index)
 	}
 }
 
-/* Predicts aim from origin. A living biped on foot uses biped_get_aim_origin. Others shift the eyes, head
-   marker (modes 1 and 2) or barrel (mode 3, falling back to the head) by the change in position. A biped
-   riding a vehicle uses its ground location as the reference when available. */
+/* Predicts the firing point if the unit moves to origin. A living biped on foot uses biped_get_aim_origin.
+   Others shift the eyes, head marker (modes 1 and 2) or barrel (mode 3, falling back to the head) by the
+   change in position. A biped riding a vehicle uses its ground location as the reference when available. */
 // @retail 0xcb500
 void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f const *origin, vector3f const *forward,
 	real const *offsets, point3f *point)
@@ -3529,16 +3535,17 @@ void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f cons
 	}
 	else if (unit->object_type == _object_kind_biped && parent_index != NONE && UNIT_GET(parent_index)->object_type == _object_kind_vehicle)
 	{
-		long location;
+		long ground_surface_index;
 
-		vehicle_get_ground_location(parent_index, &location, 0, &reference, 0, 0);
-		if (location != NONE)
+		vehicle_get_ground_location(parent_index, &ground_surface_index, 0, &reference, 0, 0);
+		if (ground_surface_index != NONE)
 		{
 			goto have_reference;
 		}
 	}
 	object_get_world_position(unit_index, &reference);
 have_reference:
+	// The current muzzle, head or eye position supplies the offset from the reference point.
 	switch (mode)
 	{
 	case _aim_origin_barrel:
@@ -3661,7 +3668,8 @@ bool unit_update_seats(long unit_index)
 	return result;
 }
 
-// Transforms a seated player's look direction into world space unless the seat uses a third-person camera.
+// Returns true if it transforms a seated player's look direction into world space in place.
+// Without a player or seat, or with a third-person camera, it leaves the vector alone and returns false.
 // Uses the parent's up axis with a heading derived from the world axes.
 // The transform uses a pointer to the forward axis to match the original's code.
 // @retail 0xcb810
@@ -4167,14 +4175,15 @@ void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 	}
 }
 
-/* Plans a turn that brings an offset (distance) to 0 at rest: it speeds up, coasts at speed_limit (0 for no
-   limit) and brakes. A turn that has to go the other way is planned mirrored. */
+/* Plans a turn that ends at the target angle with zero speed. The offset is the current angle minus
+   the target angle in radians. The turn speeds up, coasts at speed_limit if needed and brakes.
+   A speed_limit of zero means no limit. A turn in the other direction uses a mirrored plan. */
 // @retail 0xc7300
-void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_limit, real acceleration, s_unit_motion *motion)
+void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real speed_limit, real acceleration, s_unit_motion *motion)
 {
-	motion->position = distance;
+	motion->position = angle_offset;
 	motion->velocity = velocity;
-	motion->done = (real)fabs(distance) < k_unit_turn_tolerance && (real)fabs(velocity) < k_unit_turn_tolerance;
+	motion->done = (real)fabs(angle_offset) < k_unit_turn_tolerance && (real)fabs(velocity) < k_unit_turn_tolerance;
 	if (motion->done)
 	{
 		motion->acceleration = 0.0f;
@@ -4187,9 +4196,9 @@ void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_li
 	// Choose the direction of the turn using half the braking distance.
 	real stop_time = (real)fabs(velocity) / acceleration;
 	bool moving_away = velocity > 0.0f;
-	if (0.0f > (stop_time * 0.5f) * velocity * 0.5f + distance)
+	if (0.0f > (stop_time * 0.5f) * velocity * 0.5f + angle_offset)
 	{
-		unit_turn_motion_plan(0.0f - distance, 0.0f - velocity, speed_limit, acceleration, motion);
+		unit_turn_motion_plan(0.0f - angle_offset, 0.0f - velocity, speed_limit, acceleration, motion);
 		motion->position *= -1.0f;
 		motion->velocity *= -1.0f;
 		motion->acceleration *= -1.0f;
@@ -4197,10 +4206,10 @@ void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_li
 		return;
 	}
 	// If normal braking would overshoot, brake just hard enough to stop at the goal.
-	real stop_position = (velocity * 0.5f) * stop_time + distance;
+	real stop_position = (velocity * 0.5f) * stop_time + angle_offset;
 	if (0.0f > stop_position)
 	{
-		real deceleration = velocity * velocity / (distance * 2.0f);
+		real deceleration = velocity * velocity / (angle_offset * 2.0f);
 
 		motion->acceleration = 0.0f;
 		motion->ramp_up_duration = 0.0f;
@@ -4379,11 +4388,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 	return moved;
 }
 
-#if GAME_BUILD
-static void unit_direction_from_angles(vector3f *direction, double yaw, double pitch);
-#else
-static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch);
-#endif
+static void unit_direction_from_angles(vector3f *direction, unrounded_real yaw, unrounded_real pitch);
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *vector);
 static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *vector);
 
@@ -4393,8 +4398,8 @@ static __forceinline real unit_vector_pitch(vector3f const *vector)
 	return (real)atan2(vector->k, sqrt(vector->j * vector->j + vector->i * vector->i));
 }
 
-/* Holds a direction within the yaw and pitch limits that the unit's animation sets for its aim or, with
-   looking, for its look relative to the aim. True if it changed the direction. */
+/* Clamps a direction to the animation's yaw and pitch limits and returns true if it changes the direction.
+   Aim is relative to the unit's facing. With looking set, look is relative to the unit's aim. */
 // @retail 0xcba50
 bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bool looking)
 {
@@ -4436,14 +4441,7 @@ bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bo
 		}
 		transform4x3f matrix;
 		matrix4x3_from_position_and_axes(&matrix, g_real_math_origin3d, &forward, &up);
-#if GAME_BUILD
-		// The addition order affects the last bit of the sum.
-		forward.i = matrix.forward.k * direction->k + matrix.forward.j * direction->j + matrix.forward.i * direction->i;
-		forward.j = matrix.left.k * direction->k + matrix.left.j * direction->j + matrix.left.i * direction->i;
-		forward.k = matrix.up.k * direction->k + matrix.up.j * direction->j + matrix.up.i * direction->i;
-#else
 		unit_vector_to_frame(&forward, &matrix, direction);
-#endif
 		vector2f angles; /* the yaw in i, the pitch in j */
 
 		angles.i = (real)atan2(forward.j, forward.i);
@@ -4473,23 +4471,13 @@ bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bo
 		// Only a clipped direction needs to be rebuilt.
 		if (clamped)
 		{
-#if GAME_BUILD
-			/* The original rounds only the three results. Rounded earlier, the direction can lie on the other
-			   side of the limit when it is tested the next time. */
-			double cosine = cos((double)angles.j);
-			double forward_part = cos((double)angles.i) * cosine;
-			double left_part = sin((double)angles.i) * cosine;
-			double up_part = sin((double)angles.j);
-
-			direction->i = (real)(matrix.up.i * up_part + matrix.left.i * left_part + matrix.forward.i * forward_part);
-			direction->j = (real)(matrix.up.j * up_part + matrix.left.j * left_part + matrix.forward.j * forward_part);
-			direction->k = (real)(matrix.up.k * up_part + matrix.left.k * left_part + matrix.forward.k * forward_part);
-#else
+			// The original's code turns the direction into the world before it rounds it for the first time. The PC version
+			// has to be told to do the same.
+			PORT_ONLY(unit_direction_from_frame_angles(direction, &matrix, &angles); return true;)
 			vector3f clamped_direction;
 
 			unit_direction_from_angles(&clamped_direction, angles.i, angles.j);
 			unit_vector_from_frame(direction, &matrix, &clamped_direction);
-#endif
 		}
 	}
 	return clamped;
@@ -4972,11 +4960,12 @@ void unit_cause_area_damage(long unit_index, short type)
 		damage_definition_index = definition->unit.melee_damage.tag_index;
 		if (unit->actor_index != NONE)
 		{
-			s_unit_weapon_melee_settings *actor_definition = (s_unit_weapon_melee_settings *)actor_get_current_weapon_settings(unit->actor_index);
+			s_unit_weapon_melee_settings *actor_weapon_settings =
+				(s_unit_weapon_melee_settings *)actor_get_current_weapon_settings(unit->actor_index);
 
-			if (actor_definition && actor_definition->melee_damage_index != NONE)
+			if (actor_weapon_settings && actor_weapon_settings->melee_damage_index != NONE)
 			{
-				damage_definition_index = actor_definition->melee_damage_index;
+				damage_definition_index = actor_weapon_settings->melee_damage_index;
 			}
 		}
 		if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
@@ -5049,7 +5038,7 @@ void unit_cause_area_damage(long unit_index, short type)
 
 		damage.material_index = NONE;
 		damage_event_initialize(&damage, damage_definition_index);
-		object_get_root_location(unit_index, (s_location *)&damage.leaf_index);
+		object_get_root_location(unit_index, &damage.location);
 		object_get_damage_owner(unit_index, &damage.owner);
 		damage.position = point;
 		damage.origin = unit->bounds_center;
@@ -5227,8 +5216,9 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	return result;
 }
 
-// Initializes a new unit's fields, animation, dialogue, actions, grenades and eye nodes.
-// Creation needs an animation state. Only failure to append the unit blocks sets out_of_memory.
+// Sets up a new unit and returns true if it has an animation state and all three unit blocks.
+// The base object must already have an animation state. Only failure to allocate the animation control,
+// dialogue or action block sets out_of_memory. On success, also sets up grenades and eye nodes.
 // @retail 0xc4410
 bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out_of_memory)
 {
@@ -5560,9 +5550,10 @@ done:
 	return given;
 }
 
-// Plays a flinch or death animation for the direction of the hit. An unattached biped can turn to fit
-// only if its pose mode is NONE. Death sets the weapon drop delay even without an animation.
-// A missing death animation can also trigger deletion. Always returns false.
+// Tries to play a flinch or death animation for the direction of the hit and always returns false.
+// An unattached biped can turn to fit only if its pose mode is NONE.
+// Death sets the weapon drop delay even without an animation.
+// A missing death animation can also trigger deletion.
 // @retail 0xc98a0
 bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, short variant, point2f const *direction)
 {
@@ -6468,27 +6459,15 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 	return moved;
 }
 
-/* a direction from a yaw and a pitch */
-#if GAME_BUILD
-// Only the three final direction components are rounded to float to match the original's code.
-static void unit_direction_from_angles(vector3f *direction, double yaw, double pitch)
+/* Writes a unit direction vector from yaw and pitch in radians. */
+static void unit_direction_from_angles(vector3f *direction, unrounded_real yaw, unrounded_real pitch)
 {
-	double cosine = cos(pitch);
+	unrounded_real cosine = (unrounded_real)cos(pitch);
 
-	direction->i = (real)(cos(yaw) * cosine);
-	direction->j = (real)(sin(yaw) * cosine);
+	direction->i = (unrounded_real)cos(yaw) * cosine;
+	direction->j = (unrounded_real)sin(yaw) * cosine;
 	direction->k = (real)sin(pitch);
 }
-#else
-static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch)
-{
-	real cosine = (real)cos(pitch);
-
-	direction->i = (real)cos(yaw) * cosine;
-	direction->j = (real)sin(yaw) * cosine;
-	direction->k = (real)sin(pitch);
-}
-#endif
 
 // Turns a world direction into its parts along the frame's forward, left and up axes. The input is copied first so
 // that the output can be the same vector.
@@ -6530,10 +6509,6 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	{
 		unit_vector_to_frame(&local_current_direction, frame, current);
 		unit_vector_to_frame(&local_desired_direction, frame, desired);
-#if GAME_BUILD
-		// The addition order affects the last bit of the sum.
-		local_desired_direction.j = frame->left.i * desired->i + frame->left.k * desired->k + frame->left.j * desired->j;
-#endif
 	}
 	else
 	{
@@ -6599,25 +6574,14 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	if (speed_magnitude != 0.0f)
 	{
 		vector3f predicted;
-#if GAME_BUILD
-		// The predicted turn angle, next yaw and next pitch use double precision to match the original's code.
-		double angle = (double)speed_magnitude * tick_seconds;
-#else
-		real angle = speed_magnitude * tick_seconds;
-#endif
+		unrounded_real angle = PORT_UNROUNDED(speed_magnitude) * tick_seconds;
 
 		predicted = local_current_direction;
 		vector3f_rotate_about_axis(&predicted, &axis, (real)sin(angle), (real)cos(angle));
 		vector2f predicted_angles;
 		vector3f_get_yaw_and_pitch(&predicted_angles, &predicted);
-#if GAME_BUILD
-		real ticks_per_second = 1.0f / tick_seconds; // Both axes use the same reciprocal.
-		speed.i = (predicted_angles.i - current_angles.i) * ticks_per_second;
-		speed.j = (predicted_angles.j - current_angles.j) * ticks_per_second;
-#else
 		speed.i = (predicted_angles.i - current_angles.i) / tick_seconds;
 		speed.j = (predicted_angles.j - current_angles.j) / tick_seconds;
-#endif
 	}
 	else
 	{
@@ -6690,20 +6654,10 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	vector3f direction;
 	vector3f next;
 	unit_direction_from_angles(&direction, angles.i, angles.j);
-#if GAME_BUILD
-	double next_yaw = (double)new_speed.i * tick_seconds + angles.i;
-	double next_pitch = (double)new_speed.j * tick_seconds + angles.j;
-#else
-	real next_yaw = new_speed.i * tick_seconds + angles.i;
-	real next_pitch = new_speed.j * tick_seconds + angles.j;
-#endif
+	unrounded_real next_yaw = PORT_UNROUNDED(new_speed.i) * tick_seconds + angles.i;
+	unrounded_real next_pitch = PORT_UNROUNDED(new_speed.j) * tick_seconds + angles.j;
 	unit_direction_from_angles(&next, next_yaw, next_pitch);
-#if GAME_BUILD
-	// Near one the order of addition affects the last bit.
-	real dot = next.i * direction.i + next.k * direction.k + next.j * direction.j;
-#else
 	real dot = dot3f(&next, &direction);
-#endif
 	if (-1.0f > dot)
 	{
 		dot = -1.0f;
@@ -6714,12 +6668,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	}
 	cross3f(&direction, &next, velocity);
 	vector3f_normalize_get_length(velocity);
-#if GAME_BUILD
-	// The division of acos(dot) by tick_seconds uses double precision to match the original's code.
-	real turn = (real)(acos(dot) / tick_seconds);
-#else
 	real turn = arccosine_clamped(dot) / tick_seconds;
-#endif
 	if (turn > max_speed)
 	{
 		turn = max_speed;
@@ -6780,7 +6729,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 				*(byte *)&damage.attack_category = _damage_kind_item_detonation;
 				damage.owner = owner;
 				damage.scale = 1.0f;
-				object_get_root_location(unit_index, (s_location *)&damage.leaf_index);
+				object_get_root_location(unit_index, &damage.location);
 				damage.origin = center;
 				damage.position = center;
 				damage_apply_in_radius(&damage, NONE);

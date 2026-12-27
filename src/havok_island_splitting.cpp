@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
 // An island groups bodies that the solver processes together. The last function in this file,
 // havok_world_split_disconnected_islands, removes empty active islands and checks marked islands
-// for disconnected bodies. Actions, constraints and overlapping pairs link movable bodies into groups.
+// for disconnected bodies. Actions (per-step updates), constraints such as joints and
+// overlapping pairs link movable bodies into groups.
 // The first connected group stays in the original island. Each remaining group gets a new island
 // with its own bodies, actions, constraints and collision pairs.
 #include "havok_growable_array.h"
@@ -77,11 +78,11 @@ struct s_havok_inline_body_list : s_havok_action_body_list
 class c_havok_island_action
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual void apply_action_slot() {}
 	virtual void list_bodies(s_havok_action_body_list *bodies) {}
 
@@ -191,6 +192,7 @@ inline long havok_island_list_size(s_havok_island_pointer_array const &list)
 	return list.size;
 }
 
+// Adds the new island to the active list, growing the list if full.
 static __forceinline void havok_world_append_island(s_havok_island_pointer_array &list, c_havok_split_island *island)
 {
 	if (havok_island_list_size(list) == havok_island_array_capacity(list))
