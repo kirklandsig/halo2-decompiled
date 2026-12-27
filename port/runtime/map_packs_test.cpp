@@ -4,8 +4,11 @@
    src/multiplayer_map_packages.cpp). The packs, their maps and the shared map
    file beside them are made up: a record with the game's own sum, alone in a
    patch.lvl or with others in a patch_v3.lvl, and a map with a header
-   and dummy data. In the check before play, the search logs its results
-   before main, when the game has no list of maps. */
+   and dummy data. map_pack_checks.py checks what the log says of them.
+
+   In the runs with HALO2_PORT_TEST_MODE and HALO2_PORT_DATA_CHECK the program
+   only looks at the test's files: the search logs its results before main,
+   when the game has no list of maps. */
 
 #include "test.h"
 #include "test_root.h"

@@ -5,17 +5,14 @@ Some tests run several times, each with settings of its own: the tables of runs 
 the statuses the programs have to end with. ERROR_CHECKS has for a test the function that reads what a run wrote on its
 standard error, FILE_CHECKS the one that looks at the files it left. Each gives a list of (PASS or FAIL, the call, what)."""
 
-import binascii
 import concurrent.futures
-from itertools import zip_longest
 import os
 import re
-import struct
 import subprocess
 import time
 from typing import NamedTuple
 
-import report_cases
+import map_pack_checks
 import test_tools as tools
 
 # ---------------------------------------------------------------------------
@@ -149,206 +146,6 @@ def console_line_checks(output, errors, mode):
              "parameters and the page the reason names"),
             ("PASS" if sum(re.fullmatch(DASHBOARD_PLAYER_LINE, line) is not None for line in lines) == 1 else "FAIL",
              "XLaunchNewImage", "NULL (the dashboard) tells the player in words why the game has ended")]
-
-
-# ---------------------------------------------------------------------------
-# map_packs_test.cpp
-
-# The log's lines about the packs that the test makes, in the order of their folders. A pack's lines: what its files are
-# (FILES, by what they hold), then one for each record in them and for what is no record; {n} is the pack's number.
-FILES = {
-    "alone": "patch.lvl has 185340 bytes (1 records and 0 bytes), there is no patch_v3.lvl",
-    "short": "patch.lvl has 100 bytes (0 records and 100 bytes), there is no patch_v3.lvl",
-    "none": "there is no patch.lvl and no patch_v3.lvl in it",
-    "later": "patch_v3.lvl has %d bytes (%d records and %d bytes), patch.lvl has 185340 and is passed over",
-    "later alone": "patch_v3.lvl has 556020 bytes (3 records and 0 bytes), there is no patch.lvl"}
-RECORD = 185340
-FACTS = "Its file has 4096 bytes, version 8, this game's build, goes with the shared files here."
-LISTED, NO_MATCH = " The menu lists it.", " The menu lists it. No match on it can begin."
-HIDDEN = " The menu hides it until the player has reached the campaign's last level."
-
-
-def patch_v3_file_summary(size):
-    return FILES["later"] % (size, size // RECORD, size % RECORD)
-
-
-def record_line(number, rest=FACTS + LISTED, at=0):
-    return "pack {n}, byte %d: type 2, kind 1, sum right, map %d. %s" % (at, number, rest)
-
-
-def letters_line(letter, at, rest=FACTS + LISTED):
-    """the record of a map that the test calls by a letter"""
-    return record_line(71000 + ord(letter), rest, at)
-
-
-def map_files(count):
-    return "%d map file%s" % (count, "" if count == 1 else "s")
-
-
-# what a player reads of a pack with a fault
-FAULTS = {
-    "too deep": "it lies too many folders deep. Move the folder that has patch.lvl straight into the folder content.",
-    "packed": "it is still packed into one file, such as a ZIP. Unpack that file, so that patch.lvl and the maps lie in this folder.",
-    "no list": "there is no patch.lvl in it. Copy the pack again, with all its files, or take the folder out if it is none.",
-    "bad list": "its patch.lvl or patch_v3.lvl is damaged, or of a kind that this version of the game does not know. Copy the pack "
-                "again, with all its files.",
-    "no map": "the file of one of its maps is missing. Copy the pack again, with all its files.",
-    "bad map": "the file of one of its maps is not whole. Copy the pack again.",
-    "version": "one of its maps is for another version of the game than your disc's, and no match on it can begin. Take the pack "
-               "out, or play its other maps.",
-    "disc": "one of its maps goes with other shared map files than the ones in your maps folder, and no match on it can begin. Take "
-            "the pack out, or play its other maps.",
-    "no place": "the menu has no place left for all its maps. Take out a pack that you do not play."}
-# [(the pack's folder under the test's root, which files it has, its map files, its lines, its fault)]
-FIRST_PACKS = [
-    ("d/content/Bundle/Inner pack", FILES["alone"], 1, [record_line(70002, FACTS + HIDDEN)], None),
-    ("d/content/cut map", FILES["alone"], 1, [record_line(
-        70010, "Its file has 2304 bytes and is cut short: it should have 4096, version 8, this game's build, goes with the "
-        "shared files here." + NO_MATCH)], "bad map"),
-    ("d/content/empty", FILES["none"], 0, [], "no list"),
-    ("d/content/no map", FILES["alone"], 0, [record_line(70011, "Its file is not in the folder." + NO_MATCH)], "no map"),
-    ("d/content/other build", FILES["alone"], 1, [record_line(
-        70012, "Its file has 4096 bytes, version 8, another build of the game, goes with the shared files here." + NO_MATCH)],
-     "version"),
-    ("d/content/other kind", FILES["alone"], 0, [
-        "pack {n}, byte 0: 185340 bytes are no record: type 2, kind 3, sum right."], "bad list"),
-    ("d/content/other shared", FILES["alone"], 1, [record_line(
-        70014, "Its file has 4096 bytes, version 8, this game's build, needs a shared.map 2 days newer than the one here." +
-        NO_MATCH)], "disc"),
-    ("d/content/other version", FILES["alone"], 1, [record_line(
-        70015, "Its file has 4096 bytes, version 9 where this game takes 8, this game's build, goes with the shared files "
-        "here." + NO_MATCH)], "version"),
-    ("d/content/Pack 1.0 (new)", FILES["alone"], 1, [record_line(70001)], None),
-    ("d/content/short patch", FILES["short"], 0, [
-        "pack {n}, byte 0: 100 bytes are no record: type 2, kind 1, too short."], "bad list"),
-    ("d/content/too large", FILES["alone"], 1, [record_line(
-        70017, "Its file has 4096 bytes and is cut short: it should have 83886081, more than the 83886080 this game takes, "
-        "version 8, this game's build, goes with the shared files here." + NO_MATCH)], "bad map"),
-    ("d/content/wrong sum", FILES["alone"], 0, [
-        "pack {n}, byte 0: 185340 bytes are no record: type 2, kind 1, sum wrong."], "bad list")]
-SAME_PACK = [
-    ("t/content/again", FILES["alone"], 1, [record_line(70001, FACTS + " Left out: pack 9 has the same map.")], None),
-    ("t/content/again, whole", FILES["alone"], 1, [
-        record_line(70011, FACTS + " It takes the place of pack 4, which has the same map without its file." + LISTED)], None)]
-LATER_PACKS = [
-    ("d/content/z1 five maps", patch_v3_file_summary(5 * RECORD), 5,
-     [letters_line(letter, i * RECORD) for i, letter in enumerate("abcde")], None),
-    ("d/content/z2 one bad record", patch_v3_file_summary(3 * RECORD), 3, [
-        letters_line("f", 0), "pack {n}, byte 185340: 185340 bytes are no record: type 2, kind 1, sum wrong.",
-        letters_line("h", 2 * RECORD), "pack {n}: no record names 1 of its map files."], "bad list"),
-    ("d/content/z3 bytes in front", patch_v3_file_summary(18 + 2 * RECORD), 2, [
-        "pack {n}, byte 0: 18 bytes are no record: type 2, kind %d, too short." % int.from_bytes(b"e a ", "little"),
-        letters_line("i", 18), letters_line("j", 18 + RECORD)], None),
-    ("d/content/z4 cut short", patch_v3_file_summary(RECORD + 100000), 2, [
-        letters_line("k", 0), "pack {n}, byte 185340: 100000 bytes are no record: type 2, kind 1, too short.",
-        "pack {n}: no record names 1 of its map files."], "bad list"),
-    ("d/content/z5 a map missing", patch_v3_file_summary(2 * RECORD), 1, [
-        letters_line("m", 0), letters_line("n", RECORD, "Its file is not in the folder. Left out.")], "no map"),
-    ("d/content/z6 longer records", patch_v3_file_summary(2 * (RECORD + 320)), 2, [
-        "pack {n}, byte 0: 371320 bytes are no record: type 2, kind 1, sum right for 185660 bytes."], "bad list"),
-    ("d/content/z7 alone", FILES["later alone"], 3, [
-        letters_line("a", 0, FACTS + " Left out: pack 13 has the same map."), letters_line("q", RECORD),
-        letters_line("q", 2 * RECORD, FACTS + " Left out: pack {n} has the same map."),
-        "pack {n}: no record names 1 of its map files."], None),
-    ("d/content/z8 a drive/a/b/pack", FILES["alone"], 1, [letters_line("s", 0)], None),
-    ("d/content/z9 too deep", FILES["none"], 0, [], "too deep"),
-    ("d/content/zip in a folder", FILES["none"], 0, ["1 packed file, such as a ZIP, beside the packs. The game reads only what is "
-                                                     "unpacked."], "packed"),
-    ("t/content", FILES["alone"], 1, [letters_line("u", 0)], None)]
-# (23 of them come behind the 38 maps that the menu has places for)
-MANY_PACKS = [("t/content/many %02d" % i, FILES["alone"], 1, [record_line(80000 + i)], None if i < 17 else "no place") for i in range(40)]
-
-NO_PACKS_LINES = [
-    "none found. Each needs a folder of its own in the folder content, with all its files in it: patch.lvl, patch_v3.lvl where it has "
-    "one, and its maps.",
-    "none found.",
-    "fault: there is no pack among these files. Each needs a folder of its own there, with all its files as they are, and not packed "
-    "into one. The folder: {root}/t/content"]
-HIDES_ONE = " The menu hides 1 until the player has reached the campaign's last level."
-
-
-def pack_lines(packs):
-    """what the log says of so many packs behind its first line: the faults, and what it knows of each pack; {root} is the
-    folder the test writes in"""
-    faults, facts = [], []
-    for number, (folder, files, maps, lines, fault) in enumerate(packs, 1):
-        facts += [line.replace("{n}", str(number)) for line in
-                  ["pack {n}: %s; %s. The folder: {root}/%s" % (files, map_files(maps), folder)] + lines]
-        if fault:
-            faults.append("fault: pack %d: %s The folder: {root}/%s" % (number, FAULTS[fault], folder))
-    return faults, facts
-
-
-def all_pack_lines(first, packs):
-    faults, facts = pack_lines(packs)
-    return [first] + faults + facts
-
-
-# with an empty folder for packs, with a file in it that is none, with those of the first kind, with those of the second
-# too, and with more than the menu has places for: 38, and one of the 62 maps takes the place of one on the test's disc
-PACK_LINES = [
-    NO_PACKS_LINES,
-    all_pack_lines("14 found with 8 maps, 3 of them good." + HIDES_ONE + " Something is wrong with 4 of the packs, and the menu "
-                   "says so.", FIRST_PACKS + SAME_PACK),
-    all_pack_lines("25 found with 22 maps, 17 of them good." + HIDES_ONE + " Something is wrong with 10 of the packs, and the menu "
-                   "says so.", FIRST_PACKS + LATER_PACKS + SAME_PACK)]
-MANY_FIRST = re.compile(r"65 found with 62 maps, 57 of them good\." + re.escape(HIDES_ONE) + r" The menu has 38 places for "
-                        r"them, and none for 23\. Something is wrong with 10 of the packs, and the menu says so\. (\d+) lines "
-                        r"on them are left out here\.")
-
-
-# the run that only looks, as a player's start and the check of the PC have the program do: its one pack is there before
-# it, a good record without its map
-PACK_RUNS = [(None, {}), ("the look before the game", {"HALO2_PORT_TEST_MODE": "look", "HALO2_PORT_DATA_CHECK": "1"})]
-LOOK_PACK = ("d/content/a pack", FILES["alone"], 0, [record_line(70001, "Its file is not in the folder." + NO_MATCH)], "no map")
-
-
-def make_pack_folder(root, stem):
-    if stem != "map_packs_test":
-        return
-    record = bytearray(RECORD)
-    struct.pack_into("<III", record, 0, 2, 0, 1)        # its type, its sum, its kind
-    struct.pack_into("<I", record, 0x10c, 70001)        # the map's number
-    struct.pack_into("<I", record, 4, binascii.crc32(record) ^ 0xffffffff)
-    folder = root / LOOK_PACK[0]
-    folder.mkdir(parents=True)
-    (folder / "patch.lvl").write_bytes(record)
-
-
-def many_pack_lines(lines):
-    """whether these are right for more packs than the log has room for: the first line, then the faults and the facts, each
-    from its beginning as far as it goes, and in the first line how many are missing"""
-    first = MANY_FIRST.fullmatch(lines[0]) if lines else None
-    faults, facts = pack_lines(FIRST_PACKS + LATER_PACKS + SAME_PACK + MANY_PACKS)
-    fault_count = sum(line.startswith("fault: ") for line in lines)
-    return bool(first) and lines[1:] == faults[:fault_count] + facts[:len(lines) - 1 - fault_count] and \
-        len(faults) + len(facts) - len(lines) + 1 == int(first[1])
-
-
-def pack_line_checks(output, errors, mode):
-    """the log's lines about the map packs: every fault in the player's words, every fact on each pack, once, and as many as
-    there is room for"""
-    said = [line.partition("port runtime: map packs: ")[2] for line in errors.replace("\r", "").splitlines()
-            if line.startswith("port runtime: map packs: ")]
-    # a folder's name is the end of its line: the test's own root stands in front of what is known of it
-    said = [re.sub(r"( The folder: ).*[/\\]([dt])[/\\]content(?=[/\\]|$)", r"\1{root}/\2/content", line) for line in said]
-    said = [line.replace("\\", "/") if " The folder: " in line else line for line in said]
-    if mode == "look":
-        wanted = all_pack_lines("1 found with 1 map, 0 of them good.",
-                                [LOOK_PACK])
-        return [("PASS" if said == wanted else "FAIL", "XFindFirstContent", "the look at the player's files says it too")]
-    wanted = [line for lines in PACK_LINES for line in lines]
-    known, many = said[:len(wanted)], said[len(wanted):]
-    for one, other in zip_longest(known, wanted, fillvalue=""):
-        if one != other:
-            print("  the log has:    %s\n  instead of:     %s" % (one, other))
-            break
-    return [("PASS" if known == wanted else "FAIL",
-             "XFindFirstContent", "says once in the log what each pack holds and what is wrong with it"),
-            ("PASS" if many_pack_lines(many) else "FAIL",
-             "XFindFirstContent", "and with too many packs for the log how many lines it leaves out"),
-            ("FAIL" if report_cases.without_a_step(FAULTS.values()) else "PASS",
-             "XFindFirstContent", "and with each fault what the player can do")]
 
 
 # ---------------------------------------------------------------------------
@@ -1132,7 +929,7 @@ FILE_CHECKS = {"time_stamp_test.cpp": counter_reading_checks,
 # from its output, its standard error and its mode
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks,
                 "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": console_line_checks,
-                "map_packs_test.cpp": pack_line_checks,
+                "map_packs_test.cpp": map_pack_checks.pack_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
                 "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks,
                 "gamepad_twice_test.cpp": closed_gamepad_checks, "gamepad_map_test.cpp": map_line_checks}

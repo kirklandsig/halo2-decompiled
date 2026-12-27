@@ -30,6 +30,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import map_pack_checks  # noqa: E402
 import output_checks  # noqa: E402
 import player_checks  # noqa: E402
 import saves_test  # noqa: E402
@@ -49,11 +50,12 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 # runtime's files for Windows and for both systems.
 WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
 WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "file_search.c", "map_copies.c",
-                   "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c", "map_packs.c",
-                   "saves.c", "save_full_disk.c", "save_folders.c", "save_contents.c", "save_renames.c", "save_names.c",
-                   "save_search.c", "save_signatures.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "gamepad_windows_maps.c",
-                   "gamepad_reports.c", "gamepad_reports_send.c", "gamepad_reports_halves.c", "gamepad_reports_twice.c",
-                   "gamepad_playstation.c", "gamepad_nintendo.c", "places_windows.c",
+                   "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c",
+                   "map_packs.c", "map_pack_records.c", "saves.c", "save_full_disk.c", "save_folders.c", "save_contents.c",
+                   "save_renames.c", "save_names.c", "save_search.c", "save_signatures.c", "input.c", "gamepad_script.c",
+                   "gamepad_windows.c", "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_reports_send.c",
+                   "gamepad_reports_halves.c", "gamepad_reports_twice.c", "gamepad_playstation.c", "gamepad_nintendo.c",
+                   "places_windows.c",
                    "player.c", "log_limit.c", "sse_fixup.c", "settings.c", "launch_windows.c"] + WINDOWS_HOST_LAYER
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
@@ -110,6 +112,7 @@ FAMILIES = [
     ("clock and threads", "clock_threads_test.cpp"),
     ("the processor's time stamp counter", "time_stamp_test.cpp"),
     ("files", "files_test.cpp"),
+    ("the copies of the maps", "map_copies_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
     ("a save cut off", "saves_test.cpp"),
@@ -177,7 +180,7 @@ LINUX_TEST_RUNS = {
         ("a step that never comes", {"HALO2_PORT_TEST_MODE": "never"}),
     ],
     "drives_test.cpp": output_checks.DRIVES_RUNS,
-    "map_packs_test.cpp": output_checks.PACK_RUNS,
+    "map_packs_test.cpp": map_pack_checks.PACK_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "places_test.cpp": output_checks.PLACES_RUNS_LINUX,
     "log_test.cpp": output_checks.LOG_RUNS_LINUX,
@@ -192,8 +195,9 @@ LINUX_TEST_WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS,
                     "log_test.cpp": ["ftruncate64"],
                     "drives_test.cpp": ["unlink", "port_player_say_end"],
                     "settings_file_test.cpp": ["fsync", "close", "ftruncate64"],
+                    "files_test.cpp": ["readdir64", "opendir"],
                     # (the clock's name with 32 and with 64 bits)
-                    "files_test.cpp": ["write", "readdir64", "fsync", "ftruncate64", "opendir", "__clock_gettime64", "clock_gettime"],
+                    "map_copies_test.cpp": ["write", "fsync", "ftruncate64", "__clock_gettime64", "clock_gettime"],
                     "gamepad_kinds_test.cpp": ["dlopen", "dl_iterate_phdr"], "saves_test.cpp": saves_test.LINUX_WRAPS}
 
 
@@ -294,8 +298,7 @@ def run_once(test, program, data, env, shows, extra, outcome, log):
     (data / "input").mkdir(parents=True)   # an empty one, so that no test sees the PC's own gamepads
     tools.make_kept_times(data, program.name)
     output_checks.make_drives_folders(data, program.name)
-    if mode == "look":
-        output_checks.make_pack_folder(data, program.name)
+    map_pack_checks.make_pack_folder(program, data, mode)
     settings_run = output_checks.SettingsRun(extra, data) if test == output_checks.SETTINGS_TEST else None
     room = output_checks.PLACES_STACK.get(mode) if test == "places_test.cpp" else None
     before = (lambda: tools.stack_limit(room)) if room else settings_run.limit if settings_run else None

@@ -37,7 +37,7 @@ written against ([Windows](docs/windows.md)).
 | `clock_threads.c`, `times.c`, `game_waits.c` | clock, threads, waits; file times; how long the game waited in its own loops |
 | `files.c`, `file_search.c`, `paths.c`, `drives.c`, `map_copies.c` | files and searches; console paths; what is wrong with a drive; the copies of the maps |
 | `saves.c`, `save_*.c` | saves: written, renamed, searched, signed |
-| `map_packs.c` | the player's own [map packs](../docs/map_packs.md) |
+| `map_packs.c`, `map_pack_records.c` | the player's own [map packs](../docs/map_packs.md): the search for them, and what one of them holds |
 | `memory.c`, `memory_*.h`, `code_memory.c`, `places_*.c` | the console's memory, pages for written code, the fixed places |
 | `sse_fixup.c`, `arm_faults.c` | unaligned moves done for the game; the report of a crash on Linux |
 | `crash_frames.h` | who called the place of a crash, from the thread's stack, for both systems' reports |
@@ -83,11 +83,12 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | Test | What it tries |
 | --- | --- |
 | `clock_threads_test.cpp`, `times_test.cpp`, `time_stamp_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times; the processor's counter as the game reads it |
-| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, a map's copy (its flushes, its length), files of the start that another program holds, a mark against writing, the game's waits by their file, times to 100 ns; a user Windows names no folder for; the game's file code |
+| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, files of the start that another program holds, a mark against writing, times to 100 ns; a user Windows names no folder for; the game's file code |
+| `map_copies_test.cpp` | a map's copy: its length and its flushes on a quick disk, a slow one, one that is held up, that fails or that writes empty room out; the game's waits by their file |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
-| `map_packs_test.cpp` | made-up packs in both places: with one map and with several, some folders deeper, in the folder `content` itself, twice the same, still in a ZIP file, one of each fault, more than the menu has places for; the look before a game, which has no list of maps; the log's lines |
+| `map_packs_test.cpp` | made-up packs in both places: with one map and with several, some folders deeper, in the folder `content` itself, twice the same, still in a ZIP file, one of each fault, more than the menu has places for; the look before a game, which has no list of maps, also with a pack in each likely wrong place; the log's lines |
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
 | `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, two saves of one name, a save whose two names differ, a copied save's folder, ends at any moment (`test.py --kills N`: how many). Its parts are the `saves_test_*.h` beside it |

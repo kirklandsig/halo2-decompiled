@@ -356,6 +356,25 @@ static int port_open_descriptor(struct port_file *file, const char *host_path, i
 	return 0;
 }
 
+/* what the runtime keeps of an open file, before the host's file is opened; NULL without memory */
+static struct port_file *port_file_new(const char *path, const char *host_path, DWORD flags)
+{
+	struct port_file *file = (struct port_file *)calloc(1, sizeof(*file));
+	if (!file)
+		return NULL;
+	file->descriptor = file->beside = -1;
+	file->drive = port_path_drive(path);
+	file->unbuffered = (flags & FILE_FLAG_NO_BUFFERING) != 0;
+	file->copy_length = file->unbuffered ? (off_t)port_copy_length(path) : 0;
+	file->work = port_file_work_of(file, path);
+	if ((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path)))
+	{
+		free(file);
+		return NULL;
+	}
+	return file;
+}
+
 PORT_EXPORT(CreateFileA, "_CreateFileA@28");
 HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security,
 	DWORD creation_disposition, DWORD flags, HANDLE template_file)
@@ -379,18 +398,9 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 		return INVALID_HANDLE_VALUE;
 	/* the handle and the memory first, the host's file last: a call that
 	   finds no room for them must not have made a file, or emptied one */
-	file = (struct port_file *)calloc(1, sizeof(*file));
-	if (file)
+	file = port_file_new(path, host_path, flags);
+	if (!file)
 	{
-		file->descriptor = file->beside = -1;
-		file->drive = port_path_drive(path);
-		file->unbuffered = (flags & FILE_FLAG_NO_BUFFERING) != 0;
-		file->copy_length = file->unbuffered ? (off_t)port_copy_length(path) : 0;
-		file->work = port_file_work_of(file, path);
-	}
-	if (!file || ((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path))))
-	{
-		free(file);
 		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return INVALID_HANDLE_VALUE;
 	}

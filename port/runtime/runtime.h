@@ -128,6 +128,9 @@ void port_make_folders(const char *folder);
 #ifndef _WIN32
 /* the player's home; -1 when it does not fit */
 int port_home_path(char *folder, size_t size);
+/* the folder the program is in; -1 when it cannot be told or does not fit
+   (on Windows host_windows.c has it) */
+int port_host_program_folder(char *folder, size_t size);
 #endif
 /* makes a drive's folder and those above it, once for each place it is given: one
    that was there and has gone (a drive unplugged) is not made again, where

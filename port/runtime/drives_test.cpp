@@ -149,11 +149,6 @@ static DWORD WINAPI end_other_copy(void *lock)
 	return 0;
 }
 
-static HANDLE create(const char *path, DWORD access_mode, DWORD disposition)
-{
-	return CreateFileA(path, access_mode, 0, NULL, disposition, FILE_ATTRIBUTE_NORMAL, NULL);
-}
-
 static bool is_there(const char *path)
 {
 	return GetFileAttributesA(path) != 0xFFFFFFFF;
@@ -190,7 +185,7 @@ static bool put_header(const char *path, const char *map, char used, char date)
 	test_copy(bytes + HEADER_PATH, map);
 	bytes[HEADER_USED] = used;
 	bytes[HEADER_DATE] = date;
-	HANDLE file = create(path, GENERIC_WRITE, CREATE_ALWAYS);
+	HANDLE file = test_open(path, GENERIC_WRITE, CREATE_ALWAYS);
 	const bool good = file != INVALID_HANDLE_VALUE && WriteFile(file, bytes, sizeof(bytes), &count, NULL) && count == sizeof(bytes);
 	CloseHandle(file);
 	return good;
@@ -199,7 +194,7 @@ static bool put_header(const char *path, const char *map, char used, char date)
 static bool leave(const char *path)
 {
 	DWORD count = 0;
-	HANDLE file = create(path, GENERIC_WRITE, CREATE_ALWAYS);
+	HANDLE file = test_open(path, GENERIC_WRITE, CREATE_ALWAYS);
 	bool good = file != INVALID_HANDLE_VALUE && WriteFile(file, "left", 4, &count, NULL) && count == 4;
 	CloseHandle(file);
 	return good;
@@ -212,7 +207,7 @@ static void an_earlier_start()
 	char path[1100];
 	DWORD count = 0;
 	test_fill(copy, 'm', sizeof(copy));
-	HANDLE file = create(g_menu_copy, GENERIC_WRITE, CREATE_ALWAYS);
+	HANDLE file = test_open(g_menu_copy, GENERIC_WRITE, CREATE_ALWAYS);
 	good = WriteFile(file, copy, sizeof(copy), &count, NULL) && count == sizeof(copy);
 	CloseHandle(file);
 	port_host_path(g_menu_copy, path, sizeof(path));
@@ -234,7 +229,7 @@ static void check_map_copies_and_other_files(bool keep)
 	static char copy[MENU_COPY_SIZE + 1];
 	unsigned stay = 0, zeros = 0, kept = 0;
 	DWORD count = 0;
-	HANDLE file = create(g_menu_copy, GENERIC_READ, OPEN_EXISTING);
+	HANDLE file = test_open(g_menu_copy, GENERIC_READ, OPEN_EXISTING);
 	ReadFile(file, copy, sizeof(copy), &count, NULL);
 	CloseHandle(file);
 	for (unsigned i = 0; i < count; i++)
@@ -253,7 +248,7 @@ static void check_map_copies_and_other_files(bool keep)
 			count == MENU_COPY_SIZE && zeros == MENU_COPY_HEADER && kept == MENU_COPY_SIZE - MENU_COPY_HEADER);
 	for (unsigned i = 0; i < sizeof(g_kept) / sizeof(g_kept[0]); i++)
 	{
-		file = create(g_kept[i].copy, GENERIC_READ, OPEN_EXISTING);
+		file = test_open(g_kept[i].copy, GENERIC_READ, OPEN_EXISTING);
 		ReadFile(file, copy, sizeof(copy), &count, NULL);
 		CloseHandle(file);
 		zeros = 0;
@@ -292,7 +287,7 @@ static void the_saves()
 /* nothing of these is a disk's fault: no line */
 static void no_fault_of_a_disk()
 {
-	TEST_CHECK("CreateFileA", "a missing map fails as a missing file", create("d:\\none.map", GENERIC_READ, OPEN_EXISTING) ==
+	TEST_CHECK("CreateFileA", "a missing map fails as a missing file", test_open("d:\\none.map", GENERIC_READ, OPEN_EXISTING) ==
 		INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
 	CreateDirectoryA("z:\\twice", NULL);
 	TEST_CHECK("CreateDirectoryA", "a folder that exists fails", CreateDirectoryA("z:\\twice", NULL) == 0);
@@ -306,7 +301,7 @@ static void a_full_disk()
 	HANDLE file;
 	test_fill(block, 7, sizeof(block));
 	put("HALO2_PORT_DRIVE_N", "full");
-	file = create("n:\\cache004.map", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
+	file = test_open("n:\\cache004.map", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
 	TEST_CHECK("CreateFileA", "opens a file on a full disk", file != INVALID_HANDLE_VALUE);
 	SetLastError(ERROR_SUCCESS);
 	TEST_CHECK("WriteFile", "fails on a full disk, with a reason and no bytes counted",
@@ -314,7 +309,7 @@ static void a_full_disk()
 	TEST_CHECK("WriteFile", "fails again there", WriteFile(file, block, sizeof(block), &count, NULL) == 0 && count == 0);
 	CloseHandle(file);
 	put("HALO2_PORT_DRIVE_U", "full");
-	file = create("u:\\profile", GENERIC_WRITE, OPEN_EXISTING);
+	file = test_open("u:\\profile", GENERIC_WRITE, OPEN_EXISTING);
 	TEST_CHECK("WriteFile", "fails for a profile on a full disk", WriteFile(file, block, sizeof(block), &count, NULL) == 0);
 	CloseHandle(file);
 }
@@ -325,14 +320,14 @@ static void a_forbidden_folder()
 	char path[100];
 	put("HALO2_PORT_DRIVE_N", "forbidden");
 	TEST_CHECK("CreateFileA", "fails as access denied where nothing may be written",
-		create("n:\\cache005.map", GENERIC_WRITE, OPEN_ALWAYS) == INVALID_HANDLE_VALUE &&
+		test_open("n:\\cache005.map", GENERIC_WRITE, OPEN_ALWAYS) == INVALID_HANDLE_VALUE &&
 		GetLastError() == ERROR_ACCESS_DENIED);
 	put("HALO2_PORT_DRIVE_U", "forbidden");
 	TEST_CHECK("XCreateSaveGame", "fails where nothing may be written",
 		XCreateSaveGame("u:\\", L"Player", CREATE_NEW, 0, path, sizeof(path)) != ERROR_SUCCESS);
 	/* one file only: others can be made beside it */
 	put("HALO2_PORT_DRIVE_N", "held");
-	TEST_CHECK("CreateFileA", "fails for a file that is held", create("n:\\cache003.map", GENERIC_WRITE, OPEN_EXISTING) ==
+	TEST_CHECK("CreateFileA", "fails for a file that is held", test_open("n:\\cache003.map", GENERIC_WRITE, OPEN_EXISTING) ==
 		INVALID_HANDLE_VALUE);
 }
 
@@ -357,7 +352,7 @@ static void a_failing_disk()
 	DWORD count;
 	HANDLE file;
 	put("HALO2_PORT_DRIVE_D", "failing");
-	file = create("d:\\a.map", GENERIC_READ, OPEN_EXISTING);
+	file = test_open("d:\\a.map", GENERIC_READ, OPEN_EXISTING);
 	TEST_CHECK("ReadFile", "fails on a disk that fails, with no bytes counted",
 		file != INVALID_HANDLE_VALUE && ReadFile(file, block, sizeof(block), &count, NULL) == 0 && count == 0);
 	CloseHandle(file);
@@ -371,18 +366,18 @@ static void the_players_folder_goes()
 	/* (a line of the test's own between the runtime's: none for this folder
 	   before it is there) */
 	TEST_CHECK("CreateFileA", "a folder a setting names for d: is not made",
-		create("d:\\a.map", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE &&
+		test_open("d:\\a.map", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE &&
 		GetLastError() == ERROR_PATH_NOT_FOUND && !is_there("p:\\copy"));
 	OutputDebugStringA("port runtime: drives: -- the folder is there now\n");
 	CreateDirectoryA("p:\\copy", NULL);
-	file = create("p:\\copy\\a.map", GENERIC_WRITE, CREATE_NEW);
+	file = test_open("p:\\copy\\a.map", GENERIC_WRITE, CREATE_NEW);
 	CloseHandle(file);
-	file = create("d:\\a.map", GENERIC_READ, OPEN_EXISTING);
+	file = test_open("d:\\a.map", GENERIC_READ, OPEN_EXISTING);
 	TEST_CHECK("CreateFileA", "opens the player's file", file != INVALID_HANDLE_VALUE);
 	CloseHandle(file);
 	DeleteFileA("p:\\copy\\a.map");
 	RemoveDirectoryA("p:\\copy");
-	TEST_CHECK("CreateFileA", "fails once the player's folder has gone", create("d:\\a.map", GENERIC_READ, OPEN_EXISTING) ==
+	TEST_CHECK("CreateFileA", "fails once the player's folder has gone", test_open("d:\\a.map", GENERIC_READ, OPEN_EXISTING) ==
 		INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND && !is_there("p:\\copy"));
 }
 
@@ -391,15 +386,15 @@ static void another_folder_goes()
 {
 	HANDLE file;
 	put("HALO2_PORT_DRIVE_U", "stick");
-	file = create("u:\\profile", GENERIC_WRITE, CREATE_NEW);
+	file = test_open("u:\\profile", GENERIC_WRITE, CREATE_NEW);
 	TEST_CHECK("CreateFileA", "a folder for another drive is made", file != INVALID_HANDLE_VALUE && is_there("p:\\stick\\profile"));
 	CloseHandle(file);
 	DeleteFileA("u:\\profile");
 	RemoveDirectoryA("p:\\stick");
-	TEST_CHECK("CreateFileA", "a folder that has gone is not made again", create("u:\\profile", GENERIC_WRITE, CREATE_NEW) ==
+	TEST_CHECK("CreateFileA", "a folder that has gone is not made again", test_open("u:\\profile", GENERIC_WRITE, CREATE_NEW) ==
 		INVALID_HANDLE_VALUE && !is_there("p:\\stick"));
 	CreateDirectoryA("p:\\stick", NULL);
-	file = create("u:\\profile", GENERIC_WRITE, CREATE_NEW);
+	file = test_open("u:\\profile", GENERIC_WRITE, CREATE_NEW);
 	TEST_CHECK("CreateFileA", "goes on once it is back", file != INVALID_HANDLE_VALUE);
 	CloseHandle(file);
 }
@@ -453,7 +448,7 @@ static void ask_for_room(const char *mode)
 		TEST_CHECK("XCreateSaveGame", "(a save is made)",
 			XCreateSaveGame("u:\\", i ? L"One" : L"Two", CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS);
 		test_copy(path + test_length(path), "profile");
-		HANDLE file = create(path, GENERIC_WRITE, CREATE_NEW);
+		HANDLE file = test_open(path, GENERIC_WRITE, CREATE_NEW);
 		TEST_CHECK("WriteFile", "(and its file)", WriteFile(file, bytes, sizeof(bytes), &count, NULL) && count == sizeof(bytes));
 		CloseHandle(file);
 	}
