@@ -16,7 +16,7 @@ enum e_engine_object
 
 static inline s_multiplayer_globals_data *mp_globals_block()
 {
-	long index = g_globals_tag->index;
+	long index = g_globals_tag->multiplayer_globals_tag_index;
 
 	return ((s_multiplayer_globals *)g_tag_instances[index & 0xffff].bytes)->data;
 }

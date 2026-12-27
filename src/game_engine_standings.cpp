@@ -61,6 +61,7 @@ struct s_score_sort_context
 	bool break_ties_by_team_index;
 };
 
+// Returns true when the active game type uses teams.
 PRIVATE inline bool score_has_teams(void)
 {
 	bool result = false;
@@ -75,7 +76,7 @@ PRIVATE inline bool score_has_teams(void)
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool break_ties_by_team_index)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	// Both comparisons read the player and team scores at &g_multiplayer_match_state->statborg.
+	// Both comparisons use s_game_engine_globals::statborg, the full table at g_multiplayer_match_state->score_view.
 	// They use the byte offset of statborg to match the original's code.
 	s_statborg *table = 0;
 	if (engine)
@@ -148,9 +149,10 @@ PRIVATE inline long score_inactive_player_order(const s_player_datum *first, con
 	return (long)!((dword)second->flags >> k_player_has_left_bit & 1) - (long)!((dword)first->flags >> k_player_has_left_bit & 1);
 }
 
+// Returns the player at the slot given by the low 16 bits without checking the slot's reuse count.
 PRIVATE inline s_player_datum *score_player_at(long identifier)
 {
-	return (s_player_datum *)g_player_records->data + (identifier & 0xffff);
+	return (s_player_datum *)g_player_records->data + (identifier & k_player_slot_mask);
 }
 
 // Compares two players by one criterion, or their teams if it is a team criterion.
@@ -188,24 +190,24 @@ long __stdcall game_engine_compare_player_criterion(long first, long second, cha
 		}
 		break;
 	case _rank_player_wins:
-		result = table->players[second & 0xffff].rounds_won - table->players[first & 0xffff].rounds_won;
+		result = table->players[second & k_player_slot_mask].rounds_won - table->players[first & k_player_slot_mask].rounds_won;
 		break;
 	case _rank_player_round_score:
-		result = table->players[second & 0xffff].round_score - table->players[first & 0xffff].round_score;
+		result = table->players[second & k_player_slot_mask].round_score - table->players[first & k_player_slot_mask].round_score;
 		break;
 	case _rank_player_total_score:
 		// As for teams, include the round score even after the final round has been added to the total.
-		result = table->players[second & 0xffff].total_score - table->players[first & 0xffff].total_score
-			- table->players[first & 0xffff].round_score + table->players[second & 0xffff].round_score;
+		result = table->players[second & k_player_slot_mask].total_score - table->players[first & k_player_slot_mask].total_score
+			- table->players[first & k_player_slot_mask].round_score + table->players[second & k_player_slot_mask].round_score;
 		break;
 	case _rank_player_kills:
-		result = table->players[second & 0xffff].kills - table->players[first & 0xffff].kills;
+		result = table->players[second & k_player_slot_mask].kills - table->players[first & k_player_slot_mask].kills;
 		break;
 	case _rank_player_deaths:
-		result = table->players[first & 0xffff].deaths - table->players[second & 0xffff].deaths;
+		result = table->players[first & k_player_slot_mask].deaths - table->players[second & k_player_slot_mask].deaths;
 		break;
 	case _rank_player_assists:
-		result = table->players[second & 0xffff].assists - table->players[first & 0xffff].assists;
+		result = table->players[second & k_player_slot_mask].assists - table->players[first & k_player_slot_mask].assists;
 		break;
 	case _rank_team_has_members:
 	case _rank_team_in_play:
@@ -386,7 +388,7 @@ PRIVATE __forceinline byte *score_next_entry(s_record_pool *pool, long *cursor, 
 		return NULL;
 	s_record_pool_slot *entry = RECORD_POOL_SLOT_AT(pool, slot);
 	*cursor = slot;
-	*player_index = (entry->salt << 16) | slot;
+	*player_index = (entry->salt << k_record_pool_salt_shift) | slot;
 	return (byte *)entry;
 }
 

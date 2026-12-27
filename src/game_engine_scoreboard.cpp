@@ -88,9 +88,9 @@ void game_engine_get_localized_text(long string_handle, word *buffer)
 {
 	s_tag_header_globals *globals = g_globals_tag;
 
-	if (globals && globals->index != NONE)
+	if (globals && globals->multiplayer_globals_tag_index != NONE)
 	{
-		s_multiplayer_globals *tag = scoreboard_tag_lookup(globals->index);
+		s_multiplayer_globals *tag = scoreboard_tag_lookup(globals->multiplayer_globals_tag_index);
 		s_multiplayer_globals_element *entry = score_header_strings_get(tag, 0);
 
 		if (entry->string_list_tag_index != NONE)

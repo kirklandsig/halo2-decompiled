@@ -226,8 +226,8 @@ void states_options(const void *options)
 	states_real_options(options);
 	if (states_wanted())
 	{
-		g_current_game->id_a = 0x2468ace0;
-		g_current_game->id_b = 0x13579bdf;
+		g_current_game->game_id_low = 0x2468ace0;
+		g_current_game->game_id_high = 0x13579bdf;
 		states_seeds();
 		states_first_tick = true;
 	}

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The updates that the host of a Slayer or Oddball match sends about the state of the match. These game types have
    nothing of their own to send, so the methods pass on the settings that all types share, such as the teams, the
-   round and its clock (c_game_engine in game_engine_defaults.cpp). game_engine_interface.h describes the methods. */
+   round and its clock (c_game_engine in game_engine_defaults.cpp). The casts to c_game_engine_interface select
+   the virtual methods in game_engine_interface.h. */
 
 #include <string.h>
 #include "base_definitions.h"
@@ -22,7 +23,7 @@ void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_engi
 // @retail 0x2bce00
 void c_game_engine_shared_updates::build_mode_update(dword *flags, long state_size, long update)
 {
-	long decoded_peer_bits = 0;
+	long decoded_peer_bits = 0;  // The virtual method sets bits through an unsigned pointer.
 	dword shared_flags = *flags & k_match_update_mask;
 
 	if (shared_flags)

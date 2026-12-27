@@ -2599,7 +2599,7 @@ void __stdcall assault_on_site_ring_draw(void *submission)
 // @retail 0x244630
 void assault_queue_site_ring(long base_index, point3f const *position)
 {
-	s_multiplayer_globals *multiplayer_globals = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+	s_multiplayer_globals *multiplayer_globals = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 	s_multiplayer_globals_data *globals_block = multiplayer_globals->data;
 	s_map_item_constants *constants = globals_block->constants;
 	render_queue_add_surface(0, constants->ring_material_index, NONE, k_site_ring_screen_size,

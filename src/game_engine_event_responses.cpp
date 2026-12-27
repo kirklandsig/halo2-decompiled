@@ -151,7 +151,7 @@ inline long game_seconds_to_ticks_round(real seconds)
 s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
 	s_event_response *result = 0;
-	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
+	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & 0xffff].bytes)->globals;
 	s_event_response_block *block = 0;
 
 	// The table leaves gaps for groups 5 and 7.
@@ -559,7 +559,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
 	s_player_datum *player = event_player_get(player_index);
-	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
+	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & 0xffff].bytes)->globals;
 	s_event *const *event_reference = &event; /* Keep this indirection for the game-over test, to match the original's code. */
 
 	if (player->user_index != NONE && (!g_current_game->finish_countdown_started ||
@@ -634,7 +634,7 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 inline void s_event_name_buffer::game_engine_event_team_name(long team)
 {
 	s_multiplayer_globals_element *universal =
-		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
+		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & 0xffff].bytes)->universal;
 	long team_names;
 
 	text[0] = 0;

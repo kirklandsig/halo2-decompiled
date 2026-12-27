@@ -1953,7 +1953,7 @@ void __stdcall hill_on_ring_draw(void *submission)
 void hill_queue_ring(s_hill_polygon *hill)
 {
 	s_multiplayer_globals *definition =
-		(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+		(s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 	s_multiplayer_globals_data *runtime = definition->data;
 	s_map_item_constants *constants = runtime->constants;
 

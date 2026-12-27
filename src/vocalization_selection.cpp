@@ -285,7 +285,7 @@ real vocalization_get_repeat_weight(long object_index, short type)
 		s_vocalization_queue *queue = &g_vocalization_queues[side];
 		// Read the queue head before computing the delayed tick.
 		long index = ((volatile s_vocalization_queue *)queue)->first;
-		long time = game_time_get_delayed_tick((byte const *)g_game_time_globals, table->entries[type].start_delay);
+		long time = game_time_get_delayed_tick(g_game_time_globals, table->entries[type].start_delay);
 		long found = NONE;
 		for (; index != NONE; )
 		{

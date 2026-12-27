@@ -171,7 +171,7 @@ enum
 void spawn_influences_initialize()
 {
 	s_spawn_globals_tag_view *tag =
-		(s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+		(s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 	s_spawn_defaults *definition = tag->runtime;
 	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 	s_spawn_influence_globals *globals = SPAWN_GLOBALS;
@@ -310,7 +310,7 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 	// The lower limit sets the zone's reach below its center.
 	if (zone->lower_height == 0.0f)
 	{
-		long globals_index = g_globals_tag->index;
+		long globals_index = g_globals_tag->multiplayer_globals_tag_index;
 		s_spawn_globals_tag_view *tag =
 			(s_spawn_globals_tag_view *)g_tag_instances[globals_index & k_tag_index_mask].bytes;
 		long scenario_count = scenario->count;
@@ -335,7 +335,7 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 	// The zone can inherit its upper limit independently.
 	if (zone->upper_height == 0.0f)
 	{
-		long globals_index = g_globals_tag->index;
+		long globals_index = g_globals_tag->multiplayer_globals_tag_index;
 		s_spawn_globals_tag_view *tag =
 			(s_spawn_globals_tag_view *)g_tag_instances[globals_index & k_tag_index_mask].bytes;
 		long scenario_count = scenario->count;
@@ -376,7 +376,7 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 	{
 		s_tag_header_globals *header = g_globals_tag;
 		s_spawn_defaults *globals =
-			((s_spawn_globals_tag_view *)g_tag_instances[header->index & k_tag_index_mask].bytes)->runtime;
+			((s_spawn_globals_tag_view *)g_tag_instances[header->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->runtime;
 
 		real *random_weight_pointer = &globals->constants->random_weight;
 		// The random weight pointer stays on the stack and the seed choice is read before the weight
@@ -574,7 +574,7 @@ static inline void spawn_influence_predict_position(
 void spawn_influences_collect_moving_objects(long player_index, s_spawn_influence_list *list)
 {
 	s_spawn_defaults *globals_tag =
-		((s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes)->runtime;
+		((s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->runtime;
 	s_spawn_motion_settings *settings = globals_tag->constants;
 	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask];
 	struct

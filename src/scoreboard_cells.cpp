@@ -40,10 +40,10 @@ enum
 // @retail 0x163400
 void score_row_draw_icon(s_scoreboard_value_cell const *cell)
 {
-	if (g_globals_tag && g_globals_tag->index != NONE && cell->valid)
+	if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE && cell->valid)
 	{
 		s_bitmap_quad_bounds bounds = *(s_bitmap_quad_bounds const *)&cell->bounds;
-		s_multiplayer_globals *definition = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+		s_multiplayer_globals *definition = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 		byte *runtime_globals = (byte *)definition->data;
 		bounds.left += g_render_view_storage.camera.left;
 		bounds.right += g_render_view_storage.camera.left;

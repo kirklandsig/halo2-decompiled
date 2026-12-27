@@ -1339,13 +1339,13 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 // Gets how many ticks may run now, without a limit if there is no world, and whether they are queued.
 // @retail 0x680c0
-long simulation_get_available_ticks(bool *buffered)
+long simulation_get_available_ticks(bool *ticks_from_queue)
 {
-	*buffered = false;
+	*ticks_from_queue = false;
 	_ReadWriteBarrier();
 	long result = k_unlimited_ticks;
 	if (g_simulation_initialized && SIMULATION_WORLD->state)
-		result = simulation_world_get_available_ticks(SIMULATION_WORLD, buffered);
+		result = simulation_world_get_available_ticks(SIMULATION_WORLD, ticks_from_queue);
 	return result;
 }
 #pragma function(_ReadWriteBarrier)

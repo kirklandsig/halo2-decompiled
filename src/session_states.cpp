@@ -346,7 +346,7 @@ bool c_session_state_in_game::update()
 			if (game_loop_running())
 			{
 				s_current_game *game = g_current_game;
-				if (game->id_a == game_id_low && game->id_b == game_id_high)
+				if (game->game_id_low == game_id_low && game->game_id_high == game_id_high)
 				{
 					long campaign_id = NONE;
 					long map_id = NONE;
@@ -394,7 +394,7 @@ void c_session_state_in_game::enter(long previous_state, long data_size, long da
 void c_session_state_in_game::leave(long next_state)
 {
 	s_current_game *game = g_current_game;
-	if (game && game->is_running && game->id_a == game_id_low && game->id_b == game_id_high)
+	if (game && game->is_running && game->game_id_low == game_id_low && game->game_id_high == game_id_high)
 	{
 		simulation_halt();
 	}
@@ -468,8 +468,8 @@ void c_session_state_in_match::enter(long previous_state, long data_size, long d
 	if (network_session_start_game(match, true))
 	{
 		s_current_game *game = g_current_game;
-		game_id_low = game->id_a;
-		game_id_high = game->id_b;
+		game_id_low = game->game_id_low;
+		game_id_high = game->game_id_high;
 	}
 	else
 	{
@@ -483,7 +483,7 @@ void c_session_state_in_match::enter(long previous_state, long data_size, long d
 void c_session_state_in_match::leave(long next_state)
 {
 	s_current_game *game = g_current_game;
-	if (game && game->is_running && game->id_a == game_id_low && game->id_b == game_id_high)
+	if (game && game->is_running && game->game_id_low == game_id_low && game->game_id_high == game_id_high)
 	{
 		simulation_halt();
 	}

@@ -25,7 +25,7 @@ color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
 color3f team_get_color(short team)
 {
 	short team_index = (short)team;
-	long multiplayer_globals_index = g_globals_tag->index;
+	long multiplayer_globals_index = g_globals_tag->multiplayer_globals_tag_index;
 	color3f result = *g_color_rgb_pink;
 
 	if (multiplayer_globals_index != NONE)
@@ -77,10 +77,10 @@ bool player_name_choose_random(word *name, long capacity)
 {
 	bool result = false;
 	word text[k_localized_text_capacity];
-	if (g_globals_tag && g_globals_tag->index != NONE)
+	if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE)
 	{
 		s_multiplayer_globals *settings =
-			(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+			(s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & 0xffff].bytes;
 		if (settings->universal_count > 0)
 		{
 			s_multiplayer_globals_element *universal = settings->universal;

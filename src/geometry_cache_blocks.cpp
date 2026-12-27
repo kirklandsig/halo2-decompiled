@@ -238,6 +238,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 				result = true;
 				if (!block->runtime_linked)
 				{
+					// block is the fixup group. Using it directly avoids reloading the pointer from the cache entry.
 					fixup_group_apply((s_fixup_group *)block,
 						(byte *)(physical_block_get(block->cache_block_index)->offset << physical_object_get()->page_shift) +
 						g_geometry_cache_memory);
@@ -583,7 +584,7 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 	}
 	if (age < k_geometry_cache_gpu_busy_frame_limit && cache_block->block->runtime_linked)
 	{
-		result = fixup_group_is_busy((s_fixup_group *)geometry_cache_block_get(block_index)->block,
+		result = fixup_group_is_busy(geometry_cache_block_get(block_index)->fixups.group,
 			(byte *)(physical_block->offset << physical_object_get()->page_shift) + g_geometry_cache_memory);
 	}
 	return result;

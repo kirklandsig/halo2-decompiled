@@ -3,10 +3,12 @@
 // The current UI mode supplies the categories, each of which refers to individual setting tags.
 
 #include "base_definitions.h"
+#include "tag_links.h"
 #include "globals.h"
 #include "ui_definition.h"
 #include "game_variant_settings.h"
 
+// Returns the current menu's settings table, or NULL if the UI mode has none.
 // @retail 0x236a7f
 s_game_variant_settings *game_variant_settings_table(void)
 {
@@ -15,7 +17,7 @@ s_game_variant_settings *game_variant_settings_table(void)
 
 	if (shared_globals && shared_globals->game_variant_settings.tag_index != NONE)
 		result = (s_game_variant_settings *)
-			g_tag_instances[shared_globals->game_variant_settings.tag_index & 0xffff].bytes;
+			g_tag_instances[shared_globals->game_variant_settings.tag_index & k_tag_index_mask].bytes;
 	return result;
 }
 
@@ -38,7 +40,7 @@ s_game_variant_setting_definition *game_variant_settings_find_setting(long setti
 				if (reference->tag_index != NONE)
 				{
 					s_game_variant_setting_definition *setting = (s_game_variant_setting_definition *)
-						g_tag_instances[reference->tag_index & 0xffff].bytes;
+						g_tag_instances[reference->tag_index & k_tag_index_mask].bytes;
 					if (setting->setting_index == setting_index)
 						result = setting;
 				}
@@ -48,6 +50,7 @@ s_game_variant_setting_definition *game_variant_settings_find_setting(long setti
 	return result;
 }
 
+// Returns the first category with this ID, or NULL if absent.
 // @retail 0x236a3a
 s_game_variant_setting_category *game_variant_settings_find_category(long category_id)
 {
@@ -67,6 +70,7 @@ s_game_variant_setting_category *game_variant_settings_find_category(long catego
 	return result;
 }
 
+// Returns the first option with this stored value, or NULL if absent.
 // @retail 0x236aa9
 s_game_variant_setting_option *game_variant_setting_find_option(s_game_variant_setting_definition *setting, long option_value)
 {

@@ -1816,7 +1816,7 @@ long player_choose_spawn_location(long player_index, long tag_index, bool determ
 	s_current_game *options = g_current_game;
 	short result = NONE;
 	real best_score = k_spawn_score_floor;
-	dword seed = ((1 << (player_index & k_player_slot_mask)) ^ options->id_b ^ options->id_a) + player->spawn_count;
+	dword seed = ((1 << (player_index & k_player_slot_mask)) ^ options->game_id_high ^ options->game_id_low) + player->spawn_count;
 	s_spawn_influence_list influences;
 	spawn_influences_collect(player_index, &influences);
 	for (short index = 0; index < scenario->starting_location_count; ++index)

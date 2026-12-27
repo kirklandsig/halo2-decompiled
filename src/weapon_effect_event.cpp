@@ -70,7 +70,7 @@ bool c_weapon_effect_event::apply(
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
 		if (definition->objective_type == _objective_flag_or_bomb)
 		{
-			long globals_index = g_globals_tag->index;
+			long globals_index = g_globals_tag->multiplayer_globals_tag_index;
 			byte *settings =
 				(byte *)((s_bomb_globals_tag *)g_tag_instances[globals_index & 0xffff].bytes)->runtime->constants;
 			s_bomb_effect_event const *event = (s_bomb_effect_event const *)payload;

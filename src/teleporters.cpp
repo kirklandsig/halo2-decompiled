@@ -56,7 +56,7 @@ void teleporter_display_blocked_message(long player_index)
 		(player_index & k_record_pool_index_mask) * sizeof(s_teleporter_player));
 	wcsncpy(text, L"", k_teleporter_message_length);
 	text[k_teleporter_message_length] = 0;
-	definition = (s_teleporter_globals_definition *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+	definition = (s_teleporter_globals_definition *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 	if (definition->runtime_count)
 	{
 		long string_handle = definition->runtime->constants->blocked_message;
@@ -262,7 +262,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 
 					// Recharge time comes from the multiplayer globals.
 					s_teleporter_globals_definition *definition =
-						(s_teleporter_globals_definition *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+						(s_teleporter_globals_definition *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 					teleporter->recharge_ticks = real_to_long(g_game_time_globals->ticks_per_second *
 						definition->runtime->constants->recharge_seconds);
 				}

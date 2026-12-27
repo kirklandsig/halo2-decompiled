@@ -199,7 +199,7 @@ extern long g_loaded_scenario_datum; /* NONE means no scenario is loaded. */
 /* Sets up the script runtime for the map and starts the scheduler with empty object lists.
    The node pool uses the loaded scenario's own records. String binding turns source offsets
    into pointers to scenario strings. It skips this step if the scenario has no scripts
-   and block_1d0_count is positive. */
+   and script_string_binding_skip_count is positive. */
 // @retail 0x20a750
 void hs_map_begin(void)
 {
@@ -209,7 +209,7 @@ void hs_map_begin(void)
 		if (g_hs_expression_nodes->is_disconnected)
 			record_pool_adopt_records(g_hs_expression_nodes, scenario->expression_node_count,
 				(byte *)scenario->expression_nodes);
-		if (scenario->script_count || scenario->block_1d0_count <= 0)
+		if (scenario->script_count || scenario->script_string_binding_skip_count <= 0)
 			hs_bind_string_literals();
 	}
 	g_object_list_headers->valid = true;

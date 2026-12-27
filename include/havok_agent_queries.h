@@ -26,7 +26,7 @@ enum { k_havok_tree_inline_key_count = 128 };
 struct s_havok_part_agent_entry
 {
 	long key;
-	long field_4;  /* No code here sets or reads it. Copies of the whole entry carry it along. */
+	long unused_word;  /* No code here sets or reads it. Copies of the whole entry carry it along. */
 	c_havok_part_agent *agent;
 };
 

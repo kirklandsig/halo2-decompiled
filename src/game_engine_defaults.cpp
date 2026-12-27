@@ -791,9 +791,9 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 {
 	s_tag_header_globals *view = g_globals_tag;
 
-	if (view && view->index != NONE)
+	if (view && view->multiplayer_globals_tag_index != NONE)
 	{
-		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[view->index & 0xffff].bytes;
+		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[view->multiplayer_globals_tag_index & 0xffff].bytes;
 		long string_list = tag->universal->string_list_tag_index;
 		if (string_list != NONE)
 			localized_text_copy(string_list, _oddball_hill_score_column_label, (word *)buffer);

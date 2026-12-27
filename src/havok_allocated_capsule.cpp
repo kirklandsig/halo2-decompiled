@@ -9,9 +9,9 @@
 c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_settings const &info) : c_havok_rounded_shape_base(info)
 {
 	first = info.first;
-	((float *)&first)[3] = info.radius;
+	first.m128_f32[3] = info.radius;
 	second = info.second;
-	((float *)&second)[3] = info.radius;
+	second.m128_f32[3] = info.radius;
 }
 
 #if GAME_BUILD

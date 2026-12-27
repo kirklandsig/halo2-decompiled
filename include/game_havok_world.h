@@ -101,13 +101,14 @@ void __fastcall havok_entity_request_late_update(hkEntity const *entity);
 void __fastcall havok_wake_objects_in_bounds(real const *bounds);
 
 /* Applies a hit to the root object's bodies and returns true if the hit reaches its movable main body.
-   On success, writes the owner and both velocities. The root is the outermost object the hit object
-   is attached to. Both objects need components. The change in linear velocity and the spin are optional.
+   Other bodies can move even on failure. On success, writes the owner and both velocities.
+   The root is the outermost object the hit object is attached to. Both objects need components.
+   The change in linear velocity and the spin are optional.
    If the hit object is itself the root, a matching node selects one body. Otherwise the change reaches
    all movable root bodies. A world point lets the push turn the body. Rotation lock keeps the change
    linear and skips spin. */
 bool __stdcall havok_object_apply_impulse(
-	long object_index, long node_index, point3f const *point, vector3f const *impulse,
+	long object_index, long node_index, point3f const *point, vector3f const *velocity_change,
 	vector3f const *spin, long *result_object, vector3f *linear, vector3f *angular);
 
 /* Releases the physics world and its two listeners. The island listener leaves first. The overlap listener keeps
