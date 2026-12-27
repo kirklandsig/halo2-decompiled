@@ -2,6 +2,7 @@
 /* The game attaches objects to the Havok physics world through physics components,
    which hold each object's rigid bodies and joints. These routines manage
    world resources, motion, contacts and island activity, make room for new bodies and report resource use.
+   The contact callbacks below test proposed positions and wake bodies near a broken surface.
    An island is a group of bodies that wake and sleep together. A keyframed body follows
    motion set by the game. A fixed body stays in place.
    Start at havok_objects_rebuild for object attachment or havok_enforce_entity_limit for eviction. */
@@ -64,17 +65,18 @@
 #include <stdio.h>
 #include <stdarg.h>
 
+// A box sweep passes zero for the ray index. This callback ignores it.
 class c_world_contact_filter
 {
 public:
 	virtual ~c_world_contact_filter() {}
-	virtual real evaluate(void const *sweep_handle, void const *query) = 0;
+	virtual real evaluate(void const *sweep_handle, void const *ray_index) = 0;
 };
 
 class c_world_contact_update : public c_world_contact_filter
 {
 public:
-	virtual real evaluate(void const *sweep_handle, void const *query);
+	virtual real evaluate(void const *sweep_handle, void const *ray_index);
 };
 
 // @retail 0x1c2580 deleting c_world_contact_update
@@ -148,15 +150,6 @@ void c_contact_exclusion::hit(void const *query, s_contact_body_view const *body
 	}
 }
 
-struct s_velocity_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_havok_object *object;
-};
-
 // Sets the linear and angular velocities of an object's movable bodies.
 // A sleeping component stays unchanged unless the caller forces the change.
 // Vehicles use only the main body. All objects skip fixed and keyframed bodies.
@@ -171,7 +164,7 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 		s_havok_component *component = havok_component_get(object->havok_component_index);
 		if (force || havok_component_any_rigid_body_active(component))
 		{
-			if ((1 << ((s_velocity_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].type) & k_object_vehicle_flag)
+			if ((1 << ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type) & k_object_vehicle_flag)
 			{
 				long index = havok_component_main_rigid_body_index_get(component);
 				if (index != NONE && !havok_component_rigid_body_get(index, component)->m_fixed &&

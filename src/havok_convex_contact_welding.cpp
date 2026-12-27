@@ -13,6 +13,7 @@
 #include <xmmintrin.h>
 #include "havok_empty_agent_singleton.h"
 #include "havok_contact_manifold.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_convex_search.h"
 #include "havok_contact_manifold_insertion.h"
 #include "havok_contact_manifold_refresh.h"
@@ -129,7 +130,7 @@ public:
 	char first_vertex_count;
 	char second_vertex_count;
 	char vertex_limits[2];
-	int count;
+	int manifold_point_count;
 	char padding_before_separation[4];
 	char separation[0x10]; // The cached normal and gap precede the manifold.
 };
@@ -236,9 +237,10 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 					((s_havok_turned_direction *)&direction)->inverse_rotate(&part.placement->transform, &contact.world_normal.value);
 					s_havok_weld_surface *surface = &welded.data[welded.size - 1].surface;
 					float const separation = contact.distance;
+					// The surface and its ray carry signed separation in the same lane as the saved normal.
 					surface->point = contact.local_point_b;
 					surface->direction = direction;
-					surface->point(3) = separation;
+					surface->point(s_havok_closest_hit::k_havok_hit_distance_lane) = separation;
 					char const second_vertex_count = agent->second_vertex_count;
 					welded.data[welded.size - 1].is_weldable =
 						second_vertex_count == _havok_feature_kind_vertex || second_vertex_count == _havok_feature_kind_edge;
@@ -284,12 +286,12 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 	{
 		c_havok_weld_part_agent *agent = welded.data[k].agent;
 		s_havok_contact_manifold_point const *point = agent->points;
-		for (int remaining = agent->count; remaining > 0; remaining--)
+		for (int remaining = agent->manifold_point_count; remaining > 0; remaining--)
 		{
-			float const distance = point->normal_and_distance.m128_f32[3];
+			float const distance = point->normal_and_distance.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 			s_havok_welding_surface_ray ray;
 			ray.start = point->local_point_b;
-			ray.start.m128_f32[3] = distance;
+			ray.start.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = distance;
 			s_havok_turned_direction_view direction;
 			((s_havok_turned_direction *)&direction)->inverse_rotate(&container_body->placement->transform, &point->normal_and_distance);
 			ray.direction = direction.value;
@@ -312,14 +314,14 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		{
 			// The welder and the manifold use different vector types for the same contact fields.
 			havok_contact_manifold_insert(first_body, &part, input,
-				(s_havok_convex_contact_candidate const *)&entry->contact, agents->owner, agent->points, &agent->count);
+				(s_havok_convex_contact_candidate const *)&entry->contact, agents->owner, agent->points, &agent->manifold_point_count);
 		}
 
 		// The entry's distance sets the lower separation limit even for a miss or a culled hit.
 		float const minimum = welded.data[k].contact.distance - k_havok_manifold_refresh_margin;
 		havok_contact_manifold_refresh((s_havok_manifold_body const *)first_body,
 			(s_havok_manifold_body const *)&part, (s_havok_manifold_refresh_input const *)input,
-			minimum, agent->points, &agent->count,
+			minimum, agent->points, &agent->manifold_point_count,
 			(s_havok_world_contact_list **)collision_output, agents->owner);
 	}
 	havok_welder_mark_time("Et");

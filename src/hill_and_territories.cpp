@@ -2,6 +2,7 @@
 /* King of the Hill scores players inside a boundary drawn from map markers.
    Territories awards points for holding marked areas after capture. Both modes use these
    rules to update scores, show who controls each objective and send changes to clients.
+   Both modes adjust spawn scores near objectives. A territory counts for its holder and teammates.
    The hill outline is a spline, a loop of curves sampled at 32 points for scoring and drawing.
    In hill_game_engine.cpp, c_hill_game_engine::update calls hill_update_scores below.
    In this file, c_territories_game_engine::update handles captures and scoring for Territories. */
@@ -73,8 +74,8 @@ enum
 	k_territory_maximum_markers = 8,
 	k_territory_none = 0xff,
 	k_territory_minimum_seconds = 1,
-	_spawn_hill_first = 7,
-	_spawn_hill_second = 8,
+	_spawn_hill_type_7 = 7,
+	_spawn_hill_type_8 = 8,
 	_spawn_friendly_territory = 11,
 	k_spawn_influence_type_count = 12,
 	k_preserved_influence_words = 2
@@ -1767,8 +1768,8 @@ void c_hill_game_engine::add_spawn_influences(long player_index, long list_point
 	{
 		point3f const *point = &g_hill_game_state->polygon.center;
 
-		spawn_influence_add_by_type(_spawn_hill_second, point, (s_spawn_influence_list *)list_pointer);
-		spawn_influence_add_by_type(_spawn_hill_first, point, (s_spawn_influence_list *)list_pointer);
+		spawn_influence_add_by_type(_spawn_hill_type_8, point, (s_spawn_influence_list *)list_pointer);
+		spawn_influence_add_by_type(_spawn_hill_type_7, point, (s_spawn_influence_list *)list_pointer);
 	}
 }
 

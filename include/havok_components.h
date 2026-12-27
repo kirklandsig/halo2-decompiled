@@ -26,6 +26,9 @@ enum
 };
 
 #define k_contact_listener_offset 4
+/* Creature bodies use the same collision layer in both character poses. */
+enum { _collision_layer_creature = 0xf };
+
 /* Query filters store the object slot plus one above the collision layer. */
 #define k_collision_filter_group_shift 16
 
@@ -214,11 +217,10 @@ public:
 	virtual void unused_add_force_slot(void) {}
 	virtual void add_torque(hkVector4 const &added_torque) {}
 
-	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero.
-	   The pointer reads past the three coordinates of the local center to the inverse mass. */
+	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero. */
 	real getMass(void) const
 	{
-		real mass_inverse = ((real const *)&m_local_centre_inverse_mass)[3];
+		real mass_inverse = inverse_mass;
 
 		if (mass_inverse == 0.0f)
 		{
@@ -233,7 +235,16 @@ public:
 	real linear_damping;
 	real angular_damping;
 	char unknown1c[4];
-	hkVector4 m_local_centre_inverse_mass; // Local center of mass in xyz, inverse mass in w
+	union
+	{
+		// Pose calculations use all four lanes. The scalar view reads the inverse mass separately.
+		__m128 m_local_centre_inverse_mass;
+		struct
+		{
+			point3f local_centre;
+			real inverse_mass;
+		};
+	};
 	hkVector4 m_rotation; // Orientation quaternion
 	hkVector4 m_linear_velocity; // World units per second
 	hkVector4 m_angular_velocity; // Radians per second
@@ -246,6 +257,7 @@ public:
 CHECK_OFFSET(c_havok_body_motion_state, inverse_inertia, 0x10);
 CHECK_OFFSET(c_havok_body_motion_state, unknown1c, 0x1c);
 CHECK_OFFSET(c_havok_body_motion_state, m_local_centre_inverse_mass, 0x20);
+CHECK_OFFSET(c_havok_body_motion_state, inverse_mass, 0x2c);
 CHECK_OFFSET(c_havok_body_motion_state, m_center_of_mass, 0x70);
 
 class c_havok_body_group;

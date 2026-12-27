@@ -46,6 +46,7 @@ c_havok_text_record_service *__cdecl havok_text_record_service_create();
 
 extern c_reference_name_registry *g_havok_object_name_registry;
 extern c_havok_startup_service *g_havok_startup_service;
+/* The island solver shares this workspace across islands. */
 extern s_havok_solver_scratch_buffer *g_484b38;
 
 /* Nothing else reads these five: they hold their services from the start to the end. */
@@ -66,10 +67,10 @@ HAVOK_REGISTER_SERVICE(g_havok_processor_clock_registration, havok_processor_clo
 HAVOK_REGISTER_SERVICE(g_havok_array_service_registration, havok_array_service_make,
 	g_havok_array_service);
 
-/* Registers the solver's working memory. g_466dd8 holds the registration.
-   g_466dd8_link adds it to the list. g_484b38 holds the workspace after creation. */
-s_havok_registration g_466dd8 = { havok_solver_workspace_create, 0, (c_sized_reference_base **)&g_484b38 };
-static s_havok_registration_link g_466dd8_link(&g_466dd8);
+/* Creation stores the solver workspace in g_484b38 through the common service pointer. */
+s_havok_registration g_havok_solver_workspace_registration =
+	{ havok_solver_workspace_create, 0, (c_sized_reference_base **)&g_484b38 };
+static s_havok_registration_link g_havok_solver_workspace_registration_link(&g_havok_solver_workspace_registration);
 
 HAVOK_REGISTER_SERVICE(g_havok_pointer_array_registration, havok_pointer_array_service_create,
 	g_havok_pointer_array_service);

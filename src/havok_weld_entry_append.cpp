@@ -11,7 +11,7 @@
 // The contact occupies five vectors, including its two scalars and padding. The surface occupies two.
 struct s_havok_blank_weld_entry
 {
-	__m128 contact_and_surface[7];
+	__m128 contact_and_surface[(sizeof(s_havok_convex_part_contact) + sizeof(s_havok_weld_surface)) / sizeof(__m128)];
 	long agent;
 	long child_geometry;
 	long shape_key;

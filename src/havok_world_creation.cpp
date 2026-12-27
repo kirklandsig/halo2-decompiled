@@ -42,8 +42,8 @@ inline void *c_havok_bsp_collision_filter::operator new(size_t size)
 }
 
 // This view of s_havok_world_settings uses game vectors for the padded level bounds to match the original's code.
-// The full record is in havok_world_settings.h. unknown50 holds the two contact threshold flags.
-// unknown64 holds the flag that allows separation caching. weld_plane_tolerance holds the bits of a float.
+// In havok_world_settings.h the first two bytes of contact_threshold_flags enable the test and its listener.
+// The separation cache flag allows reuse of the gap between two shapes.
 #define s_havok_world_creation_settings_view s_havok_world_settings
 struct s_havok_world_creation_settings_view
 {
@@ -55,20 +55,24 @@ struct s_havok_world_creation_settings_view
 	real solver_error_scale;
 	real solver_velocity_scale;
 	long solver_iteration_count;
-	long unknown50;
+	long contact_threshold_flags;
 	real penetration_limit;
 	byte unknown58[8];
 	real contact_margin;
-	long unknown64;
+	long separation_cache_flag_and_padding;
 	real contact_merge_distance;
 	real contact_slide_limit;
-	long weld_plane_tolerance;
+	long weld_plane_tolerance_bits; // Float distance used when discarding hidden contacts.
 	real weld_alignment_limit;
 	byte unknown78[0x18];
 
 	s_havok_world_creation_settings_view();
 };
 #undef s_havok_world_creation_settings_view
+CHECK_OFFSET(s_havok_world_settings, contact_threshold_flags, 0x50);
+CHECK_OFFSET(s_havok_world_settings, separation_cache_flag_and_padding, 0x64);
+CHECK_OFFSET(s_havok_world_settings, weld_plane_tolerance_bits, 0x70);
+CHECK_SIZE(s_havok_world_settings, 0x90);
 
 // This view of s_havok_world_option has the constructor from a bool and the copy constructor to match the
 // original's code.
@@ -211,21 +215,20 @@ void havok_world_create()
 	// Fixed crates use layer 1. Layer 2 overrides the normal layer. Creatures use layer 15.
 	// Machines use layers 6 to 8, bipeds 9 to 11 and vehicles 12 or 14.
 	// Layer 13 ignores layers 2 and 4 and all three biped layers, but nothing in the source puts a body on it.
-	// The creature layer constant is local to havok_components.cpp and creature_object_type.cpp.
 	filter->havok_mask_filter_enable_groups(NONE, NONE);
-	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, 15);
+	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_creature);
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_biped);
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_vehicle);
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_unassigned);
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_vehicle_no_level);
-	filter->havok_mask_filter_disable_pair(15, 15);
-	filter->havok_mask_filter_disable_pair(15, _collision_layer_biped);
+	filter->havok_mask_filter_disable_pair(_collision_layer_creature, _collision_layer_creature);
+	filter->havok_mask_filter_disable_pair(_collision_layer_creature, _collision_layer_biped);
 	// A biped with a single body normally uses layer 9 while alive, 10 when fallen
 	// and 11 when its ragdoll is at rest.
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _havok_collision_layer_biped_fallen);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_biped_depleted);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_biped);
-	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, 15);
+	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_creature);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_vehicle);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_unassigned);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_crate_low_level);
@@ -236,7 +239,7 @@ void havok_world_create()
 	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _havok_collision_layer_biped_fallen);
 	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _collision_layer_biped_depleted);
 	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _collision_layer_biped);
-	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, 15);
+	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _collision_layer_creature);
 	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _collision_layer_vehicle);
 	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _collision_layer_unassigned);
 	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _collision_layer_crate_low_level);
@@ -259,7 +262,7 @@ void havok_world_create()
 	filter->havok_mask_filter_disable_pair(_collision_layer_override, _collision_layer_crate_mid_level);
 	filter->havok_mask_filter_disable_pair(_collision_layer_override, _collision_layer_crate_high_level);
 	filter->havok_mask_filter_disable_pair(_collision_layer_override, _collision_layer_crate_low_level);
-	filter->havok_mask_filter_disable_pair(_collision_layer_override, 15);
+	filter->havok_mask_filter_disable_pair(_collision_layer_override, _collision_layer_creature);
 	filter->havok_mask_filter_disable_pair(_collision_layer_override, _collision_layer_machine_keyframed);
 	filter->havok_mask_filter_disable_pair(_collision_layer_override, _collision_layer_machine);
 	filter->havok_mask_filter_disable_pair(_collision_layer_override, _collision_layer_machine_no_level);

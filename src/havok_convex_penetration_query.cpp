@@ -16,14 +16,12 @@
 #include "havok_referenced_objects.h"
 #include "havok_triangle_coordinates.h"
 #include "havok_shuffle_orders.h"
+#include "sphere_box_contact.h" // Float sign, magnitude and coordinate masks.
+#include "havok_shape_type_names.h"
 
-#define k_float_sign_mask 0x80000000
-#define k_float_magnitude_mask 0x7fffffff
-#define k_penetration_tolerance 0.001f
 #define k_penetration_retry_low -0.0001f
 #define k_penetration_retry_high 0.0001f
 #define k_penetration_hull_inline_vertex_capacity 55
-#define k_face_vertex_mask 7
 
 enum e_penetration_query_status
 {
@@ -44,22 +42,30 @@ enum e_simplex_stage
 
 enum
 {
-	k_triangle_vertex_count = 3,
 	k_penetration_max_attempts = 20,
 	k_penetration_max_projection_walk_steps = 10
 };
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {k_float_sign_mask, k_float_sign_mask, k_float_sign_mask, k_float_sign_mask};
-static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask};
-static __declspec(align(16)) const float g_havok_penetration_height_tolerance[4] = {k_penetration_tolerance, k_penetration_tolerance, k_penetration_tolerance, k_penetration_tolerance};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_matrix_lane_count] =
+{
+	k_havok_float_sign_mask, k_havok_float_sign_mask, k_havok_float_sign_mask, k_havok_float_sign_mask
+};
+static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[k_havok_matrix_lane_count] =
+{
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask, k_havok_float_magnitude_mask, k_havok_float_magnitude_mask
+};
+static __declspec(align(16)) const float g_havok_penetration_height_tolerance[k_havok_matrix_lane_count] =
+{
+	k_penetration_tolerance, k_penetration_tolerance, k_penetration_tolerance, k_penetration_tolerance
+};
 
 extern __m128 g_havok_zero_vector;
 
 // This view of c_query_transform stores only the three corner offsets to match the original's code.
 struct c_query_transform_view
 {
-	__m128 axes[3];
+	__m128 axes[k_havok_triangle_corner_count];
 };
 
 // This view of s_havok_projected_support_point uses vectors without constructors to match the original's code.
@@ -288,13 +294,14 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					result->direction.m128_f32[other_axis] = -segment_edge.m128_f32[across_axis];
 					result->direction = havok_penetration_normalize(result->direction);
 					__m128 const magnitude = _mm_and_ps(differences[0], *(__m128 const *)g_havok_vector_absolute_value_mask);
-					// Both sizes use the first difference to match the original's code.
+					// Both sums use the absolute coordinates of the first difference to match the original's code.
 					// The blend approaches one half as that sum grows relative to epsilon.
-					float second_size;
-					float first_size;
-					_mm_store_ss(&second_size, havok_penetration_sum_xyz(magnitude));
-					_mm_store_ss(&first_size, havok_penetration_sum_xyz(magnitude));
-					float const blend_fraction = second_size / (first_size + second_size + FLT_EPSILON);
+					float repeated_magnitude_sum;
+					float magnitude_sum;
+					_mm_store_ss(&repeated_magnitude_sum, havok_penetration_sum_xyz(magnitude));
+					_mm_store_ss(&magnitude_sum, havok_penetration_sum_xyz(magnitude));
+					float const blend_fraction = repeated_magnitude_sum /
+						(magnitude_sum + repeated_magnitude_sum + FLT_EPSILON);
 					__m128 const blend_fraction_vector = _mm_set_ps1(blend_fraction);
 					result->point = _mm_add_ps(
 						_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, blend_fraction_vector),
@@ -317,7 +324,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 				result->distance = 0.0f;
 				result->direction = normal;
 				// Barycentric weights give each corner's share of the projected origin.
-				float weights[k_triangle_vertex_count];
+				float weights[k_havok_triangle_corner_count];
 				havok_triangle_get_barycentric_weights(&g_havok_zero_vector, &differences[0], &differences[1], &differences[2], weights);
 				result->point = havok_penetration_blend_triangle(simplex->first, weights);
 				result->weight = 0.5f;
@@ -401,7 +408,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 				heights.inverse_rotate((c_query_transform const *)&corner_offsets, &face->normal);
 				int const below_tolerance_mask = _mm_movemask_ps(
 					_mm_cmplt_ps(heights.value, *(__m128 const *)g_havok_penetration_height_tolerance));
-				if (below_tolerance_mask & k_face_vertex_mask)
+				if (below_tolerance_mask & k_havok_vector_xyz_mask)
 				{
 					goto found;
 				}
@@ -464,7 +471,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			// Test up to ten faces for the origin's projection. Each walk can cross several edges.
 			// After a tenth miss, the new face still uses the last tested face's weights.
 			{
-				float weights[k_triangle_vertex_count];
+				float weights[k_havok_triangle_corner_count];
 				for (int step = 0; ; )
 				{
 					havok_penetration_copy_point(differences[0], face->edges[0].vertex->position);
@@ -492,7 +499,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 				vertex_index = face->edges[2].vertex - hull.vertices;
 				havok_penetration_copy_point(simplex->first[2], first_supports.data[vertex_index]);
 				havok_penetration_copy_point(simplex->second[2], second_supports.data[vertex_index]);
-				simplex->count = k_triangle_vertex_count;
+				simplex->count = k_havok_triangle_corner_count;
 				result->point = havok_penetration_blend_hull_face(simplex->first, weights);
 				result->distance = -face->distance;
 				result->direction = _mm_xor_ps(face->normal, *(__m128 const *)g_havok_vector_sign_mask);

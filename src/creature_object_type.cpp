@@ -84,7 +84,6 @@ enum
 	_creature_attaches_on_hit_bit = 5,
 	_creature_physics_follows_surfaces_bit = 3,
 	k_creature_physics_flying_bit = 4,
-	_havok_collision_layer_creature = 0xf,
 	k_force_velocity_update = 1,
 	k_maximum_contact_ticks = 0xfe,
 	k_campaign_use_default_team = 0,
@@ -999,7 +998,7 @@ bool __stdcall creature_update(long object_index)
 		word state_flags = creature->rigid_body_flags;
 		s_biped_movement const *physics_definition = &definition->physics;
 		character_physics_initialize_movement_input(&move_input, physics, animation, 1.0f,
-			creature->havok_component_index, object_index, physics_definition, _havok_collision_layer_creature,
+			creature->havok_component_index, object_index, physics_definition, _collision_layer_creature,
 			(bool)((state_flags >> (long)_unit_physics_active_bit) & 1), false, true, false,
 			(bool)((state_flags >> (long)_object_physics_at_rest_bit) & 1), TEST_FIELD_BIT(object_flags.is_airborne),
 			(bool)((object_flags.value >> (long)_creature_slipping_bit) & 1), false, g_physics_globals->gravity, 1.0f,

@@ -5,10 +5,12 @@
    Its signature gives the evaluator, result type and argument types. The collector evaluates
    one argument at a time. A null return means the thread must come back. Evaluators send
    the result to the script through hs_thread_return_value, with real numbers passed as raw bits.
+   The evaluators themselves return void. A result described below is what the script receives.
 
    The subject index in hs_game_evaluators.h follows g_hs_functions_table in hs_evaluation.cpp.
-   Brackets give the table index. Compiled scripts call functions by index, so definitions
-   can appear in any order. Several earlier entries follow [906, 907], starting with [45]. */
+   Brackets give the table index. A heading with several indices covers related calls.
+   Compiled scripts call functions by index, so definitions can appear in any order.
+   Several earlier entries follow [906, 907], starting with [45]. */
 
 #include "location_queries.h"
 #include "player_slot_state.h"
@@ -105,6 +107,7 @@
 #include "effect_new_from_impact.h"
 #include "effect_instances.h"
 #include "damage.h"
+#include "damage_event.h"
 #include "object_list_storage.h"
 #include "object_attachment.h"
 #include "object_interpolated_values.h"
@@ -812,21 +815,9 @@ void effect_create_at_marker(long effect_index, long object_index, long marker_n
 	}
 }
 
-// Scripted damage uses the same point for the source and the hit.
-struct s_damage_data_view
-{
-	byte unknown00[0x1c];
-	s_location location;
-	point3f position;
-	point3f origin;
-	byte unknown3c[0x7c - 0x3c];
-	short material_index;
-	byte unknown7e[0x88 - 0x7e];
-};
-
-CHECK_SIZE(s_damage_data_view, 0x88);
-
-/* Applies damage in a radius around the flag. A distributed client leaves damage to the host. */
+/* Applies damage in a radius around the flag. A distributed client leaves damage to the host.
+   Scripted damage uses the same point for the source and the hit.
+   The material index in each new damage event starts at NONE. */
 // @retail 0x2a06a0
 void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 {
@@ -835,14 +826,13 @@ void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 		// Keep the reference to the flag pointer for the original stack layout.
 		s_cutscene_flag *const &cutscene_flag =
 			&g_scenario->cutscene_flags[cutscene_flag_index];
-		s_damage_data_view damage;
-		damage.material_index = NONE;
-		damage_event_initialize((s_damage_event *)&damage, definition_index);
+		s_damage_event damage;
+		damage_event_initialize(&damage, definition_index);
 		point3f *position = &cutscene_flag->position;
 		damage.origin = *position;
 		damage.position = damage.origin;
 		location_find_for_position(&damage.location, position);
-		damage_apply_in_radius((s_damage_event *)&damage, NONE);
+		damage_apply_in_radius(&damage, NONE);
 	}
 }
 
@@ -853,13 +843,12 @@ void damage_apply_scripted_hit(long definition_index, long object_index)
 {
 	if (g_current_game->simulation_mode != _simulation_distributed_client && object_index != NONE)
 	{
-		s_damage_data_view damage;
-		damage.material_index = NONE;
-		damage_event_initialize((s_damage_event *)&damage, definition_index);
+		s_damage_event damage;
+		damage_event_initialize(&damage, definition_index);
 		object_get_world_position(object_index, &damage.position);
 		damage.origin = damage.position;
 		location_find_for_position(&damage.location, &damage.position);
-		damage_apply_to_object((s_damage_event *)&damage, object_index, NONE, NONE, NONE, NULL);
+		damage_apply_to_object(&damage, object_index, NONE, NONE, NONE, NULL);
 	}
 }
 
@@ -918,7 +907,8 @@ static inline bool local_player_valid(long local_player_index)
 	return result;
 }
 
-/* Targets the units of the local players only. A distributed client leaves damage to the host. */
+/* Applies a separate hit at each local player's unit position. Local players without a unit
+   are skipped. A distributed client leaves damage to the host. */
 // @retail 0x2a0840
 void damage_local_player_units(long definition_index)
 {
@@ -934,13 +924,12 @@ void damage_local_player_units(long definition_index)
 				long unit_index = ((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask].unit_index;
 				if (unit_index != NONE)
 				{
-					s_damage_data_view damage;
-					damage.material_index = NONE;
-					damage_event_initialize((s_damage_event *)&damage, definition_index);
+					s_damage_event damage;
+					damage_event_initialize(&damage, definition_index);
 					object_get_world_position(unit_index, &damage.position);
 					damage.origin = damage.position;
 					location_find_for_position(&damage.location, &damage.position);
-					damage_apply_to_object((s_damage_event *)&damage, unit_index, NONE, NONE, NONE, NULL);
+					damage_apply_to_object(&damage, unit_index, NONE, NONE, NONE, NULL);
 				}
 			}
 		}
