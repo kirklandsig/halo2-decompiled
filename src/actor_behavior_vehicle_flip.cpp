@@ -90,8 +90,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 	bool result = false;
 	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
 	vector3f local_direction;
-	// The sector view names the sector index in each path trace result.
-	s_sector_trace_result traces[k_flip_place_count];
+	s_path_trace_result traces[k_flip_place_count];
 	// As in the original, the trace converts the direction a second time. The shared push uses the first conversion.
 	path_node_vector_from_world(point->binding_index, direction, &local_direction);
 	if (settings)
@@ -102,7 +101,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 		if (structure->pathfinding_count > 0)
 			pathfinding = structure->pathfinding;
 		if (!path_trace_sectors(pathfinding, &point->point, sector_index, NONE, &local_direction, distance, NULL,
-			(s_path_trace_result *)&traces[_flip_center]))
+			&traces[_flip_center]))
 		{
 			// A group needs both side positions even when this actor takes the center.
 			if (check_sides)
@@ -113,14 +112,14 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 				{
 					pathfinding = pathfinding_get_current_block();
 					if (!path_trace_sectors(pathfinding, &traces[_flip_center].point, traces[_flip_center].sector_index,
-						NONE, &local_direction, k_flip_place_spacing, NULL, (s_path_trace_result *)&traces[_flip_forward]))
+						NONE, &local_direction, k_flip_place_spacing, NULL, &traces[_flip_forward]))
 					{
 						local_direction.i *= -1.0f;
 						local_direction.j *= -1.0f;
 						local_direction.k *= -1.0f;
 						pathfinding = pathfinding_get_current_block();
 						result = !path_trace_sectors(pathfinding, &traces[_flip_center].point, traces[_flip_center].sector_index,
-							NONE, &local_direction, k_flip_place_spacing, NULL, (s_path_trace_result *)&traces[_flip_rear]);
+							NONE, &local_direction, k_flip_place_spacing, NULL, &traces[_flip_rear]);
 					}
 				}
 			}
@@ -219,7 +218,7 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 short __stdcall actor_behavior_vehicle_flip_priority(long actor_index)
 {
 	s_slot_entry_iterator iterator;
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	iterator.actor_index = actor_index;
 	iterator.reference.block_or_type = _behavior_vehicle_flip;
@@ -230,7 +229,7 @@ short __stdcall actor_behavior_vehicle_flip_priority(long actor_index)
 }
 
 // Joins or starts a group to turn a vehicle upright and returns the joint index or NONE.
-// The actor must have a target. Without a specified vehicle it can accept any invitation but
+// The actor must have a tracked target. Without a specified vehicle it can accept any invitation but
 // cannot start a group. A positive AI hazard rank requires three actors. Other ranks require one.
 // @retail 0x1bd890
 long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
@@ -255,7 +254,7 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 		{
 			if ((object_index == NONE ||
 				((s_vehicle_flip_joint *)joint_state_get(entry->joint_index))->side.object_index == object_index) &&
-				joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
+				joint_accept_invitation(actor_index, iterator.reference.entry_index, &state->joint))
 			{
 				result = entry->joint_index;
 				break;
@@ -339,11 +338,11 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 	}
 	{
 		// Assign places on each actor's first update once invitations close.
-		if ((short)movement->place_index == NONE)
+		if (movement->signed_place_index == NONE)
 		{
 			if (joint->state == _vehicle_joint_active)
 				movement->place_index = side->next_place_index++;
-			if ((short)movement->place_index == NONE)
+			if (movement->signed_place_index == NONE)
 				goto done;
 		}
 		{

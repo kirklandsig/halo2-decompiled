@@ -139,7 +139,7 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 					&firing_position_resolve_reference(actor->claimed_firing_position)->point,
 					&actor->position) > maximum_distance_squared))
 			{
-				s_firing_position_candidate_view entries[k_behavior_candidate_limit];
+				s_firing_position_candidate_view entries[k_maximum_firing_position_candidates];
 				short count = firing_position_collect_candidates(actor_index, entries, (long)NUMBEROF(entries), NULL);
 
 				for (short i = 0; i < count; i++)

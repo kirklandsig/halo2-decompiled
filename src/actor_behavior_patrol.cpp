@@ -69,8 +69,9 @@ struct s_patrol_slot
 {
 	s_slot_header header;
 	s_patrol_area_choice choice;
-	byte unknown14[0x40 - 0x14];
+	byte unknown14[sizeof(s_slot) - sizeof(s_slot_header) - sizeof(s_patrol_area_choice)];
 };
+CHECK_SIZE(s_patrol_slot, sizeof(s_slot));
 
 bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_choice *choice);
 

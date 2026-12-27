@@ -263,7 +263,7 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
-	s_weapon_deployment_state *state = (s_weapon_deployment_state *)slot->local_variables;
+	s_weapon_deployment_state *state = &((s_deploy_weapon_slot_state *)slot)->deployment;
 
 	if (actor_get(actor_index)->route_status == k_route_arrived)
 	{
@@ -356,7 +356,7 @@ bool __stdcall actor_behavior_deploy_weapon_move(long actor_index, s_slot *slot)
 		!(actor_get(actor_index)->has_valid_path && actor_get(actor_index)->route_status == k_route_following) &&
 		actor_get(actor_index)->route_status != k_route_arrived)
 	{
-		s_weapon_deployment_state *state = (s_weapon_deployment_state *)slot->local_variables;
+		s_weapon_deployment_state *state = &((s_deploy_weapon_slot_state *)slot)->deployment;
 		s_actor_point_target target;
 		long sector_index = NONE;
 		long position_reference = NONE;

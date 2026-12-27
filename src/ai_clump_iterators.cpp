@@ -8,8 +8,8 @@
 #include "ai_clump_iterators.h"
 #include "props.h"
 
-// next_index links clump members. next_actor_index links squad members or unassigned actors.
-CHECK_OFFSET(s_actor_view, next_index, 0x80);
+// next_clump_actor_index links clump members. next_actor_index links squad members or unassigned actors.
+CHECK_OFFSET(s_actor_view, next_clump_actor_index, 0x80);
 
 // Starts the member walk at the first actor in the clump.
 // @retail 0x26bda0
@@ -30,7 +30,7 @@ s_actor_view *clump_advance_member_walk(s_iterator *iterator)
 	{
 		actor = (s_actor_view *)(g_actors->data + (index & k_record_pool_index_mask) * sizeof(s_actor_view));
 		iterator->index = index;
-		iterator->next = actor->next_index;
+		iterator->next = actor->next_clump_actor_index;
 	}
 
 	return actor;

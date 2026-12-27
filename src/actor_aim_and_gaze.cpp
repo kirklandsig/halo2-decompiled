@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Decides where an actor points its weapon and where it looks. It resolves the requests that the actor's
    behaviors make, checks aim limits when they apply and can choose idle glances without a request.
-   Start at actor_update_looking, at the end. */
+   actor_update_looking brings the requests together near the end. actor_get_aim_origin finds the point
+   the actor aims from. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -59,7 +60,6 @@ enum
 	k_default_idle_seconds = 3,
 	k_idle_direction_attempts = 10,
 	k_default_override_priority = 0,
-	k_fire_override_priority = 1,
 	k_idle_choice_bit_mask = 0x8000,
 	k_precise_facing_flag = 8,
 	k_look_point_flag = 0x8000
@@ -223,13 +223,14 @@ CHECK_OFFSET(s_actor_looking_view, requires_precise_facing, offsetof(s_actor_vie
 CHECK_OFFSET(s_actor_looking_view, output_aiming_mode, offsetof(s_actor_view, output_aiming_mode));
 CHECK_OFFSET(s_actor_looking_view, output_point, 0x84c);
 
+// Returns the actor with its idle aim and gaze stored as whole vectors.
 static inline s_actor_looking_view *actor_looking_get(long actor_index)
 {
 	return (s_actor_looking_view *)g_actors->data + (actor_index & k_record_pool_index_mask);
 }
 
 // Tells whether the actor is aiming and its aim request names the target or its prop.
-// Neither test requires a current target.
+// A prop represents an object or swarm known to the group. Neither test requires a current target.
 // @retail 0x298b60
 bool actor_is_aiming_at_target(long actor_index)
 {
@@ -324,7 +325,7 @@ PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *referen
 	return result;
 }
 
-// Scores how much a prop draws the actor's attention. A prop represents an object or swarm known to the group.
+// Scores how much a prop draws the actor's attention.
 // A body scores more in its first seven seconds. The first part of the score is dropped for the actor's own
 // vehicle and for anyone in it, but also when both are on foot, since neither has a vehicle then.
 // @retail 0x296600
@@ -1417,11 +1418,6 @@ turn_done:
 	actor->output_aiming_mode = actor->alert_state < k_alert_hazard;
 }
 
-enum
-{
-	k_weapon_primary_barrel_index = 0
-};
-
 /* Returns true if it writes the muzzle position of the unit's current weapon.
    Returns false if the unit has no weapon or the primary barrel has no matching marker. */
 PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
@@ -1434,7 +1430,7 @@ PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 	{
 		long weapon_index = unit->weapon_object_indices[slot];
 		if (weapon_index != NONE)
-			result = weapon_barrel_get_position(weapon_index, k_weapon_primary_barrel_index, position);
+			result = weapon_barrel_get_position(weapon_index, k_first_weapon_barrel, position);
 	}
 	return result;
 }

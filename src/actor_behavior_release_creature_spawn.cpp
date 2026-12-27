@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-// After the delay in actor_behavior_release_creature.cpp, try to release a creature and mark the unit or swarm to die.
+// Counts down the delay set in actor_behavior_release_creature.cpp, tries to release a creature
+// and marks the host unit or swarm to die even if the release fails.
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -62,11 +63,12 @@ struct s_release_creature_slot
 CHECK_SIZE(s_release_creature_slot, sizeof(s_slot));
 CHECK_OFFSET(s_release_creature_slot, release_ticks, offsetof(s_slot, local_variables));
 
-/* Bit 6 of the object's damage flags suppresses the death reaction. */
+/* Bit 6 requests the same silent death as s_swarm_object::is_silent_kill_pending.
+   The original code keeps a pointer to the flag word inside the host object. */
 struct s_creature_release_flags
 {
 	word : 6;
-	word should_die_without_reaction : 1;
+	word is_silent_kill_pending : 1;
 };
 
 // Counts down to release and returns k_actor_result_continue while time remains.
@@ -99,6 +101,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 				direction = *g_real_math_forward3d;
 		}
 
+		// The swarm and squad spawn routines read the same placement through their own views.
 		// Face the new creature along the launch direction.
 		s_actor_spawn_placement placement;
 		placement.position = position;
@@ -189,7 +192,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		{
 			long unit_index = actor->unit_index;
 			s_creature_release_flags *flags = (s_creature_release_flags *)&OBJECT_DATUM_AT(unit_index)->vitality_flags_word;
-			flags->should_die_without_reaction = true;
+			flags->is_silent_kill_pending = true;
 			object_wake_with_parents(actor->unit_index);
 		}
 		return g_actor_assault_and_release_done;

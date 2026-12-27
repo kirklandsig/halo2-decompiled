@@ -1,6 +1,6 @@
-/* Start with s_actor_view, the main record for one actor in g_actors.
-   Each actor remembers what it has seen and runs behaviors that choose where to move, look and fire.
+/* Each actor remembers what it has seen and runs behaviors that choose where to move, look and fire.
    The actor turns those choices into orders for its unit or swarm.
+   Its main record in g_actors is s_actor_view.
    The block of layout checks after s_actor_view starts with s_joint_invitation and lists record
    sizes and field offsets in bytes. */
 
@@ -21,6 +21,7 @@ enum
 	k_actor_child_timer_count = 14,
 	k_actor_firing_line_flag_count = 4,
 	k_actor_animation_mode_flag_count = 2,
+	k_fire_override_priority = 1, /* A temporary direction can override even an aim to fire. */
 	k_actor_firing_override_count = 3,
 	k_actor_crouch_request_flag = 1,
 	k_firing_position_history_count = 4,
@@ -43,7 +44,7 @@ enum
 enum
 {
 	_actor_direction_path = 0,
-	_actor_direction_prop = 1,
+	_actor_direction_prop = 1, /* A prop is the group's record of an object or swarm. */
 	_actor_direction_target = 2,
 	_actor_direction_point = 3,
 	_actor_direction_vector = 4,
@@ -264,7 +265,7 @@ struct s_actor_view
 	long first_prop_ref_index;
 	byte tracked_prop_ref_indices[0x7c - 0x5c]; /* Eight long indices, cleared to NONE. See props.h. */
 	long clump_index; /* Group of nearby actors on the same team. */
-	long next_index; /* Next actor in the clump. */
+	long next_clump_actor_index; /* Next actor in the clump. */
 
 	/* Alertness rises with danger. The decay timer accumulates while a drop in alertness is pending. */
 	short activity_mode;
@@ -569,7 +570,7 @@ struct s_actor_view
 		struct
 		{
 			point3f requested_target_point;
-			short target_output_index; /* NONE for a point in world space. */
+			short target_binding_index; /* NONE for a point in world space. */
 		};
 		s_path_node_position requested_target_position;
 	};
@@ -1182,6 +1183,7 @@ CHECK_OFFSET(s_actor_view, aiming_mode, 0x41c);
 CHECK_OFFSET(s_actor_view, requested_animation_mode, 0x450);
 CHECK_OFFSET(s_actor_view, axis_override, 0x454);
 CHECK_OFFSET(s_actor_view, firing_position_history, 0x400);
+CHECK_OFFSET(s_actor_view, target_binding_index, 0x49c);
 CHECK_OFFSET(s_actor_view, goal_type, 0x4ac);
 CHECK_OFFSET(s_actor_view, has_attempted_path_search, 0x506);
 CHECK_OFFSET(s_actor_view, animation_mode, 0x7fc);

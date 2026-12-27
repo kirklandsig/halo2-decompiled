@@ -755,7 +755,7 @@ inline s_actor_view *clump_next_member(s_clump_member_iterator *iterator)
 	{
 		member = actor_get(iterator->next_index);
 		iterator->index = iterator->next_index;
-		iterator->next_index = member->next_index;
+		iterator->next_index = member->next_clump_actor_index;
 	}
 	return member;
 }

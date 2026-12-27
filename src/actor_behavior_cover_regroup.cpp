@@ -27,19 +27,16 @@ enum
 
 struct s_cover_regroup_slot
 {
-	s_slot_header header;
-	bool is_initiator;
-	byte unknown0d[3];
-	long joint_index;
-	byte unknown14[0x1c - 0x14];
+	s_joint_behavior_state joint;
 	short regroup_wait_ticks;
-	byte unknown1e[0x40 - 0x1e];
+	byte unknown1e[sizeof(s_slot) - 0x1e];
 };
 
 CHECK_SIZE(s_cover_regroup_slot, sizeof(s_slot));
-CHECK_OFFSET(s_cover_regroup_slot, joint_index, 0x10);
+CHECK_OFFSET(s_cover_regroup_slot, joint.joint_index, 0x10);
 CHECK_OFFSET(s_cover_regroup_slot, regroup_wait_ticks, 0x1c);
 
+// Returns the straight-line distance between two points.
 PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f const *target_point)
 {
 	vector3f offset;
@@ -76,8 +73,8 @@ bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *dista
 	return result;
 }
 
-// Joins the first group it can and declines later invitations. If none succeeds, it tries to form a
-// group. Returns the index of the shared behavior (the joint) or NONE.
+// Returns the index of the shared behavior (the joint) the actor joins or starts, or NONE on failure.
+// The actor joins the first group it can and declines later invitations. If none succeeds, it tries to form a group.
 // @retail 0x1bead0
 long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 {
@@ -93,7 +90,7 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 	{
 		if (result == NONE)
 		{
-			if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
+			if (joint_accept_invitation(actor_index, iterator.reference.entry_index, &state->joint))
 				result = entry->joint_index;
 		}
 		else
@@ -107,8 +104,8 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 
 		if (joint_index != NONE)
 		{
-			state->is_initiator = true;
-			state->joint_index = joint_index;
+			state->joint.is_initiator = true;
+			state->joint.joint_index = joint_index;
 		}
 		result = joint_index;
 	}
@@ -124,7 +121,8 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_cover_regroup_slot *state = (s_cover_regroup_slot *)slot;
-	joint_state *joint = (joint_state *)joint_state_get(state->joint_index);
+	// The participant view includes each guest's invitation status.
+	joint_state *joint = (joint_state *)joint_state_get(state->joint.joint_index);
 	short pending_invitees = 0;
 	s_actor_view *actor = actor_get(actor_index);
 	/* Written this way to match the original's code. */
@@ -161,7 +159,7 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 							if (actor_ally_is_leaving_cover(actor_index, participant->actor_index, NULL, NULL))
 								pending_invitees++;
 							else
-								joint_reject_participant(state->joint_index, i);
+								joint_reject_participant(state->joint.joint_index, i);
 						}
 						else if (participant->status == _participant_accepted)
 						{

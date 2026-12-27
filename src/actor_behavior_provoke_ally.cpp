@@ -191,7 +191,7 @@ static __forceinline s_actor_view *actor_provoke_next_member(s_joint_partner_ite
 	{
 		result = actor_get(index);
 		iterator->index = index;
-		iterator->next = result->next_index;
+		iterator->next = result->next_clump_actor_index;
 	}
 	return result;
 }

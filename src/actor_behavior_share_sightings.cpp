@@ -83,8 +83,8 @@ struct s_shared_sighting_joint
 CHECK_SIZE(s_shared_sighting_joint, sizeof(joint_state));
 CHECK_OFFSET(s_shared_sighting_joint, search_target, 0x94);
 
-// Join the first exchange about this target or start one. Each actor contributes
-// what it knows and chooses how long to linger after the exchange.
+// Returns the index of the first exchange the actor joins or starts for this target, or NONE on failure.
+// Each actor contributes what it knows and chooses how long to linger after the exchange.
 // @retail 0x1b6120
 long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slot)
 {
@@ -111,7 +111,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 				s_reference invitation = iterator.reference;
 				if (joint_index == NONE &&
 					joint_state_get(entry->joint_index)->target.partner_or_object_index == node->object_index &&
-					joint_accept_invitation(actor_index, invitation.entry_index, (s_joint_behavior_state *)slot))
+					joint_accept_invitation(actor_index, invitation.entry_index, &((s_share_sightings_slot *)slot)->participation))
 				{
 					joint_index = entry->joint_index;
 				}
@@ -186,8 +186,9 @@ inline s_ai_prop *prop_get_search_callout_view(long prop_index)
 	return prop_get(prop_index);
 }
 
-// Wait for eligible invitees. Each actor takes the newest sighting and direction
-// when it leaves. The actor that ends the exchange skips its exit delay.
+// Returns continue while waiting for eligible invitees or counting down the exit delay, then NONE.
+// Each actor takes the latest available sighting and direction when it leaves.
+// The actor that ends the exchange skips its exit delay.
 // @retail 0x1b6450
 short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -319,7 +320,7 @@ short __stdcall actor_behavior_share_sightings_gather_candidates(long actor_inde
 							state->prop_ref_index);
 
 						if (other_node && node->object_index == other_node->object_index &&
-							joint_add_candidate(joint_index, other_index, k_joint_invitation_priority, 1.0f))
+							joint_add_candidate(joint_index, other_index, k_joint_invitation_priority, k_joint_default_invitation_score))
 						{
 							count++;
 						}
@@ -333,7 +334,7 @@ short __stdcall actor_behavior_share_sightings_gather_candidates(long actor_inde
 
 // Has the actor lower its weapon while it waits.
 // @retail 0x1b6880
-void __stdcall actor_behavior_share_sightings_control(long actor_index, s_slot *slot, s_slot_target_list *list)
+void __stdcall actor_behavior_share_sightings_control(long actor_index, s_slot *slot, s_slot_target_list *joint)
 {
 	actor_get(actor_index)->wants_weapon_lowered = true;
 }

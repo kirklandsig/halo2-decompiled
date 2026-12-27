@@ -634,7 +634,7 @@ PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator)
 	{
 		actor = actor_get(index);
 		iterator->index = index;
-		iterator->next = actor->next_index;
+		iterator->next = actor->next_clump_actor_index;
 	}
 	return actor;
 }
@@ -1205,7 +1205,7 @@ void clump_detach_member(long clump_index, long actor_index)
 		s_actor_view *actor = actor_get(index);
 		if (index == actor_index)
 		{
-			*link = actor->next_index;
+			*link = actor->next_clump_actor_index;
 			actor->clump_index = NONE;
 			s_iterator iterator;
 			iterator.next = actor_get(actor_index)->first_prop_ref_index;
@@ -1215,7 +1215,7 @@ void clump_detach_member(long clump_index, long actor_index)
 			clump->member_count--;
 			return;
 		}
-		link = &actor->next_index;
+		link = &actor->next_clump_actor_index;
 	}
 }
 
@@ -1963,7 +1963,7 @@ void clump_enroll_member(long clump_index, long actor_index)
 	clump->member_count++;
 	clump_prune_unnoticed_references(actor_index);
 	actor->clump_index = clump_index;
-	actor->next_index = clump->first_actor_index;
+	actor->next_clump_actor_index = clump->first_actor_index;
 	clump->first_actor_index = actor_index;
 	if (actor->is_awake && !clump->active)
 	{

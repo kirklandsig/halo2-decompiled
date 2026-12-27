@@ -5,6 +5,7 @@
 #include "object_kinds.h"
 #include "unit_request_ticks.h"
 #include "actor_behavior.h"
+#include "actor_path_maneuvers.h"
 #include "string_handles.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -22,7 +23,6 @@
 
 enum
 {
-	_obstacle_action_smash = 2,
 	_smash_ahead = 0,
 	_smash_left = 1,
 	_smash_right = 2,
@@ -42,10 +42,9 @@ enum
 bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *direction, long sector_index, real *reach)
 {
 	s_pathfinding_data *pathfinding = pathfinding_get_current_block();
-	// The sector view names the blocking edge in the path trace result.
-	s_sector_trace_result trace;
+	s_path_trace_result trace;
 	path_trace_sectors(pathfinding, origin, sector_index, NONE, direction,
-		k_smash_side_probe_distance, NULL, (s_path_trace_result *)&trace);
+		k_smash_side_probe_distance, NULL, &trace);
 	if (trace.blocked)
 	{
 		long blocking_edge = trace.edge_index;
@@ -75,12 +74,12 @@ s_slot_trigger_handler g_actor_behavior_smash_obstacle =
 
 // Requests a blow when the actor is close enough to strike the obstacle without stopping.
 // Always returns NONE so the movement behavior continues, even when the actor strikes.
-// The projectile dodge trigger uses the same return value.
+// The behavior for fleeing a stuck projectile uses the same value when it ends.
 // @retail 0x255740
 short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->blocking_object_index != NONE && actor->obstacle_action == _obstacle_action_smash)
+	if (actor->blocking_object_index != NONE && actor->obstacle_action == _obstacle_smash)
 	{
 		long unit_index = actor->unit_index;
 		if (!unit_animation_blocks_new_action(unit_index) && actor->is_moving)

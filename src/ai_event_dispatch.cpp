@@ -279,7 +279,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_actor_index, 
 					return NULL;
 				s_actor_view *actor = actor_get(index);
 				*current_index = index;
-				*next_index = actor->next_index;
+				*next_index = actor->next_clump_actor_index;
 				return actor;
 			}
 		};

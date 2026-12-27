@@ -135,7 +135,7 @@ short __stdcall actor_behavior_lone_aggression_trigger(long actor_index, s_slot 
 				break;
 			}
 			other = actor_get(other_index);
-			other_index = other->next_index;
+			other_index = other->next_clump_actor_index;
 		} while (other == actor || other->behavior_class != actor->behavior_class);
 	}
 	return g_actor_behavior_result_none;

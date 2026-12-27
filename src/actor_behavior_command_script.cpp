@@ -10,12 +10,10 @@
 #include "actor_behavior.h"
 #include "command_scripts.h"
 #include "props.h"
+#include "swarm.h"
 
 enum
 {
-	_behavior_priority_none = 0,
-	_behavior_priority_high = 3,
-	_swarm_order_command_script = 7,
 	_swarm_target_type_none = 0
 };
 
@@ -91,7 +89,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 		else if (*(short const volatile *)&result != _behavior_at_rest)
 			state->child_active = true;
 	}
-	if (result != 0 && actor->swarm_index != NONE)
+	if (result != _behavior_empty && actor->swarm_index != NONE)
 	{
 		actor->swarm_order_type = _swarm_order_command_script;
 		actor->swarm_target_index = NONE;
@@ -100,14 +98,14 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	return result;
 }
 
-// Give an active command script high priority.
+// Returns high priority for an active command script and zero otherwise.
 // @retail 0x1b2da0
 short __stdcall actor_behavior_command_script_priority(long actor_index)
 {
-	short result = _behavior_priority_none;
+	short result = k_actor_priority_none;
 
 	if (actor_get(actor_index)->active_command_script_index != NONE)
-		result = _behavior_priority_high;
+		result = k_actor_priority_high;
 	return result;
 }
 

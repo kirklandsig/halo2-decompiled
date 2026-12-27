@@ -1127,7 +1127,7 @@ static inline bool vocalization_next_clump_actor(long *index, s_actor_view **act
 	if (*index == NONE)
 		return false;
 	*actor = actor_get(*index);
-	*index = (*actor)->next_index;
+	*index = (*actor)->next_clump_actor_index;
 	return true;
 }
 

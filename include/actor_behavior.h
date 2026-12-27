@@ -1,5 +1,5 @@
 /* An actor runs a stack of behaviors. Groups choose children, triggers suggest new behaviors and each running
-   behavior keeps its own state in one slot. The enum beginning with _behavior_top gives each behavior's index in
+   behavior keeps its own state in one slot. The enum beginning with _behavior_empty gives each behavior's index in
    g_actor_behavior_handler_table. The records below it describe what individual behaviors save in their
    slots. The functions at the end start behaviors, queue requests and update the running behavior. */
 
@@ -40,7 +40,6 @@ enum
 	_slot_running = 0,
 	_slot_stopped = 1,
 	_slot_failed = 2,
-	k_behavior_candidate_limit = 0x200,
 	k_behavior_is_joint = 1,
 	k_behavior_type_word_shift = 5,
 	k_behavior_type_bit_mask = 31
@@ -81,6 +80,7 @@ enum
 /* Indices in g_actor_behavior_handler_table. */
 enum
 {
+	_behavior_empty = 0, /* No handler occupies this entry. */
 	_behavior_top = 0x1,
 	_behavior_at_rest = 0x2,
 	_behavior_immediate_finish = 0x3,
@@ -211,6 +211,10 @@ enum
 	_joint_running = 1
 };
 
+/* Each guest gets the same score when a joint behavior has no preference among them.
+   The joint drops the lowest scores when too many actors accept. */
+#define k_joint_default_invitation_score 1.0f
+
 /* The retreat triggers supply a threat and may override the group's usual line. */
 enum { _dialogue_retreat_default = 0x3d };
 
@@ -241,6 +245,8 @@ struct s_command_script_behavior_state
 	byte unknown13[sizeof(s_slot) - 0x13];
 };
 CHECK_SIZE(s_command_script_behavior_state, sizeof(s_slot));
+
+enum { k_retreat_dialogue_priority = 0xd };
 
 /* The retreat group saves the requested threat or, without a request, the current target. */
 struct s_retreat_group_slot
@@ -396,7 +402,7 @@ struct s_weapon_deployment_state
 	long script_point_reference;
 	long excluded_positions[k_deployment_exclusion_count];
 	short excluded_count;
-	byte unknown2e[0x34 - 0x2e];
+	byte unknown2e[k_slot_local_bytes - 0x2e];
 };
 
 // The command script supplies its point in this slot before the behavior starts.

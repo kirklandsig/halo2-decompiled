@@ -797,7 +797,7 @@ bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 	if (!actor->has_valid_path || actor->route_status != k_route_following)
 	{
 		s_firing_position_request request;
-		s_firing_position_candidate_view points[k_behavior_candidate_limit];
+		s_firing_position_candidate_view points[k_maximum_firing_position_candidates];
 		memset(&request, 0, sizeof(request));
 		request.uses_flight_paths = true;
 		short point_count = firing_position_collect_candidates(actor_index, points, (long)NUMBEROF(points), &request);

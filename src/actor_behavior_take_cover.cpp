@@ -94,10 +94,18 @@ struct s_vehicle_reposition_state
 	bool has_destination;
 	byte unknown01;
 	short ticks_beyond_range;
-	byte unknown04[0x34 - 4];
+	byte unknown04[k_slot_local_bytes - 4];
 };
 CHECK_SIZE(s_vehicle_reposition_state, 0x34);
 CHECK_OFFSET(s_vehicle_reposition_state, ticks_beyond_range, 2);
+
+struct s_vehicle_reposition_slot
+{
+	s_slot_header header;
+	s_vehicle_reposition_state reposition;
+};
+CHECK_SIZE(s_vehicle_reposition_slot, sizeof(s_slot));
+CHECK_OFFSET(s_vehicle_reposition_slot, reposition, offsetof(s_slot, local_variables));
 
 #define UNIT_POSE(unit_index) UNIT_ACTIONS_GET((s_unit_record *)ai_object_get(unit_index))->pose_mode
 
@@ -144,7 +152,7 @@ PRIVATE __forceinline void actor_cover_set_rounded_ticks(real ticks, short *time
 // @retail 0x1ac090
 bool __stdcall actor_behavior_peek_start(long actor_index, s_slot *slot)
 {
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
+	s_actor_cover_state *state = &((s_cover_slot *)slot)->cover;
 
 	actor_cover_set_rounded_ticks(g_game_time_globals->ticks_per_second *
 		((random_next_real(&g_random_seeds->deterministic_seed, 0, 0) + 1.0f) * k_peek_duration_scale_seconds), &state->remaining_ticks);
@@ -161,7 +169,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
+	s_actor_cover_state *state = &((s_cover_slot *)slot)->cover;
 	long unit_index = actor->unit_index;
 	short mode = UNIT_POSE(unit_index);
 	if (mode != _unit_pose_none && actor->recent_shield_damage + actor->recent_body_damage > g_math_real_zero)
@@ -200,7 +208,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 // @retail 0x1ac270
 void __stdcall actor_behavior_peek_stop(long actor_index, s_slot *slot)
 {
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
+	s_actor_cover_state *state = &((s_cover_slot *)slot)->cover;
 
 	if (!state->should_keep_pose)
 	{
@@ -240,13 +248,13 @@ bool __stdcall actor_behavior_peek_move(long actor_index, s_slot *slot)
 // @retail 0x1ac360
 void __stdcall actor_behavior_peek_tick(long actor_index, s_slot *slot)
 {
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
+	s_actor_cover_state *state = &((s_cover_slot *)slot)->cover;
 
 	if (state->remaining_ticks > 0)
 		state->remaining_ticks--;
 }
 
-// Aims at the target and allows fire while the unit leans out of cover.
+// Aims at the target. The actor requests fire only while the unit leans out of cover.
 // @retail 0x1ac380
 void __stdcall actor_behavior_peek_aim_from_cover(long actor_index, s_slot *slot)
 {
@@ -265,7 +273,7 @@ void __stdcall actor_behavior_peek_aim_from_cover(long actor_index, s_slot *slot
 // @retail 0x1ac3f0
 short __stdcall actor_behavior_cover_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_ref_index != NONE && !actor->is_swarm)
@@ -280,7 +288,7 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 {
 	s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
+	s_actor_cover_state *state = &((s_cover_slot *)slot)->cover;
 	bool *keep_pose = &state->should_keep_pose;
 
 	if (!state->is_initialized)
@@ -357,7 +365,7 @@ void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
-	s_actor_cover_state *state = (s_actor_cover_state *)slot_state_get(slot)->local_variables;
+	s_actor_cover_state *state = &((s_cover_slot *)slot_state_get(slot))->cover;
 
 	if (actor->prop_ref_index == NONE)
 	{
@@ -405,7 +413,7 @@ void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
+	s_actor_cover_state *state = &((s_cover_slot *)slot)->cover;
 
 	// Wait for the actor to face the cover before asking the unit for a pose.
 	if (actor_get(actor_index)->route_status == k_route_arrived)
@@ -423,7 +431,7 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 					/* Copied through a union to match the original's code. */
 					union s_cover_facing_components
 					{
-						dword components[3];
+						dword components[k_real_axis_count];
 						vector3f look_direction;
 					};
 					s_cover_facing_components facing_bits;
@@ -530,7 +538,7 @@ bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop)
 void __stdcall actor_behavior_cover_stop(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
+	s_actor_cover_state *state = &((s_cover_slot *)slot)->cover;
 
 	actor->times[k_cover_pressure_timer] = g_game_time_globals->game_time;
 	long unit_index = actor->unit_index;
@@ -548,7 +556,7 @@ void __stdcall actor_behavior_cover_stop(long actor_index, s_slot *slot)
 // @retail 0x1ad4a0
 void __stdcall actor_behavior_cover_forget_pose(long actor_index, s_slot *slot)
 {
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
+	s_actor_cover_state *state = &((s_cover_slot *)slot)->cover;
 
 	if (state->has_pose)
 		state->has_pose = false;
@@ -579,19 +587,19 @@ bool actor_vehicle_target_is_distant(long actor_index, long prop_ref_index)
 // @retail 0x1ad550
 short __stdcall actor_behavior_target_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (actor_get(actor_index)->prop_ref_index != NONE)
 		result = k_actor_priority_high;
 	return result;
 }
 
-// Starts vehicle repositioning and always returns true.
+// Starts vehicle repositioning and always returns true. The move callback chooses the destination.
 // Clears the old destination and resets the timer that measures how long the target stays beyond the preferred range.
 // @retail 0x1ad590
 bool __stdcall actor_behavior_vehicle_reposition_start(long actor_index, s_slot *slot)
 {
-	s_vehicle_reposition_state *state = (s_vehicle_reposition_state *)slot->local_variables;
+	s_vehicle_reposition_state *state = &((s_vehicle_reposition_slot *)slot)->reposition;
 
 	state->has_destination = false;
 	state->ticks_beyond_range = 0;
@@ -608,7 +616,7 @@ short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_s
 
 	if (actor->vehicle_index != NONE)
 	{
-		s_vehicle_reposition_state *state = (s_vehicle_reposition_state *)slot->local_variables;
+		s_vehicle_reposition_state *state = &((s_vehicle_reposition_slot *)slot)->reposition;
 		s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 			ai_object_get(actor->vehicle_index)->definition_index);
 		if (actor->prop_ref_index != NONE && settings)
@@ -639,7 +647,7 @@ void __stdcall actor_behavior_vehicle_reposition_control(long actor_index, s_slo
 	actor->aiming_mode = _actor_aim_requested;
 	actor->aiming_direction_type = _actor_direction_target;
 	actor->wants_to_fire = true;
-	if (((s_vehicle_reposition_state *)slot->local_variables)->has_destination)
+	if (((s_vehicle_reposition_slot *)slot)->reposition.has_destination)
 	{
 		char index = actor->path_index;
 
@@ -714,7 +722,7 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = true;
-	s_vehicle_reposition_state *slot_state = (s_vehicle_reposition_state *)slot->local_variables;
+	s_vehicle_reposition_state *slot_state = &((s_vehicle_reposition_slot *)slot)->reposition;
 	if (actor->can_update_path)
 	{
 		// Keep following an existing route until it ends.

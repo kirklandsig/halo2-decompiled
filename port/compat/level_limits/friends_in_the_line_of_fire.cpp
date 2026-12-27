@@ -36,10 +36,10 @@ static long hit_by_shot_at(real east, long friends, long excluded)
 	vector3f direction = { 0.0f, 10.0f, 0.0f };
 	long blocker = NONE - 1;
 
-	actors[friends].next_index = NONE;
+	actors[friends].next_clump_actor_index = NONE;
 	bool clear = ai_firing_line_is_clear(0, excluded, &origin, &direction, &blocker);
 	if (friends < FRIENDS)
-		actors[friends].next_index = friends + 1;
+		actors[friends].next_clump_actor_index = friends + 1;
 	return clear ? NONE : blocker == NONE ? (long)east : blocker - 1000;
 }
 
@@ -70,7 +70,7 @@ static void port_test(void)
 	{
 		actors[i].unit_index = i - 1;
 		actors[i].vehicle_index = NONE;
-		actors[i].next_index = i < FRIENDS ? i + 1 : NONE;
+		actors[i].next_clump_actor_index = i < FRIENDS ? i + 1 : NONE;
 		actors[i].first_prop_ref_index = NONE;
 		actors[i].team = k_ai_player_team;
 	}
