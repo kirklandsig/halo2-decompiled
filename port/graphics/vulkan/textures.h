@@ -14,19 +14,11 @@ static uint32_t port_vk_texture_layers(struct port_sampler const *s)
 	return s->volume ? (s->depth ? s->depth : 1) : s->cube ? 6 : 1;
 }
 
-/* the image and its view, with nothing in it yet; 0 when the card does not take
-   it (the caller destroys what was made). texel_bytes: 4 an image of bytes,
-   PORT_VK_FOURS one of fours, both with their channels' divisors
-   (port_vk_texture_divisors); 16 one of four floats */
-static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s,
-	DWORD texel_bytes, float const divisors[4])
+/* what the sampler says of the texture, kept with it. texel_bytes: 4 an image of bytes, PORT_VK_FOURS one of
+   fours, both with their channels' divisors (port_vk_texture_divisors); 16 one of four floats */
+static void port_vk_texture_told(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD texel_bytes,
+	float const divisors[4])
 {
-	VkImageCreateInfo image_info;
-	VkImageViewCreateInfo view_info;
-	VkMemoryRequirements requirements;
-	uint32_t faces = port_vk_texture_layers(s);
-	uint32_t format = texel_bytes == 4 ? VK_FORMAT_R8G8B8A8_UNORM : texel_bytes == PORT_VK_FOURS ?
-		VK_FORMAT_R32G32B32A32_SINT : VK_FORMAT_R32G32B32A32_SFLOAT;
 	memset(texture, 0, sizeof(*texture));
 	texture->used = 1;
 	texture->biased = port_vk_light && texel_bytes == 4 ? s->signs & 15 : 0;
@@ -46,41 +38,60 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	texture->cube = s->cube;
 	texture->volume = s->volume;
 	texture->depth = s->depth;
-	texture->layers = faces;
+	texture->layers = port_vk_texture_layers(s);
 	texture->swizzled = s->swizzled;
 	texture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
-	memset(&image_info, 0, sizeof(image_info));
-	image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-	image_info.imageType = VK_IMAGE_TYPE_2D;
-	image_info.format = format;
-	image_info.extent.width = s->width;
-	image_info.extent.height = s->height;
-	image_info.extent.depth = 1;
-	image_info.mipLevels = texture->levels;
-	image_info.arrayLayers = faces;
-	image_info.samples = VK_SAMPLE_COUNT_1_BIT;
-	image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-	image_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+}
+
+/* the texture's image, without memory yet; 0 when the card does not take it */
+static int port_vk_texture_image(struct port_vulkan_texture *texture, struct port_sampler const *s, uint32_t format)
+{
+	VkImageCreateInfo info;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	info.imageType = VK_IMAGE_TYPE_2D;
+	info.format = format;
+	info.extent.width = s->width;
+	info.extent.height = s->height;
+	info.extent.depth = 1;
+	info.mipLevels = texture->levels;
+	info.arrayLayers = texture->layers;
+	info.samples = VK_SAMPLE_COUNT_1_BIT;
+	info.tiling = VK_IMAGE_TILING_OPTIMAL;
+	info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	/* the lighter way's cube maps and volumes are the card's own kinds, for
 	   its filter */
 	if (port_vk_light && s->volume)
 	{
-		image_info.imageType = VK_IMAGE_TYPE_3D;
-		image_info.extent.depth = faces;
-		image_info.arrayLayers = texture->layers = faces = 1;
+		info.imageType = VK_IMAGE_TYPE_3D;
+		info.extent.depth = texture->layers;
+		info.arrayLayers = texture->layers = 1;
 	}
 	else if (port_vk_light && s->cube)
-		image_info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-	if (!port_vk_image_make(&image_info, &texture->image))
-	{
-		if (!port_vk_image_kind_fits(image_info.format, image_info.imageType, image_info.flags, image_info.usage,
-			&image_info.extent, image_info.mipLevels, image_info.arrayLayers))
-			port_graphics_note("graphics: a texture has more layers, or is larger, than the card takes: its draws are the "
-				"software path's");
+		info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+	if (port_vk_image_make(&info, &texture->image))
+		return 1;
+	if (!port_vk_image_kind_fits(info.format, info.imageType, info.flags, info.usage, &info.extent, info.mipLevels,
+		info.arrayLayers))
+		port_graphics_note("graphics: a texture has more layers, or is larger, than the card takes: its draws are the "
+			"software path's");
+	return 0;
+}
+
+/* the image and its view, with nothing in it yet; 0 when the card does not take
+   it (the caller destroys what was made). texel_bytes and divisors: as port_vk_texture_told has them */
+static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s,
+	DWORD texel_bytes, float const divisors[4])
+{
+	uint32_t const format = texel_bytes == 4 ? VK_FORMAT_R8G8B8A8_UNORM : texel_bytes == PORT_VK_FOURS ?
+		VK_FORMAT_R32G32B32A32_SINT : VK_FORMAT_R32G32B32A32_SFLOAT;
+	VkImageViewCreateInfo view_info;
+	VkMemoryRequirements requirements;
+	port_vk_texture_told(texture, s, texel_bytes, divisors);
+	if (!port_vk_texture_image(texture, s, format))
 		return 0;
-	}
 	vkGetImageMemoryRequirements(port_vk_device, texture->image, &requirements);
 	if (!port_vk_block_take(texture, &requirements) &&
 		(texture->block || !port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &texture->memory) ||
@@ -96,7 +107,7 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	view_info.format = format;
 	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	view_info.subresourceRange.levelCount = texture->levels;
-	view_info.subresourceRange.layerCount = faces;
+	view_info.subresourceRange.layerCount = texture->layers;
 	return port_vk_create_view(&view_info, &texture->view) == VK_SUCCESS;
 }
 
@@ -443,6 +454,78 @@ static VkCommandBuffer port_vk_fill_commands(uint64_t read)
 	return port_vk_commands;
 }
 
+/* a texture's place and its image, for a draw that has none yet; NULL when the backend cannot take it */
+static struct port_vulkan_texture *port_vk_texture_new(struct port_sampler const *s, size_t need, uint64_t draw,
+	DWORD texel_bytes, float const divisors[4])
+{
+	struct port_vulkan_texture *texture = port_vk_texture_room(need, draw);
+	if (!texture)
+		return NULL;
+	if (!port_vk_texture_create(texture, s, texel_bytes, divisors))
+	{
+		port_vk_texture_destroy(texture);
+		return NULL;
+	}
+	port_vk_pixel_count[PORT_VKP_TEXTURES_MADE]++;
+	if (texel_bytes == PORT_VK_FOURS)
+		port_vk_four_counts[0]++;
+	else
+		port_vk_byte_counts[texel_bytes == 4 ? 0 : 1]++;
+	return texture;
+}
+
+/* The texture made again of four floats in the same place, as one of its channels is no whole number over its divisor.
+   need: the bytes of its texels in the staging, more from here on. 0 when that cannot be: the texture is gone */
+static int port_vk_texture_of_floats(struct port_vulkan_texture *texture, struct port_sampler const *s, uint64_t draw,
+	size_t *need)
+{
+	port_vk_byte_counts[3]++;
+	port_graphics_note("graphics: a texture's channel is not a whole number over its divisor: its image made "
+		"of four floats, and its format's since (counted)");
+	*need = *need / port_vk_texel_size(texture->texel_bytes) * 16;
+	port_vk_texture_destroy(texture);
+	if (*need > PORT_VULKAN_STAGING_BYTES || !port_vk_texture_create(texture, s, 16, NULL))
+	{
+		port_vk_texture_destroy(texture);
+		return 0;
+	}
+	texture->used_at = draw;
+	port_vk_byte_counts[1]++;
+	return 1;
+}
+
+/* A texture's texels put into the staging, for the copies in regions. need: their bytes, more where the texture had to
+   be made again of four floats; offset: where they went. 0 when there is no room, or the texture is gone */
+static int port_vk_texture_staged(struct port_vulkan_texture *texture, struct port_sampler const *s, uint64_t draw,
+	DWORD faces, DWORD levels, size_t *need, size_t *offset, VkBufferImageCopy regions[PORT_SAMPLER_LEVELS])
+{
+	int rounded = port_vk_rounds(s);
+	for (;;)
+	{
+		/* with the staging's part used up, turn the ring */
+		if (port_vk_texture_staging_used + *need + 16 > PORT_VULKAN_STAGING_BYTES && !port_vk_ring_turn())
+			return 0;
+		if (!port_vk_begin())
+			return 0;
+		*offset = PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + ((port_vk_texture_staging_used + 15) & ~(size_t)15);
+		if (port_vk_texture_to_staging(texture, s, faces, levels, *offset, regions))
+			return 1;
+		/* A channel is no whole number over its divisor, or scratch space ran out. The exact way
+		   takes floats for its format from here on */
+		if (s->format < 256)
+			port_vk_bytes_refused[s->format] = 1;
+		/* (the lighter way takes the nearest bytes then, as a small chip
+		   filters no four floats) */
+		if (port_vk_light && !rounded)
+		{
+			rounded = 1;
+			texture->divisors[0] = texture->divisors[1] = texture->divisors[2] = texture->divisors[3] = 255.0f;
+		}
+		else if (!port_vk_texture_of_floats(texture, s, draw, need))
+			return 0;
+	}
+}
+
 /* a texture filled from the memory, and made first where there is none yet
    (TEXTURE NULL); NULL when the backend cannot take it. need: the bytes of its
    texels in the staging. draw: this draw's number, so that no texture it reads
@@ -453,62 +536,15 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 {
 	VkBufferImageCopy regions[PORT_SAMPLER_LEVELS];
 	uint64_t const read = texture ? texture->used_at : 0;
-	int rounded = port_vk_rounds(s);
 	VkCommandBuffer commands;
 	size_t offset;
 	if (!texture)
-	{
-		texture = port_vk_texture_room(need, draw);
-		if (!texture)
-			return NULL;
-		if (!port_vk_texture_create(texture, s, texel_bytes, divisors))
-		{
-			port_vk_texture_destroy(texture);
-			return NULL;
-		}
-		port_vk_pixel_count[PORT_VKP_TEXTURES_MADE]++;
-		if (texel_bytes == PORT_VK_FOURS)
-			port_vk_four_counts[0]++;
-		else
-			port_vk_byte_counts[texel_bytes == 4 ? 0 : 1]++;
-	}
+		texture = port_vk_texture_new(s, need, draw, texel_bytes, divisors);
+	if (!texture)
+		return NULL;
 	texture->used_at = draw;
-	for (;;)
-	{
-		/* the texels into the staging; with its part used up, turn the ring */
-		if (port_vk_texture_staging_used + need + 16 > PORT_VULKAN_STAGING_BYTES && !port_vk_ring_turn())
-			return NULL;
-		if (!port_vk_begin())
-			return NULL;
-		offset = PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + ((port_vk_texture_staging_used + 15) & ~(size_t)15);
-		if (port_vk_texture_to_staging(texture, s, faces, levels, offset, regions))
-			break;
-		/* A channel is no whole number over its divisor, or scratch space
-		   ran out. The exact way makes the texture again of four floats
-		   in the same place, and uses floats for its format from here on */
-		if (s->format < 256)
-			port_vk_bytes_refused[s->format] = 1;
-		/* (the lighter way takes the nearest bytes then, as a small chip
-		   filters no four floats) */
-		if (port_vk_light && !rounded)
-		{
-			rounded = 1;
-			texture->divisors[0] = texture->divisors[1] = texture->divisors[2] = texture->divisors[3] = 255.0f;
-			continue;
-		}
-		port_vk_byte_counts[3]++;
-		port_graphics_note("graphics: a texture's channel is not a whole number over its divisor: its image made "
-			"of four floats, and its format's since (counted)");
-		need = need / port_vk_texel_size(texture->texel_bytes) * 16;
-		port_vk_texture_destroy(texture);
-		if (need > PORT_VULKAN_STAGING_BYTES || !port_vk_texture_create(texture, s, 16, NULL))
-		{
-			port_vk_texture_destroy(texture);
-			return NULL;
-		}
-		texture->used_at = draw;
-		port_vk_byte_counts[1]++;
-	}
+	if (!port_vk_texture_staged(texture, s, draw, faces, levels, &need, &offset, regions))
+		return NULL;
 	commands = port_vk_fill_commands(read);
 	if (!commands)
 		return NULL;

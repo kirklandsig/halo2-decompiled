@@ -558,13 +558,72 @@ static void port_vk_again_later(long long now, char const *why)
 	}
 }
 
+/* From a card that still draws, before the first one is opened again: its commands end, its counts are read, and what
+   only its images have goes to the memory */
+static void port_vk_leave_other_card(void)
+{
+	port_vk_flush(PORT_DRAIN_END);
+	if (port_vulkan_state > 0)
+		port_vk_images_to_memory(0, 0xffffffffu, PORT_DOWNLOAD_RETIRED, 0, NULL);
+	if (port_vulkan_state > 0)
+		port_vk_carry_access(0, 0xffffffffu);
+	port_vk_lost = 1;
+	port_vk_tries = 0;
+	port_vk_software_said = 0;
+	port_vk_lost_at = port_vk_milliseconds();
+}
+
+/* The device is open: the first card's or another one's (TAKE). BACK: another card drew until now */
+static void port_vk_opened_again(int take, int back, long long now)
+{
+	port_vk_was_on_other_card = port_vk_on_other_card;
+	port_vk_on_other_card = take == PORT_VK_TAKE_OTHER;
+	port_vk_lost = 0;
+	port_vk_answers_wrong = 0;
+	port_vk_opened_at = now;
+	port_vk_again_at = now + PORT_VK_AGAIN_REST;
+	port_vk_loss_count[1]++;
+	/* every texture is new, and is compared with the memory
+	   (graphics_target.h's port_memory_changes) */
+	port_memory_changes();
+	port_vulkan_state = 1;
+	if (port_vk_on_other_card)
+		fprintf(stderr, "graphics: another graphics card draws (%s) after %.1f s, at try %d%s\n", port_vulkan_name,
+			(double)(now - port_vk_lost_at) / 1000.0, port_vk_tries, port_vk_first_card_bad ? "" :
+			": the first one is asked for every 15 seconds and draws again once it is there");
+	else if (back)
+		fprintf(stderr, "graphics: the first graphics card is there again and draws (%s), after %.1f s\n", port_vulkan_name,
+			(double)(now - port_vk_first_lost_at) / 1000.0);
+	else
+		fprintf(stderr, "graphics: %s is open again (%s) after %.1f s, at try %d\n",
+			port_vk_card_called(&port_vk_card_open), port_vulkan_name, (double)(now - port_vk_lost_at) / 1000.0, port_vk_tries);
+}
+
+/* The device could not be opened: when it is tried again, and with which card. It could be opened a moment ago, or
+   answered the question, and is no good all the same: another card first, where there is one */
+static void port_vk_not_opened(int take, int back, long long now)
+{
+	port_vk_release();
+	if (back)
+	{
+		port_vk_first_card_bad = 1;
+		port_vk_on_other_card = 0;
+	}
+	else if (take == PORT_VK_TAKE_FIRST && port_vk_tries > 1 && now - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE)
+		port_vk_first_card_bad = 1;
+	/* (the first try, in the frame of the loss, had no answer before it) */
+	port_vk_answers_wrong += !back && port_vk_tries > 1;
+	port_vk_again_later(now, port_vk_why);
+	if (back)
+		port_vk_again_at = now;
+}
+
 /* The device made again, on the game's thread between two frames: the card the
    game began with, or another one (TAKE). Also when that first card is back while
    another one draws: then what the other one holds is saved first */
 static void port_vk_open_again(int take)
 {
-	long long now;
-	int opened, back = !port_vk_lost;    /* switching back from a working replacement card */
+	int const back = !port_vk_lost;      /* switching back from a working replacement card */
 	/* (opening a device takes a while: the blanks of a stop) */
 	port_stop_begin();
 	/* what the software path was given meanwhile is in the memory before
@@ -572,73 +631,18 @@ static void port_vk_open_again(int take)
 	port_raster_wait(PORT_STEP_BACKEND);
 	pthread_mutex_lock(&port_vulkan_lock);
 	/* (the program's end had the lock before: what it let go stays so) */
-	if (__atomic_load_n(&port_vk_ending, __ATOMIC_ACQUIRE))
+	if (!__atomic_load_n(&port_vk_ending, __ATOMIC_ACQUIRE))
 	{
-		pthread_mutex_unlock(&port_vulkan_lock);
-		port_stop_end();
-		return;
-	}
-	if (back)
-	{
-		/* from a card that still draws: its commands end, its counts are
-		   read, and what only its images have goes to the memory */
-		port_vk_flush(PORT_DRAIN_END);
-		if (port_vulkan_state > 0)
-			port_vk_images_to_memory(0, 0xffffffffu, PORT_DOWNLOAD_RETIRED, 0, NULL);
-		if (port_vulkan_state > 0)
-			port_vk_carry_access(0, 0xffffffffu);
-		port_vk_lost = 1;
-		port_vk_tries = 0;
-		port_vk_software_said = 0;
-		port_vk_lost_at = port_vk_milliseconds();
-	}
-	/* the old device goes, the new one is opened */
-	port_vk_tries++;
-	port_vk_release();
-	port_vk_take = take;
-	opened = !port_vk_hung && port_vulkan_start();
-	now = port_vk_milliseconds();
-	if (opened)
-	{
-		port_vk_was_on_other_card = port_vk_on_other_card;
-		port_vk_on_other_card = take == PORT_VK_TAKE_OTHER;
-		port_vk_lost = 0;
-		port_vk_answers_wrong = 0;
-		port_vk_opened_at = now;
-		port_vk_again_at = now + PORT_VK_AGAIN_REST;
-		port_vk_loss_count[1]++;
-		/* every texture is new, and is compared with the memory
-		   (graphics_target.h's port_memory_changes) */
-		port_memory_changes();
-		port_vulkan_state = 1;
-		if (port_vk_on_other_card)
-			fprintf(stderr, "graphics: another graphics card draws (%s) after %.1f s, at try %d%s\n", port_vulkan_name,
-				(double)(now - port_vk_lost_at) / 1000.0, port_vk_tries, port_vk_first_card_bad ? "" :
-				": the first one is asked for every 15 seconds and draws again once it is there");
-		else if (back)
-			fprintf(stderr, "graphics: the first graphics card is there again and draws (%s), after %.1f s\n", port_vulkan_name,
-				(double)(now - port_vk_first_lost_at) / 1000.0);
-		else
-			fprintf(stderr, "graphics: %s is open again (%s) after %.1f s, at try %d\n",
-				port_vk_card_called(&port_vk_card_open), port_vulkan_name, (double)(now - port_vk_lost_at) / 1000.0, port_vk_tries);
-	}
-	else
-	{
+		if (back)
+			port_vk_leave_other_card();
+		/* the old device goes, the new one is opened */
+		port_vk_tries++;
 		port_vk_release();
-		/* it could be opened a moment ago, or answered the question, and is no
-		   good all the same: another card first, where there is one */
-		if (back)
-		{
-			port_vk_first_card_bad = 1;
-			port_vk_on_other_card = 0;
-		}
-		else if (take == PORT_VK_TAKE_FIRST && port_vk_tries > 1 && now - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE)
-			port_vk_first_card_bad = 1;
-		/* (the first try, in the frame of the loss, had no answer before it) */
-		port_vk_answers_wrong += !back && port_vk_tries > 1;
-		port_vk_again_later(now, port_vk_why);
-		if (back)
-			port_vk_again_at = now;
+		port_vk_take = take;
+		if (!port_vk_hung && port_vulkan_start())
+			port_vk_opened_again(take, back, port_vk_milliseconds());
+		else
+			port_vk_not_opened(take, back, port_vk_milliseconds());
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
 	port_stop_end();

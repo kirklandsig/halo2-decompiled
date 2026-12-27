@@ -530,12 +530,9 @@ static int port_passed_reads_fog(D3DPIXELSHADERDEF const *program)
 	return 0;
 }
 
-void port_passed_draw(D3DPRIMITIVETYPE primitive)
+/* the kinds of draw that the list counts by themselves */
+static void port_passed_draw_kinds(void)
 {
-	unsigned state, stage;
-	if (!port_passed.ready)
-		return;
-	port_passed.draws++;
 	/* the fog factor is the vertex program's fog output; a program that
 	   writes none leaves it 1, no fog (graphics_program.c), as the public
 	   description of such vertex programs has it. A game that meant fog
@@ -562,52 +559,70 @@ void port_passed_draw(D3DPRIMITIVETYPE primitive)
 	}
 	else if (port_graphics.pixel_shader_program.PSCompareMode)
 		port_passed.draws_compare_word++;
+}
+
+/* whether the draw reads a render state: its switch, if it has one, is on */
+static int port_passed_state_in_use(unsigned state, D3DPRIMITIVETYPE primitive)
+{
+	DWORD const under = port_passed_switch(state);
+	return (!under || D3D__RenderState[under]) && port_passed_draw_reads(state, primitive);
+}
+
+/* counts the draw for each render state it reads whose value the device passes over, or that the game has not set */
+static void port_passed_draw_states(D3DPRIMITIVETYPE primitive)
+{
+	unsigned state;
 	if (port_passed.render_wrong)
 		for (state = 0; state < PORT_RENDER_STATE_COUNT; state++)
-			if (port_passed.render[state].sets && port_passed.render[state].now_kind >= PASSED_VALUE)
-			{
-				DWORD under = port_passed_switch(state);
-				if ((!under || D3D__RenderState[under]) && port_passed_draw_reads(state, primitive))
-					port_passed_drawn(&port_passed.render[state]);
-			}
+			if (port_passed.render[state].sets && port_passed.render[state].now_kind >= PASSED_VALUE &&
+				port_passed_state_in_use(state, primitive))
+				port_passed_drawn(&port_passed.render[state]);
 	/* a read state the game has not set yet: the drawing code reads the
 	   table's 0 there, where the console's device has a value of its own
 	   from the start */
 	if (port_passed.render_unset)
 		for (state = 0; state < PORT_RENDER_STATE_COUNT; state++)
-			if (!port_passed.render[state].sets && port_passed_reads(port_passed.render[state].rule))
-			{
-				DWORD under = port_passed_switch(state);
-				if ((!under || D3D__RenderState[under]) && port_passed_draw_reads(state, primitive))
-					port_passed.render[state].unset_draws++;
-			}
+			if (!port_passed.render[state].sets && port_passed_reads(port_passed.render[state].rule) &&
+				port_passed_state_in_use(state, primitive))
+				port_passed.render[state].unset_draws++;
+}
+
+/* the states of a stage that the draw reads its texture through */
+static void port_passed_draw_stage(unsigned stage)
+{
+	struct D3DBaseTexture const *texture = port_graphics.textures[stage];
+	DWORD const mode = (port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31;
+	unsigned state;
+	if (!texture || !port_passed_mode_reads(mode))
+		return;
+	if (D3D__TextureState[stage][D3DTSS_COLORSIGN] >> 28)
+		port_passed.sign_draws[(texture->Format >> 8) & 0xff]++;
+	if (!port_passed.stage_wrong && !port_passed.stage_unset[stage])
+		return;
+	for (state = 0; state < PASSED_STAGE_STATES; state++)
+	{
+		struct port_passed_row *row = &port_passed.stage[stage][state];
+		/* (a state with no rule is counted whatever the read) */
+		if (row->rule && !port_passed_stage_reads(stage, state, mode))
+			continue;
+		if (!row->sets && port_passed_reads(row->rule))
+			row->unset_draws++;
+		if (row->sets && row->now_kind >= PASSED_VALUE)
+			port_passed_drawn(row);
+	}
+}
+
+void port_passed_draw(D3DPRIMITIVETYPE primitive)
+{
+	unsigned stage;
+	if (!port_passed.ready)
+		return;
+	port_passed.draws++;
+	port_passed_draw_kinds();
+	port_passed_draw_states(primitive);
 	if (port_graphics.has_pixel_shader_program)
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		{
-			struct D3DBaseTexture const *texture = port_graphics.textures[stage];
-			DWORD mode = (port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31;
-			if (!texture || !port_passed_mode_reads(mode))
-				continue;
-			if (D3D__TextureState[stage][D3DTSS_COLORSIGN] >> 28)
-				port_passed.sign_draws[(texture->Format >> 8) & 0xff]++;
-			if (!port_passed.stage_wrong && !port_passed.stage_unset[stage])
-				continue;
-			for (state = 0; state < PASSED_STAGE_STATES; state++)
-			{
-				struct port_passed_row *row = &port_passed.stage[stage][state];
-				if (!row->rule || !port_passed_stage_reads(stage, state, mode))
-				{
-					/* (a state with no rule is counted whatever the read) */
-					if (row->rule || !row->sets || row->now_kind < PASSED_VALUE)
-						continue;
-				}
-				if (!row->sets && port_passed_reads(row->rule))
-					row->unset_draws++;
-				if (!row->sets || row->now_kind < PASSED_VALUE)
-					continue;
-				port_passed_drawn(row);
-			}
-		}
+			port_passed_draw_stage(stage);
 	/* the list as the run goes (the head of this file) */
 	if (port_passed.every && port_passed.path[0] && !--port_passed.until_write)
 	{
