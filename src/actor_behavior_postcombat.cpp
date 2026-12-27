@@ -644,7 +644,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 		source.link_penalty = 0.0f;
 		source.has_point = true;
 		source.point = actor->path_location.point;
-		source.start_node_index = actor->path_location.sector_index;
+		source.start_sector_index = actor->path_location.sector_index;
 		source.distance_limit_valid = true;
 		source.distance_limit = k_regroup_search_distance;
 		s_path_settings settings;

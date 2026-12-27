@@ -27,7 +27,7 @@
 s_record_pool *g_object_lighting_cache_pool;
 double g_render_time;
 // From byte 0x20 on it holds the sky model's node matrices (s_node_matrix_cache in render_lights_shadows_sky.cpp).
-byte g_sky_render_cache[0x6a8];
+byte g_sky_render_cache[k_sky_model_cache_bytes];
 
 // Tells whether the object can be drawn. A hidden object or one pending deletion also hides its descendants.
 // The optional output is true only for the visible unit whose first-person view is being drawn.

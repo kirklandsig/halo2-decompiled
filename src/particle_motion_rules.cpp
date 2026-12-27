@@ -712,7 +712,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 						if (system->find_definition()->location_mode != _effect_location_first_person &&
 							tag_interface->impact_effect_index() != NONE)
 						{
-							long definition_index = system->find_definition()->tag_index;
+							long particle_tag_index = system->find_definition()->tag_index;
 							long tag_index = tag_interface->impact_effect_index();
 							dword group = tag_interface->impact_effect_group();
 							if (tag_index != NONE)
@@ -721,7 +721,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 								{
 								case _tag_code_sound: particle_play_sound(particle, tag_index); break;
 								case _tag_code_material_effects:
-									particle_play_material_effects(particle, &impact, definition_index, tag_index);
+									particle_play_material_effects(particle, &impact, particle_tag_index, tag_index);
 									break;
 								case _tag_code_effect: particle_spawn_effect(particle, &impact, tag_index); break;
 								}

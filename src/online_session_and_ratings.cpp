@@ -1260,7 +1260,8 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 	if (SESSION_STATE_IS_LIVE(session->state))
 		language = session->language;
 	output->language = language;
-	// Joining players need the session key and the host's address.
+	// Joining players need the session key and the host's address. The byte offsets preserve
+	// the original null checks on both destinations.
 	XNKEY *key = (XNKEY *)(bytes + offsetof(s_session_description_payload, session_key));
 	s_session_id *id = (s_session_id *)(bytes + offsetof(s_session_description_payload, session_id));
 	if (session->state && session->has_session_key)
@@ -1308,11 +1309,10 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 			output->group_count = group_count;
 			if (group_count > 0)
 			{
-				// A clan's ID, copied as three words.
-				struct s_group_identity { dword words[3]; };
+				// Each row holds one clan ID and its flags in three 32-bit parts.
 				for (long i = 0; i < group_count; i++)
-					((s_group_identity *)(bytes + offsetof(s_session_description_payload, identities)))[i] =
-						((const s_group_identity *)&RATINGS_LONG(ratings, group_identities))[i];
+					((s_message_identity *)output->identities)[i] =
+						((const s_message_identity *)&RATINGS_LONG(ratings, group_identities))[i];
 			}
 		}
 	}
@@ -1451,9 +1451,8 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 				{
 					if (g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].state ==
 							_hopper_statistics_known &&
-						memcmp((const byte *)&g_matchmaking_statistics.users[local_user_index] +
-							offsetof(s_user_hopper_statistics, owner), RATED_PLAYER_FIELD(player, xuid),
-								sizeof(XUID)) == 0)
+						memcmp(&g_matchmaking_statistics.users[local_user_index].owner,
+							RATED_PLAYER_FIELD(player, xuid), sizeof(XUID)) == 0)
 					{
 						matchmaking_statistics_add_value(local_user_index, hopper_index, _hopper_statistic_rating,
 							change);
@@ -2117,7 +2116,7 @@ void online_round_update(void)
 				else
 				{
 				extension_failed:
-					if (status != _online_task_failed || !online_task_service_unavailable(task))
+					if (status != _online_task_failed || !online_round_extension_unavailable(task))
 						online_round_end(_online_round_end_reason_extending_failed);
 					time = query_time_now();
 				}

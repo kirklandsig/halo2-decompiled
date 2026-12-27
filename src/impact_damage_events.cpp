@@ -212,18 +212,18 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 		s_havok_component *component = havok_component_get(object->havok_component_index);
 		if (speed > k_speed_damage_minimum_speed || collision_damage_recent_inlined(component))
 		{
-			if (maximum_impulse > limits->abs_acceleration.lo &&
-				limits->abs_acceleration.hi - limits->abs_acceleration.lo >= k_collision_damage_epsilon &&
+			if (maximum_impulse > limits->contact_impulse_bounds.lo &&
+				limits->contact_impulse_bounds.hi - limits->contact_impulse_bounds.lo >= k_collision_damage_epsilon &&
 				(byte)collision_damage_object_is_eligible(object_index))
 			{
 				// Map the stronger impulse to the damage scale in the hit object's tag.
-				real lower = limits->abs_scale.lo;
-				real upper = limits->abs_scale.hi;
+				real lower = limits->contact_damage_scale.lo;
+				real upper = limits->contact_damage_scale.hi;
 				s_collision_damage_event event;
 				damage_event_initialize((s_damage_event *)&event,
 					((s_collision_damage_globals *)g_globals_tag)->collision_damage->tag_index);
-				real amount = (maximum_impulse - limits->abs_acceleration.lo) * (upper - lower) /
-					(limits->abs_acceleration.hi - limits->abs_acceleration.lo) + lower;
+				real amount = (maximum_impulse - limits->contact_impulse_bounds.lo) * (upper - lower) /
+					(limits->contact_impulse_bounds.hi - limits->contact_impulse_bounds.lo) + lower;
 				event.attack_category = _damage_collision;
 				event.scale = lower > amount ? lower : amount > upper ? upper : amount;
 				event.origin = *position;
@@ -301,12 +301,12 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 				real speed_ratio = striker_speed / maximum_speed;
 				real force = speed_ratio * striker_definition->apply_collision_damage_scale * scale * maximum_impulse;
 				if (maximum_speed >= k_collision_damage_epsilon &&
-					force > definition->game_acceleration.lo &&
-					definition->game_acceleration.hi - definition->game_acceleration.lo >= k_collision_damage_epsilon)
+					force > definition->transferred_force_bounds.lo &&
+					definition->transferred_force_bounds.hi - definition->transferred_force_bounds.lo >= k_collision_damage_epsilon)
 				{
 					// The target supplies the damage range and the striker can override the reported category.
-					real lower = definition->game_scale.lo;
-					real upper = definition->game_scale.hi;
+					real lower = definition->transferred_damage_scale.lo;
+					real upper = definition->transferred_damage_scale.hi;
 					real scale_span = upper - lower;
 					long damage_index = ((s_collision_damage_globals *)g_globals_tag)->collision_damage->tag_index;
 					{
@@ -327,8 +327,8 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 						}
 
 						// Credit the striker and apply both the collision and blast flags.
-						real damage_scale = (force - definition->game_acceleration.lo) * scale_span /
-							(definition->game_acceleration.hi - definition->game_acceleration.lo) + lower;
+						real damage_scale = (force - definition->transferred_force_bounds.lo) * scale_span /
+							(definition->transferred_force_bounds.hi - definition->transferred_force_bounds.lo) + lower;
 						event.scale = lower > damage_scale ? lower : damage_scale > upper ? upper : damage_scale;
 						object_get_damage_owner(component->object_index, &event.owner);
 						event.owner_object_index = component->object_index;

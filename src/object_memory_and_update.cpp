@@ -209,9 +209,11 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 				used = (byte *)loop->last + loop->last->size - loop->base;
 			// The thresholds are about 10% for continuing and 2.5% for a critical shortage.
 			long remaining = loop->size - used;
-			long free_headers = g_object_headers->maximum_count - g_object_headers->high_water_index;
-			result = remaining < k_continue_collection_bytes || free_headers < k_continue_collection_headers;
-			critical = remaining < k_critical_bytes || free_headers < k_critical_headers;
+			long headers_after_last_occupied = g_object_headers->maximum_count - g_object_headers->high_water_index;
+			result = remaining < k_continue_collection_bytes ||
+				headers_after_last_occupied < k_continue_collection_headers;
+			critical = remaining < k_critical_bytes ||
+				headers_after_last_occupied < k_critical_headers;
 		}
 		else
 			result = g_object_globals->active_garbage_count > k_stop_active_garbage;
@@ -912,8 +914,8 @@ void __stdcall object_update_after_physics(long object_index)
 	object->carried_by_platform = false;
 
 	// A change of bounds can already have reconnected the lights.
-	bool moved = object_update_bounding_sphere(object_index);
-	if ((header->flags & k_object_header_in_clusters) && !moved)
+	bool cluster_sphere_updated = object_update_bounding_sphere(object_index);
+	if ((header->flags & k_object_header_in_clusters) && !cluster_sphere_updated)
 		object_relink_attached_lights(object_index, k_remove_attached_lights, k_add_attached_lights, 0, false);
 
 	long child = object->first_child_index;

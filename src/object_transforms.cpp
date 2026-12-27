@@ -949,7 +949,7 @@ enum
 };
 dword g_object_animation_sample_mask_initialized;
 extern real_quaternion_transform *g_real_math_identity_transform;
-void __stdcall havok_component_update_node_matrices(byte *component, dword *mask, real amount);
+void __stdcall havok_component_update_node_matrices(byte *component, dword *mask, real height_offset);
 real biped_ragdoll_get_node_offset(long object_index);
 void render_model_get_default_orientations(s_render_model_tag_view const *definition, rigid_transform_scaled *orientations);
 bool object_has_animation_state(long object_index);
@@ -985,7 +985,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	long node_count = (dword)object->node_matrices_size / sizeof(transform4x3f);
 	transform4x3f *matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 	dword_flag_set(&object->object_flags, _object_has_deferred_nodes_bit, false);
-	bool stored = true;
+	bool stores_orientations = true;
 	if (((1 << definition->object_type_low) & k_object_biped_flag) &&
 		((s_biped_record *)OBJECT_DATUM_AT(object_index))->ragdoll_mode == _ragdoll_frozen)
 		return;
@@ -996,8 +996,9 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	if (component_index != NONE && (bool)((object->rigid_body_flags >> (long)_object_physics_active_bit) & 1))
 	{
 		byte *component = g_havok_components->data + (component_index & k_record_pool_index_mask) * sizeof(s_havok_component);
-		real amount = ((1 << definition->object_type_low) & k_object_biped_flag) ? biped_ragdoll_get_node_offset(object_index) : 0.0f;
-		havok_component_update_node_matrices(component, mask, amount);
+		real height_offset = ((1 << definition->object_type_low) & k_object_biped_flag) ?
+			biped_ragdoll_get_node_offset(object_index) : 0.0f;
+		havok_component_update_node_matrices(component, mask, height_offset);
 	}
 	// Where the orientations go: into the object, or into a shared buffer if it does not keep them
 	s_object_common_datum *current = OBJECT_DATUM_AT(object_index);
@@ -1007,7 +1008,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	else
 	{
 		orientations = g_scratch_pose.orientations;
-		stored = false;
+		stores_orientations = false;
 	}
 	long model_index = definition->model_tag_index;
 	s_model_tag_view *model = 0;
@@ -1045,7 +1046,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 					dword *sample_mask = 0;
 					// Only objects that store orientations can defer the nodes marked in the model.
 					// Bit 30 tells object_nodes_complete_for_rendering to sample them if needed.
-					if (stored && !((s_bit_vector const *)model->deferred_node_mask)->is_empty())
+					if (stores_orientations && !((s_bit_vector const *)model->deferred_node_mask)->is_empty())
 					{
 						memcpy(g_sampled_node_mask.mask, model->deferred_node_mask, sizeof(g_sampled_node_mask.mask));
 						((s_bit_vector *)g_sampled_node_mask.mask)->invert_all_bits();

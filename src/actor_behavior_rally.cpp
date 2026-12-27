@@ -614,7 +614,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		source.link_penalty = 0.0f;
 		source.has_point = true;
 		source.point = threat_state->path_position;
-		source.start_node_index = threat_state->sector_index;
+		source.start_sector_index = threat_state->sector_index;
 		source.ignored_object_index = actor->unit_index;
 
 		// Use the actor's current sector as the destination.

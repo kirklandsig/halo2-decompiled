@@ -659,9 +659,9 @@ struct s_node_matrix_cache
 	long count;
 	transform4x3f matrices[k_sky_cache_node_limit];
 };
-enum { k_sky_node_matrices_offset = 0x20, k_sky_render_cache_bytes = 0x6a8 };
-extern byte g_sky_render_cache[k_sky_render_cache_bytes];
-CHECK_LAYOUT(k_sky_node_matrices_offset + sizeof(s_node_matrix_cache) == k_sky_render_cache_bytes);
+enum { k_sky_node_matrices_offset = 0x20 };
+extern byte g_sky_render_cache[k_sky_model_cache_bytes];
+CHECK_LAYOUT(k_sky_node_matrices_offset + sizeof(s_node_matrix_cache) == k_sky_model_cache_bytes);
 #define SKY_NODE_MATRICES (*(s_node_matrix_cache *)(g_sky_render_cache + (long)k_sky_node_matrices_offset))
 
 extern long g_render_main_target_index;

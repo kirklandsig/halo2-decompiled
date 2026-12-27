@@ -533,7 +533,8 @@ void __stdcall online_friend_join_selected(long controller_index)
 
 /* Starts joining the game that the selected player's message invites to. For a player outside the friends list the
    game accepts the invitation and builds a friend record, and gives up without both a message and a session id. For a
-   friend, the existing record supplies the join target if either is missing. */
+   friend, the existing record supplies the join target if either is missing.
+   The inbox stores the two halves of the invitation time in FILETIME order. */
 // @retail 0x238f3f
 void __stdcall online_message_join_invited_game(long controller_index, void *message, unsigned __int64 session_id)
 {
@@ -706,7 +707,8 @@ void online_messages_delete_from_selection(long controller_index)
 	{
 		XUID const *entry_sender = NULL;
 
-		// The inbox stores a copy of the sender's XUID.
+		// The inbox stores both halves of the account ID and the flags.
+		// Deletion needs the guest number in those flags too.
 		if (entry)
 			entry_sender = (XUID const *)&entry->sender;
 

@@ -275,10 +275,12 @@ bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s
 	return result;
 }
 
+#define k_packed_signed_16_range 65535.0f
+
 /* Unpacks a signed 16-bit value to the range -1 to 1. */
 static inline real dequantize16(short value)
 {
-	return ((real)value * 2.0f + 1.0f) * (1.0f / 65535.0f);
+	return ((real)value * 2.0f + 1.0f) * (1.0f / k_packed_signed_16_range);
 }
 
 // Expands a pair of signed 16-bit texture coordinates.
@@ -393,12 +395,12 @@ void surface_interpolate_base_uv(s_draw_geometry *geometry, long triangle_index,
 		real bx = (real)pb[0], by = (real)pb[1];
 		real cx = (real)pc[0], cy = (real)pc[1];
 		point2f a, b, c;
-		a.x = (ax * 2.0f + 1.0f) * (1.0f / 65535.0f);
-		a.y = (ay * 2.0f + 1.0f) * (1.0f / 65535.0f);
-		b.x = (bx * 2.0f + 1.0f) * (1.0f / 65535.0f);
-		b.y = (by * 2.0f + 1.0f) * (1.0f / 65535.0f);
-		c.x = (cx * 2.0f + 1.0f) * (1.0f / 65535.0f);
-		c.y = (cy * 2.0f + 1.0f) * (1.0f / 65535.0f);
+		a.x = (ax * 2.0f + 1.0f) * (1.0f / k_packed_signed_16_range);
+		a.y = (ay * 2.0f + 1.0f) * (1.0f / k_packed_signed_16_range);
+		b.x = (bx * 2.0f + 1.0f) * (1.0f / k_packed_signed_16_range);
+		b.y = (by * 2.0f + 1.0f) * (1.0f / k_packed_signed_16_range);
+		c.x = (cx * 2.0f + 1.0f) * (1.0f / k_packed_signed_16_range);
+		c.y = (cy * 2.0f + 1.0f) * (1.0f / k_packed_signed_16_range);
 
 		*out_u = (c.x - a.x) * v + (b.x - a.x) * u + a.x;
 		*out_v = (c.y - a.y) * v + (b.y - a.y) * u + a.y;
@@ -407,14 +409,27 @@ void surface_interpolate_base_uv(s_draw_geometry *geometry, long triangle_index,
 	*out_v = pinned_real(*out_v, -k_light_sample_uv_bound, k_light_sample_uv_bound);
 }
 
-/* Unpacks a normal whose x, y and z take 11, 11 and 10 bits. */
+#define k_normal_xy_bits 11
+#define k_normal_xy_sign_shift 21
+#define k_normal_z_sign_shift 22
+#define k_normal_xy_half_step 1048576.0f
+#define k_normal_z_half_step 2097152.0f
+#define k_normal_xy_range 2047.0f
+#define k_normal_z_range 1023.0f
+
+/* Unpacks a normal whose x, y and z take 11, 11 and 10 bits.
+   Each left shift puts the component's sign in bit 31. Dividing by half a step in that
+   shifted value gives twice the signed component, as in dequantize16. */
 static inline void unpack_normal(dword value, vector3f *vector)
 {
-	vector->i = ((real)(long)(value << 21) * (1.0f / 1048576.0f) + 1.0f) * (1.0f / 2047.0f);
-	value >>= 11;
-	vector->j = ((real)(long)(value << 21) * (1.0f / 1048576.0f) + 1.0f) * (1.0f / 2047.0f);
-	value >>= 11;
-	vector->k = ((real)(long)(value << 22) * (1.0f / 2097152.0f) + 1.0f) * (1.0f / 1023.0f);
+	vector->i = ((real)(long)(value << k_normal_xy_sign_shift) * (1.0f / k_normal_xy_half_step) + 1.0f) *
+		(1.0f / k_normal_xy_range);
+	value >>= k_normal_xy_bits;
+	vector->j = ((real)(long)(value << k_normal_xy_sign_shift) * (1.0f / k_normal_xy_half_step) + 1.0f) *
+		(1.0f / k_normal_xy_range);
+	value >>= k_normal_xy_bits;
+	vector->k = ((real)(long)(value << k_normal_z_sign_shift) * (1.0f / k_normal_z_half_step) + 1.0f) *
+		(1.0f / k_normal_z_range);
 }
 
 // Returns true when it interpolates the corner normals into out. It leaves the result unnormalized.
@@ -984,7 +999,8 @@ void object_lighting_build_record(long object_type, s_light_sample const *sample
 #include "bitmap_texture_fetch.h"
 
 // Returns the texture if its cache entry remains valid beyond this frame, otherwise NULL.
-// The texture cache, bitmap loader and pixel sampler each use a view of the same bitmap record.
+// The samples below use s_bitmap_element for pixels. The cache takes the same record as
+// s_bitmap_data and the loader as s_bitmap_view.
 PRIVATE inline D3DTexture *surface_bitmap_cached(s_bitmap_data *bitmap)
 {
 	s_bitmap_predict_view *view = (s_bitmap_predict_view *)bitmap;
@@ -1047,15 +1063,16 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 		if (lightmap->bitmap_tag_index != NONE)
 		{
-			s_bitmap_data *bitmap = (s_bitmap_data *)bitmap_tag_get_bitmap(lightmap->bitmap_tag_index, bitmap_index);
-			if ((flags & k_light_sample_waits_for_bitmaps_flag) && bitmap && !bitmap_find_full_texture(bitmap))
+			s_bitmap_element *bitmap = bitmap_tag_get_bitmap(lightmap->bitmap_tag_index, bitmap_index);
+			if ((flags & k_light_sample_waits_for_bitmaps_flag) && bitmap &&
+				!bitmap_find_full_texture((s_bitmap_data *)bitmap))
 				bitmap_get_full_texture((s_bitmap_view *)bitmap);
 			if (bitmap)
 			{
 				// Without a texture, the bitmap's own pixels can still supply color.
-				if (!bitmap_get_texture_at_bias(bitmap, 0.0f))
+				if (!bitmap_get_texture_at_bias((s_bitmap_data *)bitmap, 0.0f))
 				{
-					if (!((s_bitmap_element *)bitmap)->base_address)
+					if (!bitmap->base_address)
 					{
 						bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f);
 						result = _light_sample_not_loaded;
@@ -1063,16 +1080,17 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 					else
 						result = _light_sample_taken;
 				}
-				else if (bitmap_find_full_texture(bitmap))
+				else if (bitmap_find_full_texture((s_bitmap_data *)bitmap))
 					result = _light_sample_taken;
 				else
 				{
 					// A smaller texture can stand in while full resolution loads.
-					bitmap_request_full_texture(bitmap);
-					if (bitmap_from_surface((D3DSurface *)bitmap_get_texture_at_bias(bitmap, 0.0f), temporary))
+					bitmap_request_full_texture((s_bitmap_data *)bitmap);
+					if (bitmap_from_surface((D3DSurface *)bitmap_get_texture_at_bias((s_bitmap_data *)bitmap, 0.0f),
+						temporary))
 					{
 						result = _light_sample_from_small_bitmap;
-						bitmap = (s_bitmap_data *)temporary;
+						bitmap = (s_bitmap_element *)temporary;
 					}
 					else
 						bitmap = NULL;
@@ -1082,8 +1100,8 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 			if (result != _light_sample_not_loaded && bitmap)
 			{
 				point2f uv = { u, v };
-				dword pixel = bitmap_sample_color((s_bitmap_element const *)bitmap, &uv, 1.0f);
-				if (((s_bitmap_element *)bitmap)->format == _bitmap_format_palette)
+				dword pixel = bitmap_sample_color(bitmap, &uv, 1.0f);
+				if (bitmap->format == _bitmap_format_palette)
 					pixel = lightmap_palette_get_color(palette_index, pixel);
 				unpack_color3f(pixel, out);
 			}
@@ -1106,32 +1124,32 @@ bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *
 {
 	bool result = true;
 	byte temporary[sizeof(s_bitmap_element)];
-	s_bitmap_data *sample_bitmap = NULL;
-	s_bitmap_data *bitmap = NULL;
+	s_bitmap_element *sample_bitmap = NULL;
+	s_bitmap_element *bitmap = NULL;
 	if (tag != NONE)
 	{
 		s_bitmap_tag *definition = (s_bitmap_tag *)g_tag_instances[tag & k_tag_index_mask].bytes;
 		if (definition && definition->bitmap_count > 0)
-			bitmap = (s_bitmap_data *)definition->bitmaps;
+			bitmap = definition->bitmaps;
 	}
-	if ((flags & k_light_sample_waits_for_bitmaps_flag) && bitmap && !bitmap_find_full_texture(bitmap))
+	if ((flags & k_light_sample_waits_for_bitmaps_flag) && bitmap && !bitmap_find_full_texture((s_bitmap_data *)bitmap))
 		bitmap_get_full_texture((s_bitmap_view *)bitmap);
 	if (bitmap)
 	{
-		if (!bitmap_get_texture_at_bias(bitmap, 0.0f))
+		if (!bitmap_get_texture_at_bias((s_bitmap_data *)bitmap, 0.0f))
 		{
-			if (((s_bitmap_element *)bitmap)->base_address)
+			if (bitmap->base_address)
 				sample_bitmap = bitmap;
 			else
 				bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f);
 		}
-		else if (bitmap_from_surface((D3DSurface *)bitmap_get_texture_at_bias(bitmap, 0.0f), temporary))
-			sample_bitmap = (s_bitmap_data *)temporary;
+		else if (bitmap_from_surface((D3DSurface *)bitmap_get_texture_at_bias((s_bitmap_data *)bitmap, 0.0f), temporary))
+			sample_bitmap = (s_bitmap_element *)temporary;
 	}
 	if (sample_bitmap)
 	{
 		point2f uv = { u, v };
-		unpack_color3f(bitmap_sample_color((s_bitmap_element const *)sample_bitmap, &uv, 1.0f), out);
+		unpack_color3f(bitmap_sample_color(sample_bitmap, &uv, 1.0f), out);
 	}
 	else
 	{

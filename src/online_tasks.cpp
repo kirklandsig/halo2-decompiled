@@ -41,6 +41,7 @@ const s_machine_address g_online_development_address_table[2] =
 };
 bool g_online_is_development_machine;
 
+// Creates the online task pool, checks the console address and clears the clan name cache.
 // @retail 0x6b3e0
 void online_tasks_initialize(void)
 {
@@ -98,6 +99,7 @@ long online_task_get_type(long task_index)
 	return ((s_online_operation_record *)g_online_tasks->data)[task_index & (int)k_online_task_slot_mask].type;
 }
 
+// Starts a walk just before the first task slot.
 static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 {
 	iterator->data = g_online_tasks;
@@ -114,7 +116,7 @@ PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, lon
 	{
 		for (; index < *(const volatile long *)&pool->high_water_index; index++)
 		{
-			if (pool->bitmap[index >> 5] & (1 << (index & 0x1f)))
+			if (pool->bitmap[index >> k_record_pool_word_shift] & (1 << (index & k_record_pool_bit_mask)))
 			{
 				result = index;
 				break;
@@ -124,8 +126,8 @@ PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, lon
 	return result;
 }
 
-/* Returns the next occupied task or null at the end. Saves the slot number and the task index
-   including its salt in the iterator. */
+/* Returns the next occupied task or null at the end. The iterator saves both the slot number
+   and the task index. The high half of the index, the salt, distinguishes successive uses of a slot. */
 PRIVATE __forceinline s_online_operation_record *online_task_iterator_advance(s_record_pool_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
@@ -202,6 +204,7 @@ struct s_online_task_iterator
 	s_record_pool_iterator iterator;
 };
 
+// Starts the disposal walk with both references to the task pool.
 static __forceinline void online_task_iterator_begin(s_online_task_iterator *iterator)
 {
 	online_task_iterator_new(&iterator->iterator);
@@ -227,6 +230,7 @@ static __forceinline s_online_operation_record *online_task_iterator_step(s_onli
 		iterator->iterator.datum_index = NONE;
 		result = 0;
 	}
+	// The slot header with the salt starts each task record.
 	return (s_online_operation_record *)result;
 }
 
@@ -317,6 +321,7 @@ void online_tasks_dispose_all(void)
 	}
 }
 
+// Closes all online tasks, releases the pool and clears any pending clan lookup.
 // @retail 0x6b450
 void online_tasks_dispose(void)
 {
@@ -1166,7 +1171,7 @@ static __forceinline long online_task_next_absolute_index(s_record_pool *data, l
 		dword *bits = data->bitmap;
 		do
 		{
-			if (bits[index >> 5] & (1 << (index & 0x1f)))
+			if (bits[index >> k_record_pool_word_shift] & (1 << (index & k_record_pool_bit_mask)))
 			{
 				result = index;
 				break;
@@ -1177,6 +1182,7 @@ static __forceinline long online_task_next_absolute_index(s_record_pool *data, l
 	return result;
 }
 
+// Returns the next occupied task or null and saves its index for the update loop.
 static __forceinline s_online_operation_record *online_task_next(s_record_pool_iterator *iterator, s_record_pool *data)
 {
 	long index = online_task_next_absolute_index(iterator->data, iterator->index + 1);

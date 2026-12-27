@@ -1,5 +1,6 @@
-/* How an actor searches for a route through sectors, saves links to avoid on a retry and turns
-   the route into steps it can follow. */
+/* How an actor searches for a route through sectors (patches of navigable surface), saves links
+   to avoid on a retry and turns the route into steps it can follow. A search node records one way
+   into a sector. Several nodes can lead into the same sector. */
 
 #ifndef PATH_H
 #define PATH_H
@@ -51,7 +52,7 @@ struct s_path_source
 	bool has_point; /* Set when the caller supplies an origin. */
 	byte unknown11[3];
 	s_path_node_position point;
-	long start_node_index; /* Sector containing point. */
+	long start_sector_index; /* Sector containing point. */
 	union
 	{
 		byte repeller_settings[0x44 - 0x28];

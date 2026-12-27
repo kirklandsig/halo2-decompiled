@@ -766,7 +766,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			else
 			{
 				start = &state->source.point.point;
-				start_node = state->source.start_node_index;
+				start_node = state->source.start_sector_index;
 			}
 			point3f const *goal = &steps[step_index].point.point;
 			long goal_node = steps[step_index].sector_index;
@@ -1027,7 +1027,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						if (j == 0)
 						{
 							from = &state->source.point.point;
-							sector = state->source.start_node_index;
+							sector = state->source.start_sector_index;
 						}
 						else
 						{

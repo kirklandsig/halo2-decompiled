@@ -69,7 +69,8 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	for (long i = 0; i < count; i++)
 	{
 		s_online_message_entry *entry = &entries[i];
-		// The entry keeps the sender's XUID as three longs.
+		// The first two longs form the 64-bit account ID in an Xbox user ID (XUID).
+		// The third holds flags, including the guest number, which this search ignores.
 		if (((XUID const *)&entry->sender)->qwUserID == sender->qwUserID &&
 			(mode == _selected_player_friend || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
 			(mode == _selected_player_clan_member || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
@@ -94,6 +95,7 @@ bool online_messages_has_friend_request_from(const XUID *sender, DWORD controlle
 	online_messages_enumerate(controller_index, entries, &count);
 	for (long i = 0; i < count; i++)
 	{
+		// The first two longs hold the account ID. Guest flags do not affect this test.
 		if (((XUID const *)&entries[i].sender)->qwUserID == sender->qwUserID &&
 			TEST_FIELD_BIT(entries[i].flag_bits.is_friend_request))
 		{
@@ -622,7 +624,7 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_online_mess
 }
 
 // Starts sending the message as an invitation to the user's own clan, to a user id or, without one, to a gamertag.
-// Fails if the user has no clan.
+// Returns the service result or E_FAIL if the request cannot start, including when the user has no clan.
 // @retail 0x8f500
 HRESULT online_message_block_send_team_recruit(s_online_message_block *block, long controller_index, const XUID *xuid,
 	const char *gamertag)
@@ -680,6 +682,7 @@ done:
 }
 
 // Starts sending the message as an invitation to the game session, to one or more users.
+// Returns the service result or E_FAIL without a task. XNKID is the service's session ID.
 // @retail 0x8f7e0
 HRESULT online_message_block_send_game_invite(long controller_index, s_session_id *session_id,
 	s_online_message_block *block, const XUID *recipients, long recipient_count)
@@ -708,7 +711,8 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_session_i
 	return E_FAIL;
 }
 
-// Starts sending a plain message to one or more users. Advances the task once before the wait screen opens.
+// Starts sending a plain message to one or more users and returns the service result or E_FAIL without a task.
+// Advances the task once before the wait screen opens.
 // @retail 0x8f8b0
 HRESULT online_message_block_send_message(long controller_index, s_online_message_block *block, const XUID *recipients,
 	long recipient_count)

@@ -256,7 +256,7 @@ static inline void path_source_set_point(s_path_source *source, s_path_node_posi
 {
 	source->has_point = true;
 	source->point = *point;
-	source->start_node_index = start_sector_index;
+	source->start_sector_index = start_sector_index;
 }
 
 // Sets the starting point, clearance radius and link penalty for the actor's path search.

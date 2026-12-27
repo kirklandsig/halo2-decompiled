@@ -102,8 +102,8 @@ public:
 
 	void update_selection();
 	void update_unavailable_text();
-	void update_friend_status(XONLINE_FRIEND const *friend_, s_friend_presence_status *session);
-	void update_friend_details(XONLINE_FRIEND const *friend_, s_friend_presence_status *session);
+	void update_friend_status(XONLINE_FRIEND const *friend_, s_friend_presence_status *presence);
+	void update_friend_details(XONLINE_FRIEND const *friend_, s_friend_presence_status *presence);
 
 	c_y_menu_player_selected_list list;
 	long task_index;
@@ -575,14 +575,14 @@ void c_y_menu_player_selected_screen::update_tree()
 	{
 		s_target_player_selection friend_selection;
 		window_manager_get_target_player(&friend_selection);
-		s_friend_presence_status session;
+		s_friend_presence_status presence;
 		bool present = online_friend_get_presence_status(&friend_selection.friend_record,
-			&session);
+			&presence);
 		if (online_title_is_this_title(friend_selection.friend_record.dwTitleID))
-			screen->update_friend_details(&friend_selection.friend_record, &session);
+			screen->update_friend_details(&friend_selection.friend_record, &presence);
 		// As in the original, this branch is unreachable. Recognized presence requires this title.
 		else if (present)
-			screen->update_friend_status(&friend_selection.friend_record, &session);
+			screen->update_friend_status(&friend_selection.friend_record, &presence);
 		else
 			y_menu_show_friend_title(&friend_selection.friend_record, (c_widget *)screen);
 	}
@@ -612,7 +612,7 @@ struct s_friend_text
    with a note on whether the friend can be joined, and for how long. */
 // @retail 0x2b642e
 void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const *friend_,
-	s_friend_presence_status *session)
+	s_friend_presence_status *presence)
 {
 	c_ui_widget *status = find_text(k_first_detail_label + 1);
 	c_ui_widget *time = find_text(k_first_detail_label + 2);
@@ -621,13 +621,13 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 	y_menu_show_friend_title(friend_, (c_widget *)this);
 
 	/* What the friend does, and whether the user can join. */
-	if (session->state == _friend_presence_in_menus)
+	if (presence->state == _friend_presence_in_menus)
 	{
 		// A privacy setting distinguishes a lobby from the menus.
-		if (session->lobby_privacy)
+		if (presence->lobby_privacy)
 		{
 			message.load((c_widget *)this, _player_text_in_lobby);
-			switch (session->lobby_privacy)
+			switch (presence->lobby_privacy)
 			{
 			case _friend_lobby_invite_only:
 				suffix.load((c_widget *)this, _player_text_invite_only);
@@ -663,18 +663,18 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 			message.text[k_ui_text_capacity - 1] = 0;
 		}
 	}
-	else if (session->state == _friend_presence_in_campaign)
+	else if (presence->state == _friend_presence_in_campaign)
 	{
 		message.load((c_widget *)this, _player_text_in_campaign);
 		suffix.load((c_widget *)this, _player_text_not_joinable);
 		unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 		message.text[k_ui_text_capacity - 1] = 0;
 	}
-	else if (session->multiplayer_mode == _friend_plays_without_hopper)
+	else if (presence->multiplayer_mode == _friend_plays_without_hopper)
 	{
 		// Custom games keep the lobby's rules for joining.
 		message.load((c_widget *)this, _player_text_in_multiplayer_game);
-		switch (session->lobby_privacy)
+		switch (presence->lobby_privacy)
 		{
 		case _friend_lobby_invite_only:
 			suffix.load((c_widget *)this, _player_text_invite_only);
@@ -702,8 +702,8 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 			break;
 		}
 	}
-	else if (session->multiplayer_mode == _friend_plays_in_limited_hopper ||
-		session->multiplayer_mode == _friend_plays_in_open_hopper)
+	else if (presence->multiplayer_mode == _friend_plays_in_limited_hopper ||
+		presence->multiplayer_mode == _friend_plays_in_open_hopper)
 	{
 		// The menu marks every matchmaking game as unjoinable.
 		message.load((c_widget *)this, _player_text_in_hopper_game);
@@ -723,7 +723,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 		status->widget_get_text_buffer()->set_text(message.text);
 	}
 	// A positive duration adds hours and minutes below the status.
-	if (time && y_menu_format_elapsed_time((s_friend_elapsed_time *)session, (c_widget *)this, message.text))
+	if (time && y_menu_format_elapsed_time((s_friend_elapsed_time *)presence, (c_widget *)this, message.text))
 	{
 		time->is_visible = true;
 		time->widget_get_text_buffer()->set_text(message.text);
@@ -767,7 +767,7 @@ enum
    start when the friend has a session and the last refresh is over a minute old. */
 // @retail 0x2b65b8
 void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const *friend_,
-	s_friend_presence_status *session)
+	s_friend_presence_status *presence)
 {
 	s_friend_text message, format;
 	unsigned row = 0;
@@ -821,7 +821,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 		byte *screen_base = (byte *)this;
 		// Presence supplies the details until the session reports its state.
 		if (!has_session_details || !friend_game_details.state)
-			update_friend_status(friend_, session);
+			update_friend_status(friend_, presence);
 		else
 		{
 			short state = friend_game_details.state;

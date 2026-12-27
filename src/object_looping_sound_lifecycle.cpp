@@ -22,6 +22,7 @@ void sound_classes_fade_in_map(void);
 enum
 {
 	k_maximum_object_looping_sounds = 1024,
+	k_sound_none_fill = 0xff,
 	k_full_portal_scale = 0xffff
 };
 
@@ -55,7 +56,7 @@ void object_looping_sounds_initialize(void)
 }
 
 // Empties the looping sound pool for a new map and resets door obstruction, gains and the filter.
-// Clears each listener's ambient sound indices and the impulse slots that track sounds played once.
+// Resets each listener's detail loop and environment tag indices and the slots for one-shot sounds.
 // Filling both arrays with 0xff sets the indices to NONE. A slot with tag_index equal to NONE is free.
 // @retail 0x188870
 void object_looping_sounds_initialize_for_new_map(void)
@@ -67,7 +68,7 @@ void object_looping_sounds_initialize_for_new_map(void)
 		data_make_valid_inlined(sounds);
 
 		s_looping_sound_globals *globals = g_object_looping_sound_globals;
-		memset(globals->indices, 0xff, sizeof(globals->indices));
+		memset(globals->indices, k_sound_none_fill, sizeof(globals->indices));
 		globals->latest_sound_end_time = 0;
 		globals->ducking_end_time = 0;
 
@@ -76,7 +77,8 @@ void object_looping_sounds_initialize_for_new_map(void)
 		{
 			globals->scales[j] = scale;
 		}
-		memset(globals->slots, 0xff, sizeof(globals->slots));
+		// The fill covers the whole slot, even active. Only the tag marks an empty slot.
+		memset(globals->slots, k_sound_none_fill, sizeof(globals->slots));
 
 		for (long k = 0; k < (long)(sizeof(globals->gains) / sizeof(globals->gains[0])); k++)
 		{
@@ -132,16 +134,16 @@ void sound_classes_fade_on_finish(void)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		long decibels = sound_gain_to_decibels(0.0f);
-		long const &silence = decibels;
+		long decibel_bits = sound_gain_to_decibels(0.0f);
+		long const &silence = decibel_bits;
 		sound_classes_fade_by_name("", silence, k_match_end_fade_seconds);
-		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
-		sound_classes_fade_by_name("ambient_nature", decibels, k_match_end_fade_seconds);
-		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
-		sound_classes_fade_by_name("ambient_machinery", decibels, k_match_end_fade_seconds);
-		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
+		decibel_bits = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
+		sound_classes_fade_by_name("ambient_nature", decibel_bits, k_match_end_fade_seconds);
+		decibel_bits = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
+		sound_classes_fade_by_name("ambient_machinery", decibel_bits, k_match_end_fade_seconds);
+		decibel_bits = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
 		// As in the original, no sound class label matches this request.
-		sound_classes_fade_by_name("ambient_computers", decibels, k_match_end_fade_seconds);
+		sound_classes_fade_by_name("ambient_computers", decibel_bits, k_match_end_fade_seconds);
 	}
 }
 
@@ -154,15 +156,15 @@ void sound_classes_fade_in_map(void)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		long decibels = sound_gain_to_decibels(0.0f);
-		long const &silence = decibels;
+		long decibel_bits = sound_gain_to_decibels(0.0f);
+		long const &silence = decibel_bits;
 		sound_classes_fade_by_name("", silence, 0.0f);
-		decibels = sound_gain_to_decibels(g_math_real_one);
+		decibel_bits = sound_gain_to_decibels(g_math_real_one);
 		_ReadWriteBarrier();
-		sound_classes_fade_by_name("", decibels, k_map_fade_in_seconds);
-		decibels = sound_gain_to_decibels(g_math_real_one);
+		sound_classes_fade_by_name("", decibel_bits, k_map_fade_in_seconds);
+		decibel_bits = sound_gain_to_decibels(g_math_real_one);
 		// As in the original, no sound class label matches this request.
-		sound_classes_fade_by_name("scripted_dialog_player", decibels, 0.0f);
+		sound_classes_fade_by_name("scripted_dialog_player", decibel_bits, 0.0f);
 	}
 }
 #pragma function(_ReadWriteBarrier)

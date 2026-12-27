@@ -87,12 +87,12 @@ static inline bool session_manager_find_party(c_network_game_session **session)
 	bool result = false;
 	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.party_session;
-		if (current->state)
+		c_network_game_session *party_session = (c_network_game_session *)g_session_lifecycle_state.party_session;
+		if (party_session->state)
 		{
 			if (session)
 			{
-				*session = current;
+				*session = party_session;
 			}
 			result = true;
 		}
@@ -105,12 +105,12 @@ static inline bool session_manager_find_match(c_network_game_session **session)
 	bool result = false;
 	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *other = (c_network_game_session *)g_session_lifecycle_state.match_session;
-		if (other->state)
+		c_network_game_session *match_session = (c_network_game_session *)g_session_lifecycle_state.match_session;
+		if (match_session->state)
 		{
 			if (session)
 			{
-				*session = other;
+				*session = match_session;
 			}
 			result = true;
 		}
@@ -331,6 +331,7 @@ long network_session_manager_get_matchmaking_status(void)
 	return status;
 }
 
+// Returns the session's lobby status or _matchmaking_status_none if the session is no longer live.
 static inline long session_get_lobby_status_code(c_network_game_session *session)
 {
 	long result = _matchmaking_status_none;

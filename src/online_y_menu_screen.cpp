@@ -113,7 +113,7 @@ void c_y_menu_tab_screen::update_tree()
 	long profile_index;
 	s_y_menu_record_view record;
 	s_clan_membership membership;
-	word state[(int)k_ui_text_capacity];
+	word clan_rank_name[(int)k_ui_text_capacity];
 	word format[(int)k_ui_text_capacity];
 
 	c_ui_widget::update_tree();
@@ -133,11 +133,11 @@ void c_y_menu_tab_screen::update_tree()
 	if (shows_clan_rank && player_slot_get_clan_roster_entry(get_controller_index(),
 		(s_player_clan_roster_entry *)&membership))
 	{
-		state[0] = 0;
+		clan_rank_name[0] = 0;
 		format[0] = 0;
-		clan_rank_get_name(membership.rank, state);
+		clan_rank_get_name(membership.rank, clan_rank_name);
 		ui_definition_get_string(_player_text_name_and_clan_rank, format);
-		unicode_string_format(text.text, format, record.name, state);
+		unicode_string_format(text.text, format, record.name, clan_rank_name);
 	}
 	else if (record.group_title[0])
 	{
@@ -326,6 +326,7 @@ c_y_menu_recent_players_screen::c_y_menu_recent_players_screen(long channel, lon
 {
 }
 
+// Destroys the Recent Players tab and its list.
 // @retail 0x2317d2 deleting c_y_menu_recent_players_screen
 // @retail 0x231826 destructor c_y_menu_recent_players_screen
 // @retail 0x2317f0 destructor c_y_menu_recent_players_list
