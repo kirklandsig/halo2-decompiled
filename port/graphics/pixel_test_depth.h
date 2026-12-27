@@ -40,7 +40,7 @@ static void test_nearest_wins(void)
 	expect_rectangle(40, 40, 200, 140, 0xffffffffu, 0xffc02020);
 	expect_rectangle(120, 80, 280, 180, 0xffffffffu, 0xff20c020);
 	TEST_CHECK("pixel", "the depth test (w, less or equal, written): the nearest of three quads wins wherever they "
-		"meet, drawn far, near, farther", backend_holds_expected());
+		"meet, drawn far, near, farther", drawn_as_expected());
 	/* a second pass over the same corners under the equal test, writing no depth, as the game draws a surface's
 	   later passes */
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
@@ -49,7 +49,7 @@ static void test_nearest_wins(void)
 	quad(20, 20, 300, 200, 5999, 5999, 0xffffffff);
 	expect_rectangle(120, 80, 280, 180, 0xffffffffu, 0xffe0e020);
 	TEST_CHECK("pixel", "a second pass with the equal test over the same corners draws exactly the first pass's "
-		"visible pixels; another depth draws none", backend_holds_expected());
+		"visible pixels; another depth draws none", drawn_as_expected());
 }
 
 /* Across a quad 1/w is weighed, not w: a quad from w 1000 at its left edge to 9000 at its right crosses a flat one at
@@ -103,7 +103,7 @@ static void test_depth_across_quads(void)
 		{ 20, 420, CLEARED_DEPTH } };
 	for (unsigned i = 0; depth_ok && i < sizeof(checks) / sizeof(checks[0]); i++)
 	{
-		DWORD word = *(DWORD *)(depth_words + ((size_t)checks[i].y * g_width + checks[i].x) * 4);
+		DWORD word = depth_buffer_word(depth_words, checks[i].x, checks[i].y);
 		if (word != checks[i].word)
 		{
 			printf("depth word at %ld %ld: %08lx, not %08lx\n", checks[i].x, checks[i].y, (unsigned long)word,
@@ -114,7 +114,7 @@ static void test_depth_across_quads(void)
 	/* in the cut triangle, w between the near plane and 2000 */
 	if (depth_ok)
 	{
-		DWORD word = *(DWORD *)(depth_words + ((size_t)420 * g_width + 320) * 4) >> 8;
+		DWORD word = depth_buffer_word(depth_words, 320, 420) >> 8;
 		depth_ok = word > 100 && word < 2000;
 	}
 	TEST_CHECK("pixel", "the depth words hold w (24 bits above the stencil byte) where the test wrote it, the clear "
@@ -144,18 +144,7 @@ static inline __attribute__((always_inline)) bool issue_visibility_test(visibili
 		D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_REPLACE);
 		D3DDevice_SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
 	}
-	DWORD **device = (DWORD **)D3D__pDevice;
-	DWORD volatile *push = device[0];
-	if (push >= device[1])
-	{
-		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
-		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
-	}
-	/* two words from 0x17c8 on: 1 clears the pixel count, 1 at 0x17cc begins to count */
-	push[0] = 0x817c8;
-	push[1] = 1;
-	push[2] = 1;
-	device[0] = (DWORD *)(push + 3);
+	begin_pixel_count(PORT_LOAD(void *, D3D__pDevice));
 	quad((float)test.x0, (float)test.y0, (float)test.x1, (float)test.y1, test.w, test.w, 0xffffffff);
 	bool const ended = D3DDevice_EndVisibilityTest(test.index) == S_OK;
 	if (test.stencil)
@@ -241,7 +230,7 @@ static void test_visibility_tests(void)
 	depth_kept = depth_kept && port_backend_read_depth_buffer(depth_after, bytes) == bytes &&
 		memcmp(depth_before, depth_after, bytes) == 0;
 	TEST_CHECK("pixel", "the visibility tests' draws (no colour, no depth write) leave every pixel and depth word "
-		"as it was", depth_kept && backend_holds_expected());
+		"as it was", depth_kept && drawn_as_expected());
 	check_visibility_counts(before);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 }
@@ -259,18 +248,13 @@ static float slanted_floor_w(float x)
    first is not drawn either */
 static void test_depth_offset(void)
 {
-	float const offset = -200.0f, slope = 0.0f;
-	DWORD offset_word, slope_word;
-	memcpy(&offset_word, &offset, sizeof(offset_word));
-	memcpy(&slope_word, &slope, sizeof(slope_word));
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
 	quad(340, 20, 620, 120, 6000, 6000, 0xff303030);
 	expect_rectangle(340, 20, 620, 120, 0xffffffffu, 0xff303030);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
-	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, offset_word);
-	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, slope_word);
+	set_depth_offset(-200.0f, 0.0f);
 	quad(350, 30, 430, 110, 6150, 6150, 0xffd0a020);
 	expect_rectangle(350, 30, 430, 110, 0xffffffffu, 0xffd0a020);
 	quad(440, 30, 520, 110, 6250, 6250, 0xffffffff);
@@ -337,7 +321,7 @@ static bool words_are(long x0, long y0, long x1, long y1, DWORD word)
 static void draw_into_stencils(D3DSurface *colour)
 {
 	memcpy(colour, g_depth, sizeof(*colour));
-	colour->Format = COLOR_LEVEL;
+	colour->Format = COLOR_SURFACE;
 	D3DDevice_SetRenderTarget(colour, g_depth);
 	set_viewport(0, 0, g_width, g_height);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1);
@@ -373,8 +357,8 @@ static void test_stencils_drawn_as_colours(void)
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
 	quad(200, 100, 300, 200, 3000, 3000, 0xff0000c8);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x306);     /* the target's color */
-	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 0);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, PORT_BLEND_DEST_COLOR);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, PORT_BLEND_ZERO);
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	quad(250, 100, 300, 200, 3000, 3000, 0xffffff33);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);

@@ -17,6 +17,7 @@
                             draws, visibility tests and texture uploads. */
 
 #include "test_drawing.h"
+#include "graphics_pixel.h"
 
 enum
 {
@@ -101,7 +102,7 @@ static void set_part(int part, int value)
 		break;
 	case PART_BLEND:
 		D3DDevice_SetRenderState(D3DRS_SRCBLEND, value ? D3DBLEND_CONSTANTCOLOR : D3DBLEND_SRCALPHA);
-		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? 0x8002 /* one minus the constant color */ : D3DBLEND_INVSRCALPHA);
+		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? PORT_BLEND_INV_CONSTANT_COLOR : D3DBLEND_INVSRCALPHA);
 		break;
 	case PART_BLEND_COLOUR:
 		D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, value ? 0x40a06020 : 0xc02060a0);
@@ -129,21 +130,10 @@ static void set_part(int part, int value)
 	}
 }
 
-/* a draw a visibility test counts, begun with the header and two words that visibility_slots_draw puts into the push
-   buffer (the count cleared, the counting on); its pixels are written like any other's */
+/* Count the pixels of one random quad without changing what it draws. */
 static void counted_quad(DWORD index)
 {
-	DWORD **device = (DWORD **)D3D__pDevice;
-	DWORD volatile *push = device[0];
-	if (push >= device[1])
-	{
-		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
-		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
-	}
-	push[0] = 0x817c8;
-	push[1] = 1;
-	push[2] = 1;
-	device[0] = (DWORD *)(push + 3);
+	begin_pixel_count(PORT_LOAD(void *, D3D__pDevice));
 	random_quad();
 	D3DDevice_EndVisibilityTest(index);
 }
@@ -352,7 +342,7 @@ static D3DTexture *random_mipped(void)
 
 static D3DTexture *random_rows(void)
 {
-	D3DTexture *rows = D3DDevice_CreateTexture2(7, 5, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+	D3DTexture *rows = D3DDevice_CreateTexture2(7, 5, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
 	D3DTexture_LockRect(rows, 0, &locked, NULL, 0);
 	for (int y = 0; y < 5; y++)

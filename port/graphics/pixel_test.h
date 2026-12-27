@@ -6,23 +6,26 @@
 #define PORT_GRAPHICS_PIXEL_TEST_H
 
 #include "test_drawing.h"
+#include "graphics_pixel.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 /* the numbers the device's calls take and the place of a backend count */
 enum
 {
-	/* D3DDevice_CreateTexture2's formats of 32 bits a texel */
-	SWIZZLED_32 = 0x06, LINEAR_32 = 0x12,
+	/* Device formats shared by the font, palette, block and random texture tests. */
+	LINEAR_A4R4G4B4 = 0x1d, FORMAT_P8 = 0x0b, FORMAT_DXT1 = 0x0c,
+	/* PSCombinerCount adds these flags to the stage count. Select by the high alpha bit
+	   and give each stage its own C0 and C1 constants. */
+	MUX_ALPHA_MSB = 0x100, PER_STAGE_C0 = 0x1000, PER_STAGE_C1 = 0x10000,
+	COMBINER_FLAGS = MUX_ALPHA_MSB | PER_STAGE_C0 | PER_STAGE_C1,
 	/* D3DDevice_Clear's flags: the colour's four channels, the depth, the stencil */
 	CLEAR_COLOR = 0xf0, CLEAR_DEPTH = 1, CLEAR_STENCIL = 2,
 	/* D3DRS_COLORWRITEENABLE: all four channels, or all but the alpha */
 	WRITE_ALL = 0x1010101, WRITE_COLORS = 0x10101,
 	/* the registers plain_program shows: the vertex colour, the first stage's texel */
 	SHOW_VERTEX_COLOR = 4, SHOW_TEXEL = 8,
-	/* the header words of a surface and of a texture the test makes itself over memory it has: what it is
-	   (Common), and one linear level of 32 bits for each pixel, a colour's or a depth's (Format) */
-	SURFACE_HEADER = 0x50001, TEXTURE_HEADER = 0x40001,
-	COLOR_LEVEL = 0x11229, DEPTH_LEVEL = 0x12e29,
+	/* A texture header with one reference over memory supplied by the test. */
+	TEXTURE_HEADER = PORT_COMMON_TYPE_TEXTURE | 1,
 	/* port_backend_counts's place for the images copied back to the memory */
 	COPIES_BACK = 4
 };
@@ -110,21 +113,9 @@ static bool nearly_expected(void)
 	return far <= LIGHT_PIXELS;
 }
 
-/* whether the frame matches the test's copy. The lighter way replaces the copy with what it reads */
-static bool backend_holds_expected(void)
-{
-	unsigned bytes = g_width * g_height * 4;
-	if (port_backend_read_back_buffer(g_read, bytes) != bytes)
-		return false;
-	return light_asked_for() ? nearly_expected() : memcmp(g_read, g_expected, bytes) == 0;
-}
-
-/* tells the first pixel that differs, under this name */
+/* Report the first mismatched pixel in the frame already read into g_read. */
 static void show_difference(char const *what)
 {
-	unsigned bytes = g_width * g_height * 4;
-	if (port_backend_read_back_buffer(g_read, bytes) != bytes)
-		return;
 	DWORD const *read = (DWORD const *)g_read;
 	for (DWORD i = 0; i < g_width * g_height; i++)
 		if (read[i] != g_expected[i])
@@ -136,14 +127,36 @@ static void show_difference(char const *what)
 		}
 }
 
-/* Checks whether the backend's frame matches the test's copy. On an exact comparison it reports the first pixel
-   that differs under this name. */
-static bool drawn_as_expected(char const *what)
+/* Return true if the frame matches the test's copy. For an exact comparison, report the first mismatch if named.
+   The lighter path reports its own differences and replaces the copy with the frame it read. */
+static bool drawn_as_expected(char const *what = NULL)
 {
-	bool same = backend_holds_expected();
-	if (!same)
+	unsigned const bytes = g_width * g_height * 4;
+	if (port_backend_read_back_buffer(g_read, bytes) != bytes)
+		return false;
+	if (light_asked_for())
+		return nearly_expected();
+	if (memcmp(g_read, g_expected, bytes) == 0)
+		return true;
+	if (what)
 		show_difference(what);
-	return same;
+	return false;
+}
+
+/* Read the 24-bit depth and low stencil byte together from a full frame of depth words. */
+static inline __attribute__((always_inline)) DWORD depth_buffer_word(unsigned char const *words, long x, long y)
+{
+	return ((DWORD const *)words)[(size_t)y * g_width + x];
+}
+
+/* Pass the bit patterns of the constant and slope-dependent depth offsets as render states. */
+static void set_depth_offset(float offset, float slope)
+{
+	DWORD offset_word, slope_word;
+	memcpy(&offset_word, &offset, sizeof(offset_word));
+	memcpy(&slope_word, &slope, sizeof(slope_word));
+	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, offset_word);
+	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, slope_word);
 }
 
 /* Read from the last copy in g_read without asking the device for a new one. */
@@ -280,7 +293,6 @@ static void solid(float x0, float y0, float x1, float y1, DWORD color, bool cloc
 static void text_states(void)
 {
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_COLORS);
-	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
@@ -324,7 +336,7 @@ static void text_program(DWORD color0)
 	g_program.PSRGBOutputs[1] = 0xac;
 	g_program.PSAlphaInputs[1] = 0x1a111814;
 	g_program.PSAlphaOutputs[1] = 0xac;
-	g_program.PSCombinerCount = 0x11102;
+	g_program.PSCombinerCount = COMBINER_FLAGS | 2;
 	g_program.PSFinalCombinerInputsABCD = 0xc;
 	g_program.PSFinalCombinerInputsEFG = 0x1c00;
 	D3DDevice_SetPixelShaderProgram(&g_program);
@@ -463,7 +475,7 @@ static DWORD place_below_nought(DWORD mode, int texel, int texels)
 
 /* the one colour of a level of a cube map's face as the test fills it: the face in the red, the level in the green
    (falling) and in the blue (rising), so that two levels weighed give a colour between */
-static DWORD level_texel(DWORD face, DWORD level)
+static constexpr DWORD level_texel(DWORD face, DWORD level)
 {
 	return 0xff000000u | ((face * 40 + 20) << 16) | ((0xc0 - level * 0x20) << 8) | (0x20 + level * 0x20);
 }

@@ -89,9 +89,9 @@ static void scene(DWORD number)
 
 /* Return a hash of all surface words. The first pixel lies outside the
    viewport, so *drawn counts words that differ from the clear value.
-   *most is the largest low byte. On the colour surface it counts the
+   If requested, *most is the largest low byte. On the colour surface it counts the
    most contributions to one pixel, up to saturation at 255. */
-static DWORD checksum(D3DSurface *surface, int *drawn, DWORD *most)
+static inline __attribute__((always_inline)) DWORD checksum(D3DSurface *surface, int *drawn, DWORD *most)
 {
 	int changed = 0;
 	DWORD largest = 0;
@@ -105,12 +105,13 @@ static DWORD checksum(D3DSurface *surface, int *drawn, DWORD *most)
 		{
 			sum = (sum ^ row[x]) * 16777619u;
 			changed += row[x] != *(DWORD const *)locked.pBits;
-			if ((row[x] & 0xff) > largest)
+			if (most && (row[x] & 0xff) > largest)
 				largest = row[x] & 0xff;
 		}
 	}
 	*drawn = changed;
-	*most = largest;
+	if (most)
+		*most = largest;
 	D3DSurface_UnlockRect(surface);
 	return sum;
 }
@@ -140,7 +141,7 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	for (int z = 0; z < 3; z++)
 	{
-		DWORD sums[2][2], most = 0, unread;
+		DWORD sums[2][2], most = 0;
 		int drawn[2][2];   /* pixels and depths that are not the clear's */
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, z);
 		port_outside_counts_of(before);
@@ -151,7 +152,7 @@ int main()
 			D3DDevice_SetRenderTarget(back, depth);
 			scene(z);
 			sums[way][0] = checksum(back, &drawn[way][0], &most);
-			sums[way][1] = checksum(depth, &drawn[way][1], &unread);
+			sums[way][1] = checksum(depth, &drawn[way][1], NULL);
 			D3DDevice_Swap(0);
 			D3DResource_Release(back);
 			port_outside_choose(kept);

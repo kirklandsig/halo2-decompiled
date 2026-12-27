@@ -78,17 +78,24 @@ static D3DTexture *make_texture_of_levels(void)
 	return levels;
 }
 
+/* Show a texture register after mapping the inputs to the dot products.
+   Set PSDotMapping before selecting the program, since the device copies it at that call. */
+static inline __attribute__((always_inline)) void show_dot_register(DWORD modes, DWORD mapping, DWORD reg)
+{
+	memset(&g_program, 0, sizeof(g_program));
+	g_program.PSTextureModes = modes;
+	g_program.PSDotMapping = mapping;
+	g_program.PSCombinerCount = COMBINER_FLAGS;
+	g_program.PSFinalCombinerInputsABCD = reg;
+	g_program.PSFinalCombinerInputsEFG = (0x10 | reg) << 8;
+	D3DDevice_SetPixelShaderProgram(&g_program);
+}
+
 /* fullscreen_passes.cpp's modes (0x2621, mappings 0x11): a flat texture on stage 0 whose texel is a
    vector, a dot product on stage 1, and stage 2's flat texture read at stage 1's and stage 2's products, shown */
 static void dot_product_program(void)
 {
-	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSTextureModes = 0x2621;
-	g_program.PSDotMapping = 0x11;
-	g_program.PSCombinerCount = 0x11100;
-	g_program.PSFinalCombinerInputsABCD = 0xa;
-	g_program.PSFinalCombinerInputsEFG = 0x1a00;
-	D3DDevice_SetPixelShaderProgram(&g_program);
+	show_dot_register(0x2621, 0x11, SHOW_TEXEL + 2);
 }
 
 /* The reflection modes: the dot products of stages 1, 2 and 3 make a vector; stage 2 (mode 11) reads its cube map at
@@ -96,13 +103,8 @@ static void dot_product_program(void)
    shows stage 2's texel, 1 stage 3's */
 static void reflection_program(int output)
 {
-	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSTextureModes = 1 | (17 << 5) | (11 << 10) | (12 << 15);
-	g_program.PSDotMapping = 0x111;
-	g_program.PSCombinerCount = 0x11100;
-	g_program.PSFinalCombinerInputsABCD = 0xa + (DWORD)output;
-	g_program.PSFinalCombinerInputsEFG = (0x1a + (DWORD)output) << 8;
-	D3DDevice_SetPixelShaderProgram(&g_program);
+	DWORD const modes = 1 | (17 << 5) | (11 << 10) | (12 << 15);
+	show_dot_register(modes, 0x111, SHOW_TEXEL + 2 + output);
 }
 
 /* Stage address modes in the order used by the volume and random filter tests. */
@@ -197,16 +199,11 @@ static void test_weighing_through_w(void)
 	DWORD at = read_pixel(40 + 210, 80) & 0xff, raw = read_pixel(40 + 210, 120) & 0xff;
 	TEST_CHECK("pixel", "a colour across the same slant is weighed through 1/w, through a pixel program and with "
 		"none: a quarter of white three quarters of the way across", weighed && at >= 62 && at <= 66 && raw >= 62 &&
-		raw <= 66 && backend_holds_expected());
+		raw <= 66 && drawn_as_expected());
 }
 
 /* a pixel of the depth buffer, and the stencil its word must have */
 struct stencil_at { long x, y; DWORD stencil; };
-
-static DWORD depth_buffer_word(unsigned char const *words, long x, long y)
-{
-	return ((DWORD const *)words)[(size_t)y * g_width + x];
-}
 
 /* whether each has its stencil; the first that has not is told */
 static bool stencils_are(unsigned char const *words, stencil_at const *checks, unsigned count)
@@ -222,6 +219,12 @@ static bool stencils_are(unsigned char const *words, stencil_at const *checks, u
 		}
 	}
 	return true;
+}
+
+/* Return true in the left half where mode 1 leaves the stencil written by mode 2. */
+static inline __attribute__((always_inline)) bool stencil_is_255(long x, long y)
+{
+	return x >= 40 && x < 80 && y >= 160 && y < 220;
 }
 
 /* The stencil test in render_state_set_stencil_mode's modes, flat quads in the vertex colour. Mode 2 writes 255
@@ -248,19 +251,19 @@ static void test_stencil_modes(void)
 	quad(20, 150, 200, 240, 1000, 1000, 0xff20c020);
 	for (long y = 150; y < 240; y++)
 		for (long x = 20; x < 200; x++)
-			if (!(x >= 40 && x < 80 && y >= 160 && y < 220))
+			if (!stencil_is_255(x, y))
 				expect_pixel(x, y, 0xffffffffu, 0xff20c020);
 	stencil_mode(5);
 	quad(60, 155, 160, 230, 1000, 1000, 0xff2020c0);
 	for (long y = 155; y < 230; y++)
 		for (long x = 60; x < 160; x++)
-			if (!(x >= 40 && x < 80 && y >= 160 && y < 220))
+			if (!stencil_is_255(x, y))
 				expect_pixel(x, y, 0xffffffffu, 0xff2020c0);
 	stencil_mode(6);
 	quad(20, 150, 200, 240, 1000, 1000, 0xffc0c020);
 	for (long y = 150; y < 240; y++)
 		for (long x = 20; x < 200; x++)
-			if (!(x >= 40 && x < 80 && y >= 160 && y < 220) && !(x >= 60 && x < 160 && y >= 155 && y < 230))
+			if (!stencil_is_255(x, y) && !(x >= 60 && x < 160 && y >= 155 && y < 230))
 				expect_pixel(x, y, 0xffffffffu, 0xffc0c020);
 	TEST_CHECK("pixel", "modes 3, 5 and 6: equal to 0 under mask 1 draws everywhere else; mode 5 draws where bit 0 "
 		"is clear and sets bit 1 alone; equal to 0 under mask 3 then leaves both out",
@@ -280,7 +283,7 @@ static void test_stencil_modes(void)
 	expect_rectangle(260, 160, 300, 220, 0xffffffffu, 0xffe0e0e0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	stencil_mode(0);
-	bool same = backend_holds_expected();
+	bool same = drawn_as_expected();
 	unsigned char *words = (unsigned char *)malloc(bytes);
 	static stencil_at const checks[9] = {
 		{ 10, 10, 0 }, { 50, 170, 255 }, { 100, 170, 2 }, { 150, 200, 2 }, { 30, 155, 0 }, { 190, 235, 0 },
@@ -522,8 +525,9 @@ static void test_levels_into_the_depth(void)
    levels one after the other with nothing between (bitmap_locate_pixel) */
 static void test_levels_of_the_games_own(void)
 {
+	static DWORD const PHYSICAL_ADDRESS_MASK = 0x0fffffffu;
 	static DWORD const own_colors[4] = { 0xff804020, 0xff208040, 0xff402080, 0xff808020 };
-	DWORD *texels = (DWORD *)port_video_alloc((64 + 16 + 4 + 1) * sizeof(DWORD), 0x1000);
+	DWORD *texels = (DWORD *)port_video_alloc((64 + 16 + 4 + 1) * sizeof(DWORD), PORT_VIDEO_PAGE);
 	D3DTexture made;
 	DWORD at = 0;
 	for (int level = 0; texels && level < 4; level++)
@@ -532,8 +536,8 @@ static void test_levels_of_the_games_own(void)
 	memset(&made, 0, sizeof(made));
 	made.Common = TEXTURE_HEADER;
 	/* two dimensions, the format, four levels, two to the power 3 texels each way */
-	made.Format = 9 | ((2 | (D3DFMT_A8R8G8B8 << 4)) << 4) | (4 << 16) | (3 << 20) | (3 << 24);
-	made.Data = texels ? port_video_physical(texels) & 0xfffffff : 0;
+	made.Format = PORT_FORMAT_BASE | (2 << 4) | (D3DFMT_A8R8G8B8 << 8) | (4 << 16) | (3 << 20) | (3 << 24);
+	made.Data = texels ? port_video_physical(texels) & PHYSICAL_ADDRESS_MASK : 0;
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)&made);
 	draw_mip_samples(40, 360, texels_a_pixel, own_colors);
 	TEST_CHECK("pixel", "a texture header built as texture_cache_bitmap_build_texture builds it: its levels "
@@ -705,7 +709,7 @@ static void test_volume_below_nought(void)
 /* A flat texture whose sides are no powers of two, read in texels */
 static void test_odd_sides_below_nought(void)
 {
-	D3DTexture *odd = D3DDevice_CreateTexture2(5, 3, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
+	D3DTexture *odd = D3DDevice_CreateTexture2(5, 3, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT rows;
 	D3DTexture_LockRect(odd, 0, &rows, NULL, 0);
 	for (DWORD y = 0; y < 3; y++)
@@ -876,6 +880,14 @@ static D3DCubeTexture *make_cube_map_of_levels(void)
 	return faces;
 }
 
+/* Modes 3 and 11 both change direction from (1, -0.7, 0.3) to (4, 2.8, 1.2) across 20 pixels.
+   At a fraction t across, y/x = (3.5 t - 0.7) / (1 + 3 t). Its derivative is 5.6 / (1 + 3 t)^2.
+   Multiplying by 32 texels and dividing by 20 pixels gives 8.96 / (1 + 3 t)^2 texels per pixel.
+   The first two pixels read level 3, the next three level 2, the next five level 1 and the rest level 0. */
+static level_run const changing_direction_runs[] = {
+	{ 2, level_texel(0, 3) }, { 3, level_texel(0, 2) }, { 5, level_texel(0, 1) }, { 10, level_texel(0, 0) }
+};
+
 /* The cube map's levels under mode 3: the same at every pixel of a quad, then changing along it */
 static void test_levels_of_a_cube_map(D3DCubeTexture *faces)
 {
@@ -897,15 +909,9 @@ static void test_levels_of_a_cube_map(D3DCubeTexture *faces)
 		"texels a pixel on the face; half a texel reads level 0, 2 level 1, 4 level 2, 16 level 4",
 		drawn_as_expected("cube map levels"));
 	{
-		/* The direction changes from (1, -0.7, 0.3) to (4, 2.8, 1.2) across 20 pixels.
-		   At a fraction t across, y/x = (3.5 t - 0.7) / (1 + 3 t). Its derivative is 5.6 / (1 + 3 t)^2.
-		   Multiplying by 32 texels and dividing by 20 pixels gives 8.96 / (1 + 3 t)^2 texels per pixel.
-		   The first two pixels read level 3, the next three level 2, the next five level 1 and the rest level 0. */
-		static struct level_run const runs[4] = { { 2, level_texel(0, 3) }, { 3, level_texel(0, 2) },
-			{ 5, level_texel(0, 1) }, { 10, level_texel(0, 0) } };
 		float left[4][4] = { { 1.0f, -0.7f, 0.3f, 1.0f } }, right[4][4] = { { 4.0f, 2.8f, 1.2f, 1.0f } };
 		edge_quad(430, 70, 450, 80, 1000, 1000, left, right);
-		expect_runs(430, 70, 80, runs, 4);
+		expect_runs(430, 70, 80, changing_direction_runs, 4);
 		/* and through 1/w: 1, -0.6, 0.3 at w 1000 to 1, 0.6, 0.3 at w 6000 across 48 pixels: a fraction t across is t
 		   / (6 - 5 t) along, so the place changes by 38.4 * 6 / (6 - 5 t)^2 / 48 texels a pixel: level 0 for 40
 		   pixels, level 1 for five, level 2 for three */
@@ -983,23 +989,29 @@ static void test_levels_of_reflections(D3DCubeTexture *faces)
 {
 	D3DDevice_SetTexture(2, (D3DBaseTexture *)faces);
 	D3DDevice_SetTexture(3, (D3DBaseTexture *)faces);
-	struct reflected { long x, width; int output; float from[3], to[3], eye_from[3], eye_to[3]; int count;
-		struct level_run runs[4]; } const draws[4] = {
+	static level_run const level_one[] = { { 16, level_texel(0, 1) } };
+	static level_run const reflected_eye[] = {
+		{ 6, level_texel(5, 2) }, { 3, level_texel(5, 1) }, { 7, level_texel(5, 0) }
+	};
+	struct reflected
+	{
+		long x, width;
+		int output;
+		float from[3], to[3], eye_from[3], eye_to[3];
+		int count;
+		level_run const *runs;
+	} const draws[4] = {
 		/* mode 11 at 1, a, 0.3, a from -0.5 to 0.5 across 16 pixels: 2 texels a pixel, level 1 of the +x face */
-		{ 330, 16, 0, { 1, -0.5f, 0.3f }, { 1, 0.5f, 0.3f }, { 0, 0, 1 }, { 0, 0, 1 }, 1,
-			{ { 16, level_texel(0, 1) } } },
+		{ 330, 16, 0, { 1, -0.5f, 0.3f }, { 1, 0.5f, 0.3f }, { 0, 0, 1 }, { 0, 0, 1 }, 1, level_one },
 		/* mode 11 with the largest part changing, as the mode 3 quad above */
 		{ 354, 20, 0, { 1, -0.7f, 0.3f }, { 4, 2.8f, 1.2f }, { 0, 0, 1 }, { 0, 0, 1 }, 4,
-			{ { 2, level_texel(0, 3) }, { 3, level_texel(0, 2) }, { 5, level_texel(0, 1) },
-				{ 10, level_texel(0, 0) } } },
+			changing_direction_runs },
 		/* mode 12: the eye 0, 0, 1 reflected about 1, a, 0.3 with a from -0.5 to 3 across 16 pixels is 0.6 n / (n
 		   . n) less the eye, on the -z face, read at about 4 texels a pixel at the left and half a texel at the
 		   right: level 2 for six pixels, level 1 for three, then level 0 */
-		{ 382, 16, 1, { 1, -0.5f, 0.3f }, { 1, 3.0f, 0.3f }, { 0, 0, 1 }, { 0, 0, 1 }, 3,
-			{ { 6, level_texel(5, 2) }, { 3, level_texel(5, 1) }, { 7, level_texel(5, 0) } } },
+		{ 382, 16, 1, { 1, -0.5f, 0.3f }, { 1, 3.0f, 0.3f }, { 0, 0, 1 }, { 0, 0, 1 }, 3, reflected_eye },
 		/* mode 12 with the eye the vector itself: its reflection is the vector, read as mode 11 reads it */
-		{ 406, 16, 1, { 1, -0.5f, 0.3f }, { 1, 0.5f, 0.3f }, { 1, -0.5f, 0.3f }, { 1, 0.5f, 0.3f }, 1,
-			{ { 16, level_texel(0, 1) } } } };
+		{ 406, 16, 1, { 1, -0.5f, 0.3f }, { 1, 0.5f, 0.3f }, { 1, -0.5f, 0.3f }, { 1, 0.5f, 0.3f }, 1, level_one } };
 	for (unsigned i = 0; i < sizeof(draws) / sizeof(draws[0]); i++)
 	{
 		float left[4][4] = { { 0.5f, 0.5f, 0, 1 } }, right[4][4] = { { 0.5f, 0.5f, 0, 1 } };
@@ -1114,7 +1126,7 @@ static void load_fog_programs(void)
 	D3DDevice_SetRenderState(D3DRS_FOGENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_FOGCOLOR, 0x002040c0);
 	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSCombinerCount = 0x11100;
+	g_program.PSCombinerCount = COMBINER_FLAGS;
 	g_program.PSFinalCombinerInputsABCD = (0x13u << 24) | (0x04u << 16) | (0x03u << 8);
 	g_program.PSFinalCombinerInputsEFG = 0x14u << 8;
 	D3DDevice_SetPixelShaderProgram(&g_program);

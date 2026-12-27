@@ -99,7 +99,7 @@ enum { SURFACE, SURFACE_SQUARE, SURFACE_SWIZZLED, WORDS, WORDS_SQUARE, WORDS_FOU
 static D3DTexture linear[PICTURES], *swizzled_picture[PICTURES];
 static D3DSurface targets[PICTURES], *level;   /* (level: SURFACE_SWIZZLED's surface) */
 /* formats that graphics_setup.h has no name for: 16-bit words of a bitmap, and words in rows */
-enum { FORMAT_1555 = 0x02, FORMAT_4444 = 0x04, FORMAT_565 = 0x05, FORMAT_ROWS = 0x12, FORMAT_ROWS_4444 = 0x1d };
+enum { FORMAT_1555 = 0x02, FORMAT_4444 = 0x04, FORMAT_565 = 0x05, FORMAT_ROWS_4444 = 0x1d };
 
 static D3DBaseTexture *picture(int which)
 {
@@ -113,11 +113,22 @@ static int picture_of(kept const &k, int stage)
 	bool const drawn = (k.told.surfaces >> stage & 1) != 0, side_is_64 = (k.size[stage] & 0xfff) == 63;
 	DWORD const format = k.format[stage] >> 8 & 0xff;
 	if (!k.size[stage])
-		return drawn ? SURFACE_SWIZZLED : format == FORMAT_565 ? BITMAP_565 : format == FORMAT_4444 ? BITMAP_4444 :
-			format == FORMAT_1555 ? BITMAP_1555 : BITMAP;
+	{
+		if (drawn)
+			return SURFACE_SWIZZLED;
+		switch (format)
+		{
+		case FORMAT_565: return BITMAP_565;
+		case FORMAT_4444: return BITMAP_4444;
+		case FORMAT_1555: return BITMAP_1555;
+		default: return BITMAP;
+		}
+	}
 	if (format == FORMAT_ROWS_4444)
 		return WORDS_FOUR;
-	return drawn ? (side_is_64 ? SURFACE_SQUARE : SURFACE) : side_is_64 ? WORDS_SQUARE : WORDS;
+	if (drawn)
+		return side_is_64 ? SURFACE_SQUARE : SURFACE;
+	return side_is_64 ? WORDS_SQUARE : WORDS;
 }
 
 /* ---- drawing ---- */
@@ -181,14 +192,15 @@ static void colours(float x, float y, float width, float height, DWORD turn)
 static void linear_picture(int which, DWORD format, DWORD side)
 {
 	DWORD const pitch = 256;
-	DWORD *block = (DWORD *)port_video_alloc(pitch * side, 4096);
+	DWORD const PHYSICAL_ADDRESS_MASK = 0x0fffffffu;
+	DWORD *block = (DWORD *)port_video_alloc(pitch * side, PORT_VIDEO_PAGE);
 	D3DTexture &t = linear[which];
 	for (DWORD i = 0; i < pitch / 4 * side; i++)
 		block[i] = i * 2654435761u ^ which * 0x01234567u;
 	memset(&t, 0, sizeof(t));
-	t.Common = 0x40001;
-	t.Data = port_video_physical(block) & 0x0fffffff;
-	t.Format = 0x10029u | format << 8;
+	t.Common = PORT_COMMON_TYPE_TEXTURE | 1;
+	t.Data = port_video_physical(block) & PHYSICAL_ADDRESS_MASK;
+	t.Format = PORT_FORMAT_BASE | (2 << 4) | (format << 8) | (1 << 16);   /* 2D, one level */
 	t.Size = (pitch / 64 - 1) << 24 | (side - 1) << 12 | (side - 1);
 	if (which == SURFACE || which == SURFACE_SQUARE)
 	{
@@ -200,37 +212,40 @@ static void linear_picture(int which, DWORD format, DWORD side)
 	}
 }
 
+/* Fill all six levels of a 32 by 32 bitmap with a pattern that varies by texel and level. */
+static D3DTexture *make_bitmap(D3DFORMAT format)
+{
+	enum { LEVELS = 6 };
+	D3DTexture *bitmap = D3DDevice_CreateTexture2(32, 32, 1, LEVELS, 0, format, D3DRTYPE_TEXTURE);
+	for (int i = 0; i < LEVELS; i++)
+	{
+		D3DLOCKED_RECT r;
+		int const texels = (32 >> i) * (32 >> i);
+		D3DTexture_LockRect(bitmap, i, &r, NULL, 0);
+		if (format == D3DFMT_A8R8G8B8)
+			for (int k = 0; k < texels; k++)
+				((DWORD *)r.pBits)[k] = (DWORD)(k + 1) * 2246822519u ^ i * 0x00283c50u;
+		else
+			for (int k = 0; k < texels; k++)
+				((WORD *)r.pBits)[k] = (WORD)((DWORD)(k + 1) * 2246822519u >> 16 ^ i * 0x2851u);
+		D3DTexture_UnlockRect(bitmap, i);
+	}
+	return bitmap;
+}
+
 static void pictures(void)
 {
-	linear_picture(SURFACE, FORMAT_ROWS, SIDE);
-	linear_picture(SURFACE_SQUARE, FORMAT_ROWS, 64);
-	linear_picture(WORDS, FORMAT_ROWS, SIDE);
-	linear_picture(WORDS_SQUARE, FORMAT_ROWS, 64);
+	linear_picture(SURFACE, LINEAR_ARGB, SIDE);
+	linear_picture(SURFACE_SQUARE, LINEAR_ARGB, 64);
+	linear_picture(WORDS, LINEAR_ARGB, SIDE);
+	linear_picture(WORDS_SQUARE, LINEAR_ARGB, 64);
 	linear_picture(WORDS_FOUR, FORMAT_ROWS_4444, 64);
 	swizzled_picture[SURFACE_SWIZZLED] = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	level = D3DTexture_GetSurfaceLevel2(swizzled_picture[SURFACE_SWIZZLED], 0);
-	swizzled_picture[BITMAP] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-	for (int i = 0; i < 6; i++)
-	{
-		D3DLOCKED_RECT r;
-		D3DTexture_LockRect(swizzled_picture[BITMAP], i, &r, NULL, 0);
-		for (int k = 0; k < (32 >> i) * (32 >> i); k++)
-			((DWORD *)r.pBits)[k] = (DWORD)(k + 1) * 2246822519u ^ i * 0x00283c50u;
-		D3DTexture_UnlockRect(swizzled_picture[BITMAP], i);
-	}
-	for (int which = BITMAP_565; which <= BITMAP_1555; which++)
-	{
-		swizzled_picture[which] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, (D3DFORMAT)(which == BITMAP_565 ? FORMAT_565 :
-			which == BITMAP_4444 ? FORMAT_4444 : FORMAT_1555), D3DRTYPE_TEXTURE);
-		for (int i = 0; i < 6; i++)
-		{
-			D3DLOCKED_RECT r;
-			D3DTexture_LockRect(swizzled_picture[which], i, &r, NULL, 0);
-			for (int k = 0; k < (32 >> i) * (32 >> i); k++)
-				((WORD *)r.pBits)[k] = (WORD)((DWORD)(k + 1) * 2246822519u >> 16 ^ i * 0x2851u);
-			D3DTexture_UnlockRect(swizzled_picture[which], i);
-		}
-	}
+	swizzled_picture[BITMAP] = make_bitmap(D3DFMT_A8R8G8B8);
+	swizzled_picture[BITMAP_565] = make_bitmap((D3DFORMAT)FORMAT_565);
+	swizzled_picture[BITMAP_4444] = make_bitmap((D3DFORMAT)FORMAT_4444);
+	swizzled_picture[BITMAP_1555] = make_bitmap((D3DFORMAT)FORMAT_1555);
 	/* the three the game draws into */
 	for (int i = 0; i < 3; i++)
 	{
@@ -255,7 +270,7 @@ static void set_coverage_target(bool on)
 {
 	static D3DSurface covered;
 	memcpy(&covered, depth, sizeof(covered));
-	covered.Format = 0x11229;   /* one level of 32-bit colors in rows */
+	covered.Format = COLOR_SURFACE;
 	D3DDevice_SetRenderTarget(on ? &covered : back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
 }
@@ -463,13 +478,14 @@ static void no_pass_appears_twice(void)
 /* Report how far the file's list has progressed when the game's own shapes are ready or the wait ends. */
 static void report_shape_progress(void)
 {
+	enum { WAIT_MS = 30000, POLL_MS = 5 };
 	unsigned long own[3], list[5];
-	for (int i = 0; i < 6000; i++)
+	for (int i = 0; i < WAIT_MS / POLL_MS; i++)
 	{
 		port_vulkan_own_counts(own);
 		if (own[1] == (unsigned long)pass_count)
 			break;
-		usleep(5000);
+		usleep(POLL_MS * 1000);
 	}
 	port_vulkan_shapes_counts(list);
 	printf("turn %d %lu %lu %lu\n", pass_count, own[1], list[0], list[1]);
@@ -493,8 +509,8 @@ static int __cdecl count_pass(level_pass const *, void *) { return 1; }
 static int load_empty_level(int rank)
 {
 	int const levels = port_own_passes(PORT_OWN_LEVELS, rank, count_pass, NULL);
-	g_tag_instances = (s_tag_instance *)port_video_alloc(4096, 4096);
-	memset(g_tag_instances, 0, 4096);
+	g_tag_instances = (s_tag_instance *)port_video_alloc(PORT_VIDEO_PAGE, PORT_VIDEO_PAGE);
+	memset(g_tag_instances, 0, PORT_VIDEO_PAGE);
 	g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances;
 	g_scenario = (s_loaded_scenario *)g_tag_instances;
 	return levels;

@@ -53,12 +53,13 @@ static D3DPIXELSHADERDEF g_def;
    READS no stage; COMPARE is its compare word */
 static void program(int reads, DWORD compare)
 {
+	DWORD const reg = reads ? 8 : 4;
 	memset(&g_def, 0, sizeof(g_def));
 	g_def.PSTextureModes = reads ? 1 : 0;
 	g_def.PSCombinerCount = 0x11100;
 	g_def.PSCompareMode = compare;
-	g_def.PSFinalCombinerInputsABCD = reads ? 8 : 4;
-	g_def.PSFinalCombinerInputsEFG = (0x10 | (reads ? 8 : 4)) << 8;
+	g_def.PSFinalCombinerInputsABCD = reg;
+	g_def.PSFinalCombinerInputsEFG = (0x10 | reg) << 8;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 }
 
@@ -136,7 +137,7 @@ static void set_scene(void)
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-	g_texture = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+	g_texture = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DTexture_LockRect(g_texture, 0, &r, NULL, 0);
 	for (int y = 0; y < 16; y++)
 		for (int x = 0; x < 16; x++)

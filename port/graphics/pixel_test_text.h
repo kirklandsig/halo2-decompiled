@@ -8,6 +8,8 @@
 
 #include "pixel_test.h"
 
+static DWORD const FLAT_BACKGROUND = 0x80102030u;
+
 /* Draw the framed glyph at (left, 100) with vertex colour color. Its opaque texels should give the RGB of expected
    after the material colour is applied. Transparent texels and all destination alpha bytes stay unchanged. */
 static void draw_glyph_on_the_grid(long left, DWORD color, DWORD expected)
@@ -59,16 +61,15 @@ static void test_text_filters(void)
 		{
 			DWORD got = read_pixel(180 + x, 100 + y);
 			float a = (float)(15 - 5 * x) / 15.0f;
-			DWORD background = 0x80102030;
 			for (int c = 0; c < 3; c++)
 			{
-				long d = (long)((background >> (16 - 8 * c)) & 0xff);
+				long d = (long)((FLAT_BACKGROUND >> (16 - 8 * c)) & 0xff);
 				long want = (long)(255.0f * a + (float)d * (1.0f - a) + 0.5f);
 				long have = (long)((got >> (16 - 8 * c)) & 0xff);
 				if (have < want - 1 || have > want + 1)
 					blended = false;
 			}
-			if ((got >> 24) != 0x80)
+			if ((got >> 24) != (FLAT_BACKGROUND >> 24))
 				blended = false;
 			g_expected[(100 + y) * g_width + 180 + x] = got;
 		}
@@ -141,7 +142,7 @@ static void test_point_sprite(void)
 	set_text_registers(1.0f, 1.0f);
 	/* weather_particles_set_shader (points) */
 	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSCombinerCount = 0x11101;
+	g_program.PSCombinerCount = COMBINER_FLAGS | 1;
 	g_program.PSTextureModes = 1u << 15;
 	g_program.PSAlphaOutputs[0] = 0xc0;
 	g_program.PSRGBOutputs[0] = 0xc0;
@@ -190,7 +191,7 @@ static void test_palette_and_block(void)
 	for (DWORD i = 0; i < 256; i++)
 		colors[i] = palette_color(i);
 	D3DPalette_Unlock(palette);
-	D3DTexture *indexed = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)0x0b, D3DRTYPE_TEXTURE);
+	D3DTexture *indexed = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)FORMAT_P8, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
 	D3DTexture_LockRect(indexed, 0, &locked, NULL, 0);
 	for (DWORD y = 0; y < 4; y++)
@@ -207,7 +208,7 @@ static void test_palette_and_block(void)
 			expect_pixel(250 + x, 100 + y, 0xffffffffu, palette_color(y * 60 + x * 13));
 	TEST_CHECK("pixel", "a palette texture's index reads the colour from the stage's palette",
 		drawn_as_expected("palette"));
-	D3DTexture *block = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)0x0c, D3DRTYPE_TEXTURE);
+	D3DTexture *block = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)FORMAT_DXT1, D3DRTYPE_TEXTURE);
 	D3DTexture_LockRect(block, 0, &locked, NULL, 0);
 	BYTE *bytes = (BYTE *)locked.pBits;
 	/* the first end, red, and the second, blue, 16 bits each; then a byte a row, its four texels 0, 1, 2 and 3 */
@@ -233,23 +234,16 @@ static void test_palette_and_block(void)
 	D3DResource_Release(palette);
 }
 
-/* Blend states used here and in draw_blends that the platform headers leave unnamed. */
-enum
-{
-	BLEND_ZERO = 0, BLEND_DEST_COLOR = 0x306,
-	BLEND_MIN = 0x8007, BLEND_MAX = 0x8008, BLEND_REVERSE_SUBTRACT = 0x800b
-};
-
 /* render_state_set_blend_mode's modes 1, 3, 4, 5 and 6 over a known ground, one square each. Modes 3 to 6 give whole
    bytes; mode 1 multiplies the two colours, where a byte that is not whole may be rounded either way */
 static void test_blend_modes(void)
 {
 	static struct { int mode; DWORD source, destination, operation; } const blends[5] = {
-		{ 1, BLEND_DEST_COLOR, BLEND_ZERO, D3DBLENDOP_ADD },
+		{ 1, PORT_BLEND_DEST_COLOR, PORT_BLEND_ZERO, D3DBLENDOP_ADD },
 		{ 3, D3DBLEND_ONE, D3DBLEND_ONE, D3DBLENDOP_ADD },
-		{ 4, D3DBLEND_ONE, D3DBLEND_ONE, BLEND_REVERSE_SUBTRACT },
-		{ 5, D3DBLEND_ONE, D3DBLEND_ONE, BLEND_MIN },
-		{ 6, D3DBLEND_ONE, D3DBLEND_ONE, BLEND_MAX } };
+		{ 4, D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_REVERSE_SUBTRACT },
+		{ 5, D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MIN },
+		{ 6, D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MAX } };
 	DWORD const ground = 0xff6040a0, color = 0xff30c0ff;
 	set_text_registers(1.0f, 1.0f);
 	plain_program(0, SHOW_VERTEX_COLOR);
@@ -340,7 +334,7 @@ static void test_cull_mode(void)
 static void test_program_mappings(void)
 {
 	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSCombinerCount = 0x11102;
+	g_program.PSCombinerCount = COMBINER_FLAGS | 2;
 	g_program.PSConstant0[0] = 0xffffffffu;
 	g_program.PSRGBInputs[0] = (0x24u << 24) | (0x01u << 16);
 	g_program.PSRGBOutputs[0] = 0xc0;
@@ -359,7 +353,7 @@ static void test_program_mappings(void)
 
 	/* In the second program, V0's alpha selects final combiner constant 0 at alpha 1 and constant 1 at alpha 0. */
 	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSCombinerCount = 0x11100;
+	g_program.PSCombinerCount = COMBINER_FLAGS;
 	g_program.PSFinalCombinerInputsABCD = (0x14u << 24) | (0x01u << 16) | (0x02u << 8);
 	g_program.PSFinalCombinerInputsEFG = 0x1400;
 	D3DDevice_SetPixelShaderProgram(&g_program);
@@ -386,7 +380,7 @@ static void test_stage_constants(void)
 		{ 25, 0xffffffff, 0xff405060 }, { 26, 0xc, 0xff405060 }
 	};
 	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSCombinerCount = 0x11102;
+	g_program.PSCombinerCount = COMBINER_FLAGS | 2;
 	g_program.PSConstant0[0] = 0xff100000u;
 	g_program.PSConstant1[0] = 0xff001000u;
 	g_program.PSConstant0[1] = 0xff000010u;
@@ -460,7 +454,7 @@ static void test_halves_go_down(void)
 /* The frame whose every pixel is known: frame_tests.py holds the frame file against it */
 static void draw_flat_frame(void)
 {
-	clear(0x80102030);
+	clear(FLAT_BACKGROUND);
 	set_text_registers(1.0f, 1.0f);
 	text_states();
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)g_font);
