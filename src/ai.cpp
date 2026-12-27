@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The AI keeps shared state for each map, tracks campaign players and creates actors from character tags.
+   A character tag holds behavior settings for a kind of actor and can inherit settings from a parent tag.
    Start at ai_allocate_game_state and ai_reset_map_state for map setup and cleanup.
    Nearby teammates form a clump and share records of known objects called props.
    The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Squads and scripts use scenario triggers to test conditions on a squad or squad group.
-   A scene assigns actors to roles and starts a joint command script.
+   A scene assigns actors to roles and starts a joint command script that the participants share.
    Start at ai_order_choose_transition for changes of orders and ai_scene_try_start for scenes. */
 
 #include "ai_triggers_and_scenes.h"
@@ -34,6 +34,7 @@ enum
 	k_invert_condition_flag = 1,
 	k_scene_repeatable_flag = 1,
 	k_squad_saw_player_flag = 8,
+	k_no_order_dialogue = 0,
 	k_order_dialogue_base = 0x6e,
 	k_scene_role_limit = 10,
 	k_scene_assignment_limit = 12,
@@ -271,7 +272,7 @@ short ai_order_choose_transition(short order_index, long squad_index, long squad
 			if (dialogue_type_out)
 			{
 				short dialogue = transition->dialogue;
-				*dialogue_type_out = dialogue == 0 ? (short)NONE : (short)(dialogue + k_order_dialogue_base);
+				*dialogue_type_out = dialogue == k_no_order_dialogue ? (short)NONE : (short)(dialogue + k_order_dialogue_base);
 			}
 			if (delay_ticks_out)
 			{
@@ -595,8 +596,8 @@ bool ai_trigger_has_players_inside(short trigger_volume_index, bool all_players)
 		if (player->unit_index != NONE)
 		{
 			if (trigger_volume_contains_point(trigger_volume_index,
-				&((s_slot_object_view *)((s_object_header_view *)g_object_headers->data)[
-					player->unit_index & k_record_pool_index_mask].object)->bounds_center))
+				&((s_object_header_datum *)g_object_headers->data)[
+					player->unit_index & k_record_pool_index_mask].object->bounds_center))
 				inside = true;
 		}
 		if (all_players)

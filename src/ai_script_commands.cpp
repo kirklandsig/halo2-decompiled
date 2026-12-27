@@ -635,16 +635,17 @@ void ai_reveal_object_to_squad(long ai_index, long object_index)
 				s_ai_prop *prop = &((s_ai_prop *)g_props->data)[prop_index & k_record_pool_index_mask];
 				if (prop->object_index == object_index)
 				{
-					long member_index = prop->first_node_index;
-					while (member_index != NONE)
+					long reference_index = prop->first_node_index;
+					while (reference_index != NONE)
 					{
-						s_prop_datum *member = &((s_prop_datum *)g_prop_references->data)[member_index & k_record_pool_index_mask];
-						if (actor_datum_get(member->actor_index)->squad_index == squad_index)
+						s_prop_datum *reference = &((s_prop_datum *)g_prop_references->data)[
+							reference_index & k_record_pool_index_mask];
+						if (actor_datum_get(reference->actor_index)->squad_index == squad_index)
 						{
-							member->recent_event_type = _prop_event_scripted;
-							member->event_remaining_ticks = (short)ai_seconds_to_ticks_round(k_script_reveal_seconds);
+							reference->recent_event_type = _prop_event_scripted;
+							reference->event_remaining_ticks = (short)ai_seconds_to_ticks_round(k_script_reveal_seconds);
 						}
-						member_index = member->next_for_prop;
+						reference_index = reference->next_for_prop;
 					}
 				}
 				prop_index = prop->next_index;
@@ -2532,11 +2533,12 @@ void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index)
 				// Each reference belongs to one observer. Check that observer separately.
 				if (target_matches)
 				{
-					long member_index = prop->first_node_index;
-					while (member_index != NONE)
+					long reference_index = prop->first_node_index;
+					while (reference_index != NONE)
 					{
-						s_prop_datum *member = &((s_prop_datum *)g_prop_references->data)[member_index & k_record_pool_index_mask];
-						long observer_index = member->actor_index;
+						s_prop_datum *reference = &((s_prop_datum *)g_prop_references->data)[
+							reference_index & k_record_pool_index_mask];
+						long observer_index = reference->actor_index;
 						bool observer_matches = false;
 						switch (ai_index_get_type(ai_index))
 						{
@@ -2559,11 +2561,12 @@ void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index)
 						// Repeat the lookup for the write as the original compiler does.
 						if (observer_matches)
 						{
-							s_prop_datum *update = &((s_prop_datum *)g_prop_references->data)[member_index & k_record_pool_index_mask];
+							s_prop_datum *update = &((s_prop_datum *)g_prop_references->data)[
+								reference_index & k_record_pool_index_mask];
 							update->recent_event_type = _prop_event_scripted;
 							update->event_remaining_ticks = (short)ai_seconds_to_ticks_round(k_script_reveal_seconds);
 						}
-						member_index = member->next_for_prop;
+						reference_index = reference->next_for_prop;
 					}
 				}
 			}
