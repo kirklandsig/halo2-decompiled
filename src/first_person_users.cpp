@@ -136,16 +136,21 @@ enum
 #define k_sway_positive_pitch_frame 7.0f
 #define k_sway_recoil_frame 8.0f
 
+// Clears one overlay's graph and animation indices.
+static inline void first_person_overlay_id_reset(c_animation_in_graph *pair)
+{
+	pair->graph_index = NONE;
+	pair->index = NONE;
+}
+
 // Clears the three overlay references. Each graph index and the animation index
 // immediately after it form one clip reference (c_animation_in_graph).
+// Each pair is cleared through that record, not field by field, to match the original's code.
 static inline void first_person_indices_reset(s_first_person_indices *indices)
 {
-	indices->sway_graph_index = NONE;
-	indices->sway_animation_index = NONE;
-	indices->ammo_graph_index = NONE;
-	indices->ammo_animation_index = NONE;
-	indices->aiming_graph_index = NONE;
-	indices->aiming_animation_index = NONE;
+	first_person_overlay_id_reset((c_animation_in_graph *)&indices->sway_graph_index);
+	first_person_overlay_id_reset((c_animation_in_graph *)&indices->ammo_graph_index);
+	first_person_overlay_id_reset((c_animation_in_graph *)&indices->aiming_graph_index);
 }
 
 // render_model_get_named_markers writes the same record for world and first-person markers.
@@ -238,8 +243,8 @@ static inline s_object_common_datum *first_person_object_get(long object_index)
 
 // Returns the object's tag through the weapon view, which includes the first person positioning fields.
 // For a unit, first_person_weapons_get_models uses only the common object definition at the start.
-template <typename t_object>
-static inline s_first_person_weapon_definition *first_person_object_definition_get(t_object *object)
+// It is a plain function, not a template, to match the original's code. Callers cast other views of an object.
+static inline s_first_person_weapon_definition *first_person_object_definition_get(s_object_common_datum *object)
 {
 	return (s_first_person_weapon_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 }
@@ -377,7 +382,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 				if (marker_name != _first_person_arms_marker)
 				{
 					s_weapon_player_animation *player_animation =
-						&first_person_object_definition_get(weapon)->player_animations[
+						&first_person_object_definition_get((s_object_common_datum *)weapon)->player_animations[
 							first_person_representation_to_weapon_animation_index(user->character_index)];
 					long render_model_index = player_animation->render_model_index;
 
@@ -695,7 +700,7 @@ s_animation const *first_person_weapon_animation_get(long weapon_index, long ani
 {
 	s_animation const *result = NULL;
 	s_weapon_firing_view *weapon = (s_weapon_firing_view *)first_person_object_get(weapon_index);
-	s_first_person_weapon_definition *definition = first_person_object_definition_get(weapon);
+	s_first_person_weapon_definition *definition = first_person_object_definition_get((s_object_common_datum *)weapon);
 
 	if (weapon->unit_index != NONE)
 	{
@@ -1744,7 +1749,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 	{
 		s_weapon_firing_view *weapon_object = (s_weapon_firing_view *)first_person_object_get(weapon_index);
 		s_first_person_weapon_definition *definition =
-			first_person_object_definition_get(weapon_object);
+			first_person_object_definition_get((s_object_common_datum *)weapon_object);
 		long player_animation_index = first_person_representation_to_weapon_animation_index(user->character_index);
 		s_render_model_tag_view *weapon_model = (s_render_model_tag_view *)
 			g_tag_instances[definition->player_animations[player_animation_index].render_model_index & k_tag_index_mask].bytes;
