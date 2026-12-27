@@ -8,8 +8,11 @@ from driver import geometry, levels, watches
 from driver.enemies import Actor
 from driver.levels import level6, level7, level7_top
 from driver.levels.level7_top import HANGS_BY, TOP_MIDDLE
+from driver.objects import POOL_HEADER, POSITION_SIZE
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
+from tests.driver_levels import level_reads
+from tests.worlds import read_memory_range
 
 NORTH = (0.0, 1.0, 0.0)
 SOUTH_END, EAST_PART = (-0.6, -13.4, 93.65), (13.0, 7.3, 93.65)
@@ -18,15 +21,18 @@ AFTER_TWO = geometry.Axes((0.989, 0.003, 0.150), (-0.016, 0.996, 0.086), (-0.150
 
 class Objects:
     """Made-up memory with the level's own objects: {address: bytes}, and the pool that lists them."""
-    POOL, FIRST, SIZE, NODES = 0x10000, 0x40000, 0x1000, 0x118
+    POOL, FIRST, SIZE, NODES = 0x10000, 0x40000, 0x1000, watches.OBJECT_PREFIX_SIZE
+    BODY = level7_top.VITALITY_OFFSET + struct.calcsize("<2f")  # after maximum body and shield
+    NODE = struct.Struct("<13f")
+    NODE_POSITION = NODE.size - POSITION_SIZE  # after scale and three axes
 
     def __init__(self, *numbers):
         """Build one pool entry for each tuple of script object number, salt and flags.
         The salt identifies the occupant of a slot. Zero marks a free slot.
         Use flag 1 for an unattached object and 0 for an attached object."""
-        self.held, entries = {}, bytearray(12 * watches.POOL_SIZE)
+        self.held, entries = {}, bytearray(POOL_HEADER.size * watches.POOL_SIZE)
         for i, (number, salt, flags) in enumerate(numbers):
-            struct.pack_into("<HBBII", entries, 12 * i, salt, flags, 0, 0, self.FIRST + self.SIZE * i)
+            POOL_HEADER.pack_into(entries, POOL_HEADER.size * i, salt, flags, 0, 0, self.FIRST + self.SIZE * i)
             self.set(i, number, (8.0, 7.0 + i, 95.0), 1.0)
         self.held[self.POOL] = bytes(entries)
         self.reads = {watches.POOL: self.POOL}
@@ -34,21 +40,18 @@ class Objects:
     def set(self, i, number, place, body, proof=False, second=None):
         """Object i: its number, where it is, what is left of its body, whether nothing harms it, and its second node's
         matrix: three axes and a place."""
-        raw = bytearray(self.NODES + 2 * 0x34)
-        raw[0x10a] = 0x80 if proof else 0
-        struct.pack_into("<h", raw, 0xac, number)
-        struct.pack_into("<f", raw, 0xec, body)
-        struct.pack_into("<h", raw, 0x116, self.NODES)
-        struct.pack_into("<3f", raw, self.NODES + 0x28, *place)
+        raw = bytearray(self.NODES + 2 * self.NODE.size)
+        raw[level7_top.DAMAGE_FLAGS] = level7_top.INVULNERABLE if proof else 0
+        struct.pack_into("<h", raw, level7_top.SCRIPT_NUMBER, number)
+        struct.pack_into("<f", raw, self.BODY, body)
+        struct.pack_into("<h", raw, watches.NODE_OFFSET, self.NODES)
+        struct.pack_into("<3f", raw, self.NODES + self.NODE_POSITION, *place)
         if second:
-            struct.pack_into("<13f", raw, self.NODES + 0x34, 1.0, *second)
+            self.NODE.pack_into(raw, self.NODES + self.NODE.size, 1.0, *second)
         self.held[self.FIRST + self.SIZE * i] = bytes(raw)
 
     def memory(self, at, size):
-        for start, raw in self.held.items():
-            if start <= at and at + size <= start + len(raw):
-                return raw[at - start:at - start + size]
-        return None
+        return read_memory_range(self.held.items(), at, size)
 
 
 class Top(Waits):
@@ -229,12 +232,13 @@ def blows_at_the_crew():
         assert w.d.strike(tick, at, NORTH, True) and w.presses("b-button") == pulls, (tick, w.lines_sent)
     assert not w.presses("trigger") and set(turned) == {(0.7, 0.5)} and w.d.s["cutting"] == 2036, turned
     assert w.d.strike(2040, at, NORTH, False) and "y-button" in w.lines_sent[-1], w.lines_sent
-    mosts = []
-    w.d.look_to = lambda *a: mosts.append(a[-1]) or True
+    aim_tolerances_degrees = []
+    w.d.look_to = lambda *a: aim_tolerances_degrees.append(a[-1]) or True
     for what in ("a blow with the blade", "shots"):
         for far in (0.4, 1.9):
             w.d.pull_at(Actor(7, 68, 4, (far, 0.5, 92.1), 3, 1.0), what, 3100, at, NORTH)
-    assert 35.0 < mosts[0] <= 40.0 and mosts[1:] == [14.0] * 3, mosts           # (how far off it may still look)
+    assert 35.0 < aim_tolerances_degrees[0] <= 40.0, aim_tolerances_degrees
+    assert aim_tolerances_degrees[1:] == [14.0] * 3, aim_tolerances_degrees
 
 
 @check
@@ -425,8 +429,7 @@ def last_room():
         assert w.wait("boss7", (126.0, 0.1, 40.0), tick) and not w.passed and w.presses("a-button") == presses, tick
     d, _, logs = a_driver()
     d.begin_level(1.0, 5800, ORIGIN, "boss7", "a check")
-    d.sample(9000.0, 5, {watches.VOLUMES: 121, watches.PLACE: struct.pack("<3f", 1.0, 2.0, 3.0),
-                         watches.FACING: struct.pack("<3f", *AHEAD)})
+    d.sample(9000.0, 5, level_reads((1.0, 2.0, 3.0), 121))
     assert d.goal == 5008 and "goal boss7 done" in logs[-2] and "the eighth level's play begins" in logs[-1], logs[-4:]
 
 

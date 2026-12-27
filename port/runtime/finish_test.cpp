@@ -45,7 +45,7 @@ static DWORD g_end_begins;
 
 static bool save(const char *path, DWORD number, DWORD pause)
 {
-	HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	HANDLE file = test_open(path, GENERIC_WRITE, OPEN_ALWAYS, 0);
 	DWORD piece[WORDS], written = 0;
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
@@ -91,7 +91,7 @@ static DWORD WINAPI writer(void *)
 	DWORD count;
 	if (mode_is("copy"))
 	{
-		HANDLE map = CreateFileA("z:\\copy.bin", GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		HANDLE map = test_open("z:\\copy.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS, 0);
 		static char bytes[0x1000];
 		for (;;)
 		{
@@ -102,7 +102,7 @@ static DWORD WINAPI writer(void *)
 	}
 	if (mode_is("stuck"))
 	{
-		CreateFileA("u:\\stuck.bin", GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+		test_open("u:\\stuck.bin", GENERIC_WRITE, OPEN_ALWAYS, 0);
 		g_ready_to_end = true;
 		return 0;
 	}

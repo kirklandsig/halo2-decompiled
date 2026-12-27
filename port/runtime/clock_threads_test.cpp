@@ -19,7 +19,7 @@ extern "C" void __stdcall OutputDebugStringA(char const *text);
 
 /* ---- async.cpp's queue, in small ---- */
 
-enum { task_count = 100, semaphore_maximum = 150, counter_increments = 100000 };
+enum { worker_stack_bytes = 0x4000, task_count = 100, semaphore_maximum = 150, counter_increments = 100000 };
 
 static HANDLE g_list_mutex;
 static HANDLE g_count_mutex;
@@ -292,7 +292,7 @@ static void test_queue()
 	TEST_CHECK("CreateMutexA", "gives a handle", g_list_mutex != NULL && g_list_mutex != INVALID_HANDLE_VALUE && g_count_mutex != NULL);
 	TEST_CHECK("CreateSemaphoreA", "gives a handle", g_work_semaphore != NULL && g_work_semaphore != INVALID_HANDLE_VALUE);
 
-	HANDLE thread = CreateThread(NULL, 0x4000, worker, (void *)task_count, 0, NULL);
+	HANDLE thread = CreateThread(NULL, worker_stack_bytes, worker, (void *)task_count, 0, NULL);
 	TEST_CHECK("CreateThread", "gives a handle", thread != NULL && thread != INVALID_HANDLE_VALUE);
 	g_worker = thread;
 	wait_for_queue(fill_queue(thread));
@@ -323,7 +323,7 @@ static void test_last_error()
 	TEST_CHECK("SetLastError", "clears it with 0 (files.cpp)", GetLastError() == ERROR_SUCCESS);
 	DWORD seen = 0;
 	SetLastError(5);
-	HANDLE thread = CreateThread(NULL, 0x4000, error_thread, &seen, 0, NULL);
+	HANDLE thread = CreateThread(NULL, worker_stack_bytes, error_thread, &seen, 0, NULL);
 	WaitForSingleObject(thread, INFINITE);
 	CloseHandle(thread);
 	TEST_CHECK("GetLastError", "is kept per thread", seen == 0x1234 && GetLastError() == 5);

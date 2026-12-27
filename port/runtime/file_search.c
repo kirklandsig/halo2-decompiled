@@ -162,8 +162,7 @@ static void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 	find->directory = opendir(find->folder);
 	if (!find->directory)
 	{
-		port_set_error(errno == ENOENT || errno == ENOTDIR ?
-			ERROR_PATH_NOT_FOUND : port_error_from_errno(errno, 1));
+		port_set_error(port_error_from_errno(errno, 0));
 		free(find);
 		return NULL;
 	}

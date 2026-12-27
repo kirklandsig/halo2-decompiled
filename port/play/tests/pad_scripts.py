@@ -1,6 +1,7 @@
 """Check the gamepad scripts and how the Python and C readers interpret them.
 Start with scripts_read for the scripts and scripts_runtime_reader for the comparison of step counts.
 The Python reader checks start at reader_refusals."""
+from contextlib import contextmanager
 import os
 import shutil
 import subprocess
@@ -101,12 +102,10 @@ def campaign_order(path):
     steps, _ = pad_script.read_script(path)
     presses = [s for s in steps if s["action"] == "press"]
     assert presses[0]["words"][0] == "start-button", "the title screen waits for start"
-    assert presses[0]["time"] >= 5, "the first press comes before the title screen can"
     buttons = [p["words"][0] for p in presses]
     assert set(buttons) <= {"start-button", "a-button"}, buttons
     assert buttons.count("start-button") == 2, "start on the title and on the name keyboard"
     assert buttons.index("start-button", 1) == 2, "the keyboard's start follows the profile's A"
-    assert buttons.count("a-button") >= 5, "A on the profile, the main menu, campaign options, level and difficulty"
     # A slow frame can miss a short press.
     for p in presses:
         hold = float(p["words"][1] if len(p["words"]) > 1 else 0.5)
@@ -119,7 +118,8 @@ def campaign_order(path):
     first = 55 if os.path.basename(path) == "campaign-slow.txt" else 28
     assert presses[0]["time"] >= first, "%s: the first press at %g s can come before the title screen" % (
         os.path.basename(path), presses[0]["time"])
-    assert buttons.count("a-button") >= 8, "the five forward A presses and three spares"
+    assert buttons.count("a-button") >= 8, (
+        "A on the profile, the main menu, campaign options, level and difficulty, plus three spares")
 
 
 @check
@@ -304,8 +304,7 @@ def scripts_runtime_reader():
     src = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
     if not clang or not os.path.exists(src):
         raise Skip("no clang or no port/runtime/gamepad_script.c")
-    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
-    try:
+    with tempfile.TemporaryDirectory(prefix="reader-", dir=scratch()) as work:
         cc = [clang, "--target=i686-linux-gnu", "-std=c99", "-O1", "-w", "-D_FILE_OFFSET_BITS=64",
               "-Iport/platform", "-Iport/runtime"]
         obj = os.path.join(work, "gamepad_script.o")
@@ -319,8 +318,6 @@ def scripts_runtime_reader():
                     "   reader never makes are empty */\n#include <stdio.h>\n"
                     "int port_gamepad_script_check(const char *path);\n")
             for n in stubs:
-                if n == "port_gamepad_script_check":
-                    continue
                 f.write("void %s(void) {}\n" % n)
             f.write("int main(int argc, char **argv)\n{\n\tint i;\n\tfor (i = 1; i < argc; i++)\n"
                     "\t\tprintf(\"%d\\n\", port_gamepad_script_check(argv[i]));\n\treturn 0;\n}\n")
@@ -345,56 +342,61 @@ def scripts_runtime_reader():
             f.write(WAIT_FORMS_GOOD + WAIT_FORMS_BAD)
         paths.append(waits)
         p = subprocess.run([exe] + paths, capture_output=True, text=True)
+        assert p.returncode == 0, "the runtime reader exited with %d: %s" % (p.returncode, p.stderr)
         counts = [int(x) for x in p.stdout.split()]
+        assert len(counts) == len(paths), "expected %d step counts, got %d" % (len(paths), len(counts))
         for path, count in zip(paths, counts):
             steps, problems = pad_script.read_script(path)
             assert count == runtime_steps(steps), "%s: the runtime makes %d steps, run.py counts %d" % (
                 os.path.relpath(path, ROOT), count, runtime_steps(steps))
         steps, problems = pad_script.read_script(bad)
         assert [n for n, _ in problems] == [2, 3, 4, 5, 6], problems
-    finally:
-        shutil.rmtree(work)
+
+
+@contextmanager
+def temporary_script(text):
+    """Write a script and remove it and its directory when the reader is done."""
+    with tempfile.TemporaryDirectory(prefix="reader-", dir=scratch()) as work:
+        path = os.path.join(work, "s.txt")
+        with open(path, "w") as f:
+            f.write(text)
+        yield path
 
 
 @check
 def reader_refusals():
-    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
-    try:
-        path = os.path.join(work, "s.txt")
-        with open(path, "w") as f:
-            f.write(textwrap.dedent("""\
-                # a comment line
-                8 press start-button 6   # title
-                +10 press a-button       # ten seconds later
-                20 down left-trigger 0.5 # half down
-                21 up left-trigger
-                22 stick right -1 1
-                23 release
-                24 unplug
-                25 plug
-                26 press a-button -1
-                27 down a-button 2
-                28 stick middle 0 0
-                29 release now
-                """))
+    text = textwrap.dedent("""\
+        # a comment line
+        8 press start-button 6   # title
+        +10 press a-button       # ten seconds later
+        20 down left-trigger 0.5 # half down
+        21 up left-trigger
+        22 stick right -1 1
+        23 release
+        24 unplug
+        25 plug
+        26 press a-button -1
+        27 down a-button 2
+        28 stick middle 0 0
+        29 release now
+        """)
+    with temporary_script(text) as path:
         steps, problems = pad_script.read_script(path)
-        assert [s["time"] for s in steps] == [8, 18, 20, 21, 22, 23, 24, 25]
-        assert steps[0]["note"] == "title" and steps[1]["note"] == "ten seconds later"
-        assert runtime_steps(steps) == 10
-        assert [n for n, _ in problems] == [10, 11, 12, 13], problems
-        # A hold rejects zero and negative values. NaN passes that comparison but fails the pressure range.
-        for action, value, valid in (("press", "0", False), ("press", "1t", True), ("press", "nan", True),
-                                     ("down", "0", True), ("down", "1", True), ("down", "nan", False)):
-            steps, problems = pad_script.script_steps(["0 %s a-button %s" % (action, value)])
-            assert bool(steps) == valid and bool(problems) != valid, (action, value, problems)
-        assert pad_script.find_script("campaign") == os.path.join(pad_script.SCRIPTS, "campaign.txt")
-        try:
-            pad_script.find_script("no-such-script")
-            raise AssertionError("an unknown script was found")
-        except SystemExit:
-            pass
-    finally:
-        shutil.rmtree(work)
+    assert [s["time"] for s in steps] == [8, 18, 20, 21, 22, 23, 24, 25]
+    assert steps[0]["note"] == "title" and steps[1]["note"] == "ten seconds later"
+    assert runtime_steps(steps) == 10
+    assert [n for n, _ in problems] == [10, 11, 12, 13], problems
+    # A hold rejects zero and negative values. NaN passes that comparison but fails the pressure range.
+    for action, value, valid in (("press", "0", False), ("press", "1t", True), ("press", "nan", True),
+                                 ("down", "0", True), ("down", "1", True), ("down", "nan", False)):
+        steps, problems = pad_script.script_steps(["0 %s a-button %s" % (action, value)])
+        assert bool(steps) == valid and bool(problems) != valid, (action, value, problems)
+    assert pad_script.find_script("campaign") == os.path.join(pad_script.SCRIPTS, "campaign.txt")
+    try:
+        pad_script.find_script("no-such-script")
+        raise AssertionError("an unknown script was found")
+    except SystemExit:
+        pass
 
 
 # Examples with times measured in gamepad reads. Both readers get the valid lines.
@@ -422,23 +424,17 @@ READ_FORMS_BAD = textwrap.dedent("""\
 def reader_reads():
     """Check times and holds measured in gamepad reads. A relative time that switches between reads and seconds
     is unknown until the run. It and subsequent relative times stay None until an absolute time sets the clock."""
-    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
-    try:
-        path = os.path.join(work, "s.txt")
-        with open(path, "w") as f:
-            f.write(READ_FORMS_GOOD + READ_FORMS_BAD)
+    with temporary_script(READ_FORMS_GOOD + READ_FORMS_BAD) as path:
         steps, problems = pad_script.read_script(path)
-        assert [s["line"] for s in steps] == list(range(1, 9)), steps
-        assert [s["time"] for s in steps] == [8, 600, 603, 605, None, None, 20, None], [s["time"] for s in steps]
-        assert [s["clock"] for s in steps] == ["seconds", "reads", "reads", "reads", "seconds", "seconds",
-                                               "seconds", "reads"]
-        assert [s["action"] for s in steps] == ["press", "tap", "tap", "press", "stick", "stick", "release", "tap"]
-        assert steps[3]["words"] == ["a-button", "4r"]
-        assert runtime_steps(steps) == 10, "a press is two steps, a tap one"
-        assert [n for n, _ in problems] == [9, 10, 11, 12, 13], problems
-        assert "plug takes a time in seconds" in problems[0][1]
-    finally:
-        shutil.rmtree(work)
+    assert [s["line"] for s in steps] == list(range(1, 9)), steps
+    assert [s["time"] for s in steps] == [8, 600, 603, 605, None, None, 20, None], [s["time"] for s in steps]
+    assert [s["clock"] for s in steps] == ["seconds", "reads", "reads", "reads", "seconds", "seconds",
+                                           "seconds", "reads"]
+    assert [s["action"] for s in steps] == ["press", "tap", "tap", "press", "stick", "stick", "release", "tap"]
+    assert steps[3]["words"] == ["a-button", "4r"]
+    assert runtime_steps(steps) == 10, "a press is two steps, a tap one"
+    assert [n for n, _ in problems] == [9, 10, 11, 12, 13], problems
+    assert "plug takes a time in seconds" in problems[0][1]
 
 
 # Valid and invalid examples for gamepad numbers, ticks and level starts.
@@ -493,10 +489,8 @@ WAIT_FORMS_BAD = textwrap.dedent("""\
 def reader_waits():
     """The lines that wait for a screen, for a row of its list or for players: no time before the run, the word they
     wait by kept; a screen with no number, row 0, no players and a focus on no row are refused."""
-    path = os.path.join(scratch(), "waits.txt")
-    with open(path, "w") as f:
-        f.write(WAIT_FORMS_GOOD + WAIT_FORMS_BAD)
-    steps, problems = pad_script.read_script(path)
+    with temporary_script(WAIT_FORMS_GOOD + WAIT_FORMS_BAD) as path:
+        steps, problems = pad_script.read_script(path)
     assert [(s["clock"], s["time"], s["wait"]) for s in steps] == [
         ("screens", None, "screen:0x9"), ("screens", None, "screen:10"), ("screens", None, "screen:0xa:3"),
         ("reads", None, None),
@@ -513,11 +507,7 @@ def reader_waits():
 def reader_pads_and_ticks():
     """Check the Python reader's pad numbers, tick counts, level starts and mark actions.
     A tick offset from a level start has no absolute time until the game runs."""
-    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
-    try:
-        path = os.path.join(work, "s.txt")
-        with open(path, "w") as f:
-            f.write(PAD_FORMS_GOOD + PAD_FORMS_BAD)
+    with temporary_script(PAD_FORMS_GOOD + PAD_FORMS_BAD) as path:
         steps, problems = pad_script.read_script(path)
         assert [s["line"] for s in steps] == list(range(1, 8)), steps
         assert [s["pad"] for s in steps] == [2, 1, 1, 1, 1, 4, 1]
@@ -545,6 +535,3 @@ def reader_pads_and_ticks():
         assert [s["time"] for s in steps] == [5, None, None, None, None, None, 7, 8], steps
         assert [s["clock"] for s in steps] == ["seconds"] * 3 + ["ticks"] * 2 + ["reads"] + ["seconds"] * 2
         assert [n for n, _ in problems] == [9, 10, 11], problems
-
-    finally:
-        shutil.rmtree(work)

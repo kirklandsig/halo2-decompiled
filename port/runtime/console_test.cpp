@@ -38,15 +38,6 @@ static void __cdecl dashboard_reached(void)
 	printf("PASS XLaunchNewImage NULL (the dashboard) ends the program\n");
 }
 
-static bool same_bytes(const void *a, const void *b, unsigned long size)
-{
-	const BYTE *x = (const BYTE *)a, *y = (const BYTE *)b;
-	while (size--)
-		if (*x++ != *y++)
-			return false;
-	return true;
-}
-
 static bool same_wide(const WCHAR *a, const WCHAR *b)
 {
 	while (*a && *a == *b)
@@ -79,15 +70,24 @@ static void host_language_check()
 #ifdef __ELF__
 	TEST_CHECK("XGetLanguage", "English when no variable names a language", XGetLanguage() == 1);
 #else
-	static const struct { unsigned short number; DWORD language; } languages[] = {
-		{0x11, 2}, {0x07, 3}, {0x0c, 4}, {0x0a, 5}, {0x10, 6}, {0x12, 7}, {0x04, 8}, {0x16, 9}};
+	enum { windows_primary_language_mask = 0x3ff };
+	static const struct { unsigned short primary; DWORD console; } languages[] = {
+		{0x11, 2}, /* Japanese */
+		{0x07, 3}, /* German */
+		{0x0c, 4}, /* French */
+		{0x0a, 5}, /* Spanish */
+		{0x10, 6}, /* Italian */
+		{0x12, 7}, /* Korean */
+		{0x04, 8}, /* Chinese */
+		{0x16, 9}  /* Portuguese */
+	};
 	unsigned short (__stdcall *of_windows)(void);
 	*(void **)&of_windows = port_host_dlsym(port_host_dlopen("kernel32.dll", 2), "GetUserDefaultUILanguage");
-	DWORD want = 1;
+	DWORD want = 1; /* English */
 	unsigned short number = of_windows ? of_windows() : 0;
-	for (int i = 0; i < 8; i++)
-		if ((number & 0x3ff) == languages[i].number)
-			want = languages[i].language;
+	for (const auto &language : languages)
+		if ((number & windows_primary_language_mask) == language.primary)
+			want = language.console;
 	printf("NOTE XGetLanguage: this Windows speaks %04x, the game is told %lu\n", number, XGetLanguage());
 	TEST_CHECK("XGetLanguage", "the language of the user's Windows when no variable names one", number && XGetLanguage() == want);
 #endif
@@ -140,6 +140,11 @@ static unsigned long __stdcall save_thread(void *parameter)
 	return 0;
 }
 
+static void make_empty(const char *path)
+{
+	CloseHandle(test_open(path, GENERIC_WRITE, CREATE_ALWAYS, 0));
+}
+
 /* saves that cannot be made whole, and one made by two threads */
 static void saves_half_way()
 {
@@ -150,7 +155,7 @@ static void saves_half_way()
 	long made;
 	bool refused;
 	CreateDirectoryA("w:\\", NULL);
-	CloseHandle(CreateFileA("z:\\held.bin", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	make_empty("z:\\held.bin");
 	TEST_CHECK("XCreateSaveGame", "a directory too long for the caller's buffer: refused, and no save made",
 		XCreateSaveGame("w:\\", first_name, CREATE_NEW, 0, path, 6) != ERROR_SUCCESS && count_names("w:\\*") == 0);
 	for (long way = 0; way < 2; way++)
@@ -158,7 +163,7 @@ static void saves_half_way()
 		/* with no save there, and then with one of that name there */
 		test_few_files(true);
 		for (made = 0; made < attempts; made++)
-			if ((held[made] = CreateFileA("z:\\held.bin", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL)) == INVALID_HANDLE_VALUE)
+			if ((held[made] = test_open("z:\\held.bin", GENERIC_READ, OPEN_EXISTING, 0)) == INVALID_HANDLE_VALUE)
 				break;
 		refused = made < attempts && XCreateSaveGame("w:\\", first_name, OPEN_ALWAYS, 0, again, sizeof(again)) != ERROR_SUCCESS;
 		for (long i = 0; i < made; i++)
@@ -316,27 +321,31 @@ static void let_go()
 #endif
 }
 
-static void make_empty(const char *path)
-{
-	CloseHandle(CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
-}
-
 static bool is_there(const char *path)
 {
 	return GetFileAttributesA(path) != 0xFFFFFFFF;
 }
 
-static long count_saves(XGAME_FIND_DATA *data)
+/* Visit each save in search order and return the count, or zero if the search cannot start.
+   The caller can still inspect the last save in data after the search closes. */
+template <class Visitor> static long visit_saves(const char *drive, XGAME_FIND_DATA *data, Visitor visit)
 {
-	long count = 0;
-	HANDLE find = XFindFirstSaveGame("v:\\", data);
+	HANDLE find = XFindFirstSaveGame(drive, data);
 	if (find == INVALID_HANDLE_VALUE)
 		return 0;
+	long count = 0;
 	do
+	{
+		visit(*data, count);
 		count++;
-	while (XFindNextSaveGame(find, data));
+	} while (XFindNextSaveGame(find, data));
 	XFindClose(find);
 	return count;
+}
+
+static long count_saves(XGAME_FIND_DATA *data)
+{
+	return visit_saves("v:\\", data, [](const XGAME_FIND_DATA &, long) {});
 }
 
 /* another copy of the game in the middle of a save call on v:, for so many
@@ -711,10 +720,11 @@ static void test_sections()
 #endif
 static void test_float_state()
 {
+	enum { arm_rounding_mask = 0x00c00000 };
 	unsigned int word = 0, changed = 0, after = 0;
 	__asm__ __volatile__(READ_CONTROL : "=r"(word));
 	XSaveFloatingPointStateForDpc();
-	changed = word ^ 0x00c00000; /* the rounding */
+	changed = word ^ arm_rounding_mask;
 	__asm__ __volatile__(WRITE_CONTROL : : "r"(changed));
 	XRestoreFloatingPointStateForDpc();
 	__asm__ __volatile__(READ_CONTROL : "=r"(after));
@@ -725,13 +735,14 @@ static void test_float_state()
 #else
 static void test_float_state()
 {
+	enum { sse_rounding_mask = 0x6000, x87_rounding_mask = 0x0c00 };
 	unsigned int csr = 0, changed = 0, after = 0;
 	unsigned short control = 0, control_after = 0;
 	__asm__ __volatile__("stmxcsr %0" : "=m"(csr));
 	__asm__ __volatile__("fnstcw %0" : "=m"(control));
 	XSaveFloatingPointStateForDpc();
-	changed = csr ^ 0x6000;
-	unsigned short control_changed = control ^ 0x0c00;
+	changed = csr ^ sse_rounding_mask;
+	unsigned short control_changed = control ^ x87_rounding_mask;
 	__asm__ __volatile__("ldmxcsr %0" : : "m"(changed));
 	__asm__ __volatile__("fldcw %0" : : "m"(control_changed));
 	XRestoreFloatingPointStateForDpc();
@@ -759,7 +770,7 @@ static void test_saves_made()
 		starts_with(g_path1, "u:\\") && ends_with_backslash(g_path1) && test_length(g_path1) <= 19);
 	test_copy(g_file_path, g_path1);
 	test_copy(g_file_path + test_length(g_file_path), "savegame.bin");
-	HANDLE file = CreateFileA(g_file_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	HANDLE file = test_open(g_file_path, GENERIC_WRITE, CREATE_ALWAYS, 0);
 	DWORD count;
 	TEST_CHECK("XCreateSaveGame", "the game's files go straight after it (saved_game_compose_file_path)",
 		file != INVALID_HANDLE_VALUE && WriteFile(file, "save", 4, &count, NULL) && count == 4);
@@ -772,26 +783,10 @@ static void test_saves_made()
 		XCreateSaveGame("u:\\", g_slot2, CREATE_NEW, 0, g_path2, sizeof(g_path2)) == ERROR_SUCCESS && !test_same(g_path1, g_path2));
 }
 
-/* Visit each save on u: in search order and return the number found, or zero if the search cannot start. */
-template <class Visitor> static long visit_saves(Visitor visit)
-{
-	HANDLE find = XFindFirstSaveGame("u:\\", &g_save);
-	if (find == INVALID_HANDLE_VALUE)
-		return 0;
-	long count = 0;
-	do
-	{
-		visit(g_save, count);
-		count++;
-	} while (XFindNextSaveGame(find, &g_save));
-	XFindClose(find);
-	return count;
-}
-
 static void test_saves_listed()
 {
 	bool saw1 = false, saw2 = false;
-	long found = visit_saves([&](const XGAME_FIND_DATA &save, long) {
+	long found = visit_saves("u:\\", &g_save, [&](const XGAME_FIND_DATA &save, long) {
 		if (same_wide(save.szSaveGameName, g_slot1) && test_same(save.szSaveGameDirectory, g_path1))
 			saw1 = true;
 		if (same_wide(save.szSaveGameName, g_slot2) && test_same(save.szSaveGameDirectory, g_path2))
@@ -807,7 +802,7 @@ static void test_save_deleted()
 {
 	XDeleteSaveGame("u:\\", g_slot1);
 	bool saw2 = false;
-	long found = visit_saves([&](const XGAME_FIND_DATA &save, long) {
+	long found = visit_saves("u:\\", &g_save, [&](const XGAME_FIND_DATA &save, long) {
 		saw2 = saw2 || same_wide(save.szSaveGameName, g_slot2);
 	});
 	TEST_CHECK("XDeleteSaveGame", "removes the save and its files",
@@ -857,7 +852,7 @@ static void test_saves_order()
 	static char seen[seen_capacity][256];
 	make_saves_in_order();
 	bool ascending = true, named = true;
-	long found = visit_saves([&](const XGAME_FIND_DATA &save, long index) {
+	long found = visit_saves("u:\\", &g_save, [&](const XGAME_FIND_DATA &save, long index) {
 		if (index >= seen_capacity)
 			return;
 		test_copy(seen[index], save.szSaveGameDirectory);
@@ -891,9 +886,9 @@ static void test_signatures()
 	bool done_c = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text) - 1, "", 0, &c);
 	bool done_d = sign(0, text, sizeof(text), "", 0, &d);
 	TEST_CHECK("XCalculateSignatureBegin", "gives a handle (saved_preferences.cpp tests INVALID_HANDLE_VALUE)", done_a);
-	TEST_CHECK("XCalculateSignatureUpdate", "data in pieces signs as in one", done_a && done_b && same_bytes(&a, &b, sizeof(a)));
-	TEST_CHECK("XCalculateSignatureEnd", "different data signs differently", done_c && !same_bytes(&a, &c, sizeof(a)));
-	TEST_CHECK("XCalculateSignatureBegin", "the non-roamable flag changes the signature", done_d && !same_bytes(&a, &d, sizeof(a)));
+	TEST_CHECK("XCalculateSignatureUpdate", "data in pieces signs as in one", done_a && done_b && memcmp(&a, &b, sizeof(a)) == 0);
+	TEST_CHECK("XCalculateSignatureEnd", "different data signs differently", done_c && memcmp(&a, &c, sizeof(a)) != 0);
+	TEST_CHECK("XCalculateSignatureBegin", "the non-roamable flag changes the signature", done_d && memcmp(&a, &d, sizeof(a)) != 0);
 	HANDLE handle = XCalculateSignatureBegin(0);
 	XCalculateSignatureUpdate(handle, (const BYTE *)text, 4);
 	TEST_CHECK("XCalculateSignatureEnd", "NULL abandons a calculation (saved_game_file_tasks.cpp)", XCalculateSignatureEnd(handle, NULL) == ERROR_SUCCESS);

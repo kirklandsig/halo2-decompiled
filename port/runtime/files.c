@@ -39,6 +39,8 @@
 #define PORT_WRITING_QUIET_MS 250
 #define PORT_WRITING_NEW_MS 1000
 #define PORT_WRITING_MOST_MS 3000
+#define PORT_WRITING_POLL_MS 5
+#define PORT_WRITING_EXCLUDED_MS 1000
 
 static pthread_mutex_t port_writing_lock = PTHREAD_MUTEX_INITIALIZER;
 /* under the lock: how many are under way, the saves among them, whether no
@@ -66,7 +68,7 @@ void port_files_finish(void)
 		pthread_mutex_unlock(&port_writing_lock);
 		if (done)
 			return;
-		port_writing_pause(5);
+		port_writing_pause(PORT_WRITING_POLL_MS);
 	}
 }
 
@@ -77,7 +79,7 @@ void port_writing_begin(int save)
 	while (port_writing_over && !port_writing_ender)
 	{
 		pthread_mutex_unlock(&port_writing_lock);
-		port_writing_pause(1000);
+		port_writing_pause(PORT_WRITING_EXCLUDED_MS);
 		pthread_mutex_lock(&port_writing_lock);
 	}
 	port_writing++;
@@ -629,12 +631,7 @@ BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 	if (!file)
 		return FALSE;
 	position = lseek(file->descriptor, 0, SEEK_CUR);
-	if (file->gathered && position == file->gathered_size)
-	{
-		port_position_drop(handle, file);
-		return TRUE;
-	}
-	if (port_copy_length_promised(file, position))
+	if ((file->gathered && position == file->gathered_size) || port_copy_length_promised(file, position))
 	{
 		port_position_drop(handle, file);
 		return TRUE;

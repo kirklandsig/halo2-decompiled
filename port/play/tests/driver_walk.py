@@ -16,10 +16,10 @@ RUN_UP = [ORIGIN, (0.0, 3.0, 0.0), (1.5, 3.0, 1.0, "jump"), (3.0, 3.0, 1.3)]
 LANDING = RUN_UP + [(6.0, 3.0, 1.6)]
 
 
-def on_way(way, **more):
-    """A driver on this known way to volume 9, what it sends, and its log."""
+def on_way(way, route_goal=9, **more):
+    """Return a driver targeting volume 9, its commands and its log. Store the route under route_goal."""
     d, sent, log = fighter([], face=-1)
-    d.ways = {9: way}
+    d.ways = {route_goal: way}
     d.s.update(dict({"goal": level3.GOALS.index(9), "moved_once": True, "known_fails": 0}, **more))
     return d, sent, log
 
@@ -368,8 +368,7 @@ def search_jumps_when_blocked():
 def way_jumps_when_blocked():
     """A known way's push that moved nothing is made again with a jump, before any goal but those beside a drop."""
     for goal, hops in ((9, True), (levels.NO_HOP[0], False)):
-        d, sent, _ = on_way([(9.0, 0.0), (12.0, 0.0)])
-        d.ways = {goal: [(9.0, 0.0, 0.0), (12.0, 0.0, 0.0)]}
+        d, sent, _ = on_way([(9.0, 0.0, 0.0), (12.0, 0.0, 0.0)], route_goal=goal)
         for k, x in enumerate((0.0, 1.0, 1.0)):
             d.approach(goal, FAR_BOX, (x, 0.0, 0.0), AHEAD, 1000 + 100 * k, 1.0 * k)
             assert jumps(sent) == (k == 2 and hops), (goal, k, sent)

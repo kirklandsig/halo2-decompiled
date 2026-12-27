@@ -3,7 +3,7 @@ Start with ride, which sets up a ToyRide simulation. The last group tests how th
 tipping, slopes and bumps that can throw the vehicle into the air."""
 import math
 
-from driver import boarding, driving, geometry, later_rides, levels, watches
+from driver import boarding, driving, geometry, later_rides, levels, objects, watches
 from driver.enemies import Actor
 from driver.levels import level4, level5
 from tests.common import a_driver, check, load_drive
@@ -202,8 +202,10 @@ def vehicle_of_the_fifth_level():
 def vehicles_left_alone():
     """One that is driven, far off, high up, or that a unit may not enter; none with the option off, nor before the
     goals that want one."""
+    wrecked = (objects.WRECK[1], 0)
+    closed_to_players = (0, objects.CLOSED[1] << 8)  # second byte of the vehicle flags
     for more in ({"taken": True}, {"vehicle": (10.5, 300.0, -5.4)}, {"vehicle": (10.5, 273.0, -1.0)},
-                 {"opts": ("ride=0",)}, {"goal": 1041}, {"flags": (4, 0)}, {"flags": (0, 0x1000)}):
+                 {"opts": ("ride=0",)}, {"goal": 1041}, {"flags": wrecked}, {"flags": closed_to_players}):
         w = ride(**more)
         w.run(12.0)
         assert not w.seat and "to the vehicle" not in said(w), (more, w.logs)

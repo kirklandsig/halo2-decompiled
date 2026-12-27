@@ -10,6 +10,7 @@ from driver.enemies import Actor
 from driver.levels import level3
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, check, fighter, framed, in_world, load_drive
+from tests.worlds import read_memory_range
 
 # The low byte selects the right hand's slot, the high byte the left hand's. An empty hand reads 0xff.
 RIGHT_SLOT_0, RIGHT_SLOT_1, BOTH_SLOTS_0_3 = 0xff00, 0xff01, 0x0300
@@ -74,7 +75,8 @@ class LyingAbout:
     TABLE, KINDS, POOL = 0x100000, 0x200000, 0x300000
 
     def __init__(self, *weapons):
-        self.parts = {self.POOL: bytearray(12 * watches.POOL_SIZE), self.TABLE: bytearray(16 * 5)}
+        header = objects.POOL_HEADER
+        self.parts = {self.POOL: bytearray(header.size * watches.POOL_SIZE), self.TABLE: bytearray(16 * 5)}
         for kind, (magazines, most, triggers, behavior, recovery) in enumerate((
                 (1, 36, 1, 0, 0.1), (1, 0, 1, 3, 0.1), (0, 0, 0, 0, 0.0), (1, 12, 1, 1, 0.3), (1, 12, 1, 1, 0.1))):
             at = self.KINDS + 0x1000 * kind
@@ -92,7 +94,7 @@ class LyingAbout:
         rows += [(extra, objects.VEHICLE, 0xffffffff), (extra, objects.WEAPON, 0xe1000005)]
         for i, ((place, spare, loaded, spent, kind), sort, held) in enumerate(rows):
             raw, at = bytearray(objects.ROUNDS + 4), 0x400000 + 0x1000 * i
-            struct.pack_into("<HBBII", self.parts[self.POOL], 12 * (i + 7), 0xe100 + i, 1, sort, 0, at)
+            header.pack_into(self.parts[self.POOL], header.size * (i + 7), 0xe100 + i, 1, sort, 0, at)
             struct.pack_into("<I", raw, 0, 0xab0000 + kind)
             struct.pack_into("<I", raw, objects.PARENT, held)
             struct.pack_into("<3f", raw, objects.PLACE, *place)
@@ -102,8 +104,7 @@ class LyingAbout:
         self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}
 
     def memory(self, address, size):
-        return next((bytes(raw[address - at:address - at + size]) for at, raw in self.parts.items()
-                     if at <= address and address + size <= at + len(raw)), None)
+        return read_memory_range(self.parts.items(), address, size)
 
 
 @check
@@ -368,7 +369,7 @@ def near_the_racks(goal=41, **more):
     return d, sent, log
 
 
-def way_to_a_rack(d, tick, at):
+def choose_and_record_rack_route(d, tick, at):
     """The places of the way to a rack from a place of the start's frame, in that frame, or None.
     Counts the rack as gone to."""
     way = d.arms(tick, in_world(d, at))
@@ -447,11 +448,12 @@ def each_rack_once():
     d, _, _ = near_the_racks()
     far = (28.4, -56.9, -4.0)
     d.s["rounds"] = (0, 0)
-    ways = [way_to_a_rack(d, tick, far) for tick in range(1000, 1008)]
+    ways = [choose_and_record_rack_route(d, tick, far) for tick in range(1000, 1008)]
     assert len({tuple(way[-1]) for way in ways[:7]}) == 7 and ways[7] is None, ways
     assert all(same_horizontal_position(way[0], (27.0, -57.1)) for way in ways[:7]), ways
     d.s.update(arms={}, rounds=(100, 0))
-    assert way_to_a_rack(d, 1010, far) is None and way_to_a_rack(d, 1010, DOORWAY), "a long way with rounds left"
+    assert (choose_and_record_rack_route(d, 1010, far) is None and
+            choose_and_record_rack_route(d, 1010, DOORWAY)), "a long way with rounds left"
     d, _, log = near_the_racks(rounds=(20, 30))
     rack = in_world(d, RACK)
     assert all(d.arms(tick, rack) for tick in range(3100, 3107)), d.s["arms"]
@@ -465,7 +467,7 @@ def ways_between_the_racks():
     d, _, log = near_the_racks(rounds=(20, 30), arms={RACK: 1000})
     assert d.take(3000, in_world(d, RACK), AHEAD) and "+18.50 -41.50" in log[-1], log
     d, _, _ = near_the_racks(arms={level3.ROWS_17[0][-1]: 1000, level3.ROWS_17[1][-1]: 1000})
-    assert len(way_to_a_rack(d, 1010, (18.5, -41.4, -4.0))) == 2
+    assert len(choose_and_record_rack_route(d, 1010, (18.5, -41.4, -4.0))) == 2
     back = [d.frame(q) for q in d.s["arms_back"]]
     assert len(back) == len(level3.ROWS_17[2]) - 1, back
     assert all(map(same_horizontal_position, back, level3.ROWS_17[2][-2::-1])), back
@@ -486,14 +488,14 @@ def rack_route_from_the_middle():
 def ways_to_the_racks():
     """From inside the room by the doorway, and never through the wall to the other row; from the stair's head round the
     corner; and from the rooms after it."""
-    way = way_to_a_rack(near_the_racks()[0], 1000, (23.0, -45.5, -4.0))
+    way = choose_and_record_rack_route(near_the_racks()[0], 1000, (23.0, -45.5, -4.0))
     assert len(way) == 6 and same_horizontal_position(way[-1], RACK), way
     assert same_horizontal_position(way[0], level3.DOOR_17[0]), way
     assert same_horizontal_position(way[3], level3.RACK_17[0]), way
-    way = way_to_a_rack(near_the_racks()[0], 1000, (17.2, -49.3, -4.4))
+    way = choose_and_record_rack_route(near_the_racks()[0], 1000, (17.2, -49.3, -4.4))
     assert len(way) in (6, 7) and same_horizontal_position(way[-1], level3.ROWS_17S[0][-1]), way
     assert any(same_horizontal_position(q, (16.7, -46.95)) for q in way), way
-    assert len(way_to_a_rack(near_the_racks(40)[0], 1000, (24.3, -50.6, -4.0))) in (9, 10)
+    assert len(choose_and_record_rack_route(near_the_racks(40)[0], 1000, (24.3, -50.6, -4.0))) in (9, 10)
 
 
 @check

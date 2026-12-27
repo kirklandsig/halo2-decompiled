@@ -24,18 +24,19 @@ def time_per_frame():
     key = "calls (innermost first; ? a return address that may be stale)"
     loop = " <- render_draw_game_views+0x2a3 (src/a.cpp) <- main_loop_run_frame+0x31d (src/b.cpp) <- " \
            "main+0x28 (port/link/start.cpp)"
-    flush = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
-    draw = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
-            "geometry_part_draw_triangles+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- "
-            "render_player_view+0x1 (src/d.cpp)"
-            + loop)
-    game = "render_player_view+0x40 (src/d.cpp)" + loop
+    flush_chain = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
+    draw_chain = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
+                  "geometry_part_draw_triangles+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- "
+                  "render_player_view+0x1 (src/d.cpp)"
+                  + loop)
+    game_chain = "render_player_view+0x40 (src/d.cpp)" + loop
+    flush = (flush_chain, "0xecdce1ec (outside the image's code)", "waiting (a futex)")
+    draw = (draw_chain, "port_stream_draw+0x4 (port/graphics/graphics_draw.c)", "running (stopped)")
+    game = (game_chain, "function_9+0x1 (src/d.cpp)", "running (stopped)")
     samples = []
     for i in range(40):
         t = 10 + i * 0.5
-        chain, at, doing = ((flush, "0xecdce1ec (outside the image's code)", "waiting (a futex)") if i % 4 < 2 else
-                            (draw, "port_stream_draw+0x4 (port/graphics/graphics_draw.c)", "running (stopped)")
-                            if i % 4 == 2 else (game, "function_9+0x1 (src/d.cpp)", "running (stopped)"))
+        chain, at, doing = (flush, flush, draw, game)[i % 4]
         samples.append({"seconds": "%.2f" % t, "thread": "100 (main)", "doing": doing, "at": at, key: chain})
         samples.append({"seconds": "%.2f" % t, "thread": "101", "doing": "waiting (a futex)", "at": "", key: ""})
     progress = [{"seconds": "0.00", "frames presented": "0"}, {"seconds": "10.00", "frames presented": "100"},

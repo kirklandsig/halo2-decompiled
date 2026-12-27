@@ -10,7 +10,7 @@ from driver.levels import level7
 from driver.menus import DIFFICULTIES, KEYBOARD, LEVEL_LIST, MAIN_MENU, NEW_PROFILE, PROFILES, SIGN_IN, TITLE
 from harness import script_copy
 from tests.common import ROOT, a_driver, capture, check, line, load_drive, scratch
-from tests.menu_worlds import A, B, QUESTION, START, Screens, SharedScreens, SlowScreens
+from tests.menu_worlds import A, B, FIFTH_FOCUS, FIFTH_SCREEN, QUESTION, START, Screens, SharedScreens, SlowScreens
 
 OPTIONS = 0xda              # the campaign's options
 # Each screen gives its ID, opening row, requested row (None accepts any row), row count and button to advance.
@@ -226,7 +226,7 @@ def play_film(bits, read_at, length, way="new", done=False):
         d.s["menus_done"] = True
     while now < end + 10.0:
         now += 0.25
-        reads = {watches.GAME_STATE: watches.MENU_STATE, watches.MENU_READS[8]: TITLE, watches.MENU_READS[9]: 0}
+        reads = {watches.GAME_STATE: watches.MENU_STATE, FIFTH_SCREEN: TITLE, FIFTH_FOCUS: 0}
         if now < end:
             reads.update(film(bits, read=MAP_READ if now >= read_at else 0))
         before = len(sent)

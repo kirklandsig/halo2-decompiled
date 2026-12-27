@@ -369,14 +369,15 @@ static void failed_listing()
 static void missing_names()
 {
 	char name[] = "z:\\test\\cache000.map";
+	char *digits = name + sizeof("z:\\test\\cache0") - 1;
 	bool missing = true;
 	CreateDirectoryA("n:\\test", NULL);
 	g_listings = 0;
 	for (int i = 0; i < 40; i++)
 	{
 		name[0] = i & 1 ? 'n' : 'z';
-		name[14] = (char)('0' + i / 10);
-		name[15] = (char)('0' + i % 10);
+		digits[0] = (char)('0' + i / 10);
+		digits[1] = (char)('0' + i % 10);
 		missing = !DeleteFileA(name) && GetLastError() == ERROR_FILE_NOT_FOUND && missing;
 	}
 	/* (a few more on a busy PC: a list serves for a second) */
@@ -700,7 +701,7 @@ static void opens_without_room()
 	open_without_room(false);
 	open_without_room(true);
 	/* an open that fails with "delete at close" deletes nothing */
-	file = CreateFileA("z:\\full.bin", GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+	file = test_open("z:\\full.bin", GENERIC_WRITE, CREATE_NEW, FILE_FLAG_DELETE_ON_CLOSE);
 	TEST_CHECK("CreateFileA", "a failed open that was to delete its file at the close leaves the file there",
 		file == INVALID_HANDLE_VALUE && GetFileAttributesA("z:\\full.bin") != 0xFFFFFFFF);
 	DeleteFileA("z:\\full.bin");

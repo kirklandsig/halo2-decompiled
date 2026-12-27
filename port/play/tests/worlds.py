@@ -10,13 +10,14 @@ import random
 import re
 import struct
 
+from planner import map_file
 from planner.floors import Frame
 from driver import geometry, look, objects, watches
 from driver.enemies import Actor
 from driver.levels import later, level3, level4, level5
 from driver.pace import PaceSample
 from driver.watches import Vitality
-from tests.common import walk_of
+from tests.common import box_reads, walk_of
 
 MADE_UP = 4                 # a made-up later level's count of trigger volumes
 
@@ -58,6 +59,15 @@ class NoPlanner:
 
     def close(self):
         pass
+
+
+def read_memory_range(parts, address, size):
+    """Return bytes from the first (base, data) pair covering the whole range, or None if none does."""
+    for base, data in parts:
+        offset = address - base
+        if offset >= 0 and offset + size <= len(data):
+            return bytes(data[offset:offset + size])
+    return None
 
 
 class ToyWorld:
@@ -187,9 +197,7 @@ class ToyWorld:
                                          math.sin(self.pitch)),
              watches.VOLUMES: 7 if self.level == 2 else 52, watches.DEVICE_VALUE: struct.pack("<2f", 0.0, 0.0),
              watches.VITALITY: struct.pack("<4f", 1.0, 1.0, 1.0, 1.0)}
-        for n, (corner, ext) in boxes.items():
-            for field, v in zip(watches.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), corner, ext)):
-                r[watches.box_spec(n, field)] = struct.pack("<3f", *v)
+        r.update(box_reads(boxes))
         if self.level == 5:
             g21 = self.in12 is not None and self.T >= self.in12 + 200
             g37 = 0 if self.in12 is not None and self.T >= self.in12 + 800 else 1
@@ -218,6 +226,7 @@ class ToyWorld:
                 side, up = ToyAim.stretched(self.look, self.look_up)
                 self.yaw -= math.radians(100.0 * side / self.RATE)              # (common.py's EVEN_LOOK)
                 self.pitch = max(-1.48, min(1.48, self.pitch + math.radians(100.0 * up / self.RATE)))
+                # Test each axis against the walls before changing the position so the unit can slide.
                 ahead, side = self.stick[1] * geometry.SPEED, -self.stick[0] * geometry.SPEED
                 vx = ahead * math.cos(self.yaw) - side * math.sin(self.yaw)
                 vy = ahead * math.sin(self.yaw) + side * math.cos(self.yaw)
@@ -257,6 +266,14 @@ class ToyWorld:
         return False
 
 
+def move_on_foot(position, yaw_degrees, stick, step):
+    """Move the unit in the horizontal plane along the stick's right and forward axes relative to its view."""
+    yaw = math.radians(yaw_degrees)
+    right, forward = stick
+    position[0] += step * (forward * math.cos(yaw) + right * math.sin(yaw))
+    position[1] += step * (forward * math.sin(yaw) - right * math.cos(yaw))
+
+
 class ToyAim:
     """Test the driver's aim against a moving target that changes direction.
     The look stick uses the game's dead zone and stretches, with a made-up turn curve and speeds.
@@ -265,6 +282,7 @@ class ToyAim:
     on() returns two fractions of the whole fight's duration. The first counts time on target.
     The second counts time on target with the trigger held."""
 
+    IGNORED_TRIGGER_DURATION = "4t"
     CURVE, THRESHOLD, RAMPS, SPEED = [0.0, 0.07, 0.15, 0.35, 1.0], 0.9, ((0.4, 2.0), (0.4, 1.6)), (120.0, 60.0)
 
     def __init__(self, drive, seed, fps=27.0, slow=0.0):
@@ -318,7 +336,7 @@ class ToyAim:
                 self.stick = (float(w[2]), float(w[3]))
             elif w[:2] == ["stick", "left"]:
                 self.feet = walk_of(*w[2:])
-            elif w[-1] != "4t" and w[1] == "right-trigger":
+            elif w[-1] != self.IGNORED_TRIGGER_DURATION and w[1] == "right-trigger":
                 self.trigger = w[0] in ("down", "press")
                 if w[0] == "press":                 # (its release stays, whatever is dropped)
                     self.steps.append((step[0] + int(w[2][:-1]) / min(self.fps, 30.0), 0, ["let", "right-trigger"]))
@@ -344,9 +362,7 @@ class ToyAim:
             self.apply_due_steps(t)
             flat = math.dist(target, self.pos)
             off = self.target_offset(target)
-            y, step = math.radians(self.yaw), geometry.SPEED * min(1.0, dt * 30.0)
-            self.pos[0] += step * (self.feet[1] * math.cos(y) + self.feet[0] * math.sin(y))
-            self.pos[1] += step * (self.feet[1] * math.sin(y) - self.feet[0] * math.cos(y))
+            move_on_foot(self.pos, self.yaw, self.feet, geometry.SPEED * min(1.0, dt * 30.0))
             for k, v in enumerate(self.stretched(*self.stick)):
                 self.held[k], was = (self.held[k] + dt, self.held[k]) if abs(v) >= self.THRESHOLD else (0.0, 0.0)
                 turn = rule.turn(k, v, dt, was) * (1.0 if v > 0 else -1.0) * (1.0 - self.slow * (abs(off) < 8.0))
@@ -381,11 +397,11 @@ class ToyRide:
     rock is an ((x, y), radius) pair. Driving into it tips the vehicle."""
 
     fps, KIND, TAGS = 30.0, 2, 0x100000                 # the vehicle's kind; a table's place
+    POOL, UNIT, CAR, OTHER_CAR = 0x1000, 0x200000, 0x201000, 0x202000
     # Each seat gives the marker's (forward, left) offset in the vehicle, its facing angle,
     # the allowed angle of approach and how far the unit may look away from the marker, in degrees.
     SEATS = {0: (((0.07, 0.26), 80.0, 70.0, 70.0),), 2: (((0.18, 0.0), 180.0, 110.0, 60.0),)}
     TICK = 1.0 / 30.0
-    OBJECT_HEADER = struct.Struct("<HBBII")
     # (the fifth level's: two doors)
     SEATS5 = {0: (((-0.03, 0.18), 90.0, 80.0, 70.0), ((-0.03, -0.18), -90.0, 80.0, 70.0))}
 
@@ -426,14 +442,14 @@ class ToyRide:
     def memory(self, address, size):
         """Read from the object pool at 0x1000, the types at TAGS or the objects from 0x200000.
         Pool slots 5, 9 and 12 hold the unit, its vehicle and the optional second vehicle."""
-        header = self.OBJECT_HEADER
+        header = objects.POOL_HEADER
         heads = bytearray(header.size * watches.POOL_SIZE)
-        header.pack_into(heads, header.size * 5, 0x77, 1, 0, 0, 0x200000)
-        header.pack_into(heads, header.size * 9, 0x99, 1, 1, 0, 0x201000)
+        header.pack_into(heads, header.size * 5, 0x77, 1, objects.UNIT, 0, self.UNIT)
+        header.pack_into(heads, header.size * 9, 0x99, 1, objects.VEHICLE, 0, self.CAR)
         none = 0xffffffff
         unit, car, big = bytearray(0x400), bytearray(0x400), bytearray(0x400)
         if self.other:
-            header.pack_into(heads, header.size * 12, 0xaa, 1, 1, 0, 0x202000)
+            header.pack_into(heads, header.size * 12, 0xaa, 1, objects.VEHICLE, 0, self.OTHER_CAR)
             struct.pack_into("<IIIIIII", big, 0, 0xe0000 + self.other[0], 0, 0, none, none, none, 0)
             struct.pack_into("<12f", big, objects.PLACE, *self.other[1], 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
         struct.pack_into("<IIIII", unit, 0, 0xabc, 0, 0, none, none)
@@ -448,11 +464,8 @@ class ToyRide:
         # The second byte of this flags word holds objects.CLOSED.
         struct.pack_into("<I", car, 0x134, self.flags[1])
         types = b"".join(struct.pack("<II", 0, 0xe0000 + k) + bytes(0x20) for k in range(8))
-        for base, data in ((0x1000, heads), (self.TAGS, types), (0x200000, unit), (0x201000, car),
-                           (0x202000, big)):
-            if base <= address and address + size <= base + len(data):
-                return bytes(data[address - base:address - base + size])
-        return None
+        parts = ((self.POOL, heads), (self.TAGS, types), (self.UNIT, unit), (self.CAR, car), (self.OTHER_CAR, big))
+        return read_memory_range(parts, address, size)
 
     def reads(self):
         y, p, h = math.radians(self.yaw), math.radians(self.pitch), math.radians(self.head)
@@ -460,16 +473,14 @@ class ToyRide:
              watches.PLACE: struct.pack("<3f", *(self.pos if not self.seat else (0.0, 0.0, 0.3))),
              watches.FACING: struct.pack("<3f", math.cos(y) * math.cos(p), math.sin(y) * math.cos(p), math.sin(p)),
              watches.VITALITY: struct.pack("<4f", 30.0, 70.0, 1.0, 1.0), look.VIEW: struct.pack("<2f", y, p),
-             watches.POOL: 0x1000, watches.VEHICLE_TYPES: self.TAGS, watches.RIDE: 0x990009
+             watches.POOL: self.POOL, watches.VEHICLE_TYPES: self.TAGS, watches.RIDE: 0x990009
              if self.seat else 0xffffffff, watches.RIDE_SEAT: self.place_no if self.seat else 0xffff}
         if self.seat:
             r.update(zip(watches.RIDE_READS[2:], (struct.pack("<3f", *v) for v in (
                 self.at, (math.cos(h), math.sin(h), 0.0), (0.0, 0.0, self.up),
                 (self.speed * math.cos(h), self.speed * math.sin(h), 0.0)))))
-        for n, place, half in self.boxes:
-            for field, v in zip(watches.BOX_FIELDS, ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), tuple(c - half for c in place),
-                                               (2 * half,) * 3)):
-                r[watches.box_spec(n, field)] = struct.pack("<3f", *v)
+        boxes = {n: (tuple(c - half for c in center), (2 * half,) * 3) for n, center, half in self.boxes}
+        r.update(box_reads(boxes))
         return r
 
     def run(self, seconds, until=None):
@@ -493,9 +504,7 @@ class ToyRide:
             if self.seat:
                 self.drive()
             else:
-                y = math.radians(self.yaw)
-                self.pos[0] += geometry.SPEED * (self.feet[1] * math.cos(y) + self.feet[0] * math.sin(y))
-                self.pos[1] += geometry.SPEED * (self.feet[1] * math.sin(y) - self.feet[0] * math.cos(y))
+                move_on_foot(self.pos, self.yaw, self.feet, geometry.SPEED)
             if self.t >= sample:
                 sample = self.t + 0.2
                 self.driver.sample(self.t, int(self.tick), self.reads())
@@ -567,60 +576,64 @@ class MadeUpMap:
     self.frame gives the starting position and facing in world coordinates."""
 
     BASE, FAR = 0x80060000, 0x81000000
+    STRUCTURE_FILE_OFFSET = 0x40000
     SCENARIO, MACHINE, MODEL, COLLISION = 0x73636e72, 0x6d616368, 0x686c6d74, 0x636f6c6c
 
     def __init__(self):
         self.frame = Frame((10.0, 20.0, 5.0), math.radians(90.0))
-        self.tags, self.near = bytearray(0x20), bytearray(16)
-        entries = self.put(self.tags, self.BASE, bytes(16 * 4))
+        self.tags, self.near = bytearray(map_file.TAGS_HEADER), bytearray(16)
+        entries = self.put(self.tags, self.BASE, bytes(map_file.INSTANCE * 4))
         # the arm: two nodes, the second turned a little about its own x, the shape flat in its frame
         tilt = math.atan2(1.0, 4.0) / 2.0
         shape = bytearray(0x34)
         mesh = self.mesh(self.tags, self.BASE,
                          [[(-1.0, -2.1, 0.0), (1.0, -2.1, 0.0), (1.0, 2.1, 0.0), (-1.0, 2.1, 0.0)]])
-        looks = self.put(self.tags, self.BASE, struct.pack("<IiI", 0, 1, self.put(
-            self.tags, self.BASE, struct.pack("<hh", 1, 0) + mesh)))
-        struct.pack_into("<iI", shape, 0x1c, 1, self.put(self.tags, self.BASE, struct.pack("<IiI", 0, 1, looks)))
+        arm = self.put(self.tags, self.BASE, struct.pack("<hh", 1, 0) + mesh)
+        looks = self.put(self.tags, self.BASE, struct.pack("<IiI", 0, 1, arm))
+        region = self.put(self.tags, self.BASE, struct.pack("<IiI", 0, 1, looks))
+        struct.pack_into("<iI", shape, map_file.COLLISION_REGIONS, 1, region)
         coll = self.put(self.tags, self.BASE, shape)
         rows = [((-1, 1, -1, 0), (0.0, 0.0, 0.5), (0.0, 0.0, 0.0, 1.0)),
                 ((0, -1, -1, 0), (0.0, 0.0, 0.0), (-math.sin(tilt), 0.0, 0.0, math.cos(tilt)))]
         nodes = self.put(self.tags, self.BASE, b"".join(
-            struct.pack("<I4h3f4f", 0, *(a + b + c)).ljust(0x5c, b"\0") for a, b, c in rows))
-        model = bytearray(0x100)
+            struct.pack("<I4h3f4f", 0, *(a + b + c)).ljust(map_file.NODE_SIZE, b"\0") for a, b, c in rows))
+        model = bytearray(map_file.MODEL_COLLISION_SPAN)
         struct.pack_into("<2I", model, 8, self.COLLISION, 3)
-        struct.pack_into("<iI", model, 0x78, 2, nodes)
+        struct.pack_into("<iI", model, map_file.NODES, 2, nodes)
         hlmt = self.put(self.tags, self.BASE, model)
-        kind = bytearray(0xc0)
+        kind = bytearray(map_file.MACHINE_MODEL_SPAN)
         struct.pack_into("<f", kind, 4, 2.5)
         struct.pack_into("<2I", kind, 52, self.MODEL, 2)
         mach = self.put(self.tags, self.BASE, kind)
         # the level: a machine turned a quarter in the start's frame, one type, three volumes, one structure
         level = bytearray(0x400)
         place = self.frame.world((6.0, 0.0, 0.0))
-        machine = struct.pack("<hhI3ff", 0, 7, 0,
-                              *(place + (math.radians(180.0),))).ljust(0x3c, b"\0") + struct.pack("<3I", 1, 0, 0)
-        # (the third volume hangs on the machine)
+        machine = bytearray(map_file.MACHINE_SIZE)
+        struct.pack_into("<hhI3ff", machine, 0, 0, 7, 0, *place, math.radians(180.0))
+        struct.pack_into("<I", machine, map_file.MACHINE_FLAGS, map_file.MACHINE_NOT_AUTOMATIC)
+        machine_type = struct.pack("<2I", self.MACHINE, 1).ljust(map_file.TYPE_SIZE, b"\0")
+        weapons = b"".join(struct.pack("<2hI3f", kind, number, 0, *self.frame.world(q)).ljust(map_file.WEAPON_SIZE, b"\0")
+                           for kind, number, q in ((1, -1, (3.0, -1.0, 0.2)), (0, 9, (30.0, 0.0, 0.0))))
+        # The third volume hangs on the machine.
         boxes = b"".join(struct.pack("<4xhh4x3f3f3f3f", 7 if k == 2 else -1, 0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-                                     *(self.frame.world((k, 0.0, 0.0)) + (
-            1.0, 1.0, 1.0))).ljust(0x44, b"\0") for k in range(3))
+                                     *self.frame.world((k, 0.0, 0.0)), 1.0, 1.0, 1.0).ljust(watches.VOLUME_SIZE, b"\0")
+                         for k in range(3))
         far = self.structure()
-        size = len(self.near)
-        for at, n, data in ((0xa8, 1, machine), (0xb0, 1, struct.pack("<2I", self.MACHINE, 1).ljust(0x28, b"\0")),
-                            (0x90, 2, b"".join(struct.pack("<2hI3f", k, n, 0, *self.frame.world(q)).ljust(0x54, b"\0")
-                                               for k, n, q in ((1, -1, (3.0, -1.0, 0.2)), (0, 9, (30.0, 0.0, 0.0))))),
-                            (0x108, 3, boxes),
-                            (0x210, 1, struct.pack("<3I", 0x40000, size, self.FAR).ljust(0x44, b"\0"))):
+        structure = struct.pack("<3I", self.STRUCTURE_FILE_OFFSET, len(self.near), self.FAR)
+        for at, n, data in ((map_file.MACHINES, 1, machine), (map_file.TYPES, 1, machine_type),
+                            (map_file.WEAPONS, 2, weapons), (map_file.VOLUMES, 3, boxes),
+                            (map_file.STRUCTURES, 1, structure.ljust(map_file.STRUCTURE_SIZE, b"\0"))):
             struct.pack_into("<iI", level, at, n, self.put(self.tags, self.BASE, data))
         level[0x300:0x30c] = b"a map's name"
         scenario = self.put(self.tags, self.BASE, level)
         groups = ((self.SCENARIO, scenario), (self.MACHINE, mach), (self.MODEL, hlmt), (self.COLLISION, coll))
         for i, (group, address) in enumerate(groups):
-            struct.pack_into("<4I", self.tags, entries - self.BASE + 16 * i, group, i, address, 0)
-        struct.pack_into("<IiIi", self.tags, 0, self.BASE + 0x20, 0, entries, 0)
+            struct.pack_into("<4I", self.tags, entries - self.BASE + map_file.INSTANCE * i, group, i, address, 0)
+        struct.pack_into("<IiIi", self.tags, 0, self.BASE + map_file.TAGS_HEADER, 0, entries, 0)
         struct.pack_into("<2I", self.near, 0, 0, far)
         head = bytearray(0x200)
-        struct.pack_into("<4I", head, 0x10, 0x200, len(self.tags), 0, len(self.tags))
-        self.data = bytes(head + self.tags).ljust(0x40000, b"\0") + bytes(self.near)
+        struct.pack_into("<4I", head, map_file.TAG_PLACE, len(head), len(self.tags), 0, len(self.tags))
+        self.data = bytes(head + self.tags).ljust(self.STRUCTURE_FILE_OFFSET, b"\0") + bytes(self.near)
 
     @staticmethod
     def put(where, base, data):

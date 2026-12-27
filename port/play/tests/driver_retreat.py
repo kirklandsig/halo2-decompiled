@@ -240,12 +240,13 @@ NEAR_ONE = [Actor(0, 60, 3, (4.2, 0.0, 0.0), 3)]
 @check
 def retreat_from_those_that_cannot_die():
     """At a retreat's end still under fire from squads that cannot die: on after 60 ticks, with no retreat for 500."""
-    for goal, hit, on in ((17, 1060, True), (17, 900, False), (40, 1060, False)):
+    for goal, hit, resumes_route in ((17, 1060, True), (17, 900, False), (40, 1060, False)):
         d, log = low_on_shield(goal, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, hit_at=hit,
                                retreat_path=[])
         assert d.shield(1.0, 1000, ORIGIN, AHEAD) and d.shield(1.1, 1040, ORIGIN, AHEAD)
-        assert d.shield(1.2, 1061, ORIGIN, AHEAD) != on == ("those that cannot die: on" in " ".join(log)), log
-        if on:
+        assert d.shield(1.2, 1061, ORIGIN, AHEAD) == (not resumes_route), log
+        assert ("those that cannot die: on" in " ".join(log)) == resumes_route, log
+        if resumes_route:
             assert not d.shield(1.3, 1200, ORIGIN, AHEAD) and "retreat" not in d.s
             d.s["trail"], d.s["trail_healed"] = [(3.0, 0.0, 0.0)], [True]
             assert d.shield(1.4, 1600, ORIGIN, AHEAD) and d.s["retreat"] == 1600, "a retreat again later"
@@ -254,14 +255,15 @@ def retreat_from_those_that_cannot_die():
 @check
 def retreat_that_is_no_use():
     """With the body falling at a retreat's end and the bursts doing no harm: a run along the way."""
-    for body, hit, harm, on in ((0.7, 1060, 0, True), (0.9, 1060, 0, False), (0.7, 990, 0, False),
-                                (0.7, 1060, 1040, False)):
+    for body, hit, harm, starts_run in ((0.7, 1060, 0, True), (0.9, 1060, 0, False), (0.7, 990, 0, False),
+                                        (0.7, 1060, 1040, False)):
         d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[],
                                fight={"harm_at": harm})
         assert d.shield(1.0, 1000, ORIGIN, AHEAD)
         d.s.update(vitality=Vitality(30.0, 70.0, body, 0.0), hit_at=hit)
-        assert d.shield(1.2, 1061, ORIGIN, AHEAD) != on == ("a run for it" in " ".join(log)), (body, log)
-        assert d.rush(1.3, 1400, ORIGIN, 35, None) == on and not d.rush(1.4, 1470, ORIGIN, 35, None), d.s
+        assert d.shield(1.2, 1061, ORIGIN, AHEAD) == (not starts_run), (body, log)
+        assert ("a run for it" in " ".join(log)) == starts_run, (body, log)
+        assert d.rush(1.3, 1400, ORIGIN, 35, None) == starts_run and not d.rush(1.4, 1470, ORIGIN, 35, None), d.s
     # (the last fight of the seventh level is no way to anywhere: no run, but the fight again and no turning back)
     d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[])
     d.s.update(level=7, goal=level7.GOALS.index("boss7"))

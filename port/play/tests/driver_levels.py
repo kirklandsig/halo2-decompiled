@@ -213,10 +213,14 @@ def lines_from_the_racks():
     """From every rack of volume 17's room, a goal behind or two, a line leads on through the
     doorway and not the wall."""
     for way in level3.ROWS_17 + level3.ROWS_17S:
+        def distance_to_rack(line):
+            """Return the shortest horizontal distance from a waypoint to this rack."""
+            return min(math.dist(q[:2], way[-1][:2]) for q in line)
+
         for goal in (41, 40):
-            lines = [levels.WAYS[goal]] + [lead for lead, j in levels.LEADS[goal]]
-            line = min(lines, key=lambda l: min(math.dist(q[:2], way[-1][:2]) for q in l))
-            assert min(math.dist(q[:2], way[-1][:2]) for q in line) < (1.0 if goal == 40 else 4.0), (goal, way[-1])
+            lines = [levels.WAYS[goal]] + [lead for lead, _ in levels.LEADS[goal]]
+            line = min(lines, key=distance_to_rack)
+            assert distance_to_rack(line) < (1.0 if goal == 40 else 4.0), (goal, way[-1])
             assert goal == 41 or level3.DOOR_17[0] in line, (goal, way[-1])
 
 
