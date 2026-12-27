@@ -40,12 +40,13 @@ static void push_capacity(void)
    An inline vertex instead ends with the last active attribute. */
 static void push_vertices(void)
 {
+	enum { PUSH_VERTEX_4F = 0x1a00, PUSH_VERTEX_2F = 0x1880, PUSH_VERTEX_4UB = 0x1940 };
 	enum { words = 4 * PORT_VERTEX_REGISTERS };
 	struct port_attribute_entry table[PORT_VERTEX_REGISTERS] = {0};
 	DWORD const registers[] = {
-		D3DPUSH_ENCODE(0x1a00, 4), 0, 0, 0, 0,
-		D3DPUSH_ENCODE(0x1880, 2), 0, 0,
-		D3DPUSH_ENCODE(0x1940, 2), 0, 0xff807f01u
+		D3DPUSH_ENCODE(PUSH_VERTEX_4F, 4), 0, 0, 0, 0,
+		D3DPUSH_ENCODE(PUSH_VERTEX_2F, 2), 0, 0,
+		D3DPUSH_ENCODE(PUSH_VERTEX_4UB, 2), 0, 0xff807f01u
 	};
 	DWORD array[words] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, words - 1) | D3DPUSH_NOINCREMENT_FLAG };
 	DWORD const last[] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, 1), 0x3f800000 };

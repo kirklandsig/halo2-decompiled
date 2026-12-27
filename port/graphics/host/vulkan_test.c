@@ -7,6 +7,7 @@
    here so the tests can supply driver calls and inspect its private state. */
 #include "../graphics_vulkan.c"
 #include "../graphics_plan.h"
+#include "../graphics_shader_internal.h"
 
 #define TEST_NAME "vulkan"
 #include "host_test.h"
@@ -123,11 +124,11 @@ static void test_differences(void)
 }
 
 /* A failing first allocation must not stop the ordinary allocator from trying the next eligible type. */
-static unsigned attempts;
+static unsigned attempted_types;
 static VkResult PORT_VKAPI allocate(VkDevice device, VkMemoryAllocateInfo const *info, void const *allocator,
 	VkDeviceMemory *memory)
 {
-	attempts = 10 * attempts + info->memoryTypeIndex;
+	attempted_types = 10 * attempted_types + info->memoryTypeIndex;
 	if (info->memoryTypeIndex != 3)
 		return VK_ERROR_OUT_OF_DEVICE_MEMORY;
 	*memory = 1;
@@ -147,14 +148,14 @@ static void test_allocations(void)
 	for (i = 0; i < 5; i++)
 		port_vk_memory.memoryTypes[i].propertyFlags = i == 2 ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT : wanted;
 	test_check("memory type and property masks both apply",
-		port_vk_allocate(&requirements, wanted, &memory) && attempts == 3);
+		port_vk_allocate(&requirements, wanted, &memory) && attempted_types == 3);
 	port_vk_memory.memoryTypes[2].propertyFlags = wanted;
-	attempts = 0;
+	attempted_types = 0;
 	test_check("written memory stops at the first eligible type",
-		!port_vk_allocate_written(&requirements, &memory) && attempts == 2);
-	attempts = 0;
+		!port_vk_allocate_written(&requirements, &memory) && attempted_types == 2);
+	attempted_types = 0;
 	test_check("ordinary memory retries after a failure",
-		port_vk_allocate(&requirements, wanted, &memory) && attempts == 23);
+		port_vk_allocate(&requirements, wanted, &memory) && attempted_types == 10 * 2 + 3);
 }
 
 /* Give each stage a distinct first word so a reused row shows up in the uniforms. */
@@ -172,26 +173,37 @@ static void test_draws(void)
 {
 	struct port_pixel_state pixel = { 0 };
 	struct port_vulkan_pipeline_key key;
-	static unsigned const reversed[] = { 0, 4, 2, 6, 1, 5, 3, 7 };
+	enum { never, less, equal, less_equal, greater, not_equal, greater_equal };
+	static struct { DWORD function; uint32_t expected; } const reversed[] = {
+		{ PORT_SHADER_COMPARE_NEVER, never },
+		{ PORT_SHADER_COMPARE_LESS, greater },
+		{ D3DCMP_EQUAL, equal },
+		{ D3DCMP_LESSEQUAL, greater_equal },
+		{ D3DCMP_GREATER, less },
+		{ D3DCMP_NOTEQUAL, not_equal },
+		{ D3DCMP_GREATEREQUAL, less_equal },
+		{ D3DCMP_ALWAYS, VK_COMPARE_OP_ALWAYS }
+	};
+	enum { comparisons = sizeof(reversed) / sizeof(reversed[0]) };
 	float uniforms[PORT_VULKAN_UNIFORM_SLOT / sizeof(float)];
 	DWORD words[PORT_TEXTURE_STAGES][4];
 	int i;
 	port_vk_pixel_uniforms(&pixel, NULL, uniforms);
 	test_check("no bump stages need no matrix", !pushes);
-	pixel.texture_modes[1] = pixel.texture_modes[3] = 6;
+	pixel.texture_modes[1] = pixel.texture_modes[3] = PORT_VK_BUMP_ENV_MAP;
 	port_vk_pixel_uniforms(&pixel, NULL, uniforms);
 	memcpy(words, uniforms + 4 * PORT_U_PUSH, sizeof(words));
 	test_check("two bump stages fetch once and keep separate rows",
 		pushes == 1 && !words[0][0] && words[1][0] == 2 && !words[2][0] && words[3][0] == 4);
-	pixel.depth = 2;
-	for (i = 0; i < 8; i++)
+	pixel.depth = D3DZB_USEW;
+	for (i = 0; i < comparisons; i++)
 	{
-		pixel.depth_function = 0x200 + i;
+		pixel.depth_function = reversed[i].function;
 		port_vk_states_of(&pixel, 1, 0, 1, &key);
-		if (key.depth_compare != reversed[i])
+		if (key.depth_compare != reversed[i].expected)
 			break;
 	}
-	test_check("reciprocal depths reverse the four ordered comparisons", i == 8);
+	test_check("reciprocal depths reverse the four ordered comparisons", i == comparisons);
 	test_check("a partial byte still selects its channel",
 		port_vk_color_writes(0x80010002) == 13 && port_vk_color_writes(0x00008000) == 2);
 }
@@ -466,6 +478,7 @@ int main(void)
 	test_check("query ranges resume at zero", span.first == 0 && span.count == 3);
 	port_vk_add_milliseconds(&until, 2001);
 	test_check("a deadline carries the last millisecond", until.tv_sec == 8 && !until.tv_nsec);
+	/* vulkan_test.py requests 5 slots and 4099 MB. The minimum is 8 slots and the low twelve bits give 3 MB. */
 	test_check("texture megabytes keep twelve bits", port_vk_texture_rooms() == 8 && port_vk_texture_megabytes == 3);
 	test_ranges();
 	test_disposal();

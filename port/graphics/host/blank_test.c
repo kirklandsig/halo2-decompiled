@@ -52,7 +52,9 @@ static double test_own_seconds(void)
 
 int main(void)
 {
-	enum { WAITS = 60 };
+	enum { WAITS = 60, DEFAULT_REFRESH_HZ = 60, BLANKS_PER_PICTURE = 2 };
+	double const allowance_seconds = 0.05;
+	double const cpu_fraction_denominator = 20.0;   /* At most 1/20 of elapsed time on the processor. */
 	double begun, own, took;
 	long long first;
 	int i, late = 0, early = 0;
@@ -60,23 +62,25 @@ int main(void)
 	port_vblank_start();
 	/* (again when more than two came between the look at the count and the wait for it) */
 	do
-		first = blanks + 2;
+		first = blanks + BLANKS_PER_PICTURE;
 	while (blanks_after_wait(first) != first && first < 1000);
 	begun = test_seconds();
 	own = test_own_seconds();
 	/* two blanks a picture, as in a level */
 	for (i = 1; i <= WAITS; i++)
 	{
-		long long const come = blanks_after_wait(first + 2 * i);
-		early += come < first + 2 * i;
-		late += come > first + 2 * i;
+		long long const expected = first + BLANKS_PER_PICTURE * i;
+		long long const come = blanks_after_wait(expected);
+		early += come < expected;
+		late += come > expected;
 	}
 	took = test_seconds() - begun;
 	own = test_own_seconds() - own;
 	printf("%d waits of two blanks: %.0f ms, %.1f ms of the processor, %d late\n", WAITS, 1e3 * took, 1e3 * own, late);
-	test_check("no wait ends before its blank", !early && took > 2 * WAITS / 60.0 - 0.05);
+	test_check("no wait ends before its blank",
+		!early && took > BLANKS_PER_PICTURE * WAITS / (double)DEFAULT_REFRESH_HZ - allowance_seconds);
 	test_check("and it ends with that blank", !late);
-	test_check("the thread sleeps meanwhile", own < took / 20);
+	test_check("the thread sleeps meanwhile", own < took / cpu_fraction_denominator);
 	/* (the next one is kept away meanwhile: a wait for it would show) */
 	first = blanks;
 	port_blank_wait(&blanks, first - 5);

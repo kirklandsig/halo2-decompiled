@@ -29,7 +29,9 @@ PORT_VULKAN_CALLS(X)
    Look up both calls by name as the backend does. */
 static VkResult (PORT_VKAPI *flush_ranges)(VkDevice, uint32_t, const VkMappedMemoryRange *);
 static VkResult (PORT_VKAPI *invalidate_ranges)(VkDevice, uint32_t, const VkMappedMemoryRange *);
-/* a buffer's barrier */
+
+/* Match buffer_barrier in vulkan_watch.h. This program loads the watch's exports as function
+   pointers, so it cannot include the header that declares them as functions. */
 typedef struct
 {
 	uint32_t sType;
@@ -129,24 +131,32 @@ static void open_instance(void)
 	family = i;
 }
 
-/* a command pool and its command buffer */
+/* Allocate one primary command buffer from the current pool or stop with the caller's diagnostic. */
+static VkCommandBuffer allocate_primary(char const *failure)
+{
+	VkCommandBufferAllocateInfo allocate;
+	VkCommandBuffer buffer = NULL;
+	memset(&allocate, 0, sizeof(allocate));
+	allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+	allocate.commandPool = pool;
+	allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+	allocate.commandBufferCount = 1;
+	if (vkAllocateCommandBuffers(device, &allocate, &buffer) != VK_SUCCESS)
+		stop(failure);
+	return buffer;
+}
+
+/* Create a pool for the chosen queue family and allocate its first command buffer. */
 static void commands_of_new_pool(void)
 {
 	VkCommandPoolCreateInfo pool_info;
-	VkCommandBufferAllocateInfo allocate;
 	memset(&pool_info, 0, sizeof(pool_info));
 	pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
 	pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
 	pool_info.queueFamilyIndex = family;
 	if (vkCreateCommandPool(device, &pool_info, NULL, &pool) != VK_SUCCESS)
 		stop("no command pool");
-	memset(&allocate, 0, sizeof(allocate));
-	allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-	allocate.commandPool = pool;
-	allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-	allocate.commandBufferCount = 1;
-	if (vkAllocateCommandBuffers(device, &allocate, &commands) != VK_SUCCESS)
-		stop("no command buffer");
+	commands = allocate_primary("no command buffer");
 }
 
 /* the device with a queue, a command buffer and a fence, one feature (-1: none) and one extension (NULL: none) asked of
@@ -709,16 +719,9 @@ static void all_back(void)
 static void ahead_of_frame(VkBuffer buffer, VkImage image, int frame_first, int swapped)
 {
 	VkCommandBuffer const frame = commands;
-	VkCommandBufferAllocateInfo allocate;
-	VkCommandBuffer ahead = NULL, given[2];
+	VkCommandBuffer const ahead = allocate_primary("no second command buffer");
+	VkCommandBuffer given[2];
 	VkSubmitInfo info;
-	memset(&allocate, 0, sizeof(allocate));
-	allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-	allocate.commandPool = pool;
-	allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-	allocate.commandBufferCount = 1;
-	if (vkAllocateCommandBuffers(device, &allocate, &ahead) != VK_SUCCESS)
-		stop("no second command buffer");
 	begin();
 	if (frame_first)
 	{
@@ -799,6 +802,51 @@ static void rule_extension_refused(int variant)
 
 /* ---- every rule kept ---- */
 
+struct copy_resources
+{
+	VkDeviceMemory source_memory, destination_memory, image_memory;
+	VkBuffer source, destination;
+	VkImage image;
+};
+
+/* Allocate two transfer buffers with the requested memory properties and an image between them. */
+static struct copy_resources make_copy_resources(uint32_t format, VkFlags required, VkFlags forbidden)
+{
+	struct copy_resources copy = { 0 };
+	copy.source = whole_buffer(VK_BUFFER_USAGE_TRANSFER_SRC_BIT, required, forbidden, &copy.source_memory);
+	copy.destination = whole_buffer(VK_BUFFER_USAGE_TRANSFER_DST_BIT, required, forbidden, &copy.destination_memory);
+	copy.image = whole_image(format, USE_FROM | USE_INTO, &copy.image_memory);
+	return copy;
+}
+
+/* Begin recording and copy the source buffer into the new image. */
+static void record_copy_in(struct copy_resources const *copy)
+{
+	begin();
+	layout_first(copy->image, VK_IMAGE_ASPECT_COLOR_BIT);
+	copy_in(copy->source, copy->image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+}
+
+/* Copy the image to the destination buffer and wait for completion. Noncoherent memory still needs invalidation. */
+static void copy_back_and_wait(struct copy_resources const *copy)
+{
+	layout_out(copy->image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	copy_out(copy->image, copy->destination);
+	to_processor(copy->destination);
+	run();
+}
+
+/* Destroy the image and both buffers before freeing their memory. */
+static void destroy_copy_resources(struct copy_resources const *copy)
+{
+	vkDestroyImage(device, copy->image, NULL);
+	vkDestroyBuffer(device, copy->destination, NULL);
+	vkDestroyBuffer(device, copy->source, NULL);
+	vkFreeMemory(device, copy->image_memory, NULL);
+	vkFreeMemory(device, copy->destination_memory, NULL);
+	vkFreeMemory(device, copy->source_memory, NULL);
+}
+
 /* Check a round trip from the source buffer through an image to the destination, then free everything in order.
    With stale set, both buffers use noncoherent memory. Flush the source before the copy and invalidate
    the destination before reading it. */
@@ -806,35 +854,20 @@ static void rule_clean(int stale)
 {
 	VkFlags const required = stale ? SEEN : SEEN | COHERENT;
 	VkFlags const forbidden = stale ? COHERENT : 0;
-	VkDeviceMemory source_memory = 0, destination_memory = 0, image_memory = 0;
-	VkBuffer source = 0, destination = 0;
-	VkImage image = 0;
+	struct copy_resources const copy = make_copy_resources(VK_FORMAT_R8G8B8A8_UNORM, required, forbidden);
 	void *at = NULL;
-	source = whole_buffer(VK_BUFFER_USAGE_TRANSFER_SRC_BIT, required, forbidden, &source_memory);
-	destination = whole_buffer(VK_BUFFER_USAGE_TRANSFER_DST_BIT, required, forbidden, &destination_memory);
-	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_FROM | USE_INTO, &image_memory);
-	fill(source_memory, stale);
-	begin();
-	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
-	copy_in(source, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-	layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-	copy_out(image, destination);
-	to_processor(destination);
-	run();
-	if (vkMapMemory(device, destination_memory, 0, BYTES, 0, &at) != VK_SUCCESS || !at)
+	fill(copy.source_memory, stale);
+	record_copy_in(&copy);
+	copy_back_and_wait(&copy);
+	if (vkMapMemory(device, copy.destination_memory, 0, BYTES, 0, &at) != VK_SUCCESS || !at)
 		stop("the second buffer was not mapped");
 	if (stale)
-		invalidate_buffer_memory(destination_memory);
+		invalidate_buffer_memory(copy.destination_memory);
 	printf("%s rules the bytes copied into the image and out of it are the ones written\n",
 		((unsigned char *)at)[0] == 0x5a && ((unsigned char *)at)[BYTES - 1] == 0x5a ? "PASS" : "FAIL");
-	vkUnmapMemory(device, destination_memory);
-	vkUnmapMemory(device, source_memory);
-	vkDestroyImage(device, image, NULL);
-	vkDestroyBuffer(device, destination, NULL);
-	vkDestroyBuffer(device, source, NULL);
-	vkFreeMemory(device, image_memory, NULL);
-	vkFreeMemory(device, destination_memory, NULL);
-	vkFreeMemory(device, source_memory, NULL);
+	vkUnmapMemory(device, copy.destination_memory);
+	vkUnmapMemory(device, copy.source_memory);
+	destroy_copy_resources(&copy);
 }
 
 /* ---- an object named after it was destroyed, or a buffer used without memory ---- */
@@ -1042,25 +1075,15 @@ static void rule_one_piece(int variant)
    invalidation. Otherwise skip the source flush and stop after recording the first copy. */
 static void rule_stale(int unseen)
 {
-	VkDeviceMemory source_memory = 0, destination_memory = 0, image_memory = 0;
-	VkBuffer source = 0, destination = 0;
-	VkImage image = 0;
-	source = whole_buffer(VK_BUFFER_USAGE_TRANSFER_SRC_BIT, SEEN, COHERENT, &source_memory);
-	destination = whole_buffer(VK_BUFFER_USAGE_TRANSFER_DST_BIT, SEEN, COHERENT, &destination_memory);
-	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_FROM | USE_INTO, &image_memory);
-	fill(source_memory, unseen);
-	begin();
-	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
-	copy_in(source, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-	if (unseen)
-	{
-		layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-		copy_out(image, destination);
-		to_processor(destination);
-		run();
-		vkDestroyBuffer(device, destination, NULL);
-		vkFreeMemory(device, destination_memory, NULL);
-	}
+	struct copy_resources const copy = make_copy_resources(VK_FORMAT_R8G8B8A8_UNORM, SEEN, COHERENT);
+	fill(copy.source_memory, unseen);   /* Only the unseen case flushes the source. */
+	record_copy_in(&copy);
+	if (!unseen)
+		return;
+	copy_back_and_wait(&copy);
+	/* Free the destination without invalidating its memory. */
+	vkDestroyBuffer(device, copy.destination, NULL);
+	vkFreeMemory(device, copy.destination_memory, NULL);
 }
 
 /* ---- an image's content, its layouts and its parts ---- */
@@ -1070,19 +1093,14 @@ static void rule_stale(int unseen)
    Otherwise it never writes the image. */
 static void rule_content(int given_up)
 {
-	VkDeviceMemory source_memory = 0, destination_memory = 0, image_memory = 0;
-	VkBuffer source = 0, destination = 0;
-	VkImage image = 0;
-	source = whole_buffer(VK_BUFFER_USAGE_TRANSFER_SRC_BIT, SEEN | COHERENT, 0, &source_memory);
-	destination = whole_buffer(VK_BUFFER_USAGE_TRANSFER_DST_BIT, SEEN | COHERENT, 0, &destination_memory);
-	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_FROM | USE_INTO, &image_memory);
+	struct copy_resources const copy = make_copy_resources(VK_FORMAT_R8G8B8A8_UNORM, SEEN | COHERENT, 0);
 	begin();
-	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
+	layout_first(copy.image, VK_IMAGE_ASPECT_COLOR_BIT);
 	if (given_up)
-		copy_in(source, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+		copy_in(copy.source, copy.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	/* (from no layout: what the image held is given up) */
-	layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED);
-	copy_out(image, destination);
+	layout_out(copy.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED);
+	copy_out(copy.image, copy.destination);
 }
 
 /* a barrier of the depth alone of a depth and stencil image, or a copy into both of its parts at once */
@@ -1211,30 +1229,18 @@ static void rule_image_copy_past(int variant)
    four */
 static void rule_byte_image(int past)
 {
-	VkDeviceMemory memory = 0, other = 0, third = 0;
-	VkBuffer buffer = 0, into = 0;
-	VkImage image = 0;
+	struct copy_resources const copy = make_copy_resources(VK_FORMAT_R8_UNORM, SEEN | COHERENT, 0);
 	VkBufferImageCopy region;
-	buffer = whole_buffer(USE_FROM, SEEN | COHERENT, 0, &memory);
-	into = whole_buffer(USE_INTO, SEEN | COHERENT, 0, &other);
-	image = whole_image(VK_FORMAT_R8_UNORM, USE_FROM | USE_INTO, &third);
-	begin();
-	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
-	copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-	layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	record_copy_in(&copy);
+	layout_out(copy.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	region_of(&region, VK_IMAGE_ASPECT_COLOR_BIT);
 	region.bufferOffset = BYTES - SIDE * SIDE + (past ? 4 : 0);
-	vkCmdCopyImageToBuffer(commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, into, 1, &region);
+	vkCmdCopyImageToBuffer(commands, copy.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, copy.destination, 1, &region);
 	if (past)
 		return;
-	to_processor(into);
+	to_processor(copy.destination);
 	run();
-	vkDestroyImage(device, image, NULL);
-	vkDestroyBuffer(device, into, NULL);
-	vkDestroyBuffer(device, buffer, NULL);
-	vkFreeMemory(device, third, NULL);
-	vkFreeMemory(device, other, NULL);
-	vkFreeMemory(device, memory, NULL);
+	destroy_copy_resources(&copy);
 }
 
 /* Tests whether the stand-in catches a buffer copy whose end wraps around.

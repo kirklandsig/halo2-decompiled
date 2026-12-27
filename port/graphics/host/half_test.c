@@ -136,6 +136,8 @@ static void check_plain_program(void)
 	test_check("the exact way's shaders have no such mark", marks_of(&plain) == 0);
 }
 
+enum { CHOOSE_BY_R0_ALPHA = 0x4000 };
+
 /* The first three stages of depth_ramp_set_pixel_shader: the depth's two bytes, each less the start's, and the choice. */
 static void check_choosing_program(void)
 {
@@ -147,10 +149,10 @@ static void check_choosing_program(void)
 	ramp.stage_alpha_in[1] = 0x04209140;
 	ramp.stage_alpha_out[1] = 0xc00;
 	ramp.stage_rgb_in[2] = 0x2020;
-	ramp.stage_rgb_out[2] = 0x4d00;
+	ramp.stage_rgb_out[2] = CHOOSE_BY_R0_ALPHA | 0xd00;
 	ramp.final_abcd = 0xd;
 	test_check("a program that chooses by such a sum has no such mark", marks_of(&ramp) == 0);
-	ramp.alpha_function = 0x206;
+	ramp.alpha_function = D3DCMP_GREATEREQUAL;
 	test_check("nor has its alpha test", marks_of(&ramp) == 0);
 }
 
@@ -209,7 +211,7 @@ static int count_pass(struct port_level_pass const *pass, void *context)
 	key.light = 1;
 	key.depth = 0;
 	for (k = 0; k < 8; k++)
-		chooses |= ((key.stage_rgb_out[k] | key.stage_alpha_out[k]) & 0x4000) != 0;
+		chooses |= ((key.stage_rgb_out[k] | key.stage_alpha_out[k]) & CHOOSE_BY_R0_ALPHA) != 0;
 	marks = marks_of(&key);
 	counts->all++;
 	counts->full += marks == 0;

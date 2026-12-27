@@ -139,7 +139,7 @@ static int test_rewrite(void)
 static struct
 {
 	unsigned long long texels, wrong[TEST_FORMATS], levels, refused, untouched, past;
-	unsigned long seen[TEST_FORMATS], images, different;
+	unsigned long seen[TEST_FORMATS], decoded_faces, different;
 	double values_seconds, bytes_seconds;
 } sums;
 static float const full[4] = { 255, 255, 255, 255 };
@@ -235,7 +235,7 @@ static void check_level(int which, struct port_sampler const *s, DWORD level, DW
 		sums.wrong[which] += count;
 		return;
 	}
-	sums.images++;
+	sums.decoded_faces++;
 	if (!test_image(s, level, face, over, bytes))
 	{
 		sums.different++;
@@ -281,7 +281,7 @@ static void random_textures(void)
 		sums.refused > 0 && sums.refused == sums.untouched);
 	test_check("nothing is written past a level's last texel", sums.past == 0);
 	test_check("the images of bytes and of fours hold the same texels",
-		sums.images == sums.levels - sums.refused && !sums.different);
+		sums.decoded_faces == sums.levels - sums.refused && !sums.different);
 }
 
 /* Which textures each byte reader refuses. The last case, a swizzled level seven
@@ -390,7 +390,7 @@ int main(void)
 	test_check("palette and index writes change only the next filling", test_rewrite());
 	byte_reader_limits();
 	printf("random textures %d, %llu levels and faces, %lu packed, %llu texels: %.1f ns a texel as values, %.1f as bytes\n",
-		TEST_TEXTURES, sums.levels, sums.images, sums.texels, 1e9 * sums.values_seconds / (double)sums.texels,
+		TEST_TEXTURES, sums.levels, sums.decoded_faces, sums.texels, 1e9 * sums.values_seconds / (double)sums.texels,
 		1e9 * sums.bytes_seconds / (double)sums.texels);
 	return test_done();
 }

@@ -18,6 +18,14 @@ static void put_word(BYTE *at, DWORD value)
 /* Exercise both layouts, the special 32-bit formats and the search for another precision. */
 static void bitmap_headers(void)
 {
+	/* The tag table points to a bitmap tag, whose last two words describe the bitmap entries. */
+	enum {
+		TAG_ENTRY_BYTES = 16, TAG_ADDRESS = 8,
+		BITMAP_TAG_BYTES = 0x4c, BITMAP_COUNT = 0x44, BITMAP_ADDRESS = 0x48,
+		BITMAP_ENTRY_BYTES = 0x74, BITMAP_WIDTH = 4, BITMAP_HEIGHT = 6, BITMAP_DEPTH = 8,
+		BITMAP_FORMAT = 0xc, BITMAP_FLAGS = 0xe, BITMAP_SMALLER_LEVELS = 0x14,
+		FORMAT_OVERRIDE = 0x20, LINEAR_LAYOUT = 0x10, MAX_TABLE_ENTRIES = 0x100000
+	};
 	BYTE *tags = port_video_alloc(1024, 4);
 	BYTE *tag, *first, *second;
 	DWORD format = 0, size = 0;
@@ -26,49 +34,49 @@ static void bitmap_headers(void)
 	if (!tags)
 		return;
 	port_level_tags = PORT_STORE(tags);
-	tag = tags + 16;
-	first = tag + 0x4c;
-	second = first + 0x74;
-	put_word(tags + 8, (DWORD)(uintptr_t)tag);
-	put_word(tag + 0x44, 2);
-	put_word(tag + 0x48, (DWORD)(uintptr_t)first);
-	first[4] = first[6] = 32;
-	first[8] = 1;
-	second[0xc] = 6;
+	tag = tags + TAG_ENTRY_BYTES;
+	first = tag + BITMAP_TAG_BYTES;
+	second = first + BITMAP_ENTRY_BYTES;
+	put_word(tags + TAG_ADDRESS, (DWORD)(uintptr_t)tag);
+	put_word(tag + BITMAP_COUNT, 2);
+	put_word(tag + BITMAP_ADDRESS, (DWORD)(uintptr_t)first);
+	first[BITMAP_WIDTH] = first[BITMAP_HEIGHT] = 32;
+	first[BITMAP_DEPTH] = 1;
+	second[BITMAP_FORMAT] = 6;
 	for (bitmap = 10; bitmap <= 11; bitmap++)
 	{
-		first[0xc] = (BYTE)bitmap;
-		first[0xe] = 0x20;
+		first[BITMAP_FORMAT] = (BYTE)bitmap;
+		first[BITMAP_FLAGS] = FORMAT_OVERRIDE;
 		test_check("swizzled format override", port_level_bitmap(0, 0, &format, &size) == 1 &&
 			format == 0x05513329 && size == 0);
-		first[0xe] = 0x30;
+		first[BITMAP_FLAGS] = FORMAT_OVERRIDE | LINEAR_LAYOUT;
 		test_check("linear format override", port_level_bitmap(0, 0, &format, &size) == 1 &&
 			format == 0x13629 && size == port_linear_size_word(64, 64, 256));
 	}
 	test_check("the second bitmap changes precision", port_level_other(0, 0) == 1);
-	second[0xc] = 10;
+	second[BITMAP_FORMAT] = 10;
 	test_check("the same precision needs no other shape", port_level_other(0, 0) == PORT_LEVEL_NONE);
 	/* A 4 by 4 block is already the smallest compressed level. */
-	first[4] = first[6] = 4;
-	first[0xe] = 0;
-	first[0x14] = 2;
+	first[BITMAP_WIDTH] = first[BITMAP_HEIGHT] = 4;
+	first[BITMAP_FLAGS] = 0;
+	first[BITMAP_SMALLER_LEVELS] = 2;
 	for (bitmap = 14; bitmap <= 16; bitmap++)
 	{
-		first[0xc] = (BYTE)bitmap;
+		first[BITMAP_FORMAT] = (BYTE)bitmap;
 		test_check("a single compressed block has no smaller levels",
 			port_level_bitmap(0, 0, &format, &size) == 1 && ((format >> 16) & 15) == 1);
 	}
-	first[0xc] = 11;
+	first[BITMAP_FORMAT] = 11;
 	test_check("an uncompressed bitmap of the same size has smaller levels",
 		port_level_bitmap(0, 0, &format, &size) == 2 && ((format >> 16) & 15) > 1);
-	first[0xc] = 24;
+	first[BITMAP_FORMAT] = 24;
 	test_check("format past the table", !port_level_bitmap(0, 0, &format, &size));
-	first[0xc] = 10;
-	second[0xc] = 6;
-	put_word(tag + 0x44, 0x100001);
+	first[BITMAP_FORMAT] = 10;
+	second[BITMAP_FORMAT] = 6;
+	put_word(tag + BITMAP_COUNT, MAX_TABLE_ENTRIES + 1);
 	test_check("oversized table", !port_level_bitmap(0, 0, &format, &size) && port_level_other(0, 0) == PORT_LEVEL_NONE);
-	put_word(tag + 0x44, 2);
-	put_word(tags + 8, 0);
+	put_word(tag + BITMAP_COUNT, 2);
+	put_word(tags + TAG_ADDRESS, 0);
 	test_check("missing tag data", !port_level_bitmap(0, 0, &format, &size) && port_level_other(0, 0) == PORT_LEVEL_NONE);
 	port_level_tags = 0;
 	port_video_free(tags);
@@ -106,23 +114,32 @@ struct ramp_counts
    patches read a second surface. Return 1 to visit the next pass. */
 static int check_ramp(struct port_level_pass const *pass, void *context)
 {
+	/* Identify the four kinds of depth ramp by the words graphics_own.c puts in their combiners. */
+	enum {
+		RAMP_COMBINERS = 0x11108, RAMP_DEPTH_INPUT = 0x08010802,
+		PATCHES_INPUT = 0x39111912, SPRITE_ALPHA_INPUT = 0x19140000,
+		AIR_MODES = 1, WEATHER_MODES = 0x8421,
+		FIRST_DOUBLING = 0x1d201d20, LAST_DOUBLING = 0x10d00,
+		ALPHA_ADDED_TO_ITSELF = 0x0d200d20, ALPHA_SHIFTED_TWICE = 0x20d00
+	};
 	D3DPIXELSHADERDEF const *p = &port_graphics.pixel_shader_program;
 	struct ramp_counts *counts = context;
-	if (p->PSCombinerCount == 0x11108 && p->PSRGBInputs[0] == 0x8010802)
+	if (p->PSCombinerCount == RAMP_COMBINERS && p->PSRGBInputs[0] == RAMP_DEPTH_INPUT)
 	{
-		int patches = p->PSRGBInputs[5] == 0x39111912;
-		int air = p->PSTextureModes == 1;
-		int sprite = p->PSAlphaInputs[0] == 0x19140000;
-		DWORD first = air || p->PSTextureModes == 0x8421 ? p->PSAlphaInputs[4] : p->PSRGBInputs[4];
-		DWORD last = p->PSAlphaOutputs[sprite ? 7 : 6];
+		int const patches = p->PSRGBInputs[5] == PATCHES_INPUT;
+		int const air = p->PSTextureModes == AIR_MODES;
+		int const weather = p->PSTextureModes == WEATHER_MODES;
+		int const sprite = p->PSAlphaInputs[0] == SPRITE_ALPHA_INPUT;
+		DWORD const first = air || weather ? p->PSAlphaInputs[4] : p->PSRGBInputs[4];
+		DWORD const last = p->PSAlphaOutputs[sprite ? 7 : 6];
 		counts->ramps++;
 		counts->wrong_stages += pass->surfaces != (patches ? 3u : 1u) || pass->one_level != (air || patches);
-		counts->first_doubled += first == 0x1d201d20;
-		counts->last_doubled += last == 0x10d00;
+		counts->first_doubled += first == FIRST_DOUBLING;
+		counts->last_doubled += last == LAST_DOUBLING;
 		if (sprite || patches)
 		{
-			counts->added += p->PSAlphaInputs[5] == 0x0d200d20;
-			counts->shifted_twice += p->PSAlphaOutputs[5] == 0x20d00;
+			counts->added += p->PSAlphaInputs[5] == ALPHA_ADDED_TO_ITSELF;
+			counts->shifted_twice += p->PSAlphaOutputs[5] == ALPHA_SHIFTED_TWICE;
 		}
 	}
 	return 1;
@@ -140,7 +157,7 @@ static void scheduled_formats(void)
 	test_check("empty reads and writes have inverted bounds", draw.read_from == (BYTE const *)~(size_t)0 &&
 		draw.write_from == draw.read_from && !draw.read_to && !draw.write_to);
 	q.target.bits = pixels;
-	q.target.format = 6;
+	q.target.format = D3DFMT_A8R8G8B8;
 	q.target.swizzled = 1;
 	q.target.pitch = 4;
 	q.target.width = q.target.height = 1;
@@ -149,7 +166,7 @@ static void scheduled_formats(void)
 	format = draw.writes[0].format;
 	q.kind = PORT_QUEUED_SWIZZLE;
 	port_pipe_ranges_of(&draw);
-	test_check("swizzled write matches its row copy", format != 6 && draw.writes[0].format == format &&
+	test_check("swizzled write matches its row copy", format != D3DFMT_A8R8G8B8 && draw.writes[0].format == format &&
 		draw.reads[0].format == format);
 	test_check("copy back reads rows and writes swizzled pixels", draw.read_count == 1 && draw.write_count == 1 &&
 		draw.read_from == rows && draw.read_to == rows + sizeof(rows) && draw.reads[0].banded &&
@@ -163,7 +180,7 @@ static void scheduled_formats(void)
 	q.kind = PORT_QUEUED_DRAW;
 	q.target.swizzled = 0;
 	port_pipe_ranges_of(&draw);
-	test_check("linear format unchanged", draw.writes[0].format == 6);
+	test_check("linear format unchanged", draw.writes[0].format == D3DFMT_A8R8G8B8);
 }
 
 /* Two triangles in one screen band read separate texture bands. A varying divisor rules out that shortcut. */

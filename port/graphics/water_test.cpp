@@ -19,14 +19,14 @@ enum { WIDTH = 640, HEIGHT = 480, FRAMES = 6, DRAWS = 48, SIDE = 64, LEVELS = 3 
 enum
 {
 	PAIRS_SWIZZLED = 0x28, PAIRS_IN_ROWS = 0x17, COMPRESSED = 0x0c,
-	SWIZZLED = 0x06, SWIZZLED_NO_ALPHA = 0x07, IN_ROWS = 0x12, IN_ROWS_NO_ALPHA = 0x1e
+	SWIZZLED = D3DFMT_A8R8G8B8, SWIZZLED_NO_ALPHA = 0x07, IN_ROWS = 0x12, IN_ROWS_NO_ALPHA = 0x1e
 };
 
 /* Clear and enable writes to all four colour channels. */
 enum { CLEAR_COLOR = 0xf0, WRITE_ALL = 0x1010101 };
 
-/* The Common and Format words for a surface with one level of 32-bit colour in rows. */
-enum { SURFACE_HEADER = 0x50001, COLOR_LEVEL = 0x11229 };
+/* Indices in the array filled by port_backend_counts. */
+enum { BACKEND_DOWNLOADS = 4, BACKEND_FRAMES_CHECKED = 6, BACKEND_FRAMES_DIFFERENT = 7 };
 
 #define VERTEX_COLOR 0xff0055aau   /* what a path without the pixel program draws: no texel of colors has its blue */
 
@@ -39,17 +39,18 @@ static unsigned long g_quads;      /* the draws made so far, each of one quad */
 static void use_pixel_program(DWORD stages, DWORD two, DWORD three, DWORD shown)
 {
 	static D3DPIXELSHADERDEF program;
-	unsigned char *bytes = (unsigned char *)&program;
-	for (unsigned i = 0; i < sizeof(program); i++)
-		bytes[i] = 0;
-	program.PSTextureModes = 1;
+	/* show_register submits the program immediately. Water also needs the input stages set before submission. */
+	enum { BUMP_ENV_MAP = 6, MODE_BITS = 5, FIRST_TEXTURE_REGISTER = 8 };
+	DWORD modes = 1;
 	for (DWORD stage = 1; stage < 4; stage++)
 		if (stages & (1u << stage))
-			program.PSTextureModes |= 6u << (5 * stage);
+			modes |= BUMP_ENV_MAP << (MODE_BITS * stage);
+	memset(&program, 0, sizeof(program));
+	program.PSTextureModes = modes;
 	program.PSInputTexture = (two << 16) | (three << 20);
 	program.PSCombinerCount = 0x11100;
-	program.PSFinalCombinerInputsABCD = 8 + shown;
-	program.PSFinalCombinerInputsEFG = (0x18 + shown) << 8;
+	program.PSFinalCombinerInputsABCD = FIRST_TEXTURE_REGISTER + shown;
+	program.PSFinalCombinerInputsEFG = (0x10 | program.PSFinalCombinerInputsABCD) << 8;
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
@@ -86,11 +87,12 @@ struct corner_of { float x, y, w, sets[4][4]; };
    corner. The place undoes what set_window_constants has the program do */
 static void corner(corner_of const &c)
 {
-	static int const registers[4] = { 8, 10, 11, 12 };
+	float const half_width = WIDTH * 0.5f, half_height = HEIGHT * 0.5f;
 	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(registers[i], c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
+		D3DDevice_SetVertexData4f(textures_program[i].from, c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
 	D3DDevice_SetVertexDataColor(9, VERTEX_COLOR);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f, (c.y - 240.5f) * c.w / -240.0f, 0.0f, c.w);
+	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - (half_width + 0.5f)) * c.w / half_width,
+		(c.y - (half_height + 0.5f)) * c.w / -half_height, 0.0f, c.w);
 }
 
 static void quad(corner_of const corners[4])
@@ -260,10 +262,11 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 	DWORD const pixel = ((DWORD const *)((BYTE const *)locked.pBits + 110 * locked.Pitch))[110];
 	D3DSurface_UnlockRect(back);
 	DWORD const wanted = color_texel(stage, wrapped(s + m[0] * a + m[2] * b), wrapped(t + m[1] * a + m[3] * b));
-	if (((pixel ^ wanted) & 0xffffff) != 0)
+	bool const rgb_matches = ((pixel ^ wanted) & 0xffffff) == 0;
+	if (!rgb_matches)
 		printf("rule %lu: stage %lu, texture %d, signed %lx: %08lx, not %08lx\n", (unsigned long)number,
 			(unsigned long)stage, kind, (unsigned long)signed_parts, (unsigned long)pixel, (unsigned long)wanted);
-	return ((pixel ^ wanted) & 0xffffff) == 0;
+	return rgb_matches;
 }
 
 /* ---- part two: random draws ----
@@ -392,13 +395,12 @@ static void plain_quad(float x, float y, float side, float whole)
 /* the noise drawn into each of the four, texel for texel */
 static void draw_noise(void)
 {
-	D3DVIEWPORT8 const small_view = { 0, 0, SIDE, SIDE, 0.0f, 1.0f };
 	for (int k = 0; k < KINDS; k++)
 	{
 		D3DSurface *level = D3DTexture_GetSurfaceLevel2(drawn_into[k], 0);
 		D3DDevice_SetTexture(0, NULL);
 		D3DDevice_SetRenderTarget(level, NULL);
-		D3DDevice_SetViewport(&small_view);
+		set_viewport(0, 0, SIDE, SIDE);
 		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff112233, 1.0f, 0);
 		D3DDevice_SetTexture(0, noise);
 		sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
@@ -458,20 +460,16 @@ static void shared_make(void)
 		shared_level[k] = D3DTexture_GetSurfaceLevel2(shared[k], 0);
 		/* a surface of the same memory, its header made here as the game makes some: in rows, four bytes a
 		   pixel, and as many whole rows as fit */
-		shared_rows[k].Common = SURFACE_HEADER;
-		shared_rows[k].Data = shared[k]->Data;
-		shared_rows[k].Format = COLOR_LEVEL;
-		shared_rows[k].Size = ((ROW_BYTES / 64u - 1) << 24) | ((bytes / ROW_BYTES - 1) << 12) | (ROW - 1u);
+		surface_at(&shared_rows[k], shared[k]->Data, COLOR_SURFACE, ROW, bytes / ROW_BYTES);
 	}
 }
 
 /* the target of the draws after this, which show the noise, repeated */
 static void begin_shared_target(D3DSurface *target, DWORD width, DWORD height)
 {
-	D3DVIEWPORT8 const view = { 0, 0, width, height, 0.0f, 1.0f };
 	D3DDevice_SetTexture(0, NULL);
 	D3DDevice_SetRenderTarget(target, NULL);
-	D3DDevice_SetViewport(&view);
+	set_viewport(0, 0, width, height);
 	D3DDevice_SetTexture(0, noise);
 	sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	use_pixel_program(0, 0, 0, 0);
@@ -631,7 +629,7 @@ static unsigned long download_count(void)
 {
 	unsigned long counts[8];
 	port_backend_counts(counts);
-	return counts[4];
+	return counts[BACKEND_DOWNLOADS];
 }
 
 /* part three checks that drawing into a texture gives the same picture as writing the same words into its memory.
@@ -739,8 +737,8 @@ static void drawn_by_the_path_asked_for(bool on_backend)
 	unsigned long frames[8], draws[PORT_VULKAN_PIXEL_COUNTS];
 	port_backend_counts(frames);            /* (this one waits for the queued draws) */
 	port_vulkan_pixel_counts(draws);
-	printf("frames checked %lu, different %lu, draws %lu, on the backend %lu\n", frames[6], frames[7], g_quads,
-		draws[PORT_VKP_DRAWN]);
+	printf("frames checked %lu, different %lu, draws %lu, on the backend %lu\n",
+		frames[BACKEND_FRAMES_CHECKED], frames[BACKEND_FRAMES_DIFFERENT], g_quads, draws[PORT_VKP_DRAWN]);
 	TEST_CHECK("water", on_backend ? "every draw was the backend's, none left to the software path" :
 		"without the backend every draw was the software path's", draws[PORT_VKP_DRAWN] == (on_backend ? g_quads : 0));
 }

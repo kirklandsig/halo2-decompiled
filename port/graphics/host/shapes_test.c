@@ -20,7 +20,8 @@
 #include "host_test.h"
 
 #define TEST_BYTES 48                    /* a record here: its number, then bytes made from it (record_of) */
-#define TEST_ENTRY (TEST_BYTES + 8)      /* and in the file, after its hash and its run's number */
+#define TEST_ENTRY_PREFIX 8              /* the record's hash and run number */
+#define TEST_ENTRY (TEST_ENTRY_PREFIX + TEST_BYTES)
 #define TEST_HEAD 28                     /* the file's head: a name, a version and a record's size */
 
 static char const *test_file;
@@ -143,7 +144,7 @@ static void damaged_entries(void)
 	for (i = 0; f && i < 4; i++)
 	{
 		int number = 0;
-		fseek(f, TEST_HEAD + i * TEST_ENTRY + 8, SEEK_SET);
+		fseek(f, TEST_HEAD + i * TEST_ENTRY + TEST_ENTRY_PREFIX, SEEK_SET);
 		if (fread(&number, sizeof(number), 1, f) == 1 && number == 5)
 		{
 			fseek(f, TEST_HEAD + i * TEST_ENTRY + 30, SEEK_SET);
@@ -237,7 +238,9 @@ static void incomplete_or_zero_header(void)
 		int const lengths[] = { 10, 25, 4096 };
 		remove(test_file);
 		run(first, 3, got, 100);
-		good = truncate(test_file, i < 2 ? lengths[i] : 0) == 0 && truncate(test_file, lengths[i]) == 0;
+		/* Extending an empty file fills it with zeros. Keep the original bytes for partial headers. */
+		good = i < 2 || truncate(test_file, 0) == 0;
+		good = good && truncate(test_file, lengths[i]) == 0;
 		count = run(second, 2, got, 100);
 		test_check(i < 2 ? "a file cut off in its head has no shapes" : "a file of zeros has no shapes",
 			good && count == 0);

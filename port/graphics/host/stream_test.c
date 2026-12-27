@@ -32,6 +32,7 @@
 /* the random bytes, a whole number of pages, before a page that cannot be
    read */
 #define TEST_BYTES (256u * 1024u)
+#define TEST_GUARD_BYTES 4096u
 
 /* a value for a register: whole numbers, fractions, zeros of both signs,
    infinities, numbers that are not, and any bits */
@@ -102,9 +103,9 @@ static struct
 /* random bytes, NaN among the floats, with a page behind them that nothing may read; NULL without */
 static BYTE *test_bytes(void)
 {
-	BYTE *bytes = mmap(NULL, TEST_BYTES + 4096u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	BYTE *bytes = mmap(NULL, TEST_BYTES + TEST_GUARD_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	int i;
-	if (bytes == MAP_FAILED || mprotect(bytes + TEST_BYTES, 4096u, PROT_NONE) != 0)
+	if (bytes == MAP_FAILED || mprotect(bytes + TEST_BYTES, TEST_GUARD_BYTES, PROT_NONE) != 0)
 		return NULL;
 	for (i = 0; i + 4 <= (int)TEST_BYTES; i += 4)
 	{
@@ -186,8 +187,9 @@ static void test_short_limit(BYTE const *bytes)
    them in the opposite order, so the same seed gives different instructions. */
 static int test_program(void)
 {
-	static DWORD words[1 + 4 * 24];
-	DWORD count = 1 + test_next() % 24, n;
+	enum { TEST_STREAM_INSTRUCTIONS = 24 };
+	static DWORD words[1 + 4 * TEST_STREAM_INSTRUCTIONS];
+	DWORD count = 1 + test_next() % TEST_STREAM_INSTRUCTIONS, n;
 	int k, l;
 	words[0] = count << 16;
 	for (n = 0; n < count; n++)

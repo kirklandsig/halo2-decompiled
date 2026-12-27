@@ -226,12 +226,13 @@ static int test_row_counts(char const *text, char const *row, char const *counts
 /* Nest untimed parts beyond the timing stack, then check which timed part owns each wait. */
 static void test_nested_waits(void)
 {
+	enum { TEST_NESTING_DEPTH = 32 };   /* Exceed the 16 entries of PORT_TIME_DEPTH in graphics_time.c. */
 	struct port_time_totals times;
 	int i;
 	port_time_enter(PORT_TIME_TEXTURE);
-	for (i = 0; i < 32; i++)
+	for (i = 0; i < TEST_NESTING_DEPTH; i++)
 		port_time_enter(PORT_TIME_VERTEX);
-	for (i = 0; i < 32; i++)
+	for (i = 0; i < TEST_NESTING_DEPTH; i++)
 		port_time_leave();
 	port_time_enter(PORT_TIME_WAIT);
 	port_time_leave();

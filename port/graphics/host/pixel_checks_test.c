@@ -90,7 +90,8 @@ static FILE *reports;
 /* Select check mode (2) so the report includes generated pixel code comparisons. */
 int port_pixel_code_mode(void)
 {
-	return 2;
+	enum { TEST_PIXEL_CODE_CHECK = 2 };
+	return TEST_PIXEL_CODE_CHECK;
 }
 
 /* Only a power-of-two dimension with wrapping can use a smaller mask. */

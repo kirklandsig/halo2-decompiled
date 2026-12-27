@@ -21,7 +21,7 @@ import test_settings
 from graphics_tools import (
     GRAPHICS, LINK, LINK_LIBS, OUT, ROOM_256, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WATCH_FILE,
     WINDOW_CLEARED, WINDOW_DRIVER, build_test, build_watch, checksum, frame_file_known, picture_rows, run,
-    run_built, run_test, run_test_program)
+    run_built, run_test_program)
 from shape_tests import LEVELS_DRAWN, LEVELS_OWN, LEVELS_SHAPES, LEVELS_TEST, OWN_PASSES, OWN_TEST
 
 # behind_test.cpp checks the frames handed off while one drawing thread falls behind on the headless device.
@@ -32,6 +32,7 @@ from shape_tests import LEVELS_DRAWN, LEVELS_OWN, LEVELS_SHAPES, LEVELS_TEST, OW
 BEHIND_TEST = "behind_test.cpp"
 BEHIND_FIRST = 5
 BEHIND_WINDOW_FRAME = 5
+BEHIND_CHECKS = 5
 
 # what can go wrong with a card and its memory (watch_test.cpp), a run of the program for each, on Vulkan through a stand-in for the
 # host's loader (host/vulkan_watch.c) that follows the order of the commands and can stand for other host devices
@@ -564,20 +565,23 @@ def check_watch_levels(got, check):
     # (the level's shapes, the draws' own asked for beside the game, made at a draw)
     asked = numbers("asked", "asked")
     check(asked == [[LEVELS_SHAPES, LEVELS_OWN, 0]], "levels-asked: places on the list not used again: %s" % asked)
-    # (put on the list when it first came and when it came again, made at the draws of the same materials, of those
-    # another level drew, and of the rest: a level has its whole list again, the menus what they drew and three beside
-    # it)
-    back = dict((name, numbers("back-" + name, "back")) for name, _ in WATCH_BACK_KINDS)
-    check(all(back.values()) and all(b[0][0] == WATCH_BACK_MOST and b[0][2] == b[0][3] == 0 for b in back.values()),
+
+    # back_part prints two list sizes, then counts pipelines made at draw time for three groups of materials.
+    first_list, return_list, same_materials, other_level, remaining = range(5)
+    back = {name: numbers("back-" + name, "back") for name, _ in WATCH_BACK_KINDS}
+    check(all(back.values()) and all(rows[0][first_list] == WATCH_BACK_MOST and
+                                     rows[0][same_materials] == rows[0][other_level] == 0 for rows in back.values()),
           "levels-back: a level that came again made what was drawn before at its draws: %s" % back)
-    whole = dict((name, numbers("back-%s-whole" % name, "back")) for name, _ in WATCH_BACK_KINDS)
-    check(all(whole.values()) and all(b[0][0] == WATCH_BACK_FEW and b[0][1] > WATCH_BACK_FEW and b[0][2] == 0 for b in whole.values()),
+    whole = {name: numbers("back-%s-whole" % name, "back") for name, _ in WATCH_BACK_KINDS}
+    check(all(whole.values()) and all(rows[0][first_list] == WATCH_BACK_FEW and rows[0][return_list] > WATCH_BACK_FEW
+                                      and rows[0][same_materials] == 0 for rows in whole.values()),
           "levels-back: what was drawn past the end of a level's list made at its draws when it came again: %s" % whole)
-    check(all(back.values()) and all(back[name][0][1] >= WATCH_BACK_MOST and back[name][0][4] <= LEVELS_SHAPES - WATCH_BACK_MOST
+    check(all(back.values()) and all(back[name][0][return_list] >= WATCH_BACK_MOST and
+                                     back[name][0][remaining] <= LEVELS_SHAPES - WATCH_BACK_MOST
                                      for name in ("campaign", "shared")),
           "levels-back: a level gone on with at a later place has not its whole list: %s" % back)
     # (one pipeline is always kept, and may be one of those)
-    check(all(back.values()) and WATCH_BACK + 2 <= back["menus"][0][1] <= WATCH_BACK + 3,
+    check(all(back.values()) and WATCH_BACK + 2 <= back["menus"][0][return_list] <= WATCH_BACK + 3,
           "levels-back: more made for the menus come again than what they drew and three beside it: %s" % back["menus"])
     # (each time the menus come: the whole list first, and never again, though more levels came than have places)
     menus = numbers("menus", "menus")
@@ -638,12 +642,17 @@ def run_watch_test(objs, log, report):
     def runs(jobs):
         with concurrent.futures.ThreadPoolExecutor(WATCH_AT_ONCE) as pool:
             return dict(zip([job[0] for job in jobs], pool.map(lambda job: run_watched(folder, programs, job), jobs)))
+
     listed = tuple(OUT / ("watch-%s.shapes" % name) for name in ("own", "waited", "lost"))
-    for path in listed:
-        path.unlink(missing_ok=True)
+
+    def remove_watch_shapes():
+        """Clear the three shape files shared by successive runs of this suite."""
+        for path in listed:
+            path.unlink(missing_ok=True)
+
+    remove_watch_shapes()
     got = runs(watch_jobs(*listed))
-    for path in listed:
-        path.unlink(missing_ok=True)
+    remove_watch_shapes()
     if not any(line.startswith("backend vulkan") for line in got["inside"]["lines"]):
         report.append("the backend in trouble (%s): NOT RUN: no Vulkan here" % WATCH_TEST)
         return 0
@@ -798,6 +807,7 @@ def check_saved_frame(run, lines, fine):
         how = ""
     fine = fine and held
     if held:
+        # Both paths compare dimensions and a checksum. Neither reads a second copy of the pixels.
         said = "%s frame %d, a drawn one, byte for byte" % (
             "the file left is" if run.kind != "window" else "the window got", number)
     elif how.startswith("FAILS"):
@@ -857,20 +867,22 @@ def run_behind_test(objs, log, report):
     Return 0 if the checks pass and each saved picture matches the expected frame's size and checksum.
     Skip the window run if no window is available. See BEHIND_TEST above for the two passes.
     """
+    file_picture = OUT / "behind_test-file.bmp"
+    remove_frame_files(file_picture)
+    exe = build_test(BEHIND_TEST, objs, log)
+    if exe is None:
+        report.append("%s: did not build" % BEHIND_TEST)
+        return 1
     status = 0
-    for mode in ("file", "window"):
-        frame_file = OUT / ("behind_test-%s.bmp" % mode)
-        remove_frame_files(frame_file)
+    for mode, frame_file in (("file", file_picture), ("window", OUT / "behind_test-window.bmp")):
         env = test_settings.fresh()
         env["HALO2_PORT_RASTER_THREADS"] = "1"
         if mode == "file":
             prepare_frame_file(env, frame_file)
         else:
+            remove_frame_files(frame_file)
             prepare_frame_window(env, "behind_test", frame_file, BEHIND_WINDOW_FRAME)
-        result = run_test(BEHIND_TEST, objs, log, env=env, tag=mode)
-        if result is None:
-            report.append("%s: did not build" % BEHIND_TEST)
-            return 1
+        result = run_built(exe, log, env, mode)
         lines = result["output"].splitlines()
         if mode == "window" and window_unavailable(lines):
             report.append("frames handed on while the drawing is behind (%s, window): NOT RUN: no window here" %
@@ -889,7 +901,7 @@ def run_behind_test(objs, log, report):
         checks = result["calls"].get("behind", [])
         good = sum(1 for state, _ in checks if state == "PASS")
         waited = "; ".join([line for line in lines if re.match(r"^(behind \d|locks behind: )", line)] or ["no count"])
-        fine = held and good == len(checks) == 5 and result["status"] == 0 and result["done"]
+        fine = held and good == len(checks) == BEHIND_CHECKS and result["status"] == 0 and result["done"]
         report.append("frames handed on while the drawing is behind (%s, %s): %s; %d checks pass, %d fail (%s)" % (
             BEHIND_TEST, "the frame file" if mode == "file" else "the window",
             "the file left is frame %d, byte for byte" % number if held else
