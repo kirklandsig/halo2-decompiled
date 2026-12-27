@@ -33,7 +33,7 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 {
 	struct port_pixel_state sum = *state;
 	unsigned stage;
-	sum.destination_factor = 1;
+	sum.destination_factor = D3DBLEND_ONE;
 	port_pixel_plan_dark_own(plan, test_fault == 2 ? &sum : state, test_fault == 1 ? mask & 0xffffffu : mask);
 	if (!plan || !port_pixel_dark_value)
 		return;

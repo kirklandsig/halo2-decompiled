@@ -37,20 +37,23 @@
 #include "test_random.h"
 #include "test_target.h"
 
-#define TEST_ROOM (4u * 65536u)      /* a draw's four textures */
+#define TEST_TEXTURE_BYTES 65536u
+#define TEST_ROOM (4u * TEST_TEXTURE_BYTES)      /* a draw's four textures */
 #define TEST_WAITING 16              /* the draws between two waits */
 #define TEST_MEMORY (TEST_WAITING * TEST_ROOM)
 #include "test_video_memory.h"
 
+enum { TEST_PAIR_ROWS = 0x17, TEST_PAIR_SWIZZLED = 0x28 };
+
 /* a texel's bits: the pairs 16, the colours 32 */
 int port_format_bits(DWORD format)
 {
-	return format == 0x28 || format == 0x17 ? 16 : 32;
+	return format == TEST_PAIR_SWIZZLED || format == TEST_PAIR_ROWS ? 16 : 32;
 }
 
 int port_format_linear(DWORD format)
 {
-	return format == 0x17;
+	return format == TEST_PAIR_ROWS;
 }
 
 #define TEST_WIDTH 96
@@ -71,29 +74,32 @@ static struct D3DPixelContainer test_textures[4];
 static unsigned test_bits[4][2];
 static int test_rows;   /* the pairs are in rows, their coordinates in texels */
 
-static DWORD test_numbers[4][4];
+/* Each 2 by 2 bump matrix turns a texel's two components into a shift in texture coordinates. */
+static DWORD test_bump_matrices[4][4];
 
-static void test_set(DWORD numbers[4][4])
+static void test_set_bump_matrices(void)
 {
 	int stage;
 	for (stage = 0; stage < 4; stage++)
 	{
-		D3D__TextureState[stage][D3DTSS_BUMPENVMAT00] = numbers[stage][0];
-		D3D__TextureState[stage][D3DTSS_BUMPENVMAT01] = numbers[stage][1];
-		D3D__TextureState[stage][D3DTSS_BUMPENVMAT10] = numbers[stage][2];
-		D3D__TextureState[stage][D3DTSS_BUMPENVMAT11] = numbers[stage][3];
+		D3D__TextureState[stage][D3DTSS_BUMPENVMAT00] = test_bump_matrices[stage][0];
+		D3D__TextureState[stage][D3DTSS_BUMPENVMAT01] = test_bump_matrices[stage][1];
+		D3D__TextureState[stage][D3DTSS_BUMPENVMAT10] = test_bump_matrices[stage][2];
+		D3D__TextureState[stage][D3DTSS_BUMPENVMAT11] = test_bump_matrices[stage][3];
 	}
 }
 
-static void test_make_numbers(void)
+/* Give each stage a new matrix and copy it to the device's texture state. */
+static void test_randomize_bump_matrices(void)
 {
 	int stage, k;
 	for (stage = 0; stage < 4; stage++)
 		for (k = 0; k < 4; k++)
 		{
 			float number = test_next(5) ? 2.0f * test_part() - 1.0f : 0.0f;
-			memcpy(&test_numbers[stage][k], &number, sizeof(number));
+			memcpy(&test_bump_matrices[stage][k], &number, sizeof(number));
 		}
+	test_set_bump_matrices();
 }
 
 /* the texel of a stage at a place in texels, no filter; 0 when the place is
@@ -102,7 +108,7 @@ static int test_texel(BYTE const *memory, int stage, double u, double v, int sig
 {
 	unsigned wide = 1u << test_bits[stage][0], high = 1u << test_bits[stage][1], column, row, at;
 	double x = u - floor(u / wide) * wide, y = v - floor(v / high) * high;
-	BYTE const *p = memory + (size_t)stage * 65536u;
+	BYTE const *p = memory + (size_t)stage * TEST_TEXTURE_BYTES;
 	if (fabs(x - floor(x + 0.5)) < TEST_NEAR || fabs(y - floor(y + 0.5)) < TEST_NEAR)
 		return 0;
 	column = (unsigned)floor(x) & (wide - 1);
@@ -151,16 +157,16 @@ static void test_random_stage(struct test_pass *pass, unsigned stage, BYTE const
 	test_bits[stage][0] = 1 + test_next(6);
 	test_bits[stage][1] = 1 + test_next(6);
 	memset(t, 0, sizeof(*t));
-	t->Data = TEST_PHYSICAL + (DWORD)(memory - test_memory) + stage * 65536u;
-	t->Format = (stage ? 0x06u : test_rows ? 0x17u : 0x28u) << 8 | 2u << 4 | 1u << 16;
+	t->Data = TEST_PHYSICAL + (DWORD)(memory - test_memory) + stage * TEST_TEXTURE_BYTES;
+	t->Format = (stage ? D3DFMT_A8R8G8B8 : test_rows ? TEST_PAIR_ROWS : TEST_PAIR_SWIZZLED) << 8 | 2u << 4 | 1u << 16;
 	if (stage || !test_rows)
 		t->Format |= test_bits[stage][0] << 20 | test_bits[stage][1] << 24;
 	else
 		t->Size = ((1u << test_bits[0][0]) - 1) | ((1u << test_bits[0][1]) - 1) << 12 |
 			((((2u << test_bits[0][0]) + 63) / 64) - 1) << 24;
 	port_graphics.textures[stage] = (struct D3DBaseTexture *)t;
-	state[D3DTSS_ADDRESSU] = state[D3DTSS_ADDRESSV] = 1;
-	state[D3DTSS_MAGFILTER] = state[D3DTSS_MINFILTER] = 1;
+	state[D3DTSS_ADDRESSU] = state[D3DTSS_ADDRESSV] = D3DTADDRESS_WRAP;
+	state[D3DTSS_MAGFILTER] = state[D3DTSS_MINFILTER] = D3DTEXF_POINT;
 	if (stage)
 	{
 		if (stage == 1 || test_next(3) || stage == pass->given)
@@ -239,7 +245,7 @@ static int test_expected(struct test_pass const *pass, BYTE const *memory, int s
 		{
 			float m[4];
 			double const *fed = texel[pass->feeds[stage]];
-			memcpy(m, test_numbers[stage], sizeof(m));
+			memcpy(m, test_bump_matrices[stage], sizeof(m));
 			/* (a part pushes by 255 / 256 of its value: a signed byte over
 			   128, port/graphics/water_test.cpp's rule) */
 			place[0] += (m[0] * fed[2] + m[2] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][0]);
@@ -268,7 +274,7 @@ static void test_one(struct test_draw *d)
 	for (k = 0; k < TEST_ROOM; k += 4)
 	{
 		DWORD word = test_word();
-		if (k >= 65536u && test_next(4) == 0)
+		if (k >= TEST_TEXTURE_BYTES && test_next(4) == 0)
 			word &= 0x00ffffffu;
 		memcpy(memory + k, &word, 4);
 	}
@@ -286,8 +292,7 @@ static void test_one(struct test_draw *d)
 	}
 	D3D__TextureState[0][D3DTSS_COLORSIGN] = (DWORD)d->signed_parts << 28;
 	d->fed = pass.feeds[pass.given] != 0;
-	test_make_numbers();
-	test_set(test_numbers);
+	test_randomize_bump_matrices();
 	test_program(&pixel, &pass);
 	test_corners(triangles, &pass);
 	for (k = 0; k < TEST_WIDTH * TEST_HEIGHT; k++)
@@ -303,9 +308,8 @@ static void test_one(struct test_draw *d)
 	if (port_pixel_counts.formats_unknown != before)
 		printf("a format is not read\n");
 	port_raster(&target, triangles, 2, 0, 0, TEST_WIDTH, TEST_HEIGHT, 0xffffffffu, &pixel);
-	/* and at once another set of numbers */
-	test_make_numbers();
-	test_set(test_numbers);
+	/* A queued draw must still use the matrices it was given. */
+	test_randomize_bump_matrices();
 }
 
 int main(int argc, char **argv)

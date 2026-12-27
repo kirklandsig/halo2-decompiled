@@ -57,6 +57,13 @@ static void test_fill(struct port_pixel_plan const *plan, port_wideh_vec (*s)[4]
 	}
 }
 
+/* Let R0's alpha select a product in place of the sum and send it to R0 or R1. */
+static inline __attribute__((always_inline)) DWORD test_select_product(DWORD output)
+{
+	unsigned destination = PORT_REG_R0 + test_next(2);
+	return (output & ~0xf00u) | (destination << 8) | TEST_SELECT_PRODUCT;
+}
+
 PORT_BUILT_FOR("sse4.1")
 int main(int argc, char **argv)
 {
@@ -74,12 +81,11 @@ int main(int argc, char **argv)
 		test_pixel.definition.PSCombinerCount |= sign << 8;
 		for (i = 0; i < (test_pixel.definition.PSCombinerCount & 15); i++)
 		{
-			/* one of two products into R0 or R1 chosen by R0's alpha */
 			if (test_next(2))
-				test_pixel.definition.PSRGBOutputs[i] = (test_pixel.definition.PSRGBOutputs[i] & ~0xf00u) | (12 + test_next(2)) << 8 | 1u << 14;
+				test_pixel.definition.PSRGBOutputs[i] = test_select_product(test_pixel.definition.PSRGBOutputs[i]);
 			if (test_next(2))
-				test_pixel.definition.PSAlphaOutputs[i] = (test_pixel.definition.PSAlphaOutputs[i] & ~0xf00u) | (12 + test_next(2)) << 8 | 1u << 14;
-			chooses |= (test_pixel.definition.PSRGBOutputs[i] | test_pixel.definition.PSAlphaOutputs[i]) >> 14 & 1;
+				test_pixel.definition.PSAlphaOutputs[i] = test_select_product(test_pixel.definition.PSAlphaOutputs[i]);
+			chooses |= (test_pixel.definition.PSRGBOutputs[i] | test_pixel.definition.PSAlphaOutputs[i]) & TEST_SELECT_PRODUCT;
 		}
 		plan.busy = 0;
 		if (!port_plan_begin_in(&plan, &test_pixel) || !(plan.code_eight || plan.steps))

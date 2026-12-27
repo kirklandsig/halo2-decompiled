@@ -60,6 +60,8 @@
 #include "test_random.h"
 #include "test_target.h"
 
+enum { TEST_ADDRESS_MIRROR = 2 };
+
 #define TEST_FACE (3u << 17)
 #define TEST_BYTES (6 * TEST_FACE + 64)
 
@@ -131,12 +133,22 @@ static void test_write(void)
 		port_pixel_kept_changes(test_bytes + at, bytes);
 }
 
+/* Choose point or linear filtering and, when levels are available, whether to read them. */
+static inline __attribute__((always_inline)) void test_random_filters(struct port_sampler *s)
+{
+	s->mag_filter = D3DTEXF_POINT + test_next(2);
+	s->min_filter = D3DTEXF_POINT + test_next(2);
+	s->mip_reads = s->mip_levels > 1 && test_next(4);
+	s->mip_filter = s->mip_reads ? D3DTEXF_POINT + test_next(2) : D3DTEXF_NONE;
+}
+
 /* a stage of any kind; its levels one after another in each face */
 static void test_stage(void)
 {
 	static int const kinds[] = { PORT_TEXEL_DXT1, PORT_TEXEL_DXT3, PORT_TEXEL_DXT5, PORT_TEXEL_DXT1, PORT_TEXEL_DXT5,
 		PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888, PORT_TEXEL_P8, PORT_TEXEL_Y8, PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888 };
-	static DWORD const modes[] = { 1, 1, 1, 3, 3, 1, 3, 2, 4 };
+	static DWORD const modes[] = { D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP,
+		D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP, D3DTADDRESS_WRAP, D3DTADDRESS_CLAMP, TEST_ADDRESS_MIRROR, D3DTADDRESS_BORDER };
 	struct port_sampler *s = &test_pixel.samplers[0];
 	unsigned which = test_next(11), blocks = which < 5, rows = which >= 9;
 	unsigned place = test_next(3) ? test_place : test_next(TEST_HELD);
@@ -170,12 +182,9 @@ static void test_stage(void)
 way:
 	s->address_u = modes[test_next(9)];
 	s->address_v = modes[test_next(9)];
-	s->address_w = 1;
+	s->address_w = D3DTADDRESS_WRAP;
 	s->border = test_next(0x10000) * 0x10001u;
-	s->mag_filter = 1 + test_next(2);
-	s->min_filter = 1 + test_next(2);
-	s->mip_reads = s->mip_levels > 1 && test_next(4);
-	s->mip_filter = s->mip_reads ? 1 + test_next(2) : 0;
+	test_random_filters(s);
 	test_pixel.texture_modes[0] = s->cube ? 3 : 1;
 }
 
@@ -256,7 +265,7 @@ static unsigned long test_notices(void)
 		s.bytes = s.depth = s.mip_levels = 1;
 		s.width = s.height = 64;
 		test_levels_in_memory(&s, 1);
-		s.address_u = s.address_v = s.address_w = 1;
+		s.address_u = s.address_v = s.address_w = D3DTADDRESS_WRAP;
 		for (i = 0; i < 256; i++)
 			palettes[way][i] = i * 0x01020304u + way;
 		for (i = 0; i < 40 && (k == port_kept_none || !k); i++)
@@ -301,6 +310,20 @@ static unsigned long test_notices(void)
 	return wrong;
 }
 
+/* Read level zero three times and return whether the cached first texel then matches memory. */
+static int test_cached_texel_matches(struct port_sampler const *s)
+{
+	struct port_plan_level level;
+	struct port_kept_level const *kept = port_kept_none;
+	unsigned i;
+	for (i = 0; i < 3; i++)
+	{
+		port_plan_level_of(&level, s, 0);
+		kept = port_kept_of(&level);
+	}
+	return kept && kept->texels && memcmp(kept->texels, s->bits, 4) == 0;
+}
+
 /* a level that draws keep reading while the time stands still, as a loading
    screen's: it is worked out once four reads some way apart have counted, and
    not by reads that follow each other at once; it still follows a write told
@@ -322,7 +345,7 @@ static unsigned long test_beats(void)
 	s.depth = s.mip_levels = 1;
 	s.width = s.height = 64;
 	test_levels_in_memory(&s, 4);
-	s.address_u = s.address_v = s.address_w = 1;
+	s.address_u = s.address_v = s.address_w = D3DTADDRESS_WRAP;
 	for (i = 0; i < sizeof(bytes); i++)
 		bytes[i] = (BYTE)test_next(256);
 	/* twelve draws one after another: too near each other to count */
@@ -353,12 +376,7 @@ static unsigned long test_beats(void)
 	wrong += port_kept_of(&l) != port_kept_none;
 	for (beat = 0; beat < PORT_KEPT_WRITTEN; beat++)
 		port_pixel_kept_beat();
-	for (i = 0; i < 3; i++)
-	{
-		port_plan_level_of(&l, &s, 0);
-		k = port_kept_of(&l);
-	}
-	wrong += !k || !k->texels || memcmp(k->texels, bytes, 4) != 0;
+	wrong += !test_cached_texel_matches(&s);
 	/* so it is however long after: here the beats have gone past half of all their numbers since a draw wrote it */
 	port_pixel_kept_written(bytes, 256);
 	bytes[0] ^= 0xff;
@@ -368,12 +386,7 @@ static unsigned long test_beats(void)
 		port_pixel_kept_tidy(0, 0);
 	}
 	port_kept_beats += ~0ul / 4 * 3;
-	for (i = 0; i < 3; i++)
-	{
-		port_plan_level_of(&l, &s, 0);
-		k = port_kept_of(&l);
-	}
-	wrong += !k || !k->texels || memcmp(k->texels, bytes, 4) != 0;
+	wrong += !test_cached_texel_matches(&s);
 	return wrong + (now != port_kept_now);
 }
 
@@ -384,8 +397,9 @@ static void test_random_volume(struct port_sampler *s)
 {
 	static int const kinds[] = { PORT_TEXEL_AY8, PORT_TEXEL_AY8, PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8, PORT_TEXEL_A8,
 		PORT_TEXEL_A8Y8, PORT_TEXEL_P8, PORT_TEXEL_ARGB4444 };
-	static unsigned const modes[] = { 4, 4, 4, 3, 1, 2 };
-	unsigned const any = test_next(2) ? 4 : 0;
+	static unsigned const modes[] = { D3DTADDRESS_BORDER, D3DTADDRESS_BORDER, D3DTADDRESS_BORDER,
+		D3DTADDRESS_CLAMP, D3DTADDRESS_WRAP, TEST_ADDRESS_MIRROR };
+	unsigned const all_border = test_next(2);
 	s->on = s->volume = s->swizzled = 1;
 	s->kind = kinds[test_next(9)];
 	s->bytes = s->kind == PORT_TEXEL_ARGB8888 || s->kind == PORT_TEXEL_XRGB8888 ? 4 :
@@ -397,24 +411,29 @@ static void test_random_volume(struct port_sampler *s)
 	s->depth = 1u << test_next(6);
 	s->mip_levels = 1 + test_next(4);
 	test_levels_in_memory(s, s->bytes);
-	s->address_u = any ? any : modes[test_next(6)];
-	s->address_v = any ? any : modes[test_next(6)];
-	s->address_w = any ? any : modes[test_next(6)];
+	s->address_u = all_border ? D3DTADDRESS_BORDER : modes[test_next(6)];
+	s->address_v = all_border ? D3DTADDRESS_BORDER : modes[test_next(6)];
+	s->address_w = all_border ? D3DTADDRESS_BORDER : modes[test_next(6)];
 	s->border = test_next(3) == 0 ? 0 : test_next(3) == 0 ? test_next(256) * 0x01010101u : test_next(2) ?
 		test_next(256) * 0x010101u | test_next(256) << 24 : test_word();
-	s->mag_filter = 1 + test_next(2);
-	s->min_filter = 1 + test_next(2);
-	s->mip_reads = s->mip_levels > 1 && test_next(4);
-	s->mip_filter = s->mip_reads ? 1 + test_next(2) : 0;
+	test_random_filters(s);
 }
+
+/* A span has two four-part colours, four coordinates per texture stage and a fog factor. */
+enum
+{
+	TEST_STAGE0_U = 8, TEST_STAGE0_V, TEST_STAGE0_W, TEST_STAGE0_Q,
+	TEST_INPUT_COUNT = TEST_STAGE0_U + 4 * PORT_TEXTURE_STAGES + 1
+};
 
 /* the places and the levels of eight pixels in a volume, now and then one
    that is NaN or very far */
-TEST_STEPS static void test_random_span(struct port_sampler const *s, TEST_W(vec) in[25], TEST_W(vec) lods[PORT_TEXTURE_STAGES])
+TEST_STEPS static void test_random_span(struct port_sampler const *s, TEST_W(vec) in[TEST_INPUT_COUNT],
+	TEST_W(vec) lods[PORT_TEXTURE_STAGES])
 {
 	float from[3], step[3], out = test_next(2) ? 1.0f : 3.0f;
 	unsigned lane, k;
-	memset(in, 0, 25 * sizeof(in[0]));
+	memset(in, 0, TEST_INPUT_COUNT * sizeof(in[0]));
 	memset(lods, 0, PORT_TEXTURE_STAGES * sizeof(lods[0]));
 	for (k = 0; k < 3; k++)
 	{
@@ -424,12 +443,12 @@ TEST_STEPS static void test_random_span(struct port_sampler const *s, TEST_W(vec
 	for (lane = 0; lane < 8; lane++)
 	{
 		for (k = 0; k < 3; k++)
-			((float *)&in[8 + k])[lane] = from[k] + step[k] * (float)lane;
-		((float *)&in[11])[lane] = 1.0f;
+			((float *)&in[TEST_STAGE0_U + k])[lane] = from[k] + step[k] * (float)lane;
+		((float *)&in[TEST_STAGE0_Q])[lane] = 1.0f;
 		if (test_next(400) == 0)
 		{
 			float const odd = test_next(2) ? NAN : 1e9f;
-			((float *)&in[8 + test_next(3)])[lane] = odd;
+			((float *)&in[TEST_STAGE0_U + test_next(3)])[lane] = odd;
 		}
 		((float *)&lods[0])[lane] = s->mip_reads && test_next(3) ? 1.1f * (float)s->mip_levels * test_part() : 0.0f;
 	}
@@ -439,8 +458,8 @@ TEST_STEPS static void test_random_span(struct port_sampler const *s, TEST_W(vec
    parts and counts that differ. *BORDERED: the pixels past a border */
 TEST_STEPS static unsigned test_volume_span(struct port_sampler const *s, struct port_plan_texture const *t, unsigned long *bordered)
 {
-	TEST_W(vec) in[25], lods[PORT_TEXTURE_STAGES], got[16][4];
-	port_wide4_vec in4[25], lods4[PORT_TEXTURE_STAGES], got4[2][16][4];
+	TEST_W(vec) in[TEST_INPUT_COUNT], lods[PORT_TEXTURE_STAGES], got[16][4];
+	port_wide4_vec in4[TEST_INPUT_COUNT], lods4[PORT_TEXTURE_STAGES], got4[2][16][4];
 	unsigned lane, part, k, bad = 0;
 	test_random_span(s, in, lods);
 	memset(test_counts, 0, sizeof(test_counts));
@@ -451,7 +470,7 @@ TEST_STEPS static unsigned test_volume_span(struct port_sampler const *s, struct
 	{
 		memset(in4, 0, sizeof(in4));
 		memset(lods4, 0, sizeof(lods4));
-		for (part = 8; part < 12; part++)
+		for (part = TEST_STAGE0_U; part <= TEST_STAGE0_Q; part++)
 			memcpy(&in4[part], (float *)&in[part] + 4 * k, sizeof(in4[0]));
 		memcpy(&lods4[0], (float *)&lods[0] + 4 * k, sizeof(lods4[0]));
 		port_wide4_texture(&test_plan, &test_pixel, in4, lods4, 15, 0, 0, 2, got4[k]);
@@ -459,10 +478,14 @@ TEST_STEPS static unsigned test_volume_span(struct port_sampler const *s, struct
 	test_pixel.counts = &test_counts[2];
 	for (lane = 0; lane < 8; lane++)
 	{
-		float right[4], u = ((float *)&in[8])[lane], v = ((float *)&in[9])[lane], w = ((float *)&in[10])[lane];
+		float right[4];
+		float u = ((float *)&in[TEST_STAGE0_U])[lane];
+		float v = ((float *)&in[TEST_STAGE0_V])[lane];
+		float w = ((float *)&in[TEST_STAGE0_W])[lane];
 		port_sample_volume(&test_pixel, s, u, v, w, ((float *)&lods[0])[lane], right);
-		*bordered += (s->address_u == 4 && !(u >= 0.0f && u < 1.0f)) || (s->address_v == 4 && !(v >= 0.0f && v < 1.0f)) ||
-			(s->address_w == 4 && !(w >= 0.0f && w < 1.0f));
+		*bordered += (s->address_u == D3DTADDRESS_BORDER && !(u >= 0.0f && u < 1.0f)) ||
+			(s->address_v == D3DTADDRESS_BORDER && !(v >= 0.0f && v < 1.0f)) ||
+			(s->address_w == D3DTADDRESS_BORDER && !(w >= 0.0f && w < 1.0f));
 		for (part = 0; part < 4; part++)
 			if ((t->held >> part) & 1)
 				bad += memcmp((float *)&got[PORT_REG_T0][part] + lane, &right[part], 4) != 0 ||
@@ -529,13 +552,13 @@ static void test_new_line(struct test_line *line)
 
 /* the next eight pixels of the line, begun again when FRESH; now and then in
    the middles of texels, or with one that is NaN or very far */
-TEST_STEPS static void test_line_span(struct test_line *line, struct port_sampler const *s, int fresh, TEST_W(vec) in[25],
+TEST_STEPS static void test_line_span(struct test_line *line, struct port_sampler const *s, int fresh, TEST_W(vec) in[TEST_INPUT_COUNT],
 	TEST_W(vec) lods[PORT_TEXTURE_STAGES])
 {
 	float const wide = s->linear ? 1.0f : (float)s->width, high = s->linear ? 1.0f : (float)s->height;
 	int const whole = test_next(8) == 0;
 	unsigned lane;
-	memset(in, 0, 25 * sizeof(in[0]));
+	memset(in, 0, TEST_INPUT_COUNT * sizeof(in[0]));
 	if (fresh || test_next(16) == 0)
 	{
 		line->u = (test_part() - 0.3f) * line->far * (s->linear ? 100.0f : wide);
@@ -550,14 +573,14 @@ TEST_STEPS static void test_line_span(struct test_line *line, struct port_sample
 			y = floorf(y) + 0.5f;
 		}
 		/* (a cube map's: a direction with its first part set to 1) */
-		((float *)&in[8])[lane] = s->cube ? 1.0f : x / wide;
-		((float *)&in[9])[lane] = s->cube ? x / wide - 0.5f : y / high;
-		((float *)&in[10])[lane] = s->cube ? y / high - 0.5f : 0.0f;
-		((float *)&in[11])[lane] = 1.0f;
+		((float *)&in[TEST_STAGE0_U])[lane] = s->cube ? 1.0f : x / wide;
+		((float *)&in[TEST_STAGE0_V])[lane] = s->cube ? x / wide - 0.5f : y / high;
+		((float *)&in[TEST_STAGE0_W])[lane] = s->cube ? y / high - 0.5f : 0.0f;
+		((float *)&in[TEST_STAGE0_Q])[lane] = 1.0f;
 		if (test_next(200) == 0)
 		{
 			float const odd = test_next(2) ? NAN : 1e9f;
-			((float *)&in[8 + test_next(2)])[lane] = odd;
+			((float *)&in[TEST_STAGE0_U + test_next(2)])[lane] = odd;
 		}
 		own += test_next(3) ? 0.0f : 0.1f * (float)lane * test_part();
 		own = own < (float)(s->mip_levels - 1) ? own : (float)(s->mip_levels - 1);
@@ -582,7 +605,7 @@ TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct p
 	unsigned long *kept)
 {
 	struct port_sampler const *s = &test_pixel.samplers[0];
-	TEST_W(vec) in[25], lods[PORT_TEXTURE_STAGES], got[3][16][4];
+	TEST_W(vec) in[TEST_INPUT_COUNT], lods[PORT_TEXTURE_STAGES], got[3][16][4];
 	int const flat = t->flat;
 	unsigned way, wrong;
 	memset(got, 0, sizeof(got));
@@ -605,7 +628,8 @@ TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct p
 	else if (flat)
 	{
 		struct port_kept_level const *level = t->level[(int)((float *)&lods[0])[0]].kept;
-		taken[flat - 1] += TEST_W(flat)(&test_pixel, t, s, t->level, in[8], in[9], &lods[0], 255, 0, 0, got[0][0]) != 0;
+		taken[flat - 1] += TEST_W(flat)(&test_pixel, t, s, t->level, in[TEST_STAGE0_U], in[TEST_STAGE0_V],
+			&lods[0], 255, 0, 0, got[0][0]) != 0;
 		*kept += level && level->texels;
 	}
 	return wrong;

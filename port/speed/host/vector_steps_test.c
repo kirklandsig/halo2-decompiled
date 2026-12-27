@@ -32,10 +32,19 @@ static uint32_t test_random(void)
 /* a word: any bits, a number of a picture's size, or one of the special ones */
 static uint32_t test_word(void)
 {
-	static uint32_t const special[] = { 0x00000000, 0x80000000, 0x00000001, 0x807fffff, 0x3f800000, 0xbf800000,
-		0x3f000000, 0x3fc00000, 0x40200000, 0xbf000000, 0xbfc00000, 0x4b000001, 0x4effffff, 0x4f000000, 0x4f000001,
-		0xcf000000, 0xcf000001, 0x7f7fffff, 0x7f800000, 0xff800000, 0x7fc00000, 0xffc00000, 0x7fa05a5a, 0x7fffffff,
-		0xffffffff, 0x0f0e0d0c, 0x80808080, 0x7f7f7f7f };
+	static uint32_t const special[] = {
+		/* Signed zeros, subnormals, units and halfway rounding cases. */
+		0x00000000, 0x80000000, 0x00000001, 0x807fffff, 0x3f800000, 0xbf800000,
+		0x3f000000, 0x3fc00000, 0x40200000, 0xbf000000, 0xbfc00000,
+		/* Just above 2^23, then the signed 32-bit conversion limits and their neighbours. */
+		0x4b000001, 0x4effffff, 0x4f000000, 0x4f000001, 0xcf000000, 0xcf000001,
+		/* Largest finite float, positive and negative infinity. */
+		0x7f7fffff, 0x7f800000, 0xff800000,
+		/* Quiet NaNs of both signs, a signalling NaN and maximal payloads. */
+		0x7fc00000, 0xffc00000, 0x7fa05a5a, 0x7fffffff, 0xffffffff,
+		/* Byte shuffle indices and the two signed byte limits. */
+		0x0f0e0d0c, 0x80808080, 0x7f7f7f7f
+	};
 	uint32_t const kind = test_random();
 	float number;
 	uint32_t word;

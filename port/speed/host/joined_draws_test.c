@@ -24,6 +24,7 @@
 #include <stdio.h>
 
 #include "../../graphics/graphics_queue.c"
+#include "../../graphics/graphics_plan.h"
 #include "test_random.h"
 #include "test_target.h"
 
@@ -33,7 +34,6 @@
 #define TEST_DRAWS 400
 #define TEST_LARGE 40
 #define TEST_COPIES 8
-#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_texel_reads.c) */
 
 /* all the memory of a scene: two targets, the depth, two textures, copies */
 struct test_memory
@@ -125,11 +125,11 @@ static void test_begin(struct port_pixel_state *p)
 	p->texture_modes[0] = 1;
 	test_near_and_far(p);
 	p->samplers[0].on = 1;
-	p->samplers[0].kind = TEST_KIND;
+	p->samplers[0].kind = PORT_TEXEL_ARGB8888;
 	p->samplers[0].format = 0x12;
 	p->samplers[0].linear = 1;
-	p->samplers[0].address_u = p->samplers[0].address_v = 1;
-	p->samplers[0].mag_filter = p->samplers[0].min_filter = 2;
+	p->samplers[0].address_u = p->samplers[0].address_v = D3DTADDRESS_WRAP;
+	p->samplers[0].mag_filter = p->samplers[0].min_filter = D3DTEXF_LINEAR;
 	p->samplers[0].mip_levels = 1;
 }
 
@@ -143,28 +143,40 @@ struct test_common
 };
 static DWORD test_stipple[32];
 
-/* something come between two draws that the queue must see: a clear, a copy, new
-   texels, a wait */
-static void test_between(struct test_common *c, struct test_memory *m, unsigned what, DWORD number)
+/* Each event occupies one of 64 equally likely slots. Clears and texel writes
+   each get two slots. From TEST_UNCHANGED on, the draw keeps the previous state. */
+enum test_event
+{
+	TEST_TARGET, TEST_TEXTURE, TEST_BOX, TEST_MASK, TEST_FILTER, TEST_DESTINATION_FACTOR,
+	TEST_BLEND, TEST_DEPTH, TEST_FOG, TEST_FOG_COLOUR, TEST_STIPPLE, TEST_STIPPLE_ROW,
+	TEST_ALPHA_TEST, TEST_CONSTANT, TEST_ROUNDING, TEST_ALPHA_KILL,
+	TEST_CLEAR, TEST_CLEAR_AGAIN, TEST_COPY, TEST_WRITE_TEXELS, TEST_WRITE_TEXELS_AGAIN,
+	TEST_WAIT_OTHER, TEST_LARGE_DRAW, TEST_FINISH, TEST_WRITE_TARGET,
+	TEST_READ_OTHER_TARGET, TEST_READ_OWN_TARGET, TEST_UNCHANGED, TEST_EVENT_SLOTS = 64
+};
+
+/* Issue a clear, copy, write or wait between draws. */
+static void test_between(struct test_common *c, struct test_memory *m, enum test_event what, DWORD number)
 {
 	DWORD *words = m->targets[c->at];
 	struct port_target target = test_target_of(words, TEST_SIDE, TEST_SIDE);
+	enum { width = 20, height = 30 };
 	unsigned const x = number & 63, y = number >> 6 & 63;
 	unsigned long ticket = 0;
 	unsigned k;
 	switch (what)
 	{
-	case 16:   /* a clear of a part */
-	case 17:
-		if (!port_raster_clear(&target, x, y, 20, 30, 0xffffffffu, number))
+	case TEST_CLEAR:
+	case TEST_CLEAR_AGAIN:
+		if (!port_raster_clear(&target, x, y, width, height, 0xffffffffu, number))
 		{
 			port_raster_finish();
-			for (k = 0; k < 600; k++)
-				words[(y + k / 20) * TEST_SIDE + x + k % 20] = number;
+			for (k = 0; k < width * height; k++)
+				words[(y + k / width) * TEST_SIDE + x + k % width] = number;
 		}
 		port_memory_epoch++;
 		break;
-	case 18:   /* a copy out */
+	case TEST_COPY:
 		if (c->copies == TEST_COPIES)
 			break;
 		if (!port_raster_copy(&target, m->copies[c->copies], &ticket))
@@ -176,18 +188,18 @@ static void test_between(struct test_common *c, struct test_memory *m, unsigned 
 			port_raster_copy_wait(ticket);
 		c->copies++;
 		break;
-	case 19:   /* new texels, as the game writes them: it asks for the memory first */
-	case 20:
+	case TEST_WRITE_TEXELS:   /* new texels, as the game writes them: it asks for the memory first */
+	case TEST_WRITE_TEXELS_AGAIN:
 		port_raster_wait_memory(m->texels[c->texture], sizeof(m->texels[0]));
 		for (k = 0; k < 200; k++)
 			m->texels[c->texture][(number + k * 7) % (TEST_TEXELS * TEST_TEXELS)] = number * (k + 1);
 		port_memory_epoch++;
 		break;
-	case 21:   /* a wait for the other texture, which earlier draws may still read */
+	case TEST_WAIT_OTHER:   /* a wait for the other texture, which earlier draws may still read */
 		port_raster_wait_memory(m->texels[!c->texture], sizeof(m->texels[0]));
 		break;
-	case 23: port_raster_finish(); break;
-	case 24:   /* the memory of the target set by hand after a wait for it */
+	case TEST_FINISH: port_raster_finish(); break;
+	case TEST_WRITE_TARGET:   /* the memory of the target set by hand after a wait for it */
 		port_raster_wait_memory(words, sizeof(m->targets[0]));
 		words[number % TEST_WORDS] = number;
 		port_memory_epoch++;
@@ -197,34 +209,52 @@ static void test_between(struct test_common *c, struct test_memory *m, unsigned 
 }
 
 /* one thing of the draws' state changed, by NUMBER */
-static void test_change(struct test_common *c, unsigned what, DWORD number)
+static void test_change(struct test_common *c, enum test_event what, DWORD number)
 {
 	struct port_pixel_state *p = &c->pixel;
 	unsigned k;
 	switch (what)
 	{
-	case 0: c->at ^= 1; break;
-	case 1: c->texture ^= 1; break;
-	case 2:
+	case TEST_TARGET: c->at ^= 1; break;
+	case TEST_TEXTURE: c->texture ^= 1; break;
+	case TEST_BOX:
 		for (k = 0; k < 2; k++)
 		{
 			c->box[k] = number >> k * 5 & 31;
 			c->box[2 + k] = TEST_SIDE - (number >> (10 + k * 5) & 31);
 		}
 		break;
-	case 3: c->mask = number & 1 ? 0xffffffffu : 0x00ffffffu; break;
-	case 4: p->samplers[0].mag_filter = p->samplers[0].min_filter = 1 + (number & 1); break;
-	case 5: p->destination_factor = number & 1 ? 0x303 : 1; break;
-	case 6: p->blend = !p->blend; break;
-	case 7: p->depth = p->depth ? 0 : 2; p->depth_function = 0x203; p->writes_depth = number & 1; break;
-	case 8: p->fog = number & 1; test_program(p); break;
-	case 9: D3D__RenderState[D3DRS_FOGCOLOR] = number; break;
-	case 10: D3D__RenderState[D3DRS_STIPPLEENABLE] = number & 1; port_graphics.stipple = test_stipple; break;
-	case 11: test_stipple[number & 31] = number * 5; break;
-	case 12: p->alpha_test = number & 1; p->alpha_function = 0x204; p->alpha_reference = number >> 8 & 127; break;
-	case 13: p->final_constants[0] = number & 0x3f3f3f; break;
-	case 14: c->rounding = number & 1 ? FE_TOWARDZERO : FE_TONEAREST; break;
-	case 15: p->kill = number & 1; break;
+	case TEST_MASK: c->mask = number & 1 ? 0xffffffffu : 0x00ffffffu; break;
+	case TEST_FILTER:
+		p->samplers[0].mag_filter = p->samplers[0].min_filter = number & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+		break;
+	case TEST_DESTINATION_FACTOR:
+		p->destination_factor = number & 1 ? D3DBLEND_INVSRCALPHA : D3DBLEND_ONE;
+		break;
+	case TEST_BLEND: p->blend = !p->blend; break;
+	case TEST_DEPTH:
+		p->depth = p->depth ? 0 : D3DZB_USEW;
+		p->depth_function = D3DCMP_LESSEQUAL;
+		p->writes_depth = number & 1;
+		break;
+	case TEST_FOG:
+		p->fog = number & 1;
+		test_program(p);
+		break;
+	case TEST_FOG_COLOUR: D3D__RenderState[D3DRS_FOGCOLOR] = number; break;
+	case TEST_STIPPLE:
+		D3D__RenderState[D3DRS_STIPPLEENABLE] = number & 1;
+		port_graphics.stipple = test_stipple;
+		break;
+	case TEST_STIPPLE_ROW: test_stipple[number & 31] = number * 5; break;
+	case TEST_ALPHA_TEST:
+		p->alpha_test = number & 1;
+		p->alpha_function = D3DCMP_GREATER;
+		p->alpha_reference = number >> 8 & 127;
+		break;
+	case TEST_CONSTANT: p->final_constants[0] = number & 0x3f3f3f; break;
+	case TEST_ROUNDING: c->rounding = number & 1 ? FE_TOWARDZERO : FE_TONEAREST; break;
+	case TEST_ALPHA_KILL: p->kill = number & 1; break;
 	default: break;
 	}
 }
@@ -248,23 +278,24 @@ static void test_scene(int shorter, struct test_memory *m, unsigned long long st
 	port_graphics.stipple = NULL;
 	for (n = 0; n < TEST_DRAWS; n++)
 	{
-		unsigned count = 2 * (1 + test_next(3)), what = test_next(64);
+		unsigned count = 2 * (1 + test_next(3));
+		enum test_event what = (enum test_event)test_next(TEST_EVENT_SLOTS);
 		float size = 4.0f + 12.0f * test_part();
 		DWORD number = test_next(1u << 30);
 		struct port_pixel_state drawn;
 		struct port_target target;
-		if (what == 22)
+		if (what == TEST_LARGE_DRAW)
 			count = TEST_LARGE;
-		else if (what < 16)
+		else if (what < TEST_CLEAR)
 			test_change(&c, what, number);
-		else
+		else if (what < TEST_READ_OTHER_TARGET)
 			test_between(&c, m, what, number);
 		for (k = 0; k < count; k += 2)
 			test_square(list + k, size, 1000.0f + (float)(number >> 8 & 0xffff));
 		drawn = c.pixel;
-		if (what == 25)   /* a draw that reads the other target */
+		if (what == TEST_READ_OTHER_TARGET)
 			test_texture(&drawn.samplers[0], m->targets[!c.at], TEST_SIDE);
-		else if (what == 26)   /* or the one it draws on */
+		else if (what == TEST_READ_OWN_TARGET)
 			test_texture(&drawn.samplers[0], m->targets[c.at], TEST_SIDE);
 		else
 			test_texture(&drawn.samplers[0], m->texels[c.texture], TEST_TEXELS);
@@ -292,20 +323,24 @@ static void test_scene(int shorter, struct test_memory *m, unsigned long long st
 
 int main(int argc, char **argv)
 {
-	unsigned scenes = test_count_of(argc, argv, 100), s, k;
+	unsigned scenes = test_count_of(argc, argv, 100), s, k, target;
 	unsigned long long wrong = 0, state, changed = 0;
 	for (s = 0; s < scenes; s++)
 	{
-		DWORD *words = (DWORD *)&test_before;
-		for (k = 0; k < sizeof(test_before) / 4; k++)
-			words[k] = (k + s) * 2654435761u;
+		BYTE *bytes = (BYTE *)&test_before;
+		for (k = 0; k < sizeof(test_before) / sizeof(DWORD); k++)
+		{
+			DWORD word = (k + s) * 2654435761u;
+			memcpy(bytes + k * sizeof(word), &word, sizeof(word));
+		}
 		for (k = 0; k < TEST_WORDS; k++)
 			test_before.depth[k] = 0xffffff00u;
 		state = test_state;
 		test_scene(0, &test_after[0], state);
 		test_scene(1, &test_after[1], state);
-		for (k = 0; k < 2 * TEST_WORDS; k++)
-			changed += test_after[0].targets[0][k] != test_before.targets[0][k];
+		for (target = 0; target < 2; target++)
+			for (k = 0; k < TEST_WORDS; k++)
+				changed += test_after[0].targets[target][k] != test_before.targets[target][k];
 		if (memcmp(&test_after[0], &test_after[1], sizeof(test_after[0])) != 0 && wrong++ < 5)
 			fprintf(stderr, "joined_draws: scene %u differs with the small draws joined and half of all by their corners\n", s);
 	}

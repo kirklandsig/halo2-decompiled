@@ -47,7 +47,7 @@ static void test_pattern(DWORD rows[32])
 	unsigned k, kind = test_next(6), few = test_next(17);
 	static unsigned char const cells[16] = { 0, 10, 8, 2, 5, 15, 7, 13, 4, 14, 3, 9, 1, 11, 12, 6 };
 	for (k = 0; k < 32; k++)
-		rows[k] = kind == 0 ? 0 : kind == 1 ? ~0u : (test_next(65536) << 16) | test_next(65536);
+		rows[k] = kind == 0 ? 0 : kind == 1 ? ~0u : test_word();
 	if (kind == 0)
 		rows[test_next(32)] = 1u << test_next(32);
 	else if (kind == 1)
