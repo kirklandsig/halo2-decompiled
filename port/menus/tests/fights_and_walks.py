@@ -14,7 +14,7 @@ from measures.game import (
     JUGGERNAUT, KING, ODDBALL, OWN_AT, PLAYER_INSIDE, REQUESTED_ROUND_STATE, ROUNDS_AT, SCORES, SCORE_SIZE, SLAYER,
     THINGS, UNIT_PLACE, Level, read_game, trait_of)
 from measures.layout import (
-    HEADER_SIZE, MAP_NAME, OBJECTS, PLAYER_UNIT, POOL_MAXIMUM, PROBE_MOST, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
+    HEADER_SIZE, MAP_NAME, PLAYER_UNIT, POOL_MAXIMUM, PROBE_MOST, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
 from measures.level_things import level_census
 from measures.probe import Probe
 from measures.variant import FIELDS, VARIANT_AT

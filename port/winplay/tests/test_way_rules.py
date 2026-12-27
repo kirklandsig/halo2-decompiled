@@ -12,14 +12,14 @@ import struct
 
 from winplay import carriers, geometry, image
 from winplay.player import aim, doors, level, progress, way_files
-from winplay.player.common import LEVEL_SLEEP_UNTIL, VOLUME_NONE
-from winplay.player.scripts_read import LEVEL_BLOCK
+from winplay.player.common import VOLUME_NONE
 from winplay.tests.support import check, put_back, scratch_folder
 from winplay.tests.test_goals import way_text
 from winplay.tests.worlds import (
-    BOX_BEYOND_DOOR, DEFAULT_BOXES, PLAYER_UNITS, TICKS_PER_SECOND, VOLUME_HAS_ANY, DeviceWorld, VolumeWorld,
+    BOX_BEYOND_DOOR, DEFAULT_BOXES, PLAYER_UNITS, TICKS_PER_SECOND, DeviceWorld, VolumeWorld,
     last_rows, level_report_text, script_volume_test, stand_in_ways, way_to_door)
-from winplay.tests.level_worlds import LevelWatcher, LevelWorld, SaveWorld, StandWorld, WallWorld, level_world_run
+from winplay.tests.level_worlds import (
+    LevelWatcher, LevelWorld, SaveWorld, StandWorld, WallWorld, level_world_run, waiting_thread)
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, FireWorld, UnitWatcher, fire_world_run
 
 
@@ -239,8 +239,7 @@ def level_onward_chain():
 
         def threads(self):
             test = script_volume_test(15, objects=PLAYER_UNITS)
-            other = (0x002a0002, 42, VOLUME_HAS_ANY, test, 0, [VOLUME_HAS_ANY, LEVEL_SLEEP_UNTIL, LEVEL_BLOCK])
-            return [other] + StandWorld.threads(self)
+            return [waiting_thread(0x002a0002, 42, test)] + StandWorld.threads(self)
     stuck = dict(limit=160.0, waits=(9, "machine"), kind=StuckWorld, ways={**chain, 15: [[5.5, -0.5, 0.0], [8.0, -3.0, 0.0]]})
     _, lv2, _ = onward_run(links, **stuck)
     assert [h["index"] for h in lv2.hops][:2] == [9, 15] and lv2.hops[1]["inside at"] is not None and any(

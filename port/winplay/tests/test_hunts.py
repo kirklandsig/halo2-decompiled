@@ -10,30 +10,20 @@ from winplay.player import common, hunts, progress, structures
 from winplay.tests.support import change, check, put_back
 from winplay.tests.level_worlds import answer_of, still_answer, waiting_thread, with_planner
 from winplay.tests.worlds import (
-    CURRENT_STRUCTURE, DEFAULT_BOXES, PLAYER_UNITS, VOLUME_HAS_ALL, level_report_text, script_call, stand_in_ways)
+    CURRENT_STRUCTURE, DEFAULT_BOXES, PLAYER_UNITS, VOLUME_HAS_ALL, last_rows, level_report_text, script_call,
+    script_volume_test, stand_in_ways)
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, SquadWorld, fire_world_run
 
 
 # Constant types in a script expression (e_hs_type).
-HS_REAL, HS_SHORT, HS_VOLUME, HS_AI = 6, 7, 13, 19
+HS_REAL, HS_SHORT, HS_AI = 6, 7, 19
 VITALITY_035_BITS = 0x3eb33333  # 0.35 as a single-precision script constant
-
-
-def volume_condition(index):
-    """Build a script expression that tests whether all players are in the given trigger volume."""
-    player_units = script_call(PLAYER_UNITS)
-    return script_call(VOLUME_HAS_ALL, ("value", HS_VOLUME, index), player_units)
 
 
 def squad_run(kind=SquadWorld, foe=(3.0, 10.5, 1.0), limit=300.0, fight=True, **kw):
     """A stand whose script waits until none of a squad lives: the world, the level answer, the hunts' records."""
     w, lv = fire_world_run(watcher=FightWatcher, kind=kind, foe_until=1e9, foe=foe, limit=limit, fight=fight, **kw)
     return w, lv, lv.summary()["vitality"]["hunts"]
-
-
-def last_said(lv, most=12):
-    """What the level answer said last, for a check that fails."""
-    return [r["what"] for r in lv.rows][-most:]
 
 
 @check
@@ -58,7 +48,7 @@ def level_hunt():
     With fighting off, the player stands there until the run ends."""
     w, lv, hunted = squad_run()
     assert w.foe_gone is not None and [p[0] for p in w.passed] == [9, 12] and w.deaths == 0, (
-        w.foe_gone, w.passed, hunted, last_said(lv))
+        w.foe_gone, w.passed, hunted, last_rows(lv))
     assert len(hunted) == 1 and hunted[0]["pushes"] >= 2 and hunted[0]["ended"] and \
         hunted[0]["run second"] >= w.passed[0][1] + common.LEVEL_HUNT_AFTER - 2.0, hunted
     text = level_report_text(lv.summary(), lv.rows)
@@ -127,7 +117,7 @@ def level_hunt_first():
     assert w.foe_gone is not None and [p[0] for p in w.passed] == [9, 12] and \
         [h["ended"] is not None for h in hunted] == [True] and stood == [44] and any(
             "script 44, at volume 9's wait before, waits for a squad's end" in r["what"] for r in lv.rows), (
-                w.foe_gone, w.passed, stood, last_said(lv))
+                w.foe_gone, w.passed, stood, last_rows(lv))
 
     class FarWorld(SquadWorld):
         """Set back into the last fight: script 44 waits for a volume 60 away that was left behind, with no way to it, script
@@ -138,12 +128,12 @@ def level_hunt_first():
             SquadWorld.__init__(self, start, boxes, waits[1:], **world)
 
         def threads(self):
-            far = waiting_thread(0x002c0001, 44, volume_condition(14))
+            far = waiting_thread(0x002c0001, 44, script_volume_test(14, VOLUME_HAS_ALL, PLAYER_UNITS))
             return SquadWorld.threads(self) + [far]
     w2, lv2, _ = squad_run(FarWorld, foe=(0.0, 8.5, 1.0), shield=0.1, limit=200.0)
     stood = [t["script"] for t in lv2.summary()["stands"]]
     assert w2.foe_gone is not None and [p[0] for p in w2.passed] == [12] and stood[:1] == [40], (
-        w2.foe_gone, w2.passed, stood, last_said(lv2))
+        w2.foe_gone, w2.passed, stood, last_rows(lv2))
     return "the second script's squad gone at %.0f s; before a wait 60 away at %.0f s" % (w.foe_gone, w2.foe_gone)
 
 
@@ -239,7 +229,7 @@ def level_early_stand():
 # The search timer runs for a squad wait and stops when the script switches to a volume wait.
 POPULATION = script_call(common.LEVEL_LIVING[0], ("value", HS_AI, 20))
 SQUAD_GONE = script_call(structures.LEVEL_EQUAL, POPULATION, ("value", HS_SHORT, 0))
-PLAYERS_INSIDE = volume_condition(12)
+PLAYERS_INSIDE = script_volume_test(12, VOLUME_HAS_ALL, PLAYER_UNITS)
 STANDS_AT = {"unit centre": [0.0, 0.0, 1.0]}
 
 

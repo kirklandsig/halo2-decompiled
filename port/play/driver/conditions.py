@@ -5,7 +5,6 @@ import struct
 
 from driver import watches
 from driver.geometry import box, flat, inside
-from driver.watches import global_spec as global_place
 
 # the sample a condition is asked at, and the tick its step began at
 At = collections.namedtuple("At", "tick reads pos since")

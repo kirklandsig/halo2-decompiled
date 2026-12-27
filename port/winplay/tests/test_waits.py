@@ -18,7 +18,8 @@ from winplay.tests.worlds import (
     BOX_BEYOND_DOOR, CURRENT_STRUCTURE, DEFAULT_BOXES, IF, LOOKING_DOWN, PLAYER_UNITS, SHORT_INTEGER,
     VOLUME_HAS_ALL, VOLUME_HAS_ANY, VolumeWorld, level_report_text, script_call, script_volume_test,
     stand_in_ways, structure_comparison, way_to_door)
-from winplay.tests.level_worlds import LevelWorld, StandWorld, answer_of, level_world_run, play, still_answer
+from winplay.tests.level_worlds import (
+    LevelWorld, StandWorld, answer_of, level_world_run, play, still_answer, waiting_thread)
 
 
 def stand_world_run(limit=400.0, waits=(9, "machine", 15), also=(42, 12), **world):
@@ -211,7 +212,7 @@ class OutWorld(StandWorld):
             return script_call(LEVEL_NOT, script_volume_test(k, objects=who))
 
         condition = script_call(LEVEL_ALL, outside(LOOKING_DOWN), outside(PLAYER_UNITS))
-        return [(0x00280000, 40, LEVEL_ALL, condition, 0, [LEVEL_ALL, LEVEL_SLEEP_UNTIL, LEVEL_BLOCK])]
+        return [waiting_thread(0x00280000, 40, condition)]
 
 
 @check
