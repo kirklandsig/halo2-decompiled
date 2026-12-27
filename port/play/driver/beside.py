@@ -117,7 +117,9 @@ class Beside:
     def grow(self, view):
         """Adds what the driver wants to watch, and the run does not yet, to the run's watches: those of files loaded
         again, or a later level's own."""
-        wanted, self.wanted = self.wanted or self.driver and self.driver.s.pop("watch_more", None), None
+        wanted, self.wanted = self.wanted, None
+        if not wanted and self.driver:
+            wanted = self.driver.s.pop("watch_more", None)
         if wanted:
             unread = view.watch(*wanted) or ()
             self.log.write("beside: %d watches asked for; not to be read: %d\n" % (len(wanted), len(unread)))

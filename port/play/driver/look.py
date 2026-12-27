@@ -45,6 +45,18 @@ def floats(v, n):
     return tuple(v)
 
 
+def least_turn_input(turn, degrees, high, iterations):
+    """Bisect the input range from zero to high and return the upper estimate for the requested turn."""
+    low = 0.0
+    for _ in range(iterations):
+        mid = (low + high) / 2.0
+        if turn(mid) < degrees:
+            low = mid
+        else:
+            high = mid
+    return high
+
+
 class Look:
     """The game's own rule for the look stick, from its settings as they are read (None where they are not)."""
 
@@ -96,20 +108,12 @@ class Look:
     def least(self, axis, degrees, held=0.0, most=3.0):
         """Return the seconds needed to turn the axis by the requested angle at full deflection.
         Return most if the turn takes longer."""
-        low, high = 0.0, most
-        for _ in range(24):
-            mid = (low + high) / 2.0
-            low, high = (mid, high) if self.turn(axis, 1.0, mid, held) < degrees else (low, mid)
-        return high
+        return least_turn_input(lambda duration: self.turn(axis, 1.0, duration, held), degrees, most, 24)
 
     def deflection(self, axis, degrees, seconds, held=0.0):
         """Return the deflection past the dead zone needed to turn the axis by the requested angle in that time.
         The result ranges from 0 to 1. Return 1 if even full deflection falls short."""
-        low, high = 0.0, 1.0
-        for _ in range(20):
-            mid = (low + high) / 2.0
-            low, high = (mid, high) if self.turn(axis, mid, seconds, held) < degrees else (low, mid)
-        return high
+        return least_turn_input(lambda amount: self.turn(axis, amount, seconds, held), degrees, 1.0, 20)
 
     @staticmethod
     def stick(x, y):

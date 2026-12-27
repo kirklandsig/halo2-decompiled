@@ -17,6 +17,12 @@ STUCK = 0.2                 # a step that moved the unit less than this met a wa
 Move = collections.namedtuple("Move", "second vx vy")       # what the feet do from a second on, for the aim
 
 
+def move_command(way, yaw):
+    """Return the move-stick command for a world direction in radians and a view yaw in degrees."""
+    off = way - math.radians(yaw)
+    return "stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off))
+
+
 class Steps:
     """One step at a time, in f["step"]: the tick and the place it began at, its way in the world, and what it is
     for."""
@@ -48,9 +54,8 @@ class Steps:
         f["stepping"] = bool(st)
         if not st:
             return [(0, "stick left 0 0")] if moved else []
-        off = st["way"] - math.radians(yaw)
         duration = DODGE + DODGE_EXTRA_TICKS if st.get("dodge") else STEP
-        return [(0, "stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off))),
+        return [(0, move_command(st["way"], yaw)),
                 (max(1, st["t0"] + duration - tick), "stick left 0 0")]
 
     def footing(self, pos, way, reach=STEP_WIDE):

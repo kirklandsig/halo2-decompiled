@@ -101,7 +101,10 @@ KEYS = {
     "fight": ("fight",
         "the fight's own state, a dictionary (fight.py, begin_fight); \"on\" while one goes on, \"ended\" the "
         "tick of its end"),
-    "moving_fire": ("shooting", "the same of the fire on the move, outside a fight"),
+    "moving_fire": ("shooting",
+        "fire while walking, outside a fight. since and last are the first and latest ticks, target is the actor "
+        "record, n counts samples and harm totals the damage seen. More than ten ticks after the last sample, "
+        "only the aim slowdown estimate is kept, if available"),
     "moving_at": ("shooting", "the tick of the last such fire"),
     "trigger": ("driving, saves, shooting", "True while the trigger is held"),
     "trigger_line_at": ("drive", "the tick a trigger line was last sent"),
@@ -205,7 +208,7 @@ KEYS = {
     "save_due": ("saves", "(goal, its index): a save put off since the checkpoint was old"),
     "save_from": ("saves", "(goal, tick) since when the way to a goal to save before is open"),
     "save_fails": ("saves", "the saves that did not leave the level"),
-    "save_wait": ("saves", "the second before which none is tried again"),
+    "save_wait": ("saves", "the earliest second to retry the timed save. Requests by file or goal can still proceed"),
     "save_set_backs": ("set_backs", "{a save's tick: the set backs to it}"),
     "restored": ("set_backs", "{tick, n, ...}: the stand after a set back, the n-th to this save"),
     "quick": ("set_backs", "the short lives in a row"),

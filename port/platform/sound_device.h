@@ -139,7 +139,9 @@ typedef struct port_dscaps
    (a count and eight pairs) */
 typedef struct port_dsvoiceprops
 {
-	DWORD port_unknown00[0x5c / 4];
+	DWORD dwMixBinCount;
+	DSMIXBINVOLUMEPAIR aMixBinVolumePairs[8];
+	DWORD port_unused44[6];
 } DSVOICEPROPS;
 
 /* ---- filters, oscillators and envelopes ---- */

@@ -81,22 +81,23 @@ class Plan:
             args.env = loopback_env(self.loopback) + args.env               # (a later --env of the same name wins)
         self.opens_on = folders.remembered_difficulty(args)
         self.script, self.copy, self.drive, self.film = find_script(args.script), None, None, False
-        self.steps, problems = read_script(self.script) if self.script else ([], [])
-        if problems:
-            raise SystemExit("run.py: %s: %s" % (os.path.relpath(self.script, ROOT),
-                                                 "; ".join("line %d: %s" % p for p in problems)))
+        self.steps = []
         if self.script:
-            self.change_script()
+            with open(self.script) as f:
+                text = f.read()
+            self.steps, problems = script_steps(text.split("\n"))
+            if problems:
+                raise SystemExit("run.py: %s: %s" % (os.path.relpath(self.script, ROOT),
+                                                     "; ".join("line %d: %s" % p for p in problems)))
+            self.change_script(text)
 
     def file(self, name):
         """The path of a file in the run's folder."""
         return os.path.join(self.run_dir, name)
 
-    def change_script(self):
+    def change_script(self, text):
         """The run's own copy of the script, where anything in it is to be changed: the kept one is never written."""
-        args = self.args
-        with open(self.script) as f:
-            kept = text = f.read()
+        args, kept = self.args, text
         # Add film taps only to scripts in port/play/scripts. port/menus can append to its own scripts during a run.
         self.film = os.path.dirname(self.script) == os.path.abspath(SCRIPTS) and script_copy.film_files(args.data)
         try:

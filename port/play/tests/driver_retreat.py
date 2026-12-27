@@ -4,7 +4,7 @@ The next group tests known places out of sight. The last group covers failed ret
 import math
 import struct
 
-from driver import levels, watches
+from driver import levels, walk, watches
 from driver.enemies import Actor
 from driver.geometry import level_box
 from driver.levels import level3, level4, level7
@@ -367,3 +367,27 @@ def run_goes_on():
         d.passed(10.0, 800, ORIGIN, "test")
         assert (d.s.get("rush") == 800) == on and ("rush_for" in d.s) == on, (goal, d.s)
     assert level4.GOALS[level4.GOALS.index(1037) + 1] in levels.FIGHT_FOR
+
+
+@check
+def retreat_push_limits():
+    """Trail pushes get an extra tick. The driver waits five ticks after either kind of push."""
+    d, _, _ = fighter([])
+    assert not d.pending_push(0)
+    d.s["pending"] = {"t0": 100, "n": 7}
+    assert d.pending_push(111) and not d.pending_push(112)
+    assert walk.push_ticks(0.66) == 12
+    assert [walk.push_ticks(far, least=4, extra=3) for far in (0, 0.66, 100)] == [4, 13, walk.PUSH]
+
+
+@check
+def return_lost_on_run_or_restore():
+    """A run and a return to a checkpoint both discard the old route and its progress."""
+    d, _, _ = fighter([])
+    keys = {"return", "return_last", "return_stuck", "return_from"}
+    d.s.update(dict.fromkeys(keys, 1))
+    d.run_for(2, 100, ORIGIN, "test")
+    assert keys.isdisjoint(d.s)
+    d.s.update(dict.fromkeys(keys, 1), max_tick=100, passed=[])
+    d.set_back(3, 20, ORIGIN)
+    assert keys.isdisjoint(d.s)

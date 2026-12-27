@@ -10,7 +10,7 @@ The driver calls these routes hints. In s, "known_line" selects a route and "kno
 import math
 
 from driver import levels
-from driver.geometry import SPEED, box_at, centre, flat, inside, local
+from driver.geometry import SPEED, box_at, centre, flat, heading, inside, local
 from driver.levels import level3, level4, level7
 from driver.look import move_stick
 
@@ -31,9 +31,9 @@ WALK_MORE = ("stand_walks", "stand_said", "walk_way", "known_restarts", "hold_sa
              "aims", "hunted", "foot", "search_kept", "drops", "falls", "rejoin_bad", "known_shut")
 
 
-def push_ticks(far, least=6, most=PUSH):
-    """The ticks of a push over that distance."""
-    return max(least, min(most, int(far / SPEED) + 2))
+def push_ticks(far, least=6, most=PUSH, extra=2):
+    """Return the duration of a push in ticks, adding the allowance before applying the limits."""
+    return max(least, min(most, int(far / SPEED) + extra))
 
 
 class Walk:
@@ -86,6 +86,11 @@ class Walk:
         if jump or pace < 1.0:
             self.s["pending"]["careful"] = True         # (no fire on the move meanwhile)
         return True
+
+    def pending_push(self, tick):
+        """Return True during a push and the five ticks allowed for it to finish."""
+        push = self.s.get("pending")
+        return bool(push) and tick < push["t0"] + push["n"] + 5
 
     def reset_walk(self):
         """The walk begins again."""
@@ -368,12 +373,13 @@ class Walk:
             s["falls"] = since, height
             if tick - since < 10:
                 return True
-        (x0, y0), (x1, y1) = self.unframe(way[i - 1]), self.unframe(way[i])
-        far = max(math.hypot(x1 - x0, y1 - y0), 0.01)
+        start, end = self.unframe(way[i - 1]), self.unframe(way[i])
+        far = max(flat(end, start), 0.01)
         s["drops"] = s.get("drops", 0) + 1
         self.log("t%d over the known way's point %d, at the foot of a drop, at %s: slowly on to the edge" % (
             tick, i + 1, self.where(pos)))
-        self.push(pos, fw, (pos[0] + 0.2 * (x1 - x0) / far, pos[1] + 0.2 * (y1 - y0) / far), 8, tick, "hint", pace=0.5)
+        self.push(pos, fw, (pos[0] + 0.2 * (end[0] - start[0]) / far, pos[1] + 0.2 * (end[1] - start[1]) / far),
+                  8, tick, "hint", pace=0.5)
         s["pending"]["aim"] = True          # (a push this short counts as no failure)
         return True
 
@@ -437,7 +443,7 @@ class Walk:
             return True
         if self.in_shaft(pos) and done < SHAFT_DETOUR_LIMIT:
             s["detours"], s["known_fails"] = done + 1, 0
-            on = math.atan2(spot[1] - pos[1], spot[0] - pos[0])
+            on = heading(pos, spot)
             for turn in ((90, -90, 180), (-90, 90, 180))[s["detours"] % 2]:
                 side = on + math.radians(turn)
                 if self.footing(pos, side, 0.9):
@@ -514,7 +520,7 @@ class Walk:
         """Whether the unit is more than 0.6 below the way's place i and more than 0.6 beside the line to it
         from the place before."""
         a, b, p = way[i - 1], way[i], self.frame(pos)
-        long = math.hypot(b[0] - a[0], b[1] - a[1])
+        long = flat(b, a)
         if len(b) < 3 or b[2] - p[2] <= 0.6 or long < 0.1:
             return False
         return abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / long > 0.6

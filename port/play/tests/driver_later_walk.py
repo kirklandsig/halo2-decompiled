@@ -7,7 +7,7 @@ import math
 
 from driver import conditions, look, watches
 from driver.planned_walk import Nearest, WayPlace
-from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive, walk_of
+from tests.common import AHEAD, ORIGIN, a_driver, box_reads, check, load_drive, walk_of
 from tests.worlds import MADE_UP, NoPlanner, ToyAim, made_up_level, one_wait
 
 STILL = (0.0, 0.0)          # the stick let go
@@ -490,3 +490,15 @@ def later_jump_with_a_run_up():
         for blocked in (0, 260):
             w = Gap(blocked).cross()
             assert w.pos[0] > 13.8 and 9.3 < w.jumps[-1] < 10.0, (blocked, w.pos, w.jumps, w.logs)
+
+
+@check
+def projection_on_short_steps():
+    """A near-vertical step keeps the minimum length and a point past the end stops at that end."""
+    d, _, _ = a_driver()
+    w = {}
+    b = WayPlace(5e-7, 0, 0, "walk")
+    assert not d.left_the_way(1, b[:3], "goal", w, ORIGIN, b)
+    assert w["along"] == 0.25 and math.isclose(w["off"], 3.75e-7)
+    assert not d.left_the_way(2, (2, 1, 0), "goal", w, ORIGIN, AHEAD)
+    assert w["along"] == 1.0 and w["off"] == math.sqrt(2)

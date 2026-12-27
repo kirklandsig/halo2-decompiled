@@ -13,10 +13,11 @@
      room, which is followed all the time, and a little after, so that words keep
      their ends. The two blocks before a word go with it, so that it keeps its
      start too. voice_codec.c packs a block into the nine bytes of a frame.
-   - The earpiece plays every talker at once, each with a decoder and a queue of
-     its own. The game sends voice about 12 times a second, so a talker's frames
-     come several at a time: a talk begins to play when enough has come to last
-     until the next ones, or the first block has waited that long. That is
+   - The earpiece mixes the talkers enabled for this headset by voice_headset.c.
+     Each has a decoder and a queue of its own. The game sends voice about
+     12 times a second, so a talker's frames come several at a time. A talk
+     begins to play when enough has come to last until the next ones, or the
+     first block has waited that long. That is
      port_voice_lead_least to _most blocks, more after each time it ran dry in
      the middle of a word, less after talks that did not. When too much waits,
      blocks are left out, preferably in a pause.
@@ -261,6 +262,32 @@ static void earpiece_block(short *samples)
 
 /* ---- sound files ---- */
 
+/* RIFF chunks start with a four-byte name and the length of the payload.
+   The microphone scans for fmt and data. The earpiece writes them consecutively. */
+enum
+{
+	WAVE_NAME_BYTES = 4,
+	WAVE_LENGTH_OFFSET = 4,
+	WAVE_CHUNK_HEADER = 8,
+	WAVE_RIFF_HEADER = WAVE_CHUNK_HEADER + WAVE_NAME_BYTES,
+	WAVE_FORMAT_BYTES = 16,
+	WAVE_DATA_OFFSET = WAVE_RIFF_HEADER + WAVE_CHUNK_HEADER + WAVE_FORMAT_BYTES,
+	WAVE_HEADER_BYTES = WAVE_DATA_OFFSET + WAVE_CHUNK_HEADER,
+
+	/* Offsets from the start of the fmt chunk, including its header. */
+	WAVE_ENCODING = 8,
+	WAVE_CHANNELS = 10,
+	WAVE_RATE = 12,
+	WAVE_BYTE_RATE = 16,
+	WAVE_ALIGNMENT = 20,
+	WAVE_BITS = 22,
+
+	WAVE_PCM = 1,
+	WAVE_MONO = 1,
+	WAVE_SAMPLE_BITS = 16,
+	WAVE_SAMPLE_BYTES = WAVE_SAMPLE_BITS / 8
+};
+
 static const long port_voice_file_limit = 64 * 1024 * 1024; /* microphone file, in bytes */
 static unsigned char *port_voice_file;
 static const unsigned char *port_voice_file_samples;
@@ -278,16 +305,19 @@ static void file_microphone_close(void)
 	port_voice_file_talking = 0;
 }
 
+/* Returns 1 for a WAVE file with matching PCM format and at least one complete sample.
+   A final data chunk may be shorter than its declared length. */
 static int file_microphone_open(const char *name)
 {
 	FILE *file = fopen(name, "rb");
 	long size;
-	size_t at = 12, length;
+	size_t at = WAVE_RIFF_HEADER, length;
 	int format_matches = 0;
 	if (!file)
 		return 0;
-	if (fseek(file, 0, SEEK_END) || (size = ftell(file)) < 44 || size > port_voice_file_limit || fseek(file, 0, SEEK_SET) ||
-		!(port_voice_file = (unsigned char *)malloc((size_t)size)) || fread(port_voice_file, 1, (size_t)size, file) != (size_t)size)
+	if (fseek(file, 0, SEEK_END) || (size = ftell(file)) < WAVE_HEADER_BYTES || size > port_voice_file_limit ||
+		fseek(file, 0, SEEK_SET) || !(port_voice_file = (unsigned char *)malloc((size_t)size)) ||
+		fread(port_voice_file, 1, (size_t)size, file) != (size_t)size)
 	{
 		fclose(file);
 		file_microphone_close();
@@ -295,22 +325,25 @@ static int file_microphone_open(const char *name)
 	}
 	fclose(file);
 	length = (size_t)size;
-	if (memcmp(port_voice_file, "RIFF", 4) || memcmp(port_voice_file + 8, "WAVE", 4))
+	if (memcmp(port_voice_file, "RIFF", WAVE_NAME_BYTES) ||
+		memcmp(port_voice_file + WAVE_CHUNK_HEADER, "WAVE", WAVE_NAME_BYTES))
 		at = length;
-	while (at + 8 <= length)
+	while (at + WAVE_CHUNK_HEADER <= length)
 	{
 		const unsigned char *chunk = port_voice_file + at;
-		size_t bytes = port_read_le32(chunk + 4);
-		at += 8;
+		size_t bytes = port_read_le32(chunk + WAVE_LENGTH_OFFSET);
+		at += WAVE_CHUNK_HEADER;
 		if (bytes > length - at)
 			bytes = length - at;
-		if (!memcmp(chunk, "fmt ", 4) && bytes >= 16)
-			format_matches = port_read_le16(chunk + 8) == 1 && port_read_le16(chunk + 10) == 1 &&
-				port_read_le32(chunk + 12) == PORT_VOICE_CODEC_RATE && port_read_le16(chunk + 22) == 16;
-		else if (!memcmp(chunk, "data", 4))
+		if (!memcmp(chunk, "fmt ", WAVE_NAME_BYTES) && bytes >= WAVE_FORMAT_BYTES)
+			format_matches = port_read_le16(chunk + WAVE_ENCODING) == WAVE_PCM &&
+				port_read_le16(chunk + WAVE_CHANNELS) == WAVE_MONO &&
+				port_read_le32(chunk + WAVE_RATE) == PORT_VOICE_CODEC_RATE &&
+				port_read_le16(chunk + WAVE_BITS) == WAVE_SAMPLE_BITS;
+		else if (!memcmp(chunk, "data", WAVE_NAME_BYTES))
 		{
-			port_voice_file_samples = chunk + 8;
-			port_voice_file_count = (unsigned int)(bytes / 2);
+			port_voice_file_samples = chunk + WAVE_CHUNK_HEADER;
+			port_voice_file_count = (unsigned int)(bytes / WAVE_SAMPLE_BYTES);
 			break;
 		}
 		at += bytes + (bytes & 1);
@@ -342,10 +375,13 @@ static void file_microphone_run(int talking, unsigned int now)
 		int i;
 		for (i = 0; i < BLOCK; i++)
 		{
-			samples[i] = port_voice_file_at < port_voice_file_count ?
-				(short)port_read_le16(port_voice_file_samples + 2 * port_voice_file_at) : 0;
 			if (port_voice_file_at < port_voice_file_count)
+			{
+				samples[i] = (short)port_read_le16(port_voice_file_samples + WAVE_SAMPLE_BYTES * port_voice_file_at);
 				port_voice_file_at++;
+			}
+			else
+				samples[i] = 0;
 		}
 		microphone_block(samples);
 		port_voice_file_time += BLOCK_MILLISECONDS;
@@ -357,18 +393,26 @@ static unsigned int port_voice_out_blocks;
 static unsigned int port_voice_out_time;
 static enum port_voice_sound_kind port_voice_out_kind;
 
+/* Returns 1 after updating the WAVE lengths and returning to the end for the next block. */
 static int file_earpiece_header(void)
 {
-	static const unsigned char plain[44] = {
-		'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 16, 0, 'd', 'a', 't', 'a', 0, 0, 0, 0 };
-	unsigned char header[44];
-	unsigned int bytes = port_voice_out_blocks * BLOCK * 2;
-	memcpy(header, plain, sizeof(header));
-	port_write_le32(header + 4, 36 + bytes);
-	port_write_le32(header + 24, PORT_VOICE_CODEC_RATE);
-	port_write_le32(header + 28, PORT_VOICE_CODEC_RATE * 2);
-	port_write_le32(header + 40, bytes);
+	unsigned char header[WAVE_HEADER_BYTES];
+	unsigned char *fmt = header + WAVE_RIFF_HEADER;
+	unsigned char *data = header + WAVE_DATA_OFFSET;
+	unsigned int bytes = port_voice_out_blocks * BLOCK * WAVE_SAMPLE_BYTES;
+	memcpy(header, "RIFF", WAVE_NAME_BYTES);
+	port_write_le32(header + WAVE_LENGTH_OFFSET, WAVE_HEADER_BYTES - WAVE_CHUNK_HEADER + bytes);
+	memcpy(header + WAVE_CHUNK_HEADER, "WAVE", WAVE_NAME_BYTES);
+	memcpy(fmt, "fmt ", WAVE_NAME_BYTES);
+	port_write_le32(fmt + WAVE_LENGTH_OFFSET, WAVE_FORMAT_BYTES);
+	port_write_le16(fmt + WAVE_ENCODING, WAVE_PCM);
+	port_write_le16(fmt + WAVE_CHANNELS, WAVE_MONO);
+	port_write_le32(fmt + WAVE_RATE, PORT_VOICE_CODEC_RATE);
+	port_write_le32(fmt + WAVE_BYTE_RATE, PORT_VOICE_CODEC_RATE * WAVE_SAMPLE_BYTES);
+	port_write_le16(fmt + WAVE_ALIGNMENT, WAVE_SAMPLE_BYTES);
+	port_write_le16(fmt + WAVE_BITS, WAVE_SAMPLE_BITS);
+	memcpy(data, "data", WAVE_NAME_BYTES);
+	port_write_le32(data + WAVE_LENGTH_OFFSET, bytes);
 	return !fseek(port_voice_out, 0, SEEK_SET) &&
 		fwrite(header, 1, sizeof(header), port_voice_out) == sizeof(header) &&
 		!fseek(port_voice_out, 0, SEEK_END) && !fflush(port_voice_out);
@@ -404,11 +448,11 @@ static void file_earpiece_run(unsigned int now)
 	while ((int)(now - port_voice_out_time) >= 0)
 	{
 		short samples[BLOCK];
-		unsigned char bytes[2 * BLOCK];
+		unsigned char bytes[WAVE_SAMPLE_BYTES * BLOCK];
 		int i;
 		earpiece_block(samples);
 		for (i = 0; i < BLOCK; i++)
-			port_write_le16(bytes + 2 * i, (unsigned short)samples[i]);
+			port_write_le16(bytes + WAVE_SAMPLE_BYTES * i, (unsigned short)samples[i]);
 		if (fwrite(bytes, 1, sizeof(bytes), port_voice_out) != sizeof(bytes))
 			goto failed;
 		port_voice_out_blocks++;

@@ -449,3 +449,14 @@ def options_and_ways_file():
             raise AssertionError("a bad driver option was taken: %s" % bad)
         except ValueError:
             pass
+
+
+@check
+def search_rounds_half_cells_up():
+    """At cell and floor boundaries, halves round toward the higher index even below zero."""
+    d, _, _ = fighter([])
+    grid = {"anchor": ORIGIN}
+    d.o["cell"] = 2.0
+    assert d.cell_of(grid, (-1.0, 1.0, 0.0)) == (0, 1)
+    assert d.cell_of(grid, (-1.01, 0.99, 0.0)) == (-1, 0)
+    assert [d.floor_of(grid, (0, 0, z)) for z in (-1.51, -1.5, 0.5)] == [-2, -1, 1]

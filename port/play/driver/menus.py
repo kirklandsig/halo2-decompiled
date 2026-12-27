@@ -48,6 +48,7 @@ MENU_COUNT = 45.0
 MENU_LATE = 8.0
 MENU_PASS = 25                              # ticks after which a press that the game has read shows at any frame rate
 MENU_LOST = 60.0                            # seconds after which one that the runtime never reports is given up
+ROW_WAIT = 8.0             # seconds to wait for the focused row to become readable
 MOVES_MOST = 12                             # presses of the direction pad to bring a list's focus to its row
 FILM_AGAIN = 2.0                            # seconds from one press that is to end a film to the next
 
@@ -94,6 +95,20 @@ class Menus:
         else:
             self.press_alone(m, seconds, tick, reads, way, difficulty)
 
+    def move_menu_row(self, m, seconds, focus, want, prefix=""):
+        """Return the focused row and whether to wait for a reading or a d-pad move before selecting."""
+        if want is None:
+            return None, False
+        row = self.menu_row(focus)
+        if row == want or m["moves"] >= MOVES_MOST:
+            return row, False
+        if row is None:
+            return None, seconds - m["since"] < ROW_WAIT
+        m["moves"] += 1
+        m["row_at"] = seconds
+        m["line"] = self.send(["+0 %stap %s" % (prefix, "dpad-down" if row < want else "dpad-up")])
+        return row, True
+
     def press_alone(self, m, seconds, tick, reads, way, difficulty):
         """The way of one player: whatever screen is in front, by MENUS."""
         screen, focus = in_front(reads)
@@ -112,14 +127,14 @@ class Menus:
             return
         want = (MENU_LEVELS.index(difficulty) if difficulty else None) if rows == "difficulty" else rows and \
                 rows[MENU_WAYS.index(way)]
-        row = self.menu_row(focus) if want is not None else None
-        if want is not None and row != want and m["moves"] < MOVES_MOST:
-            if row is None and seconds - m["since"] < 8.0:
-                return
-            m["moves"], m["row_at"] = m["moves"] + 1 if row is not None else MOVES_MOST, seconds
-            # (no row read: the profile list's one step down all the same)
-            if row is not None or want and screen == PROFILES:
-                m["line"] = self.send(["+0 tap %s" % ("dpad-down" if row is None or row < want else "dpad-up")])
+        row, waiting = self.move_menu_row(m, seconds, focus, want)
+        if waiting:
+            return
+        if want is not None and row is None and m["moves"] < MOVES_MOST:
+            # Only solo play tries one blind step down for a saved profile. Shared play selects immediately.
+            m["moves"], m["row_at"] = MOVES_MOST, seconds
+            if want and screen == PROFILES:
+                m["line"] = self.send(["+0 tap dpad-down"])
             return
         m.update(at=seconds, tries=m["tries"] + 1, presses=m["presses"] + 1)
         self.log("%.1f s: %s (screen 0x%x, row %s): %s%s%s" % (
@@ -165,14 +180,10 @@ class Menus:
         _, pad, button, want = steps[k]
         want = {"difficulty 1": 1, "difficulty": MENU_LEVELS.index(difficulty) if difficulty and screen == DIFFICULTIES
                 else None, "level 0": 0, "level": order if screen == LEVEL_LIST else None}.get(want, want)
-        word, row = "pad %d " % pad if pad > 1 else "", self.menu_row(focus) if want is not None else None
-        if want is not None and row != want and m["moves"] < MOVES_MOST:
-            if row is not None:
-                m["moves"], m["row_at"] = m["moves"] + 1, seconds
-                m["line"] = self.send(["+0 %stap %s" % (word, "dpad-down" if row < want else "dpad-up")])
-                return
-            if seconds - m["since"] < 8.0:
-                return
+        word = "pad %d " % pad if pad > 1 else ""
+        row, waiting = self.move_menu_row(m, seconds, focus, want, word)
+        if waiting:
+            return
         again = m["made_on"] is not None
         m.update(at=seconds, presses=m["presses"] + 1, made_on=(screen, focus))
         self.log("%.1f s: %s (screen 0x%x, row %s): gamepad %d, %s%s" % (

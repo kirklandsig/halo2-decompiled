@@ -154,6 +154,10 @@ static void byte_order_and_sets(void)
 	FD_SET(9, &error_set);
 	check(write_set.port_count == 1 && FD_ISSET(7, &write_set) && !FD_ISSET(9, &write_set), "console FD_SET");
 	check(select(0, NULL, &write_set, &error_set, &timeout) == -1, "select fails");
+	fd_set full = {};
+	for (long i = 0; i <= 64; ++i)
+		FD_SET(i, &full);
+	check(full.port_count == 64 && full.port_sockets[63] == 63, "console FD_SET stops at 64 sockets");
 #endif
 }
 

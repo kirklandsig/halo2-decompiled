@@ -3,6 +3,7 @@ Start with weapons_are_read for carried weapons and LyingAbout for weapons on th
 The checks for trips to weapon racks start at racks_when."""
 import math
 import struct
+from unittest.mock import patch
 
 from driver import objects, watches, weapons
 from driver.enemies import Actor
@@ -493,3 +494,44 @@ def ways_to_the_racks():
     assert len(way) in (6, 7) and same_horizontal_position(way[-1], level3.ROWS_17S[0][-1]), way
     assert any(same_horizontal_position(q, (16.7, -46.95)) for q in way), way
     assert len(way_to_a_rack(near_the_racks(40)[0], 1000, (24.3, -50.6, -4.0))) in (9, 10)
+
+
+@check
+def one_definition_per_weapon():
+    """Use the same weapon definition to count ammunition and to identify the weapon."""
+    there = LyingAbout((ORIGIN, -3, 7, 0, 0))
+    d, _, _ = fighter([])
+    d.memory = there.memory
+    with patch.object(d, "make_of", wraps=d.make_of) as lookup:
+        [(place, left, make)] = d.weapons_lying(there.reads)
+    lookup.assert_called_once_with(0xab0000, there.TABLE)
+    assert place == ORIGIN and left == 7 and make.pairs
+
+
+@check
+def position_limits():
+    """Vehicle and swarm readings include the endpoints and exclude missing numbers."""
+    assert not objects.valid_place(None) and not objects.strictly_inside_world(None)
+    assert objects.valid_place((-1e5, 0, 1e5))
+    assert not objects.strictly_inside_world((-1e5, 0, 1e5))
+    assert objects.strictly_inside_world((99999, 0, -99999))
+    for x in (math.nan, math.inf, -100001, 100001):
+        assert not objects.valid_place((0, x, 0))
+
+
+@check
+def nearby_objects_in_order():
+    """The log includes the nearest objects first and skips unreadable coordinates and other floors."""
+    d, _, _ = fighter([])
+    places = [(3, 0, 0), (math.nan, 0, 0), (0, 0, 5), (0, 2, 0)]
+    d.pool = lambda reads: [(i, True, objects.UNIT, i) for i in range(1, len(places) + 1)]
+
+    def memory(at, size):
+        """Return an unparented unit record at the requested place."""
+        raw = bytearray(size)
+        struct.pack_into("<I", raw, objects.PARENT, objects.NONE)
+        struct.pack_into("<3f", raw, objects.PLACE, *places[at - 1])
+        return raw
+
+    d.memory = memory
+    assert d.standing_by({}, ORIGIN) == "sort 0 (+0.00 +2.00 z+0.00); sort 0 (+3.00 +0.00 z+0.00)"

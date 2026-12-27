@@ -111,7 +111,7 @@ void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *pr
 {
     sound_lock_and_mix();
     memset(properties, 0, sizeof(*properties));
-    properties->port_unknown00[0] = voice->count;
-    memcpy(&properties->port_unknown00[1], voice->pairs, voice->count * sizeof(voice->pairs[0]));
+    properties->dwMixBinCount = voice->count;
+    memcpy(properties->aMixBinVolumePairs, voice->pairs, voice->count * sizeof(voice->pairs[0]));
     sound_unlock();
 }

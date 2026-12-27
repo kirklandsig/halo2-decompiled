@@ -199,20 +199,18 @@ static void set_voice(LPDIRECTSOUNDSTREAM s)
     s->SetMixBins(&bins);
     pairs[2].dwMixBin = 5;
     DSVOICEPROPS props;
-    enum { pair_count, first_bin, first_volume, second_bin, second_volume, third_bin, third_volume,
-           last_word = sizeof(props.port_unknown00) / sizeof(props.port_unknown00[0]) - 1 };
     s->GetVoiceProperties(&props);
-    CHECK(IDirectSoundStream_SetMixBins, props.port_unknown00[pair_count] == 3 && props.port_unknown00[third_bin] == 11 &&
-          (LONG)props.port_unknown00[third_volume] == -3);
+    CHECK(IDirectSoundStream_SetMixBins, props.dwMixBinCount == 3 && props.aMixBinVolumePairs[2].dwMixBin == 11 &&
+          props.aMixBinVolumePairs[2].lVolume == -3);
     DSMIXBINVOLUMEPAIR level = {11, -7200};
     bins = (DSMIXBINS){1, &level};
     IDirectSoundStream_SetMixBinVolumes(s, &bins);
     memset(&props, 0xff, sizeof(props));
     s->GetVoiceProperties(&props);
-    CHECK(IDirectSoundStream_SetMixBinVolumes, (LONG)props.port_unknown00[first_volume] == -7200 &&
-          (LONG)props.port_unknown00[third_volume] == -7200 && (LONG)props.port_unknown00[second_volume] == -600);
-    CHECK(IDirectSoundStream_GetVoiceProperties, props.port_unknown00[pair_count] == 3 &&
-          props.port_unknown00[second_bin] == 4 && props.port_unknown00[last_word] == 0);
+    CHECK(IDirectSoundStream_SetMixBinVolumes, props.aMixBinVolumePairs[0].lVolume == -7200 &&
+          props.aMixBinVolumePairs[2].lVolume == -7200 && props.aMixBinVolumePairs[1].lVolume == -600);
+    CHECK(IDirectSoundStream_GetVoiceProperties, props.dwMixBinCount == 3 &&
+          props.aMixBinVolumePairs[1].dwMixBin == 4 && props.port_unused44[5] == 0);
     s->SetVolume(-6400);
     CHECK(IDirectSoundStream_SetVolume, test_stream_voice(s)->volume == -6400);
     IDirectSoundStream_SetHeadroom(s, 5);

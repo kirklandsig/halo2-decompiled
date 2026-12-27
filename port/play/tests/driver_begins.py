@@ -734,3 +734,36 @@ def lines_count_from_now():
     assert sent == ["+0 drop", "now mark", "+0 stick left 0 1", "+66t stick left 0 0", "now mark", "+0 drop",
                     "+0 down right-trigger", "now mark", "+0 drop", "+0 up right-trigger",
                     "now mark", "+30t press a-button 4t", "level5 mark"], sent
+
+
+@check
+def loaded_level_readings():
+    """A level needs 41 volumes. A saved game also needs a position and two nearby advancing ticks."""
+    assert [saves.level_loaded(n) for n in (None, 40, 41.0, 41)] == [False, False, False, True]
+    for pos, prev, tick in ((None, 201, 202), (ORIGIN, None, 202), (ORIGIN, 201, None),
+                            (ORIGIN, 200, 201), (ORIGIN, 201, 201), (ORIGIN, 201, 501)):
+        assert not level_changes.ready_after_load(pos, prev, tick)
+    assert level_changes.ready_after_load(ORIGIN, 201, 500)
+
+
+@check
+def first_goal_in_status():
+    """Status distinguishes the first goal from a run that has yet to start."""
+    d, _, logs = a_driver()
+    d.status(0, None, None, None)
+    assert " goal -;" in logs[-1]
+    d.s["goal"] = 0
+    d.status(30, 501, 41, ORIGIN)
+    assert " goal %s;" % level3.GOALS[0] in logs[-1]
+
+
+@check
+def clock_offset_history():
+    """Drop the oldest offset after 200 readings and keep the first reported time for each recent line."""
+    d, _, _ = a_driver()
+    for i in range(201):
+        d.steps_made(2 * i, [(i, i)])
+    assert d.s["clock_offsets"] == list(range(1, 201)) and d.s["clock_offset"] == 11
+    assert sorted(d.s["made"]) == list(range(141, 201))
+    d.steps_made(500, [(200, 400)])
+    assert d.s["made"][200] == 211

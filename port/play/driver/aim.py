@@ -8,6 +8,12 @@ from driver.geometry import bearing, flat, half_turn
 
 # Initial delay in seconds from a sample to a stick movement. Runtime timestamps refine the estimate.
 LAG = 0.15
+MAX_LEAD_SECONDS = 0.5
+FULL_LEAD_DISTANCE = 1.5     # Reduce the lead in proportion to distance inside this range.
+MIN_SAMPLE_SECONDS, MAX_SAMPLE_SECONDS = 0.02, 1.0
+MAX_AXIS_SPEED = 8.0         # world units per second on any one axis
+MIN_REPORTED_TURN_DEGREES = 3.0
+MIN_SLOWDOWN_TURN_DEGREES = 1.5
 # the game's ticks from a step of the script to the first turn of the view that a sample shows
 FRAMES = 1.0
 LEAST = 3.0                 # the ticks a push lasts at the least
@@ -42,7 +48,7 @@ class Aim:
 
         # The first estimate of the push duration tells the second pass how far ahead to aim.
         for _ in range(2):
-            ahead = min(0.5, lag + push_seconds) * min(1.0, flat(a.place, pos) / 1.5)
+            ahead = min(MAX_LEAD_SECONDS, lag + push_seconds) * min(1.0, flat(a.place, pos) / FULL_LEAD_DISTANCE)
             there = [x + ahead * u for x, u in zip(tuple(a.place) + tuple(pos), speed)]
             if f.get("moves"):
                 there[3:5] = [x + u for x, u in zip(there[3:5], self.drift(f["moves"], now, now + ahead))]
@@ -64,12 +70,12 @@ class Aim:
         last, f["seen"] = f.get("seen"), Seen(now, a.record, a.place, pos)
         if not last or last.record != a.record:
             f["speed"] = (0.0,) * 6
-        elif 0.02 < now - last.second < 1.0:
+        elif MIN_SAMPLE_SECONDS < now - last.second < MAX_SAMPLE_SECONDS:
             step = [(b - c) / (now - last.second) for b, c in zip(tuple(a.place) + tuple(pos),
                                                               tuple(last.place) + tuple(last.pos))]
             if f.get("on"):
                 step[3:] = (0.0,) * 3
-            if max(abs(v) for v in step) < 8.0:
+            if max(abs(v) for v in step) < MAX_AXIS_SPEED:
                 f["speed"] = tuple(0.5 * u + 0.5 * v for u, v in zip(f["speed"], step))
         return f["speed"]
 
@@ -117,9 +123,9 @@ class Aim:
             if not v or ran <= 0.0:
                 continue
             due, did = self.look.turn(k, v, ran, was["held"][k]), math.copysign(1.0, v) * (turned - was["more"][k])
-            if due >= 3.0:
+            if due >= MIN_REPORTED_TURN_DEGREES:
                 f.setdefault("turned", []).append((k, due, did))
-            if due >= 1.5 and was["near"]:
+            if due >= MIN_SLOWDOWN_TURN_DEGREES and was["near"]:
                 slow[k] = min(1.1, max(0.3, 0.85 * slow[k] + 0.15 * did / due))
         return tuple(slow)
 

@@ -486,3 +486,27 @@ def fight_changes_weapon():
     ticks_per_burst = 15
     assert abs(d.s["fight"]["at_it"] - (14 + 3 + 3) / ticks_per_burst) < 0.001 and \
             sum("y-button" in l for l in sent) == 1, d.s["fight"]
+
+
+@check
+def feet_relative_to_yaw():
+    """A step and a walking shot point the stick the same way and let go at their own times."""
+    d, _, _ = fighter([])
+    d.s["pending"] = {"t0": 100, "n": 7, "target": AHEAD}
+    f = {"step": {"t0": 100, "way": 0.0}}
+    right = (0, "stick left 1.000 0.000")
+    assert d.step_lines(f, 103, 90) == [right, (7, "stick left 0 0")]
+    assert d.walk_on(103, ORIGIN, 90) == [right, (4, "stick left 0 0")]
+    assert d.walk_on(107, ORIGIN, 90) == [(0, "stick left 0 0")]
+
+
+@check
+def hunt_after_half_a_unit():
+    """An enemy left alone becomes a target again only after moving more than half a unit."""
+    enemy = Actor(0, 60, 3, AHEAD)
+    d, _, _ = fighter([enemy])
+    assert d.to_hunt(ORIGIN, 5) == [enemy]
+    d.s["left_alone"] = {enemy.record: (1, 0, 0.5)}
+    assert not d.to_hunt(ORIGIN, 5)
+    d.s["left_alone"][enemy.record] = (1, 0, 0.51)
+    assert d.to_hunt(ORIGIN, 5) == [enemy]

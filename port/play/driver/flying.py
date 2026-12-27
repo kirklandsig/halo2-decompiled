@@ -55,7 +55,7 @@ class Flying:
         if tick - r["out"] >= OUT_AGAIN:
             r["out"] = tick
             self.log("t%d over the landing at %s: out of the vehicle" % (tick, self.where(pos)))
-            self.press_out()
+            self.press_seat_action()
 
     def steer(self, tick, pos, r, to, speed, ticks, moved):
         """The sticks for a sample: the view toward a place, and the move stick at speed ahead once the way is before

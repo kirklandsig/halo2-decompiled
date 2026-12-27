@@ -202,10 +202,13 @@ class PlannedWalk:
     def left_the_way(self, tick, pos, key, w, a, b):
         """Whether the unit has left the line from place a to place b: a fight's steps, a fall, somebody's push; or
         stands on another floor over or under b, carried there or fallen, which it would go round for good."""
-        long = max(flat(a, b), 1e-6)
-        t = w["along"] = max(0.0,
-                             min(1.0, ((pos[0] - a[0]) * (b[0] - a[0]) + (pos[1] - a[1]) * (b[1] - a[1])) / long ** 2))
-        w["off"] = math.hypot(a[0] + t * (b[0] - a[0]) - pos[0], a[1] + t * (b[1] - a[1]) - pos[1])
+        # Unlike a road, a planned step can be almost vertical. Give its horizontal length a minimum
+        # and stop at the endpoint even if the unit has gone past it.
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = max(flat(a, b), 1e-6)
+        along = ((pos[0] - a[0]) * dx + (pos[1] - a[1]) * dy) / length ** 2
+        t = w["along"] = max(0.0, min(1.0, along))
+        w["off"] = flat((a[0] + t * dx, a[1] + t * dy), pos)
         if w["off"] > OFF_THE_WAY or pos[2] < min(a[2], b[2]) - UNDER_IT:
             return True
         if flat(pos, b) < 0.8 and abs(pos[2] - b[2]) > 1.2 and b.how in ("walk", "jump"):

@@ -5,15 +5,11 @@ import struct
 
 from driver import watches
 from driver.geometry import box, flat, inside
+from driver.watches import global_spec as global_place
 
 # the sample a condition is asked at, and the tick its step began at
 At = collections.namedtuple("At", "tick reads pos since")
 StepKey = collections.namedtuple("StepKey", "goal number")     # a step of a wait: the goal, and which of its steps
-
-
-def global_place(n):
-    """Return the watch for script global n, including indices outside watches.GLOBALS."""
-    return "g_hs_global_values->0x44->0x%x:2" % (0x20ec + 8 * n)
 
 
 def device_value(reads, n):

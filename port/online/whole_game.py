@@ -40,6 +40,7 @@ WINDOWS_CRASH_STATUS = 3
 # how long a script waits past a Windows copy's own time limit before it
 # stops waiting (it never stops the copy: the copy ends itself)
 WINDOWS_GRACE_SECONDS = 60
+TERMINATE_GRACE_SECONDS = 10  # Time for a host copy to exit after terminate() before kill().
 
 
 # ---------------------------------------------------------------- the programs
@@ -211,6 +212,17 @@ def windows_link_is_whole(p, exe, image_log):
     return True
 
 
+def windows_test_argument(word, rsp_word, rsp, exe):
+    """Redirect the image's object list, executable and map to the Windows test build."""
+    if word == rsp_word:
+        return "@" + rsp
+    if word.startswith("/OUT:"):
+        return "/OUT:" + exe
+    if word.startswith("/MAP:"):
+        return "/MAP:" + os.path.splitext(exe)[0] + ".map"
+    return word
+
+
 def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt", link_args=()):
     """Build the Windows test program and return its path, or None on failure.
 
@@ -256,10 +268,8 @@ def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt"
     objects, at = kept
     objects[at:at] = ['"%s"' % obj, '"%s"' % host_obj]
     exe = os.path.join(work, base + ".exe")
-    ours = {"/OUT:": "/OUT:" + exe,
-            "/MAP:": "/MAP:" + os.path.splitext(exe)[0] + ".map",
-            rsp_word: "@" + write_objects(work, objects)}
-    p = step("link %s.exe" % base, [ours.get(w if w == rsp_word else w[:5], w) for w in links[-1]])
+    rsp = write_objects(work, objects)
+    p = step("link %s.exe" % base, [windows_test_argument(w, rsp_word, rsp, exe) for w in links[-1]])
     return exe if windows_link_is_whole(p, exe, os.path.join(out, "windows", "link-%s.log" % library)) else None
 
 
@@ -329,7 +339,7 @@ def end_of(process, seconds):
     except subprocess.TimeoutExpired:
         process.terminate()
     try:
-        code = process.wait(timeout=10)
+        code = process.wait(timeout=TERMINATE_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
         process.kill()
         code = process.wait()

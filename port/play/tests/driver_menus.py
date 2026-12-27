@@ -9,7 +9,7 @@ from driver import menus, watches
 from driver.levels import level7
 from driver.menus import DIFFICULTIES, KEYBOARD, LEVEL_LIST, MAIN_MENU, NEW_PROFILE, PROFILES, SIGN_IN, TITLE
 from harness import script_copy
-from tests.common import ROOT, capture, check, line, load_drive, scratch
+from tests.common import ROOT, a_driver, capture, check, line, load_drive, scratch
 from tests.menu_worlds import A, B, QUESTION, START, Screens, SharedScreens, SlowScreens
 
 OPTIONS = 0xda              # the campaign's options
@@ -269,3 +269,16 @@ def film_taps_wait():
         assert d.s["film"]["presses"] == taps, (made, d.s["film"])
     assert play_film(SKIPPABLE_FILM, 0.0, 6.0, done=True)[0] == []
     assert play_film(SKIPPABLE_FILM, 0.0, 6.0, way="")[0] == []
+
+
+@check
+def unreadable_profile_row():
+    """Both menus wait for focus. Only a solo player tries one blind step down to a saved profile."""
+    reads = {watches.GAME_STATE: watches.MENU_STATE, watches.MENU_READS[0]: PROFILES}
+    for way, button in (("saved", "dpad-down"), ("shared-kept", "a-button")):
+        d, sent, _ = a_driver(["menus=" + way])
+        d.press_menus(0, 300, reads)
+        d.press_menus(menus.ROW_WAIT - 0.1, 400, reads)
+        assert not sent
+        d.press_menus(menus.ROW_WAIT, 410, reads)
+        assert sent == ["+0 tap " + button], sent

@@ -12,6 +12,11 @@ from driver.watches import triple
 
 # Each pool entry holds the handle's high half, flags, object type, four bytes the driver skips and the object pointer.
 POOL_HEADER = struct.Struct("<HBBII")
+DEFINITION_ENTRY_SIZE, DEFINITION_POINTER_OFFSET = 16, 8
+VEHICLE_TYPE_SIZE, VEHICLE_TAG_OFFSET = 0x28, 4
+VEHICLE_READ_BYTES = 0x138
+FORWARD, UP, VELOCITY = 0x70, 0x7c, 0x88  # three vectors in the vehicle record
+WORLD_LIMIT = 1e5          # largest plausible magnitude of a world coordinate
 POSITION_SIZE = struct.calcsize("<3f")
 WORLD_MIDDLE = 0x30         # offset of the object's center in world coordinates, even when seated
 INDEX_MASK = 0xffff         # a handle's low half selects a pool entry
@@ -40,6 +45,26 @@ Vehicle = collections.namedtuple("Vehicle", "handle kind place up speed sitting 
 Make = collections.namedtuple("Make", "fires charged pull pairs", defaults=(False,))
 
 
+def valid_place(place):
+    """Return True if all coordinates are numbers within the world's expected range."""
+    return place is not None and all(abs(x) <= WORLD_LIMIT for x in place)
+
+
+def strictly_inside_world(place):
+    """Return True for a place strictly inside the limits. Ground weapons and actor centers exclude the endpoints."""
+    return place is not None and all(abs(x) < WORLD_LIMIT for x in place)
+
+
+def ammunition_left(raw, make):
+    """Return rounds or hundredths of a charge, or None for a blade or an unreadable definition."""
+    if make is None or not make.fires:
+        return None
+    if make.charged:
+        spent = struct.unpack_from("<f", raw, CHARGE_SPENT)[0]
+        return int(100 * (1.0 - min(max(spent, 0.0), 1.0)) + 0.5)
+    return sum(max(n, 0) for n in struct.unpack_from("<2h", raw, ROUNDS))
+
+
 class Objects:
     """The pool, read at the moment it is asked for."""
 
@@ -64,14 +89,16 @@ class Objects:
             return []
         kinds, got, barred = self.vehicle_kinds(types, every), [], []
         for handle, object_active, sort, at in pool:
-            raw = self.memory(at, 0x138) if object_active and sort == VEHICLE and at else None
-            if raw is None or struct.unpack_from("<I", raw)[0] not in kinds or \
-                    struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
+            raw = self.memory(at, VEHICLE_READ_BYTES) if object_active and sort == VEHICLE and at else None
+            if raw is None:
                 continue
-            kind, place = kinds[struct.unpack_from("<I", raw)[0]], struct.unpack_from("<3f", raw, PLACE)
-            ahead, up, speed = (struct.unpack_from("<3f", raw, o) for o in (0x70, 0x7c, 0x88))
+            tag = struct.unpack_from("<I", raw)[0]
+            if tag not in kinds or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
+                continue
+            kind, place = kinds[tag], struct.unpack_from("<3f", raw, PLACE)
+            ahead, up, speed = (struct.unpack_from("<3f", raw, o) for o in (FORWARD, UP, VELOCITY))
             seats = self.seats_taken(pool, struct.unpack_from("<I", raw, CHILD)[0])
-            if any(x != x or abs(x) > 1e5 for x in place) or 0 in seats and not every:
+            if not valid_place(place) or 0 in seats and not every:
                 continue
             why = "a wreck" if raw[WRECK[0]] & WRECK[1] else \
                     "closed to the player" if raw[CLOSED[0]] & CLOSED[1] else None
@@ -91,27 +118,25 @@ class Objects:
             raw = self.memory(at, ROUNDS + 4) if object_active and sort == WEAPON and at else None
             if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
                 continue
-            place, left = struct.unpack_from("<3f", raw, PLACE), self.left_in(raw, table)
-            if left is not None and all(abs(x) < 1e5 for x in place):
-                got.append((place, left, self.make_of(struct.unpack_from("<I", raw)[0], table)))
+            place = struct.unpack_from("<3f", raw, PLACE)
+            make = self.make_of(struct.unpack_from("<I", raw)[0], table)
+            left = ammunition_left(raw, make)
+            if left is not None and strictly_inside_world(place):
+                got.append((place, left, make))
         return got
 
     def left_in(self, raw, table):
         """Return the rounds left in the weapon or its remaining charge in hundredths.
         Return None for a blade or an unreadable weapon definition."""
         make = self.make_of(struct.unpack_from("<I", raw)[0], table)
-        if make is None or not make.fires:
-            return None
-        if make.charged:
-            return int(100 * (1.0 - min(max(struct.unpack_from("<f", raw, CHARGE_SPENT)[0], 0.0), 1.0)) + 0.5)
-        return sum(max(n, 0) for n in struct.unpack_from("<2h", raw, ROUNDS))
+        return ammunition_left(raw, make)
 
     def make_of(self, kind, table):
         """Return a Make from the game's weapon definition, or None if the definition cannot be read.
         Keep each successful result for the rest of the level. A failed read can be tried again."""
         makes = self.s.setdefault("makes", {})
         if kind not in makes:
-            entry = self.memory(table + 16 * (kind & INDEX_MASK) + 8, 4)
+            entry = self.memory(table + DEFINITION_ENTRY_SIZE * (kind & INDEX_MASK) + DEFINITION_POINTER_OFFSET, 4)
             at = struct.unpack("<I", entry)[0] if entry else 0
             parts = self.memory(at + PARTS, 24) if at else None
             if parts is None:
@@ -137,7 +162,8 @@ class Objects:
 
     def vehicle_kinds(self, types, every):
         """{an object's own type: the level's number for that kind of vehicle}."""
-        tags = {kind: self.memory(types + kind * 0x28 + 4, 4) for kind in self.rides(every)}
+        tags = {kind: self.memory(types + kind * VEHICLE_TYPE_SIZE + VEHICLE_TAG_OFFSET, 4)
+                for kind in self.rides(every)}
         return {struct.unpack("<I", tag)[0]: kind for kind, tag in tags.items() if tag}
 
     def seats_taken(self, pool, child):
@@ -168,8 +194,11 @@ class Objects:
             if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
                 continue
             place = struct.unpack_from("<3f", raw, PLACE)
-            if all(x == x for x in place) and flat(place, pos) <= within and abs(place[2] - pos[2]) <= 4.0:
-                got.append((flat(place, pos), sort, self.where(place)))
+            if any(math.isnan(x) for x in place):
+                continue
+            distance = flat(place, pos)
+            if distance <= within and abs(place[2] - pos[2]) <= 4.0:
+                got.append((distance, sort, self.where(place)))
         return "; ".join("sort %d %s" % g[1:] for g in sorted(got)[:12]) or "nothing"
 
     def seated(self, reads):
@@ -181,6 +210,6 @@ class Objects:
         if handle & INDEX_MASK == NONE or seat & INDEX_MASK == NONE:
             return None
         got = [triple(reads.get(w)) for w in watches.RIDE_READS[2:]]
-        if any(v is None or any(abs(x) > 1e5 for x in v) for v in got):
+        if not all(valid_place(v) for v in got):
             return None
         return dict(zip(("place", "forward", "up", "speed"), got), handle=handle & 0xffffffff, seat=seat & INDEX_MASK)

@@ -2,6 +2,7 @@
 import os
 
 from driver import levels, watches
+from driver.level_changes import ready_after_load
 from driver.look import LET_GO
 
 # the pause screen and its last item, then the dialog's first choice (it opens on its second, cancel); from the main
@@ -11,6 +12,7 @@ QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2
               "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
 AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
 BACK_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+3 tap a-button")
+MIN_PLAY_VOLUMES = 41  # Trigger volume count at which the driver starts following level goals.
 SAVE_GOALS = "2"            # the goals before which run.py --keep-saves asks for a save (the save_at option)
 # A save by goal waits if the game's last known checkpoint is more than SAVE_AGE ticks old. One put off for
 # that may still be made at this goal or one of the next SAVE_LATE goals
@@ -21,7 +23,7 @@ PEN, PEN_TICKS = 14.0, 4500
 
 def level_loaded(volume_count):
     """Return True when the trigger volume count indicates a loaded level, as in Driver.sample."""
-    return isinstance(volume_count, int) and volume_count > 40
+    return isinstance(volume_count, int) and volume_count >= MIN_PLAY_VOLUMES
 
 
 class Saves:
@@ -110,7 +112,7 @@ class Saves:
         if v["phase"] == "menu":
             v.update(phase="load", at=seconds)
             self.log("%.1f s: the level is loaded again (tick %s)" % (seconds, tick))
-        if pos is None or tick is None or prev is None or not 200 < prev < tick < prev + 300:
+        if not ready_after_load(pos, prev, tick):
             return True
         s.pop("saving")
         self.log("%.1f s: the save goes on (tick %d, left at %d) at %s" % (seconds, tick, s["saved"], self.where(pos)))

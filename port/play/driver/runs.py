@@ -3,6 +3,7 @@
 from driver import levels
 from driver.geometry import centre, flat, local
 from driver.levels import level3
+from driver.retreat import RETURN_STATE
 
 RUN_FOR, RUN_FOR_NO_BACK = 1200, 1800       # tick limits for ordinary goals and those in NO_BACK
 RUNS_WITH = 0.6                             # the shield that a run needs to begin
@@ -114,7 +115,10 @@ class Runs:
         if most:
             s["rush_for"] = most
         self.fight_end(tick, "a run")
-        for k in ("pending", "climb", "retreat", "retreat_stood", "retreat_from", "retreat_back", "retreat_path",
-                  "return", "return_last", "return_stuck", "return_from") + (("known_point", "known_line") if again else ()):
+        clear = ("pending", "climb", "retreat", "retreat_stood", "retreat_from", "retreat_back",
+                 "retreat_path") + RETURN_STATE
+        if again:
+            clear += ("known_point", "known_line")
+        for k in clear:
             s.pop(k, None)
         self.log("%.1f s t%d: %s at %s: a run for it, no fight and no way back" % (seconds, tick, why, self.where(pos)))

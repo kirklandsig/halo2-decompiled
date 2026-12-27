@@ -9,8 +9,7 @@ from driver.enemies import SWARM
 from driver.fight import AMBUSH_REACH, FAR
 from driver.geometry import bearing, flat, half_turn, heading
 from driver.levels import level3
-from driver.look import move_stick
-from driver.steps import FRIEND_WAIT
+from driver.steps import FRIEND_WAIT, move_command
 from driver.view import look_lines
 from driver.weapons import OTHER_WEAPON
 
@@ -263,7 +262,7 @@ class Shooting:
     def moving(self, tick, pos):
         """Outside a fight, once the sample's walk is decided, the view and the trigger on a near enemy that sees
         the unit, favoring the last target, while the feet go on along the push under way. What it did is kept in
-        s["moving_fire"], as a fight's is. True while it aims or fires."""
+        s["moving_fire"], separate from the fight. True while it aims or fires."""
         s, g = self.s, self.s.setdefault("moving_fire", {})
         a = self.passing_target(tick, pos, g)
         now, other = s.get("rounds") or (None, None)
@@ -345,5 +344,4 @@ class Shooting:
         over = pend["t0"] + pend["n"] - tick if pend else 0
         if over <= 0:
             return [(0, "stick left 0 0")]
-        way = heading(pos, pend["target"]) - math.radians(yaw)
-        return [(0, "stick left %.3f %.3f" % move_stick(-math.sin(way), math.cos(way))), (over, "stick left 0 0")]
+        return [(0, move_command(heading(pos, pend["target"]), yaw)), (over, "stick left 0 0")]

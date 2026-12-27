@@ -10,6 +10,7 @@ from driver.walk import push_ticks
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
+MAX_BOARD_DISTANCE = 30.0
 MOVES = 0.05                # its speed a second at or above which it is allowed to stop first
 AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
 ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
@@ -34,6 +35,12 @@ def nearest_segment(road, pos, ends):
     return min(((a, b, off_line(a, b, pos)) for a, b in segments), key=lambda segment: segment[2].beside)
 
 
+def point_on_segment(a, b, along):
+    """Return the road point at fraction along, stopping at either endpoint."""
+    k = max(0.0, min(1.0, along))
+    return tuple(m + k * (n - m) for m, n in zip(a, b))
+
+
 def adjacent_segment(road, pos, index):
     """Choose the nearer of the segments that meet at this road point."""
     return nearest_segment(road, pos, range(max(1, index), min(len(road), index + 2)))
@@ -44,9 +51,9 @@ class Boarding:
     s["board"] tracks the current attempt, s["ridden"] the vehicles driven and s["refused"] those given up after
     TRIES presses. s["board_bad"] gives the tick each vehicle's wait counts from."""
 
-    # ---- out of a seat
+    # ---- entering and leaving seats
 
-    def press_out(self):
+    def press_seat_action(self):
         """Release the sticks and trigger and press the action button to enter or leave a seat."""
         self.send(LET_GO + (ACTION,))
 
@@ -79,7 +86,7 @@ class Boarding:
                 tick, seat["seat"], self.where(seat["place"])))
         if tick - u["asked"] >= 75:
             u["asked"] = tick
-            self.press_out()
+            self.press_seat_action()
         return True
 
     def to_drive(self, reads, pos, seat):
@@ -129,7 +136,8 @@ class Boarding:
         if not b:
             return False
         v = next((v for v in self.vehicles(reads) if v.handle == b["handle"]), None)
-        if not v or tick - b["t0"] > 900 or b["tries"] >= TRIES or b["walks"] >= WALKS or flat(v.place, pos) > 30.0:
+        if not v or tick - b["t0"] > 900 or b["tries"] >= TRIES or b["walks"] >= WALKS or \
+                flat(v.place, pos) > MAX_BOARD_DISTANCE:
             self.not_boarded(tick, pos, b, v)
             return False
         pend = s.get("pending")
@@ -207,7 +215,7 @@ class Boarding:
         self.log("t%d not into the vehicle (%s) after %d walks and %d tries, at %s" % (
             tick, "%.2f away" % flat(v.place, pos) if v else "gone or taken", b["walks"], b["tries"], self.where(pos)))
         s.setdefault("board_bad", {})[b["handle"]] = tick if b["tries"] else tick - AGAIN + (
-            10 if v and flat(v.place, pos) > 30.0 else 300)
+            10 if v and flat(v.place, pos) > MAX_BOARD_DISTANCE else 300)
         if b["tries"] >= TRIES:
             s.setdefault("refused", set()).add(b["handle"])
         s.pop("board")
@@ -300,8 +308,7 @@ class Boarding:
         # (by the road's places to the one nearest it, and only from there straight to it)
         road, q = level4.ROAD, self.frame(v.place)
         a, b, line = adjacent_segment(road, q, there)
-        k = max(0.0, min(1.0, line.along))
-        last = tuple(m + k * (n - m) for m, n in zip(a, b))
+        last = point_on_segment(a, b, line.along)
         s["return"] = [self.world(q) for q in road[there:here + 1][::-1] + (last,)]
         s["return_from"], s["fetching"] = tick + 900, v.handle          # (1,800 ticks in all for a walk of this length)
         self.log("t%d back along the road for the vehicle of kind %d at %s, %.0f of road" % (

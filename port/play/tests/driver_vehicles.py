@@ -3,7 +3,7 @@ Start with ride, which sets up a ToyRide simulation. The last group tests how th
 tipping, slopes and bumps that can throw the vehicle into the air."""
 import math
 
-from driver import boarding, driving, geometry, levels, watches
+from driver import boarding, driving, geometry, later_rides, levels, watches
 from driver.enemies import Actor
 from driver.levels import level4, level5
 from tests.common import a_driver, check, load_drive
@@ -389,3 +389,11 @@ def vehicle_slows_before_a_lip():
     assert seen[-1][1] == 1.0, seen[-3:]
     for x, y, far in level4.SLOW:
         assert min(geometry.off_line(a, b, (x, y)).beside for a, b in zip(ROAD, ROAD[1:])) < 1.5, (x, y)
+
+
+@check
+def vehicle_approach_limits():
+    """A return to the road stops at its ends. A step toward a parked vehicle takes 3 to 12 ticks."""
+    a, b = (1, 2, 3), (5, 4, 9)
+    assert [boarding.point_on_segment(a, b, k) for k in (-1, 0.5, 2)] == [a, (3, 3, 6), b]
+    assert [later_rides.approach_ticks(d) for d in (0.0, 0.29, 10.0)] == [3, 5, 12]

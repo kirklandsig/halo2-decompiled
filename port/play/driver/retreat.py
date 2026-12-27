@@ -6,7 +6,7 @@ It also guides the unit back to a vehicle."""
 import math
 
 from driver import levels, walk
-from driver.geometry import SPEED, flat
+from driver.geometry import flat
 from driver.levels import level3
 from driver.look import LET_GO
 
@@ -19,7 +19,7 @@ FALL = 6                    # a fall shows against one of so many: places are no
 # ticks a retreat may last, and those of a run with no way back after one that failed
 RETREAT_FOR, RUN_ON_FOR = 900, 500
 HURTS = 0.15                # the loss of body and shield at a retreat's end that sends the unit farther back
-FORGOTTEN = ("return", "return_last", "return_stuck", "return_from")
+RETURN_STATE = ("return", "return_last", "return_stuck", "return_from")
 
 
 class Retreat:
@@ -66,8 +66,7 @@ class Retreat:
             return False
         if c["n"] >= 12:
             return False
-        pend = s.get("pending")
-        if pend and tick < pend["t0"] + pend["n"] + 5:
+        if self.pending_push(tick):
             return True
         c["n"], to = c["n"] + 1, way[c["i"]]
         s.pop("pending", None)
@@ -128,7 +127,7 @@ class Retreat:
         goal, turned = self.goal, s.setdefault("turned_back", {})
         turned[goal] = turned.get(goal, 0) + 1
         way = trail[i:self.joins(i, pos) + 1]
-        for k in ("retreat_last", "retreat_stood", "retreat_from", "retreat_most", "pending", "climb") + FORGOTTEN:
+        for k in ("retreat_last", "retreat_stood", "retreat_from", "retreat_most", "pending", "climb") + RETURN_STATE:
             s.pop(k, None)
         s.update(retreat=tick, retreat_i=i, retreat_cover=bool(cover),
                  retreat_path=list(cover) if cover else [p for p in way[::-1] if flat(p, pos) > 0.5 or p is trail[i]],
@@ -179,8 +178,8 @@ class Retreat:
         """Continue the retreat or wait at the end of its path. Return True while the retreat continues.
         Return False when the unit can go forward again or gives up the wait. If the unit still takes hits
         while it waits, in_danger in goals.py may start a fight from there."""
-        s, pend = self.s, self.s.get("pending")
-        if pend and tick < pend["t0"] + pend["n"] + 5:
+        s = self.s
+        if self.pending_push(tick):
             return True
         s.pop("pending", None)
         if vitality.shield >= 0.95 or tick - s["retreat"] > RETREAT_FOR:
@@ -270,7 +269,7 @@ class Retreat:
 
     def push_along_trail(self, tick, pos, fw, target):
         """Push toward the next point, allowing three extra ticks on the trail instead of the usual two."""
-        ticks = max(4, min(walk.PUSH, int(flat(pos, target) / SPEED) + 3))
+        ticks = walk.push_ticks(flat(pos, target), least=4, extra=3)
         self.push(pos, fw, target, ticks, tick, "away")
 
     def retreat_step(self, tick, pos, fw):
@@ -296,16 +295,16 @@ class Retreat:
         """After a retreat or a trip to a weapon: forward again, then the walk from the nearest known place. Also the
         way back for a vehicle. Skip a place after two pushes that hardly move the unit. Allow 900 ticks, 1800 for a
         vehicle. True while places are left."""
-        s, path, pend = self.s, self.s.get("return"), self.s.get("pending")
+        s, path = self.s, self.s.get("return")
         if path is None:
             return False
-        if pend and tick < pend["t0"] + pend["n"] + 5:
+        if self.pending_push(tick):
             return True
         s.pop("pending", None)
         s["return_stuck"], _ = self.advance_path(path, pos, s.get("return_last"), s.get("return_stuck", 0))
         s["return_last"] = pos
         if not path or tick - s.get("return_from", tick) > 900:
-            for k in FORGOTTEN + ("known_point", "fetching"):
+            for k in RETURN_STATE + ("known_point", "fetching"):
                 s.pop(k, None)
             self.log("t%d forward again to %s: the walk goes on" % (tick, self.where(pos)))
             return False

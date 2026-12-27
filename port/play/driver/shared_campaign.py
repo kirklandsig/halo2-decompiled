@@ -12,6 +12,7 @@ from driver.other_player import OtherPlayer
 # as long to look twice
 BOTH_FOR = 45
 BOTH_MOST = 1800             # and the ticks the others are waited for at most: the script may be over
+FLIGHT_SIGNAL_TICKS = 3000   # how long followers still check for a landing after the last flight sample
 VEHICLE_WAIT = 1500          # and the ticks the wingman has to get into a flying vehicle of its own
 
 
@@ -105,7 +106,7 @@ class SharedCampaign:
         since = self.s.get("in_flight")
         if self.level == 7 and self.s.get("seat") and self.goal in level7.IN_FLIGHT:
             return "on"
-        if since is None or tick is None or not 0 <= tick - since < 3000 or self.goes_to_fly():
+        if since is None or tick is None or not 0 <= tick - since < FLIGHT_SIGNAL_TICKS or self.goes_to_fly():
             return None
         return "on" if self.s.get("seat") else "over"
 

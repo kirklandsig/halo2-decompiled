@@ -6,7 +6,7 @@ from driver import aim, levels, look, objects, shooting
 from driver.enemies import Actor
 from driver.levels import level7
 from driver.watches import Vitality
-from tests.common import ORIGIN, check, load_drive, walk_of
+from tests.common import EVEN_LOOK, ORIGIN, check, load_drive, walk_of
 from tests.worlds import ToyAim
 
 CURVE = [0.0, 0.1, 0.2, 0.4, 0.7, 1.0]
@@ -202,3 +202,12 @@ def trigger_let_go():
     d, sent = on_the_move(trigger=True)
     d.send(["+0 drop", "+0 stick left 0 0"])
     assert sent == ["+0 drop", "+0 up right-trigger", "+0 stick left 0 0"] and not d.s["trigger"], sent
+
+
+@check
+def turn_limits():
+    """The two inverse look rules reach an exact midpoint and saturate at their own limits."""
+    assert EVEN_LOOK.least(0, 25, most=0.5) == 0.25
+    assert EVEN_LOOK.least(0, 51, most=0.5) == 0.5
+    assert EVEN_LOOK.deflection(0, 50, 1) == 0.5
+    assert EVEN_LOOK.deflection(0, 101, 1) == 1.0

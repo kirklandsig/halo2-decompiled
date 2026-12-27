@@ -20,7 +20,7 @@ class Search:
 
     def cell_of(self, search, p):
         a, c = search["anchor"], self.o["cell"]
-        return int(math.floor((p[0] - a[0]) / c + 0.5)), int(math.floor((p[1] - a[1]) / c + 0.5))
+        return math.floor((p[0] - a[0]) / c + 0.5), math.floor((p[1] - a[1]) / c + 0.5)
 
     def cell_mid(self, search, cell):
         a, c = search["anchor"], self.o["cell"]
@@ -29,7 +29,7 @@ class Search:
     @staticmethod
     def floor_of(search, p):
         """Round the height relative to the grid origin to the nearest whole unit."""
-        return int(math.floor(p[2] - search["anchor"][2] + 0.5))
+        return math.floor(p[2] - search["anchor"][2] + 0.5)
 
     def new_search(self, pos):
         """Build a grid centred on pos. Mark the avoid circles and any lethal volumes at the starting
@@ -126,14 +126,14 @@ class Search:
         goals = set(g for g in self.goal_cells(search, b, pos[2]) if (g, floor) not in search["notgoal"])
         if here in goals and self.over_goal(search, goal, b, goals, here, floor, pos, fw, tick):
             return
-        step, how = self.plan(search, floor, here, goals) if goals else None, "plan"
+        step, why = self.plan(search, floor, here, goals) if goals else None, "plan"
         if step is None:
-            step, how = self.plan(search, floor, here, set(), explore_to=centre(b)), "explore"
+            step, why = self.plan(search, floor, here, set(), explore_to=centre(b)), "explore"
         if step is None:
             self.no_way(search, goal, pos, tick, seconds)
             return
         to = self.cell_mid(search, step)
-        if not self.face(to, pos, fw, tick) and self.push(pos, fw, to, push_ticks(flat(pos, to)), tick, how):
+        if not self.face(to, pos, fw, tick) and self.push(pos, fw, to, push_ticks(flat(pos, to)), tick, why):
             s["pending"].update({"cell": here, "to": step, "floor": floor})
 
     def begin_search(self, goal, b, pos, tick, seconds):
@@ -151,7 +151,7 @@ class Search:
         """Tries to nudge the unit into the volume from a goal cell. Returns True for the nudge.
         At the wrong height it rules out all goal cells on this floor. Otherwise it tries once toward
         the center before ruling out the current cell."""
-        s, height = self.s, local(pos, b)[2]
+        height = local(pos, b)[2]
         if not 0.0 <= height <= b.extent[2]:
             search["notgoal"].update((g, floor) for g in goals)
             goals.clear()

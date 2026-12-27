@@ -63,7 +63,7 @@ static int wave_library(void)
 #define BLOCK PORT_VOICE_CODEC_SAMPLES
 #define RECORD_BLOCKS 4
 #define PLAY_BLOCKS 3                  /* 60 ms ahead */
-#define WAVE_BLOCKS 4
+#define WAVE_BLOCKS (RECORD_BLOCKS > PLAY_BLOCKS ? RECORD_BLOCKS : PLAY_BLOCKS)
 #define WAVE_PATIENCE 2000             /* milliseconds without a mark before a device has failed */
 #define WAVE_POLL_MS 2                 /* time between checks of a block's flags */
 #define WAVE_LOOK 50                   /* the most one look counts for: a PC's sleep is not patience used */
@@ -254,12 +254,12 @@ struct port_voice_device *port_voice_device_open(int record, const char *what)
 
 int port_voice_device_read(struct port_voice_device *device, short *samples, int count)
 {
-	struct wave_stream *stream = device->stream;
+	struct wave_stream *stream;
 	struct port_wave_block *block;
 	unsigned long recorded;
 	if (!device->record || count != BLOCK)
 		return -1;
-	if (stream || wave_try_open(device))
+	if (device->stream || wave_try_open(device))
 	{
 		stream = device->stream;
 		block = &stream->blocks[stream->next];
@@ -284,11 +284,11 @@ int port_voice_device_read(struct port_voice_device *device, short *samples, int
 
 int port_voice_device_write(struct port_voice_device *device, const short *samples, int count)
 {
-	struct wave_stream *stream = device->stream;
+	struct wave_stream *stream;
 	struct port_wave_block *block;
 	if (device->record || count != BLOCK)
 		return -1;
-	if (!stream && !wave_try_open(device))
+	if (!device->stream && !wave_try_open(device))
 		return 0;
 	stream = device->stream;
 	block = &stream->blocks[stream->next];

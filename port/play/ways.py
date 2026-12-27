@@ -33,6 +33,7 @@ from planner.floors import Floors, Frame, Region, movement  # noqa: E402
 from planner.map_file import level_file  # noqa: E402
 from planner.search import Grid, Search, off_point  # noqa: E402
 
+GOAL_HORIZONTAL_TOLERANCE = 0.1
 MACHINE_RADIUS_OFFSET = 4  # cull_radius in the object definition (include/object_tag_definitions.h)
 MACHINE_NOT_AUTOMATIC = 1  # k_machine_not_automatic_flag (include/machine_object_type.h)
 
@@ -135,7 +136,10 @@ def ways(a, memory, reads, frame, places):
     points = [tuple(centre(box(reads, p))) if isinstance(p, int) else frame.world(p) for p in places]
     for i, (start, goal) in enumerate(zip(points, points[1:])):
         at, to = search.grid.place(start), search.grid.place(goal)
-        found, whole, _ = search.way(at, off_point(search.grid.point(to), 0.1)) if at and to else (None, False, None)
+        whole = False
+        if at and to:
+            reached = off_point(search.grid.point(to), GOAL_HORIZONTAL_TOLERANCE)
+            found, whole, _ = search.way(at, reached)
         bad += not whole
         tell_way(places[i], places[i + 1], "" if whole else "no way",
                  [frame.into(p) + (how,) for p, how in search.smooth(found)] if whole else ())
