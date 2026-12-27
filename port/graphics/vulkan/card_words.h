@@ -110,7 +110,8 @@ static int port_vk_words_ready(void)
 }
 
 /* the buffer, at least bytes long (made again, after a wait for the host
-   device, when it is smaller), and the set naming it */
+   device, when it is smaller), and the set naming it. port_vk_words_ready
+   was asked before, as it makes the set */
 static int port_vk_words_room(VkDeviceSize bytes)
 {
 	VkBufferCreateInfo buffer_info;
@@ -152,6 +153,9 @@ static int port_vk_words_room(VkDeviceSize bytes)
 		return 0;
 	}
 	port_vk_words_size = bytes;
+	/* (on a card without compute shaders the buffer only takes bytes from one image to another: stencil_bytes.h) */
+	if (port_vk_words_state <= 0)
+		return 1;
 	/* no command that is still out uses the set: a buffer it named before was waited for above */
 	memset(&described, 0, sizeof(described));
 	described.buffer = port_vk_words_buffer;
@@ -222,6 +226,16 @@ static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceS
 	port_vk_carry_busy_add(image->physical, image->physical + image->pitch * image->height);
 }
 
+/* the stencils of a depth image that has them in an image of their own, to where the shader looks for them */
+static void port_vk_words_of_stencils(struct port_vulkan_image *stencils, VkDeviceSize at)
+{
+	VkBufferImageCopy region;
+	port_vk_layout(stencils, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	port_vk_copy_region(stencils, &region);
+	region.bufferOffset = at;
+	port_vk_words_of_image(stencils, &region, 1);
+}
+
 /* Records the conversion of a depth image to packed depth and stencil words,
    or to depths alone as floats when raw is set. Returns the output offset in
    bytes for the next copy, though the shader takes the offset in words. */
@@ -234,7 +248,9 @@ static VkDeviceSize port_vk_depth_words(struct port_vulkan_image *held, int raw)
 	port_vk_words_begin();
 	port_vk_layout(held, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	port_vk_copy_regions(held, regions);
-	port_vk_words_of_image(held, regions, 2);
+	port_vk_words_of_image(held, regions, held->stencils_apart ? 1 : 2);
+	if (held->stencils_apart)
+		port_vk_words_of_stencils(held->stencils, regions[1].bufferOffset);
 	port_vk_words_run(port_vk_words_pipeline, numbers, groups);
 	return (VkDeviceSize)numbers[0] * 4;
 }

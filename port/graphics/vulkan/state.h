@@ -183,6 +183,9 @@ static struct port_vulkan_image *port_vk_open_colour, *port_vk_open_depth;
    images hold */
 enum { PORT_VK_ABSENT, PORT_VK_KEPT, PORT_VK_CLEARED, PORT_VK_STARTS };
 static VkRenderPass port_vk_passes[PORT_VK_STARTS][PORT_VK_STARTS];
+/* the pass on a depth buffer's stencil bytes as the color image, with that depth buffer (stencil_bytes.h). It keeps
+   what both hold */
+static VkRenderPass port_vk_stencil_pass;
 /* the depth and stencil buffer: the host format that holds it (0 when the
    host device has none: the depth stays in the device's memory), and
    whether its depth is a float */
@@ -238,6 +241,11 @@ struct port_vulkan_image
 	   host device (a shadow map's raw depths, port_vk_depth_colour) holds while
 	   the stamp it was made at is the image's */
 	unsigned long changes;
+	/* a depth buffer's: the image of its stencil bytes (NULL: none made yet), and whether the stencils are there and
+	   not in this one (stencil_bytes.h) */
+	struct port_vulkan_image *stencils;
+	int stencils_apart;
+	int stencil_bytes;                   /* it is such an image: a byte a pixel, in no table */
 };
 static unsigned long port_vk_change_clock;
 /* the images of targets: a level has some 8 at a time, and those of targets that

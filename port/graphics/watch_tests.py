@@ -102,7 +102,7 @@ WATCH_ENDS = tuple(("soon-ends-%d" % ms, ["ends", ms], {"WATCH_LOST": "9", "WATC
                                                         "WATCH_CARDS_LOST": "software", "WATCH_SLOW": "vkCreateInstance:300"})
                    for ms in (60, 400, 900)) + (
     ("soon-unusable", ["unusable", 6000, 8], {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete",
-                                              "WATCH_FAIL": "vkCreateRenderPass:9:100000:-3"}),)
+                                              "WATCH_FAIL": "vkCreateRenderPass:10:100000:-3"}),)
 # the program's end in the frame the driver first compiles a shader of a kind (a kept shader hides it, so none is
 # kept): without the backend's end before the exit-time functions, about three runs of four crash or never end
 WATCH_QUITS = 6

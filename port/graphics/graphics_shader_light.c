@@ -317,6 +317,8 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	if (key->alpha_function)
 		port_fragment_alpha_test(f, out[3]);
 	s->relaxed = 0;
+	if (key->stencils)
+		out[0] = out[2];
 	/* Subtract PORT_RASTER_NUDGE as the exact shader does. The game's glow averages a picture several times, and
 	   with halves rounded up each pass would make it brighter. Half precision would lose so small a step, so neither
 	   the sum nor the shader's output is marked for it. */

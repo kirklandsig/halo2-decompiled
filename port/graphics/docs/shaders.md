@@ -67,7 +67,9 @@ a uniform slot of 1,024 bytes.
 `0` selects the exact shaders. The lighter way lets the card interpolate colours
 and coordinates, blend pixels and usually filter textures. Both ways use the same
 code for the game's colour program. The card's rounding can change the picture
-([what the tests allow](tests.md)).
+([what the tests allow](tests.md)). A draw into the depth buffer's stencil bytes
+([why there is one](vulkan.md#targets-that-share-memory)) filters its targets by hand as
+the exact way does, so the fog behind a camouflaged figure keeps its edge.
 
 A value halfway between two steps of a color goes down, as in the exact way. The
 game's glow averages a picture several times over, and each pass would make it

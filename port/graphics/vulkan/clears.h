@@ -48,6 +48,15 @@ static int port_vk_clear_covers(struct port_vulkan_image const *image, VkClearAt
 		(uint32_t)under->offset.y + under->extent.height <= (uint32_t)rect->offset.y + rect->extent.height;
 }
 
+/* The depth buffer's image as a clear of some of its stencils needs it: they are in it again, or all are cleared and none
+   is wanted. 0 when they could not come back */
+static int port_vk_clear_stencils(struct port_vulkan_image *image, DWORD x, DWORD y, DWORD width, DWORD height)
+{
+	if (x == 0 && y == 0 && width == image->width && height == image->height)
+		image->stencils_apart = 0;
+	return port_vk_stencils_join(image);
+}
+
 /* a rectangle of an image cleared: in the open pass, or by the next one on it */
 static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkClearAttachment const *clear, DWORD x, DWORD y,
 	DWORD width, DWORD height)
@@ -130,7 +139,7 @@ int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, 
 	pthread_mutex_lock(&port_vulkan_lock);
 	image = port_vulkan_state > 0 && port_vk_depth_format && target->depth ?
 		port_vk_clear_image(target, x, y, width, height, (aspects & 3) == 3) : NULL;
-	if (image)
+	if (image && (!(aspects & 2) || port_vk_clear_stencils(image, x, y, width, height)))
 	{
 		if (width && height && (aspects & 3))
 		{

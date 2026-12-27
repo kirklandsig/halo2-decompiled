@@ -147,6 +147,7 @@ typedef uint32_t VkBool32;
 
 /* ---- constants: formats, images and buffers ---- */
 
+#define VK_FORMAT_R8_UNORM 9             /* a depth buffer's stencil bytes, drawn into as colors */
 #define VK_FORMAT_R8G8B8A8_UNORM 37      /* a texture's image of bytes, red first */
 #define VK_FORMAT_B8G8R8A8_UNORM 44      /* a target's pixels, as the game's memory has them */
 #define VK_FORMAT_R32_SFLOAT 100         /* a shadow map's raw depths */

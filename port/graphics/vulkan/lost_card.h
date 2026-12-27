@@ -286,6 +286,7 @@ static void port_vk_release_device(void)
 	int i;
 	for (i = 0; i < PORT_VK_STARTS * PORT_VK_STARTS; i++)
 		PORT_VK_GO(vkDestroyRenderPass, port_vk_passes[i / PORT_VK_STARTS][i % PORT_VK_STARTS]);
+	PORT_VK_GO(vkDestroyRenderPass, port_vk_stencil_pass);
 	port_vk_depth_format = 0;
 	port_vk_depth_float = 0;
 	port_vk_told_by_hand = 0;

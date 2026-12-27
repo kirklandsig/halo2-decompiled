@@ -285,6 +285,109 @@ static void test_depth_offset(void)
 		"depth offset on w", drawn_as_expected("mark in the plane"));
 }
 
+/* the depth buffer's word at a pixel, as the last read of the whole buffer has it */
+static DWORD g_depth_words[640 * 480];
+
+/* whether every depth word in a rectangle is this one; the first other one is told */
+static bool words_are(long x0, long y0, long x1, long y1, DWORD word)
+{
+	for (long y = y0; y < y1; y++)
+		for (long x = x0; x < x1; x++)
+			if (g_depth_words[y * 640 + x] != word)
+			{
+				printf("depth word at %ld %ld: %08lx, not %08lx\n", x, y, (unsigned long)g_depth_words[y * 640 + x],
+					(unsigned long)word);
+				return false;
+			}
+	return true;
+}
+
+/* the depth buffer as a color target over its own memory, with its own depth test, and blue alone written: how the
+   game takes it for its fog's coverage (_render_target_depth_as_color, k_color_write_blue) */
+static void draw_into_stencils(D3DSurface *colour)
+{
+	memcpy(colour, g_depth, sizeof(*colour));
+	colour->Format = COLOR_LEVEL;
+	D3DDevice_SetRenderTarget(colour, g_depth);
+	set_viewport(0, 0, g_width, g_height);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+}
+
+static void draw_into_colours(void)
+{
+	D3DDevice_SetRenderTarget(g_back, g_depth);
+	set_viewport(0, 0, g_width, g_height);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
+}
+
+/* The game saves its drifting fog's coverage in the stencil byte while something see-through is in view: over the whole
+   view as it is (fog_sheets_depth_begin), then for each part of a camouflaged figure times what is there, where the depth
+   is the part's own. Then the stencil test, a clear of some of the stencils and another draw meet those bytes */
+static void test_stencils_drawn_as_colours(void)
+{
+	static D3DSurface colour;
+	unsigned const bytes = g_width * g_height * 4;
+	unsigned long before[8], after[8];
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 7);
+	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+	quad(100, 100, 300, 200, 3000, 3000, 0xff305070);
+	expect_rectangle(100, 100, 300, 200, 0xffffffffu, 0xff305070);
+	port_backend_counts(before);
+	/* behind the wall at w 3000: the coverage goes round it */
+	draw_into_stencils(&colour);
+	quad(50, 50, 400, 300, 5000, 5000, 0xffffff80);
+	/* at the wall's own depth: over its right half as it is, then over a part of that times what is there */
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
+	quad(200, 100, 300, 200, 3000, 3000, 0xff0000c8);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x306);     /* the target's color */
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 0);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	quad(250, 100, 300, 200, 3000, 3000, 0xffffff33);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	/* the stencil test on the picture, where those bytes are 0x80 and not 0 */
+	draw_into_colours();
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+	D3DDevice_SetRenderState(D3DRS_STENCILREF, 0x80);
+	D3DDevice_SetRenderState(D3DRS_STENCILMASK, 0xff);
+	D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 0xff);
+	D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+	D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+	D3DDevice_SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+	quad(0, 0, 640, 80, 1000, 1000, 0xff60c060);
+	expect_rectangle(50, 50, 400, 80, 0xffffffffu, 0xff60c060);
+	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+	/* a clear of some stencils, with the bytes drawn into before it and after */
+	draw_into_stencils(&colour);
+	quad(420, 50, 520, 150, 1000, 1000, 0xff000011);
+	draw_into_colours();
+	set_viewport(440, 70, 60, 60);
+	D3DDevice_Clear(0, NULL, CLEAR_STENCIL, 0, 1.0f, 0x22);
+	draw_into_stencils(&colour);
+	quad(460, 90, 480, 110, 1000, 1000, 0xff000033);
+	draw_into_colours();
+	port_backend_counts(after);
+	bool words = port_backend_read_depth_buffer((unsigned char *)g_depth_words, bytes) == bytes;
+	DWORD const wall = 3000u << 8;
+	words = words && words_are(0, 0, 640, 50, CLEARED_DEPTH | 7) && words_are(50, 50, 400, 100, CLEARED_DEPTH | 0x80) &&
+		words_are(300, 100, 400, 200, CLEARED_DEPTH | 0x80) && words_are(100, 100, 200, 200, wall | 7) &&
+		words_are(200, 100, 250, 200, wall | 0xc8) && words_are(250, 100, 300, 200, wall | 0x28);
+	TEST_CHECK("pixel", "blue drawn into the depth buffer's own memory is its stencil byte: round what is nearer, where "
+		"the depth is equal, and times what is there; no depth changes", words);
+	TEST_CHECK("pixel", "a stencil test after it finds the bytes drawn", drawn_as_expected("stencils drawn as colours"));
+	TEST_CHECK("pixel", "a clear of some of the stencils between two such draws leaves each its own",
+		words && words_are(420, 50, 520, 70, CLEARED_DEPTH | 0x11) && words_are(440, 70, 500, 90, CLEARED_DEPTH | 0x22) &&
+		words_are(460, 90, 480, 110, CLEARED_DEPTH | 0x33) && words_are(480, 90, 500, 130, CLEARED_DEPTH | 0x22));
+	TEST_CHECK("pixel", g_drawing && g_computing ? "the card does all of it, with no copy back to the memory" :
+		"without the backend, or on a card with no compute shaders, the memory has the bytes",
+		!g_drawing || !g_computing || after[COPIES_BACK] == before[COPIES_BACK]);
+}
+
 /* The views of a split screen share one depth buffer, and each clears its own part. Their sky lies past the largest
    depth word, with no far plane to cut it (D3DRS_DEPTHCLIPCONTROL 0x10, render_model_draw_with_nodes): its pixels have
    that word, which the cleared buffer holds too, and are drawn. The draw on z before them is for the lighter way, whose
@@ -322,6 +425,7 @@ static void draw_depth_frame(void)
 	test_depth_across_quads();
 	test_visibility_tests();
 	test_depth_offset();
+	test_stencils_drawn_as_colours();
 	test_sky_in_views();
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	present();

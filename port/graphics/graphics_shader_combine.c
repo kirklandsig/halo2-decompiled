@@ -554,7 +554,8 @@ static uint32_t port_shader_blend_factor(struct port_spirv *s, DWORD factor, uin
 /* the pixel blended with the target's: the target's pixel read where this
    one lies (the input attachment), each part taken back to its byte and
    made the destination's part as port_word_color makes it (the byte over
-   255), the two factors, then the operation, kept within 0 and 1 */
+   255), the two factors, then the operation, kept within 0 and 1. An image of
+   stencil bytes has the one part alone that is drawn there, the blue */
 void port_shader_blend(struct port_fragment *f, uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;
@@ -567,7 +568,8 @@ void port_shader_blend(struct port_fragment *f, uint32_t out[4])
 	for (c = 0; c < 4; c++)
 	{
 		uint32_t byte = port_glsl1(s, GLSL_FLOOR,
-			port_add(s, port_mul(s, port_extract(s, pixel, c), port_const_f(s, 255.0f)), port_const_f(s, 0.5f)));
+			port_add(s, port_mul(s, port_extract(s, pixel, key->stencils ? 0 : c), port_const_f(s, 255.0f)),
+				port_const_f(s, 0.5f)));
 		d[c] = port_over_constant(s, byte, PORT_OVER_255);
 		k[c] = port_uniform(f, PORT_U_BLEND, c);
 		source[c] = out[c];
