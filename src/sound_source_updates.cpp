@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Keeps sounds on their objects or around the listener, places looping sounds and tracks clusters within earshot.
+   A cluster is a region of the level. Portals join neighboring clusters, and doors can block them.
    Start at sound_source_update_object and sound_source_update_directional for the source callbacks.
    Their tables are in sound_source_callbacks.cpp. For loops, start at object_looping_sound_get_location.
    For the animation of a unit making a sound, start at sound_source_on_voice_update or
@@ -44,6 +45,7 @@
 #include "sound_playback.h"
 #include "sound_permutation_timing.h"
 #include "structure_geometry.h"
+#include "bit_vector.h"
 
 enum
 {
@@ -210,6 +212,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 									{
 										// The first two fields of a portal are read as an array here. Side 0 is
 										// back_cluster_index and side 1 is front_cluster_index.
+										// Selecting a field by side changes the generated code.
 										object_location.cluster_index = ((short const *)bsp->portals)[
 											door_side + (long)k_portal_stride_in_shorts *
 											bsp->portal_references->portal_indices[(word)machine->first_portal_reference]];
@@ -414,7 +417,8 @@ void sound_audible_clusters_update(void)
 	s_local_camera *listener;
 	long listener_index;
 
-	memset(g_sound_audible_clusters, 0, ((bsp->cluster_count + 31) >> 5) * sizeof(dword));
+	memset(g_sound_audible_clusters, 0,
+		((bsp->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	for (listener_index = 0, listener = ((s_local_cameras *)g_sound_system_globals)->cameras;
 		listener_index < k_sound_listener_count; listener_index++, listener++)
 	{
@@ -424,7 +428,8 @@ void sound_audible_clusters_update(void)
 			{
 				if (sound_cluster_pair_distance(bsp, cluster_index, listener->cluster_index) < k_sound_out_of_reach_distance)
 				{
-					g_sound_audible_clusters[cluster_index >> 5] |= 1 << (cluster_index & 31);
+					g_sound_audible_clusters[cluster_index >> k_bit_vector_dword_shift] |=
+						1 << (cluster_index & k_bit_vector_dword_mask);
 				}
 			}
 		}

@@ -138,7 +138,8 @@ long g_lightmap_palette_count;
 dword **g_407488; // No game code reads or writes this pointer.
 
 // Creates an empty flat texture in the requested format and tells whether it worked.
-// For all three texture shapes, levels counts the mipmaps below full size. The device counts full size too.
+// For all three texture shapes, levels counts the mipmaps, the smaller copies below full size.
+// The device counts full size too.
 // @retail 0x158f0
 bool texture_create_2d(
 	short format,

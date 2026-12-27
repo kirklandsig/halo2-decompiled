@@ -1226,7 +1226,7 @@ bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool is_
 			D3DDevice_SetRenderTarget(target, depth);
 		g_texture_stage_storage.target = target;
 		g_texture_stage_storage.depth = depth;
-		g_texture_stage_storage.target_flag = is_frame_buffer;
+		g_texture_stage_storage.last_surface_change_flag = is_frame_buffer;
 	}
 	return true;
 }
@@ -1587,7 +1587,7 @@ void vertex_shader_cache_initialize(void)
 	g_texture_stage_storage.unused_cache_flag = false;
 	g_texture_stage_storage.target = NULL;
 	g_texture_stage_storage.depth = NULL;
-	g_texture_stage_storage.target_flag = false;
+	g_texture_stage_storage.last_surface_change_flag = false;
 	memset(g_texture_stage_storage.textures[_texture_stage_row_device], 0, sizeof(g_texture_stage_storage.textures[_texture_stage_row_device]));
 	memset(g_texture_stage_storage.textures[_texture_stage_row_next_draw], 0, sizeof(g_texture_stage_storage.textures[_texture_stage_row_next_draw]));
 	g_vertex_shader_cache = physical_memory_new("vertex shader lruv cache", k_vertex_instruction_limit, 0, k_vertex_shader_binding_count,

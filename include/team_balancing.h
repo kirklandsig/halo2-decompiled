@@ -5,14 +5,14 @@
 
 /* Assigns players to teams and returns true if the initial assignment fits within maximum_team_size.
    Accepts up to 16 players and one to four teams. With use_parties, equal party indices (0 to 15)
-   keep players together. Otherwise each player forms a party. With flag_parties, parties in the
-   inclusive size range flag_minimum to flag_maximum can swap only with others in that range.
+   keep players together. Otherwise each player forms a party. With has_party_teams, parties in the
+   inclusive size range party_team_minimum to party_team_maximum can swap only with others in that range.
    Assigns the largest parties first to the smallest teams. Matchmaking uses each player's playlist
    level as the weight. optimize tries swaps to balance player counts first, then team totals and
    weights at each rank. Writes team indices in player order on success.
    If the initial assignment exceeds maximum_team_size, returns false and leaves team_indices alone. */
 bool __fastcall balance_teams(
-	long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
+	long team_count, long maximum_team_size, bool has_party_teams, long party_team_minimum, long party_team_maximum,
 	bool use_parties, long player_count, long const *party_indices, long const *weights, bool optimize,
 	long *team_indices);
 
@@ -20,7 +20,7 @@ bool __fastcall balance_teams(
    Uses zero weights and makes no swaps. Only on success does imbalance receive the difference
    in player counts between the largest and smallest teams. */
 bool __fastcall balance_teams_by_count(
-	long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
+	long team_count, long maximum_team_size, bool has_party_teams, long party_team_minimum, long party_team_maximum,
 	bool use_parties, long player_count, long const *party_indices, long *imbalance);
 
 /* Tests whether the extra players fit as one new party, or individually if use_parties is false.
@@ -28,8 +28,8 @@ bool __fastcall balance_teams_by_count(
    enabled, leave room for an index one greater than the largest existing one.
    Each remaining open slot offsets one player of imbalance before the maximum_imbalance test. */
 bool __fastcall balance_teams_can_add(
-	long extra_count, long team_count, long maximum_team_size, bool flag_parties, long flag_minimum,
-	long flag_maximum, bool use_parties, long maximum_imbalance, long player_count,
+	long extra_count, long team_count, long maximum_team_size, bool has_party_teams, long party_team_minimum,
+	long party_team_maximum, bool use_parties, long maximum_imbalance, long player_count,
 	long const *party_indices);
 
 #endif

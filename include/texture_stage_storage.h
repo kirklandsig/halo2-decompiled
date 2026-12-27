@@ -19,7 +19,8 @@ enum
 
 /* textures[0] holds the textures set on the device, textures[1] those wanted for the next draw.
    texture_stages_apply (src/render_device.cpp) steps from one row to the other by address, so the two rows
-   must lie side by side. render_target_bind_surfaces saves target_flag only when a surface changes. */
+   must lie side by side. render_target_bind_surfaces saves last_surface_change_flag only when a
+   surface changes. */
 struct s_texture_stage_storage
 {
 	D3DBaseTexture *textures[k_texture_stage_row_count][k_texture_stage_count];
@@ -27,12 +28,12 @@ struct s_texture_stage_storage
 	byte unused_cache_flag; /* Cleared at initialization and never read. */
 	D3DSurface *target;
 	D3DSurface *depth;
-	byte target_flag;
+	byte last_surface_change_flag;
 };
 
 CHECK_OFFSET(s_texture_stage_storage, unused_cache_flag, 0x28);
 CHECK_OFFSET(s_texture_stage_storage, target, 0x2c);
-CHECK_OFFSET(s_texture_stage_storage, target_flag, 0x34);
+CHECK_OFFSET(s_texture_stage_storage, last_surface_change_flag, 0x34);
 
 extern s_texture_stage_storage g_texture_stage_storage;
 

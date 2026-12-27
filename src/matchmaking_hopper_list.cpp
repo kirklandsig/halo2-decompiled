@@ -914,7 +914,7 @@ static __forceinline s_matchmaking_hopper_file *matchmaking_hopper_file_allocate
 			result = (s_matchmaking_hopper_file *)texture_cache_borrow_memory(sizeof(*result), 0, 0, 0);
 			if (result)
 				break;
-			if (retries < k_texture_cache_borrow_attempts)
+			if (retries < k_texture_cache_borrow_maximum_updates)
 			{
 				retries++;
 				texture_cache_update_frame();

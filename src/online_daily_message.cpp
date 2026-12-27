@@ -222,7 +222,7 @@ bool __stdcall message_of_the_day_received(s_pending_request *request)
 			if (source && size > 0 && zlib_block_get_unpacked_size(source, size) == sizeof(s_daily_message_data))
 			{
 				byte *allocation = (byte *)texture_cache_borrow_with_timeout(sizeof(s_daily_message_data),
-					0, 0, 0, k_texture_cache_borrow_attempts, k_texture_cache_borrow_timeout_seconds);
+					0, 0, 0, k_texture_cache_borrow_maximum_updates, k_texture_cache_borrow_timeout_seconds);
 				if (allocation)
 				{
 					long decompressed = 0;

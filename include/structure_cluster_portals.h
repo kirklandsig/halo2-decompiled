@@ -64,8 +64,8 @@ real __fastcall structure_portal_distance_to_point(
 /* Set sky_index to the cluster's sky or NONE, and return whether that sky has a model.
    A cluster without a sky uses the first scenario sky if one exists and
    k_scenario_first_sky_is_default_flag is set. A cluster_index of NONE skips this fallback.
-   Set found only for a model with a clear color, which a view takes as its background color.
-   Otherwise set it to false and leave clear_color untouched. */
-bool __fastcall cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *found);
+   has_clear_color is true only for a model with a clear color, which a view takes as its background color.
+   When has_clear_color is false, clear_color stays untouched. */
+bool __fastcall cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *has_clear_color);
 
 #endif

@@ -294,7 +294,7 @@ c_havok_abstract_allocator *havok_physical_pool_get(void)
 
 		do
 		{
-			block = (byte *)texture_cache_borrow_with_timeout(size, 0, 0, 0, k_texture_cache_borrow_attempts,
+			block = (byte *)texture_cache_borrow_with_timeout(size, 0, 0, 0, k_texture_cache_borrow_maximum_updates,
 				k_texture_cache_borrow_timeout_seconds);
 			g_havok_borrowed_texture_block = (long)block;
 		}
