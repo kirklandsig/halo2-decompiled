@@ -95,7 +95,8 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 		{
 			datum = pool->data + pool->size * index;
 			iterator->iterator.index = index;
-			iterator->iterator.datum_index = (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | index;
+			// The salt distinguishes successive clumps that reuse the same pool index.
+			iterator->iterator.datum_index = (((s_clump *)datum)->salt << k_record_pool_salt_shift) | index;
 		}
 		else
 		{

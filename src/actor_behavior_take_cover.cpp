@@ -3,7 +3,8 @@
    (0x2c). Vehicles move to a position at the right range from their target (0x54).
    An object marker gives a place and orientation for a cover pose. Area searches and swarms
    also use the target priority check here. For the search for cover, start at actor_behavior_cover_move,
-   at the end. */
+   at the end. The actor's slot stores the state of the current behavior. Cover and peek
+   pass that state back and forth when the actor changes pose. */
 
 #include "object_kinds.h"
 #include "object_markers.h"
@@ -610,7 +611,7 @@ bool __stdcall actor_behavior_vehicle_reposition_start(long actor_index, s_slot 
 // Returns to combat on arrival or once the target stays beyond the preferred range
 // longer than allowed. Losing the vehicle, the target or the vehicle settings ends repositioning.
 // @retail 0x1ad5b0
-short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
@@ -829,7 +830,8 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 	bool result = false;
 	if (actor->unit_index != NONE)
 	{
-		// The search starts in the unit's cluster.
+		// The search starts in the unit's cluster. unit->leaf_bits identifies the region of space,
+		// and unit->cluster_and_bsp_bits packs the cluster and level section into one word.
 		s_object_common_datum *unit = OBJECT_DATUM_AT(actor->unit_index);
 		dword unit_location[2];
 		// Both location words are read by byte offset to match the original's code.
@@ -1036,6 +1038,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
+	// The observation lookup takes the full target reference behind the list node.
 	s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(actor->prop_ref_index));
 	bool has_object_markers = false;
 	state->is_in_cover = false;

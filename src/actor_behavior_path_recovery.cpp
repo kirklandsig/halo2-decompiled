@@ -75,7 +75,7 @@ struct s_recovery_state
 	byte unknown05[sizeof(s_slot) - sizeof(s_slot_header) - 5];
 };
 
-// Start and evaluate use the whole slot. Movement addresses local_variables directly.
+// Start and evaluate use the whole slot. Movement uses a pointer to the recovery state after the header.
 struct s_recovery_slot
 {
 	s_slot_header header;
@@ -197,11 +197,10 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	s_actor_view *actor = actor_get(actor_index);
 	real closest_distance = k_initial_prop_distance;
 	s_iterator iterator;
-	s_prop_node_view *node;
+	s_prop_datum *node;
 
 	actor_prop_iterator_begin(actor_index, &iterator);
-	// The contact iterator supplies full prop references. Only the node fields matter here.
-	while ((node = (s_prop_node_view *)actor_advance_contact_walk(&iterator)) != NULL)
+	while ((node = actor_advance_contact_walk(&iterator)) != NULL)
 	{
 		if (node->tracking_index != NONE && node->visual_detection_level >= _detection_clear && closest_distance > node->distance)
 		{
@@ -295,7 +294,7 @@ short __stdcall actor_behavior_path_recovery_priority(long actor_index)
 
 // Ends recovery when the firing position search clears the isolation count, even if it selects no position.
 // @retail 0x1c2100
-short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_recovery_slot *state = (s_recovery_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -324,7 +323,7 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 {
-	s_recovery_state *state = (s_recovery_state *)slot->local_variables;
+	s_recovery_state *state = &((s_recovery_slot *)slot)->recovery;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (!actor->has_movement_override && !actor->is_airborne && actor->can_update_path)

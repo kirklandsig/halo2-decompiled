@@ -22,11 +22,6 @@
 #include "vector_magnitudes.h"
 #include "ai.h"
 
-enum
-{
-	_firing_position_search_search = 5
-};
-
 #define k_follow_vehicle_distance_squared 100.0f
 #define k_follow_on_foot_distance_squared 16.0f
 #define k_fall_behind_distance_scale_squared 2.25f
@@ -48,7 +43,7 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 			// Only the scoring view names the flag for following a leader.
 			s_firing_position_search_context *context = (s_firing_position_search_context *)&request;
 			memset(&request, 0, sizeof(request));
-			*(short volatile *)&request.type = _firing_position_search_search;
+			*(short volatile *)&request.type = _firing_position_search_target_or_leader;
 			*(bool volatile *)&request.has_explicit_point = true;
 			object_get_world_position(((volatile s_squad_datum *)squad)->target_object_index, &request.explicit_point);
 			s_location_view *location = &request.explicit_location;
@@ -168,7 +163,7 @@ bool __stdcall actor_behavior_start_reset_movement(long actor_index, s_slot *slo
 
 // Continues until arrival, loss of the squad or leader, or an order that no longer calls for following.
 // @retail 0x1b0a10
-short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_none;
 

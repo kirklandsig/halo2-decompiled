@@ -2,7 +2,8 @@
 /* Chooses a character's next action by following each behavior group's choice of child.
    Start at actor_behavior_run_decision_step to see how timers and requests affect the choice.
    Start at actor_behavior_tables_initialize to see how each actor class changes the groups' child lists.
-   The stack of running behaviors is in actor_behavior.cpp. */
+   The stack of running behaviors is in actor_behavior.cpp. Each level has a slot for one behavior.
+   A decision stamp identifies one decision step. A refusal marked with it lasts for this step alone. */
 
 #include "bit_vector.h"
 #include <string.h>
@@ -158,6 +159,7 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 }
 
 // Marks the handlers of all behaviors the actor runs now with a new stamp.
+// This counter advances on each walk of the stack, independently of the decision stamp.
 // @retail 0x1a6f70
 void actor_behavior_stamp_running(long owner_index)
 {

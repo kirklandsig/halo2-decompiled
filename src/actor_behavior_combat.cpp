@@ -2,6 +2,7 @@
 // The combat group chooses how to fight. Its ranged attack child manages aim, fire, cover and callouts.
 // The firing position search also uses the weapon range limits here, and movement checks the line of fire.
 // Start at actor_behavior_combat_choose for the choice of combat action.
+// Each behavior keeps its state in a slot. A prop reference records what the actor knows about an object.
 
 #include "actor_behavior_combat.h"
 #include "actor_behavior.h"
@@ -85,7 +86,7 @@ short __stdcall actor_behavior_combat_priority(long actor_index)
 
 // Keeps the combat group running while the current target still qualifies.
 // @retail 0x1aebb0
-short __stdcall actor_behavior_combat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_combat_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	return actor_behavior_combat_priority(actor_index) > 0 ? g_actor_behavior_result_continue : g_actor_behavior_result_none;
 }
@@ -533,7 +534,7 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 		else
 			actor_predict_aim_origin(actor->unit_index, aim_mode, &base_position, NULL, NULL, &position);
 	}
-	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, &position);
+	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0 /* root */, &position);
 	if (leaf_index != NONE)
 		cluster_index = g_loaded_level_section->leaves[leaf_index].cluster_index;
 	return ai_rate_line_of_sight((short)cluster_index, &position, &observation->sight_point,

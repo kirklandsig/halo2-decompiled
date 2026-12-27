@@ -35,7 +35,6 @@
 enum
 {
 	_dialogue_search_area = 0x4c,
-	_firing_position_search_search = 5,
 	_search_exhausted = 2,
 	_difficulty_melee_cooldown = 0x15
 };
@@ -113,7 +112,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 	{
 		// The scorer flags visited areas and points in clear view less than six units along the approach.
 		memset(&request, 0, sizeof(request));
-		request.type = _firing_position_search_search;
+		request.type = _firing_position_search_target_or_leader;
 		request.search_prop_ref_index = actor->prop_ref_index;
 		request.checks_visited_areas = true;
 		request.last_detection_time = view->last_detection_time;

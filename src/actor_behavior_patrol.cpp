@@ -150,6 +150,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 			word zone_index = iterator.unsigned_zone_index;
 			s_scenario_firing_zone *zones = g_scenario->candidate_zones;
 			s_firing_area *areas = zones[zone_index].areas;
+			// A center bound to an object node moves with that object.
 			// Score the area's center in world space. target is &areas[area_index].center.
 			// Byte addressing preserves the stack layout of the scoring loop.
 			s_path_node_position *target = (s_path_node_position *)((byte *)areas +
@@ -199,6 +200,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 		history_index++;
 	}
 	while (history_index < k_firing_position_history_count);
+	// The retry chooses the first destination of the new circuit. Its return value is ignored.
 	actor_patrol_select_destination(actor_index, choice);
 	return true;
 }

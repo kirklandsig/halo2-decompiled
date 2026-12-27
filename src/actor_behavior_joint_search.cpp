@@ -205,7 +205,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 
 				s_prop_state_view *node_state = prop_node_state(node);
 #pragma inline_depth(0)
-				s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
+				s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
 #pragma inline_depth()
 				long shared_prop_ref_index = joint->prop_ref_index;
 
@@ -221,7 +221,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 							target->actor_index, shared_prop_ref_index);
 						if (view)
 						{
-							s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)target);
+							s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)target);
 
 							if (target_view)
 								view->last_seen_position = target_view->last_seen_position;
@@ -271,7 +271,7 @@ done:
 // period the target is too far from its recorded position. Each actor may announce the search
 // two to four seconds after joining.
 // @retail 0x1b4bd0
-short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_joint_search_slot *state = (s_joint_search_slot *)slot;
 	short result = g_actor_behavior_result_continue;

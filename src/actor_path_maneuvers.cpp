@@ -90,6 +90,7 @@ enum
 
 #define k_minimum_steering_component 0.5f
 #define k_minimum_heading_length 0.0001f
+#define k_velocity_alignment_bias 2.0f
 #define k_velocity_alignment_scale 0.33333334f
 #define k_turn_slowdown_radii 2.0f
 #define k_turn_offset_scale 1.5f
@@ -223,8 +224,8 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 		{
 			s_actor_moving *actor = actor_moving_get(actor_index);
 			attempts = 2;
-			// Read the raw movement byte and try the side the actor is moving toward.
-			if (((s_actor_view *)actor)->moving_flag)
+			// A moving actor tries the side it is already heading toward first.
+			if (actor->is_moving)
 			{
 				vector2f left = { 0.0f - heading->y, heading->x };
 				real side = dot_product2d((vector2f const *)&actor->path_direction, &left);
@@ -990,6 +991,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 		// Find the surface leading to this waypoint.
 		if (actor_is_following_path(actor_index))
 		{
+			// This is &actor->path_entries[actor->signed_path_index].
 			// Keep the signed byte stride here for the compiler.
 			entry = (s_actor_point_entry *)((byte *)actor->path_entries +
 				actor->signed_path_index * (long)sizeof(s_actor_point_entry));
@@ -1120,7 +1122,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 		velocity.xy = object->velocity.xy;
 		planar_normalize(&velocity);
 		// Opposing velocity gives one third speed, aligned velocity gives full speed.
-		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + 2.0f) * k_velocity_alignment_scale;
+		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + k_velocity_alignment_bias) * k_velocity_alignment_scale;
 	}
 
 	// Start slowing for turns at twice the approach radius.
@@ -1281,6 +1283,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 
 				if (can_move)
 				{
+					// This copies direction into request.positioned_pose.facing.
 					// The facing is written through its address to match the original's code.
 					*(vector3f *)((byte *)&request + (long)offsetof(s_unit_request, positioned_pose.facing)) = direction;
 					request.positioned_pose.point = target;

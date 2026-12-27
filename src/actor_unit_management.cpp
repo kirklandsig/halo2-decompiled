@@ -441,7 +441,7 @@ void actor_clear_bsp_locations(long actor_index)
 	actor_reset_state(actor_index);
 	if (actor->goal_type == _goal_point)
 		actor->goal_sector_index = NONE;
-	actor->destination_node = NONE;
+	actor->destination_sector_index = NONE;
 	if (actor->is_swarm && actor->swarm_index != NONE)
 		swarm_creatures_clear_bsp_locations(actor->swarm_index);
 	for (short i = 0; i <= actor->current; ++i)

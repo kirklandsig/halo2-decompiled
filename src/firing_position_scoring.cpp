@@ -63,7 +63,6 @@ enum e_firing_position_search_type
 	_firing_position_search_cover = 2,
 	_firing_position_search_inspection = 3,
 	_firing_position_search_squad_area = 4,
-	_firing_position_search_search = 5,
 	_firing_position_search_avoid_hazard = 6,
 	_firing_position_search_reposition = 7,
 	_firing_position_search_after_search = 8
@@ -77,7 +76,7 @@ enum e_firing_position_search_flags
 	k_firing_position_search_cover_flag = 1 << _firing_position_search_cover,
 	k_firing_position_search_inspection_flag = 1 << _firing_position_search_inspection,
 	k_firing_position_search_squad_area_flag = 1 << _firing_position_search_squad_area,
-	k_firing_position_search_search_flag = 1 << _firing_position_search_search,
+	k_firing_position_search_target_or_leader_flag = 1 << _firing_position_search_target_or_leader,
 	k_firing_position_search_avoid_hazard_flag = 1 << _firing_position_search_avoid_hazard,
 	k_firing_position_search_reposition_flag = 1 << _firing_position_search_reposition,
 	k_firing_position_search_after_search_flag = 1 << _firing_position_search_after_search
@@ -1873,7 +1872,7 @@ firing_position_pre_evaluator g_firing_position_pre_evaluator_table[k_firing_pos
 	{k_firing_position_search_squad_area_flag, firing_position_score_area_proximity},
 	{k_firing_position_search_after_search_flag, firing_position_score_target_proximity},
 	{k_firing_position_search_retreat_flag | k_firing_position_search_reposition_flag, firing_position_score_reposition_distance},
-	{k_firing_position_search_search_flag, firing_position_score_search_area},
+	{k_firing_position_search_target_or_leader_flag, firing_position_score_search_area},
 	{k_firing_position_search_inspection_flag, firing_position_score_inspection_range},
 	{k_firing_position_search_retreat_flag | k_firing_position_search_cover_flag, firing_position_score_threat_clearance},
 	{k_firing_position_search_combat_flag | k_firing_position_search_cover_flag |
@@ -1885,7 +1884,7 @@ firing_position_post_evaluator g_firing_position_post_evaluator_table[] =
 	{k_firing_position_search_combat_flag | k_firing_position_search_avoid_hazard_flag, firing_position_score_combat_visibility},
 	{k_firing_position_search_inspection_flag, firing_position_score_inspection_visibility},
 	{k_firing_position_search_retreat_flag | k_firing_position_search_cover_flag, firing_position_score_concealment},
-	{k_firing_position_search_search_flag, firing_position_score_search_visibility},
+	{k_firing_position_search_target_or_leader_flag, firing_position_score_search_visibility},
 	{k_firing_position_search_reposition_flag, firing_position_score_reposition_visibility},
 	{k_firing_position_search_all_mask, firing_position_score_access},
 	{0, NULL},
@@ -1954,7 +1953,7 @@ void __stdcall firing_position_classify_visibility(
 	short search_type = ((s_firing_position_request *)context)->type;
 
 	// When searching without a leader, test what the actor can see from its current position.
-	if (search_type == _firing_position_search_search && !context->is_following_leader)
+	if (search_type == _firing_position_search_target_or_leader && !context->is_following_leader)
 	{
 		if (candidate->approach_length < k_search_visibility_approach_distance)
 		{

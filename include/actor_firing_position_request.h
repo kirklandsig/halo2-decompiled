@@ -8,6 +8,10 @@
 #include "actor_datum.h"
 #include "firing_position_approaches.h"
 
+/* A lost target and a squad leader use the same search. The scoring context's
+   is_following_leader flag selects the rules for staying near the leader. */
+enum { _firing_position_search_target_or_leader = 5 };
+
 enum { k_after_search_preferred_flags = 1 };
 enum { k_maximum_firing_position_candidates = 0x200 };
 
@@ -45,7 +49,8 @@ struct s_firing_position_candidate_view
 	real path_clearance;
 	real target_distance_squared;
 	/* Both directions lead from the target toward the candidate. The first follows
-	   the start of the route. The second points straight at the candidate. */
+	   the start of the route, or points straight there without a route search.
+	   The second always points straight at the candidate. */
 	vector3f target_path_direction;
 	vector3f direct_target_direction;
 	bool is_valid;

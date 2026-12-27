@@ -524,18 +524,19 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				}
 				else if (action->pose_mode == _unit_pose_none)
 				{
-					s_path_surface_link_view *surface = (s_path_surface_link_view *)
-						pathfinding_get_current_block()->surfaces + surface_index;
+					s_pathfinding_surface *surface = &pathfinding_get_current_block()->surfaces[surface_index];
 					// A vertical exit counts as reached without starting a climb.
-					if (surface->vertical_mode == _vertical_exit)
+					// The mode is compared as an unsigned word, as in the link view.
+					if ((word)surface->vertical_mode == _vertical_exit)
 					{
 						*reached = true;
 					}
 					else
 					{
 						pathfinding = pathfinding_get_current_block();
-						surface = (s_path_surface_link_view *)pathfinding->surfaces + step->surface_index;
-						point3f const *start = &pathfinding->vertices[surface->first_vertex];
+						surface = &pathfinding->surfaces[step->surface_index];
+						// Only the link view names the first vertex in the packed edge index.
+						point3f const *start = &pathfinding->vertices[((s_path_surface_link_view *)surface)->first_vertex];
 						point3f const *facing_vertex = &pathfinding->vertices[surface->second_vertex];
 						s_vertical_move_request request;
 						request.type = _unit_request_enter_vertical;
@@ -719,10 +720,10 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				long period_ticks = game_time_seconds_to_ticks(retreat->weave_period_seconds);
 				if (k_weave_full_distance > distance)
 					angle = (distance - k_weave_minimum_distance) * angle * k_weave_fade_rate;
-				short half_period = (short)(actor->control.weave.weave_ticks * 2 / (short)period_ticks);
-				if (half_period == _weave_second_half)
+				short half_period_index = (short)(actor->control.weave.weave_ticks * 2 / (short)period_ticks);
+				if (half_period_index == _weave_second_half)
 					angle = -angle;
-				else if (half_period > _weave_second_half)
+				else if (half_period_index > _weave_second_half)
 					actor->control.weave.weave_ticks = 0;
 				vector3d_rotate_about_axis(&turned, g_real_math_up3d, (real)sin(angle), (real)cos(angle));
 
@@ -807,8 +808,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		real facing_cosine = dot3f(&actor->input.forward, &facing);
 		if (actor->control.movement.is_turning_in_place && !(facing_threshold > k_transition_facing_cosine))
 			facing_threshold = k_transition_facing_cosine;
-		bool moving = facing_cosine > facing_threshold;
-		if (moving)
+		bool aligned_to_walk = facing_cosine > facing_threshold;
+		if (aligned_to_walk)
 		{
 			if (path_can_use_ground_contact(actor->identity.unit.unit_index))
 			{
@@ -852,7 +853,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						{
 							if (!(facing_threshold > k_blocked_facing_cosine))
 								facing_threshold = k_blocked_facing_cosine;
-							moving = facing_cosine > facing_threshold;
+							aligned_to_walk = facing_cosine > facing_threshold;
 						}
 
 						// Prepare a jump when a jump-transition edge is within reach.
@@ -884,7 +885,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 
 		// Apply throttle along just one axis or finish turning in place.
-		if (moving)
+		if (aligned_to_walk)
 		{
 			switch (axis)
 			{

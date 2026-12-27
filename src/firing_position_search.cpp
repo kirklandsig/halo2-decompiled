@@ -58,7 +58,6 @@ enum
 	_firing_position_search_cover = 2,
 	_firing_position_search_inspection = 3,
 	_firing_position_search_squad_area = 4,
-	_firing_position_search_search = 5,
 	_firing_position_search_avoid_hazard = 6,
 	_firing_position_search_reposition = 7,
 	_firing_position_search_after_search = 8
@@ -728,7 +727,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	ai_object_get_position(unit_index, origin);
 
 	// Searches and inspections measure routes outward from the target.
-	parameters->needs_target_path = parameters->type == _firing_position_search_search ||
+	parameters->needs_target_path = parameters->type == _firing_position_search_target_or_leader ||
 		parameters->type == _firing_position_search_after_search ||
 		parameters->type == _firing_position_search_inspection;
 	parameters->has_point = false;

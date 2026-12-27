@@ -171,7 +171,7 @@ short __stdcall actor_behavior_priority_high(long actor_index)
 // Once the joint behavior is running, the initiator signals a rally if another participant remains.
 // If alone, it gives up. Other participants wait for the rally or abort signal.
 // @retail 0x1adce0
-short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -219,7 +219,7 @@ long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 	for (invitation = joint_next_unexpired_invitation(&iterator); invitation;
 		invitation = joint_next_unexpired_invitation(&iterator))
 	{
-		if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
+		if (joint_accept_invitation(actor_index, iterator.reference.entry_index, state))
 		{
 			joint_index = invitation->joint_index;
 			if (joint_index != NONE)
@@ -262,7 +262,7 @@ short __stdcall actor_behavior_joint_rally_gather_candidates(long actor_index, l
 // Ends the wait if the threat disappears. When the timer expires it requests a rally and bars the wait for
 // the rest of this decision.
 // @retail 0x1ade70
-short __stdcall actor_behavior_retreat_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_retreat_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_retreat_wait_state *state = &((s_retreat_wait_slot *)slot)->wait;
 	short result;
@@ -569,7 +569,7 @@ struct s_retreat_path_destination
 	bool has_destination;
 	byte unknown55[3];
 	s_path_node_position destination;
-	long destination_node_index;
+	long destination_sector_index;
 	real destination_radius;
 };
 
@@ -625,7 +625,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		long actor_sector_index = actor->path_location.sector_index;
 		search_destination->has_destination = true;
 		search_destination->destination = actor->path_location.point;
-		search_destination->destination_node_index = actor_sector_index;
+		search_destination->destination_sector_index = actor_sector_index;
 		search_destination->destination_radius = 0.0f;
 		if (path_search_run(scratch))
 		{

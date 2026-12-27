@@ -3,6 +3,8 @@
 // The driver can bring the vehicle and its riders into the same squad. Other triggers request that drivers
 // patrol, go to the squad's areas or crouch. Start at actor_behavior_vehicle_enter_join near the end.
 // ai_actor_vehicle_entered handles the squad changes once the unit sits down.
+// Actors entering together share a group record called the joint. Each actor keeps its own
+// seat choice and membership in the behavior slot.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -124,7 +126,7 @@ static inline void slot_vehicle_select(s_slot *slot, long vehicle_index, real ne
 	selection->flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag | (long)k_entry_has_vehicle_flag;
 }
 
-short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool candidate_slot);
+short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_slot_target_list *joint_data);
 bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot, long joint_address);
@@ -453,6 +455,8 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 				if (TEST_FIELD_BIT(tag->seats[i].flags.controls_weapon))
 					seat = &tag->seats[i];
 			}
+
+			// The seat's yaw limits apply to the horizontal angle from the gun to the target.
 			if (seat)
 			{
 				s_prop_state_view *state = prop_node_state(prop_node_get(prop_ref_index));
@@ -771,13 +775,14 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 		{
 			byte *buffer = ai_scratch_buffer_get();
 			bool prepared = false;
-			s_prop_node_view *node = (s_prop_node_view *)actor_advance_contact_walk(&iterator);
+			s_prop_datum *node = actor_advance_contact_walk(&iterator);
 			while (node)
 			{
 				if (node->type == _prop_vehicle_without_actor && node->state >= _prop_perceived && node->state <= _prop_just_lost)
 				{
 					s_slot_object_view *vehicle = object_get(node->object_index);
 					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[vehicle->tag_index & k_tag_index_mask].bytes;
+					// The common object record supplies the damage flags missing from the slot view.
 					if (!TEST_FIELD_BIT(((s_object_common_datum *)vehicle)->body_depleted) &&
 						!TEST_FIELD_BIT(tag->flags.is_excluded_from_search) &&
 						vehicle->squad_index != NONE && actor_vehicle_has_free_seat(actor_index, node->object_index))
@@ -797,7 +802,8 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 							real score = node->distance * state_weight * type_weight * ownership_weight;
 							if (score < best_score)
 							{
-								s_prop_state_view *state = prop_node_state(node);
+								// The observation lookup expects the behavior's view of the prop reference.
+								s_prop_state_view *state = prop_node_state((s_prop_node_view *)node);
 								prop_update_path_location(iterator.index);
 								if (state->sector_index != NONE)
 								{
@@ -846,7 +852,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 						}
 					}
 				}
-				node = (s_prop_node_view *)actor_advance_contact_walk(&iterator);
+				node = actor_advance_contact_walk(&iterator);
 			}
 
 			// Try to flip an overturned vehicle before entering it.
@@ -1102,7 +1108,7 @@ static c_slot_mask_initializer actor_vehicle_enter_initialize_mask(g_actor_behav
    driver whose joint has other members goes on, so that they can get in. A seated member of such a joint asks
    to speak, unless the joint suppresses that. */
 // @retail 0x1ba4e0
-short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
@@ -1354,7 +1360,7 @@ long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
 				accept = true;
 			if (accept)
 			{
-				if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
+				if (joint_accept_invitation(actor_index, iterator.reference.entry_index, &state->joint))
 				{
 					joint_index = entry->joint_index;
 					break;
@@ -1435,7 +1441,7 @@ failed:
 		result = joint_index;
 		if (joint_index != NONE)
 		{
-			joint_remove_participant((s_joint_behavior_state *)slot);
+			joint_remove_participant(&state->joint);
 			result = NONE;
 		}
 	}

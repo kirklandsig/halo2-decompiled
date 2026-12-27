@@ -91,7 +91,7 @@ struct s_actor_melee_state
 	real extended_strike_reach;
 };
 
-// The move callbacks also test the whole slot before taking a pointer to local_variables.
+// The move callbacks also test the whole slot before taking a pointer to the attack state after the header.
 struct s_actor_melee_slot
 {
 	s_slot_header header;
@@ -168,7 +168,7 @@ short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slo
 // Otherwise ends the attack if a strike has started or the behavior is disabled.
 // In all other cases the attack continues.
 // @retail 0x1a9cf0
-short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_melee_slot *state = (s_actor_melee_slot *)slot;
@@ -448,7 +448,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 		!((s_actor_melee_slot *)slot)->attack.should_abort && !((s_actor_melee_slot *)slot)->attack.approach_failed)
 	{
 		// Check the pursuit limits while the actor is still closing on the target.
-		s_actor_melee_state *state = (s_actor_melee_state *)slot->local_variables;
+		s_actor_melee_state *state = &((s_actor_melee_slot *)slot)->attack;
 		s_prop_node_view *target_prop = NULL;
 		if (actor->prop_ref_index != NONE)
 		{
@@ -636,7 +636,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 		result = !((s_actor_melee_slot *)slot)->attack.should_abort && !((s_actor_melee_slot *)slot)->attack.approach_failed;
 		if (result)
 		{
-			s_actor_melee_state *state = (s_actor_melee_state *)slot->local_variables;
+			s_actor_melee_state *state = &((s_actor_melee_slot *)slot)->attack;
 			s_actor_view *actor = actor_get(actor_index);
 			s_character_melee_settings *settings = (s_character_melee_settings *)actor_get_character_melee_settings(
 				actor_index);

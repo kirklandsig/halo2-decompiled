@@ -87,6 +87,7 @@ bool actor_update_bsp_locations(long actor_index)
 		s_prop_node_view *prop;
 		while ((prop = s_prop_step::next(&prop_ref_index)) != NULL)
 		{
+			// The observation lookup takes the full reference behind the list node.
 			s_actor_object_observation *known_prop = prop_state_get_from_ref((s_prop_datum *)prop);
 			s_prop_tracking_view *view = NULL;
 			if (prop->tracking_index != NONE)
@@ -131,6 +132,7 @@ bool actor_update_bsp_locations(long actor_index)
 	return *result_reference;
 }
 
+// Returns the unit record for the object index, including its death request flags.
 inline s_unit_record *actor_unit_get(long object_index)
 {
 	return (s_unit_record *)OBJECT_DATUM_AT(object_index);
