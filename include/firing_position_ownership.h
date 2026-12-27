@@ -37,7 +37,7 @@ struct s_firing_position_definition_view
 		struct
 		{
 			point3f position;
-			short output_index;
+			short binding_index; /* Object node the point follows, or NONE for world coordinates. */
 			union
 			{
 				word flags;
@@ -56,7 +56,7 @@ struct s_firing_position_definition_view
 };
 CHECK_SIZE(s_firing_position_definition_view, 0x20);
 CHECK_OFFSET(s_firing_position_definition_view, point, 0);
-CHECK_OFFSET(s_firing_position_definition_view, output_index, 0xc);
+CHECK_OFFSET(s_firing_position_definition_view, binding_index, 0xc);
 CHECK_OFFSET(s_firing_position_definition_view, facing_angles, 0x18);
 CHECK_OFFSET(s_firing_position_definition_view, yaw, 0x18);
 CHECK_OFFSET(s_firing_position_definition_view, area_index, 0x10);

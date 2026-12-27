@@ -81,7 +81,7 @@ struct s_frame_storage
 				s_frame_camera camera;
 				struct
 				{
-					byte unknown18[0x30]; /* Start of camera through scale. */
+					byte camera_before_rectangle[0x30]; /* Start of camera through scale. */
 					word top;
 					word left;
 					word bottom;

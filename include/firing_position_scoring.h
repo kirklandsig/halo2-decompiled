@@ -19,7 +19,7 @@
 struct s_firing_position_source_record
 {
 	point3f position;
-	short output_index; /* Path node for the position, or NONE for world coordinates. */
+	short binding_index; /* Path node for the position, or NONE for world coordinates. */
 	union
 	{
 		struct
@@ -35,7 +35,7 @@ struct s_firing_position_source_record
 };
 CHECK_SIZE(s_firing_position_source_record, 0x18);
 CHECK_OFFSET(s_firing_position_source_record, position, 0);
-CHECK_OFFSET(s_firing_position_source_record, output_index, 0xc);
+CHECK_OFFSET(s_firing_position_source_record, binding_index, 0xc);
 
 /* The search measures paths to the candidate from both the actor and the target.
    Distances are in world units. Unmeasured path lengths and clearance start at FLT_MAX.

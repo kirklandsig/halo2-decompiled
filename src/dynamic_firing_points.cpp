@@ -67,7 +67,8 @@ enum
 #define DYNAMIC_FIRING_SET_GET(index) \
 	((s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data + ((index) & k_record_pool_index_mask) * sizeof(s_dynamic_firing_set)))
 
-// Release the set and even a scenario position claim. Remember the owner for a later retry.
+// Detaches the actor and releases its position claims, including any scenario claim.
+// The actor keeps the owner for a later retry.
 // The last user frees the set.
 // @retail 0x26dc20
 void dynamic_firing_points_detach_actor(long actor_index)
@@ -246,10 +247,10 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 				point.z = z;
 
 				// Test reachability in the same coordinate system as the owner's ground point.
-				short output_index = record->point.binding_index;
-				if (path_node_point_from_world(output_index, &point, &output->point))
+				short binding_index = record->point.binding_index;
+				if (path_node_point_from_world(binding_index, &point, &output->point))
 				{
-					output->binding_index = output_index;
+					output->binding_index = binding_index;
 					if (path_find_reachable_sector(&record->point.point, &output->point, record->sector_index, output_sector))
 					{
 						if (output_world_point)

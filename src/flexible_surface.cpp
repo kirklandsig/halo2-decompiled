@@ -160,11 +160,13 @@ static inline s_surface_record *surface_record(long index)
 	return (s_surface_record *)(g_cloths->data + (index & k_record_pool_index_mask) * (long)sizeof(s_surface_record));
 }
 
+// Returns the cloth tag that all instances of this cloth share.
 static inline s_surface_definition *surface_definition(s_surface_record *record)
 {
 	return (s_surface_definition *)g_tag_instances[record->tag_index & k_tag_index_mask].bytes;
 }
 
+// Returns the header of the cloth owner or one of its parents.
 static inline s_object_header_datum *surface_object_header(long index)
 {
 	return (s_object_header_datum *)(g_object_headers->data + (index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum));
@@ -277,7 +279,8 @@ bool cloth_is_visible(long index)
 	if (header->type == _object_kind_biped && g_render_view_storage.view_context.local_user != NONE &&
 		camera_get_view_type(g_render_view_storage.view_context.local_user) == _camera_view_first_person)
 	{
-		s_unit_record *unit = (s_unit_record *)header->object;
+		// The root is a biped, so its header points to a unit record.
+		s_unit_record *unit = ((s_unit_header *)header)->unit;
 		if (player_get_index(g_render_view_storage.view_context.local_user) == unit->controlling_player)
 			result = false;
 	}
@@ -662,6 +665,7 @@ void __stdcall cloth_reset_to_rest_shape(long index)
 
 byte *g_render_globals_definition;
 
+// Returns the tag bytes for a material, template, pass or shader in the cloth draw.
 static inline byte *surface_tag(long index)
 {
 	return g_tag_instances[index & k_tag_index_mask].bytes;

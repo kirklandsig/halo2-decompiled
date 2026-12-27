@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Finds firing positions in the actor's squad areas and dynamic sets, with a fallback to its current claim.
+   A dynamic set holds positions at an object's cover markers or in rings around the object.
    Start at firing_position_search_with_fallback, which calls actor_find_firing_position
    in actor_firing_position_request.cpp. That function calls back here to prepare the request
    and collect candidates. The request, search and scoring context are views of the same storage.
@@ -816,13 +817,13 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 	if (weapon)
 	{
-		vector3f *direction = &weapon->weapon_aim_offset;
-		if (length_sq3f(direction) > k_minimum_aim_offset_squared)
+		vector3f *aim_offset = &weapon->weapon_aim_offset;
+		if (length_sq3f(aim_offset) > k_minimum_aim_offset_squared)
 		{
 			context->has_weapon_aim_offset = 1;
 			// The destination is context->aim_offset. The whole vector is copied into the union
 			// by byte address to match the original's code.
-			*(vector3f *)((byte *)parameters + (long)offsetof(s_firing_position_search_context, aim_offset)) = *direction;
+			*(vector3f *)((byte *)parameters + (long)offsetof(s_firing_position_search_context, aim_offset)) = *aim_offset;
 			goto weapon_done;
 		}
 	}

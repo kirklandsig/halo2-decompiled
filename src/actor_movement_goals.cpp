@@ -82,9 +82,9 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 			pose->cover_side, peek, &pose->cover_point, &pose->cover_normal, &approach_point, &sector))
 			goto done;
 		pose_point.point = pose->cover_point;
-		pose_point.binding_index = target->output_index;
+		pose_point.binding_index = target->binding_index;
 		cover_side = (signed char)pose->cover_side;
-		if (!path_node_vector_to_world(target->output_index, &pose->cover_normal, &direction))
+		if (!path_node_vector_to_world(target->binding_index, &pose->cover_normal, &direction))
 			goto done;
 	}
 	else
@@ -142,7 +142,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 
 	*available_out = true;
 	/* Keeps the current point if the actor already covers or peeks (modes 6 and 7) here facing this way. */
-	if (actor->path_location.point.binding_index == target->output_index)
+	if (actor->path_location.point.binding_index == target->binding_index)
 	{
 		s_slot_object_view *unit = object_get(actor->unit_index);
 		// Only the unit record gives the offset of the action block.

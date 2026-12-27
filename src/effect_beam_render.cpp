@@ -129,7 +129,8 @@ void __stdcall effect_beam_on_transparent_draw(long const *beam_index)
 // value stays as it is.
 PRIVATE real effect_beam_map_curve_range(s_tag_data const *curve, real value)
 {
-	s_function_header *data = (s_function_header *)curve->address;
+	// In a curve's tag data the address points to the header before the curve parameters.
+	s_function_header const *data = ((s_function_data const *)curve)->header;
 	if (!(data->flags & k_function_output_kind_mask))
 	{
 		real lower = data->minimum;

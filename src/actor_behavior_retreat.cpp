@@ -249,7 +249,7 @@ bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *
 			point3f aim_origin;
 			path_point_get_world_position(&destination->point, &retreat_point);
 			// For a position on a moving object, looks up the cluster above its world point and discards the result, as in the original.
-			if (destination->output_index != NONE)
+			if (destination->binding_index != NONE)
 				structure_find_cluster_above_point(g_loaded_level_section, &retreat_point);
 			actor_predict_aim_origin(actor->unit_index, _aim_origin_alternate_head, &retreat_point, NULL, NULL, &aim_origin);
 			long ignored_object_index = threat_prop->object_index;

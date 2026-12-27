@@ -336,13 +336,13 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		}
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(request->firing_position_reference);
 		vector3f relative_facing;
-		if (!path_node_vector_from_world(position_definition->output_index,
+		if (!path_node_vector_from_world(position_definition->binding_index,
 			&alignment_direction, &relative_facing))
 			goto use_requested_point;
-		if (!path_node_point_from_world(position_definition->output_index,
+		if (!path_node_point_from_world(position_definition->binding_index,
 			&animation_position, &final_point.point))
 			goto use_requested_point;
-		final_point.binding_index = position_definition->output_index;
+		final_point.binding_index = position_definition->binding_index;
 		point3f approach_position;
 		/* The optional approach point lies 1.5 units from the animation start along the perch facing. */
 		approach_position.x = animation_position.x + facing.i * k_perch_approach_distance;
@@ -354,7 +354,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 			request->has_facing_override = true;
 			request->goal_facing = alignment_direction;
 		}
-		else if (path_node_point_from_world(position_definition->output_index,
+		else if (path_node_point_from_world(position_definition->binding_index,
 			&approach_position, &approach_point.point))
 		{
 			approach_point.binding_index = final_point.binding_index;
@@ -382,10 +382,10 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		if (!path_align_animation_starts(actor_index, _animation_mode_flying, _animation_land, _animation_mode_flying, _animation_idle,
 			&marker_position, &alignment_direction, &animation_position, NULL, &facing, NULL))
 			goto use_requested_point;
-		if (!path_node_point_from_world(position_definition->output_index,
+		if (!path_node_point_from_world(position_definition->binding_index,
 			&animation_position, &final_point.point))
 			goto use_requested_point;
-		final_point.binding_index = position_definition->output_index;
+		final_point.binding_index = position_definition->binding_index;
 		goto plan_route;
 	}
 use_requested_point:

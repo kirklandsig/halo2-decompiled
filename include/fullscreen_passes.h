@@ -1,5 +1,6 @@
 /* Drawing a frame for one or more players. The renderer lights the models in each view, draws fog
-   by depth and in moving sheets, copies the picture under the crosshair and blends screen transitions. */
+   by depth and in moving sheets, copies the picture under the crosshair and blends screen transitions.
+   draw_all_views draws the frame. Each view also keeps its brightness measurements and tone curve. */
 
 #ifndef FULLSCREEN_PASSES_H
 #define FULLSCREEN_PASSES_H
@@ -190,18 +191,18 @@ bool __stdcall screen_transition_distort_begin(long context);
    The pass blends four samples of the alternate target into the primary target, each at a different zoom. */
 bool __stdcall screen_transition_blur_begin(long context);
 
-/* Draws a bitmap on the screen or a transition target. Either simple or preserve_alpha selects
+/* Draws a bitmap on the screen or a transition target. Either simple or zero_simple_alpha selects
    a shader that scales the bitmap's alpha without the tint or transition fades.
-   With preserve_alpha this shader sends zero alpha to the blender. Blending is always on.
-   In the tinted shader, blend selects zero output alpha. On the alternate target it also
-   selects the alternate blend operation.
+   With zero_simple_alpha this shader sends zero alpha to the blender. Blending is always on.
+   zero_tinted_alpha sets the tinted shader's output alpha to zero. On the alternate target
+   it also selects the alternate blend operation with either shader.
    The optional rectangles give left, right, top and bottom in pixels. By default the whole image
    is centered on the 640 by 480 screen, shifted down by center_shift_y. Skips inactive transitions
    and nonpositive strengths, and caps strength at 1. The alternate target requires distortion. */
 void __stdcall screen_transition_draw_bitmap(
 	long tag, long bitmap_index, real const *source, real const *destination, long center_shift_y,
-	color3f const *color, real strength, bool blend, bool inverse, bool alternate_target,
-	bool screen_target, bool simple, bool preserve_alpha);
+	color3f const *color, real strength, bool zero_tinted_alpha, bool inverse, bool alternate_target,
+	bool screen_target, bool simple, bool zero_simple_alpha);
 
 /* Overlays two bitmaps at screen center with separate scales, angles in radians and opacities.
    Skips an inactive transition or a tag of NONE. */
