@@ -46,6 +46,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	// Scoring uses the same request and entries through views that expose the scoring fields.
 	// entries[i].definition and entries_argument[i].path_position point to the same address.
 	// The distance estimates read the path point at the start of the definition.
+	// The path points and the reported entry are read through entries, with casts, to match the original's code.
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 	s_firing_position_candidate *entries = (s_firing_position_candidate *)entries_argument;
 	s_actor_view *actor = actor_get(actor_index);
@@ -103,7 +104,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 					firing_position_measure_target_offset(&entries_argument[i], request);
 				else
 					path_estimate_distance((byte *)target_path, entry->definition->sector_index,
-						entries_argument[i].path_position, &entry->target_path_distance, 0,
+						(s_actor_point_target const *)entry->definition, &entry->target_path_distance, 0,
 						request->needs_target_path_direction ? (long)&entry->target_path_direction : 0);
 			}
 			ai_scratch_buffer_release((byte *)target_path);
@@ -180,7 +181,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 				!(entries[index].skips_landing && request->can_fly_without_landing))
 			{
 				path_estimate_distance(scratch, entries[index].definition->sector_index,
-					entries_argument[index].path_position, &entries[index].approach_length,
+					(s_actor_point_target const *)entries[index].definition, &entries[index].approach_length,
 					(long)&entries[index].path_clearance,
 					request->checks_hazard_clearance ? (long)&entries[index].initial_travel_direction : 0);
 			}
@@ -291,7 +292,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		return result;
 
 	if (reported_entry)
-		*reported_entry = entries_argument[best_index];
+		*reported_entry = *(s_firing_position_candidate_view *)&entries[best_index];
 	result = entries[best_index].reference;
 	if (reported_owner)
 	{
