@@ -13,7 +13,7 @@
 struct s_havok_child_agent_entry
 {
 	long key;
-	long field_4;  /* No code here sets or reads it. Copies of the whole entry carry it along. */
+	long unknown04;  /* No code here sets or reads it. Copies of the whole entry carry it along. */
 	long agent;  /* Address of the child agent or the shared empty agent. */
 };
 

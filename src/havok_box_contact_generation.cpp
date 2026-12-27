@@ -16,7 +16,6 @@ enum
 	k_havok_box_corner_z_mask = 0x40
 };
 
-#define k_havok_box_second_face_axis_base 3
 #define k_havok_box_edge_pair_axis_base 6
 #define k_havok_box_xyz_mask 7
 // Bit 14 (0x4000) marks an edge pair key; 0x400 is added before the 4-bit shift.
@@ -65,7 +64,7 @@ void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_featu
 		return;
 	}
 	s_havok_box_contact_candidate feature;
-	feature.kind = key->index;
+	feature.kind = key->face_axis_or_first_edge;
 	feature.second_edge_key = key->corner_or_edge;
 	if (!havok_box_find_edge_contact(&feature).value)
 	{
@@ -99,17 +98,17 @@ void c_havok_box_contact_generator::havok_box_test_neighboring_edges(c_havok_box
 	first_signs.m128_f32[first_axis] = 1.0f;
 	second_signs.m128_f32[second_axis] = 1.0f;
 	s_havok_box_feature_key key;
-	key.index = (unsigned short)((((_mm_movemask_ps(first_signs) & k_havok_box_xyz_mask) + k_havok_box_edge_key_flag_shifted) << k_havok_box_corner_bit_shift) + first_axis);
+	key.face_axis_or_first_edge = (unsigned short)((((_mm_movemask_ps(first_signs) & k_havok_box_xyz_mask) + k_havok_box_edge_key_flag_shifted) << k_havok_box_corner_bit_shift) + first_axis);
 	key.id = 0;
 	key.corner_or_edge = (unsigned short)(((~_mm_movemask_ps(second_signs) & k_havok_box_xyz_mask) << k_havok_box_corner_bit_shift) + second_axis);
 	havok_box_try_edge_contact(table, &key, distance);
 	unsigned short const first_flip = (unsigned short)(1 << (havok_box_neighbor_flip_axis(first_flip_axis) + k_havok_box_corner_bit_shift));
 	int const second_clamped_axis = havok_box_neighbor_flip_axis(second_flip_axis);
-	key.index ^= first_flip;
+	key.face_axis_or_first_edge ^= first_flip;
 	havok_box_try_edge_contact(table, &key, distance);
 	key.corner_or_edge ^= (unsigned short)(1 << (second_clamped_axis + k_havok_box_corner_bit_shift));
 	havok_box_try_edge_contact(table, &key, distance);
-	key.index ^= first_flip;
+	key.face_axis_or_first_edge ^= first_flip;
 	havok_box_try_edge_contact(table, &key, distance);
 }
 
@@ -210,8 +209,8 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	s_havok_box_feature_key second_key;
 	second_key.id = 0;
 	second_key.corner_or_edge = (unsigned short)(((_mm_movemask_ps(first_local_normal) & k_havok_box_xyz_mask) << k_havok_box_corner_bit_shift) | ((second_bits >> k_havok_box_face_sign_bit_shift) & k_havok_box_face_sign_bit_mask));
-	key.index = (unsigned short)first_axis;
-	second_key.index = (unsigned short)(second_axis + k_havok_box_second_face_axis_base);
+	key.face_axis_or_first_edge = (unsigned short)first_axis;
+	second_key.face_axis_or_first_edge = (unsigned short)(second_axis + k_havok_box_second_face_axis_base);
 	// The corner tests allow one float epsilon below the smallest existing separation, capped at 1.
 	float distance = k_havok_box_expand_distance_cap;
 	for (int i = 0; i < table->count; i++)
@@ -271,14 +270,14 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 		// Axes 0 to 2: test a face of box 1 against the opposing corner of box 2.
 		if (best_axis <= k_havok_box_first_face_axis_last)
 		{
-			key->index = (unsigned short)best_axis;
+			key->face_axis_or_first_edge = (unsigned short)best_axis;
 			((c_havok_box_face_support const *)this)->havok_box_first_face_support((s_havok_box_face_candidate *)feature, best_axis);
 			float const face_sign = feature->face_sign;
 			unsigned short const corner_key = (unsigned short)(((_mm_movemask_ps(feature->second_point) & k_havok_box_xyz_mask) << k_havok_box_corner_bit_shift) | ((*(unsigned long const *)&face_sign >> k_havok_box_face_sign_bit_shift) & k_havok_box_face_sign_bit_mask));
 			key->corner_or_edge = corner_key;
 			for (int j = table->count - 1; j >= 0; j--)
 			{
-				if (table->keys[j].index == key->index && table->keys[j].corner_or_edge == corner_key)
+				if (table->keys[j].face_axis_or_first_edge == key->face_axis_or_first_edge && table->keys[j].corner_or_edge == corner_key)
 				{
 					return _havok_box_contact_feature_existing;
 				}
@@ -295,14 +294,14 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 		// Axes 3 to 5: test a face of box 2 against the opposing corner of box 1.
 		else if (best_axis <= k_havok_box_second_face_axis_last)
 		{
-			key->index = (unsigned short)best_axis;
+			key->face_axis_or_first_edge = (unsigned short)best_axis;
 			((c_havok_box_face_support const *)this)->havok_box_second_face_support((s_havok_box_face_candidate *)feature, best_axis - k_havok_box_second_face_axis_base);
 			float const face_sign = feature->face_sign;
 			unsigned short const corner_key = (unsigned short)(((_mm_movemask_ps(feature->first_point) & k_havok_box_xyz_mask) << k_havok_box_corner_bit_shift) | ((*(unsigned long const *)&face_sign >> k_havok_box_face_sign_bit_shift) & k_havok_box_face_sign_bit_mask));
 			key->corner_or_edge = corner_key;
 			for (int j = table->count - 1; j >= 0; j--)
 			{
-				if (table->keys[j].index == key->index && table->keys[j].corner_or_edge == corner_key)
+				if (table->keys[j].face_axis_or_first_edge == key->face_axis_or_first_edge && table->keys[j].corner_or_edge == corner_key)
 				{
 					return _havok_box_contact_feature_existing;
 				}
@@ -330,13 +329,13 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 			__m128 second_normal = feature->second_point;
 			first_normal.m128_f32[first_box_axis] = 1.0f;
 			second_normal.m128_f32[second_box_axis] = 1.0f;
-			key->index = (unsigned short)((((_mm_movemask_ps(first_normal) & k_havok_box_xyz_mask) + k_havok_box_edge_key_flag_shifted) << k_havok_box_corner_bit_shift) + first_box_axis);
+			key->face_axis_or_first_edge = (unsigned short)((((_mm_movemask_ps(first_normal) & k_havok_box_xyz_mask) + k_havok_box_edge_key_flag_shifted) << k_havok_box_corner_bit_shift) + first_box_axis);
 			key->corner_or_edge = (unsigned short)(((~_mm_movemask_ps(second_normal) & k_havok_box_xyz_mask) << k_havok_box_corner_bit_shift) + second_box_axis);
-			feature->kind = key->index;
+			feature->kind = key->face_axis_or_first_edge;
 			feature->second_edge_key = key->corner_or_edge;
 			for (int j = table->count - 1; j >= 0; j--)
 			{
-				if (table->keys[j].index == key->index && table->keys[j].corner_or_edge == key->corner_or_edge)
+				if (table->keys[j].face_axis_or_first_edge == key->face_axis_or_first_edge && table->keys[j].corner_or_edge == key->corner_or_edge)
 				{
 					return _havok_box_contact_feature_existing;
 				}

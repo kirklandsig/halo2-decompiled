@@ -20,15 +20,16 @@ struct s_havok_broadphase_endpoint
 	unsigned long type;  /* Listener table index from 0 to k_havok_broadphase_kind_count - 1. */
 };
 
-/* Orders pairs by the first object ID, then by the second. */
+/* Orders pairs by the first object ID, then by the second.
+   The pair stores both endpoint addresses as longs. */
 struct s_havok_pair_key_order
 {
 	bool operator()(s_havok_overlap_pair const &left, s_havok_overlap_pair const &right) const
 	{
-		unsigned long first = ((s_havok_broadphase_endpoint *)left.first)->object_id;
-		unsigned long second = ((s_havok_broadphase_endpoint *)right.first)->object_id;
-		if (first < second) return true;
-		if (first != second) return false;
+		unsigned long left_first_id = ((s_havok_broadphase_endpoint *)left.first)->object_id;
+		unsigned long right_first_id = ((s_havok_broadphase_endpoint *)right.first)->object_id;
+		if (left_first_id < right_first_id) return true;
+		if (left_first_id != right_first_id) return false;
 		return ((s_havok_broadphase_endpoint *)left.second)->object_id <
 			((s_havok_broadphase_endpoint *)right.second)->object_id;
 	}

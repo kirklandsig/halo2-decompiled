@@ -3,20 +3,26 @@
 // havok_box_refresh_saved_contacts recovers points from the keys in the manifold, the pair's
 // list of contacts. Each key names a corner and a face or two edges. havok_box_project_center_offset
 // projects the center offset onto the axes formed by crossing the two boxes' edge directions.
+// The face and edge builders read different fields of the same candidate and key.
+// They copy separation as a word into the fourth component of the world point.
 #include "havok_matrix_compare.h"
+#include "havok_growable_array.h"
 #include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
+#include "sphere_box_contact.h"
 #include "havok_box_pair_query.h"
 #include "havok_box_corners.h"
 #include <xmmintrin.h>
 
-#define k_havok_box_second_face_axis_base 3
-#define k_havok_box_xyz_mask 7
 #define k_havok_box_key_flags_shift 8
 // Moves bit 3 of the key's flags byte to the IEEE float sign bit (bit 31).
 #define k_havok_box_face_sign_to_float_shift 28
 
-static __declspec(align(16)) const unsigned long absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long absolute_value_mask[4] =
+{
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask,
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask
+};
 
 // The signs of a box's eight corners. The index is the corner's three bits: a set bit means the negative end
 // of the x, y or z axis. A row is 16 bytes, so the corner bits 4 to 6 of a key are the row's offset in bytes.
@@ -44,7 +50,7 @@ struct s_havok_box_vector
 
 	void set(float x, float y, float z)
 	{
-		float *components = (float *)&value;
+		float *components = value.m128_f32;
 		components[0] = x;
 		components[1] = y;
 		components[2] = z;
@@ -261,9 +267,11 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 	((long *)&out->point)[3] = feature->separation;
 }
 
-#include "havok_growable_array.h"
-
-static __declspec(align(16)) const unsigned long havok_vector_absolute_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long havok_vector_absolute_mask[4] =
+{
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask,
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask
+};
 
 struct s_havok_refreshed_box_contact
 {
@@ -311,7 +319,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 				(s_havok_second_box_corner *)&feature, (s_havok_second_corner_key const *)entry);
 			if ((_mm_movemask_ps(_mm_cmplt_ps(
 				_mm_and_ps(feature.first_point, *(__m128 const *)havok_vector_absolute_mask), first_bounds))
-				& k_havok_box_xyz_mask) != k_havok_box_xyz_mask)
+				& k_havok_vector_xyz_mask) != k_havok_vector_xyz_mask)
 			{
 				goto drop;
 			}
@@ -332,7 +340,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 				(s_havok_first_box_corner *)&feature, (s_havok_first_corner_key const *)entry);
 			if ((_mm_movemask_ps(_mm_cmplt_ps(
 				_mm_and_ps(feature.second_point, *(__m128 const *)havok_vector_absolute_mask), second_bounds))
-				& k_havok_box_xyz_mask) != k_havok_box_xyz_mask)
+				& k_havok_vector_xyz_mask) != k_havok_vector_xyz_mask)
 			{
 				goto drop;
 			}

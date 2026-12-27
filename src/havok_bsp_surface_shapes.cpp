@@ -4,6 +4,7 @@
 // Box and sphere queries find nearby children by the keys explained in havok_bsp_surface_keys.cpp.
 // havok_surface_get_material_index finds the material of a surface.
 // The last section shares methods between shapes that store the needed fields in the same places.
+// c_vertex_shape::ray_test tests one polygon. query_box and havok_bsp_query_sphere search the level.
 #include "structure_geometry.h"
 #include "collision_bsp_queries.h"
 #include "collision_model_shapes.h"
@@ -41,9 +42,13 @@
 #include "havok_query_transform.h"
 #include "havok_rounded_shape_types.h"
 #include "level_collision_shape.h"
+#include "havok_shuffle_orders.h"
 
-/* A collision BSP (s_shape_source) with its surfaces, edges and vertices. A surface knows the first of its
-   edges. An edge lies between two surfaces, and each of its arrays has one element for either side.
+#define k_havok_instance_query_tolerance 0.0001f
+
+/* A collision BSP divides space with planes. s_shape_source shows the surfaces, edges and
+   vertices of s_bsp3d. A surface knows the first of its edges. An edge lies between two
+   surfaces, and each of its arrays has one element for either side.
    s_collision_bsp_edge names the two surfaces separately. */
 struct s_shape_edge
 {
@@ -98,6 +103,7 @@ struct c_vertex_shape : c_havok_sweep_radius_base
 	byte flags;
 	byte kind;
 	long material_model_index;
+	// Each group holds x, y, z and the packed index. Scalar storage keeps the shape's alignment.
 	real vertices_raw[k_vertex_capacity * 4];
 	c_vertex_shape(s_shape_source *source, byte kind, long material_model, long surface_index,
 		long user, const transform4x3f *matrix);
@@ -143,6 +149,7 @@ struct s_shape_vector4
 /* Each surface polygon uses this collision radius. */
 real g_havok_bsp_polygon_margin = 0.01f;
 
+// Applies scale, rotation and translation to a surface vertex.
 PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const point3f *point, point3f *result)
 {
 	real x = point->x, y = point->y, z = point->z;
@@ -298,6 +305,7 @@ void c_vertex_shape::get_descriptor()
 	__assume(0);
 }
 
+// Copies the first vertex, including its packed index.
 // @retail 0x1ee340
 void c_vertex_shape::get_first_vertex(__m128 *out)
 {
@@ -313,8 +321,8 @@ void c_vertex_shape::get_supporting_vertex(const __m128 *direction, __m128 *out)
 	for (long i = 0; i < vertex_count; i++)
 	{
 		__m128 p = _mm_mul_ps(vertices()[i], *direction);
-		__m128 sum = _mm_add_ss(_mm_shuffle_ps(p, p, 0x55), p);
-		sum = _mm_add_ss(_mm_shuffle_ps(p, p, 0xaa), sum);
+		__m128 sum = _mm_add_ss(_mm_shuffle_ps(p, p, k_shuffle_splat_y), p);
+		sum = _mm_add_ss(_mm_shuffle_ps(p, p, k_shuffle_splat_z), sum);
 		real dot;
 		_mm_store_ss(&dot, sum);
 		if (dot > best_dot)
@@ -326,6 +334,7 @@ void c_vertex_shape::get_supporting_vertex(const __m128 *direction, __m128 *out)
 	*out = vertices()[best];
 }
 
+// Copies the vertices selected by the indices into the output array.
 // @retail 0x1ee3d0
 void c_vertex_shape::gather_vertices(const word *indices, long count, __m128 *out)
 {
@@ -334,20 +343,6 @@ void c_vertex_shape::gather_vertices(const word *indices, long count, __m128 *ou
 		out[i] = vertices()[indices[i]];
 	}
 }
-
-/* This table matches s_model_tag_view::materials at offset 0x5c. */
-struct s_tag_block_owner
-{
-	byte unknown00[0x5c];
-	s_collision_material_entry *entries;
-};
-
-struct s_tag_instance_ref
-{
-	byte unknown00[8];
-	s_tag_block_owner *data;
-	byte unknown0c[4];
-};
 
 /* The part of c_vertex_shape that is read here. */
 struct s_lookup_source
@@ -361,28 +356,30 @@ struct s_lookup_source
 
 short g_havok_default_material_index;
 
-// Maps the surface's material to an index in the globals tag. A tag index selects the model's material table.
+// Writes the surface's global material index and returns result. A tag index selects the model's material table.
 // Otherwise the structure BSP supplies the material, or the default applies if the index is NONE. The record and the
 // comma expression are there to match the original's code.
 // @retail 0x1ee410
 short *havok_surface_get_material_index(const s_lookup_source *source, short *result)
 {
-    struct { short value; } local;
-    long tag_index;
-    local.value = (tag_index = source->material_model_index, g_havok_default_material_index);
+	struct { short value; } local;
+	long tag_index;
+	local.value = (tag_index = source->material_model_index, g_havok_default_material_index);
 	if (tag_index != NONE)
 	{
-		s_tag_instance_ref *tags = (s_tag_instance_ref *)g_tag_instances;
-		local.value = tags[tag_index & k_tag_index_mask].data->entries[source->material_index].tag_material_index;
+		s_tag_instance *tags = g_tag_instances;
+		local.value = ((s_model_tag_view *)tags[tag_index & k_tag_index_mask].bytes)->
+			materials[source->material_index].material_index;
 	}
 	else if (source->material_index != NONE)
 	{
 		local.value = g_loaded_level_section->collision_materials[source->material_index].bsp_material_index;
 	}
-    *result = local.value;
-    return result;
+	*result = local.value;
+	return result;
 }
 
+// Writes both corners through the address of the first vector in the bounds record.
 inline void havok_box_compute_bounds(__m128 const *matrix, __m128 const *extent,
 	__m128 const *center, real expansion, s_havok_shape_collection_bounds *output)
 {
@@ -417,12 +414,14 @@ long c_bsp_surface_collection::child_count()
 	return result;
 }
 
+// Returns the first surface key or NONE if the collection is empty.
 // @retail 0x1ee490
 long c_bsp_surface_collection::first_key() const
 {
 	return get_count() > 0 ? 0 : NONE;
 }
 
+// Returns the following surface key or NONE at the end.
 // @retail 0x1ee4a0
 dword c_bsp_surface_collection::next_key(dword index) const
 {
@@ -453,7 +452,7 @@ c_havok_level_tree_shape *g_havok_bsp_shape_owner;
 
 // @retail 0x1ee530 deleting c_havok_level_tree_shape
 
-// Drops the reference that this class itself holds on the collection.
+// Drops the reference that this class itself holds on the collection and clears the global tree pointer.
 // @retail 0x1ee560
 c_havok_level_tree_shape::~c_havok_level_tree_shape()
 {
@@ -472,7 +471,7 @@ c_havok_level_surface_collection *g_havok_bsp_shape_collection;
 // code.
 PRIVATE __forceinline void bounds_half_extent_set(real maximum, real minimum, real volatile *destination)
 {
-    *destination = (maximum - minimum) * 0.5f;
+	*destination = (maximum - minimum) * 0.5f;
 }
 
 // Takes the bounds of the whole collection from the vertices of the structure's collision BSP.
@@ -495,6 +494,7 @@ c_havok_level_surface_collection::c_havok_level_surface_collection()
 	extent.w = 0.0f;
 }
 
+// Clears the global pointer to the level surface collection.
 // @retail 0x1eefe0 deleting
 c_havok_level_surface_collection::~c_havok_level_surface_collection()
 {
@@ -504,66 +504,81 @@ c_havok_level_surface_collection::~c_havok_level_surface_collection()
 /* The sphere query takes the center with the radius in the fourth component. */
 struct c_sphere_probe
 {
- __m128 value;
- c_sphere_probe(const __m128 *center, real radius)
- {
-  value = *center;
-  ((real *)&value)[3] = radius;
- }
+	__m128 value;
+	c_sphere_probe(const __m128 *center, real radius)
+	{
+		value = *center;
+		value.m128_f32[3] = radius;
+	}
 };
 
-/* The search tree of one geometry definition's surfaces, which lies at s_bsp_shape_storage::tree. This view of
-   c_physics_model_shape_tree names only the two queries used here. The entries v0 to v9 hold their places. */
+/* s_bsp_shape_storage::tree searches the surfaces of one geometry definition.
+   This view of c_physics_model_shape_tree calls only query_sphere and query_box.
+   The other methods omit their signatures because they only mark positions in the virtual table. */
 struct c_instance_surface_query
 {
- virtual void v0() {}
- virtual void v1() {}
- virtual void v2() {}
- virtual void v3() {}
- virtual void v4() {}
- virtual void v5() {}
- virtual void v6() {}
- virtual void v7() {}
- virtual void v8() {}
- virtual void v9() {}
- virtual void query_sphere(const c_sphere_probe &sphere, s_surface_key_array *keys) {}
- virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys) {}
+	virtual void destructor_slot() {}
+	virtual void copy_name() {}
+	virtual void set_name() {}
+	virtual void get_type_descriptor() {}
+	virtual void add_referenced_object() {}
+	virtual void shape_kind() {}
+	virtual void get_bounds() {}
+	virtual void reach() {}
+	virtual void cast_ray() {}
+	virtual void collect_hits() {}
+	virtual void query_sphere(const c_sphere_probe &sphere, s_surface_key_array *keys) {}
+	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys) {}
 };
 
 // Turns a transform of the game into one of the physics library. The scale is left out.
 PRIVATE __forceinline void query_transform(const transform4x3f *matrix, c_query_transform *output)
 {
- real *a = (real *)output;
- a[0] = matrix->forward.i; a[1] = matrix->forward.j; a[2] = matrix->forward.k; a[3] = 0.0f;
- a[4] = matrix->left.i; a[5] = matrix->left.j; a[6] = matrix->left.k; a[7] = 0.0f;
- a[8] = matrix->up.i; a[9] = matrix->up.j; a[10] = matrix->up.k; a[11] = 0.0f;
- __m128 translation;
- real *t = (real *)&translation;
- t[0] = matrix->position.x;
- t[1] = matrix->position.y;
- t[2] = matrix->position.z;
- t[3] = 0.0f;
- output->position = translation;
+	__m128 *axes = output->axes;
+	axes[0].m128_f32[0] = matrix->forward.i;
+	axes[0].m128_f32[1] = matrix->forward.j;
+	axes[0].m128_f32[2] = matrix->forward.k;
+	axes[0].m128_f32[3] = 0.0f;
+	axes[1].m128_f32[0] = matrix->left.i;
+	axes[1].m128_f32[1] = matrix->left.j;
+	axes[1].m128_f32[2] = matrix->left.k;
+	axes[1].m128_f32[3] = 0.0f;
+	axes[2].m128_f32[0] = matrix->up.i;
+	axes[2].m128_f32[1] = matrix->up.j;
+	axes[2].m128_f32[2] = matrix->up.k;
+	axes[2].m128_f32[3] = 0.0f;
+	__m128 translation;
+	real *position = translation.m128_f32;
+	position[0] = matrix->position.x;
+	position[1] = matrix->position.y;
+	position[2] = matrix->position.z;
+	position[3] = 0.0f;
+	output->position = translation;
 }
 
 // Takes a key out of the list. The others keep their order.
 PRIVATE __forceinline void query_remove_key(s_surface_key_array *keys, long index)
 {
- --keys->count;
- for (long i = index; i < keys->count; ++i)
-  keys->keys[i] = keys->keys[i + 1];
+	--keys->count;
+	for (long i = index; i < keys->count; ++i)
+		keys->keys[i] = keys->keys[i + 1];
 }
 
 // Turns the keys from first on, which are surfaces of one instance, into keys of the whole level
 // (_level_key_kind_instance_surface), and takes out those that are not active.
 PRIVATE __forceinline void query_remap_keys(void const *owner, s_surface_key_array *keys, long first, long instance_index)
 {
- for (long i = first; i < keys->count; ++i)
- {
-  dword key = ((keys->keys[i] | k_level_key_instance_surface_high_word) << k_level_key_part_shift) | instance_index;
-  if (havok_surface_key_is_active(owner, key)) keys->keys[i] = key;
-  else { query_remove_key(keys, i); --i; }
- }
+	for (long i = first; i < keys->count; ++i)
+	{
+		dword key = ((keys->keys[i] | k_level_key_instance_surface_high_word) << k_level_key_part_shift) | instance_index;
+		if (havok_surface_key_is_active(owner, key))
+			keys->keys[i] = key;
+		else
+		{
+			query_remove_key(keys, i);
+			--i;
+		}
+	}
 }
 
 // Finds the active children of the level that a box may touch. extent is half the size of the box. The key of
@@ -572,34 +587,34 @@ PRIVATE __forceinline void query_remap_keys(void const *owner, s_surface_key_arr
 // Filtering and replacement also affect keys already in the list.
 // @retail 0x1ee820
 void c_havok_level_tree_shape::query_box(const c_query_transform *matrix, const __m128 *extent,
- real tolerance, s_surface_key_array *keys)
+	real tolerance, s_surface_key_array *keys)
 {
- ((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
- havok_bsp_filter_surface_keys(keys, this);
- for (long i = 0; i < keys->count; ++i)
- {
-  dword key = keys->keys[i];
-  long instance_index = key & k_level_key_index_mask;
-  if ((key & k_level_key_kind_mask) == k_level_key_instance_bits)
-  {
-   s_structure_bsp_tag *level = g_loaded_level_section;
-   s_structure_geometry_instance *instance = &level->instances[instance_index];
-   s_structure_instance_definition *owner = &level->instance_definitions[instance->definition_index];
-   if (owner->bsp.surface_count <= k_level_key_part_count)
-   {
-    s_bsp_shape_storage *shape = (s_bsp_shape_storage *)owner->shape_storage;
-    c_query_transform transform, local;
-    query_transform(&instance->transform, &transform);
-    local.inverse_product(&transform, matrix);
-    query_remove_key(keys, i);
-    long first = keys->count;
-    --i;
-    c_instance_surface_query *instance_query = (c_instance_surface_query *)shape->tree;
-    instance_query->query_box(&local, extent, tolerance, keys);
-    query_remap_keys(&level_collection, keys, first, instance_index);
-   }
-  }
- }
+	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
+	havok_bsp_filter_surface_keys(keys, this);
+	for (long i = 0; i < keys->count; ++i)
+	{
+		dword key = keys->keys[i];
+		long instance_index = key & k_level_key_index_mask;
+		if ((key & k_level_key_kind_mask) == k_level_key_instance_bits)
+		{
+			s_structure_bsp_tag *level = g_loaded_level_section;
+			s_structure_geometry_instance *instance = &level->instances[instance_index];
+			s_structure_instance_definition *definition = &level->instance_definitions[instance->definition_index];
+			if (definition->bsp.surface_count <= k_level_key_part_count)
+			{
+				s_bsp_shape_storage *shape = (s_bsp_shape_storage *)definition->shape_storage;
+				c_query_transform transform, local;
+				query_transform(&instance->transform, &transform);
+				local.inverse_product(&transform, matrix);
+				query_remove_key(keys, i);
+				long first = keys->count;
+				--i;
+				c_instance_surface_query *instance_query = (c_instance_surface_query *)shape->tree;
+				instance_query->query_box(&local, extent, tolerance, keys);
+				query_remap_keys(&level_collection, keys, first, instance_index);
+			}
+		}
+	}
 }
 
 // Finds the children of the level that a sphere may touch. The fourth component of sphere is its radius.
@@ -607,38 +622,39 @@ void c_havok_level_tree_shape::query_box(const c_query_transform *matrix, const 
 // k_level_key_part_count surfaces become individual surface keys. These keys always undergo the activity test.
 // @retail 0x1ee5b0
 void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *sphere, bool expand_instances,
- bool filter, s_surface_key_array *keys)
+	bool filter, s_surface_key_array *keys)
 {
- ((c_surface_query_library *)owner)->query_sphere(sphere, keys);
- if (filter) havok_bsp_filter_surface_keys(keys, owner);
- if (expand_instances)
- {
-  for (long i = 0; i < keys->count; ++i)
-  {
-   dword key = keys->keys[i];
-   long instance_index = key & k_level_key_index_mask;
-   if ((key & k_level_key_kind_mask) == k_level_key_instance_bits)
-   {
-    s_structure_bsp_tag *level = g_loaded_level_section;
-    s_structure_geometry_instance *instance = &level->instances[instance_index];
-    s_structure_instance_definition *definition = &level->instance_definitions[instance->definition_index];
-    if (definition->bsp.surface_count <= k_level_key_part_count)
-    {
-     s_bsp_shape_storage *shape = (s_bsp_shape_storage *)definition->shape_storage;
-     c_query_transform transform;
-     c_query_point center;
-     center.value = *sphere;
-     query_transform(&instance->transform, &transform);
-     center.inverse_transform(&transform, &center.value);
-     query_remove_key(keys, i);
-     long first = keys->count;
-     --i;
-     ((c_instance_surface_query *)shape->tree)->query_sphere(c_sphere_probe(&center.value, ((const real *)sphere)[3]), keys);
-     query_remap_keys(&owner->level_collection, keys, first, instance_index);
-    }
-   }
-  }
- }
+	((c_surface_query_library *)owner)->query_sphere(sphere, keys);
+	if (filter)
+		havok_bsp_filter_surface_keys(keys, owner);
+	if (expand_instances)
+	{
+		for (long i = 0; i < keys->count; ++i)
+		{
+			dword key = keys->keys[i];
+			long instance_index = key & k_level_key_index_mask;
+			if ((key & k_level_key_kind_mask) == k_level_key_instance_bits)
+			{
+				s_structure_bsp_tag *level = g_loaded_level_section;
+				s_structure_geometry_instance *instance = &level->instances[instance_index];
+				s_structure_instance_definition *definition = &level->instance_definitions[instance->definition_index];
+				if (definition->bsp.surface_count <= k_level_key_part_count)
+				{
+					s_bsp_shape_storage *shape = (s_bsp_shape_storage *)definition->shape_storage;
+					c_query_transform transform;
+					c_query_point center;
+					center.value = *sphere;
+					query_transform(&instance->transform, &transform);
+					center.inverse_transform(&transform, &center.value);
+					query_remove_key(keys, i);
+					long first = keys->count;
+					--i;
+					((c_instance_surface_query *)shape->tree)->query_sphere(c_sphere_probe(&center.value, sphere->m128_f32[3]), keys);
+					query_remap_keys(&owner->level_collection, keys, first, instance_index);
+				}
+			}
+		}
+	}
 }
 
 // Searches a world-axis-aligned box given by its corners. As in query_box, small enough instances are
@@ -647,47 +663,48 @@ void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *spher
 // @retail 0x1eea50
 void c_havok_level_tree_shape::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {
- ((c_surface_query_library *)this)->query_bounds(bounds, keys);
- havok_bsp_filter_surface_keys(keys, this);
- for (long i = 0; i < keys->count; ++i)
- {
-  dword key = keys->keys[i];
-  long instance_index = key & k_level_key_index_mask;
-  if ((key & k_level_key_kind_mask) == k_level_key_instance_bits)
-  {
-   s_structure_bsp_tag *level = g_loaded_level_section;
-   s_structure_geometry_instance *instance = &level->instances[instance_index];
-   s_structure_instance_definition *owner = &level->instance_definitions[instance->definition_index];
-   if (owner->bsp.surface_count <= k_level_key_part_count)
-   {
-    s_bsp_shape_storage *shape = (s_bsp_shape_storage *)owner->shape_storage;
-    c_query_transform transform, world, local;
-    query_transform(&instance->transform, &transform);
-    __m128 half = _mm_set_ss(0.5f);
-    __m128 extent = _mm_mul_ps(_mm_shuffle_ps(half, half, 0), _mm_sub_ps(bounds->maximum, bounds->minimum));
-    world.axes[0] = _mm_setzero_ps();
-    world.axes[1] = _mm_setzero_ps();
-    world.axes[2] = _mm_setzero_ps();
-    ((real *)&world.axes[0])[0] = 1.0f;
-    ((real *)&world.axes[1])[1] = 1.0f;
-    ((real *)&world.axes[2])[2] = 1.0f;
-    world.position = _mm_add_ps(bounds->minimum, extent);
-    local.inverse_product(&transform, &world);
-    query_remove_key(keys, i);
-    long first = keys->count;
-    --i;
-    c_instance_surface_query *query = (c_instance_surface_query *)shape->tree;
-    query->query_box(&local, &extent, 0.0001f, keys);
-    query_remap_keys(&level_collection, keys, first, instance_index);
-   }
-  }
- }
+	((c_surface_query_library *)this)->query_bounds(bounds, keys);
+	havok_bsp_filter_surface_keys(keys, this);
+	for (long i = 0; i < keys->count; ++i)
+	{
+		dword key = keys->keys[i];
+		long instance_index = key & k_level_key_index_mask;
+		if ((key & k_level_key_kind_mask) == k_level_key_instance_bits)
+		{
+			s_structure_bsp_tag *level = g_loaded_level_section;
+			s_structure_geometry_instance *instance = &level->instances[instance_index];
+			s_structure_instance_definition *definition = &level->instance_definitions[instance->definition_index];
+			if (definition->bsp.surface_count <= k_level_key_part_count)
+			{
+				s_bsp_shape_storage *shape = (s_bsp_shape_storage *)definition->shape_storage;
+				c_query_transform transform, world, local;
+				query_transform(&instance->transform, &transform);
+				__m128 half = _mm_set_ss(0.5f);
+				__m128 extent = _mm_mul_ps(_mm_shuffle_ps(half, half, k_shuffle_splat_x), _mm_sub_ps(bounds->maximum, bounds->minimum));
+				world.axes[0] = _mm_setzero_ps();
+				world.axes[1] = _mm_setzero_ps();
+				world.axes[2] = _mm_setzero_ps();
+				world.axes[0].m128_f32[0] = 1.0f;
+				world.axes[1].m128_f32[1] = 1.0f;
+				world.axes[2].m128_f32[2] = 1.0f;
+				world.position = _mm_add_ps(bounds->minimum, extent);
+				local.inverse_product(&transform, &world);
+				query_remove_key(keys, i);
+				long first = keys->count;
+				--i;
+				c_instance_surface_query *query = (c_instance_surface_query *)shape->tree;
+				query->query_box(&local, &extent, k_havok_instance_query_tolerance, keys);
+				query_remap_keys(&level_collection, keys, first, instance_index);
+			}
+		}
+	}
 }
 
+// Finds active children the sphere may touch and expands instances that fit in a key.
 // @retail 0x1ee800
 void c_havok_level_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
 {
- havok_bsp_query_sphere(this, sphere, true, true, keys);
+	havok_bsp_query_sphere(this, sphere, true, true, keys);
 }
 
 // This view of c_child_transform in child_transform.h copies the axes of scenery through c_query_transform to match
@@ -695,13 +712,13 @@ void c_havok_level_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_
 #define c_child_transform_axes_view c_child_transform
 struct c_child_transform_axes_view : c_havok_reference_counted
 {
- dword user_value;
- c_havok_reference_counted *child;
- c_query_transform transform;
- c_child_transform_axes_view(c_havok_reference_counted *child_shape);
- float havok_transform_shape_get_reach(__m128 const &direction) const;
- c_havok_child_ray_result havok_transform_shape_cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
- void havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
+	dword user_value;
+	c_havok_reference_counted *child;
+	c_query_transform transform;
+	c_child_transform_axes_view(c_havok_reference_counted *child_shape);
+	float havok_transform_shape_get_reach(__m128 const &direction) const;
+	c_havok_child_ray_result havok_transform_shape_cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
+	void havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
 };
 #undef c_child_transform_axes_view
 
@@ -709,66 +726,68 @@ struct c_child_transform_axes_view : c_havok_reference_counted
 // A _level_key_kind_collision_scenery key places the permutation's first collision BSP at the object's first
 // node. A _level_key_kind_physics_scenery key places the first physics body at its node or uses the object's
 // root transform if the body has no node.
+// collision_bsp_construct_shapes builds the wrapper, tree and surface collection in the
+// byte arrays of s_bsp_shape_storage. The wrapper holds the tree as a single child.
 // @retail 0x1ef070
 c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 {
- long position = (key >> k_level_key_part_shift) & k_level_key_part_mask;
- long object_index = g_havok_scenery_map[key & k_level_key_index_mask];
- // The object lookups use byte strides to match the original's code.
- s_object_common_datum *object = ((s_object_header_datum *)(g_object_headers->data +
-  (object_index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum)))->object;
- s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
- s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
- // The low five bits of position select the model region and the next eight select its permutation.
- s_model_region_mapping *region = (s_model_region_mapping *)((byte *)model->region_mappings +
-  (position & k_scenery_key_region_mask) * sizeof(s_model_region_mapping));
- s_model_permutation_mapping *choice = (s_model_permutation_mapping *)((byte *)region->permutations +
-  ((position >> k_scenery_key_permutation_shift) & k_scenery_key_permutation_mask) * sizeof(s_model_permutation_mapping));
- if ((key & k_level_key_kind_mask) == k_level_key_collision_scenery_bits)
- {
-  s_collision_model_regions_view *collision =
-   (s_collision_model_regions_view *)g_tag_instances[model->collision_model_index & k_tag_index_mask].bytes;
-  s_collision_model_region *group = &collision->regions[region->collision_index];
-  s_permutation_physics_shapes *entry = &group->permutations[choice->collision_index];
-  c_havok_reference_counted *child = (c_havok_reference_counted *)(
-   entry->bsp_trees + (long)offsetof(s_bsp_shape_storage, wrapper));
-  c_child_transform *result = new (storage) c_child_transform(child);
-  havok_reference_remove(child);
-  object = ((s_object_header_datum *)(g_object_headers->data +
-   (object_index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum)))->object;
-  const transform4x3f *matrix = (const transform4x3f *)((byte *)object + object->node_matrices_offset);
-  c_query_transform transform;
-  query_transform(matrix, &transform);
-  c_query_transform *destination = &result->transform;
-  for (long axis = 0; axis < 3; ++axis)
-   destination->axes[axis] = transform.axes[axis];
-  destination->position = transform.position;
-  result->user_value = key;
-  return result;
- }
- else
- {
-  s_physics_node_matrices info;
-  object_model_bind_transforms(&info, object_index);
-  s_shape_block_table *physics = (s_shape_block_table *)info.physics_model_data;
-  s_physics_model_region *group = &physics->regions[region->physics_index];
-  s_physics_model_permutation *entry = &group->permutations[choice->physics_index];
-  long index = entry->body_indices[0];
-  s_physics_rigid_body *body = (s_physics_rigid_body *)((byte *)physics->rigid_bodies +
-   index * (long)sizeof(s_physics_rigid_body));
-  c_child_transform *result = new (storage) c_child_transform((c_havok_reference_counted *)body->shape);
-  havok_reference_remove((c_havok_reference_counted *)body->shape);
-  long node = body->node_index;
-  const transform4x3f *matrix = node == NONE ? &info.root_matrix : &info.bone_transforms[node];
-  c_query_transform transform;
-  query_transform(matrix, &transform);
-  c_query_transform *destination = &result->transform;
-  for (long axis = 0; axis < 3; ++axis)
-   destination->axes[axis] = transform.axes[axis];
-  destination->position = transform.position;
-  result->user_value = key;
-  return result;
- }
+	long position = (key >> k_level_key_part_shift) & k_level_key_part_mask;
+	long object_index = g_havok_scenery_map[key & k_level_key_index_mask];
+	// The object lookups use byte strides to match the original's code.
+	s_object_common_datum *object = ((s_object_header_datum *)(g_object_headers->data +
+		(object_index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum)))->object;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
+	// The low five bits select a model region. The next eight select its permutation, a choice of geometry.
+	s_model_region_mapping *region = (s_model_region_mapping *)((byte *)model->region_mappings +
+		(position & k_scenery_key_region_mask) * sizeof(s_model_region_mapping));
+	s_model_permutation_mapping *choice = (s_model_permutation_mapping *)((byte *)region->permutations +
+		((position >> k_scenery_key_permutation_shift) & k_scenery_key_permutation_mask) * sizeof(s_model_permutation_mapping));
+	if ((key & k_level_key_kind_mask) == k_level_key_collision_scenery_bits)
+	{
+		s_collision_model_regions_view *collision =
+			(s_collision_model_regions_view *)g_tag_instances[model->collision_model_index & k_tag_index_mask].bytes;
+		s_collision_model_region *group = &collision->regions[region->collision_index];
+		s_permutation_physics_shapes *entry = &group->permutations[choice->collision_index];
+		c_havok_reference_counted *child = (c_havok_reference_counted *)
+			((s_bsp_shape_storage *)entry->bsp_trees)->wrapper;
+		c_child_transform *result = new (storage) c_child_transform(child);
+		havok_reference_remove(child);
+		object = ((s_object_header_datum *)(g_object_headers->data +
+			(object_index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum)))->object;
+		const transform4x3f *matrix = (const transform4x3f *)((byte *)object + object->node_matrices_offset);
+		c_query_transform transform;
+		query_transform(matrix, &transform);
+		c_query_transform *destination = &result->transform;
+		for (long axis = 0; axis < k_havok_query_axis_count; ++axis)
+			destination->axes[axis] = transform.axes[axis];
+		destination->position = transform.position;
+		result->user_value = key;
+		return result;
+	}
+	else
+	{
+		s_physics_node_matrices info;
+		object_model_bind_transforms(&info, object_index);
+		s_shape_block_table *physics = (s_shape_block_table *)info.physics_model_data;
+		s_physics_model_region *group = &physics->regions[region->physics_index];
+		s_physics_model_permutation *entry = &group->permutations[choice->physics_index];
+		long index = entry->body_indices[0];
+		s_physics_rigid_body *body = (s_physics_rigid_body *)((byte *)physics->rigid_bodies +
+			index * (long)sizeof(s_physics_rigid_body));
+		c_child_transform *result = new (storage) c_child_transform((c_havok_reference_counted *)body->shape);
+		havok_reference_remove((c_havok_reference_counted *)body->shape);
+		long node = body->node_index;
+		const transform4x3f *matrix = node == NONE ? &info.root_matrix : &info.bone_transforms[node];
+		c_query_transform transform;
+		query_transform(matrix, &transform);
+		c_query_transform *destination = &result->transform;
+		for (long axis = 0; axis < k_havok_query_axis_count; ++axis)
+			destination->axes[axis] = transform.axes[axis];
+		destination->position = transform.position;
+		result->user_value = key;
+		return result;
+	}
 }
 
 // Builds the child shape that a key names in the caller's storage. A key that is not active gives the empty
@@ -776,34 +795,37 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 // @retail 0x1ef950
 void const *c_havok_level_surface_collection::make_shape(dword key, void *storage) const
 {
- if (havok_surface_key_is_active(this, key))
- {
-  long index = key & k_level_key_index_mask;
-  long surface = (key >> k_level_key_part_shift) & k_level_key_part_mask;
-  long kind = key >> k_level_key_kind_shift;
-  if (kind == _level_key_kind_structure_surface)
-   return new (storage) c_vertex_shape((s_shape_source *)g_structure_collision_bsp, kind, NONE, index, key, NULL);
-  else if (kind == _level_key_kind_instance)
-  {
-   s_structure_bsp_tag *level = g_loaded_level_section;
-   s_structure_geometry_instance *instance = &level->instances[index];
-   c_havok_reference_counted *child = (c_havok_reference_counted *)(
-    level->instance_definitions[instance->definition_index].shape_storage + (long)offsetof(s_bsp_shape_storage, wrapper));
-   c_child_transform *result = new (storage) c_child_transform(child);
-   havok_reference_remove(child);
-   havok_transform_from_matrix((s_havok_transform *)&result->transform, &instance->transform);
-   return result;
-  }
-  else if (kind == _level_key_kind_instance_surface)
-  {
-   s_structure_bsp_tag *level = g_loaded_level_section;
-   s_structure_geometry_instance *instance = &level->instances[index];
-   c_bsp_surface_collection *owner = (c_bsp_surface_collection *)level->instance_definitions[instance->definition_index].shape_storage;
-   return owner->make_transformed_shape(surface, key, storage, &instance->transform);
-  }
-  else return havok_scenery_make_shape(key, storage);
- }
- return surface_empty_shape(storage);
+	if (havok_surface_key_is_active(this, key))
+	{
+		long index = key & k_level_key_index_mask;
+		long surface = (key >> k_level_key_part_shift) & k_level_key_part_mask;
+		long kind = key >> k_level_key_kind_shift;
+		if (kind == _level_key_kind_structure_surface)
+			return new (storage) c_vertex_shape((s_shape_source *)g_structure_collision_bsp, kind, NONE, index, key, NULL);
+		else if (kind == _level_key_kind_instance)
+		{
+			s_structure_bsp_tag *level = g_loaded_level_section;
+			s_structure_geometry_instance *instance = &level->instances[index];
+			// Adding the wrapper offset to the stored address keeps the original load order.
+			c_havok_reference_counted *child = (c_havok_reference_counted *)(
+				level->instance_definitions[instance->definition_index].shape_storage + (long)offsetof(s_bsp_shape_storage, wrapper));
+			c_child_transform *result = new (storage) c_child_transform(child);
+			havok_reference_remove(child);
+			havok_transform_from_matrix((s_havok_transform *)&result->transform, &instance->transform);
+			return result;
+		}
+		else if (kind == _level_key_kind_instance_surface)
+		{
+			s_structure_bsp_tag *level = g_loaded_level_section;
+			s_structure_geometry_instance *instance = &level->instances[index];
+			c_bsp_surface_collection *surfaces = (c_bsp_surface_collection *)
+				((s_bsp_shape_storage *)level->instance_definitions[instance->definition_index].shape_storage)->surfaces;
+			return surfaces->make_transformed_shape(surface, key, storage, &instance->transform);
+		}
+		else
+			return havok_scenery_make_shape(key, storage);
+	}
+	return surface_empty_shape(storage);
 }
 
 // From here on, functions use the code of another class, to match the original's code. The objects of both
@@ -815,16 +837,19 @@ void c_physics_capsule_shape::get_first_vertex(__m128 *out) const
 	((c_vertex_shape *)this)->c_vertex_shape::get_first_vertex(out);
 }
 
+// Appends keys of children the sphere may touch.
 void c_physics_model_shape_tree::query_sphere(__m128 const *sphere, s_surface_key_array *keys)
 {
 	((c_surface_query_library *)this)->query_sphere(sphere, keys);
 }
 
+// Appends keys of children within the expanded bounds of the oriented box.
 void c_physics_model_shape_tree::query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance, s_surface_key_array *keys)
 {
 	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
 }
 
+// Appends keys of children the axis-aligned box may touch.
 void c_physics_model_shape_tree::query_bounds(s_query_bounds const *bounds, s_surface_key_array *keys)
 {
 	((c_surface_query_library *)this)->query_bounds(bounds, keys);
@@ -833,36 +858,40 @@ void c_physics_model_shape_tree::query_bounds(s_query_bounds const *bounds, s_su
 CHECK_LAYOUT(offsetof(c_child_transform, child) == offsetof(c_physics_transform_shape, child));
 CHECK_LAYOUT(offsetof(c_child_transform, transform) == offsetof(c_physics_transform_shape, transform));
 
+// Returns the reach of the transformed child along a unit direction.
 float c_physics_transform_shape::reach(__m128 const &direction) const
 {
 	return ((c_child_transform const *)this)->havok_transform_shape_get_reach(direction);
 }
 
+// Tests the ray in child coordinates and turns the hit normal back on success.
 c_havok_child_ray_result c_physics_transform_shape::cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 {
 	return ((c_child_transform const *)this)->havok_transform_shape_cast_ray(ray, hit);
 }
 
+// Reports child hits with the combined placement and the parent key.
 void c_physics_transform_shape::collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const
 {
 	((c_child_transform const *)this)->havok_transform_shape_collect_hits(ray, body, collector);
 }
 
-struct s_havok_rounded_shape_type;
-
 CHECK_OFFSET(c_vertex_shape, radius, 0xc);
 CHECK_OFFSET(c_vertex_shape, vertices_raw, 0x20);
 
+// Returns the shared type descriptor for shapes with a radius.
 void *c_vertex_shape::get_type_descriptor()
 {
 	return ((c_havok_shape_descriptor_provider *)this)->havok_radius_shape_get_type();
 }
 
+// Returns the projection of the farthest vertex along a unit direction plus the polygon margin.
 float c_vertex_shape::reach(__m128 const *direction) const
 {
 	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);
 }
 
+// Reports a ray hit on this polygon to the collector.
 void c_vertex_shape::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
 	((c_convex_shape const *)this)->c_convex_shape::collect_hit(query, body, collector);

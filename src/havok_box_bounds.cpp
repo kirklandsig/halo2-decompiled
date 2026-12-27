@@ -2,9 +2,14 @@
 // The bounds of a box that is turned and moved by a transform.
 #include "base_definitions.h"
 #include <xmmintrin.h>
+#include "sphere_box_contact.h"
 #include "havok_box_bounds.h"
+#include "havok_matrix_compare.h"
 
-__declspec(align(16)) const dword g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+__declspec(align(16)) const dword g_havok_vector_absolute_value_mask[4] = {
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask,
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask
+};
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // Finds the expanded axis-aligned bounds of a transformed box from its local center and half extents.
@@ -19,13 +24,14 @@ void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent
 	// box_vector is the half extents here, then the center, then the transformed center.
 	// The shuffle masks 0, 0x55 and 0xaa repeat x, y and z respectively in all four lanes.
 	__m128 box_vector = *extent;
+	// The masks treat the four integer words as the bit patterns of a single vector.
 	__m128 absolute_mask = *(__m128 *)g_havok_vector_absolute_value_mask;
 	__m128 z_term = *column_2;
 	__m128 margin = _mm_set1_ps(expansion);
-	__m128 product = _mm_shuffle_ps(box_vector, box_vector, 0xaa);
+	__m128 product = _mm_shuffle_ps(box_vector, box_vector, k_havok_splat_z);
 	product = _mm_mul_ps(product, z_term);
-	__m128 x_term = _mm_shuffle_ps(box_vector, box_vector, 0);
-	__m128 extent_y = _mm_shuffle_ps(box_vector, box_vector, 0x55);
+	__m128 x_term = _mm_shuffle_ps(box_vector, box_vector, k_havok_splat_x);
+	__m128 extent_y = _mm_shuffle_ps(box_vector, box_vector, k_havok_splat_y);
 	z_term = _mm_and_ps(product, absolute_mask);
 	z_term = _mm_add_ps(z_term, margin);
 	product = _mm_and_ps(_mm_mul_ps(extent_y, matrix[1]), absolute_mask);
@@ -33,9 +39,9 @@ void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent
 	*upper = _mm_add_ps(_mm_add_ps(x_term, product), z_term);
 	*lower = _mm_xor_ps(*upper, *(__m128 *)g_havok_vector_sign_mask);
 	box_vector = *center;
-	z_term = _mm_add_ps(_mm_mul_ps(*column_2, _mm_shuffle_ps(box_vector, box_vector, 0xaa)), matrix[3]);
-	product = _mm_mul_ps(matrix[1], _mm_shuffle_ps(box_vector, box_vector, 0x55));
-	x_term = _mm_mul_ps(matrix[0], _mm_shuffle_ps(box_vector, box_vector, 0));
+	z_term = _mm_add_ps(_mm_mul_ps(*column_2, _mm_shuffle_ps(box_vector, box_vector, k_havok_splat_z)), matrix[3]);
+	product = _mm_mul_ps(matrix[1], _mm_shuffle_ps(box_vector, box_vector, k_havok_splat_y));
+	x_term = _mm_mul_ps(matrix[0], _mm_shuffle_ps(box_vector, box_vector, k_havok_splat_x));
 	box_vector = _mm_add_ps(_mm_add_ps(x_term, product), z_term);
 	*upper = _mm_add_ps(*upper, box_vector);
 	*lower = _mm_add_ps(*lower, box_vector);
