@@ -237,6 +237,8 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	{kind, OWN_LINEAR | D3DTADDRESS_CLAMP}, {kind, OWN_LINEAR | D3DTADDRESS_CLAMP}}
 #define S_FOUR_WRAPPED(kind) {{kind, OWN_LINEAR | D3DTADDRESS_WRAP}, {kind, OWN_LINEAR | D3DTADDRESS_WRAP}, \
 	{kind, OWN_LINEAR | D3DTADDRESS_WRAP}, {kind, OWN_LINEAR | D3DTADDRESS_WRAP}}
+/* a bitmap in the last of the four stages alone, by what it does past its edges */
+#define S_FOURTH(address) {{OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | address}}
 /* B_OVER multiplies the source by its alpha. B_LAID takes the source
    as it is. Both multiply the destination by one minus the source alpha.
    B_ADDED adds both colours. B_FOG uses the constant blend colour
@@ -327,9 +329,16 @@ static struct port_own_row const port_own_rows[] = {
 	{P_DECAL_DOUBLED, PORT_OWN_LEVELS, 1, {OWN_RGB, B_DOUBLE_MULTIPLY, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
 	{P_DECAL_INVERSE, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
 	{P_WATER_SEEN, PORT_OWN_LEVELS, 1, {0, B_NONE, Z_BEFORE, 1}},
-	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff},
-		{{OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_WRAP}}},
+	/* (weather_particles_render sets neither the channels it writes nor what its bitmap does past its edges: both are
+	   what the draw before it left, so each of the six ways is listed, and both of the weather drawn as lines) */
+	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_WRAP)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_CLAMP)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_BORDER)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_WRAP)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_CLAMP)},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}, S_FOURTH(D3DTADDRESS_BORDER)},
 	{P_WEATHER_LINES, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}},
+	{P_WEATHER_LINES, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_OVER, Z_BEFORE, 0, D3DCMP_GREATEREQUAL & 0xff}},
 	{P_RAY_CLEAR, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE}},
 	{P_RAY_SEEN, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE, Z_BEFORE}, S_LINEAR(OWN_BITMAP)},
 	{P_RAY_SHAPE, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_NONE},
