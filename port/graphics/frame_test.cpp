@@ -18,6 +18,10 @@
    copy, against which test.py holds the frame file the run wrote. */
 
 #include "test_drawing.h"
+#include "graphics_core.h"   /* the two views of video memory */
+
+static DWORD const PHYSICAL_ADDRESS_MASK = 0x0fffffffu;
+enum { BUFFER_PIXELS = 720 * 480 };   /* room for the larger size after Reset */
 
 static void *g_device;            /* the game's g_render_device */
 static D3DSurface *g_back;        /* g_frame_buffer_surfaces[0] */
@@ -39,13 +43,14 @@ static DWORD *g_depth_expected;
 
 /* ---- the test's own copy ---- */
 
-static void expect_clear(DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask, DWORD color)
+/* Replace the selected bits inside the rectangle, clipped to the current buffer size. */
+static void fill_masked_rectangle(DWORD *buffer, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask, DWORD word)
 {
 	for (DWORD row = y; row < y + height && row < g_height; row++)
 		for (DWORD column = x; column < x + width && column < g_width; column++)
 		{
-			DWORD *pixel = &g_expected[row * g_width + column];
-			*pixel = (*pixel & ~mask) | (color & mask);
+			DWORD *pixel = &buffer[row * g_width + column];
+			*pixel = (*pixel & ~mask) | (word & mask);
 		}
 }
 
@@ -53,19 +58,23 @@ static void expect_clear(DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask
    steps, above the stencil byte */
 static DWORD depth_word(float z, DWORD stencil)
 {
-	DWORD depth = !(z > 0.0f) ? 0 : z >= 1.0f ? 0xffffffu : (DWORD)((double)z * 16777215.0 + 0.5);
+	DWORD depth = !(z > 0.0f) ? 0 : z >= 1.0f ? (DWORD)DEPTH_STEPS : (DWORD)((double)z * DEPTH_STEPS + 0.5);
 	return (depth << 8) | (stencil & 0xff);
 }
 
 static void expect_depth_clear(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, float z, DWORD stencil)
 {
-	DWORD mask = ((flags & 1) ? 0xffffff00u : 0) | ((flags & 2) ? 0xffu : 0), word = depth_word(z, stencil);
-	for (DWORD row = y; row < y + height && row < g_height; row++)
-		for (DWORD column = x; column < x + width && column < g_width; column++)
-		{
-			DWORD *pixel = &g_depth_expected[row * g_width + column];
-			*pixel = (*pixel & ~mask) | (word & mask);
-		}
+	DWORD mask = ((flags & 1) ? 0xffffff00u : 0) | ((flags & 2) ? 0xffu : 0);
+	fill_masked_rectangle(g_depth_expected, x, y, width, height, mask, depth_word(z, stencil));
+}
+
+/* Compare the visible bytes of each row with the packed copy, skipping any padding between rows. */
+static bool rows_match(BYTE const *bits, DWORD pitch, DWORD const *expected)
+{
+	for (DWORD y = 0; y < g_height; y++)
+		if (memcmp(bits + y * pitch, expected + y * g_width, g_width * 4) != 0)
+			return false;
+	return true;
 }
 
 /* ---- what the game does ---- */
@@ -78,7 +87,7 @@ static void clear_whole_picture(void)
 	set_viewport(0, 0, 640, 480);
 	D3DDevice_Clear(0, 0, 0xf0, 0, 0.0f, 0);
 	D3DDevice_SetViewport(&saved);
-	expect_clear(0, 0, 640, 480, 0xffffffffu, 0);
+	fill_masked_rectangle(g_expected, 0, 0, 640, 480, 0xffffffffu, 0);
 }
 
 /* render_target_clear's clear of the viewport, in the channels the device's flags name (0x10 red, 0x20 green,
@@ -89,7 +98,7 @@ static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD fl
 		((flags & 0x40) ? 0x000000ffu : 0) | ((flags & 0x80) ? 0xff000000u : 0);
 	set_viewport(x, y, width, height);
 	D3DDevice_Clear(0, NULL, flags, color, 1.0f, 0);
-	expect_clear(x, y, width, height, mask, color);
+	fill_masked_rectangle(g_expected, x, y, width, height, mask, color);
 }
 
 /* render_target_clear's clear of the depth (device flag 1) and the stencil (device flag 2)
@@ -116,10 +125,9 @@ static bool game_writes_rectangle(long left, long top, long right, long bottom, 
 		DWORD pitch, width, height, slice;
 		D3D::BlockOnResource(surface);
 		D3D::PixelJar::FindSurfaceWithinTexture(surface, (D3DCUBEMAP_FACES)0, 0, &bits, &pitch, &width, &height, &slice);
-		bits = (BYTE *)((DWORD)bits | 0xf0000000);
+		bits = (BYTE *)((DWORD)bits | PORT_VIDEO_WRITE_COMBINED);
 		if (compare)
-			for (DWORD y = 0; y < g_height && same; y++)
-				same = memcmp(bits + y * pitch, g_expected + y * g_width, g_width * 4) == 0;
+			same = rows_match(bits, pitch, g_expected);
 		long columns = right - left;
 		long rows = bottom - top;
 		for (long y = 0; y < rows; ++y)
@@ -172,12 +180,9 @@ static bool backend_holds_expected(void)
 static bool memory_holds_expected(void)
 {
 	D3DLOCKED_RECT locked;
-	bool same = true;
 	D3DSurface_LockRect(g_back, &locked, NULL, 0);
-	BYTE *bits = (BYTE *)((DWORD)locked.pBits | 0xf0000000);
-	for (DWORD y = 0; y < g_height && same; y++)
-		same = memcmp(bits + y * locked.Pitch, g_expected + y * g_width, g_width * 4) == 0;
-	return same;
+	BYTE *bits = (BYTE *)((DWORD)locked.pBits | PORT_VIDEO_WRITE_COMBINED);
+	return rows_match(bits, locked.Pitch, g_expected);
 }
 
 /* the front buffer's memory, as a lock gives it (any newer pixels from the backend's image
@@ -186,14 +191,12 @@ static bool shown_holds_expected(void)
 {
 	D3DSurface *front = NULL;
 	D3DLOCKED_RECT locked;
-	bool same = true;
 	D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &front);
 	if (!front)
 		return false;
 	D3DSurface_LockRect(front, &locked, NULL, 0);
-	BYTE *bits = (BYTE *)((DWORD)locked.pBits | 0xf0000000);
-	for (DWORD y = 0; y < g_height && same; y++)
-		same = memcmp(bits + y * locked.Pitch, g_shown + y * g_width, g_width * 4) == 0;
+	BYTE *bits = (BYTE *)((DWORD)locked.pBits | PORT_VIDEO_WRITE_COMBINED);
+	bool same = rows_match(bits, locked.Pitch, g_shown);
 	D3DSurface_UnlockRect(front);
 	D3DResource_Release(front);
 	return same;
@@ -211,11 +214,8 @@ static bool depth_holds_expected(void)
 static bool depth_memory_holds_expected(void)
 {
 	D3DLOCKED_RECT locked;
-	bool same = true;
 	D3DSurface_LockRect(g_depth, &locked, NULL, 0);
-	for (DWORD y = 0; y < g_height && same; y++)
-		same = memcmp((BYTE *)locked.pBits + y * locked.Pitch, g_depth_expected + y * g_width, g_width * 4) == 0;
-	return same;
+	return rows_match((BYTE *)locked.pBits, locked.Pitch, g_depth_expected);
 }
 
 struct depth_counts
@@ -547,7 +547,7 @@ static void memory_handed_on(void)
 	D3DVIEWPORT8 saved;
 	D3DDevice_GetViewport(&saved);
 	lent = *g_back;
-	lent.Data = block ? port_video_physical(block) & 0x0fffffff : 0;
+	lent.Data = block ? port_video_physical(block) & PHYSICAL_ADDRESS_MASK : 0;
 	unsigned long dropped = port_vulkan_images_dropped();
 	/* the cache's lend (texture_cache_borrow_memory) and the surface made in it
 	   (render_target_create_temporary): no image is there yet */
@@ -569,7 +569,7 @@ static void memory_handed_on(void)
 		block[i] = 0x13570000u + i * 2654435761u;
 	D3DLOCKED_RECT locked;
 	D3DSurface_LockRect(&lent, &locked, NULL, 0);
-	bool kept = locked.pBits == (void *)block || locked.pBits == (void *)((DWORD)block | 0x80000000);
+	bool kept = locked.pBits == (void *)block || locked.pBits == (void *)((DWORD)block | PORT_VIDEO_CACHED);
 	for (DWORD i = 0; kept && i < size / 4; i++)
 		kept = block[i] == 0x13570000u + i * 2654435761u;
 	TEST_CHECK("frame", "what the memory's next user wrote stays: the image is not copied back over it", kept);
@@ -643,6 +643,13 @@ static void frames_in_any_order(void)
 		memory_holds_expected());
 }
 
+/* Initialize all three copies over the full allocation, including the extra columns used after Reset. */
+static void clear_expected_buffers(void)
+{
+	for (DWORD i = 0; i < BUFFER_PIXELS; i++)
+		g_expected[i] = g_shown[i] = g_depth_expected[i] = 0;
+}
+
 /* On a resize, Reset gives the existing surfaces new memory.
    The test keeps using g_back and g_depth without fetching them again. */
 static void reset_to_another_size(void)
@@ -650,8 +657,7 @@ static void reset_to_another_size(void)
 	D3DPRESENT_PARAMETERS parameters = present_parameters(720, 480);
 	D3DDevice_Reset(&parameters);
 	g_width = 720;
-	for (DWORD i = 0; i < 720 * 480; i++)
-		g_expected[i] = g_shown[i] = g_depth_expected[i] = 0;
+	clear_expected_buffers();
 	D3DDevice_SetRenderTarget(g_back, g_depth);
 	TEST_CHECK("frame", "after the reset the back buffer is 720 wide and black", backend_holds_expected());
 	clear_depth(0, 0, 720, 480, 3, 1.0f, 0);
@@ -673,7 +679,8 @@ static void a_second_device(void)
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&g_device);
 	g_width = 720;
-	for (DWORD i = 0; i < 720 * 480; i++)
+	/* The second device uses only the color buffers. */
+	for (DWORD i = 0; i < BUFFER_PIXELS; i++)
 		g_expected[i] = g_shown[i] = 0;
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 	D3DDevice_SetRenderTarget(g_back, NULL);
@@ -689,13 +696,15 @@ static void a_second_device(void)
 /* the totals and shutdown, then one frame on a second device */
 static void totals_and_release(void)
 {
+	/* Frames four and five each issue two sets of 256 clears. Require over 500 of each kind. */
+	enum { CLEAR_THRESHOLD = 500 };
 	counts total = read_counts();
 	printf("counts software_clears %lu backend_clears %lu uncleared %lu uploads %lu downloads %lu frames_written %lu "
 		"frames_checked %lu frames_different %lu\n",
 		total.software_clears, total.backend_clears, total.uncleared, total.uploads, total.downloads,
 		total.frames_written, total.frames_checked, total.frames_different);
 	TEST_CHECK("frame", "the drawing backend did the whole-colour clears (it is on), or none (headless)",
-		g_drawing ? total.backend_clears > 500 && total.uploads > 0 && (g_checking ? total.downloads == 0 : total.downloads > 0)
+		g_drawing ? total.backend_clears > CLEAR_THRESHOLD && total.uploads > 0 && (g_checking ? total.downloads == 0 : total.downloads > 0)
 			: total.backend_clears == 0 && total.uploads == 0 && total.downloads == 0);
 	TEST_CHECK("frame", "with the check, every presented frame's image was compared with the memory and none differed",
 		total.frames_checked == (g_checking ? (unsigned long)g_frames : 0) && total.frames_different == 0);
@@ -703,8 +712,8 @@ static void totals_and_release(void)
 	printf("depth software_clears %lu backend_clears %lu uncleared %lu checked %lu different %lu\n",
 		depth.software_clears, depth.backend_clears, depth.uncleared, depth.checked, depth.different);
 	TEST_CHECK("depth", "the drawing backend did the depth clears (it is on), or the memory did (headless)",
-		g_drawing ? depth.backend_clears > 500 && depth.software_clears == (g_checking ? depth.backend_clears : 0)
-			: depth.backend_clears == 0 && depth.software_clears > 500);
+		g_drawing ? depth.backend_clears > CLEAR_THRESHOLD && depth.software_clears == (g_checking ? depth.backend_clears : 0)
+			: depth.backend_clears == 0 && depth.software_clears > CLEAR_THRESHOLD);
 	TEST_CHECK("depth", "with the check, depth images were compared with the memory at presented frames and none differed",
 		(g_checking ? depth.checked > 0 : depth.checked == 0) && depth.different == 0);
 	D3DResource_Release(g_back);
@@ -742,12 +751,11 @@ int main()
 
 	g_width = 640;
 	g_height = 480;
-	g_expected = (DWORD *)malloc(720 * 480 * 4);
-	g_shown = (DWORD *)malloc(720 * 480 * 4);
-	g_read = (unsigned char *)malloc(720 * 480 * 4);
-	g_depth_expected = (DWORD *)malloc(720 * 480 * 4);
-	for (DWORD i = 0; i < 720 * 480; i++)
-		g_expected[i] = g_shown[i] = g_depth_expected[i] = 0;
+	g_expected = (DWORD *)malloc(BUFFER_PIXELS * sizeof(DWORD));
+	g_shown = (DWORD *)malloc(BUFFER_PIXELS * sizeof(DWORD));
+	g_read = (unsigned char *)malloc(BUFFER_PIXELS * sizeof(DWORD));
+	g_depth_expected = (DWORD *)malloc(BUFFER_PIXELS * sizeof(DWORD));
+	clear_expected_buffers();
 
 	/* frame_buffers_create: the frame buffers */
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);

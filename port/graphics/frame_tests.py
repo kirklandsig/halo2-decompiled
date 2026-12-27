@@ -133,15 +133,19 @@ def frame_times_fine(path, mode):
     numbers = [row[0] for row in rows]
     if not rows or numbers != list(range(1, len(rows) + 1)) or len(rows) < FRAME_FILE_NUMBER:
         return False, "FAILS (frames %r)" % numbers[:10]
-    column = {name: i + 2 for i, name in enumerate(parts)}
+    column = {name: i for i, name in enumerate(header)}
     for row in rows:
-        more = sum(row[2:2 + len(parts)]) - row[1]
+        elapsed = sum(row[2:2 + len(parts)])
+        more = elapsed - row[1]
         if more < -len(parts) - 1 or (more > len(parts) + 1 and not os.environ.get("HALO2_PORT_SECOND_THREAD")):
-            return False, "FAILS (frame %d: parts %d us, frame %d us)" % (row[0], sum(row[2:2 + len(parts)]), row[1])
-    total = lambda name: sum(row[column[name]] for row in rows)
-    waits = sum(row[-8] for row in rows)
-    draws = sum(row[-7] for row in rows)
-    passes = sum(row[-5] for row in rows)
+            return False, "FAILS (frame %d: parts %d us, frame %d us)" % (row[0], elapsed, row[1])
+
+    def total(name):
+        return sum(row[column[name]] for row in rows)
+
+    waits = total("waits")
+    draws = total("draws")
+    passes = total("passes")
     drawing = total("draw") + total("record") + total("raster") + total("vertex")
     if mode == "vulkan":
         fine = waits > 0 and total("wait") > 0 and (draws == 0 or passes > 0)
@@ -154,15 +158,23 @@ def frame_times_fine(path, mode):
     return fine, words if fine else "FAILS (%s)" % words
 
 
+# Both reports describe these modes. The comparison also names the plain and checked Vulkan runs.
+HOST_BLEND_DESCRIPTION = "the host device's blend (as on a host without ordered attachment reads)"
+MODE_DESCRIPTIONS = {
+    "headless-one-thread": "one drawing thread",
+    TURNS_MODE: "a ring's part used up every few triangles",
+    **{mode: "the window on" for mode in WINDOW_MODES},
+    **{mode: setting[2] for mode, setting in SETTING_MODES.items()},
+}
+
+
 def run_names(modes):
     """The other runs a frame is compared with, in words."""
-    others = {"vulkan": "plain", "vulkan-check": "both paths compared", "vulkan-host-blend": "the card's blend, compared",
-              "vulkan-window": "the window on", TURNS_MODE: "a ring's part used up every few triangles",
-              "headless-one-thread": "one drawing thread", "headless-window": "the window on"}
+    others = {**MODE_DESCRIPTIONS, "vulkan": "plain", "vulkan-check": "both paths compared",
+              "vulkan-host-blend": "the card's blend, compared"}
     names = []
     for path, called in (("vulkan", "the Vulkan backend's"), ("headless", "the headless device's")):
-        words = [others[mode] if mode in others else SETTING_MODES[mode][2]
-                 for mode in modes if mode.startswith(path) and (mode in others or mode in SETTING_MODES)]
+        words = [others[mode] for mode in modes if mode.startswith(path) and mode in others]
         if words:
             names.append("%s (%s)" % (called, "; ".join(words)))
     return " and ".join(names)
@@ -311,25 +323,6 @@ def passed(checks):
 
 MODES = ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest", DRAWN_MODE,
          "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + (NOTES_MODE,) + tuple(SETTING_MODES)
-# the numbers a test prints at its end, by the first words of their line: the test, how many there are, and the runs they
-# are looked at in (None: every run kept for comparison)
-COUNTED = {
-    "stream rows": ("draw_test", 3, ("headless", STREAM_ROWS_CHECK_MODE) + VERTEX_MODES),
-    "vertex code": ("draw_test", 6, ("headless", CODE_CHECK_MODE) + VERTEX_MODES),
-    "vertices four at once": ("draw_test", 2, ("headless",) + VERTEX_MODES),
-    "scalar steps wide": ("draw_test", 2, ("headless",) + VERTEX_MODES),
-    "stream plan": ("draw_test", 3, ("headless",) + VERTEX_MODES),
-    "queued copies": ("pixel_test", 4, ("headless", "headless-one-thread", "vulkan", WAITS_MODE, SWIZZLED_CHECK_MODE,
-                                        SWIZZLED_OPEN_MODE)),
-    "resource waits": ("pixel_test", 3, ("headless", "headless-one-thread", "vulkan", WAITS_MODE, SWIZZLED_CHECK_MODE,
-                                         SWIZZLED_OPEN_MODE)),
-    "places": ("pixel_test", 5, ("vulkan", PLACES_CHECK_MODE)),
-    "first lane": ("pixel_test", 2, ("vulkan", LANES_MODE)),
-    "busy own": ("pixel_test", 6, None),
-    "texture fours": ("pixel_test", 2, ("vulkan", FOURS_OFF_MODE, STATE_READ_MODE)),
-    "texture bytes": ("pixel_test", 4, ("vulkan", BYTES_MODE)),
-    "early depth shapes": ("pixel_test", 1, ("vulkan", "vulkan-check", EARLY_OFF_MODE)),
-}
 
 
 class FrameTest:
@@ -375,15 +368,15 @@ class FrameTest:
 
     def look_at(self, run):
         """what one run must show by itself; those that leave the plain run's frame are kept for compare"""
-        there = run.mode == "headless" or run.on_card
+        plain_headless_or_vulkan = run.mode == "headless" or run.on_card
         self.window(run)
-        if run.mode in ("headless", "vulkan") and there:
+        if run.mode in ("headless", "vulkan") and plain_headless_or_vulkan:
             self.times(run)
-        if run.mode in ("headless", "vulkan", "vulkan-check") and there:
+        if run.mode in ("headless", "vulkan", "vulkan-check") and plain_headless_or_vulkan:
             self.presents(run)
             self.waits(run)
         if self.stem == "pixel_test" and (run.mode in ("headless", WAITS_MODE) or
-                                          run.mode in ("vulkan", "vulkan-check") and there):
+                                          run.mode in ("vulkan", "vulkan-check") and run.on_card):
             self.visibility(run)
         if run.mode == "vulkan-refused":
             self.refused(run)
@@ -413,11 +406,11 @@ class FrameTest:
             self.rings(run)
         checks, held = run.checks("frame", "depth", "draw", "pixel"), run.holds(FRAME_FILE_NUMBER)
         good = passed(checks)
-        also = {"headless-one-thread": "one drawing thread",
-                "vulkan-host-blend": "the host device's blend (as on a host without ordered attachment reads)",
-                TURNS_MODE: "a ring's part used up every few triangles",
-                **{mode: "the window on (the library's %s driver)" % WINDOW_DRIVER for mode in WINDOW_MODES},
-                **{mode: setting[2] for mode, setting in SETTING_MODES.items()}}.get(run.mode)
+        also = MODE_DESCRIPTIONS.get(run.mode)
+        if run.mode in WINDOW_MODES:
+            also += " (the library's %s driver)" % WINDOW_DRIVER
+        elif run.mode == "vulkan-host-blend":
+            also = HOST_BLEND_DESCRIPTION
         self.tell(good == len(checks) and checks and held and run.whole,
                   "frame (%s, %s): %d checks pass (%d of them the depth buffer's, %d the draws', %d the pixel stage's), %d "
                   "fail; frame file: frame %d %s" % (
@@ -432,7 +425,7 @@ class FrameTest:
         if run.mode == FLOAT_DEPTH_MODE and "depth buffer: 32-bit float depth" not in run.result["output"]:
             self.tell(False, "  FAIL %s, %s: not on the floating-point depth buffer" % (self.test, run.mode))
         self.runs[run.mode] = run
-        for start, (stem, count, modes) in COUNTED.items():
+        for start, (stem, count, modes, _) in COUNTED.items():
             if self.stem == stem and (modes is None or run.mode in modes):
                 self.counts.setdefault(start, {})[run.mode] = run.numbers(start, count)
 
@@ -638,14 +631,9 @@ class FrameTest:
     # ---- what the runs must show together ----
 
     def compare(self):
-        for start, look in (
-                ("vertices four at once", self.four_at_once), ("scalar steps wide", self.scalar_steps),
-                ("stream plan", self.stream_plan), ("stream rows", self.stream_rows), ("vertex code", self.vertex_code),
-                ("queued copies", self.queued_copies), ("resource waits", self.resource_waits), ("places", self.places),
-                ("texture bytes", self.texture_bytes), ("texture fours", self.texture_fours), ("first lane", self.first_lane),
-                ("busy own", self.busy_own), ("early depth shapes", self.early_depth)):
+        for start, (_, _, _, compare_counts) in COUNTED.items():
             if start in self.counts:
-                look(self.counts[start])
+                compare_counts(self, self.counts[start])
         self.window_stayed_off()
         if len(self.runs) > 1:
             self.same_files()
@@ -868,13 +856,34 @@ class FrameTest:
         if drawn.get("vulkan-host-blend"):
             # what the checks of the card's own blend allowed, in pixels
             equal = drawn["vulkan-host-blend"] == first
-            self.report.append("drawn frames (%s), the host device's blend (as on a host without ordered attachment reads): %s" % (
-                self.test, "the same checksums" if equal else "pixels apart, with the check: " + apart("vulkan-host-blend")))
+            self.report.append("drawn frames (%s), %s: %s" % (
+                self.test, HOST_BLEND_DESCRIPTION, "the same checksums" if equal else "pixels apart, with the check: " + apart("vulkan-host-blend")))
         if "headless-one-thread" in drawn:
             one = drawn["headless-one-thread"]
             self.tell(one == first, "drawn frames (%s): with one drawing thread the headless device's checksum%s %s" % (
                 self.test, "s are" if several else " is", "the same" if one == first else
                 "NOT the same: %s" % ("; ".join(one) or "none printed")))
+
+
+# In report order, each output prefix selects the program, number of fields,
+# modes to collect (None for all retained runs) and comparison to run.
+VERTEX_RUNS = ("headless",) + VERTEX_MODES
+QUEUE_RUNS = ("headless", "headless-one-thread", "vulkan", WAITS_MODE, SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE)
+COUNTED = {
+    "vertices four at once": ("draw_test", 2, VERTEX_RUNS, FrameTest.four_at_once),
+    "scalar steps wide": ("draw_test", 2, VERTEX_RUNS, FrameTest.scalar_steps),
+    "stream plan": ("draw_test", 3, VERTEX_RUNS, FrameTest.stream_plan),
+    "stream rows": ("draw_test", 3, ("headless", STREAM_ROWS_CHECK_MODE) + VERTEX_MODES, FrameTest.stream_rows),
+    "vertex code": ("draw_test", 6, ("headless", CODE_CHECK_MODE) + VERTEX_MODES, FrameTest.vertex_code),
+    "queued copies": ("pixel_test", 4, QUEUE_RUNS, FrameTest.queued_copies),
+    "resource waits": ("pixel_test", 3, QUEUE_RUNS, FrameTest.resource_waits),
+    "places": ("pixel_test", 5, ("vulkan", PLACES_CHECK_MODE), FrameTest.places),
+    "texture bytes": ("pixel_test", 4, ("vulkan", BYTES_MODE), FrameTest.texture_bytes),
+    "texture fours": ("pixel_test", 2, ("vulkan", FOURS_OFF_MODE, STATE_READ_MODE), FrameTest.texture_fours),
+    "first lane": ("pixel_test", 2, ("vulkan", LANES_MODE), FrameTest.first_lane),
+    "busy own": ("pixel_test", 6, None, FrameTest.busy_own),
+    "early depth shapes": ("pixel_test", 1, ("vulkan", "vulkan-check", EARLY_OFF_MODE), FrameTest.early_depth),
+}
 
 
 def run_frame_tests(objs, log, report, require_vulkan=False):
@@ -888,8 +897,8 @@ def run_frame_tests(objs, log, report, require_vulkan=False):
             return 1
         tests.append(FrameTest(test, report, require_vulkan))
         tests[-1].go(exe, log)
-    given, turned = ([count for count in counts if count is not None] for counts in (
-        [test.given for test in tests], [test.turned for test in tests]))
+    given = [test.given for test in tests if test.given is not None]
+    turned = [test.turned for test in tests if test.turned is not None]
     fine = True
     if given:
         # (some present gave its commands without a wait)
