@@ -26,7 +26,7 @@ void port_test_sleep(int milliseconds) { now += milliseconds; }
 int port_test_setenv(const char *key, const char *value) { return value ? setenv(key, value, 1) : unsetenv(key); }
 int port_test_free_base(unsigned *base)
 {
-	*base = 30000;
+	*base = PORT_NET_PORT_BASE_DEFAULT;
 	return 0;
 }
 unsigned __wrap_port_net_milliseconds(void) { return now; }

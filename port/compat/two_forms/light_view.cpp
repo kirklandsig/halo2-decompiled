@@ -42,19 +42,19 @@ static void port_test(void)
 		s_port_view view, from_light;
 		short mode = (short)(i & 3);
 
-		for (unsigned int j = 0; j < sizeof(source) / 4; j++)
+		for (unsigned int j = 0; j < sizeof(source) / sizeof(real); j++)
 			((real *)&source)[j] = port_between(0.5f, 4.0f);
-		for (unsigned int j = 0; j < sizeof(light_frame) / 4; j++)
+		for (unsigned int j = 0; j < sizeof(light_frame) / sizeof(real); j++)
 			((real *)&light_frame)[j] = port_between(-1.0f, 1.0f);
-		for (int j = 0; j < 6; j++)
+		for (unsigned int j = 0; j < sizeof(colour) / sizeof(real); j++)
 			((real *)colour)[j] = port_between(0.0f, 2.0f);
-		source.kind = mode == _light_depth_from_near_plane ? _light_kind_widening :
-			i & 4 ? _light_kind_widening : _light_kind_sphere;
+		source.kind = mode == _light_depth_from_near_plane || (i & 4) ?
+			_light_kind_widening : _light_kind_sphere;
 
 		port_view(&view, &source, &light_frame, mode, &colour[0], &colour[1]);
 		port_view(&from_light, &source, &light_frame, _light_depth_from_light, &colour[0], &colour[1]);
 
-		for (unsigned int j = 0; j < sizeof(view) / 4; j++)
+		for (unsigned int j = 0; j < sizeof(view) / sizeof(long); j++)
 			port_put(mode == _light_depth_from_near_plane || mode == _light_depth_from_light ? 'a' : 'b',
 				mode != _light_depth_from_near_plane, ((long *)&from_light)[j], ((long *)&view)[j]);
 	}

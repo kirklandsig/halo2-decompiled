@@ -4,6 +4,13 @@
    rounds half up to the requested precision. Even the letters in
    a NaN or infinity pass through the second round. */
 
+/* The float conversion checks in checks.h read the same binary64 fields. */
+#define PORT_DOUBLE_FRACTION_BITS 52
+#define PORT_DOUBLE_EXPONENT_BIAS 1023
+#define PORT_DOUBLE_EXPONENT_MASK 0x7ff
+#define PORT_DOUBLE_LEADING_BIT (1ULL << PORT_DOUBLE_FRACTION_BITS)
+#define PORT_DOUBLE_FRACTION_MASK (PORT_DOUBLE_LEADING_BIT - 1)
+
 #define PORT_FLOAT_DIGITS 17
 #define PORT_MAX_PRECISION 512
 /* A finite double has at most 309 whole digits. Allow for a carry,
@@ -75,7 +82,7 @@ static int port_big_divide(unsigned int *big, int count, unsigned int divisor, u
    and move the decimal point one place left. */
 static int port_exact_digits(unsigned long long significand, int exponent, char *digits, int *point)
 {
-	unsigned int big[PORT_BIG_WORDS], nine;
+	unsigned int big[PORT_BIG_WORDS], digit_group;
 	char reversed[PORT_EXACT_DIGITS + 16];
 	int words = 2, count = 0, fives, i;
 	big[0] = (unsigned int)significand;
@@ -89,10 +96,10 @@ static int port_exact_digits(unsigned long long significand, int exponent, char 
 		words = port_big_multiply(big, words, 5);
 	/* to decimal, nine digits at a time from the low end */
 	while (words > 0) {
-		words = port_big_divide(big, words, 1000000000u, &nine);
+		words = port_big_divide(big, words, 1000000000u, &digit_group);
 		for (i = 0; i < 9; i++) {
-			reversed[count++] = (char)('0' + (int)(nine % 10));
-			nine /= 10;
+			reversed[count++] = (char)('0' + (int)(digit_group % 10));
+			digit_group /= 10;
 		}
 	}
 	while (count > 1 && reversed[count - 1] == '0')
@@ -107,7 +114,7 @@ static int port_exact_digits(unsigned long long significand, int exponent, char 
 /* The library's texts for a number whose exponent bits are all set. */
 static const char *port_not_finite(int negative, unsigned long long significand)
 {
-	const unsigned long long quiet = 1ULL << 51;
+	const unsigned long long quiet = 1ULL << (PORT_DOUBLE_FRACTION_BITS - 1);
 	if (!significand)
 		return "1#INF";
 	if (negative && significand == quiet)
@@ -147,10 +154,10 @@ static void port_float_digits(double value, struct port_float *number)
 	int exponent, count;
 	memcpy(&bits, &value, sizeof(bits));
 	number->negative = (int)(bits >> 63);
-	exponent = (int)(bits >> 52) & 0x7ff;
-	significand = bits & 0xfffffffffffffULL;
+	exponent = (int)(bits >> PORT_DOUBLE_FRACTION_BITS) & PORT_DOUBLE_EXPONENT_MASK;
+	significand = bits & PORT_DOUBLE_FRACTION_MASK;
 	number->point = 1;
-	if (exponent == 0x7ff) {
+	if (exponent == PORT_DOUBLE_EXPONENT_MASK) {
 		strcpy(number->digits, port_not_finite(number->negative, significand));
 		return;
 	}
@@ -162,10 +169,11 @@ static void port_float_digits(double value, struct port_float *number)
 	/* Normal numbers have an implicit leading 1. Subnormals use
 	   the smallest normal exponent without that leading bit. */
 	if (exponent)
-		significand |= 1ULL << 52;
+		significand |= PORT_DOUBLE_LEADING_BIT;
 	else
 		exponent = 1;
-	count = port_exact_digits(significand, exponent - (1023 + 52), exact, &number->point);
+	count = port_exact_digits(significand, exponent - PORT_DOUBLE_EXPONENT_BIAS - PORT_DOUBLE_FRACTION_BITS,
+	                          exact, &number->point);
 	port_first_rounding(exact, count, number);
 }
 
@@ -202,6 +210,7 @@ static char port_digit_at(const char *digits, int place)
 	return place >= 0 && place < (int)strlen(digits) ? digits[place] : '0';
 }
 
+/* Write the digits with the point at the given position and return the next write position. */
 static char *port_layout_fixed(char *p, const char *digits, int point, int decimals, int force_point)
 {
 	int i;
@@ -223,12 +232,7 @@ static char *port_layout_fixed(char *p, const char *digits, int point, int decim
 static char *port_layout_exponent(char *p, const char *digits, int exponent, int decimals,
                                   int force_point, int upper)
 {
-	int i;
-	*p++ = port_digit_at(digits, 0);
-	if (decimals > 0 || force_point)
-		*p++ = '.';
-	for (i = 0; i < decimals; i++)
-		*p++ = port_digit_at(digits, 1 + i);
+	p = port_layout_fixed(p, digits, 1, decimals, force_point);
 	*p++ = upper ? 'E' : 'e';
 	*p++ = exponent < 0 ? '-' : '+';
 	if (exponent < 0)

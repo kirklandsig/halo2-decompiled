@@ -5,17 +5,16 @@
 #include "../../../src/actor_behavior_command_script.cpp"
 #include "numbers.h"
 
-/* The game's take-cover evaluator can write to the next slot.
-   The test evaluator records the address it receives. */
-enum { k_test_behavior = 0x2b };
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
 long g_actor_behavior_decision_stamp = 1;
-dword g_actor_behavior_state_mask, g_actor_behavior_allowed_types[5];
+dword g_actor_behavior_state_mask, g_actor_behavior_allowed_types[k_actor_behavior_mask_words];
 short g_actor_behavior_result_none = -1, g_actor_behavior_result_continue = -2;
 s_record_pool *g_actors;
 static long port_actor[sizeof(s_actor_view) / sizeof(long)];
 static long port_argument;
 
+/* The game's take-cover evaluator can write to the next slot.
+   The test evaluator records the address it receives. */
 static short __stdcall port_evaluate(long, s_slot *, long argument)
 {
 	port_argument = argument;
@@ -31,9 +30,9 @@ static void port_test(void)
 	g_actors = &pool;
 	pool.data = (byte *)actor;
 	handler.evaluate_argument = port_evaluate;
-	g_actor_behavior_handler_table[k_test_behavior] = &handler;
-	g_actor_behavior_allowed_types[k_test_behavior >> 5] = 0xffffffff;
-	actor->slots[1].type = k_test_behavior;
+	g_actor_behavior_handler_table[_behavior_take_cover] = &handler;
+	g_actor_behavior_allowed_types[_behavior_take_cover >> k_behavior_type_word_shift] = 0xffffffff;
+	actor->slots[1].type = _behavior_take_cover;
 	((s_command_script_behavior_state *)&actor->slots[0])->child_active = true;
 	for (int i = 0; i < 20000; i++)
 	{

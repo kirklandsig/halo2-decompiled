@@ -39,6 +39,9 @@ void object_render_request_submit(s_object_render_request const *object, bool)
 
 static void port_test(void)
 {
+	static e_visibility_query_mode const modes[] = {
+		_visibility_query_camera, _visibility_query_light, _visibility_query_shadow
+	};
 	static s_record_pool pool;
 	static s_object_header_datum record;
 	static s_object_common_datum instance;
@@ -55,8 +58,8 @@ static void port_test(void)
 	list.entry_flags = &flags;
 	list.item_indices = &objects;
 	list.cluster_mask_indices = &markers;
-	port_pool.lists[2] = &list;
-	for (unsigned int i = 0; i < sizeof(g_render_view_storage) / 4; i++)
+	port_pool.lists[_visibility_list_objects] = &list;
+	for (unsigned int i = 0; i < sizeof(g_render_view_storage) / sizeof(real); i++)
 		((real *)&g_render_view_storage)[i] = port_between(-2.0f, 2.0f);
 	for (int i = 0; i < 20000; i++)
 	{
@@ -66,7 +69,7 @@ static void port_test(void)
 		instance.bounds_radius = port_between(0.1f, 5.0f);
 		flags = (short)(port_step() >> 16);
 		markers = (short)(port_step() >> 30) - 1;
-		port_pool.mode = i % 3;
+		port_pool.mode = modes[i % NUMBEROF(modes)];
 		port_seen = false;
 		port_dirty((long)port_step());
 		visibility_submit_object(&port_pool, 0, false, &counter, i, true);
@@ -74,7 +77,7 @@ static void port_test(void)
 		long const found[] = { port_seen, o.object_index, port_bits(o.bounds_radius), (long)o.geometry_flags, (long)o.part_visibility_flags,
 			port_bits(o.projected_diameter), port_bits(o.camera_distance), o.distance_opacity, o.cluster_mask_index, o.depth_group_index, o.has_depth_group,
 			o.override_material_index, o.is_camouflage_pass, port_bits(o.camouflage_strength), port_bits(o.overlay_opacity), port_bits(o.group_depth) };
-		for (unsigned int j = 0; j < sizeof(found) / 4; j++)
+		for (unsigned int j = 0; j < NUMBEROF(found); j++)
 			port_put('a', false, 0, found[j]);
 		port_put('b', false, 0, o.depth_group_type);
 	}

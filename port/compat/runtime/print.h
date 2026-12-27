@@ -45,6 +45,13 @@ static int port_has_flag(const struct port_spec *spec, char c)
 	return strchr(spec->flags, c) != NULL;
 }
 
+/* Append a flag once, leaving the next byte of the zeroed array as the terminator. */
+static void port_add_flag(struct port_spec *spec, int *count, char flag)
+{
+	if (*count < (int)sizeof(spec->flags) - 1 && !port_has_flag(spec, flag))
+		spec->flags[(*count)++] = flag;
+}
+
 /* Write the formatted floating-point number with padding to the
    requested width. Zero padding follows the sign, even for infinity
    and NaN. */
@@ -229,8 +236,7 @@ static inline size_t port_read_spec(const void *format, int wide, size_t i, port
 		c = port_format_unit(format, wide, i);
 		if (c != '-' && c != '+' && c != ' ' && c != '#' && c != '0')
 			break;
-		if (flag_count < (int)sizeof(spec->flags) - 1 && !strchr(spec->flags, (int)c))
-			spec->flags[flag_count++] = (char)c;
+		port_add_flag(spec, &flag_count, (char)c);
 		i++;
 	}
 	if (port_format_unit(format, wide, i) == '*') {
@@ -238,8 +244,7 @@ static inline size_t port_read_spec(const void *format, int wide, size_t i, port
 		/* A negative width implies the '-' flag. Cap it before negating. */
 		if (spec->width < 0) {
 			spec->width = spec->width < -PORT_MOST_WIDTH ? PORT_MOST_WIDTH : -spec->width;
-			if (flag_count < (int)sizeof(spec->flags) - 1 && !strchr(spec->flags, '-'))
-				spec->flags[flag_count++] = '-';
+			port_add_flag(spec, &flag_count, '-');
 		}
 		spec->width = port_most_width(spec->width);
 		i++;

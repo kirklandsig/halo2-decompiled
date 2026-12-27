@@ -46,6 +46,10 @@ int main(void)
 	port_sort_divide(all, 1, minimum_first, &lower, &upper);
 	if (lower.high < keys || lower.low < keys)
 		return 1;
+	/* Repeated flags must leave room for the minus implied by a negative width. */
+	if (print(text, "%00000000+*d|%--*d|%#.0e", -4, 7, -3, 8, 2.0) != 16 ||
+	    strcmp(text, "+7  |8  |2.e+000"))
+		return 1;
 	return print(text, "value %.1f", 1.25) != 9 || strcmp(text, "value 1.3");
 }
 """

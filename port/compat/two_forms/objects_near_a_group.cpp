@@ -13,8 +13,13 @@ s_object_search_marks g_object_search_marks;
 /* nothing is kept (see below), so there is nothing to sort */
 extern "C" void __cdecl port_qsort(void *, size_t, size_t, int (__cdecl *)(void const *, void const *)) {}
 enum { k_test_objects = 64 };
-static byte port_objects[k_test_objects][0x200];
-static long port_actor[sizeof(s_actor_view) / 4];
+/* The group reads each object through both views. */
+static union
+{
+	s_slot_object_view slot;
+	s_object_common_datum common;
+} port_objects[k_test_objects];
+static long port_actor[sizeof(s_actor_view) / sizeof(long)];
 static bool port_looked_up[k_test_objects];
 static dword port_visible[k_game_cluster_mask_words];
 static int port_next;
@@ -23,17 +28,17 @@ void *actor_get_character_perception_settings(long) { return 0; }
 /* Add the actor's visible clusters to the group's mask.
    The caller passes the group's mask as both the first input and
    the destination, so the stub reads it through destination. */
-void bitset_or(dword const *, dword const *b, dword *destination, long bit_count)
+void bitset_or(dword const *, dword const *visibility, dword *destination, long bit_count)
 {
 	for (int i = 0; i < (bit_count + k_cluster_bit_mask) >> k_cluster_word_shift; i++)
-		destination[i] |= b[i];
+		destination[i] |= visibility[i];
 }
 s_object *object_advance_walk(s_object_table_cursor *iterator)
 {
 	if (port_next == k_test_objects)
 		return 0;
 	iterator->object_index = port_next;
-	return (s_object *)port_objects[port_next++];
+	return (s_object *)&port_objects[port_next++];
 }
 /* Records which objects the group starts to score. Returns no object
    so the candidate scores zero. */
@@ -41,6 +46,12 @@ s_object *object_try_get(long object_index, dword)
 {
 	port_looked_up[object_index & (k_test_objects - 1)] = true;
 	return 0;
+}
+
+/* Scale the high bits of a 32-bit draw to the full range of cluster indices. */
+static short port_draw_cluster(void)
+{
+	return (short)(((unsigned __int64)port_step() * k_maximum_clusters) >> 32);
 }
 
 static void port_test(void)
@@ -58,12 +69,12 @@ static void port_test(void)
 	g_object_headers = &objects;
 	g_loaded_level_section = &structure;
 	structure.cluster_visibility = port_visible;
-	structure.cluster_count = k_game_cluster_mask_words << k_cluster_word_shift;
+	structure.cluster_count = k_maximum_clusters;
 	for (int i = 0; i < k_test_objects; i++)
 	{
-		headers[i].object = port_objects[i];
-		((s_slot_object_view *)port_objects[i])->first_child_index = NONE;
-		((s_slot_object_view *)port_objects[i])->next_object_index = NONE;
+		headers[i].object = (byte *)&port_objects[i];
+		port_objects[i].common.first_child_index = NONE;
+		port_objects[i].common.next_sibling_index = NONE;
 	}
 	for (int i = 0; i < 2000; i++)
 	{
@@ -76,7 +87,7 @@ static void port_test(void)
 			port_visible[j] = (dword)port_step();
 		for (int j = 0; j < k_test_objects; j++)
 		{
-			((s_object_common_datum *)port_objects[j])->location.cluster_index = j & 1 ? NONE : (short)(port_step() >> 23);
+			port_objects[j].common.location.cluster_index = j & 1 ? NONE : port_draw_cluster();
 			port_looked_up[j] = false;
 		}
 		port_next = 0;
@@ -84,12 +95,12 @@ static void port_test(void)
 		clump_update_prop_list(0);
 		for (int j = 0; j < k_test_objects; j++)
 		{
-			short cluster = ((s_object_common_datum *)port_objects[j])->location.cluster_index;
+			short cluster = port_objects[j].common.location.cluster_index;
 			/* For cluster -1 the console reads bit 31 of the word before the visibility mask.
 			   That word is the iterator signature, 0x86868686, so the bit is set. */
 			long console = cluster == NONE ? 1 :
 				(port_visible[cluster >> k_cluster_word_shift] >> (cluster & k_cluster_bit_mask)) & 1;
-			port_put(j & 1 ? 'b' : 'a', true, console, port_looked_up[j]);
+			port_put(cluster == NONE ? 'b' : 'a', true, console, port_looked_up[j]);
 		}
 	}
 }

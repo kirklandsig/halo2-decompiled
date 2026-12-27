@@ -119,6 +119,14 @@ VOLATILE = [
      r"if (((volatile dword *)\1)[\2] != XMEDIAPACKET_STATUS_PENDING)",
      "the look at whether a music decoder's packet is still waiting: the sound's thread sets each when its bytes are there"),
 ]
+
+# On ARM a copy constructor makes the caller pass the address of a copy.
+# The functions in other files expect the one-byte option itself.
+WORLD_OPTION_COPY = (
+    r"^\s*(\w+)\(\1 const &(\w+)\) : (\w+)\(\2\.\3\) \{\}$", "",
+    "the constructor for copies of the one-byte option of a physics world, which the functions that take it do not have",
+)
+
 KINDS = [
     ("src/havok_transform_shape_bounds.cpp", r"^(\tvirtual void \w+\(\w+ const \*\w+, )long( \w+, long \w+\) = 0;)$",
      r"\1float\2", "the bounds function of the shape under a placed one: its second argument, the tolerance, is a float in "
@@ -128,12 +136,8 @@ KINDS = [
     ("src/havok_tree_overlap.cpp", r"if \(\(\((\w+ \*)\)(\(\([^;\n]*->\w+\(\s*&(\w+), \w+, [^;\n]*\))\)->(\w+\(\)\))$",
      r"if (((\1)(\2, &\3))->\4", "the collision filter's answer: a small class, which the function writes where its first "
      "argument points, and which the source reads through the number the function returns"),
-    # a record of one byte by value: two files give its class a copying constructor, and the compiler then hands over the
-    # address of a copy. The files with the functions have none, and take the value itself
-    ("src/havok_world_creation.cpp", r"^\s*(\w+)\(\1 const &(\w+)\) : (\w+)\(\2\.\3\) \{\}$", "",
-     "the constructor for copies of the one-byte option of a physics world, which the functions that take it do not have"),
-    ("src/havok_world_object_dispatch.cpp", r"^\s*(\w+)\(\1 const &(\w+)\) : (\w+)\(\2\.\3\) \{\}$", "",
-     "the constructor for copies of the one-byte option of a physics world, which the functions that take it do not have"),
+    ("src/havok_world_creation.cpp", *WORLD_OPTION_COPY),
+    ("src/havok_world_object_dispatch.cpp", *WORLD_OPTION_COPY),
 ]
 
 SKIPPED = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
