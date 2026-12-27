@@ -153,12 +153,12 @@ The same tower, from the landing's door in.
 - **The passage** to the shaft: of its three aisles the middle one is half shut. A
   gangway 1.9 wide goes on from it over the shaft to the lift: a fight's steps stay in
   its middle, and no weapon is fetched there or beyond it.
-- **The lift** (385), 11 by 9.5 with no rail, goes down by itself in six steps once the
-  unit has been on it, with or without it. So the unit first beats from the passage
-  those it can see on the plate, then steps on, and a step of a fight there has to end
-  on the plate. Round the plate runs a lip, 0.3 lower: a unit that has slid onto it
-  jumps back toward the middle before it does anything else (`off_the_lip`), or it
-  would drop off. A control stands in the plate's middle.
+- **The lift** (385), 11 by 9.5, goes down by itself in six steps once the unit has been
+  on it, with or without it. So the unit first beats from the passage those it can see on
+  the plate, then steps on, and a step of a fight there has to end on the plate. A curb
+  runs round that. To the west, south and east it is open, with a sill 0.3 lower: a unit
+  that has slid onto one jumps back toward the middle before it does anything else
+  (`off_the_lip`), or it would drop off. A control stands in the plate's middle.
 - **A bridge** 2.0 wide leads to the west side hall, whose weapons a unit with nothing
   left runs for.
 - **The hall under the ledge** (volume 21): a jump 2.0 down, with no way back up. The

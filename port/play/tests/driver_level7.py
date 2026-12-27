@@ -148,19 +148,32 @@ def drop_behind_the_core():
 
 @check
 def off_the_lift_s_lip():
-    """While the lift goes, a jump off the lip round its plate, before anything else and not broken off. None from the middle,
-    none while the plate stands at the top or at the shaft's foot, none on another goal."""
+    """While the lift goes, a jump off each of its plate's three sills, the west one over the bridge too, and from its open
+    north end, before anything else and not broken off. None from the plate itself, none while it stands at the top or at the
+    shaft's foot, none on another goal."""
     d, jumps = Waits("lift7").d, []
     d.push = lambda pos, fw, to, *_, jump=False: jumps.append((to[0], jump)) or d.s.update(pending={"t0": 900, "n": 16})
-    for goal, pos, made in (("lift7", (3.7, 81.1, 30.1), True), ("lift7", (0.0, 86.5, 30.1), True),
-                            ("lift7", (2.0, 83.0, 30.4), False), ("lift7", (3.7, 81.1, 51.5), False),
-                            ("lift7", (3.7, 81.1, 21.7), False), (4018, (3.7, 81.1, 30.1), False)):
+    for goal, pos, made in (("lift7", (5.1, 82.0, 30.1), True), ("lift7", (-5.1, 82.0, 30.1), True),
+                            ("lift7", (-1.8, 78.5, 30.1), True), ("lift7", (0.0, 87.4, 30.4), True),
+                            ("lift7", (3.7, 81.1, 30.4), False), ("lift7", (-4.0, 82.0, 30.4), False),
+                            ("lift7", (2.0, 83.0, 30.4), False), ("lift7", (5.1, 82.0, 51.5), False),
+                            ("lift7", (5.1, 82.0, 21.7), False), (4018, (5.1, 82.0, 30.1), False)):
         assert d.off_the_lip(900, pos, 0.0, goal) == made == bool(jumps), (goal, pos)
         if made:
             assert jumps.pop() == (0.0, True) and d.in_a_jump(910)
     d.s.update(max_tick=1000, restored={"tick": 990, "n": 3}, vitality=Vitality(1, 1, 1.0, 0.5))
-    d.play(9.0, 1010, {watches.VOLUMES: level7.VOLUMES}, None, (3.7, 81.1, 30.1), (0.0, 1.0, 0.0))
+    d.play(9.0, 1010, {watches.VOLUMES: level7.VOLUMES}, None, (5.1, 82.0, 30.1), (0.0, 1.0, 0.0))
     assert jumps == [(0.0, True)], "before the stand after a set back"
+
+
+@check
+def steps_over_the_bridge():
+    """The bridge to the west side hall is floor for a fight's step at its own height, and not for one from the lift that is
+    still over it."""
+    d = Waits("lift7").d
+    for x, height, floor in ((-7.0, 22.0, True), (-7.0, 30.0, False), (-5.2, 22.0, True), (-5.2, 30.0, False),
+                             (-7.0, 51.8, False), (-4.0, 22.0, True), (-4.0, 30.0, True)):
+        assert d.tower_footing((x, 82.1, height)) == floor, (x, height)
 
 
 @check
@@ -186,7 +199,7 @@ def steps_beside_the_shaft():
     d = Waits("lift7").d
     for at, way, reach, good in (((-7.4, 80.69, 22.01), 0.0, 1.1, False), ((-6.5, 82.1, 22.01), 180.0, 0.6, True),
                                  ((-6.5, 81.9, 22.01), -90.0, 0.6, False), ((-6.5, 82.1, 22.01), -90.0, 1.1, False),
-                                 ((0.0, 83.0, 22.01), 0.0, 1.1, True), ((2.6, 83.0, 22.01), 0.0, 1.1, False),
+                                 ((0.0, 83.0, 22.01), 0.0, 1.1, True), ((3.6, 83.0, 22.01), 0.0, 1.1, False),
                                  ((-9.6, 80.0, 22.01), 90.0, 1.1, True), ((-0.2, 89.0, 52.01), 180.0, 1.1, False),
                                  ((-0.2, 89.0, 52.01), 0.0, 1.1, False), ((0.2, 88.8, 52.01), -90.0, 1.1, False),
                                  ((-0.2, 89.0, 52.01), 90.0, 1.1, True), ((0.2, 90.5, 52.01), 90.0, 1.1, True)):

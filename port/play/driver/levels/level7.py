@@ -49,11 +49,14 @@ ROOMS = {"hall7": (-9.0, 9.0, 97.0, 112.4), "yard7": (-8.0, 8.0, 43.4, 68.9), "c
 # from the landing under the core to the last building's hall: low along the south, clear of the beams over the middle
 FLIGHT = ((7.0, -26.0, 17.0), (14.0, -29.0, 19.0), (37.0, -27.0, 19.0), (61.0, -25.0, 19.0), (73.0, -17.0, 21.0),
           (85.0, -11.0, 27.0), (91.0, -8.0, 27.6), (98.0, -2.0, 28.2), (110.0, 0.0, 27.4))
-# narrow floors, as the sixth level's: the bridge from the lift's foot to the west side hall, the lift's plate, and the
-# gangway to it, with the shaft on both its sides, where no weapon is fetched
+# narrow floors, as the sixth level's: the lift's plate on its way, with nothing beside it over the bridge either; that
+# bridge, from the lift's foot to the west side hall; the plate at its foot; and the gangway to it, with the shaft on both
+# its sides, where no weapon is fetched. (the plate's sills, 0.3 lower: past x -4.95 and 4.95 between y 81.4 and 83.0,
+# and south of y 78.65 between x -2.3 and 2.3; it ends at 5.3 there and at y 78.3, elsewhere at a curb, x 5.5 or less)
 GANGWAY = (-6.0, 6.0, 86.5, 90.8, 51.0)
-NARROW = (((-8.4, -5.0, 79.0, 85.0, 21.0), (-8.4, -5.0, 81.5, 82.7)),
-          ((-5.0, 5.6, 77.0, 87.0, 21.0), (-5.0, 3.2, 78.4, 86.0)), (GANGWAY, (-0.7, 0.3, 87.9, 92.0)))
+NARROW = (((-8.4, 5.8, 77.0, 87.8, 23.0), (-4.4, 4.4, 79.2, 85.6)),
+          ((-8.4, -5.0, 79.0, 85.0, 21.0), (-8.4, -5.0, 81.5, 82.7)),
+          ((-5.0, 5.8, 77.0, 87.8, 21.0), (-5.0, 4.4, 79.2, 85.6)), (GANGWAY, (-0.7, 0.3, 87.9, 92.0)))
 # The ways to the goals, as the third level's.
 LIFT_AISLE = [(0.4, 96.2, 52.0), (2.0, 95.4, 52.0), (2.0, 94.4, 52.0), (2.0, 93.4, 52.0), (2.0, 92.4, 52.0),
               (2.0, 91.6, 52.0)]
@@ -318,13 +321,12 @@ class Level7:
             self.rest(fw, tick)
 
     def off_the_lip(self, tick, pos, fw, goal):
-        """The shaft's lift has a lip round its plate, 0.3 lower and with nothing beside it. A unit that fights or heals
-        there drops off sooner or later, and a walk slides along the step. So before all that a jump toward the plate's
-        middle. True where it makes one."""
+        """The shaft's lift has a curb round its plate, and where that is open a sill, 0.3 lower and with nothing beside it.
+        A unit that fights or heals there drops off sooner or later, and a walk slides along the step. So before all
+        that a jump toward the plate's middle, from as near an edge as no step may end. True where it makes one."""
         if goal != "lift7":
             return False
-        x, y, z = self.frame(pos)
-        if not self.plated(x, y) or not 23.0 < z + START[2] < 51.0 or self.tower_footing(pos):
+        if not self.in_shaft(pos) or not 23.0 < self.frame(pos)[2] + START[2] < 51.0 or self.tower_footing(pos):
             return False
         self.send(LET_GO)
         self.push(pos, fw, tuple(self.unframe(LIFT[:2])) + (pos[2],), 16, tick, "away", jump=True)
