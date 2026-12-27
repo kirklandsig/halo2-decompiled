@@ -174,6 +174,7 @@ void network_create_subsystems(void)
 				// Sets the first field, s_hopper_statistics_globals::initialized, which nothing reads. The cast stands
 				// because the record is defined only in online_session_and_ratings.cpp.
 				*(bool *)&g_matchmaking_statistics = true;
+				// The round at the end of the statistics has no registration or report in progress.
 				ONLINE_ROUND->task = NONE;
 				// The estimator settings start at the sample trim fraction.
 				if (bandwidth_estimate_initialize(g_network_channel_monitor,

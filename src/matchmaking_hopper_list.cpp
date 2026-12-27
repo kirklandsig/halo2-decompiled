@@ -852,9 +852,7 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 			char name[sizeof(map->names[0])];
 			memset(name, 0, sizeof(name));
 			/* The lookup uses the cleared map ID before the preset supplies it. No name matches zero,
-			   so the name stays blank in all nine languages.
-			   After building the preset, the game turns off the tiebreaker and optional teams.
-			   It also restores menu setting 0x0e to its default of zero. Its effect on play is unknown. */
+			   so the name stays blank in all nine languages. */
 			for (dword j = 0; j < k_named_multiplayer_map_count; j++)
 			{
 				if (g_matchmaking_hopper_map_name_table[j].map_id == map->map_id)
@@ -868,6 +866,9 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 			memcpy(names, name, sizeof(name));
 			copy_bytes(names + sizeof(name), names, (k_language_count - 1) * sizeof(name));
 			map->weight = presets[i].weight;
+
+			/* After building the preset, the game turns off the tiebreaker and optional teams.
+			   It also restores menu setting 0x0e to its default of zero. Its effect on play is unknown. */
 			game_variant_build_matchmaking_preset(presets[i].preset, &map->variant);
 			flags_set_bit(&map->variant.rule_flags, _variant_tiebreaker_bit, false);
 			flags_set_bit(&map->variant.rule_flags, _variant_optional_team_bit, false);

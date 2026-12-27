@@ -50,7 +50,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 				setup->host_downstream_bandwidth, setup->host_upstream_bandwidth,
 				group_id, network_session_get_language(party));
 		}
-		if (state->is_search_active && !match->state)
+		if (state->is_search_active && match->state == _network_session_state_none)
 		{
 			// The matchmaking state holds the chosen session as bytes.
 			s_search_session *selected = (s_search_session *)state->selected_session;

@@ -12,6 +12,6 @@ struct s_new_hud_bitmap_widget;
    Pass the local player index. The function reuses its copy for the bitmap index.
    A missing shader or image leaves the widget ready. */
 bool __fastcall new_hud_bitmap_is_ready(
-	long player_or_bitmap_index, byte const *unused_status, s_new_hud_bitmap_widget const *widget);
+	long local_player_index, byte const *unused_status, s_new_hud_bitmap_widget const *widget);
 
 #endif

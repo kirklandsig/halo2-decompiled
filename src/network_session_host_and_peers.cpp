@@ -5150,8 +5150,9 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 					memset(&session->member_states[member_index], 0, sizeof(session->member_states[member_index]));
 					long owner = session->owner_index;
 					s_network_observer *observer = session->observer;
+					// The identity holds the complete XNADDR, including the online address.
 					long channel = network_observer_attach_channel(observer, owner,
-						(const XNADDR *)session->members[member_index].words);
+						(const XNADDR *)&session->members[member_index].identity);
 					if (channel != NONE)
 						network_session_member_state_initialize(session, member_index, true, channel);
 					else

@@ -5,7 +5,7 @@
    for the host's reply to a matchmaking probe. matchmaking_session_rate_players finds which parties the
    reply invites and network_session_choose_best_host supplies its bandwidth estimates.
    The functions at the start of the file belong to the transport. They cache addresses, request secure
-   connections and manage the pool of quality of service probes. */
+   connections and manage the pool of quality of service probes, which measure the connection to a host. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -749,6 +749,8 @@ void network_session_choose_best_host(long current_host, const s_network_session
 		const s_session_member *member = &membership->members[i];
 		// The first four bytes of member_latency form a mask of the machines the member can reach.
 		// It includes the member itself, so one that reaches everybody has all the bits.
+		// The session stores the report as bytes. session_local_users.cpp writes the mask as
+		// s_session_member_latency::member_mask.
 		if ((!g_network_configuration.is_strict_nat_restricted ||
 			member->properties.address_translation_mode != _online_nat_type_strict) &&
 			member->properties.downstream_bandwidth >= g_network_configuration.minimum_host_download &&

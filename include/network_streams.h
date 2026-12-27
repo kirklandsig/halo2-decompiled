@@ -223,11 +223,11 @@ public:
 	   Return NONE on error or if the window cannot advance. */
 	long allocate_sequence(long send_time);
 
-	/* Expand the peer's eight-bit sequence into message_sequence, or store NONE for an unnumbered packet.
+	/* Expand the peer's eight-bit sequence into packet_sequence, or store NONE for an unnumbered packet.
 	   distance counts packets back to the last one the peer processed in send order. Drop older gaps.
 	   Return _packet_read_rejected below the window or at its lower bound for a numbered packet,
 	   otherwise _packet_read_done. */
-	long read_acknowledgement(long *message_sequence, long sequence, bool has_sequence, long distance);
+	long read_acknowledgement(long *packet_sequence, long sequence, bool has_sequence, long distance);
 
 	/* Mark a packet received and leave gaps for earlier packets still missing. Ignore NONE. */
 	void mark_received(long sequence);

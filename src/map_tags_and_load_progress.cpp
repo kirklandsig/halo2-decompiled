@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The map loader reads the tag index from the cache and uses it to find tags by group.
+   A tag holds game data such as a weapon definition. Its group says what kind of data it holds.
    It updates the index when it loads a structure BSP, a section of the level, and its optional lightmap.
    Copy progress includes the shared maps a level needs.
    Start at cache_files_load_map for tags or map_load_get_progress near the end for copy progress. */
@@ -49,7 +50,8 @@ long binary_search_elements(const void *key, const void *base, long count, long 
 s_cache_file_globals cache_file_globals;
 
 /* The table of the loaded tags with the fields that the cache itself needs. s_tag_instance in globals.h gives the
-   same entries typed pointers for the readers of the tags. */
+   same entries typed pointers for the readers of the tags. The global points straight to the entries,
+   saving the extra loads through cache_file_globals.tags->instances. */
 #define CACHE_TAG_INSTANCES ((s_cache_tag_instance *)g_tag_instances)
 
 // Returns true if the map header passes all checks on its signatures, size, type, name and format version.
@@ -194,8 +196,8 @@ bool cache_files_load_map(char const *map_name)
 	g_loaded_scenario_datum = scenario_index;
 	if (scenario_index != NONE)
 	{
-		g_scenario = (s_loaded_scenario *)CACHE_TAG_INSTANCES[scenario_index & k_tag_index_mask].address;
-		g_globals_tag = (s_tag_header_globals *)CACHE_TAG_INSTANCES[cache_file_globals.tags->globals_index & k_tag_index_mask].address;
+		g_scenario = (s_loaded_scenario *)g_tag_instances[scenario_index & k_tag_index_mask].bytes;
+		g_globals_tag = (s_tag_header_globals *)g_tag_instances[cache_file_globals.tags->globals_index & k_tag_index_mask].bytes;
 		return true;
 	}
 	return result;

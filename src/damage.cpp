@@ -3159,9 +3159,9 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 
 			// The node selects the reaction. Only the original target has a hit material.
 			accumulator.vitality_settings = info;
-			if (node_index >= 0 && node_index < info->node_count)
+			if (node_index >= 0 && node_index < info->node_reaction_count)
 				accumulator.reaction_animation_index =
-					TABLE_ENTRY(s_damage_node, info->nodes, node_index)->reaction_animation_index;
+					TABLE_ENTRY(s_damage_node, info->node_reactions, node_index)->reaction_animation_index;
 			if (current_index == object_index)
 			{
 				if (model_material_index == NONE)

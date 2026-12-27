@@ -82,6 +82,7 @@ CHECK_OFFSET(s_model_variant, children, 0x20);
 CHECK_OFFSET(s_model_variant, playback_label, 0x2c);
 CHECK_OFFSET(s_model_variant, dialogue_tag_index, 0x34);
 
+struct s_damage_node;
 struct s_damage_seat;
 struct s_damage_constraint;
 
@@ -180,8 +181,8 @@ struct s_damage_info
 	long shield_recharge_effect;  /* plays when the shield starts to recover */
 	long region_count;
 	s_damage_info_region *regions;
-	long node_count;
-	byte *nodes;  /* Each s_damage_node in damage.cpp selects a reaction animation for a hit on that node. */
+	long node_reaction_count;
+	s_damage_node *node_reactions;  /* Each s_damage_node in damage.cpp selects a reaction animation for a hit on that node. */
 	c_surface_material_index shield_material_index;  /* what a hit strikes while the shield holds */
 	short default_material_index;  /* what a hit strikes on no particular material */
 	real shield_recharge_rate;  /* fraction per second, as the next */
@@ -211,7 +212,8 @@ CHECK_OFFSET(s_damage_info, shield_depleted_effect, 0xb0);
 CHECK_OFFSET(s_damage_info, shield_recharge_effect, 0xb8);
 CHECK_OFFSET(s_damage_info, region_count, 0xbc);
 CHECK_OFFSET(s_damage_info, regions, 0xc0);
-CHECK_OFFSET(s_damage_info, nodes, 0xc8);
+CHECK_OFFSET(s_damage_info, node_reaction_count, 0xc4);
+CHECK_OFFSET(s_damage_info, node_reactions, 0xc8);
 CHECK_OFFSET(s_damage_info, shield_material_index, 0xcc);
 CHECK_OFFSET(s_damage_info, default_material_index, 0xce);
 CHECK_OFFSET(s_damage_info, shield_recharge_rate, 0xd0);

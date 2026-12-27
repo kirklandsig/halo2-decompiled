@@ -295,6 +295,7 @@ screen_load_proc c_xbox_live_menu_screen::get_load_proc()
 	return xbox_live_menu_screen_load;
 }
 
+// Creates a row for each Xbox Live choice and connects selections to handle_item.
 // @retail 0x230ea2
 c_xbox_live_menu_list::c_xbox_live_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -314,6 +315,7 @@ c_xbox_live_menu_list::c_xbox_live_menu_list(word user_flags) :
 // @retail 0x230f36
 void c_xbox_live_menu_list::bind_item_row(c_ui_widget *item, long unused)
 {
+	// The list supplies a row widget. The cast stays inline here for the original compiler.
 	long datum = ((c_ui_list_entry *)item)->datum_index;
 
 	if (datum != NONE)
@@ -553,6 +555,7 @@ bool c_pause_game_list_item::handle_event(s_widget_event *event)
 	return c_ui_list_entry::handle_event(event);
 }
 
+// Creates the campaign pause menu rows and connects selections to handle_item in pause_game.cpp.
 // @retail 0x231e88
 c_pause_game_list::c_pause_game_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -1047,6 +1050,7 @@ void c_handicap_settings_screen::on_loaded()
 
 	if (controller != NONE)
 	{
+		// The full controller slot includes the team and handicap after the profile.
 		handicap = ((s_player_slot_view *)g_player_slots)[controller].handicap;
 	}
 	list.select_item((short)handicap);

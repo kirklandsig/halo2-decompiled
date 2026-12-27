@@ -608,13 +608,13 @@ void __stdcall object_looping_sound_update(long datum_index)
 			if (active)
 			{
 				// Vehicle sounds in a cutscene skip the start of the loop.
-				bool resume = g_cutscene_globals && g_cutscene_globals->is_playing &&
+				bool skip_vehicle_start_in_cutscene = g_cutscene_globals && g_cutscene_globals->is_playing &&
 					sound->type == _object_looping_sound_on_object &&
 					((1 << ((s_object_header_datum *)g_object_headers->data)[
 						sound->source_index & k_object_pool_index_mask].type) &
 						k_object_vehicle_flag);
 				long request;
-				if (resume || ((1 << sound->playback_state) & k_looping_sound_running_states))
+				if (skip_vehicle_start_in_cutscene || ((1 << sound->playback_state) & k_looping_sound_running_states))
 				{
 					request = _looping_sound_request_go_on;
 					sound->playback_state = _object_looping_sound_playing;
@@ -670,12 +670,13 @@ void __stdcall object_looping_sound_update(long datum_index)
 		if (looping_sound_find_by_tag(sound->tag_index) == datum_index)
 		{
 			long tag = sound->tag_index;
+			// The original repeats the lookup before clearing the active flag.
 			long index = looping_sound_find_by_tag(tag);
 			if (index != NONE)
 			{
-				s_looping_sound_datum *other = looping_sound_get(index);
-				if (other->tag_index == tag)
-					other->is_active_for_tag = false;
+				s_looping_sound_datum *active_instance = looping_sound_get(index);
+				if (active_instance->tag_index == tag)
+					active_instance->is_active_for_tag = false;
 			}
 		}
 		record_pool_release(g_object_looping_sounds, datum_index);

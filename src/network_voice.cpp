@@ -134,7 +134,8 @@ CHECK_OFFSET(s_voice_session_players, players, offsetof(s_network_session_member
 	offsetof(s_network_session_membership, player_count));
 
 /* Returns the player list or NULL. The callers already check for membership.
-   The repeated check matches the original's code. */
+   The repeated check matches the original's code. In the port, taking the field's address
+   directly changes the code in callers that inline this lookup. */
 static inline s_voice_session_players *voice_membership_get_players(void *membership)
 {
 	if (membership)
@@ -754,7 +755,7 @@ bool voice_get_session(c_network_game_session **session)
 static inline void *voice_session_get_membership(c_network_game_session *session)
 {
 	void *result = NULL;
-	if (session->state && session->membership_version != NONE)
+	if (session->state != _network_session_state_none && session->membership_version != NONE)
 		result = &session->membership_version;
 	return result;
 }
@@ -763,7 +764,7 @@ static inline void *voice_session_get_membership(c_network_game_session *session
 static inline long voice_session_get_current_member(c_network_game_session *session)
 {
 	long result = NONE;
-	if (session->state && session->membership_version != NONE)
+	if (session->state != _network_session_state_none && session->membership_version != NONE)
 		result = session->local_member_index;
 	return result;
 }
@@ -772,7 +773,7 @@ static inline long voice_session_get_current_member(c_network_game_session *sess
 static inline long voice_session_get_host_member(c_network_game_session *session)
 {
 	long result = NONE;
-	if (session->state && session->membership_version != NONE)
+	if (session->state != _network_session_state_none && session->membership_version != NONE)
 		result = session->host_member_index;
 	return result;
 }
@@ -1282,7 +1283,7 @@ dword voice_get_controller_voice_state(long controller_index)
 	return result;
 }
 
-// Formats text into a buffer of k_voice_text_size characters.
+// Formats text into a buffer of k_voice_text_size characters and returns the buffer.
 // @retail 0x55060
 char *voice_sprintf(char *buffer, const char *format, ...)
 {
@@ -1293,7 +1294,7 @@ char *voice_sprintf(char *buffer, const char *format, ...)
 	return buffer;
 }
 
-// Adds formatted text to the end of a buffer of k_voice_text_size characters.
+// Adds formatted text to the end of a buffer of k_voice_text_size characters and returns the buffer.
 // @retail 0x55920
 char *voice_append(char *buffer, const char *format, ...)
 {
@@ -2184,7 +2185,7 @@ dword voice_get_shared_session_members(void)
 			// The original walks member_count and members from the roster's first field, membership_version.
 			// Without an open match and a roster the loop below would dereference NULL.
 			s_network_session_membership *membership = NULL;
-			if (match->state && match->membership_version != NONE)
+			if (match->state != _network_session_state_none && match->membership_version != NONE)
 				membership = (s_network_session_membership *)&match->membership_version;
 			for (long i = 0; i < membership->member_count; i++)
 			{
@@ -2838,7 +2839,7 @@ static __forceinline long voice_proximity_object(long player_index)
 // beyond that of the motion sensor.
 // The two position calls stay out of line to match the original's code.
 // @retail 0x57080
-void __stdcall voice_player_settings_update_proximity(s_voice_player_masks *table)
+void __stdcall voice_player_settings_update_proximity(s_voice_player_settings *settings)
 {
 	dword players = 0;
 	if (voice_available())
@@ -2849,7 +2850,7 @@ void __stdcall voice_player_settings_update_proximity(s_voice_player_masks *tabl
 	}
 	dword local = voice_get_local_player_mask();
 	// Each local player gets a fresh list of nearby voices.
-	memset(table->masks, 0, sizeof(table->masks));
+	memset(settings->proximity_masks, 0, sizeof(settings->proximity_masks));
 	for (long local_player = 0; local_player < k_voice_player_slots; local_player++)
 	{
 		if ((local & (1 << local_player)) && voice_player_is_in_world(local_player))
@@ -2885,7 +2886,7 @@ void __stdcall voice_player_settings_update_proximity(s_voice_player_masks *tabl
 							if (g_hud_tag_settings)
 								range = g_hud_tag_settings->motion_sensor_range;
 							if (sqrtf(squared) <= range + k_voice_range_margin)
-								table->masks[local_player] |= bit;
+								settings->proximity_masks[local_player] |= bit;
 						}
 					}
 				}
@@ -3323,20 +3324,20 @@ void __stdcall voice_player_settings_update_passive(s_voice_player_settings *set
 			long *mode_cursor = &choices[0].mode;
 			for (long listener = 0; listener < k_voice_player_slots;)
 			{
-				long mode = _voice_playback_none;
+				long playback = _voice_playback_none;
 				if (local & (1 << listener))
 				{
 					// A true team check doubles as the radio route.
-					mode = voice_lobby_allows_talker(listener, talker);
+					long requested_route = voice_lobby_allows_talker(listener, talker);
 					_ReadWriteBarrier();
 					// Apply mutes and output settings after the lobby team check.
-					mode = voice_route_apply_port_state(mode, listener, talker);
-					if (mode != _voice_playback_none)
+					playback = voice_route_apply_port_state(requested_route, listener, talker);
+					if (playback != _voice_playback_none)
 						settings->routed_talker_mask |= bit;
 				}
 				((s_voice_route_choice *)((byte *)mode_cursor -
 					(long)offsetof(s_voice_route_choice, mode)))->listener_player_index = listener;
-				*mode_cursor = mode;
+				*mode_cursor = playback;
 				mode_cursor += sizeof(s_voice_route_choice) / sizeof(long);
 				listener++;
 			}
@@ -3390,10 +3391,10 @@ void voice_player_settings_update(s_voice_player_settings *settings)
 	{
 		if (voice_mode_is_active())
 		{
-			// c_voice_observer adds functions to these settings and no fields. The proximity update takes only
-			// their start, the flag and proximity_masks, as an s_voice_player_masks.
+			// c_voice_observer adds functions to these settings and no fields. The flag and proximity_masks
+			// at the start have the same layout as s_voice_player_masks.
 			voice_observer_play_death_cutoff((c_voice_observer *)settings);
-			voice_player_settings_update_proximity((s_voice_player_masks *)settings);
+			voice_player_settings_update_proximity(settings);
 			voice_observer_update_local_talkers((c_voice_observer *)settings);
 			voice_player_settings_update_dead(settings);
 		}

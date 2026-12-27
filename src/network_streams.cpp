@@ -25,7 +25,6 @@
 #include "bitstream_vectors.h"
 #include "bit_vector.h"
 
-#define k_stream_dword_offset_mask 31
 #define k_milliseconds_per_second 1000
 
 /* How the two streams write their part of a packet. A sequence number goes out with its low bits only. The
@@ -685,7 +684,7 @@ void acknowledgement_stream_set_message_size(c_network_acknowledgement_stream *s
 // Returns _packet_read_done or _packet_read_rejected. Even a rejected packet can advance the window.
 // @retail 0x96710
 long c_network_acknowledgement_stream::read_acknowledgement(
-	long *message_sequence, long sequence, bool has_sequence, long distance)
+	long *packet_sequence, long sequence, bool has_sequence, long distance)
 {
 	// Taking the address keeps the distance in its argument slot.
 	long const *peer_distance = &distance;
@@ -701,9 +700,9 @@ long c_network_acknowledgement_stream::read_acknowledgement(
 		delta += k_packet_sequence_count;
 	long peer_sequence = m_acknowledgement_window.newest + delta;
 	if (has_sequence)
-		*message_sequence = peer_sequence;
+		*packet_sequence = peer_sequence;
 	else
-		*message_sequence = NONE;
+		*packet_sequence = NONE;
 
 	// Drop gaps the peer has stopped tracking.
 	is_peer_window_empty = *peer_distance == 0;
@@ -797,7 +796,7 @@ long c_network_acknowledgement_stream::apply_acknowledgements(
 				if (current == acknowledged)
 					delivered = true;
 				else if (bit < bit_count)
-					delivered = (missing_bits[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_stream_dword_offset_mask))) == 0;
+					delivered = (missing_bits[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_bit_vector_dword_mask))) == 0;
 				else
 				{
 					delivered = true;
@@ -892,9 +891,9 @@ long c_network_acknowledgement_stream::read_packet(long *identifier, s_bitstream
 		for (long bit_index = 0; bit_index < bit_count; bit_index++)
 		{
 			if (bitstream_read_flag(stream))
-				missing_bits[bit_index >> k_bit_vector_dword_shift] |= 1 << (bit_index & k_stream_dword_offset_mask);
+				missing_bits[bit_index >> k_bit_vector_dword_shift] |= 1 << (bit_index & k_bit_vector_dword_mask);
 			else
-				missing_bits[bit_index >> k_bit_vector_dword_shift] &= ~(1 << (bit_index & k_stream_dword_offset_mask));
+				missing_bits[bit_index >> k_bit_vector_dword_shift] &= ~(1 << (bit_index & k_bit_vector_dword_mask));
 		}
 	}
 

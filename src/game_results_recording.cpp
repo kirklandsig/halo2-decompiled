@@ -59,12 +59,12 @@ long game_results_get_player_level(long index)
 
 // Adds to the player's kills (0) or deaths (1) against this opponent within the statistic limits.
 // @retail 0x196dd0
-void game_results_add_versus_statistic(long player_index, long statistic_index, long opponent_index, long delta)
+void game_results_add_versus_statistic(long player_slot, long statistic_index, long opponent_slot, long delta)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long counter_index = statistic_index +
-			(player_index * (long)k_results_slot_count + opponent_index) * (long)k_results_pair_statistics;
+			(player_slot * (long)k_results_slot_count + opponent_slot) * (long)k_results_pair_statistics;
 		s_game_results_counter *counter = &(&g_game_results.counters.pairs[0][0][0])[counter_index];
 		long minimum = g_game_results_statistic_table[(long)k_first_pair_range + statistic_index].minimum;
 		long maximum = g_game_results_statistic_table[(long)k_first_pair_range + statistic_index].maximum;

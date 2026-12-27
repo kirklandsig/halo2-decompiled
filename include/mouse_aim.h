@@ -43,7 +43,7 @@ inline bool shot_tracks_only(long player_index, word flags)
 inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_aim_target const *target)
 {
 	return !shot_tracks_only(player_index, target->aim_flags) ||
-		((((s_weapon_barrel_definition const *)barrel)->flags_low & (int)k_barrel_track_aim) &&
+		(((s_weapon_barrel_definition const *)barrel)->tracks_aim_target &&
 			target->primary_aim_strength > 0.0f);
 }
 

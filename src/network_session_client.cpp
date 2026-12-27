@@ -335,7 +335,7 @@ void c_session_state_joining::session_state_joining_clean_up()
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
 	c_network_game_session *session = state->owner->joining_session;
-	if (!state->join_result)
+	if (state->join_result == _session_join_result_pending)
 		state->join_result = _session_join_result_failed;
 	if (state->lookup_task_index != NONE)
 	{
@@ -347,7 +347,7 @@ void c_session_state_joining::session_state_joining_clean_up()
 		qos_release(state->qos_lookup_index);
 		state->qos_lookup_index = NONE;
 	}
-	if (session->state && !network_session_has_begun_leaving(session))
+	if (session->state != _network_session_state_none && !network_session_has_begun_leaving(session))
 		network_session_leave(session, false);
 	session_state_joining_reset(state);
 }
@@ -408,9 +408,9 @@ void c_session_state_joining::session_state_joining_check_allowed()
 	if (manager_state != _session_manager_state_pre_game && manager_state != _session_manager_state_none &&
 		manager_state != _session_manager_state_post_game && manager_state != _session_manager_state_post_match)
 		state->join_result = _session_join_result_wrong_state;
-	if (!state->join_result)
+	if (state->join_result == _session_join_result_pending)
 	{
-		if (session->state && !network_session_local_is_leader(session))
+		if (session->state != _network_session_state_none && !network_session_local_is_leader(session))
 			state->join_result = _session_join_result_not_leader;
 	}
 }
@@ -426,7 +426,7 @@ void c_session_state_joining::session_state_joining_begin_by_id(bool can_join_pr
 	state->join_result = _session_join_result_pending;
 	state->can_join_private = can_join_private;
 	session_state_joining_check_allowed();
-	if (!state->join_result)
+	if (state->join_result == _session_join_result_pending)
 	{
 		s_session_owner *owner = (s_session_owner *)state->owner;
 		memcpy(state->target, target, sizeof(state->target));
@@ -496,9 +496,9 @@ void c_session_state_joining::session_state_joining_begin_with_description(const
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
 	state->join_result = _session_join_result_pending;
 	session_state_joining_check_allowed();
-	if (!state->join_result)
+	if (state->join_result == _session_join_result_pending)
 		session_state_joining_check_description(description, user_count);
-	if (!state->join_result)
+	if (state->join_result == _session_join_result_pending)
 	{
 		s_session_owner *owner = (s_session_owner *)state->owner;
 		state->user_count = user_count;
@@ -744,13 +744,13 @@ void online_connection_lost_leave_sessions(void)
 			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, k_dialog_all_controllers, accept, 0);
 	}
 	c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
-	if (session->state)
+	if (session->state != _network_session_state_none)
 	{
 		network_session_end_round_early(session);
 		network_session_close(session);
 	}
 	session = (c_network_game_session *)g_session_lifecycle_state.match_session;
-	if (session->state)
+	if (session->state != _network_session_state_none)
 	{
 		network_session_end_round_early(session);
 		network_session_close(session);
@@ -794,13 +794,13 @@ void __stdcall network_sessions_on_link_lost(long unused)
 			g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_multiplayer)
 		{
 			c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
-			if (session->state)
+			if (session->state != _network_session_state_none)
 			{
 				network_session_end_round_early(session);
 				network_session_close(session);
 			}
 			session = (c_network_game_session *)g_session_lifecycle_state.match_session;
-			if (session->state)
+			if (session->state != _network_session_state_none)
 			{
 				network_session_end_round_early(session);
 				network_session_close(session);
@@ -883,7 +883,7 @@ void session_state_joining_update_lookup(c_session_state_joining *self)
 				self->session_state_joining_check_description(description, state->user_count);
 				state->needs_target_lookup = false;
 				state->can_join_private = false;
-				if (!state->join_result)
+				if (state->join_result == _session_join_result_pending)
 				{
 					state->destination.network_mode = description->network_type;
 					state->destination.uses_local_addresses = description->unlisted;
@@ -1049,7 +1049,7 @@ void session_state_joining_transfer_party(c_session_state_joining *self)
 		}
 		else
 		{
-			if (!joining->state && session_state_is_live(party) &&
+			if (joining->state == _network_session_state_none && session_state_is_live(party) &&
 				network_session_get_join_destination(party, &state->destination))
 			{
 				long local = party->local_member_index;
