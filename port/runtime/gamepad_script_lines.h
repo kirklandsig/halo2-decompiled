@@ -376,6 +376,23 @@ static int port_script_parse_control(char **action, int extra, struct port_scrip
 	return 0;
 }
 
+/* reads "pad" and its number, which can stand before an action: how many words
+   they are, 0 where a line has none, or -1 with *problem set */
+static int port_script_parse_pad(char **words, int count, int *pad, const char **problem, const char **word_at)
+{
+	double number;
+	if (count < 1 || strcmp(words[0], "pad") != 0)
+		return 0;
+	if (count < 2 || !port_script_whole(words[1], strlen(words[1]), &number) || number < 1 || number > PORT_SCRIPT_PADS)
+	{
+		*problem = "pad takes a number from 1 to 4";
+		*word_at = count < 2 ? words[0] : words[1];
+		return -1;
+	}
+	*pad = (int)number - 1;
+	return 2;
+}
+
 /* splits the line in place and reads its words into a step (two for a press: its release's time
    is the hold, after the press); the number of steps it gave, or 0 with
    *problem set; -1 for a line with nothing on it */
@@ -383,7 +400,7 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 	struct port_script_time *hold, const char **problem, const char **word_at)
 {
 	char *words[8], **action;
-	int count = 0, extra, pad = PORT_SCRIPT_PORT;
+	int count = 0, pad_words, extra, pad = PORT_SCRIPT_PORT;
 	char *save = NULL, *word;
 	struct port_script_step *step = &steps[0];
 	char *comment = strchr(text, '#');
@@ -407,22 +424,11 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 		*word_at = words[0];
 		return 0;
 	}
-	action = &words[1];
-	extra = count - 2;
-	if (count >= 2 && strcmp(words[1], "pad") == 0)
-	{
-		double number;
-		if (count < 3 || !port_script_whole(words[2], strlen(words[2]), &number) || number < 1 ||
-			number > PORT_SCRIPT_PADS)
-		{
-			*problem = "pad takes a number from 1 to 4";
-			*word_at = count < 3 ? words[1] : words[2];
-			return 0;
-		}
-		pad = (int)number - 1;
-		action = &words[3];
-		extra = count - 4;
-	}
+	pad_words = port_script_parse_pad(&words[1], count - 1, &pad, problem, word_at);
+	if (pad_words < 0)
+		return 0;
+	action = &words[1 + pad_words];
+	extra = count - 2 - pad_words;
 	if (extra < 0)
 	{
 		*problem = "no action";

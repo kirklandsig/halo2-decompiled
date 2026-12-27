@@ -58,33 +58,60 @@ static void port_script_list_row(const unsigned char *list, int record, struct p
 		}
 }
 
-/* Which screen is in front. Only on the game's thread, just before it reads
-   its gamepads: it makes and frees its screens later in the same frame. */
-static void port_script_look_front(struct port_script_front *front)
+/* The screen of the first of the game's windows that shows one, or NULL, and
+   the widget that has its focus. */
+static const unsigned char *port_script_front_screen(const unsigned char **focus)
 {
 	static const unsigned short windows[] = {
 #define X(offset, member) offset,
 		PORT_GAME_WINDOWS(X)
 #undef X
 	};
-	const unsigned char *screen = NULL, *widget = NULL, *root, *item = NULL;
-	int i, depth, type;
-	front->screen = -1;
-	front->ready = front->row = front->rows = 0;
+	const unsigned char *screen = NULL;
+	int i;
 	for (i = 0; i < (int)(sizeof(windows) / sizeof(windows[0])); i++)
 	{
 		const unsigned char *window = port_script_windows + windows[i];
 		screen = port_script_pointer(window, PORT_GAME_WINDOW_SCREEN);
-		widget = port_script_pointer(window, PORT_GAME_WINDOW_FOCUS);
+		*focus = port_script_pointer(window, PORT_GAME_WINDOW_FOCUS);
 		if (screen || port_script_pointer(window, PORT_GAME_WINDOW_NEXT))
 			break;
 	}
+	return screen;
+}
+
+/* The row of a button, or of an item whose list never changes: its place among
+   its parent's children of the same type. */
+static void port_script_place_row(const unsigned char *parent, const unsigned char *item, struct port_script_front *front)
+{
+	const int type = port_script_long(item, PORT_GAME_WIDGET_TYPE);
+	const unsigned char *widget;
+	int i;
+	for (widget = port_script_pointer(parent, PORT_GAME_WIDGET_CHILD), i = 0; widget && i < 256;
+		widget = port_script_pointer(widget, PORT_GAME_WIDGET_NEXT), i++)
+		if (port_script_long(widget, PORT_GAME_WIDGET_TYPE) == type)
+		{
+			front->rows++;
+			if (widget == item)
+				front->row = front->rows;
+		}
+}
+
+/* Which screen is in front. Only on the game's thread, just before it reads
+   its gamepads: it makes and frees its screens later in the same frame. */
+static void port_script_look_front(struct port_script_front *front)
+{
+	const unsigned char *widget = NULL, *root, *item = NULL;
+	const unsigned char *screen = port_script_front_screen(&widget);
+	int depth, type;
+	front->screen = -1;
+	front->ready = front->row = front->rows = 0;
 	if (!screen)
 		return;
 	front->screen = port_script_long(screen, PORT_GAME_SCREEN_ID);
 	/* the game's own rule (window_channel_can_accept_input): the focus lies
-	   within the screen, which is neither opening nor closing. (The counts of
-	   32 and, below, of 256 are for a chain of widgets that does not end) */
+	   within the screen, which is neither opening nor closing. (The count of 32,
+	   and of 256 above, is for a chain of widgets that does not end) */
 	for (root = widget, depth = 0; root && root != screen && depth < 32; depth++)
 	{
 		type = port_script_long(root, PORT_GAME_WIDGET_TYPE);
@@ -100,19 +127,9 @@ static void port_script_look_front(struct port_script_front *front)
 	type = port_script_long(item, PORT_GAME_WIDGET_TYPE);
 	root = port_script_pointer(item, PORT_GAME_WIDGET_PARENT);
 	if (type == PORT_GAME_TYPE_ITEM && root != screen && port_script_pointer(root, PORT_GAME_LIST_ROWS))
-	{
 		port_script_list_row(root, port_script_long(item, PORT_GAME_ITEM_ROW), front);
-		return;
-	}
-	/* buttons, and the items of a list that never changes: their place */
-	for (widget = port_script_pointer(root, PORT_GAME_WIDGET_CHILD), i = 0; widget && i < 256;
-		widget = port_script_pointer(widget, PORT_GAME_WIDGET_NEXT), i++)
-		if (port_script_long(widget, PORT_GAME_WIDGET_TYPE) == type)
-		{
-			front->rows++;
-			if (widget == item)
-				front->row = front->rows;
-		}
+	else
+		port_script_place_row(root, item, front);
 }
 
 #endif
