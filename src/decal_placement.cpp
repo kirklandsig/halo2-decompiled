@@ -119,12 +119,13 @@ struct s_decal_mesh_face
 };
 CHECK_SIZE(s_decal_mesh_face, 8);
 
-/* Writes the corner at offsets x along the forward axis and y along the left axis. Returns point. */
-PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real const &x, real const &y, real *point)
+/* Writes the corner at offsets bounds[x] along the forward axis and bounds[y] along the left axis. Returns point.
+   The bounds are numbers read by index (x0, x1, y0, y1) to match the original's code. */
+PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real const *bounds, long x, long y, real *point)
 {
-	point[0] = matrix->forward.i * x + matrix->left.i * y + matrix->position.x;
-	point[1] = matrix->left.j * y + matrix->forward.j * x + matrix->position.y;
-	point[2] = matrix->forward.k * x + matrix->left.k * y + matrix->position.z;
+	point[0] = matrix->forward.i * bounds[x] + matrix->left.i * bounds[y] + matrix->position.x;
+	point[1] = matrix->left.j * bounds[y] + matrix->forward.j * bounds[x] + matrix->position.y;
+	point[2] = matrix->forward.k * bounds[x] + matrix->left.k * bounds[y] + matrix->position.z;
 	return point;
 }
 
@@ -149,13 +150,13 @@ void decal_quad_build(transform4x3f const *matrix, box2f const *bounds, s_decal_
 	plane3f_from_normal_and_point(&quad->plane, &matrix->up, &matrix->position);
 	quad->axis = vector3f_get_dominant_axis(&quad->plane.n);
 	quad->positive = quad->plane.n.n[quad->axis] > 0.0f;
-	decal_flatten_point(decal_quad_get_corner(matrix, bounds->x0, bounds->y0, point),
+	decal_flatten_point(decal_quad_get_corner(matrix, (real const *)bounds, 0, 2, point),
 		quad->axis, quad->positive, &quad->corners[0]);
-	decal_flatten_point(decal_quad_get_corner(matrix, bounds->x1, bounds->y0, point),
+	decal_flatten_point(decal_quad_get_corner(matrix, (real const *)bounds, 1, 2, point),
 		quad->axis, quad->positive, &quad->corners[1]);
-	decal_flatten_point(decal_quad_get_corner(matrix, bounds->x1, bounds->y1, point),
+	decal_flatten_point(decal_quad_get_corner(matrix, (real const *)bounds, 1, 3, point),
 		quad->axis, quad->positive, &quad->corners[2]);
-	decal_flatten_point(decal_quad_get_corner(matrix, bounds->x0, bounds->y1, point),
+	decal_flatten_point(decal_quad_get_corner(matrix, (real const *)bounds, 0, 3, point),
 		quad->axis, quad->positive, &quad->corners[3]);
 	vector2d_from_points2d(&quad->corners[0], &quad->corners[1], &quad->edges[0].xy);
 	vector2d_from_points2d(&quad->corners[0], &quad->corners[3], &quad->edges[1].xy);
