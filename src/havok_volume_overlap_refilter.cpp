@@ -51,7 +51,9 @@ class c_havok_overlap_collidable : public s_havok_overlap_body_header, public s_
 class c_havok_overlap_query_volume : public c_havok_refilter_volume_receiver
 {
 public:
-	char unknown4[8];
+	word size_and_flags;
+	word reference_count;
+	long world;
 	c_havok_overlap_collidable collidable;
 };
 
@@ -112,7 +114,7 @@ struct s_havok_overlap_candidate_array
 
 struct s_havok_volume_filter_owner
 {
-	char unknown0[8];
+	char referenced_object_base[8]; // The pair filter follows c_havok_referenced_object.
 	c_havok_volume_overlap_filter filter;
 };
 

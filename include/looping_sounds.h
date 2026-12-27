@@ -10,6 +10,7 @@
 #include "sound_speaker_gains.h"
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "tag_links.h"
 
 /* What the source of a loop asks for. */
 enum e_looping_sound_request
@@ -84,26 +85,19 @@ struct s_looping_track_definition
 	dword base_gain;	/* decibels, stored as the bits of a real */
 	real fade_in_duration;
 	real fade_out_duration;
-	long start_group;
-	long start_sound_index;
-	long loop_group;
-	long loop_sound_index;
-	long end_group;
-	long end_sound_index;
-	long alternate_loop_group;
-	long alternate_loop_sound_index;
-	long alternate_end_group;
-	long alternate_end_sound_index;
+	s_tag_reference start_sound;
+	s_tag_reference loop_sound;
+	s_tag_reference end_sound;
+	s_tag_reference alternate_loop_sound;
+	s_tag_reference alternate_end_sound;
 	short speaker_mode;	/* c_sound_effects::add_source_mixbins */
 	short unknown3e;
-	long alternate_start_group;
-	long alternate_start_sound_index;
-	long alternate_transition_group;
-	long alternate_transition_sound_index;
+	s_tag_reference alternate_start_sound;
+	s_tag_reference alternate_transition_sound;
 	real crossfade_duration;
 	real alternate_fade_out_duration;
 };
-CHECK_OFFSET(s_looping_track_definition, loop_sound_index, 0x20);
+CHECK_OFFSET(s_looping_track_definition, loop_sound.tag_index, 0x20);
 CHECK_OFFSET(s_looping_track_definition, speaker_mode, 0x3c);
 CHECK_SIZE(s_looping_track_definition, 0x58);
 
@@ -189,8 +183,8 @@ void __fastcall looping_sound_controllers_synchronize(bool resuming_playback);
 /* Finds the new leaf and cluster for each loop positioned in the world after a structure change. */
 void __fastcall looping_sound_update_locations(void);
 
-/* Updates every loop's gain, pitch ranges and detail sounds. Gain and detail sounds follow the sound clock.
-   Only a source update drops stale loops and selects new pitch ranges. */
+/* Updates the pitch scale and schedules detail sounds on the sound clock.
+   Only a source update drops stale loops, selects pitch ranges and adjusts the gains of overlapping ranges. */
 void __fastcall looping_sounds_update(bool sources_updated);
 
 /* Fills in the channel settings and effects that one-shot sounds and looping tracks have in common. The caller

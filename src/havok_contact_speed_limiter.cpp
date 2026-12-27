@@ -172,11 +172,11 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	{
 		second_root = second_root->parent;
 	}
-	if (((c_havok_collision_world_view *)world)->filter() == 0)
+	if (((c_havok_collision_world_view *)world)->first_contact_filter() == 0)
 	{
 		return;
 	}
-	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->filter())->allows_contact_time_search(first_root, second_root).m_bool)
+	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->first_contact_filter())->allows_contact_time_search(first_root, second_root).m_bool)
 	{
 		return;
 	}

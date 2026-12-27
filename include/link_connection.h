@@ -264,7 +264,7 @@ bool link_remove_entry(c_packet_link *link, long connection_index);
    A full window or an allocation that still fails after compaction sets the stream error.
    Fragments already queued stay in the window. */
 void __stdcall message_stream_queue_message(
-	void *header, long message_type, long message_size, void const *message_data);
+	void *message_stream, long message_type, long message_size, void const *message_data);
 
 /* Both functions allocate the first free stream and return its pool index.
    They reset the stream and record its owner. Both return NONE if networking is off

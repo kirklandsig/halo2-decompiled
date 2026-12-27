@@ -1237,13 +1237,13 @@ static __forceinline void stream_begin_writing(s_bitstream *stream, void *buffer
 // An error leaves any fragments already queued in place.
 // @retail 0x95580
 void __stdcall message_stream_queue_message(
-	void *header, long message_type, long message_size, void const *message_data)
+	void *message_stream, long message_type, long message_size, void const *message_data)
 {
 	// Encode the header and body together so both are covered by the checksum.
 	s_stream_message_payload payload;
 	s_bitstream stream;
 	stream_begin_writing(&stream, payload.encoded_message, sizeof(payload.encoded_message));
-	c_network_message_stream *self = (c_network_message_stream *)header;
+	c_network_message_stream *self = (c_network_message_stream *)message_stream;
 	c_network_message_type_table *types = self->codec_table;
 
 	// Encode the message.

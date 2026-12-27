@@ -525,7 +525,7 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 				if ((active_first->m_motion->kind_code() != _havok_motion_kind_keyframed && !active_first->m_fixed) ||
 					(active_second->m_motion->kind_code() != _havok_motion_kind_keyframed && !active_second->m_fixed))
 				{
-					if (island->context->filter()->allows_first_contact_search(first, second).m_bool)
+					if (island->context->first_contact_filter()->allows_first_contact_search(first, second).m_bool)
 						island->entries[i].search_step = 0;
 					else
 						island->entries[i].search_step = NONE;

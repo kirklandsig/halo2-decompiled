@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// The convex contact welder reserves a 256-byte shape buffer for each cached child agent.
+// The convex contact welder discards contacts hidden by neighboring parts of a shape.
+// It reserves a 256-byte shape buffer for each cached child agent that tests one part against the convex body.
 // Its agents also handle overlap and closest point queries that put the wrapped tree first.
 #include "havok_weld_shape_arrays.h"
 #include "havok_referenced_objects.h"
@@ -53,14 +54,14 @@ void c_havok_tree_penetration_query::havok_reversed_convex_welder_penetrations(
 	void const *wrapper_body, void const *convex_body, void const *input, void *collector)
 {
 	c_havok_reversed_pair_collector swapped(collector);
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapper_body;
-	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
-	void const *placement = side->placement;
+	s_havok_child_query_body const *wrapper_query_body = (s_havok_child_query_body const *)wrapper_body;
+	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)wrapper_query_body->shape;
+	void const *placement = wrapper_query_body->placement;
 	s_havok_child_query_body child;
 	child.placement = placement;
-	child.parent = side;
+	child.parent = wrapper_query_body;
 	child.shape = wrapper->child;
-	child.key = side->key;
+	child.key = wrapper_query_body->key;
 	havok_tree_agent_penetrations(convex_body, &child, input, &swapped);
 }
 
@@ -73,13 +74,13 @@ void c_havok_tree_closest_points::havok_reversed_convex_welder_proximity(
 	void const *wrapper_body, void const *convex_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector swapped(collector);
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapper_body;
-	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
-	void const *placement = side->placement;
+	s_havok_child_query_body const *wrapper_query_body = (s_havok_child_query_body const *)wrapper_body;
+	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)wrapper_query_body->shape;
+	void const *placement = wrapper_query_body->placement;
 	s_havok_child_query_body child;
 	child.placement = placement;
-	child.parent = side;
+	child.parent = wrapper_query_body;
 	child.shape = wrapper->child;
-	child.key = side->key;
+	child.key = wrapper_query_body->key;
 	havok_tree_agent_closest_points(convex_body, &child, input, &swapped);
 }

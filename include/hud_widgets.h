@@ -65,8 +65,8 @@ enum e_hud_widget_input
 
 	_hud_input_score_fraction = 64,
 	_hud_input_rival_score_fraction,
-	_hud_input_shown_lead, /* Moves toward one while the player leads and zero otherwise. */
-	_hud_input_charge_fraction, /* Bomb charge in Assault or the player's capture progress in Territories. */
+	_hud_input_shown_lead, /* With scores visible, moves between zero and one (leading) in half a second. */
+	_hud_input_charge_fraction, /* Charge of the bomb the player holds in Assault, or capture progress in Territories. */
 
 	k_hud_widget_input_count = 4
 };

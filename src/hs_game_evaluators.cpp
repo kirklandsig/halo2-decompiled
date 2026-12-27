@@ -324,6 +324,7 @@ inline void hs_return_real(long thread_index, real value)
 	hs_thread_return_value(thread_index, *(long *)&value);
 }
 
+// Converts seconds to game ticks using the current rounding mode.
 inline long game_seconds_to_ticks_round(real seconds)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
@@ -333,6 +334,7 @@ byte g_vehicle_ground_spray_enabled;
 bool g_campaign_modifiers_active[k_campaign_modifier_message_count + 1];
 
 // hud_timer_ticks_left takes a pointer into s_hud_state at timer_start_time.
+// This view keeps that interior address and reads the next field, timer_ticks, as a short.
 // While paused, the stored duration is the number of ticks left at the pause.
 struct s_hud_timer_view
 {
@@ -1119,7 +1121,8 @@ extern s_hs_builtin_signature const g_hs_real_clamp_signature =
 	{ _hs_type_real, _hs_type_real, _hs_type_real }
 };
 
-/* [28] Returns an object list of the units controlled by players, including remote players. */
+/* [28] Builds a list of player units for the script, including remote players' units.
+   Players without units are skipped. */
 // @retail 0x2a0d10
 void __stdcall hs_evaluate_player_units(short function_index, long thread_index, bool initialize)
 {
@@ -2283,8 +2286,8 @@ void __stdcall hs_object_has_missing_markers(short function_index, long thread_i
 		long marker_name = arguments[1].long_integer;
 		long object_index = arguments[0].long_integer;
 		short count = damage_count_missing_markers(object_index, marker_name);
-		bool found = count > 0;
-		result.byte_value = found;
+		bool has_missing_markers = count > 0;
+		result.byte_value = has_missing_markers;
 		hs_thread_return_value(thread_index, result.bits);
 	}
 }
@@ -2363,7 +2366,7 @@ extern s_hs_builtin_signature const g_hs_object_prevent_death_signature =
 };
 
 // @retail 0x2a2010
-void __stdcall hs_object_is_at_floor(short function_index, long thread_index, bool initialize)
+void __stdcall hs_object_is_at_vitality_floor(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
@@ -2378,7 +2381,7 @@ void __stdcall hs_object_is_at_floor(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_vitality_floor_test_signature =
 {
-	_hs_type_boolean, 0, hs_object_is_at_floor, NULL, 1,
+	_hs_type_boolean, 0, hs_object_is_at_vitality_floor, NULL, 1,
 	{ _hs_type_object }
 };
 
@@ -3067,7 +3070,8 @@ extern s_hs_builtin_signature const g_hs_bitmap_resources_signature =
 	{ _hs_type_bitmap }
 };
 
-/* [123] Returns the current game engine's list of objective objects. */
+/* [123] Builds a new list of registered objective objects for the script.
+   Without a game engine the list stays empty. */
 // @retail 0x2a29b0
 void __stdcall hs_evaluate_objective_list(short function_index, long thread_index, bool initialize)
 {
@@ -5564,7 +5568,7 @@ extern s_hs_builtin_signature const g_hs_ai_prevent_death_signature =
 };
 
 // @retail 0x2a5120
-void __stdcall hs_ai_is_at_floor(short function_index, long thread_index, bool initialize)
+void __stdcall hs_ai_is_at_vitality_floor(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
@@ -5579,7 +5583,7 @@ void __stdcall hs_ai_is_at_floor(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_ai_vitality_floor_signature =
 {
-	_hs_type_boolean, 0, hs_ai_is_at_floor, NULL, 1,
+	_hs_type_boolean, 0, hs_ai_is_at_vitality_floor, NULL, 1,
 	{ _hs_type_ai }
 };
 
@@ -6715,7 +6719,7 @@ extern s_hs_builtin_signature const g_hs_ai_load_vehicle_signature =
 	{ _hs_type_ai, _hs_type_unit }
 };
 
-/* [347] Returns the number of actors sent to board vehicles from any selected squad. */
+/* [347] Assigns seats in the selected squads' vehicles and tells the script how many boarding orders succeeded. */
 // @retail 0x2a6000
 void __stdcall hs_ai_board_squad_vehicles(short function_index, long thread_index, bool initialize)
 {
@@ -6956,7 +6960,8 @@ extern s_hs_builtin_signature const g_hs_flock_delete_signature =
 	{ _hs_type_string_id }
 };
 
-/* [358] Returns whether the actor's unit accepts the request to take cover. */
+/* [358] Asks a peeking unit to take cover and tells the script whether it accepted.
+   The selection must name one actor. */
 // @retail 0x2a6390
 void __stdcall hs_ai_request_cover(short function_index, long thread_index, bool initialize)
 {
@@ -11573,7 +11578,8 @@ void __stdcall hs_hud_timer_remaining(short function_index, long thread_index, b
 	script_value result = { 0 };
 	s_hud_state *hud = g_hud_state;
 	short ticks = 0;
-	// While paused, timer_ticks already holds the remaining time.
+	// While paused, timer_ticks already holds the remaining time. For a running timer,
+	// the helper takes the original pointer into s_hud_state at timer_start_time.
 	if (hud->is_timer_enabled)
 	{
 		ticks = hud->timer_ticks;
