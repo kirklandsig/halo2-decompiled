@@ -61,6 +61,10 @@
              on it, and no commands are begun
      refused the card has no memory for the commands that wait until an
              image is free: what was given before is waited for all the same
+     coverage draws into a depth buffer's stencil bytes while the card refuses
+             the image that takes them or another call they need, and no memory
+             for more of the buffer that brings them back: the depth buffer's
+             words are right
      showing the program ends on a thread of its own while the window reads
              a frame: its pixels stay until the window has them
      beside  the program ends on a thread of its own while the window's
@@ -864,6 +868,158 @@ static void refused_part(void)
 	TEST_CHECK("refused", "a card without memory for a wait is given up for now", losses[0] == 1 && !port_vulkan_on());
 }
 
+/* ---- coverage: a depth buffer drawn into as a color target ---- */
+
+enum { COVER_WIDE = 320, COVER_HIGH = 240 };         /* smaller than the picture's own depth buffer */
+
+/* a rectangle of the window in one color, the first stage's coordinates in pixels */
+static void window_quad(float x0, float y0, float x1, float y1, DWORD color)
+{
+	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+	{
+		D3DDevice_SetVertexDataColor(9, color);
+		D3DDevice_SetVertexData4f(2, xs[i], ys[i], 0.0f, 1.0f);
+		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.0f) / 320.0f, (240.0f - ys[i]) / 240.0f, 0.5f, 1.0f);
+	}
+	D3DDevice_End();
+}
+
+static void set_target(D3DSurface *target, D3DSurface *with, DWORD wide, DWORD high)
+{
+	D3DVIEWPORT8 v = { 0, 0, wide, high, 0.0f, 1.0f };
+	D3DDevice_SetRenderTarget(target, with);
+	D3DDevice_SetViewport(&v);
+}
+
+/* the states of a plain draw: every channel, or BLUE alone with this depth buffer's test, which every pixel passes */
+static void plain_states(D3DPIXELSHADERDEF *program, bool blue)
+{
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, blue);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, blue ? 0x1 : 0x1010101);
+	show_register(program, 0, 4);
+}
+
+/* the picture's own depth buffer read as colors: a larger one than those here, so the card wants more of the buffer
+   that takes a depth buffer's parts apart */
+static void read_large_depth(D3DPIXELSHADERDEF *program)
+{
+	static D3DTexture words;
+	memset(&words, 0, sizeof(words));
+	words.Common = 0x40001;
+	words.Data = depth->Data;
+	words.Format = COLOR_SURFACE;
+	words.Size = (WIDTH * 4 / 64 - 1) << 24 | (HEIGHT - 1) << 12 | (WIDTH - 1);
+	set_target(back, NULL, WIDTH, HEIGHT);
+	plain_states(program, false);
+	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
+	show_register(program, 1, 8);
+	D3DDevice_SetTexture(0, &words);
+	window_quad(0, 0, 64, 64, 0xffffffff);
+	D3DDevice_SetTexture(0, NULL);
+}
+
+/* how many words of a depth buffer are not what the draws and the clear of coverage_part leave there */
+static long cover_wrong(D3DSurface *surface)
+{
+	D3DLOCKED_RECT r;
+	long wrong = 0;
+	D3DSurface_LockRect(surface, &r, NULL, 0);
+	for (int y = 0; y < COVER_HIGH; y++)
+		for (int x = 0; x < COVER_WIDE; x++)
+		{
+			bool const drawn = x >= 40 && x < 200 && y >= 40 && y < 200;
+			bool const cleared = x >= 100 && x < 260 && y >= 100 && y < 160;
+			wrong += ((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] != (0xffffff00u | (cleared ? 0x22 : drawn ? 0x80 : 7));
+		}
+	D3DSurface_UnlockRect(surface);
+	return wrong;
+}
+
+/* the draws of the pixel stage that the processor made for the card */
+static unsigned long left_to_processor(unsigned long const counts[PORT_VULKAN_PIXEL_COUNTS])
+{
+	return counts[PORT_VKP_SHADER] + counts[PORT_VKP_TEXTURE] + counts[PORT_VKP_DEPTH] + counts[PORT_VKP_OTHER];
+}
+
+/* A depth buffer of its own cleared, and a square of its stencils drawn into as the game's fog coverage is, while the
+   card refuses this call (NULL: none). Whether the card drew the square, or else the processor did, and once */
+static bool cover(D3DSurface *picture, D3DSurface *buffer, char const *refused)
+{
+	D3DPIXELSHADERDEF program;
+	D3DSurface target;
+	unsigned long before[PORT_VULKAN_PIXEL_COUNTS], after[PORT_VULKAN_PIXEL_COUNTS];
+	DWORD const memory = port_video_physical(port_video_alloc(COVER_WIDE * COVER_HIGH * 4, 4096));
+	surface_at(buffer, memory, DEPTH_SURFACE, COVER_WIDE, COVER_HIGH);
+	surface_at(&target, memory, COLOR_SURFACE, COVER_WIDE, COVER_HIGH);
+	set_target(picture, buffer, COVER_WIDE, COVER_HIGH);
+	D3DDevice_Clear(0, NULL, 3, 0, 1.0f, 7);
+	set_target(&target, buffer, COVER_WIDE, COVER_HIGH);
+	plain_states(&program, true);
+	/* (an alpha test that every pixel passes: a pipeline of its own, which is not there yet) */
+	bool const pipeline = refused && !strcmp(refused, "vkCreateGraphicsPipelines");
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, pipeline);
+	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
+	D3DDevice_SetRenderState(D3DRS_ALPHAREF, 0);
+	port_vulkan_pixel_counts(before);
+	if (refused)
+		test_fail(refused, 100000, -2);
+	window_quad(40, 40, 200, 200, 0xff000080);
+	if (refused)
+		test_fail(refused, 0, -2);
+	port_vulkan_pixel_counts(after);
+	return after[PORT_VKP_DRAWN] - before[PORT_VKP_DRAWN] == (refused ? 0u : 1u) &&
+		left_to_processor(after) - left_to_processor(before) == (refused ? 1u : 0u);
+}
+
+/* The game's fog coverage goes into depth buffers of their own. For each but one the card refuses a call that the draw
+   needs. Then, with no memory left on the card, the stencils go back and some of each are cleared */
+static void coverage_part(void)
+{
+	/* (the one that nothing is refused for comes after those that want the buffer both images' bytes go through) */
+	static char const *const refused[] = { "vkCreateImage", "vkAllocateMemory", "vkCreateImageView",
+		"vkCreateFramebuffer", "vkCreateBuffer", NULL, "vkCreateGraphicsPipelines" };
+	enum { BUFFERS = sizeof(refused) / sizeof(refused[0]) };
+	D3DPIXELSHADERDEF program;
+	D3DSurface picture, buffers[BUFFERS];
+	int other_ways = 0, unlike[2] = { 0, 0 };
+	DWORD const memory = port_video_physical(port_video_alloc(COVER_WIDE * COVER_HIGH * 4, 4096));
+	surface_at(&picture, memory, COLOR_SURFACE, COVER_WIDE, COVER_HIGH);
+	clear_all(0xff000000);
+	for (int i = 0; i < BUFFERS; i++)
+		if (!cover(&picture, &buffers[i], refused[i]) && ++other_ways)
+			printf("note %s: not drawn once by the one who should\n", refused[i] ? refused[i] : "nothing refused");
+	test_fail("vkAllocateMemory", 100000, -2);
+	read_large_depth(&program);
+	for (int i = 0; i < BUFFERS; i++)
+	{
+		D3DVIEWPORT8 v = { 100, 100, 160, 60, 0.0f, 1.0f };
+		D3DDevice_SetRenderTarget(&picture, &buffers[i]);
+		D3DDevice_SetViewport(&v);
+		D3DDevice_Clear(0, NULL, 2, 0, 1.0f, 0x22);
+	}
+	test_fail("vkAllocateMemory", 0, -2);
+	D3DDevice_SetRenderTarget(back, depth);
+	for (int i = 0; i < BUFFERS; i++)
+	{
+		long const wrong = cover_wrong(&buffers[i]);
+		if (wrong && ++unlike[!refused[i]])
+			printf("note %s: %ld words of the depth buffer wrong\n", refused[i] ? refused[i] : "nothing refused", wrong);
+	}
+	TEST_CHECK("coverage", "the processor draws where the card refuses a call, and the card where it refuses none",
+		!other_ways);
+	TEST_CHECK("coverage", "what the processor drew and the clear after it are whole", !unlike[0]);
+	TEST_CHECK("coverage", "what the card drew comes back without more memory, and the clear after it is whole",
+		!unlike[1] && port_vulkan_on());
+}
+
 /* the window's question while the program ends: the driver takes long for it */
 static void beside_part(void)
 {
@@ -983,6 +1139,8 @@ int main(int count, char **words)
 		showing_part();
 	else if (!strcmp(part, "refused"))
 		refused_part();
+	else if (!strcmp(part, "coverage"))
+		coverage_part();
 	else if (!strcmp(part, "beside"))
 		beside_part();
 	else

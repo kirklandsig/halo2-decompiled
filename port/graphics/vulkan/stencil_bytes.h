@@ -115,7 +115,8 @@ static int port_vk_stencils_part(struct port_vulkan_image *depth)
 	return depth->stencils_apart || ((depth->stencils || port_vk_stencils_make(depth)) && port_vk_stencils_move(depth, 1));
 }
 
-/* the stencils go back to the depth buffer's image, where they are not there. 0 where that failed */
+/* the stencils go back to the depth buffer's image, where they are not there. 0 only where the card is lost: this takes
+   no memory, as the buffer they came through is still as large (port_vk_words_room) */
 static int port_vk_stencils_join(struct port_vulkan_image *depth)
 {
 	return !depth->stencils_apart || port_vk_stencils_move(depth, 0);
