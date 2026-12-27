@@ -9,7 +9,7 @@ import re
 
 from float_rules.forms import (
     BINARY, CALL, CALLEE, CHOICE, COMPARE, DOUBLED, EDGE, EDGES, FROM_INTEGER, INTRINSIC, IN_DOUBLE, IN_PLACE, LABEL,
-    LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PHI, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, WIDEN, gives_rounded,
+    LIBRARY, LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PHI, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, WIDEN, gives_rounded,
     is_call, is_vector_root, plain)
 
 
@@ -132,10 +132,10 @@ class Function:
         """Assign an eligible operation to the block of its only use when the console computes it there.
         For ordinary arithmetic, some path from the original block must bypass the block that uses it.
         Roots, sines and similar operations do not need that path. Clang leaves the call in its original
-        block. The console also calls fmod in its original block."""
+        block. The console also calls the functions of LIBRARY in their original block."""
         for i in sorted(self.defined.values(), reverse=True):
             reads = self.reads(i)
-            if len(reads) != 1 or self.block[reads[0]] == self.block[i] or "@fmod(" in self.lines[i] or not (
+            if len(reads) != 1 or self.block[reads[0]] == self.block[i] or LIBRARY.match(self.lines[i]) or not (
                     MATHS.match(self.lines[i]) or self.steps.get(i, ("call",))[0] not in
                     ("call", "phi", "choice", "compare", "to", "return")):
                 continue

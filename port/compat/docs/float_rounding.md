@@ -27,8 +27,9 @@ object there.
 | works a value out in double (`(real)(1.0 / x)`) | that is on the float unit, though clang does it in float |
 | works a value out ahead of a branch, for one arm (`real d = a - b; if (c) e = sqrt(d * d)`) | it is worked out there. clang's optimiser would move it into the arm, so that is switched off until the roundings are settled |
 | multiplies by a sign that a branch chose (`sign = c ? 1.0f : -1.0f; ... x * sign`) | it does that multiplication. clang chooses between `x` and `-x` instead, which the step turns back |
-| calls `fmod` | that is a function, called at its place; a root or a sine is an instruction and is worked out where its only reader stands |
-| reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded, and a sum of squares (`sqrt(x * x + y * y)`) begins with the square of the value made last |
+| calls `fmod`, `pow`, `acos` or `asin` | that is a function, called at its place. A number that it gets from ahead of a branch is stored, so rounded. A root or a sine is an instruction and is worked out where its only reader stands |
+| has a loop with a few turns of a step or two each (`for (i = 0; i < 3; i++) d[i] = a[i] - b[i]`) | the loop is written out, so what follows it can find the last turn's value unrounded. A longer loop stays one |
+| reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded, though a comparison reads the stored one, and a sum of squares (`sqrt(x * x + y * y)`) begins with the square of the value made last |
 | adds up in a loop that calls a function (`total += part->mass`), in a file without SSE | the total is stored in each turn, and what follows the loop reads the rounded one |
 | takes the root of a vector (`_mm_sqrt_ss`) while such a value waits | it goes on waiting, but for one that has to last over a branch as well |
 | comes to a choice between two floats, to a step in one arm of a branch (`if (c) t *= x`, also for several variables with one factor), or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a basic block ends there |
@@ -43,7 +44,7 @@ object there.
 | needs a value beyond two branches, each with an arm that does without the value | the value is stored |
 | takes the root, the sine or the like of one number twice | it is worked out once; so is a sum that a root and another line of the same basic block need. The number counts as a variable |
 | adds a number to a field through another pointer (`x += *step`) and reads the field again | the next step still has the sum, the later ones the rounded field; a field that a loop adds up is rounded in each turn, a variable is not |
-| divides by a constant, or divides several numbers by the same divisor | multiplies by the reciprocal. A shared reciprocal is computed once, even under a square root. In a product the computed factors come first, then the reciprocal, then parameters and constants. A division of two whole numbers stays separate. So does `(b - c) / (a * 2)` when other divisions repeat `a * 2` without giving it a name |
+| divides by a constant, or divides several numbers by the same divisor | multiplies by the reciprocal. A shared reciprocal is computed once, even under a square root. In a product the computed factors come first, then the reciprocal, then parameters and constants. A division of two whole numbers stays separate. So does `(b - c) / (a * 2)`, or `-1 / (a * 2)`, when other divisions repeat `a * 2` without giving it a name |
 
 **The order of adding.** In a file with SSE the console's compiler often adds three products
 as `(second + third) + first`. This can change the last bit of the sum.

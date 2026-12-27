@@ -60,6 +60,8 @@ IN_DOUBLES = ".compared"     # behind the name of a float that the source compar
 RESULT = re.compile(r"^  (%s) = " % NAME)
 MATHS = re.compile(r'^  %s = (?:tail |notail )?call [^@]*\bdouble @"?(?:llvm\.|(?:\\01_?)?port_x87_)?(?:%s)(?:\.f64)?"?\(' % (
     NAME, "|".join(MATHEMATICAL)))
+# the ones that are functions on the console as well, called at their place; the others are instructions of the float unit
+LIBRARY = re.compile(r'^  %s = (?:tail |notail )?call [^@]*\bdouble @"?(?:(?:\\01_?)?port_x87_)?(?:acos|asin|fmod|pow)"?\(' % NAME)
 PLAIN = re.compile(r"^  %s = (?:fpext|fptrunc|fadd|fsub|fmul|fdiv|fneg|"
                    r"(?:tail )?call [^@]*(?:float|double) @llvm\.fabs\.) ?" % NAME)
 IN_DOUBLE = re.compile(r"^  (%s) = (fadd|fsub|fmul|fdiv|fneg) (%s)double (%s)(?:, (%s))?(.*)$" % (NAME, FLAG, VALUE, VALUE))

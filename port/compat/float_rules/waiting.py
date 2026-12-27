@@ -7,7 +7,7 @@ also checks when an update to a field forces the game to read it again from memo
 
 import re
 
-from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LOAD, MATHS, NAME, PLACE, STORE
+from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LIBRARY, LOAD, MATHS, NAME, PLACE, STORE
 
 
 def find_expression_end(f, i):
@@ -77,9 +77,11 @@ def find_unrounded_uses(f, on, memory, copied, lasts):
         copy = next((u for u in near if STORE.match(f.lines[u])), None)
         if copy is not None and i not in copied and not any(u in f.steps and u not in on for u in near if u < copy):
             direct.update((i, u) for u in near if u < copy)
-        u = near[0]
-        if begins(f, i, u, on, memory) and not any(k in on or MATHS.match(f.lines[k]) or IN_DOUBLE.match(f.lines[k]) or
-                                           f.lines[k].startswith("  store ") for k in range(i + 1, u)):
+        # (its own store may stand between, but not for a comparison: that reads the stored one)
+        u = next((u for u in near if u != copy), near[0])
+        between = [k for k in range(i + 1, u) if k != copy or f.steps.get(u, ("",))[0] == "compare"]
+        if begins(f, i, u, on, memory) and not any(k in on or f.stores[k] or MATHS.match(f.lines[k]) or
+                                           IN_DOUBLE.match(f.lines[k]) or f.lines[k].startswith("  store ") for k in between):
             direct.add((i, u))
         direct.update((i, u) for u in near if opens_sum(i, u))
     return direct
@@ -98,6 +100,9 @@ def in_memory(function, on, stored, availability):
 
     def lasts(i, u):
         """is the value of line i still on the unit at line u"""
+        # (a function of the C library takes from the unit only what the same basic block has made)
+        if (f.block[i] != f.block[u] or f.steps[i][0] == "phi") and any(LIBRARY.match(f.lines[c]) for c in f.reads(u)):
+            return False
         if f.used_in_block(i, u):
             return reaches(f, i, u)
         name = f.steps[i][1].group(1)
