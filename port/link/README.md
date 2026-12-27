@@ -64,7 +64,7 @@ Each command has `--help`.
 | `same_objects_test.py` | whether a change of the source or of the port's headers leaves every game object as it was |
 | `saved_state.py`, `saved_known.tsv` | the program's addresses in a saved campaign, and why each does no harm in another build |
 | `name_report.py` | the functions a player's game was in when it crashed, from the report the player sends |
-| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py`, `saved_state_test.py`, `name_report_test.py`, `loops_test.py` | the tests |
+| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py`, `saved_state_test.py`, `name_report_test.py`, `loops_test.py`, `check_results_test.py`, `object_readers_test.py` | the tests |
 
 ## What is surprising here
 

@@ -64,6 +64,7 @@ for _r in "abcd":
         REG32[_n] = ("e%sx" % _r, _part)
 for _r in ("si", "di", "bp", "sp"):
     REG32["e" + _r], REG32[_r] = ("e" + _r, "full"), ("e" + _r, "word")
+FULL_REGISTER_COUNT = len({full for full, _ in REG32.values()})
 # each condition as (test, sense): je and jne are one test
 CONDITIONS = {"e": ("e", True), "z": ("e", True), "ne": ("e", False), "nz": ("e", False),
               "l": ("l", True), "nge": ("l", True), "ge": ("l", False), "nl": ("l", False),
@@ -80,23 +81,28 @@ class GiveUp(Exception):
 
 
 # The walk represents values as tuples so it can compare states.
-# ("n", number) is a known number.
-# ("in", name) is an unknown input, such as a register at entry.
-# ("op", depth, operation, ...) is a result built from other values.
-# ("at", depth, segment, displacement, terms) is a memory address.
+NUMBER = "n"      # ("n", number) is a known number.
+INPUT = "in"      # ("in", name) is an unknown input, such as a register at entry.
+OPERATION = "op"  # ("op", depth, operation, ...) is a result built from other values.
+ADDRESS = "at"    # ("at", depth, segment, displacement, terms) is a memory address.
 # Each term is a pair of a register value and its scale.
 
 
 def number(v):
-    return v[1] if v[0] == "n" else None
+    return v[1] if v[0] == NUMBER else None
 
 
-def make(*parts):
-    """An unknown built from others: ("op", depth, name, parts...)."""
-    depth = 1 + max([p[1] for p in parts[1:] if isinstance(p, tuple) and p[0] == "op"] or [0])
+def expression_depth(inputs):
+    """Count one step beyond the deepest input operation and stop the walk if it grows too deep."""
+    depth = 1 + max((v[1] for v in inputs if isinstance(v, tuple) and v[0] == OPERATION), default=0)
     if depth > MAX_DEPTH:
         raise GiveUp()
-    return ("op", depth) + parts
+    return depth
+
+
+def make(operation, *inputs):
+    """Build a result from an operation and its inputs."""
+    return (OPERATION, expression_depth(inputs), operation) + inputs
 
 
 def split_operands(text):
@@ -129,26 +135,26 @@ class State:
 
     def reg(self, name):
         full, part = REG32.get(name, (name, "full"))
-        v = self.regs.get(full, ("in", full))
+        v = self.regs.get(full, (INPUT, full))
         if part == "full":
             return v
-        if v[0] == "op" and v[2] == "part" and v[3] == part:
+        if v[0] == OPERATION and v[2] == "part" and v[3] == part:
             return v[4]
-        if v[0] == "n":
-            return ("n", (v[1] >> 8 if part == "high" else v[1]) & PART_MASK[part])
+        if v[0] == NUMBER:
+            return (NUMBER, (v[1] >> 8 if part == "high" else v[1]) & PART_MASK[part])
         return make("read", part, v)
 
     def set_reg(self, name, value):
         full, part = REG32.get(name, (name, "full"))
         if part != "full":
-            old = self.regs.get(full, ("in", full))
-            if old[0] == "n" and value[0] == "n" and part != "high":
-                value = ("n", (old[1] & ~PART_MASK[part] & 0xffffffff) | (value[1] & PART_MASK[part]))
+            old = self.regs.get(full, (INPUT, full))
+            if old[0] == NUMBER and value[0] == NUMBER and part != "high":
+                value = (NUMBER, (old[1] & ~PART_MASK[part] & 0xffffffff) | (value[1] & PART_MASK[part]))
             else:
-                if old[0] == "op" and old[2] == "part" and old[3] == part:
+                if old[0] == OPERATION and old[2] == "part" and old[3] == part:
                     old = old[5]
                 value = make("part", part, value, old)
-        if value == ("in", full):
+        if value == (INPUT, full):
             self.regs.pop(full, None)
         else:
             self.regs[full] = value
@@ -169,31 +175,34 @@ def address(state, text):
             else:
                 terms.append((v, k))
     total &= 0xffffffff
-    depth = 1 + max([v[1] for v, k in terms if v[0] == "op"] or [0])
-    if depth > MAX_DEPTH:
-        raise GiveUp()
-    return ("at", depth, seg or "", total, tuple(terms))
+    depth = expression_depth(v for v, _ in terms)
+    return (ADDRESS, depth, seg or "", total, tuple(terms))
+
+
+def operation_at(operation, place):
+    """Use the address calculation's depth for a load or lea at that address."""
+    return (OPERATION, place[1], operation, place[2:])
 
 
 def on_stack(place):
-    return any(v in (("in", "ebp"), ("in", "esp")) for v, k in place[4])
+    return any(v in ((INPUT, "ebp"), (INPUT, "esp")) for v, k in place[4])
 
 
 def read(state, text, reads=None, mask=0xffffffff):
     """An operand's value; a read of unwritten memory outside the stack goes to reads."""
     if text.startswith("$"):
         try:
-            return ("n", int(text[1:], 16) & mask)
+            return (NUMBER, int(text[1:], 16) & mask)
         except ValueError:
-            return ("in", text)
+            return (INPUT, text)
     if text.startswith("%") and ":" not in text:
         return state.reg(text[1:])
     place = address(state, text)
     if place is None:
-        return ("in", text)
+        return (INPUT, text)
     if place in state.mem:
         return state.mem[place]
-    value = make("load", place[2:]) if place[1] == 1 else ("op", place[1], "load", place[2:])
+    value = operation_at("load", place)
     if reads is not None and not on_stack(place):
         reads.add(value)
     return value
@@ -259,13 +268,13 @@ def step(state, m, ops, reads):
     elif two and m.startswith("lea"):
         write(state, ops[1], address_value(address(state, ops[0])))
     elif two and m.startswith(("xor", "sub", "pxor")) and ops[0] == ops[1]:
-        write(state, ops[1], ("n", 0))
-        state.flags = ("cmp", ("n", 0), ("n", 0), 0xffffffff)
+        write(state, ops[1], (NUMBER, 0))
+        state.flags = ("cmp", (NUMBER, 0), (NUMBER, 0), 0xffffffff)
     elif ops and base in ARITHMETIC:
-        by = ("n", 1) if len(ops) == 1 else read(state, ops[0], reads, mask)
+        by = (NUMBER, 1) if len(ops) == 1 else read(state, ops[0], reads, mask)
         result = arithmetic(base, read(state, ops[-1], reads, mask), by, mask)
         write(state, ops[-1], result)
-        state.flags = ("cmp", ("n", 0), result, mask)
+        state.flags = ("cmp", (NUMBER, 0), result, mask)
     else:
         step_unknown(state, m, ops, reads)
 
@@ -279,7 +288,7 @@ def moved(m, value):
         return make(m, value)
     low_mask = 0xff if m[4] == "b" else 0xffff
     low = number(value) & low_mask
-    return ("n", (signed(low, low_mask) if m[3] == "s" else low) & 0xffffffff)
+    return (NUMBER, (signed(low, low_mask) if m[3] == "s" else low) & 0xffffffff)
 
 
 def address_value(place):
@@ -288,16 +297,16 @@ def address_value(place):
         raise GiveUp()
     total, terms = place[3], place[4]
     if not terms:
-        return ("n", total)
+        return (NUMBER, total)
     if total == 0 and len(terms) == 1 and terms[0][1] == 1:
         return terms[0][0]
-    return make("lea", place[2:]) if place[1] == 1 else ("op", place[1], "lea", place[2:])
+    return operation_at("lea", place)
 
 
 def arithmetic(name, a, b, mask):
     if number(a) is not None and number(b) is not None:
-        return ("n", ARITHMETIC[name](number(a), number(b)) & mask)
-    if name in ("and", "or") and a[0] == "op" and a[2:4] == (name, b):
+        return (NUMBER, ARITHMETIC[name](number(a), number(b)) & mask)
+    if name in ("and", "or") and a[0] == OPERATION and a[2:4] == (name, b):
         return a                                        # the same bits set or kept again
     return make(name, b, a)
 
@@ -306,7 +315,7 @@ def step_unknown(state, m, ops, reads):
     """Model instructions that step does not handle individually.
     Build an unknown result from the inputs. The register "other" tracks
     changes to implicit state such as the x87 stack."""
-    other = state.regs.get("other", ("in", "other"))
+    other = state.regs.get("other", (INPUT, "other"))
     grown = make(m, *([read(state, o, reads) for o in ops] or [other]))
     if m.startswith("f") or not ops:                    # the x87 stack and instructions with no operands
         state.regs["other"] = make(m, grown, other)
@@ -344,10 +353,10 @@ def constants_before(code, loop):
             done.add(full)
             if len(ops) == 2 and ops[1][1:] == full:
                 if m in ("mov", "movl") and ops[0].startswith("$"):
-                    held[full] = ("n", int(ops[0][1:], 16) & 0xffffffff)
+                    held[full] = (NUMBER, int(ops[0][1:], 16) & 0xffffffff)
                 elif m in ("xor", "xorl", "sub") and ops[0] == ops[1]:
-                    held[full] = ("n", 0)
-        if len(done) >= 8:
+                    held[full] = (NUMBER, 0)
+        if len(done) >= FULL_REGISTER_COUNT:
             break
     return held
 
@@ -458,7 +467,7 @@ class Walk:
 def take(state, mnemonic, ops, yes, reads):
     """A set or a conditional move whose condition is decided."""
     if mnemonic.startswith("set"):
-        write(state, ops[-1], ("n", int(yes)))
+        write(state, ops[-1], (NUMBER, int(yes)))
     elif yes:
         write(state, ops[1], read(state, ops[0], reads))
 
@@ -545,7 +554,7 @@ def function_loops(name, code):
         # from outside. Calls have no outgoing edge here, so also try the
         # instruction after a call. If none qualify, start at the first
         # instruction in the listing for this loop.
-        entries = [i for i in loop if i == 0 or any(b not in inside for b in before[i]) or not before[i] or
+        entries = [i for i in loop if i == 0 or any(b not in inside for b in before[i]) or
                    code[i - 1][1].startswith("call")]
         kind, given_up = None, False
         for e in (entries or loop[:1]):
