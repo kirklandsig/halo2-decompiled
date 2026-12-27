@@ -1,9 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 /* The animation state of an object or a first person weapon: three channels that play animations of one
-   graph. Channel 0 plays the base animation, channel 1 a second one that is blended with it by movement
-   speed, and channel 2 the transition that leads into the base animation. Start with animation_set, which
-   finds an animation by mode, weapon class, weapon type and set and starts it. update advances the channels
-   by a tick, and sample gives the pose. movement_rate_get and velocity_get read the movement. */
+   graph. The graph groups clips by mode, weapon class and weapon type. A set names an action
+   within that group. Channel 0 plays the base animation, channel 1 a slower stride blended with
+   it by movement speed, and channel 2 the transition that leads into the base animation.
+   The entry point is animation_set, which chooses and starts a clip. update advances the channels
+   by a tick, and sample gives the pose. movement_rate_get and velocity_get read the movement.
+   The state also finds overlays (clips played over a pose), chooses hit reactions and builds
+   the matrices that position the parts of the skeleton. */
 
 #include "string_handles.h"
 #include "animation_sampling.h"
@@ -84,6 +87,7 @@ void s_animation_state::reset()
 	movement_blend = 0.0f;
 }
 
+// Starts with empty channels and no graph.
 // @retail 0x1caed0
 s_animation_state::s_animation_state()
 {
@@ -147,6 +151,7 @@ s_graph_entry *s_animation_state::entry_get(long index)
 	return &graph_get()->entries[index];
 }
 
+// Returns the skeleton node count, or zero for a null graph pointer.
 // @retail 0x1cbe90
 long s_animation_state::node_count()
 {
@@ -160,6 +165,7 @@ long s_animation_state::node_count()
 	return count;
 }
 
+// Looks up the graph for the state. Requires a valid graph tag index.
 // @retail 0x1cc2d0
 s_graph_tag *s_animation_state::graph_get()
 {
@@ -209,6 +215,7 @@ store_slow_flags:
 		channels[_animation_channel_slow_movement].flags = (word)slow_flags;
 }
 
+// Clears all three channels without changing the saved lookup names.
 // @retail 0x1ccba0
 void s_animation_state::channels_clear()
 {
@@ -220,6 +227,7 @@ void s_animation_state::channels_clear()
 	}
 }
 
+// Clears the slow stride and transition, leaving the base clip alone.
 // @retail 0x1ccc50
 void s_animation_state::secondary_channels_clear()
 {
@@ -262,6 +270,7 @@ PRIVATE __forceinline real blend_fraction(real blend)
 	return PIN(fraction, 0.0f, 1.0f);
 }
 
+// Returns the slow stride weight after the bias used for sampling.
 // @retail 0x1cdf00
 real s_animation_state::blend_fraction_get()
 {
@@ -358,7 +367,7 @@ void animation_channel_set_time(c_animation_channel *channel, real seconds)
 }
 
 // Maps each model node to a graph node of the same name and returns true if all match.
-// Writes NONE for each missing node.
+// Writes the model node count and puts NONE in the map for each missing node.
 // @retail 0x1cbdb0
 bool s_animation_state::node_map_build(long render_model_tag_index, long *node_count, long *node_map)
 {
@@ -429,7 +438,8 @@ c_animation_in_graph s_animation_state::variant_get(c_animation_in_graph animati
 	return result;
 }
 
-// Starts an animation on a channel, picking a variant if requested. Keeps the set, indices and source
+// Returns true if the channel starts the animation or a requested random variant.
+// A missing graph or clip leaves the channel alone. The set, indices and source stay
 // with the clip so later lookups can identify it.
 // @retail 0x1cb410
 inline bool s_animation_state::channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long set_id,
@@ -547,6 +557,7 @@ bool animation_can_request_mode(void *animation_state, long mode)
 
 	if (state->graph_tag_index != NONE)
 	{
+		// Each sorted list in the graph starts with a count followed by a pointer.
 		bool found = sorted_array_find_by_key((s_sorted_array *)&state->graph_get()->mode_count, mode,
 			sizeof(s_graph_mode_entry)) != NULL;
 
@@ -564,10 +575,11 @@ bool animation_can_request_mode(void *animation_state, long mode)
 void graph_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent,
 	bool nonurgent);
 
-/* Returns true if the graph finds a clip or the flags allow a match on names alone.
-   Requests resources on success. names receives the resolved request. found receives the last mode,
-   weapon class and weapon type tried, even on a miss. Its set stays as requested unless an optional
-   second lookup finds idle. A match on names alone replaces only the fields matched as "any". */
+/* Returns true for a clip or, when names alone are allowed, a matching weapon type entry.
+   A match without a clip leaves result->index at NONE. Success requests urgent resources.
+   names receives the resolved request. found receives the last mode, weapon class and weapon
+   type tried, even on a miss. Its set stays as requested unless a second lookup finds idle.
+   A match on names alone replaces only the fields matched as "any". */
 // @retail 0x1cc3f0
 bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 	long weapon_type, long set, long lookup_flags, c_animation_in_graph *result)
@@ -669,6 +681,7 @@ s_movement_blend_set g_animation_blend_set_table[k_movement_blend_set_count] =
 	{ _animation_move_right, _animation_move_right_slow },
 };
 
+// Returns the slower set for the same direction, or NONE for an unpaired set.
 PRIVATE __forceinline long movement_blend_set_get(long set)
 {
 	long i;
@@ -721,7 +734,7 @@ enum
 	k_transition_event_frame_window = 3,  /* the current frame and the two after it */
 };
 
-// Converts a transition kind to its frame event type. The two use different numbering.
+// Converts a transition kind to its frame event type. Kinds 1 through 4 correspond to events 5 through 8.
 PRIVATE inline long transition_event_type(long kind)
 {
 	long type = _animation_event_first_transition;
@@ -1126,8 +1139,8 @@ void s_animation_state::animation_matrix_get(c_animation_in_graph animation_id, 
 	matrix->position = transform.position;
 }
 
-/* Measures the root node's velocity in units a second, over the frame that ends at the time (at least one
-   frame into the animation). */
+/* Writes the root node's velocity in units per second at the given playback rate.
+   The measurement spans the frame ending at seconds, or the first frame for earlier times. */
 // @retail 0x1cbfd0
 void s_animation_state::animation_velocity_get(c_animation_in_graph animation_id, real seconds, real rate, long unused,
 	vector3f *velocity)
@@ -1174,6 +1187,7 @@ void s_animation_state::transition_offset_compute()
 	}
 }
 
+// Returns the ID of the clip with this name. Its index is NONE if the name is absent.
 // @retail 0x1cbd10
 c_animation_in_graph s_animation_state::animation_find(long name)
 {
@@ -1193,12 +1207,13 @@ void s_animation_state::nodes_compute(transform4x3f *matrices, rigid_transform_s
 void s_animation_state::orientations_blend(s_blend_orientation const *previous_orientations, short count, dword const *mask,
 	s_blend_orientation *orientations)
 {
+	// The blend routines read the state's tick counts as signed bytes.
 	animation_blend_node_orientations((s_blend_counter const *)&pose_blend, count, mask, previous_orientations, orientations);
 }
 
 /* Returns true when it copies the current pose into orientations and sets the blend counter
-   for the requested duration in seconds. The copy is the pose to blend from. A duration of one
-   tick or less leaves blending disabled even on success. Returns false and leaves the blend alone
+   for the requested duration in seconds. The copy is the pose to blend from. A duration that rounds
+   to one tick or less leaves blending disabled even on success. Returns false and leaves the blend alone
    without nodes, for zero seconds or less, or when the running blend has more time left than requested. */
 // @retail 0x1cb5f0
 bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, long node_count, s_blend_orientation *orientations,
@@ -1239,8 +1254,9 @@ inline bool channel_allows_blend_out(c_animation_channel const *channel)
 #define k_transition_end_blend_seconds 0.267f
 
 // Advances the active channels and returns true if every active channel passes the graph check.
-// A missing state graph stops the channel loop. The update still checks for the end of a transition
-// and aligns the slow stride with the base stride.
+// A missing state graph stops the channel loop. Freezing skips playback in the loop
+// without skipping the graph check. After the loop the update still checks for the end
+// of a transition and aligns the slow stride with the base stride.
 // @retail 0x1cb710
 bool s_animation_state::update(animation_event_callback callback, long user, long node_count,
 	s_blend_orientation *orientations, s_blend_orientation const *current_orientations)
@@ -1295,7 +1311,8 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 	return result;
 }
 
-// Starts a given animation on a channel. No names are kept with it, so channel_refresh clears the channel.
+// Returns true if the channel starts the given animation. No names are kept with it,
+// so channel_refresh clears the channel.
 // @retail 0x1cb490
 inline bool s_animation_state::channel_play(c_animation_channel *channel, c_animation_in_graph animation_id, dword channel_flags)
 {
@@ -1308,6 +1325,7 @@ inline bool s_animation_state::channel_play(c_animation_channel *channel, c_anim
 	return result;
 }
 
+// Looks up a clip by name and returns true if it starts on the channel.
 // @retail 0x1cb4c0
 bool s_animation_state::channel_play_named(c_animation_channel *channel, long name, dword channel_flags)
 {
@@ -1345,7 +1363,8 @@ bool s_animation_state::blend_counters_update()
 	return result;
 }
 
-// Sample the transition alone or mix the two movement poses. Only the root receives the transition offset.
+// Applies the transition or the blended movement pose to the selected nodes in transforms.
+// A null mask selects every node. Only the root receives the transition offset.
 // @retail 0x1cd590
 void s_animation_state::sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 	long unused, long object_index, long node_count)
@@ -1356,6 +1375,7 @@ void s_animation_state::sample(long render_model, real weight, dword const *node
 			node_count, transforms, unused, object_index);
 		if (node_count > 0 && (!node_mask || (node_mask[0] & k_animation_root_node_mask)))
 		{
+			// The first transform holds the root orientation and translation.
 			translation_apply((s_animation_node_orientation *)transforms, weight);
 		}
 	}
@@ -1470,7 +1490,7 @@ bool s_animation_state::velocity_get(vector3f *position_out, vector3f *velocity)
 	return channels[_animation_channel_base].velocity_get(position_out, velocity);
 }
 
-// Looks up the base animation of a set for the current mode.
+// Returns the base animation ID for a set in the current mode, with index NONE on a miss.
 // @retail 0x1cb970
 c_animation_in_graph s_animation_state::animation_get(long set, long weapon_class, long weapon_type)
 {
@@ -1504,6 +1524,7 @@ void s_animation_state::nodes_compute_mirrored(transform4x3f *matrices, rigid_tr
 	animation_graph_build_mirrored_pose(graph_get(), matrices, orientations, root, mirrored_node_index, mirror_parent_index);
 }
 
+// Returns the default overlay for the current mode and weapon, or none.
 // @retail 0x1cc150
 c_animation_in_graph s_animation_state::overlay_default_get()
 {
@@ -1565,7 +1586,8 @@ c_animation_in_graph s_animation_state::acceleration_overlay_get(long axis)
 	return animation_id;
 }
 
-// Starts the overlay of a set on a channel. NONE and _string_id_current stand for the current weapon class or type.
+// Returns true if the channel starts the overlay for this set.
+// NONE and _string_id_current stand for the current weapon class or type.
 // @retail 0x1cb520
 bool s_animation_state::overlay_play_for_class(c_animation_channel *channel, dword channel_flags, long weapon_class,
 	long weapon_type, long set)
@@ -1746,8 +1768,9 @@ short const g_animation_side_fallback_table[k_hit_side_count] =
 	_unit_hit_positive_angle, _unit_hit_back, _unit_hit_front, _unit_hit_negative_angle
 };
 
-// Finds and starts a hit reaction on the channel. The set holds a list of variants for each side a hit can
-// come from. The optional outputs receive the side and the variant found after any substitutions.
+// Finds a hit reaction and returns true if it starts on the channel. The set holds variants
+// for each side a hit can come from. The optional outputs receive the side and variant found
+// after any substitutions, even if the clip fails to start.
 // @retail 0x1cbb50
 bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long set, short hit_side,
 	short hit_variant, short *found_hit_side, short *found_hit_variant)
@@ -1826,7 +1849,8 @@ bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long 
 	return false;
 }
 
-// Plays a hit reaction as the base animation, alone.
+// Starts the hit reaction on the base channel and returns true on success.
+// Only a successful start clears the other channels.
 // @retail 0x1cbcb0
 bool s_animation_state::play_indexed(long set, short hit_side, short hit_variant, short *found_hit_side,
 	short *found_hit_variant)
@@ -1841,7 +1865,8 @@ bool s_animation_state::play_indexed(long set, short hit_side, short hit_variant
 	return result;
 }
 
-// Plays a given animation as the base animation, alone. Selects the scripted set even if playback fails.
+// Starts the given clip on the base channel and returns true on success.
+// Only a successful start clears the other channels. Selects the scripted set even if playback fails.
 // @retail 0x1ccae0
 bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_flags)
 {
@@ -1885,6 +1910,7 @@ bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_in
 			slow_channel->animation_channel_get_clip() && slow_channel->animation_channel_get_clip()->frame_count > 0)
 		{
 			// Convert average movement per frame to speed at normal playback.
+			// The motion routines read frame_info_type as an unsigned byte.
 			s_animation_data clip_data;
 			vector3f movement;
 			real average_turn;

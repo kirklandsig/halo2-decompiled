@@ -6,16 +6,32 @@
 #include "slot_handler.h"
 #include "render_targets.h"
 #include "bitmap_layout.h"
+#include "bitmap_sequences.h"
 
 __declspec(noinline) long bitmap_compute_total_size(
 	short width, short height, short depth, short format, short alignment, long mipmap_count);
 
-/* The graphics device's format for each bitmap format, for textures whose rows lie one after the other. -1 where
-   there is none. */
-PRIVATE const dword g_bink_frame_format_table[24] =
+/* Linear textures store rows consecutively. The entries follow e_bitmap_format order.
+   NONE means unsupported. The names in the comments are local to texture_creation.cpp,
+   where they appear in the linear row of g_texture_hardware_format_table. */
+PRIVATE const dword g_bink_frame_format_table[k_bitmap_format_count] =
 {
-	31, 19, 27, 32, -1, -1, 17, -1, 16, 29, 30, 18,
-	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 23, 23
+	31,  // k_device_format_alpha_8_linear
+	19,  // k_device_format_gray_8_linear
+	27,  // k_device_format_alpha_gray_8_linear
+	32,  // k_device_format_alpha_8_gray_8_linear
+	NONE, NONE,
+	17,  // k_device_format_red_5_green_6_blue_5_linear
+	NONE,
+	16,  // k_device_format_alpha_1_color_5_linear
+	29,  // k_device_format_alpha_4_color_4_linear
+	30,  // k_device_format_color_no_alpha_linear
+	k_device_format_color_linear,
+	NONE, NONE,
+	NONE, NONE, NONE,  // DXT1, DXT3 and DXT5
+	NONE, NONE,        // Palettes
+	NONE, NONE, NONE,  // Floating point
+	23, 23  // k_device_format_two_channels_linear for red and green or green and blue
 };
 
 typedef void *(__stdcall *texture_allocate_proc)(long size, long alignment);
@@ -47,7 +63,8 @@ D3DTexture *bink_create_frame_texture(long width, long height, short format,
 	{
 		dword texture_format = g_bink_frame_format_table[format];
 		header->Lock = 0;
-		/* the length of a row in units of 64 bytes, the height and the width, each less one */
+		/* Size holds the row length in 64-byte units above two 12-bit fields for height and width.
+		   Each field stores one less than its value. Format has the device code in the second byte. */
 		header->Size = (((((dword)width * 4) >> 6) - 1) << 24) | ((height - 1) << 12) | (width - 1);
 		header->Format = (texture_format << 8) | (dword)k_texture_format_linear_base;
 		header->Data = (dword)buffer & (dword)k_texture_address_mask;

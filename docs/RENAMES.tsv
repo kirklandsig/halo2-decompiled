@@ -38876,3 +38876,7 @@ field	ai_load_vehicle.unit_index	outermost_vehicle_index
 field	s_sort_element.identifier	object_index
 field	s_aim_assist_weapon_definition.mode	tracking_mode
 field	s_candidate_scale_view.field_0	unknown00
+identifier	k_breakable_word_count	k_breakable_group_count
+identifier	slot_identifier	group_entity_for_surface_inline
+field	biped_build_movement_input.rate	bank_angle
+field	biped_can_see_melee_target.span	radius

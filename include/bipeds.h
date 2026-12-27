@@ -1,5 +1,7 @@
 /* How a biped moves, jumps, lands, fights and falls. The object callbacks also track ground contact,
-   place the biped after a vehicle exit and supply its collision and aiming shapes. */
+   place the biped after a vehicle exit and supply its collision and aiming shapes.
+   biped_tick_movement_and_animation prepares the move. biped_late_update handles the results
+   after physics. A fallen biped can become a ragdoll, a body of jointed parts. */
 
 #ifndef BIPEDS_H
 #define BIPEDS_H
@@ -56,8 +58,9 @@ void __fastcall biped_set_melee_target(long biped_object_index, long target_inde
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
 
 /* Updates crouch, takeoff and ground contact after physics and starts landing recovery.
-   With a physics component, it also checks for long fall dialogue and kill volumes.
-   A kill volume deals fatal damage when the root is awake, except on a distributed client.
+   Only a biped with a physics component gets these updates and the checks for long fall dialogue
+   and kill volumes. A kill volume deals fatal damage when the root object is awake, except on a
+   distributed client.
    The movement tick checks for a fatal speed of descent. This function always clears the external
    force flag. */
 void __stdcall biped_late_update(long biped_object_index);
@@ -110,6 +113,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place);
    at random. The byte can wrap. */
 void __fastcall biped_start_stun(long biped_object_index);
 
+/* Returns true while the stun timer has ticks left. */
 bool __fastcall biped_is_stunned(long biped_object_index);
 
 /* Ends the recovery from a landing. */
@@ -121,7 +125,8 @@ void __fastcall biped_on_platform_removed(long biped_object_index);
 /* Applies the jump velocity and returns true on takeoff.
    Raises the speed along the biped's up vector if it falls short of the jump speed relative to the
    platform. Airborne bipeds and hard landings block takeoff. Stun weakens a player's jump.
-   An actor on foot can substitute a saved launch velocity. */
+   An actor on foot can substitute a saved launch velocity. For an actor without a replacement,
+   takeoff adds the platform velocity a second time. */
 bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 
 /* Puts a dying biped into fallen physics and, on entering it, saves the hit if given both a node and a

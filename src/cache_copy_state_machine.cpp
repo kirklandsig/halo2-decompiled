@@ -69,6 +69,7 @@ bool cache_copy_advance(void)
 			!cache_copy_has_failed(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name) &&
 			map_location_get(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name) != _map_location_cached)
 		{
+			// The request stores the text of an s_map_name directly.
 			((s_map_name const *)g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name)->
 				map_file_path_get(g_cache_copy_globals.path);
 			g_cache_copy_globals.requests[_cache_copy_request_current] =
@@ -101,6 +102,7 @@ bool cache_copy_advance(void)
 			file_ref_clock_time(&g_cache_copy_globals.header.copy_time);
 			strncpy(g_cache_copy_globals.header.map_file_path, g_cache_copy_globals.path, sizeof(g_cache_copy_globals.header.map_file_path));
 			g_cache_copy_globals.header.map_file_path[sizeof(g_cache_copy_globals.header.map_file_path) - 1] = 0;
+			// Verification reads the same header through the map loader's view.
 			success = g_cache_copy_globals.transfer_size == sizeof(s_cache_header) &&
 				cache_header_verify((s_cache_header const *)&g_cache_copy_globals.header);
 			if (success)
@@ -125,6 +127,7 @@ bool cache_copy_advance(void)
 		}
 		break;
 	case _cache_copy_state_get_size:
+		// The file worker takes a plain dword pointer to the volatile progress field.
 		g_cache_copy_globals.task = async_size_queue_task(g_cache_copy_globals.file, _async_category_map_copy,
 			io_priority, (dword *)&g_cache_copy_globals.progress.total, &g_cache_copy_globals.done);
 		state = _cache_copy_state_check_size;
@@ -174,6 +177,7 @@ bool cache_copy_advance(void)
 		state = _cache_copy_state_copy_piece;
 		break;
 	case _cache_copy_state_copy_piece:
+		// The texture cache lends the copier a buffer and stores its address as a long.
 		cache_copy_buffer_resize(
 			g_cache_copy_buffer_size_table[g_cache_copy_globals.requests[_cache_copy_request_current].priority]);
 		if (g_cache_copy_globals.buffer)

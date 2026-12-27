@@ -1,9 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* Defines the biped object type g_object_type_biped and its larger callbacks for movement, animation,
-   jumping and landing, falls, melee lunges, ragdolls and ground contact.
+   jumping and landing, falls, melee lunges, ragdolls and ground contact. It also places the camera,
+   computes aiming and collision shapes, chooses melee targets and plays footstep effects.
    Start at biped_tick_movement_and_animation and, for contacts after physics, biped_late_update.
    Several short callbacks are in biped_object_callbacks.cpp. The physics of lunges and fallen bodies is in
-   biped_lunge_and_ragdoll.cpp.
+   biped_lunge_and_ragdoll.cpp. biped_choose_melee_target compares targets by range and aim.
    A biped moves in one of the modes of e_biped_physics_mode (unit_record.h). A dead biped enters fallen
    physics (_biped_physics_ragdoll). A stun can also put it there if its definition calls for a fall and
    the stun lasts more than one tick. A fallen biped moves as a sphere that slides until it lies still.
@@ -123,6 +124,7 @@
 #include "vehicle_tag_definition.h"
 #include "x87_round.h"
 #include "physics_part_tables.h"
+#include "havok_multisphere_query.h"
 #include "bitstream_vectors.h"
 #include "object_datum.h"
 #include "physics_model_body_assembly.h"
@@ -338,6 +340,7 @@ enum
 	_sprint_square_root_curve = 1
 };
 
+// Returns the duration of a movement tick in seconds.
 PRIVATE inline real biped_tick_length()
 {
 	return g_game_time_globals->seconds_per_tick;
@@ -410,6 +413,8 @@ enum
 	k_idle_transition_state_bytes = 2
 };
 
+// The common object view supplies fields in the gaps below, including the animation state offset.
+// Character physics calls take the address of physics_mode as the start of their record.
 // The object table needs the full mode-specific storage. s_biped_record ends after its first dword.
 // unit_eye_position.cpp reads the crouch bit as a bit field and is_fast_lunge as a bool.
 struct s_biped
@@ -786,7 +791,7 @@ void __stdcall biped_build_contact_input(long biped_object_index, s_biped_physic
 		field_bit_test(*animation_flags, _animation_control_motion_bit) &&
 			field_bit_test(*animation_flags, _animation_control_contact_bit),
 		k_jump_contact_delay_seconds > biped->jump_ticks * g_game_time_globals->seconds_per_tick, jumped,
-		&matrix.position, (point3f *)&facing, (point3f *)&biped->control);
+		&matrix.position, &facing.xyz, &biped->control.xyz);
 
 	// A walker can reuse its previous support. Animation tracking needs the
 	// main body's position in addition to the object's world position.
@@ -1000,6 +1005,7 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 	long parent_index = object_get_controlling_parent(biped->parent_object_index);
 	byte *state = (byte *)biped + ((s_object_common_datum *)biped)->animation_state_offset;
 	bool changed = false;
+	// The first two words request a mode and a set. The last holds the idle and crouch bytes.
 	long animation_request[k_animation_request_words];
 
 	if (biped->havok_component_index != NONE)
@@ -1295,12 +1301,14 @@ void __stdcall biped_late_update(long biped_object_index)
 				if (!(((s_object_common_datum *)biped)->motion_state_flags & k_motion_at_rest) && contact_index != NONE &&
 					PIN(contact_index, 0, component->contacts.size) == contact_index)
 				{
+					// This first contact lookup uses a byte stride. Indexing the array here changes the generated code.
 					s_havok_component_contact *entry = (s_havok_component_contact *)((byte *)component->contacts.data +
 						contact_index * (long)sizeof(s_havok_component_contact));
 					dword key = entry->shape_key;
 					bool found = false;
 
-					// The shape key identifies a level surface, an instance or a scenery permutation.
+					// The shape key identifies a level surface, an instance or a scenery permutation
+					// (one version of a model part). The BSP key selects the collision mesh.
 					if (key != NONE)
 					{
 						long index = key & k_ground_index_mask;
@@ -1351,14 +1359,13 @@ void __stdcall biped_late_update(long biped_object_index)
 
 								// For scenery, surface packs a 5-bit model region and an 8-bit permutation.
 								// Their collision indices form the high two bytes of the BSP key.
+								// The permutation is loaded as an unsigned byte before conversion to char.
 								// Read the region byte before sign extension to keep the BSP key calculation in order.
-								byte *region = (byte *)model->region_mappings +
-									(surface & k_ground_region_mask) * (long)sizeof(s_model_region_mapping);
-								long permutation = (char)((byte *)((s_model_region_mapping *)region)->permutations)
-									[(surface >> k_ground_region_bits & k_ground_permutation_mask) * (long)sizeof(s_model_permutation_mapping) +
-										(long)offsetof(s_model_permutation_mapping, collision_index)];
-								dword bsp_key = (((char)region[offsetof(s_model_region_mapping,
-									collision_index)] << k_bsp_region_shift) | (permutation & k_ground_permutation_mask))
+								s_model_region_mapping *region = &model->region_mappings[surface & k_ground_region_mask];
+								long permutation = (char)*(byte *)&region->permutations[
+									(surface >> k_ground_region_bits) & k_ground_permutation_mask].collision_index;
+								dword bsp_key = (((char)((byte *)region)[offsetof(s_model_region_mapping, collision_index)]
+									<< k_bsp_region_shift) | (permutation & k_ground_permutation_mask))
 									<< k_bsp_pair_shift;
 								s_collision_model_lookup lookup;
 								s_collision_model_lookup *lookup_pointer = &lookup;
@@ -1468,7 +1475,7 @@ PRIVATE __forceinline void biped_eye_raise(long biped_object_index, s_biped *sel
 		point3f start;
 
 		vector3f_scale(&direction, -k_eye_trace_backstep, &back);
-		if (collision_trace_line(k_collision_eye_position_mask, eye, &back, NONE, NONE, (s_collision_test_result *)&collision))
+		if (collision_trace_line(k_collision_eye_position_mask, eye, &back, NONE, NONE, &collision))
 		{
 			real t = collision.t * k_eye_trace_fraction;
 
@@ -1479,7 +1486,7 @@ PRIVATE __forceinline void biped_eye_raise(long biped_object_index, s_biped *sel
 			start = collision.point;
 		}
 		if (collision_trace_line(k_collision_eye_position_mask, &start, &direction, NONE, NONE,
-			(s_collision_test_result *)&collision))
+			&collision))
 		{
 			vector3f to_hit;
 			vector3f to_head;
@@ -1699,9 +1706,9 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 	case _biped_physics_flying:
 	{
 		real crouch = biped->crouch;
-		real rate = biped->bank_angle;
+		real bank_angle = biped->bank_angle;
 
-		character_physics_set_flight_input(movement_input, rate, biped_object_index, crouch);
+		character_physics_set_flight_input(movement_input, bank_angle, biped_object_index, crouch);
 		break;
 	}
 	case _biped_physics_ragdoll:
@@ -1811,7 +1818,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 			vector3f_add_scaled((vector3f const *)&position, &facing, k_untargeted_lunge_distance, (vector3f *)&target_position);
 			has_target = true;
 		}
-		character_physics_set_lunge_target(movement_fields, has_target, &target_position, (point3f *)&velocity, distance);
+		character_physics_set_lunge_target(movement_fields, has_target, &target_position, &velocity.xyz, distance);
 		break;
 	}
 	case _biped_physics_animation:
@@ -1826,7 +1833,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 		havok_component_rigid_body_position_get(0, component, &body);
 		// The second argument is unused. The last carries the animation velocity.
 		character_physics_set_tracking_input(movement_fields, (s_character_physics_component *)&velocity,
-			state->current_animation_get(), &body, &position, (point3f *)&velocity);
+			state->current_animation_get(), &body, &position, &velocity.xyz);
 		break;
 	}
 	default:
@@ -1961,9 +1968,10 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 		}
 		else
 		{
-			real span;
+			real radius;
 
-			biped_get_collision_capsule(target_index, &center, &height, &span);
+			// The capsule writes the radius, but the sight test takes it from the definition.
+			biped_get_collision_capsule(target_index, &center, &height, &radius);
 			height += target_definition->biped.physics.radius;
 			center.z -= target_definition->biped.physics.radius * 0.5f;
 			count = k_melee_height_samples;
@@ -1980,7 +1988,7 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 			collision.material_type = NONE;
 			vector3d_from_points3d(&eye, &center, &vector);
 			if (!collision_trace_line(k_collision_pathfinding_mask, &eye, &vector, self_index, target_index,
-				(s_collision_test_result *)&collision))
+				&collision))
 			{
 				result = true;
 				break;
@@ -2460,7 +2468,7 @@ void biped_restore_height_after_lunge(long biped_object_index)
 	word_flags_set(&biped->biped_flags, _biped_lunge_height_started_bit, false);
 }
 
-/* Kept out of line to match the original's code. */
+/* Finds the height correction left after a lunge. Kept out of line to match the original's code. */
 __declspec(noinline) bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
 /* Writes the signed height offset from the physics body to the biped in world units and returns true. Without
@@ -2543,7 +2551,7 @@ void biped_ragdoll_refresh_placement(long biped_object_index)
 		if ((TEST_FIELD_BIT((component->flags >> _component_uses_physics_model_bit) & 1)) && rigid_body != NONE)
 		{
 			real radius = component->havok_component_body_radius_get(rigid_body);
-			point3f const *position = (point3f *)&havok_component_rigid_body_get(rigid_body, component)->m_motion->m_center_of_mass;
+			point3f const *position = &havok_component_rigid_body_get(rigid_body, component)->m_motion->m_center_of_mass;
 			point3f point;
 			real_point3d_set(&point, position->x, position->y, position->z);
 
@@ -2593,7 +2601,7 @@ static inline void biped_orientation_flag_set(long biped_object_index, bool pres
 {
 	s_biped *biped = BIPED_GET(biped_object_index);
 
-	if (biped_object_index != NONE && ((s_object_common_datum *)biped)->orientations_offset != NONE)
+	if (biped_object_index != NONE && biped->orientations.offset != NONE)
 	{
 		if (preserve)
 		{
@@ -2620,8 +2628,9 @@ bool __stdcall biped_activate_ragdoll(long biped_object_index, bool unused_delay
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
 
 	// The dead sphere supplies a center and radius for placing the ragdoll.
+	// Indexing the array directly changes the generated code, so the stride stays in bytes.
 	s_physics_transformed_sphere *sphere = (s_physics_transformed_sphere *)((byte *)definition->biped.physics.dead_sphere_shapes.address +
-		*((byte *)biped + (long)offsetof(s_biped, fallen.sphere_shape_index)) * (long)sizeof(s_physics_transformed_sphere));
+		biped->fallen.sphere_shape_index * (long)sizeof(s_physics_transformed_sphere));
 	s_havok_component *component = havok_component_get(biped->havok_component_index);
 	real radius = sphere->sphere.radius;
 	bool was_physics_active = (biped->havok_state_flags >> _unit_physics_active_bit) & 1;
@@ -2633,17 +2642,18 @@ bool __stdcall biped_activate_ragdoll(long biped_object_index, bool unused_delay
 		object_physics_remove_from_world(biped_object_index);
 	}
 	object_get_world_position(biped_object_index, &point);
-	point.x += ((point3f *)&sphere->placement.transform[3])->x;
-	point.y += ((point3f *)&sphere->placement.transform[3])->y;
-	point.z += ((point3f *)&sphere->placement.transform[3])->z;
+	// Only x, y and z of the four-component translation move the center.
+	point.x += ((point3f *)&sphere->placement.transform[k_havok_transform_translation_column])->x;
+	point.y += ((point3f *)&sphere->placement.transform[k_havok_transform_translation_column])->y;
+	point.z += ((point3f *)&sphere->placement.transform[k_havok_transform_translation_column])->z;
 	if (TEST_FIELD_BIT((biped->biped_flags >> _biped_ragdoll_delayed_bit) & 1))
 	{
 		// Raise a delayed ragdoll and its pose together, keeping the original sphere center.
 		s_biped *object = BIPED_GET(biped_object_index);
-		dword node_count = ((s_object_common_datum *)object)->node_matrices_size / sizeof(transform4x3f);
+		dword node_count = object->node_matrices_size / sizeof(transform4x3f);
 		transform4x3f *nodes = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 
-		((s_object_common_datum *)biped)->position.z += k_ragdoll_root_lift;
+		biped->position.z += k_ragdoll_root_lift;
 		for (; (long)node_count > 0; node_count--, nodes++)
 		{
 			nodes->position.z += k_ragdoll_root_lift;
@@ -2679,7 +2689,7 @@ bool __stdcall biped_activate_ragdoll(long biped_object_index, bool unused_delay
 		{
 			s_biped *object = BIPED_GET(biped_object_index);
 
-			if (((s_object_common_datum *)object)->orientations_offset != NONE)
+			if (object->orientations.offset != NONE)
 			{
 				object->object_flags |= k_object_keeps_node_orientations;
 			}
@@ -2745,6 +2755,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 byte g_biped_ragdoll_freeze_disabled;
 byte g_biped_ragdoll_disabled;
 
+// Returns the body's center of mass in world space.
 PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, long rigid_body_index)
 {
 	return &component->rigid_bodies.data[rigid_body_index].rigid_body->m_motion->m_center_of_mass;
@@ -2859,7 +2870,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 										vector3f projected;
 
 										vector3f_scale(&along, dot3f(&direction, &along), &projected);
-										vector3d_from_points3d((point3f const *)&projected, (point3f const *)&direction, &direction);
+										vector3d_from_points3d(&projected.xyz, &direction.xyz, &direction);
 										if (vector3f_normalize_get_length(&direction) != 0.0f)
 										{
 											vector3f_scale_in_place(&direction,
@@ -3064,10 +3075,11 @@ bool __stdcall biped_update_facing(long biped_object_index, long *animation_requ
 					{
 						direction = biped->facing_goal;
 						direction.k = 0.0f;
-						if (normalize2d((point2f *)&direction) == 0.0f)
+						if (normalize2d(&direction.xy) == 0.0f)
 						{
 							direction = biped->forward;
 						}
+						// The planar products take the first two components as a vector.
 						side = cross_product2d((vector2f *)&direction, (vector2f *)&biped->forward);
 						facing = dot_product2d((vector2f *)&biped->forward, (vector2f *)&direction);
 					}
@@ -3127,7 +3139,7 @@ bool __stdcall biped_update_facing(long biped_object_index, long *animation_requ
 						}
 						else
 						{
-							rotate2d((point2f *)&turned, sine, cosine);
+							rotate2d(&turned.xy, sine, cosine);
 							overshoot = cross_product2d((vector2f *)&direction, (vector2f *)&turned);
 						}
 
@@ -3186,13 +3198,13 @@ bool __stdcall biped_update_facing(long biped_object_index, long *animation_requ
 		real limit = biped_tick_length() * k_lunge_turn_radians_per_second;
 		vector3f aim;
 
-		biped_measure_melee_target(biped_object_index, biped->melee_target_index, &biped->lunge_initial_aim, (point3f *)&aim);
+		biped_measure_melee_target(biped_object_index, biped->melee_target_index, &biped->lunge_initial_aim, &aim.xyz);
 		if (biped_melee_target_is_reachable(&aim, weapon_is_melee_weapon(unit_action_pool_hand_weapon_get(g_object_headers,
 			biped_object_index, _unit_hand_primary))))
 		{
 			vector3f look;
 
-			biped_measure_melee_target(biped_object_index, biped->melee_target_index, &biped->aiming_direction, (point3f *)&look);
+			biped_measure_melee_target(biped_object_index, biped->melee_target_index, &biped->aiming_direction, &look.xyz);
 			if (biped_melee_target_is_reachable(&look, weapon_is_melee_weapon(unit_inventory_weapon_index(biped_object_index,
 				BIPED_GET(biped_object_index)->current_weapon_index))))
 			{
@@ -3264,6 +3276,7 @@ bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *
 
 	real_point3d_set(&origin, position->x, position->y, position->z);
 	havok_component_rigid_body_matrix_get(rigid_body_index, component, &matrix);
+	// The solid test reads only the origin at the start of a ray.
 	if (parent_moved || collision_point_is_inside_solid((k_collision_geometry_and_objects_mask | k_collision_scenery_flag),
 		(s_vehicle_ray const *)&origin, biped_object_index, NONE))
 	{
@@ -3304,7 +3317,7 @@ bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *
 			if (!within)
 			{
 				if (collision_trace_line((k_collision_geometry_and_objects_mask | k_collision_scenery_flag), point, &offset,
-					biped_object_index, NONE, (s_collision_test_result *)&collision))
+					biped_object_index, NONE, &collision))
 				{
 					real t = collision.t;
 
@@ -3559,12 +3572,14 @@ void biped_start_stun(long biped_object_index)
 	}
 }
 
+// Returns true while the stun timer has ticks left.
 // @retail 0xe4020
 bool biped_is_stunned(long biped_object_index)
 {
 	return BIPED_GET(biped_object_index)->biped_stun_ticks > 0;
 }
 
+// Ends landing recovery and clears its elapsed time and duration.
 // @retail 0xe4300
 void biped_clear_landing(long biped_object_index)
 {
@@ -3601,6 +3616,7 @@ void __stdcall biped_track_touching_object(long biped_object_index, long object_
 	/* Written this way to match the original's code. */
 	void *const *velocity_reference = &body_velocity;
 	s_biped *biped = BIPED_GET(biped_object_index);
+	// The byte holds a signed count. Negative values suppress repeated reports.
 	char ticks = (char)biped->bump_ticks;
 
 	if (0 > ticks)
@@ -3958,8 +3974,9 @@ void __stdcall biped_request_vehicle_airborne_dialogue(long biped_object_index)
 	}
 }
 
-/* Chooses the animation for a fallen biped and returns true for a pose blend, an active ragdoll,
-   a fall animation or a stun that requests crouched idle.
+/* Chooses the animation for a fallen biped and returns true for a pose blend, an active ragdoll
+   requesting the grounded set, a fall animation or a stun that requests crouched idle.
+   Marking the pose for reuse alone leaves the result false.
    A stored pose can blend into the airborne death animation. When no pose transition takes precedence,
    a ragdoll or a biped without that action requests the grounded set. A surviving stunned biped can
    request crouched idle. */
@@ -4429,6 +4446,7 @@ void biped_play_pivot_effect(long biped_object_index)
 	}
 }
 
+// Returns the marker name stored at this index in the contact point list.
 static inline long biped_contact_point_name(s_biped_definition const *definition, long index)
 {
 	return ((long *)definition->biped.contact_points.address)[index];
@@ -4835,6 +4853,7 @@ s_biped_type_definition_view g_object_type_biped =
 	{ &g_object_type_base, &g_object_type_unit, &g_object_type_biped }
 };
 
+// Rotates and scales the local animation velocity into world space.
 PRIVATE inline void biped_animation_transform_velocity(transform4x3f const *matrix, vector3f *vector)
 {
 	real x = vector->i;
@@ -4851,6 +4870,7 @@ PRIVATE inline void biped_animation_transform_velocity(transform4x3f const *matr
 	vector->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
+// Moves the local animation position into world space, including the object's translation.
 PRIVATE inline void biped_animation_transform_position(transform4x3f const *matrix, point3f *point)
 {
 	real x = point->x;
@@ -4867,8 +4887,9 @@ PRIVATE inline void biped_animation_transform_position(transform4x3f const *matr
 	point->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-// Gives the position and velocity that the biped's animation asks for, in world space; without them the
-// biped's own position and a velocity of zero.
+// Writes the position and velocity requested by the animation in world space.
+// Without a clip, the outputs are the biped's own position and zero velocity.
+// A clip without position keys contributes zero displacement and velocity.
 // @retail 0xe59e0
 void biped_get_animation_motion(long biped_object_index, point3f *position, vector3f *velocity)
 {
@@ -4878,6 +4899,7 @@ void biped_get_animation_motion(long biped_object_index, point3f *position, vect
 	transform4x3f matrix;
 
 	object_compute_world_transform(biped_object_index, &matrix);
+	// The clip supplies the position as a displacement from the object's origin.
 	if (state->velocity_get((vector3f *)position, velocity))
 	{
 		biped_animation_transform_position(&matrix, position);
@@ -5027,7 +5049,7 @@ long __stdcall biped_choose_melee_target(long unit_index, long object_index, lon
 	{
 		vector3f measurement;
 
-		biped_measure_melee_target(unit_index, object_index, &unit->aiming_direction, (point3f *)&measurement);
+		biped_measure_melee_target(unit_index, object_index, &unit->aiming_direction, &measurement.xyz);
 		if (biped_melee_target_is_reachable(&measurement, melee_weapon))
 		{
 			result = object_index;
@@ -5040,8 +5062,8 @@ long __stdcall biped_choose_melee_target(long unit_index, long object_index, lon
 		bool candidate_inside;
 		bool current_inside;
 
-		biped_measure_melee_target(unit_index, object_index, &unit->aiming_direction, (point3f *)&candidate);
-		biped_measure_melee_target(unit_index, previous_index, &unit->aiming_direction, (point3f *)&current);
+		biped_measure_melee_target(unit_index, object_index, &unit->aiming_direction, &candidate.xyz);
+		biped_measure_melee_target(unit_index, previous_index, &unit->aiming_direction, &current.xyz);
 		candidate_inside = biped_melee_target_is_reachable(&candidate, melee_weapon);
 		current_inside = biped_melee_target_is_reachable(&current, melee_weapon);
 
