@@ -35,8 +35,9 @@ bool __fastcall pending_message_request_receive(
    if the owner supplies no defaults. */
 void __fastcall pending_message_request_finish(s_pending_request *request, long result);
 
-/* Cancels any pending transfer and returns the request's block to the texture cache.
-   The cache calls this function to reclaim the buffer. The callback ignores allocation. */
+/* Returns the request's block to the texture cache when the cache reclaims the buffer.
+   If the request has a storage kind, it cancels any pending transfer first.
+   Cancellation can queue a retry. The callback ignores allocation. */
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_request *request);
 
 /* Returns true if it borrows request->capacity bytes from the texture cache. Returns false if the

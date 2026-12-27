@@ -66,7 +66,7 @@ enum e_packet_read_result
 {
 	_packet_read_done,
 	_packet_read_discard_rest,      /* the packet counts, but what follows is not read */
-	_packet_read_rejected,          /* outside the window, or no room for it */
+	_packet_read_rejected,          /* outside the window, no room for it, or the stream requests closure */
 	_packet_read_malformed
 };
 
@@ -215,8 +215,9 @@ public:
 	   Return false if the next packet is absent or still waiting. */
 	bool get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time);
 
-	/* Return an e_packet_event. If the next send still waits, look for an early delivery among
-	   the packets before the newest. Return _packet_event_none if none qualify. */
+	/* Return the next packet's delivery or loss event in send order if its outcome is known.
+	   If it still waits, look for an early delivery among the packets before the newest.
+	   Return _packet_event_none if none qualify. */
 	long get_next_event(long *sequence, long *size, long *elapsed_time);
 
 	/* Open a send slot and return the new packet's sequence number. Record the send time in milliseconds.
@@ -256,7 +257,8 @@ public:
 	long m_last_sequence;  /* highest sequence acknowledged by the peer */
 	long last_ack_sent;  /* upper bound of the receive window in our last report */
 	long peer_window_base;  /* highest lower bound advertised by the peer */
-	bool is_peer_window_empty;
+	/* A zero distance in the last report means the peer processed even its newest send. */
+	bool peer_has_processed_all_sends;
 	bool is_send_window_clear;
 
 	/* The most recent acknowledgement and round trip estimates. All times are in milliseconds. */

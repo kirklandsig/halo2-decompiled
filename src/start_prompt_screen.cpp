@@ -63,19 +63,21 @@ enum
 class __single_inheritance c_press_start_screen;
 
 // Passes a press of the button on to a method of the screen that owns it.
+// The delegate carries the address of the button's short index as a long pointer.
+// This screen has only one button and never reads the index.
 class c_press_start_handler : public c_list_item_delegate
 {
 public:
-	typedef void (c_press_start_screen::*method_t)(s_controller_reference **controller, long *item);
+	typedef void (c_press_start_screen::*method_t)(s_controller_reference **controller, long *button_index);
 
 	c_press_start_handler(c_press_start_screen *owner, method_t method) :
 		owner(owner),
 		method(method)
 	{
 	}
-	virtual void invoke(s_controller_reference **controller, long *item)
+	virtual void invoke(s_controller_reference **controller, long *button_index)
 	{
-		(owner->*method)(controller, item);
+		(owner->*method)(controller, button_index);
 	}
 
 	c_press_start_screen *owner;
@@ -93,7 +95,7 @@ public:
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	void handle_start(s_controller_reference **controller, long *item);
+	void handle_start(s_controller_reference **controller, long *unused_button_index);
 
 	c_menu_push_button button;
 	c_press_start_handler handler;
@@ -239,11 +241,11 @@ bool __stdcall press_start_sign_in(long controller_index)
 	return true;
 }
 
-// Handles a press of Start by offering to join a game from a recently accepted invitation.
+// Handles A or Start by offering to join a game from a recently accepted invitation.
 // Otherwise, if nobody is signed in, it offers profile selection, warns that a network is required
 // or offers a chance to free space on the drive.
 // @retail 0x22f3b5
-void c_press_start_screen::handle_start(s_controller_reference **controller, long *item)
+void c_press_start_screen::handle_start(s_controller_reference **controller, long *unused_button_index)
 {
 	XONLINE_ACCEPTED_GAMEINVITE invite;
 

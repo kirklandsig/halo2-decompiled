@@ -1,5 +1,6 @@
 /* An effect plays a sequence of events at named markers. Events can push an object, create parts
    such as lights and decals, draw beams and start particle systems that outlive the event.
+   A marker gives a position and orientation. A tag holds the settings for one kind of effect.
    s_effect_parameters holds what the caller supplies and s_effect_definition what the tag says.
    A running effect is an s_effect_datum, and each of its particle systems an s_particle_system_datum.
    The interface to the two kinds of particle tag and the work on the pools follow at the end. */
@@ -440,7 +441,7 @@ struct s_particle_system_datum
 	s_location location;
 	long source_location_index;  /* marker name index in the source */
 	real random[k_particle_system_random_count];  /* shader inputs in [0, 1], chosen at creation */
-	long location_index;
+	long first_location_index;
 	long last_location_index;
 	long next_index;
 	long previous_index;

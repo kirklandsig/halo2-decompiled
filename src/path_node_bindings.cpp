@@ -83,7 +83,7 @@ static s_path_node_binding *path_node_binding_at(short index)
 	return index >= 0 && index < k_path_node_binding_count ? &g_path_node_bindings[index] : &unbound;
 }
 
-// Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false.
+// Fills in the node bindings of a placed machine or scenery object and always returns false.
 // The object view gives each kind its own field for the index into the table.
 // @retail 0x2101d0
 bool path_bind_object_nodes(s_path_object_sector_table *table, long object_index)
@@ -443,9 +443,9 @@ bool path_node_vector_to_world(short binding_index, vector3f const *vector, vect
 	return success;
 }
 
-// Converts a world point to object node coordinates and returns true on success. This reverses
-// path_node_point_to_world. NONE copies the point and returns true. A missing object or invalid
-// node copies the point and returns false.
+// Converts a world point to object node coordinates and returns true if the conversion succeeds
+// or the binding is NONE. This reverses path_node_point_to_world. NONE copies the point unchanged.
+// A missing object or invalid node copies the point and returns false.
 // @retail 0x210690
 bool path_node_point_from_world(short binding_index, point3f const *point, point3f *out)
 {
@@ -488,9 +488,9 @@ bool path_node_point_from_world(short binding_index, point3f const *point, point
 	return success;
 }
 
-// Converts a world vector to object node coordinates and returns true on success. This reverses
-// path_node_vector_to_world. NONE copies the vector and returns true. A missing object or invalid
-// node copies the vector and returns false.
+// Converts a world vector to object node coordinates and returns true if the conversion succeeds
+// or the binding is NONE. This reverses path_node_vector_to_world. NONE copies the vector unchanged.
+// A missing object or invalid node copies the vector and returns false.
 // @retail 0x210770
 bool path_node_vector_from_world(short binding_index, vector3f const *vector, vector3f *out)
 {

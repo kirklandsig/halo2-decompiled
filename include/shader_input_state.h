@@ -1,5 +1,5 @@
 /* The renderer keeps the current light and its projection alongside the shader inputs and the stipple patterns
-   used to fade objects. */
+   used to fade objects by drawing only some pixels. */
 
 #ifndef SHADER_INPUT_STATE_H
 #define SHADER_INPUT_STATE_H
@@ -20,14 +20,24 @@ enum
 	k_stipple_pattern_rows = 32,
 };
 
+/* Indices in input_masks. Each low word covers keys 0 through 31. */
+enum
+{
+	_shader_input_mask_scalar_low = 0,
+	_shader_input_mask_scalar_high = 1,
+	_shader_input_mask_vector_low = 2,
+	_shader_input_mask_vector_high = 3,
+	_shader_input_mask_switches = 4,
+};
+
 /* The two colors light_begin_rendering prepares for the light passes. */
 struct s_light_color_pair
 {
-	/* For a light from the game, the first color uses the distance fade times the light strength.
-	   The second uses the smaller of the fade and its limit. */
-	vector3f first;
+	/* For a light from the game, the primary color uses the distance fade times the light strength.
+	   The secondary color uses the smaller of the fade and its limit. */
+	vector3f primary_color;
 	/* Black skips passes that require a second color. */
-	vector3f second;
+	vector3f secondary_color;
 };
 
 /* light_begin_rendering fills the light fields. The shader passes share the state in data. */

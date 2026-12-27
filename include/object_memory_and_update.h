@@ -84,7 +84,8 @@ void __fastcall object_sibling_list_unlink(long *list, long object_index);
 /* Takes the scenario object name away from an object. */
 void __fastcall object_release_scenario_name(long object_index);
 
-/* Creates the widgets and the attachments of an object. A projectile gets no widgets. */
+/* Creates an object's widgets (antennas, cloth and liquids) and attachments.
+   A projectile gets no widgets. */
 void __fastcall object_widgets_and_attachments_new(long object_index);
 
 /* Rebuilds nodes and bounds for the starting object and its descendants. A machine encountered as a child
@@ -118,9 +119,10 @@ void __fastcall object_request_late_update(long object_index);
    attached to it. */
 bool __stdcall object_is_tied_to_player(long object_index);
 
-/* Removes or adds lights, or does both in that order, for this object and its children. A nonzero
-   siblings includes following siblings. parents_visible skips ancestor tests. A hidden object or one
-   pending deletion ends the walk at that level, skipping the remaining siblings too. */
+/* Removes or adds lights, or does both in that order, for this object and its children.
+   The low byte of siblings must be nonzero to include following siblings.
+   parents_visible skips ancestor tests. A hidden object or one pending deletion ends the walk
+   at that level, skipping the remaining siblings too. */
 void __stdcall object_relink_attached_lights(
 	long object_index, long remove, long add, long siblings, bool parents_visible);
 

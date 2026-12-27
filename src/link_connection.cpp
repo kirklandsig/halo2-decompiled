@@ -676,7 +676,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		break;
 	case _packet_read_discard_rest:
 		stream->bit_position = k_stream_bits_per_byte * stream->size_in_bytes;
-		// Fall through to acknowledge the packet.
+		// Fall through to accept the packet despite the discarded tail.
 	case _packet_read_done:
 		stream->mode = _bitstream_mode_read;
 		result = true;

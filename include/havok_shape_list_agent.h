@@ -42,7 +42,8 @@ public:
 	s_havok_list_child_entry *entries;
 };
 
-/* The list body supplies the placement shared by its children, the address of their world pose. */
+/* The list body and its children share a placement record.
+   The world pose starts at offset 0x20 in that record. */
 struct s_havok_list_parent_body
 {
 	c_havok_indexed_shape_list const *shape;

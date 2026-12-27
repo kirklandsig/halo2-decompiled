@@ -256,8 +256,8 @@ bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
 }
 
 /* Sets up the clan tab to show the user's rank whenever the clan ID is known.
-   The roster lookup can still be pending. Without a clan ID, the tab shows the clan
-   name if available, or just the player's name. */
+   The roster lookup can still be pending. Without a clan ID, the slot clears
+   the clan name and the tab shows just the player's name. */
 // @retail 0x231865
 c_y_menu_clan_screen::c_y_menu_clan_screen(long channel, long window_slot, word user_flags) :
 	c_y_menu_tab_screen(channel, window_slot, user_flags),

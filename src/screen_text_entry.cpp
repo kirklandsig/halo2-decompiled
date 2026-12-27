@@ -1618,7 +1618,8 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Saves the name and pending edits, clears the edit buffer and returns true to close the keyboard.
+/* Requests a save of the name and pending edits and returns true to close the keyboard.
+   The window manager clears the edit buffer even if the save fails.
    A built-in variant skips the save and keeps the edit buffer. The keyboard still closes. */
 // @retail 0x2387fe
 bool finish_variant_save(c_virtual_keyboard_screen *keyboard)

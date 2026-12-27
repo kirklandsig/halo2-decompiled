@@ -1,6 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
 /* Blends rotations, combines and inverts transforms, and computes distances and intersections
-   for line segments, spheres and triangles. It also lists the corners of a box.
+   for line segments, spheres and triangles. It also lists the corners of a box and converts
+   a direction to yaw and pitch. A unit quaternion represents a rotation with four numbers.
+   Opposite signs on all four numbers give the same rotation.
    Start with quaternion_blend_linear for rotations and point_to_segment_distance_squared
    for distances. The distance between two segments is computed at the end of the file
    in segment_to_segment_distance_squared. */
@@ -613,21 +615,22 @@ real segment_to_segment_distance_squared(
 		bool second_outside = second_fraction < 0.0f || second_fraction > 1.0f;
 		if (first_outside || second_outside)
 		{
-			real first_distance = FLT_MAX;
-			real second_distance = FLT_MAX;
+			real first_distance_squared = FLT_MAX;
+			real second_distance_squared = FLT_MAX;
 			if (first_outside)
 			{
 				point3f endpoint;
 				segment_distance_point_at(first_start, first_vector, first_fraction < 0.0f ? 0.0f : 1.0f, &endpoint);
-				first_distance = point_to_segment_distance_squared(&endpoint, second_start, second_vector);
+				first_distance_squared = point_to_segment_distance_squared(&endpoint, second_start, second_vector);
 			}
 			if (second_outside)
 			{
 				point3f endpoint;
 				segment_distance_point_at(second_start, second_vector, second_fraction < 0.0f ? 0.0f : 1.0f, &endpoint);
-				second_distance = point_to_segment_distance_squared(&endpoint, first_start, first_vector);
+				second_distance_squared = point_to_segment_distance_squared(&endpoint, first_start, first_vector);
 			}
-			return first_distance > second_distance ? second_distance : first_distance;
+			return first_distance_squared > second_distance_squared ?
+				second_distance_squared : first_distance_squared;
 		}
 	}
 	else

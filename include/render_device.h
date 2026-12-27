@@ -16,7 +16,7 @@
 /* The high byte of a flare color holds its alpha. */
 #define k_flare_alpha_shift 24
 
-/* Lights and sprites fall back to this image in the default flat bitmap tag. */
+/* Lights, sprites and decals fall back to this image in the default flat bitmap tag. */
 #define k_default_flat_bitmap_index 1
 
 /* Texture addressing, smoothing and mipmap selection (which size of the image to sample).
@@ -214,8 +214,9 @@ D3DTexture *__fastcall bitmap_get_full_texture(s_bitmap_view *bitmap);
    pixels still in use by the device. */
 void *__fastcall bitmap_lock_pixels(s_bitmap_view *bitmap, long wait, long *pitch);
 
-/* Returns true when the bitmap points to the surface's pixels and the surface remains locked.
-   An unknown format returns false before the lock. */
+/* Builds a bitmap over the surface's pixels and returns true if the format is recognized.
+   On success the surface stays locked. An unknown format returns false before the lock,
+   after the function clears the bitmap and fills in its signature, dimensions and type. */
 bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap);
 
 /* Sets the addressing and filters of a texture stage. mode is an e_texture_sampling_mode. */
@@ -388,8 +389,9 @@ struct s_merged_depth_groups
 CHECK_OFFSET(s_merged_depth_groups, indices, 1);
 CHECK_SIZE(s_merged_depth_groups, 1 + k_depth_group_limit);
 
-/* Queues attachments and marked geometry for the view or, while a light is drawn, for that light. layer_mode
-   is an e_depth_layer_mode. */
+/* Queues marked geometry and the widgets attached to visible objects for the view or the current light.
+   Only the view queues attached effects such as lens flares, sprite beams and liquids.
+   layer_mode is an e_depth_layer_mode. */
 void __fastcall render_queues_build(long layer_mode);
 
 /* Queues the visible parts of marked entries in one depth group, each with its material. depth_group_index is
@@ -401,6 +403,9 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
    Missing geometry, a model without a selected section or a broken surface returns false. */
 bool __fastcall visible_part_get_sort_info(
 	short index, s_visible_part_sort_context *context, short part, short region_index);
+
+/* The queue stores the projected diameter in steps of four pixels. */
+#define k_pixels_per_screen_size_weight 4.0f
 
 /* Applies the shader pass at the part's screen scale. source is the s_geometry_part_range. Shadow casters get
    a depth offset. */
@@ -415,8 +420,11 @@ void __fastcall visible_entry_set_transform(s_render_transform_record const *rec
    section has water data, also uploads the ripple matrices and water constants. */
 void __stdcall visible_entry_begin_draw(short index, long mode, bool setup);
 
-/* Sets opacity, depth scale and stencil back after a visible entry was drawn. Ignores texture_applied. */
-void __fastcall visible_entry_end_draw(short index, long mode, bool texture_applied);
+/* Restores opacity, depth scale and stencil after drawing a visible entry.
+   Ignores the flag that says whether the caller requested a lightmap palette. */
+void __fastcall visible_entry_end_draw(short index, long mode, bool unused_palette_requested);
+
+#define k_stipple_opacity_tolerance 0.0001f
 
 /* Returns a stipple mask that selects which pixels to draw for the requested opacity.
    Opacity is clamped to 0 through 1 and rounded to the nearest sixteenth. */
@@ -462,21 +470,24 @@ void __fastcall render_model_draw_with_nodes(long tag, transform4x3f const *node
 #define k_placement_z_shift 20
 #define k_placement_four_bit_scale (1.0f / 15.0f)
 
+/* The placement callbacks receive the queue's s_sort_record in sort_record.
+   s_sorted_draw_record_view names the shader fields they need. */
+
 /* Draws the placed models one at a time, fading them with distance. */
 void __stdcall placement_draw_models(
-	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
+	long tag, long context, long group, long stage, long pass, dword handle, byte *sort_record);
 
 /* Draws a batch of placed quads with the vertex program of their type. */
 void __stdcall placement_draw_quads(
-	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
+	long tag, long context, long group, long stage, long pass, dword handle, byte *sort_record);
 
 /* Draws a batch of _placement_quads_second, the same way as _placement_quads. */
 void __stdcall placement_draw_second_quads(
-	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
+	long tag, long context, long group, long stage, long pass, dword handle, byte *sort_record);
 
 /* Draws placed triangles or quads just above the surface. */
 void __stdcall placement_draw_flat_shapes(
-	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
+	long tag, long context, long group, long stage, long pass, dword handle, byte *sort_record);
 
 /* Sprites, beams and weather */
 

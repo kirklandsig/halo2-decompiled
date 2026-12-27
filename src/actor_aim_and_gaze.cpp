@@ -59,7 +59,6 @@ enum
 	k_first_weapon_barrel = 0,
 	k_default_idle_seconds = 3,
 	k_idle_direction_attempts = 10,
-	k_default_override_priority = 0,
 	k_idle_choice_bit_mask = 0x8000,
 	k_precise_facing_flag = 8,
 	k_look_point_flag = 0x8000
@@ -73,7 +72,6 @@ enum
 	k_idle_direction_count = 2
 };
 
-#define k_minimum_heading_length 0.0001f
 #define k_recent_body_interest 1.8f
 #define k_old_body_interest 0.4f
 #define k_hostile_interest 2.f
@@ -245,8 +243,9 @@ bool actor_is_aiming_at_target(long actor_index)
 	return result;
 }
 
-// Tells whether the actor counts as looking at its target. Default gaze uses the aim test from
-// k_alert_fast_notice onward. An explicit look checks its own request.
+// Returns true if an explicit gaze request names the target or matches its prop reference.
+// Default gaze uses the aim test at k_alert_fast_notice or above. Neither test requires
+// the actor to have a current target.
 // @retail 0x298bc0
 bool actor_is_looking_at_target(long actor_index)
 {
@@ -557,13 +556,13 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 	return result;
 }
 
-// Normalizes the vector in place and returns its original length. Below k_minimum_heading_length
+// Normalizes the vector in place and returns its original length. Below k_real_math_minimum_length
 // it leaves the vector unchanged and returns zero.
 // This helper calls magnitude3d to match the original's code. The inline normalizer computes its own length.
 static inline real actor_looking_normalize3d(vector3f *vector)
 {
 	real magnitude = magnitude3d(vector);
-	if (!(fabs(magnitude) < k_minimum_heading_length))
+	if (!(fabs(magnitude) < k_real_math_minimum_length))
 	{
 		vector3f_scale(vector, 1.f / magnitude, vector);
 		return magnitude;
@@ -1100,20 +1099,21 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 }
 
 // Writes the requested idle aim or gaze and always returns true. If the request cannot be resolved,
-// it writes the actor's forward vector. When the aim expires or exceeds its limits, the actor
-// renews it and resets both timers and directions. Only a gaze request can then renew the glance
-// alone if it expires or exceeds its limits.
+// it writes the actor's forward vector. With use_aiming_limits set, it checks the aiming limits
+// and uses the alternate time range. Otherwise it checks the gaze limits and uses the usual range.
+// When the aim expires or exceeds its limits, the actor renews it and resets both timers and
+// directions. Only a gaze request can then renew the glance alone if it expires or exceeds its limits.
 // @retail 0x2980d0
-PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool use_character_bounds, vector3f *direction)
+PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool use_aiming_limits, vector3f *direction)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 
 	// Turn both aim and gaze toward an opening when the path ahead is blocked.
-	if (use_character_bounds && actor->can_look_freely && actor->can_update_path &&
+	if (use_aiming_limits && actor->can_look_freely && actor->can_update_path &&
 		actor_find_open_direction(actor_index, ACTOR_DIRECTION(actor, idle_aiming)))
 	{
-		actor->idle_aiming_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, true);
-		actor->idle_looking_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, false);
+		actor->idle_aiming_timer = actor_choose_idle_look_duration(actor_index, use_aiming_limits, true);
+		actor->idle_looking_timer = actor_choose_idle_look_duration(actor_index, use_aiming_limits, false);
 		*ACTOR_DIRECTION(actor, idle_looking) = *ACTOR_DIRECTION(actor, idle_aiming);
 		actor->requires_precise_facing = true;
 	}
@@ -1121,35 +1121,35 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 	{
 		// A new idle aim can inherit a glance with more than a second left.
 		if (actor->idle_aiming_timer == 0 ||
-			!actor_is_within_look_limits(actor_index, use_character_bounds, ACTOR_DIRECTION(actor, idle_aiming)))
+			!actor_is_within_look_limits(actor_index, use_aiming_limits, ACTOR_DIRECTION(actor, idle_aiming)))
 		{
-			if (use_character_bounds && (random_next(&g_random_seeds->deterministic_seed) & k_idle_choice_bit_mask) > 0 &&
+			if (use_aiming_limits && (random_next(&g_random_seeds->deterministic_seed) & k_idle_choice_bit_mask) > 0 &&
 				actor->idle_looking_timer > g_game_time_globals->ticks_per_second &&
-				actor_is_within_look_limits(actor_index, use_character_bounds, ACTOR_DIRECTION(actor, idle_looking)))
+				actor_is_within_look_limits(actor_index, use_aiming_limits, ACTOR_DIRECTION(actor, idle_looking)))
 				*ACTOR_DIRECTION(actor, idle_aiming) = *ACTOR_DIRECTION(actor, idle_looking);
 			else
-				actor_choose_idle_direction(actor_index, true, use_character_bounds, ACTOR_DIRECTION(actor, idle_aiming));
-			actor->idle_aiming_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, true);
-			actor->idle_looking_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, false);
+				actor_choose_idle_direction(actor_index, true, use_aiming_limits, ACTOR_DIRECTION(actor, idle_aiming));
+			actor->idle_aiming_timer = actor_choose_idle_look_duration(actor_index, use_aiming_limits, true);
+			actor->idle_looking_timer = actor_choose_idle_look_duration(actor_index, use_aiming_limits, false);
 			*ACTOR_DIRECTION(actor, idle_looking) = *ACTOR_DIRECTION(actor, idle_aiming);
 		}
 
 		// A glance can expire before the aim it started from.
 		if (looking && (actor->idle_looking_timer == 0 ||
-			!actor_is_within_look_limits(actor_index, use_character_bounds, ACTOR_DIRECTION(actor, idle_looking))))
+			!actor_is_within_look_limits(actor_index, use_aiming_limits, ACTOR_DIRECTION(actor, idle_looking))))
 		{
-			actor_choose_idle_direction(actor_index, false, use_character_bounds, ACTOR_DIRECTION(actor, idle_looking));
-			actor->idle_looking_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, false);
+			actor_choose_idle_direction(actor_index, false, use_aiming_limits, ACTOR_DIRECTION(actor, idle_looking));
+			actor->idle_looking_timer = actor_choose_idle_look_duration(actor_index, use_aiming_limits, false);
 		}
 	}
 
 	bool resolved;
 	if (looking)
 		resolved = actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, idle_looking),
-			use_character_bounds, direction, NULL, NULL);
+			use_aiming_limits, direction, NULL, NULL);
 	else
 		resolved = actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, idle_aiming),
-			use_character_bounds, direction, NULL, NULL);
+			use_aiming_limits, direction, NULL, NULL);
 	if (!resolved)
 		*direction = actor->forward;
 	return true;

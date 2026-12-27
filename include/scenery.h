@@ -50,7 +50,9 @@ long __fastcall scenery_get_animation_frames_left(long object_index);
    Scenery creation clears the flag again even if the loop started. */
 void __fastcall scenery_play_default_animation(long scenery_index);
 
-/* Remove the surface mapping once, waking nearby bodies first if the BSP shape collection is present. */
+/* Remove the surface mapping once, waking nearby bodies first if the BSP shape collection is present.
+   Every call also stops all Havok tree agents from reusing the results of their last search for
+   overlapping children, even if the mapping is already gone. */
 void __stdcall scenery_unregister(long scenery_index);
 
 /* Return true if the scenery contributes surfaces to the level's collision shape.

@@ -17,7 +17,7 @@
 // Each call binds the squad to the loaded part of the level (the structure BSP) if a member or an unassigned
 // actor intended for the squad can be active there. Otherwise it clears the binding.
 // It recounts the squad's statistics, updates the activation of all squads and regroups nearby teammates
-// into clumps. Regrouping can remove actors marked for cleanup.
+// into clumps. Actors in a clump share what they notice. Regrouping can remove actors marked for cleanup.
 // @retail 0x2011f0
 void squad_initialize_orders_and_activity(long squad_index)
 {

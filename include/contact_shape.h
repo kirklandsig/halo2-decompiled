@@ -1,5 +1,6 @@
 /* How collision callbacks find a body, a level surface and its material from a contact shape.
-   The level's fixed body represents the surfaces in its collision tree (BSP). */
+   The level's fixed body represents the surfaces in its collision tree (BSP).
+   A contact can involve a child shape. Its parent links lead to the body that owns it. */
 
 #ifndef CONTACT_SHAPE_H
 #define CONTACT_SHAPE_H
@@ -51,13 +52,12 @@ public:
 		k_no_contact_exclusion = 0xff
 	};
 
-	/* Only type() is called through this view. The five preceding slots stand for the destructor,
-	   copy_name, set_name, get_type_descriptor and add_referenced_object in c_havok_object_base. */
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
+	/* Only type() is called through this view. The placeholders follow the order in c_havok_object_base. */
+	virtual void unused_destructor() = 0;
+	virtual void unused_copy_name() = 0;
+	virtual void unused_set_name() = 0;
+	virtual void unused_get_type_descriptor() = 0;
+	virtual void unused_add_referenced_object() = 0;
 	virtual long type() = 0;
 
 	/* Returns the shape's user data, which can hold a surface key, a small number or a material pointer.

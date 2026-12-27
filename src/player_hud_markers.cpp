@@ -10,6 +10,7 @@
 #include "globals.h"
 #include "object_markers.h"
 #include "player_datum.h"
+#include "first_person_users.h"
 #include "game_engine_shared_rules.h"
 #include "map_marker_lists.h"
 #include "network_voice_state.h"
@@ -23,8 +24,6 @@ enum
 	k_split_screen_marker_font = 5,
 	k_full_screen_marker_font = 6,
 	k_default_marker_height = 10,
-	k_first_alternate_style_model = 1,
-	k_second_alternate_style_model = 3,
 	k_no_marker_activity = 0,
 	k_marker_activity_white = 2
 };
@@ -115,7 +114,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
 		list->position = marker.matrix.position;
 
-		// The viewer's model selects the HUD style, even when looking at another player.
+		// The viewer's model selects the heads-up display (HUD) style, even when looking at another player.
 		// This lookup stays inline to match the original code. The marker copies the three RGB words together.
 		color3f *color = &g_hud_marker_style_colors[_hud_marker_style_default].rgb;
 		if (g_render_view_storage.view_context.local_user != NONE)
@@ -126,8 +125,8 @@ bool player_marker_build(long player_index, s_marker_list *list)
 			{
 				s_player_datum *local_player = PLAYER_DATUM_AT(local_player_index);
 
-				if (local_player->settings.representation_byte == k_first_alternate_style_model ||
-					local_player->settings.representation_byte == k_second_alternate_style_model)
+				if (local_player->settings.representation_byte == _first_person_character_alternate_hud ||
+					local_player->settings.representation_byte == _multiplayer_representation_alternate_hud)
 					color = &g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
 			}
 		}

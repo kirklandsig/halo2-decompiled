@@ -19,8 +19,6 @@
 #include "havok_collision_dispatch.h"
 #include "port_differences.h"
 
-#define k_component_swept_shapes_flag 0x10
-
 enum
 {
 	k_maximum_swept_list_children = 32
@@ -139,8 +137,8 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 
 // Enables swept collision for the body and returns the same body. Does nothing if swept collision
 // is off or the body is fixed or keyframed. A keyframed body follows prescribed motion.
-// Otherwise marks the component as swept and wraps the shape. A bounding volume keeps its
-// original shape but still gets the component flag.
+// Otherwise marks the component as swept and wraps the shape. A bounding volume keeps its original
+// shape but still gets the component flag.
 // The sweep builder that callers pass is the component itself.
 // @retail 0x1d7300
 hkRigidBody *havok_component_enable_body_sweep(hkRigidBody *body, s_havok_sweep_builder *component, real width_fraction)
@@ -158,7 +156,7 @@ hkRigidBody *havok_component_enable_body_sweep(hkRigidBody *body, s_havok_sweep_
 		c_extent_shape *swept_shape = (*component_reference)->havok_shape_build_swept_tree(original_shape, body, width_fraction);
 		havok_reference_remove((c_havok_reference_counted *)original_shape);
 		body->m_collision_shape = swept_shape;
-		((s_havok_component *)*component_reference)->flags |= k_component_swept_shapes_flag;
+		((s_havok_component *)*component_reference)->has_swept_shapes = true;
 	}
 	return body;
 }

@@ -144,6 +144,8 @@ long simulation_world_get_controlled_unit(void *world, long index)
 }
 
 // Takes an event out of the queue and frees it. The caller releases any entity holds first.
+// A hold adds one to an entity's pending_event_count. The game delays sending the entity's
+// deletion until that count reaches zero.
 // @retail 0x89e70
 void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node)
 {
@@ -240,6 +242,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 	const long *entities, dword machine_mask, long size, const void *payload, long timeout)
 {
 	dword view_mask = 0;
+	// All view types qualify here. The machine mask selects recipients below.
 	s_view_iterator iterator = { (dword)NONE, 0 };
 	c_simulation_view *view;
 	while (world_next_view(distribution->world, &iterator, &view))
@@ -260,6 +263,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 			node->timeout = timeout;
 			if (entity_count > 0 && entities[0] != NONE)
 				node->first_entity_handle = entities[0];
+			// The two adjacent handles form the handles array in s_simulation_event_header.
 			for (long i = 1; i < entity_count; i++)
 			{
 				if (entities[i] != NONE)
@@ -293,7 +297,9 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 
 // Queues controls for the actors in the mask in every client's view, after the player slots.
 // Preparing controls clears the dry-fire flags it reports.
-// Both loops use byte addresses for unaligned packet copies to match the original's code.
+// Both distribution loops use byte addresses for unaligned packet copies to match the original's code.
+// destination points to VIEW_STORAGE(view)->control_channel. Each loop copies the packet into
+// controls[index] and sets the corresponding bit in active_mask.
 // @retail 0x69b50
 void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {

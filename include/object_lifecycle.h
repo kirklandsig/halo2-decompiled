@@ -58,11 +58,12 @@ extern s_cluster_partition g_light_visibility_clusters;
 extern s_loop_allocator *g_object_memory;
 
 /* Shuts down the widget types and object types, then lets go of the object headers, the object memory and
-   the cluster partitions. */
+   the cluster partitions. Widgets are antennas, cloth and liquids attached to objects. */
 void objects_system_shut_down(void);
 
-/* Returns true if the object's cluster is set in clusters, which has one bit per cluster. Always-active
-   objects pass unconditionally. A machine may supply its own answer before the cluster test. */
+/* Returns true if the object counts as being inside the given set of clusters.
+   Always-active objects pass unconditionally. A machine can supply its own answer.
+   Otherwise the object's own cluster must be set in clusters, which has one bit per cluster. */
 bool __fastcall object_is_in_clusters(long object_index, dword const *clusters);
 
 /* Empties the objects, their names and their partitions and resets the object globals for a new map. */

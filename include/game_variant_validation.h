@@ -89,11 +89,19 @@ enum
 	k_variant_default_ball_count = 1,
 	k_variant_default_territory_count = 3,
 	_variant_single_round = 0,
+	_play_two_rounds = 1,
+	_play_four_rounds = 2,
+	_play_six_rounds = 3,
+	_first_to_two_rounds = 4,
+	_first_to_three_rounds = 5,
+	_first_to_four_rounds = 6,
 	_variant_unlimited_lives = 0,
 	_variant_normal_shields = 0,
 	_variant_no_shields = 1,
 	_variant_triple_shields = 2,
 	_variant_add_team_points = 0,
+	_team_score_lowest = 1,
+	_team_score_highest = 2,
 	_variant_respawn_with_teammate = 0,
 	_variant_respawn_in_waves = 1,
 	_variant_individual_respawn = 2,
@@ -139,8 +147,8 @@ enum e_weapon_set_choice
 	_weapon_set_shotguns = 3,
 	_weapon_set_swords = 4,
 	_weapon_set_brute = 5,                       /* slot 12 */
-	_weapon_set_half_with_pistol = 6,            /* slots 0, 2 to 7 and 9 */
-	_weapon_set_half_with_sword = 7,             /* slots 1 and 10 to 17 */
+	_weapon_set_slots_0_2_to_7_and_9 = 6,        /* includes the pistol, shotgun and needler */
+	_weapon_set_slots_1_and_10_to_17 = 7,        /* includes the rifle, brute weapon and sword */
 	_weapon_set_rockets_brute_and_slot_15 = 8,   /* slots 5, 12 and 15, and 17 where the map has it */
 	_weapon_set_pistol_group = 9,                /* slots 0, 1 and 6 to 9 */
 	_weapon_set_without_pistol_group = 10,       /* the other twelve */
@@ -237,7 +245,9 @@ struct s_game_variant
 	long team_limit;  /* Limits how many teams the game fills in, from 1 to 8. Zero allows eight. Teams players choose stay in play. */
 	byte unknownb8[0xcc - 0xb8];
 	/* Both vehicle and weapon respawn rates use 0 for normal, 1 for never, 2 for half the
-	   usual delay and 3 for twice the delay. */
+	   usual delay and 3 for twice the delay.
+	   The map assigns each vehicle placement a kind from 1 through 7. That number selects
+	   which of the seven vehicle choices applies to the placement. */
 	char vehicle_respawn_rate;
 	char first_vehicle_choice;
 	char second_vehicle_choice;

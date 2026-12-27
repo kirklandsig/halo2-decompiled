@@ -1,4 +1,5 @@
-/* Sphere and capsule tests measure distances to a triangle. Box contacts use a table of corner masks. */
+/* Sphere and capsule tests use these functions to measure distances to a triangle or find the closest
+   point on a line segment. Box contacts use a table of corner masks. */
 
 #ifndef HAVOK_TRIANGLE_DISTANCE_QUERIES_H
 #define HAVOK_TRIANGLE_DISTANCE_QUERIES_H
@@ -44,7 +45,8 @@ long __cdecl havok_segment_find_closest_point(
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
 /* Builds a matrix that converts an offset from corner 0 into four signed distances.
-   The first three measure distance to the edges opposite corners 0, 1 and 2. Positive means outside.
+   The first three measure distance to planes through the edges opposite corners 0, 1 and 2.
+   Each plane is perpendicular to the triangle's face. Positive means outside that edge.
    The fourth gives height along the unit face normal, which the function also writes to normal. */
 void __cdecl havok_triangle_build_plane_matrix(
 	__m128 const *corners, s_havok_triangle_measures const *measures, s_havok_triangle_planes *out,

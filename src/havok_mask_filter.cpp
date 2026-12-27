@@ -95,7 +95,7 @@ hkBool c_contact_rule_fallback::accepts(long first_key, long second_key)
 }
 
 // Return true if the filter allows the ray to hit the selected child.
-// Compare the ray's shape query key with the child's collision filter key.
+// Compare the collision filter key in the collection ray input with the child's collision filter key.
 // @retail 0x2df8f0
 hkBool c_havok_collision_group_filter::havok_filter_test_ray_child(void const *ray, void const *collection, long child_shape_key)
 {
@@ -137,7 +137,7 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_coll
 }
 
 // Return true if the filter allows the ray to hit the body.
-// Compare the ray's world query key with the body's collision filter key.
+// Compare the collision filter key in the world ray input with the body's collision filter key.
 // @retail 0x2dfae0
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_ray(void const *ray, void const *body)
 {

@@ -75,11 +75,11 @@ void game_results_add_versus_statistic(long player_slot, long statistic_index, l
 // Adds to one of the player's counters for this damage category within the statistic limits.
 // The statistics run from kills (0) through headshots (6).
 // @retail 0x196e60
-void game_results_add_category_statistic(long player_index, long statistic_index, long damage_category, long delta)
+void game_results_add_category_statistic(long player_slot, long statistic_index, long damage_category, long delta)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
-		long counter_index = player_index * (long)k_results_player_stride + statistic_index
+		long counter_index = player_slot * (long)k_results_player_stride + statistic_index
 			+ damage_category * (long)s_game_results_snapshot::k_damage_counter_stride;
 		s_game_results_counter *counter =
 			&(&g_game_results.counters.player_counters[0][s_game_results_snapshot::k_damage_counter_offset])[counter_index];
@@ -233,13 +233,13 @@ long game_results_category_from_damage_type(byte damage_code)
 	return category;
 }
 
-// Adds to the number of medal medal_index (0 to 31) that player_index earned, held within its limits.
+// Adds to the player's count for one medal (0 to 31), clamping the count to that medal's limits.
 // @retail 0x1970a0
-void game_results_add_medal(long player_index, long medal_index, long delta)
+void game_results_add_medal(long player_slot, long medal_index, long delta)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
-		long counter_index = player_index * (long)k_results_player_stride + medal_index;
+		long counter_index = player_slot * (long)k_results_player_stride + medal_index;
 		s_game_results_counter *counter =
 			&(&g_game_results.counters.player_counters[0][s_game_results_snapshot::k_medal_counter_offset])[counter_index];
 		long minimum = g_game_results_statistic_table[(long)k_first_medal_range + medal_index].minimum;

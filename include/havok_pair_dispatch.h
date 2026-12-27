@@ -1,5 +1,6 @@
-/* The broad phase selects a listener for each ordered pair of collidable kinds.
-   All 64 slots initially point to the same listener, which ignores additions and removals. */
+/* This table selects the listener for each ordered pair of collidable kinds.
+   The broad phase reports when the objects' bounding boxes start or stop overlapping.
+   All 64 slots initially point to the same listener, which ignores both events. */
 
 #ifndef HAVOK_PAIR_DISPATCH_H
 #define HAVOK_PAIR_DISPATCH_H

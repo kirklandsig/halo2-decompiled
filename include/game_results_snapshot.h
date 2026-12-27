@@ -31,9 +31,10 @@ struct s_counter_bits
 	long bits;
 };
 
-/* Each team starts with its first player's clan ID, playlist skill level and rating if the
-   matchmaking playlist (hopper) makes each party a team and the player has a clan ID.
-   Otherwise the team starts with a zero identity and NONE for both matchmaking values.
+/* At map setup, each team in the starting roster gets its first player's clan ID, playlist
+   skill level and rating if the matchmaking playlist (hopper) makes each party a team
+   and the player has a clan ID. Otherwise it gets a zero identity and NONE for both
+   matchmaking values. Teams added during play skip this initialization.
    s_grs_entry_source copies identity as one record. s_match_rating_entry reads standing as signed. */
 struct s_game_results_team_entry
 {

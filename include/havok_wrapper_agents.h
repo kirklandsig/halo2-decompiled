@@ -100,7 +100,9 @@ public:
 		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input);
 };
 
-/* Single queries select a handler from the two shape types without creating a pair agent. */
+/* Test the wrapped child against the other body and report overlapping body pairs.
+   The closest point query below reports points and normals instead.
+   Each query selects a handler from the two shape types without creating a pair agent. */
 void __cdecl havok_wrapped_child_query_penetrations(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector);

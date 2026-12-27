@@ -439,10 +439,12 @@ bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f cons
 	return false;
 }
 
-// Returns true if the route is blocked and records the nearest blocking edge or obstacle across its width.
+// Returns true if the route is blocked. Records the nearest blocking edge or obstacle when there is one.
 // A missing start sector always blocks. Unless skip_edge_checks is set, the start must face upward and
 // the trace tests the center and both sides for edges. A side hit counts only if the center or the way
 // from the hit to the end is blocked.
+// A rejected start or a center trace that finds no exit or misses its target can block the route
+// without identifying an edge or obstacle.
 // @retail 0x26ccb0
 bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
 	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,

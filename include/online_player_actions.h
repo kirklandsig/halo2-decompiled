@@ -82,10 +82,10 @@ void __fastcall online_friend_prompt_removal(long controller_index);
    Other clan members are asked whether to leave their current clan. */
 void __fastcall clan_invite_begin_acceptance(long controller_index);
 
-/* Gives the selected member another e_clan_rank. NONE instead removes the member or cancels a pending invitation.
-   Changing or removing a member requires at least _clan_rank_may_change_members and a higher rank than the member's.
-   Pending invitations bypass those checks. The new rank cannot exceed the caller's. Leadership requires
-   confirmation. */
+/* Requests a change to the selected member's rank (e_clan_rank). NONE requests removal of the member
+   or cancellation of a pending invitation. Changing or removing a member requires at least
+   _clan_rank_may_change_members and a higher rank than the member's. Pending invitations bypass
+   those checks. The new rank cannot exceed the caller's. Leadership requires confirmation. */
 void __stdcall clan_member_change_rank(long controller_index, long rank);
 
 #endif

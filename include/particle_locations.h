@@ -14,8 +14,9 @@ enum { k_particle_location_link_count = 3 }; /* the two ends of the emitter list
 struct s_particle_emitter_datum;
 struct s_effect_particle_system_definition;
 
-/* A place where a particle system emits. The simulation builds its sphere (bounds_center, bounds_radius)
-   from the location and the surviving particles' positions before it applies motion rules.
+/* A place where a particle system emits. The simulation starts a box at the location and expands it
+   to include each emitter's surviving particles before applying that emitter's motion rules.
+   It then builds the sphere (bounds_center, bounds_radius) around the box with room for particle size.
    Positions relative to the emitter enter the bounds without conversion to world space.
    A collision can move a particle after its position enters the bounds. */
 struct s_particle_location_datum

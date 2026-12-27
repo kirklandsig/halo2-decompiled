@@ -36,7 +36,8 @@ __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, lon
 extern c_data_allocator *g_memory_virtual_allocator;
 
 /* A pool index holds a slot number in its low bits and a salt in its high bits.
-   The salt distinguishes successive occupants of a slot. A zero salt marks a free slot. */
+   A new salt distinguishes successive occupants of a slot. When the character cache is full,
+   font_cache_new_character reuses both the slot and its salt. A zero salt marks a free slot. */
 
 /* The room in the cache. The pixels are kept in pages of 16 bytes. */
 enum
@@ -532,8 +533,8 @@ PRIVATE void font_cache_character_wait_header_offset(s_font_character *character
 	}
 }
 
-// Starts to read the character's header. The offset table counts units from the first character,
-// while the header's pixels_offset counts bytes from the start of the file.
+// Starts reading the character's header. The offset table counts 16-byte units from the first
+// character. The header's pixels_offset counts bytes from the start of the file.
 // @retail 0x140f50
 PRIVATE void font_cache_character_read_header(s_font_character *character, bool wait)
 {

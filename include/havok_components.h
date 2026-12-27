@@ -26,6 +26,9 @@ enum
 };
 
 #define k_contact_listener_offset 4
+/* Creature bodies use the same collision layer in both character poses. */
+enum { _collision_layer_creature = 0xf };
+
 /* Query filters store the object slot plus one above the collision layer. */
 #define k_collision_filter_group_shift 16
 
@@ -214,11 +217,10 @@ public:
 	virtual void unused_add_force_slot(void) {}
 	virtual void add_torque(hkVector4 const &added_torque) {}
 
-	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero.
-	   The pointer reads past the three coordinates of the local center to the inverse mass. */
+	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero. */
 	real getMass(void) const
 	{
-		real mass_inverse = ((real const *)&m_local_centre_inverse_mass)[3];
+		real mass_inverse = inverse_mass;
 
 		if (mass_inverse == 0.0f)
 		{
@@ -233,7 +235,16 @@ public:
 	real linear_damping;
 	real angular_damping;
 	char unknown1c[4];
-	hkVector4 m_local_centre_inverse_mass; // Local center of mass in xyz, inverse mass in w
+	union
+	{
+		// Pose calculations use all four lanes. The scalar view reads the inverse mass separately.
+		__m128 m_local_centre_inverse_mass;
+		struct
+		{
+			point3f local_centre;
+			real inverse_mass;
+		};
+	};
 	hkVector4 m_rotation; // Orientation quaternion
 	hkVector4 m_linear_velocity; // World units per second
 	hkVector4 m_angular_velocity; // Radians per second
@@ -246,6 +257,7 @@ public:
 CHECK_OFFSET(c_havok_body_motion_state, inverse_inertia, 0x10);
 CHECK_OFFSET(c_havok_body_motion_state, unknown1c, 0x1c);
 CHECK_OFFSET(c_havok_body_motion_state, m_local_centre_inverse_mass, 0x20);
+CHECK_OFFSET(c_havok_body_motion_state, inverse_mass, 0x2c);
 CHECK_OFFSET(c_havok_body_motion_state, m_center_of_mass, 0x70);
 
 class c_havok_body_group;
@@ -722,7 +734,8 @@ struct s_havok_component
 
 	/* Returns true for a body driven by prescribed motion. */
 	bool rigid_body_keyframed(long rigid_body_index);
-	/* Writes the inertia tensor in body axes through motion slot 9. */
+	/* Writes the inertia tensor in the body's own axes. It describes how the body resists
+	   rotation about different axes. The motion method getInertiaLocal occupies slot 9. */
 	void rigid_body_inertia_get(long rigid_body_index, struct matrix3x3 *inertia);
 	/* Returns the body's mass with a minimum of one. Zero inverse mass also gives one. */
 	real rigid_body_mass_get(long rigid_body_index);
@@ -742,10 +755,12 @@ struct s_havok_component
 	bool havok_component_adjust_body_height(long rigid_body_index, long collision_layer, long shape_address,
 		real step_height, long step_count, long *signed_test_count);
 	/* Returns true if it finds a clear placement near target and writes the object position and cluster.
+	   The cluster is the region of the level containing the object position.
 	   Skips downward directions unless allowed. A positive minimum_radius skips the target and vertical
 	   directions and adds a horizontal shift of minimum_radius times radius. The body must fit and the
 	   offset point must lie outside solids. With root_point supplied, the ray to the offset point must
-	   be clear after clamping both ends to the search box and ignoring the root component.
+	   be clear after both ends are clamped to the search box. The ray skips the root object's bodies
+	   if root_object_index names an object with a physics component.
 	   Failed tests can also write the outputs. */
 	bool havok_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer,
 		point3f const *target, vector3f const *offset, struct s_location *location,
@@ -975,7 +990,8 @@ void __fastcall havok_component_rigid_body_add(
 void __fastcall havok_component_keyframe_body(
 	long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
 
-/* Returns one tick's velocity change, bounded by the magnitude of the acceleration step.
+/* Returns one tick's velocity change. The step is the change from one tick of acceleration
+   before the stopping and speed tests. The returned change cannot exceed its magnitude.
    An exponent above 0.001 scales acceleration by a power of the absolute distance or angle.
    This uses the full distance or angle before subtracting the desired value.
    scale_by_mass divides acceleration by mass when mass exceeds 0.001.

@@ -41,7 +41,8 @@ void __stdcall unit_clear_replicated_assignments(long object_index);
 void __fastcall unit_update_weapon_ammunition(
 	long object_index, long loaded_rounds, long reserve_rounds, real battery_used, long slot);
 
-/* Clears the sound of the unit's animation state if it is the one given. Called when that sound stops. */
+/* Clears the sound tag from the unit's animation control if its sound layer uses the given tag.
+   Called when that sound stops. */
 void __fastcall unit_animation_clear_sound_trigger(long object_index, long sound_tag_index);
 
 /* Returns the unit's current boost fraction. It rises from zero to one, then falls during recovery.

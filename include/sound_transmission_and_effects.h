@@ -39,8 +39,10 @@ struct s_effect_inputs
 };
 
 /* Returns true if the sound cannot reach the listener. NONE is unreachable. Ambient and non-world sounds
-   reach any other listener. A non-ambient world sound needs known clusters and either a shared leaf or
-   cluster, or a cluster distance times scale below k_sound_out_of_reach_distance.
+   reach any other listener. A leaf is a small convex part of the level's space. Clusters are regions
+   connected by openings called portals.
+   A non-ambient world sound needs known clusters and either a shared leaf or cluster, or a cluster
+   distance times scale below k_sound_out_of_reach_distance.
    Playback passes listener distance divided by maximum distance as scale. */
 bool __fastcall sound_listener_is_unreachable(
 	long listener_index, s_sound_transmission_view const *sound, real scale);

@@ -69,7 +69,8 @@ void __fastcall texture_cache_load_shared_data(void);
 long __fastcall texture_cache_borrow_memory_with_timeout(
 	long patience, long size, long user_data, long update, long release);
 
-/* Takes back a block lent by one of the two functions above, given the address that they returned. */
+/* Takes back a block given the address returned by texture_cache_borrow_memory
+   or texture_cache_borrow_memory_with_timeout. */
 void __fastcall texture_cache_take_back_block(long address);
 
 /* Loads and pins the bitmap's eligible levels and returns true if every one has a cache block.

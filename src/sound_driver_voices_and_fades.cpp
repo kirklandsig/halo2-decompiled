@@ -335,7 +335,8 @@ void sound_class_fades_initialize(void)
 	memset(g_sound_class_fades, 0, k_sound_class_count * sizeof(s_sound_class_fade));
 }
 
-// Starts a new map with every class at full volume, which is zero decibels, and no fade running.
+// Activates the class fades for a new map and resets every class to full volume, or zero decibels.
+// No fade is running. Each class keeps its setting for whether a cutscene can lower its volume.
 // @retail 0x2218a0
 void sound_class_fades_begin_map(void)
 {
@@ -469,7 +470,8 @@ void (__stdcall *const g_sound_fade_callbacks[])(char const *, long, real) =
 
 // Creates a standard voice's 3D buffer and returns true if the device creates it successfully.
 // The stream plays into this buffer, which feeds the speakers and the reverb.
-// The device's own rolloff and Doppler effect are switched off.
+// The game computes how distance lowers the volume and how motion changes the pitch.
+// The driver switches off both device effects, called rolloff and Doppler.
 // @retail 0x220a70
 bool sound_driver_voice_create_buffer(long voice_index)
 {
@@ -517,9 +519,11 @@ enum e_sound_driver_new_voice_flag
 	_sound_driver_new_voice_plays_flag = 0x2	/* that buffer starts at once */
 };
 
-/* Adds a submix for input_mixbin after the standard voices. Returns the index or NONE if all slots are taken
-   or the requested 3D buffer fails. A failed submix alone still consumes a slot. A failed 3D buffer leaves
-   any submix playing. */
+/* Adds a voice after the standard voices and returns its index. Its submix is a buffer that plays
+   whatever arrives on input_mixbin through the six direct speaker bins. An optional 3D buffer
+   takes the same input and places it around the listener.
+   Returns NONE if all slots are taken or the requested 3D buffer fails. A failed submix alone
+   still consumes a slot. A failed 3D buffer leaves any submix playing. */
 // @retail 0x220b90
 short sound_driver_voice_new(
 	dword flags,

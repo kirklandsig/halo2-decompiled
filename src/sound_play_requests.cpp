@@ -40,7 +40,7 @@ enum
 #define k_seconds_per_millisecond 0.001f
 #define k_listener_center_tolerance 0.01f
 
-/* The entry of an object in g_object_headers. */
+/* Returns a pointer to the object's header in g_object_headers. */
 static inline s_object_header_datum *source_object_header(long object_index)
 {
 	return (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
@@ -499,8 +499,9 @@ long sound_play_node_with_label(s_sound_label_play const *play, long object_inde
 	return result;
 }
 
-// Plays a sound that follows a named marker. The object's parent or holder can supply the marker.
-// Without such a marker the sound follows the object's first node.
+// Plays a sound that follows a node of the requested object. A named marker supplies the node index
+// and the position and direction relative to that node. Even when a parent or holder supplies the
+// marker, the sound follows the requested object. If the marker is missing, it follows the first node.
 // @retail 0x1891d0
 long sound_play_on_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {

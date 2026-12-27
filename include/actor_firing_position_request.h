@@ -48,9 +48,9 @@ struct s_firing_position_candidate_view
 	real target_path_distance;
 	real path_clearance;
 	real target_distance_squared;
-	/* Both directions lead from the target toward the candidate. The first follows
-	   the start of the route, or points straight there without a route search.
-	   The second always points straight at the candidate. */
+	/* Both directions start at zero. When requested, the first follows the start
+	   of the route from the target or points straight toward the candidate without
+	   a route search. The second, when requested, points straight toward the candidate. */
 	vector3f target_path_direction;
 	vector3f direct_target_direction;
 	bool is_valid;

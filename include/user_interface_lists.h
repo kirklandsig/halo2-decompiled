@@ -382,7 +382,8 @@ public:
 };
 
 /* Where other players' voices play. Automatic can send radio chat to the headset while nearby voices
-   come from their positions on the speakers. The other choices force speakers, force the headset or turn voice off. */
+   come from their positions on the speakers. The other choices force speakers, force the headset or turn voice off.
+   The list takes its name from the pool label "voice through tv list". */
 class c_voice_through_tv_list : public c_ui_item_list
 {
 public:

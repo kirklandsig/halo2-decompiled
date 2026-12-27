@@ -117,7 +117,8 @@ void scenery_find_lightmap_entry(long scenery_index)
 		if (render_model_index != NONE)
 		{
 			// The placement identifier begins with the unique ID and includes the origin BSP, type and source.
-			result = lightmap_find_object_entry((s_scenery_location *)&scenery->identifier,
+			// The lightmap compares the last two as unsigned bytes.
+			result = lightmap_find_object_entry((s_scenery_location *)&scenery->placement_identifier,
 				TAG_DATA(s_render_model_tag_view, render_model_index)->checksum);
 		}
 	}
@@ -391,8 +392,8 @@ void __stdcall scenery_unregister(long scenery_index)
 	}
 }
 
-// Advances the scenery's animation and returns true if it requests another update after physics.
-// Clips with more than one frame need that update.
+// Advances the scenery's animation and returns true to keep the object awake for a clip with more than one frame.
+// Such a clip also needs another update after physics, which this function requests.
 // @retail 0x10a2f0
 bool __stdcall scenery_advance_animation(long scenery_index)
 {

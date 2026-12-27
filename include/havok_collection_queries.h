@@ -1,11 +1,13 @@
-/* Collision queries without a stored agent. Each query filters the collection's children by key
-   and chooses a collision test for each accepted child and the other shape. */
+/* Declares collision queries that work without a stored agent. Each query filters the collection's
+   children by key and chooses a collision test for each accepted child and the other shape.
+   This header also defines the input header and constants that the two reversed casts share. */
 
 #ifndef HAVOK_COLLECTION_QUERIES_H
 #define HAVOK_COLLECTION_QUERIES_H
 
-/* Both reversed casts flip the sign of every component of the displacement. The collectors
-   initially accept hits up to the largest finite float. */
+/* To test a shape moving against a collection, both the swapped agent and the query without
+   an agent move the collection backward instead. They reverse the sign of every component
+   of the displacement. The collectors initially accept hits up to the largest finite float. */
 enum { k_havok_collection_cast_lanes = 4 };
 #define k_havok_float_sign_bit_mask 0x80000000
 #define k_havok_collection_maximum_hit_distance 3.40282347e+38f

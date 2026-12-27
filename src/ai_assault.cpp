@@ -162,8 +162,9 @@ struct s_ai_assault_flags
 	dword other4 : 28;
 };
 
-// Returns the character flags that determine whether this actor can join the assault, or NULL
-// if neither the character nor its parents supply general settings.
+// Returns the character flags that determine whether this actor can speak an assault line
+// and count as an assault casualty. Returns NULL if neither the character nor its parents
+// supply general settings.
 // As in actor_create, stop at the first character with general settings, even if its assault bit is clear.
 // Keep the parent walk inline here so the speaker loop reads the eligibility bit directly.
 __forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_index)

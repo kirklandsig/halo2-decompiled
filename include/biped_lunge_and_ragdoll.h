@@ -83,7 +83,8 @@ real __fastcall biped_ragdoll_get_settle_fraction(void *ragdoll);
 real __fastcall biped_ragdoll_node_offset_weight(void *ragdoll);
 
 /* Tells whether the fallen biped lies still enough for its ragdoll to start. That takes static ground with no
-   surface velocity. The biped must be grounded and slow or have settled for more than 0.2 seconds. */
+   surface velocity. The biped must be grounded and slow, or its settling counter must exceed 0.2 seconds.
+   Excess speed pauses the counter. */
 bool __fastcall biped_ragdoll_can_start(void *ragdoll);
 
 /* Tells whether the fatal hit came within the last 0.1 seconds. Only then writes its direction and the node

@@ -9,7 +9,7 @@
 #include <xtl.h>
 #include "frustum_projection.h"
 #include "tag_groups.h"
-#include "tag_links.h"
+#include "projectile_impact_rules.h"
 #include "slot_handler.h"
 #include "pending_messages.h"
 
@@ -94,27 +94,11 @@ static c_detail_distance_initializer initialize_detail_distances;
 
 /* The response of a projectile to a material that has none, nor any of its parents: it detonates.
    The three effect references have an effect group and no tag index. Everything else is zero. */
-struct s_projectile_response_effects_view
-{
-	byte unknown00[4];
-	s_tag_reference response_effect;
-	byte unknown0c[0x2c - 0x0c];
-	s_tag_reference potential_effect;
-	byte unknown34[0x40 - 0x34];
-	s_tag_reference third_effect;
-};
-CHECK_OFFSET(s_projectile_response_effects_view, response_effect, 0x04);
-CHECK_OFFSET(s_projectile_response_effects_view, potential_effect, 0x2c);
-CHECK_OFFSET(s_projectile_response_effects_view, third_effect, 0x40);
-
-struct s_projectile_material_response;
-extern s_projectile_material_response g_projectile_impact_fallback;
 struct c_default_response_initializer
 {
 	c_default_response_initializer()
 	{
-		s_projectile_response_effects_view *response =
-			(s_projectile_response_effects_view *)&g_projectile_impact_fallback;
+		s_projectile_material_response *response = &g_projectile_impact_fallback;
 		response->response_effect.group_tag = _tag_code_effect;
 		response->response_effect.tag_index = NONE;
 		response->potential_effect.group_tag = _tag_code_effect;
@@ -154,11 +138,12 @@ struct c_empty_bounds_initializer
 };
 static c_empty_bounds_initializer initialize_empty_bounds;
 
-/* The upload port is 1000 in network byte order. */
+/* The online results service expects the upload port in network byte order. */
+enum { k_online_result_upload_port = 1000 };
 extern word g_online_result_upload_port;
 struct c_upload_port_initializer
 {
-	c_upload_port_initializer() { g_online_result_upload_port = htons(1000); }
+	c_upload_port_initializer() { g_online_result_upload_port = htons(k_online_result_upload_port); }
 };
 static c_upload_port_initializer initialize_upload_port;
 

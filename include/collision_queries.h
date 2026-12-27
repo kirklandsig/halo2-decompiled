@@ -1,5 +1,9 @@
 /* Collision queries find what a line hits, whether a point is in solid space and which shapes
-   lie within a sphere. They also fit a sphere into free space. */
+   lie within a sphere. They also fit a sphere into free space.
+   A collision tree (BSP) divides space with planes. Its leaves identify open regions.
+   The level groups leaves into clusters. A geometry instance places a reusable piece of the
+   level at a particular position and orientation. Its intact mask has one bit for each
+   breakable surface. A set bit means the surface is still intact. */
 
 #ifndef COLLISION_QUERIES_H
 #define COLLISION_QUERIES_H
@@ -63,7 +67,9 @@ bool __fastcall collision_trace_single_instance(
 	dword flags, s_collision_test_result *collision, long instance_index, point3f const *point,
 	vector3f const *vector);
 
-/* Returns true when it writes the destination or a point 0.01 world units back from a hit.
+/* Returns true when it writes the destination or a point backed away from a hit toward the start.
+   A miss copies the destination. On a hit it backs up 0.01 world units. If the hit is less than
+   0.0001 world units from the start, it backs up 0.01 times that distance instead.
    Returns false and leaves result untouched if the trace hits something but its end_location
    has no cluster. */
 bool __fastcall collision_move_point_until_blocked(

@@ -35,8 +35,8 @@ struct s_world_collision
 {
 	point3f position;
 	long target_object_index;
-	real speed;
-	vector3f velocity;
+	real target_speed; // Fixed and keyframed targets both count as stationary here.
+	vector3f target_velocity;
 	long striker_object_index;
 	real contact_impulse;
 	real world_impulse;
@@ -234,8 +234,8 @@ void havok_component_apply_collision_damage(long component_index)
 
 				world_collisions[world_collision_count].position = component->contacts.data[best_contact_index].position;
 				world_collisions[world_collision_count].target_object_index = other_object_index;
-				world_collisions[world_collision_count].speed = 0.0f;
-				world_collisions[world_collision_count].velocity = *g_real_math_zero_vector3d;
+				world_collisions[world_collision_count].target_speed = 0.0f;
+				world_collisions[world_collision_count].target_velocity = *g_real_math_zero_vector3d;
 				world_collisions[world_collision_count].striker_object_index = object_index;
 				world_collisions[world_collision_count].contact_impulse = adjusted_contact_impulse;
 				world_collisions[world_collision_count].world_impulse = adjusted_world_impulse;
@@ -316,7 +316,7 @@ void havok_component_apply_collision_damage(long component_index)
 					world_impulse, object_impulse, speed, use_owner, strongest_other_object_index);
 			}
 		}
-		// Each saved hit can now shatter its surface.
+		// Each saved hit starts with the damage event that can shatter its surface.
 		for (i = 0; i < surface_damage_count; i++)
 		{
 			breakable_surface_try_shatter(surface_damage_entries[i].instance_index,
@@ -328,7 +328,7 @@ void havok_component_apply_collision_damage(long component_index)
 		for (i = 0; i < world_collision_count; i++)
 		{
 			havok_collision_apply_transferred_damage(&world_collisions[i].position, world_collisions[i].target_object_index,
-				world_collisions[i].speed, world_collisions[i].striker_object_index, world_collisions[i].contact_impulse,
+				world_collisions[i].target_speed, world_collisions[i].striker_object_index, world_collisions[i].contact_impulse,
 				world_collisions[i].world_impulse);
 		}
 	}

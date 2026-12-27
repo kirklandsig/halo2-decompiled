@@ -39,7 +39,7 @@ enum
 	_script_order_fly_to_point = 15,           /* fly to the destination */
 	_script_order_fly_through = 16,            /* pass within the arrival radius of the point */
 	_script_order_fly_to_point_and_face = 17,  /* face second_reference on arrival */
-	_script_order_formation = 18,              /* form up between reference and second_reference */
+	_script_order_formation = 18,              /* face from reference toward second_reference and advance to second_reference */
 	_script_order_start_move = 19,             /* continue the script while the actor moves */
 	_script_order_follow = 20,                 /* approach an object or the nearest player */
 	_script_order_deploy_weapon = 21,          /* deploy at point reference */
@@ -260,7 +260,9 @@ short __fastcall command_script_step_behavior(
 /* Stops the current order, which starts again when the script goes on. */
 void __fastcall command_script_suspend(long cs_index, long actor_index);
 
-/* Cancels a pending or active follow order and clears its object, look and aim settings. */
+/* Cancels a pending or active follow order and clears its target.
+   This disables looking and aiming even at other targets.
+   With no follow order, both targets stay in effect. */
 void __fastcall command_script_clear_follow_target(long cs_index);
 
 /* Clears active look and aim targets and the follow target when they name the deleted object.

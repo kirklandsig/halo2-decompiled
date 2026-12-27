@@ -180,9 +180,10 @@ void juggernaut_choose_random(long excluded_player_index)
 			excluded_player_index != player_index)
 		{
 			s_player_datum *player = iterator.player;
-			bool waiting = player_respawn_is_queued(player_index) || player_is_out_of_lives(player_index);
+			bool queued_or_out_of_lives = player_respawn_is_queued(player_index) ||
+				player_is_out_of_lives(player_index);
 
-			if ((!waiting && player->unit_index != NONE) ||
+			if ((!queued_or_out_of_lives && player->unit_index != NONE) ||
 				(!(player->flags_word & k_player_connected_flag) && !(player->flags_word & k_player_has_left_flag)))
 				candidates[count++] = player_index;
 		}

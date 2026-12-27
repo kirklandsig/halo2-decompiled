@@ -195,7 +195,8 @@ CHECK_OFFSET(s_path_closest_view, point, 0x9c);
 
 // A sector edge, s_pathfinding_edge, with the low byte of its flags read as a signed number. An edge with
 // k_pathfinding_edge_requires_clearance_bit can be left out on a retry. Only crossings from the sector ring also test
-// its width against the actor's diameter.
+// its width against the actor's diameter. Both scans in path_collect_outgoing_links need this
+// signed-byte view to match the original stack layout.
 struct s_path_edge_view
 {
 	word vertices[k_pathfinding_edge_vertex_count];
@@ -204,6 +205,8 @@ struct s_path_edge_view
 	word next_edges[k_pathfinding_edge_side_count];
 	word nodes[k_pathfinding_edge_side_count];
 };
+CHECK_SIZE(s_path_edge_view, sizeof(s_pathfinding_edge));
+CHECK_OFFSET(s_path_edge_view, flags, offsetof(s_pathfinding_edge, flag_bytes));
 
 // The route that path_finalize_actor_route writes, for an actor at s_actor_view::has_valid_path. The count is signed
 // and the index unsigned here. s_flight_path_result and s_actor_move_request reset the index as a Boolean.
@@ -458,8 +461,8 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			if (node->target.type != NONE)
 				can_exclude = true;
 			else if (node->target.index >= 0 && node->target.index < pathfinding->edge_count)
-				// The edge view reads just the signed low byte of the flags.
-				can_exclude = TEST_FIELD_BIT(((dword)((s_path_edge_view const *)pathfinding->edges)[node->target.index].flags >>
+				// The original reads the low byte as signed. Its sign bit marks edges a retry can skip.
+				can_exclude = TEST_FIELD_BIT(((dword)(signed char)pathfinding->edges[node->target.index].flag_bytes[0] >>
 					k_pathfinding_edge_requires_clearance_bit) & 1);
 			if (can_exclude)
 			{
@@ -1190,10 +1193,11 @@ PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short 
 	}
 }
 
-/* Collects the links that lead out of a node's sector and returns how many there are. First come the allowed surface
-   links (jumps, climbs and the like), then the edges around a walkable sector or a start sector with no other exits.
-   The vertex words are unsigned, so comparisons with long NONE cannot reject them. Destination sectors also get a
-   word-sized check. */
+/* Collects links out of a node's sector and returns the number collected.
+   First come the allowed surface links (jumps, climbs and the like), then the edges around a walkable
+   sector or a start sector with no other exits. The surface scan stops at 64 links.
+   The vertex words are unsigned, so comparisons with long NONE cannot reject them. Destination sectors
+   also get a word-sized check. */
 // @retail 0x272020
 PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	s_path_node_key_view const *node, s_path_link_view *links, s_path_search_state const *state)
@@ -1213,6 +1217,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 			{
 				break;
 			}
+			// This view names the vertices and flags for each kind of move.
 			s_path_surface_link_view const *surface =
 				(s_path_surface_link_view const *)&pathfinding->surfaces[surface_index];
 			if (state->settings.flags & (1 << surface->type))

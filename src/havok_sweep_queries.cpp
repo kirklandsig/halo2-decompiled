@@ -1,4 +1,6 @@
 // @flags /O2 /GL- /GX
+// The sweep keeps the low and high endpoints of each box sorted on each axis.
+// A slot is a position in one of these lists. A grid cell covers an interval on x.
 // Bounds queries return overlapping owners (havok_sweep_query_bounds) or build sorted endpoint lists
 // for later casts (havok_sweep_collect_endpoints). havok_sweep_reorder_boxes sorts the boxes along x
 // while preserving references to them. The two functions at the top are helpers, the search for a
@@ -8,13 +10,15 @@
 #include <new>
 #include "havok_sweep_sorting.h"
 
+enum { k_havok_sweep_linear_scan_limit = 16 };
+
 // Returns the first entry whose key is at least as large as the target. Halves the search range until
 // its span is at most 16 entries, then scans forward. The scan can pass end and stops at the latest at
-// the sentinel.
+// the sentinel, the final entry whose key is at least as large as any search key.
 // @retail 0x2dfec0
 s_havok_sweep_sort_entry *c_havok_sweep_endpoint_search::first_not_below(s_havok_sweep_sort_entry *begin, s_havok_sweep_sort_entry *end, unsigned short key) const
 {
-	while (end - begin > 16)
+	while (end - begin > k_havok_sweep_linear_scan_limit)
 	{
 		s_havok_sweep_sort_entry *middle = begin + ((end - begin) >> 1);
 		if (middle->key < key)
@@ -123,7 +127,7 @@ struct s_havok_endpoint_list
 // The three axes share the storage immediately following the list headers.
 struct s_havok_overlap_endpoints
 {
-	s_havok_endpoint_list axes[3];
+	s_havok_endpoint_list axes[k_havok_sweep_axis_count];
 	s_havok_sweep_endpoint storage[1];
 };
 
@@ -226,10 +230,10 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 			// Reconstruct the overlaps at the preceding cell's lower endpoint.
 			// The scan will pick up boxes that start inside the cell when it reaches them.
 			int const low_x = box.low[0];
-			int const slot = low_x >> (k_havok_sweep_coordinate_bits - sweep->cell_shift);
-			if (slot > 0)
+			int const cell_index = low_x >> (k_havok_sweep_coordinate_bits - sweep->cell_shift);
+			if (cell_index > 0)
 			{
-				s_havok_sweep_grid_cell *cell = &sweep->cells[slot - 1];
+				s_havok_sweep_grid_cell *cell = &sweep->cells[cell_index - 1];
 				havok_sweep_toggle_box_bit(bits, cell->box);
 				unsigned short *held = cell->boxes.data;
 				for (int remaining = havok_sweep_list_count(cell->boxes) - 1; remaining >= 0; remaining--)
@@ -326,7 +330,7 @@ void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_bounds const *bou
 	{
 		s_havok_sweep_endpoint *storage = lists->storage;
 		long const capacity = found.size * 2 + 2;
-		for (int axis = 0; axis < 3; axis++)
+		for (int axis = 0; axis < k_havok_sweep_axis_count; axis++)
 		{
 			new (&lists->axes[axis]) s_havok_endpoint_list(storage + axis * capacity, capacity);
 		}
@@ -349,7 +353,7 @@ void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_bounds const *bou
 		kept++;
 	}
 	s_havok_endpoint_list *list = lists->axes;
-	for (int axis = 3; axis != 0; axis--)
+	for (int axis = k_havok_sweep_axis_count; axis != 0; axis--)
 	{
 		havok_sweep_sort_collected_endpoints(list->data, list->size - 1);
 		list++;
@@ -453,7 +457,7 @@ void c_havok_axis_sweep::havok_sweep_reorder_boxes()
 			cell.boxes.data[j] = (unsigned short)remap.data[cell.boxes.data[j]];
 		}
 	}
-	for (long axis = 0; axis < 3; axis++)
+	for (long axis = 0; axis < k_havok_sweep_axis_count; axis++)
 	{
 		s_havok_sweep_endpoint *endpoint = axes[axis].data;
 		for (long i = 0; i < havok_sweep_list_count(axes[axis]); i++, endpoint++)

@@ -178,9 +178,11 @@ void c_ui_widget::focus_previous_sibling()
 	}
 }
 
-/* Checks whether a current or pending screen in front blocks list activation. Each kind of screen has a channel
-   (e_window_channel), with a window slot for each controller and one shared by all. Dialogs and submenus are
-   checked at the widget's window slot. A lookup of a shared-only channel succeeds only at the shared slot. */
+/* Returns true if a current or pending screen in front blocks list activation.
+   The widget must belong to a screen. Its channel (e_window_channel) determines which screens can block it.
+   Menus, submenus and dialogs have a window for each controller and a shared window.
+   Other channels have only a shared window. The function checks dialogs and submenus at the widget's
+   window slot. A lookup of a shared-only channel succeeds only at the shared slot. */
 // @retail 0x22ef1b
 bool c_widget::widget_has_overlying_window()
 {

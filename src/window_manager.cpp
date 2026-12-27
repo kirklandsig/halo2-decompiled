@@ -786,7 +786,8 @@ long minimal_storage_size_in_blocks()
 		saved_film_size_in_blocks() + 1;
 }
 
-/* Deletes the edited game variant's file, or only plays a sound for a built-in one, and stops editing it. */
+/* Tries to delete the edited game variant's file. For a built-in variant it only plays an error sound.
+   Editing ends and the file index clears even if deletion fails. */
 // @retail 0x148a2c
 void game_variant_remove_custom()
 {
@@ -804,7 +805,8 @@ void game_variant_remove_custom()
 	g_window_manager.edited_variant_file_index = NONE;
 }
 
-/* Clears the profile index after deleting a custom profile or playing a sound for a built-in one. */
+/* Tries to delete the edited profile's file. For a built-in profile it only plays an error sound.
+   The profile index clears even if deletion fails. */
 // @retail 0x148afb
 void profile_edit_delete()
 {
@@ -1285,9 +1287,9 @@ bool __stdcall window_manager_is_controller_required(long controller)
 	return result;
 }
 
-/* Tells whether the menus hold this controller's input, even while a screen opens or closes.
-   Checks the first window with a current or queued screen in the controller's own slot.
-   If that window does not capture the input, or there is no such window, checks the shared slot the same way. */
+/* Returns true if the menus block normal gameplay input from this controller, even while a screen opens or closes.
+   Checks whether the focused widget accepts this controller in the first window with a current or queued screen
+   in the controller's own slot. If that test fails or there is no such window, checks the shared slot the same way. */
 // @retail 0x148fff standard
 bool __stdcall window_manager_is_input_captured(long controller_index)
 {

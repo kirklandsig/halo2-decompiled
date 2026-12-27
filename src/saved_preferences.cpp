@@ -271,7 +271,8 @@ void global_preferences_set_defaults(void)
 	global_preferences_globals.dirty = true;
 }
 
-// Brings the languages, menu choices and bandwidth samples of a loaded record back within their limits.
+// Corrects invalid languages and menu choices and checks both bandwidth sample counts.
+// An invalid count clears both sample histories.
 // The variant name is terminated in the supplied record, but the four profile names are terminated
 // in the current settings.
 // @retail 0x121280

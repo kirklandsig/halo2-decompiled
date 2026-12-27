@@ -14,7 +14,9 @@ struct s_path_node_position;
 struct s_obstacle_list;
 
 /* The trace records the blocking edge (0xffff for none) or obstacle (NONE for none) and its group.
-   The sector comes from the center line at the reported distance. */
+   The sector comes from the center line at the reported distance. If the trace rejects the start,
+   the sector and group stay NONE, both hit indices indicate no hit and distance stays at the
+   requested distance. */
 struct s_avoidance_trace
 {
 	real distance;
@@ -43,7 +45,8 @@ CHECK_OFFSET(s_path_trace_result, point, 4);
 /* At a blocking edge, sector_index is the sector being left and point keeps the origin's height.
    Otherwise edge_index is 0xffff. A clear trace gives the requested end point and distance even
    if it reaches the target sector early. A target missed at the distance limit gives that end
-   point but distance zero.
+   point but distance zero. A sector with no usable exit gives the requested end point and
+   distance, with blocked set and sector_index still in that sector.
    jump_transition_distance records the first crossing of an edge with bit 9 set into a sector
    without the +z flag. It is -0.1 if the first sector examined lacks that flag and stays at the
    largest real if the trace records no transition. */
@@ -68,8 +71,9 @@ CHECK_OFFSET(s_path_trace_result, edge_index, offsetof(s_sector_trace_result, ed
    at the distance limit. Start at origin in sector_index and follow direction up to distance
    or until the trace reaches target_sector_index (NONE for no target).
    Two tolerances apply at the limit. A crossing up to 0.0001 units beyond it is still tested
-   for a blockage like any other. Farther out only a crossing into the target counts, as clear,
-   if it is less than 0.01 units beyond the limit.
+   for a blockage like any other. Farther out, a trace with no target ends as clear.
+   With a target, the trace ends as clear only if the crossing enters the target sector
+   less than 0.01 units beyond the limit. Otherwise it reports a missed target.
    An optional location can rule out edges with bit 7 set. A crossing more than 0.1 units behind
    the previous one or another clear crossing after 201 crossings ends the trace as clear.
    The trace is clear if pathfinding is null, the start sector is invalid
@@ -104,12 +108,15 @@ bool __fastcall line_plane_intersection_parameter(
 	point3f const *point, vector3f const *direction, plane3f const *plane, real *parameter);
 
 /* Returns true for a missing start sector or a blocked route. Unless skip_edge_checks is set,
-   the starting sector must face upward along +z. The trace then tests the center and both
-   sides at radius. A side hit counts only
-   if the center or the way from the hit to the end is blocked. Obstacle tests still run with edge
-   checks off. They skip ignored_obstacle and, with ignore_flagged, obstacles with bit 0 set.
+   the starting sector must face upward along +z. The trace then tests the center and both sides.
+   Each side starts one radius from the center or closer if an edge blocks the way there.
+   A side hit counts only if the center or the way from the hit to the end is blocked.
+   Obstacle tests still run with edge checks off. They skip ignored_obstacle and, with
+   ignore_flagged, obstacles with bit 0 set.
    stop_at_goal discounts the last radius except for a blocked center outside the requested sector.
-   trace records the nearest obstruction and the sector on the center line. */
+   trace records the nearest obstruction when there is one. A blocked result can have neither
+   an edge nor an obstacle. Unless the start is rejected, the sector comes from the center line
+   at the reported distance. */
 bool __stdcall avoidance_trace_clearance(
 	s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles, short ignored_obstacle,
 	point2f const *origin, long sector, long target_sector, point2f const *direction, real radius,
@@ -117,7 +124,8 @@ bool __stdcall avoidance_trace_clearance(
 	s_avoidance_trace *trace);
 
 /* Returns true and writes the ending sector if the horizontal trace is clear.
-   A negligible horizontal distance leaves the actor in sector_index. */
+   A negligible horizontal distance leaves the actor in sector_index. A blocked trace leaves
+   output_sector untouched. */
 bool __fastcall path_find_reachable_sector(
 	point3f const *origin, point3f const *target, long sector_index, long *output_sector);
 

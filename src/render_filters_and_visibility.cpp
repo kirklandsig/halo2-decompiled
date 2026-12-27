@@ -67,6 +67,12 @@
 #include "pixel_shader_words.h"
 #include "device_push_words.h"
 
+#define k_texture_frame_tolerance 0.0001f
+#define k_maximum_texture_detail_bias 4.0f
+#define k_maximum_texture_detail_level 2.0f
+#define k_line_width_one 0x3f800000  // The device takes the bits of 1.0f.
+#define k_shadow_blur_passes 2.0f
+#define k_shadow_blur_distortion 2.0f
 #define k_visibility_pixel_limit 65535
 #define k_light_sample_search_distance_squared 1048576.0f
 #define k_pixel32_alpha_green_mask 0xff00ff00
@@ -125,7 +131,7 @@ void __stdcall shader_state_bind_textures(s_render_reset_state *state)
 		{
 			long bitmap = 0;
 			real bias = 0.0f;
-			if (!(fabs(entry->frame) < 0.0001f))
+			if (!(fabs(entry->frame) < k_texture_frame_tolerance))
 			{
 				long count = g_tag_instances[entry->bitmap_tag & k_tag_index_mask].bitmap->bitmap_count;
 				bitmap = texture_floor((real)fmod(entry->frame, count));
@@ -134,11 +140,11 @@ void __stdcall shader_state_bind_textures(s_render_reset_state *state)
 			{
 				real adjusted = 0.0f;
 				if (!g_render_view_storage.uses_detail_override)
-					adjusted = PIN(entry->detail_bias + state->scale_bias - 0.5f, 0.0f, 4.0f);
+					adjusted = PIN(entry->detail_bias + state->scale_bias - 0.5f, 0.0f, k_maximum_texture_detail_bias);
 				bias = adjusted;
 			}
 			real level = (real)texture_floor(bias);
-			long level_index = (long)PIN(level, 0.0f, 2.0f);
+			long level_index = (long)PIN(level, 0.0f, k_maximum_texture_detail_level);
 			if (entry->detail_level > (real)level_index)
 			{
 				texture_stage_bind_tag_bitmap(entry->bitmap_tag, (short)bitmap, (short)index, bias);
@@ -850,7 +856,7 @@ inline real segment_get_point_fraction(const point3f *start, const point3f *poin
 
 	real length = (real)sqrt(segment_reference->k * segment_reference->k +
 		segment_reference->j * segment_reference->j + segment_reference->i * segment_reference->i);
-	if (length > 0.0001f)
+	if (length > k_real_math_minimum_length)
 	{
 		real inverse = 1.0f / length;
 		segment_reference->i *= inverse;
@@ -897,19 +903,19 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 				return;
 			}
 			// Both searches require distances below 1024 units. The first defaults to sample zero.
-			real closest_distance = k_light_sample_search_distance_squared;
+			real closest_distance_squared = k_light_sample_search_distance_squared;
 			long nearest = 0;
 			for (long i = 0; i < count; ++i)
 			{
-				real distance = distance_sq3f(&source->entries[i].position, position);
-				if (distance < closest_distance)
+				real distance_squared = distance_sq3f(&source->entries[i].position, position);
+				if (distance_squared < closest_distance_squared)
 				{
-					closest_distance = distance;
+					closest_distance_squared = distance_squared;
 					nearest = i;
 				}
 			}
 			// The opposite side includes samples at right angles to the nearest.
-			real other_distance = k_light_sample_search_distance_squared;
+			real other_distance_squared = k_light_sample_search_distance_squared;
 			vector3f delta;
 			vector3d_from_points3d(&source->entries[nearest].position, position, &delta);
 			s_structure_light_sample const *first = &source->entries[nearest];
@@ -927,12 +933,12 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 					{
 						vector3f difference;
 						vector3d_from_points3d(&source->entries[i].position, position, &difference);
-						real distance = difference.k * difference.k;
-						distance += difference.j * difference.j;
-						distance += difference.i * difference.i;
-						if (distance < other_distance)
+						real distance_squared = difference.k * difference.k;
+						distance_squared += difference.j * difference.j;
+						distance_squared += difference.i * difference.i;
+						if (distance_squared < other_distance_squared)
 						{
-							other_distance = distance;
+							other_distance_squared = distance_squared;
 							opposite = i;
 						}
 					}
@@ -985,7 +991,7 @@ long g_render_mode_target;
 // @retail 0x445d0
 void render_mode_end(void)
 {
-	if (!(fabs(g_stipple_opacity - 1.0f) < 0.0001f))
+	if (!(fabs(g_stipple_opacity - 1.0f) < k_stipple_opacity_tolerance))
 	{
 		D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
 		g_stipple_opacity = 1.0f;
@@ -1032,7 +1038,7 @@ void immediate_primitive_begin(long primitive)
 	if (g_immediate_primitive_type != primitive)
 	{
 		immediate_primitive_end();
-		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, 0x3f800000);  // 1.0
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, k_line_width_one);
 		switch (primitive)
 		{
 		case _immediate_primitive_lines: D3DDevice::Begin(D3DPT_LINELIST); break;
@@ -1166,7 +1172,7 @@ bool weather_particles_set_shader(bool lines)
 // @retail 0x1ed70
 void immediate_draw_line_strip(color4f const *color, short_point2d const *points, short count)
 {
-	// Both arguments are read through their addresses to match the original's code.
+	// The points and count are read through their addresses to match the original's code.
 	short_point2d const *const *points_reference = &points;
 	short const *count_reference = &count;
 	short vertex_count = *count_reference;
@@ -1363,9 +1369,10 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Requests a new visibility test for the water plane and tells whether to draw it. The test clears stencil at
-// visible pixels. Without a slot the water is hidden. With a slot it stays visible unless the set read this
-// frame has the test bit set and the valid slot's stored visible fraction is zero.
+// Requests a visibility test for the water plane and returns true if the renderer should draw the water.
+// When the test runs, it clears stencil at visible pixels. A pending result can prevent a new test.
+// Without a slot the water is hidden. With a slot it stays visible unless the set read this frame has
+// the test bit set and the valid slot's stored visible fraction is zero.
 // @retail 0x3c270
 bool __stdcall water_test_visibility(dword water_state)
 {
@@ -1390,10 +1397,11 @@ bool __stdcall water_test_visibility(dword water_state)
 			s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[index];
 			if (slot->valid)
 			{
-				long frame = (counter + 1) % k_visibility_test_frame_count;
+				// This is the set that visibility_slots_read_results checks, two frames behind the draw.
+				long set = (counter + 1) % k_visibility_test_frame_count;
 				key.amount = PIN(slot->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 				valid = true;
-				test_bit_clear = (g_visibility_test_storage.visibility.bitsets[frame][index >> (long)k_visibility_slot_word_shift] &
+				test_bit_clear = (g_visibility_test_storage.visibility.bitsets[set][index >> (long)k_visibility_slot_word_shift] &
 					(1 << (index & (long)k_visibility_slot_bit_mask))) == 0;
 			}
 			else
@@ -1573,8 +1581,8 @@ long render_filter_blur(long source, real passes, real distortion, real falloff,
 // @retail 0x222a0
 void shadow_map_blur(void)
 {
-	render_filter_blur(_render_target_object_shadow, 2.0f, 2.0f, 0.5f, _render_target_object_shadow_blur, NONE,
-		_render_target_object_shadow, 1, 1, 0.0f, 0.0f);
+	render_filter_blur(_render_target_object_shadow, k_shadow_blur_passes, k_shadow_blur_distortion, 0.5f,
+		_render_target_object_shadow_blur, NONE, _render_target_object_shadow, 1, 1, 0.0f, 0.0f);
 }
 
 // Sets the pixel shader that copies the color and alpha of the first texture.
@@ -1688,8 +1696,8 @@ bool g_bloom_mask_drawn;
 
 // Blurs color above the brightness threshold to make a glow at the given strength.
 // Adds the glow to the view or replaces the view with it if discard_destination is set.
-// Blending reduces bloom over bright colors. When enabled, the glow mask in the view's alpha
-// is scaled by composite_alpha. Cutscene scripts can override the settings.
+// Blending reduces bloom over bright colors. If the renderer drew a glow mask in the view's alpha,
+// composite_alpha scales its contribution to the glow. Cutscene scripts can override the settings.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,
 	real brightness_weight, bool blend, bool discard_destination)

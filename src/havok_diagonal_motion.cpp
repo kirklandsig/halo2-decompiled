@@ -37,7 +37,7 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 
 	// Integrate the rotation with angular velocity as a quaternion whose scalar part is zero.
 	c_havok_rotation_quaternion spin;
-	havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(k_havok_motion_half_step), world_angular_velocity);
+	havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(k_havok_half_angular_velocity_factor), world_angular_velocity);
 	havok_clear_w(spin.vector);
 	c_havok_rotation_quaternion change;
 	// Multiplication and normalization use two views of the same four rotation components.

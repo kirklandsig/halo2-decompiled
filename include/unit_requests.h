@@ -70,8 +70,9 @@ struct s_unit_request
 			byte unknown07;
 			vector3f facing;
 		} melee_animation;
-		/* When opening or closing, finish_immediately finishes matching animations on the unit and
-		   its children at once. Otherwise should_hold_animation pauses the playing channels. */
+		/* When opening or closing, finish_immediately equal to 1 finishes matching animations
+		   on the unit and its immediate children at once. Otherwise, should_hold_animation
+		   equal to 1 pauses the unit's playing transition, base and slow movement channels. */
 		struct
 		{
 			byte finish_immediately;

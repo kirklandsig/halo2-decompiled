@@ -579,7 +579,8 @@ bool world_buffer_append(c_simulation_world_state *world, long size, const void 
 
 #include "texture_cache_allocation_retry.h"
 
-// Borrows memory from the texture cache for the packed join data; false if there is none.
+// Returns true if it borrows a buffer from the texture cache for the compressed join data.
+// It starts the received byte count at zero. If no buffer is available, it returns false.
 // @retail 0x6a8a0
 bool world_buffer_allocate(c_simulation_world_state *world)
 {
@@ -656,7 +657,8 @@ bool simulation_world_update_queue_push(c_simulation_world_state *world, const s
 	return result;
 }
 
-// Takes the oldest update out of the queue and frees its block.
+// Copies the oldest queued update into data, removes it from the queue and frees its block.
+// The caller must ensure the queue contains an update.
 // @retail 0x6ac30
 void simulation_world_update_queue_pop(c_simulation_world_state *world, s_simulation_block_data *data)
 {
@@ -781,7 +783,7 @@ bool simulation_machine_is_ready(const s_machine_address *address)
 // @retail 0x6a2e0
 void simulation_world_confirm_players(c_simulation_world_state *world)
 {
-	dword established = simulation_world_get_shared_players(world);
+	dword shared_player_mask = simulation_world_get_shared_players(world);
 	for (long i = 0; i < k_player_control_count; i++)
 	{
 		s_simulation_world_player *player = &world->players[i];
@@ -793,7 +795,7 @@ void simulation_world_confirm_players(c_simulation_world_state *world)
 			{
 				s_simulation_owner_player *owner_player = &world->owner->players.players[i];
 				if (!memcmp(key, owner_player->key, sizeof(key)) && !owner_player->has_left_game &&
-					(established & (1 << i)) && !player->is_invalidated)
+					(shared_player_mask & (1 << i)) && !player->is_invalidated)
 					player->is_confirmed = true;
 			}
 		}
@@ -1088,7 +1090,8 @@ static inline long world_time_since(long time)
 	return world_time_get() - time;
 }
 
-// Set at the start of a map until a view of the authority is established.
+// Set at the start of a map so the first connection to the authority skips the restart.
+// Establishing that view or losing host status clears the flag.
 byte g_simulation_awaiting_first_authority;
 // Set when the authority was joined anew, so that the next update restarts the game.
 byte g_simulation_restart_requested;
@@ -1174,7 +1177,7 @@ void simulation_world_view_established(c_simulation_world_state *world, c_simula
 	}
 }
 
-// Frees all views and moves a joining, running or suspended world to the disconnected state.
+// Frees all views and disconnects a world that is joining, running, suspending or suspended.
 // @retail 0x6b040
 void simulation_world_disconnect(c_simulation_world_state *world)
 {
@@ -1668,8 +1671,8 @@ bool simulation_update_write_to_buffer(long capacity, byte *destination, void *b
 	return result;
 }
 
-// Decodes a tick update from a buffer; false if it is not valid. A stream that starts with the debug marker
-// 'debg' (0x64656267) is refused.
+// Clears the tick block and returns true if it decodes a valid update from the buffer.
+// An invalid update or a stream that starts with the debug marker 'debg' (0x64656267) returns false.
 // @retail 0x68670
 bool simulation_update_read_from_buffer(void *block, byte *source, long size)
 {
@@ -2144,7 +2147,8 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 		world->state = _world_distributed_authority;
 		g_current_game->simulation_mode = _simulation_distributed_authority;
 		// The distribution reserves the table's storage as an array of bytes.
-		// Its replicated_entries.slot_table points to the same table.
+		// replicated_entries.slot_table points here too. Taking the address directly
+		// avoids loading that pointer, as in the original's code.
 		replication_table_take_ownership((s_replication_entity_table *)world->distribution->entities);
 		simulation_world_rebuild_players(world);
 		// The host restores missing objects and regroups breakable surfaces.
@@ -2278,16 +2282,16 @@ __declspec(noinline) bool motion_state_is_valid(const s_player_motion_state *sta
 // authority of a distributed game it also applies the motion that the machines of remote players sent for
 // them.
 // @retail 0x69110
-void __stdcall simulation_world_collect_controls(c_simulation_world_state *world, s_simulation_tick_controls *input)
+void __stdcall simulation_world_collect_controls(c_simulation_world_state *world, s_simulation_tick_controls *controls_out)
 {
-	input->player_mask = 0;
-	input->actor_mask = 0;
+	controls_out->player_mask = 0;
+	controls_out->actor_mask = 0;
 	s_simulation_world_player *player = world->players;
 	for (long i = 0; i < k_player_control_count; i++, player++)
 	{
 		if (player->player_index != NONE &&
-			simulation_controller_get_action((s_simulation_controller *)player, &input->actions[i]))
-			input->player_mask |= 1 << i;
+			simulation_controller_get_action((s_simulation_controller *)player, &controls_out->actions[i]))
+			controls_out->player_mask |= 1 << i;
 	}
 
 	// The host consumes each remote motion once, even when validation fails.
@@ -2298,12 +2302,11 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
 	for (long j = 0; j < k_player_control_count; j++,
 		state_cursor = (const long *)((const byte *)state_cursor + sizeof(s_simulation_world_player)))
 	{
-		s_simulation_world_player *player =
-			(s_simulation_world_player *)((byte *)state_cursor - (long)offsetof(s_simulation_world_player, control_mode));
+		s_simulation_controller *player =
+			(s_simulation_controller *)((byte *)state_cursor - (long)offsetof(s_simulation_controller, control_mode));
 		if (player->player_index != NONE && *state_cursor == _control_remote_on_host)
 		{
-			c_simulation_view *view = simulation_world_find_view_by_address((c_simulation_world_state *)player->world,
-				(const s_machine_address *)player->machine);
+			c_simulation_view *view = simulation_world_find_view_by_address(player->world, &player->machine);
 			if (view)
 			{
 				c_control_replicator *source = &VIEW_STORAGE(view)->control_channel;
@@ -2329,14 +2332,14 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
 	for (; k < k_actor_control_count; k++, actor++)
 	{
 		if (actor->actor_index != NONE &&
-			simulation_world_actor_get_control(actor, &input->actor_indices[k],
-				(s_unit_control_input *)input->actor_states[k]))
-			input->actor_mask |= 1 << k;
+			simulation_world_actor_get_control(actor, &controls_out->actor_indices[k],
+				(s_unit_control_input *)controls_out->actor_states[k]))
+			controls_out->actor_mask |= 1 << k;
 	}
 }
 
-// Fills in the update of the next tick from the game, or on a synchronous client takes it from the queue.
-// The caller must clear the block first.
+// Fills the next tick update from the game or takes it from a synchronous client's queue.
+// The caller must clear the block first. A synchronous client must have a tick in the queue.
 // @retail 0x69260
 void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simulation_block_data *block)
 {
@@ -2370,7 +2373,8 @@ void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simula
 		simulation_world_update_queue_pop(world, block);
 }
 
-// Clears the block and fills it with the update of the next tick, from the game or from a synchronous client's queue.
+// Clears the block and fills it with the next tick update from the game or a synchronous client's queue.
+// A synchronous client must have a tick in the queue before this call.
 // A client checks the sequence number, game time and random seed against its own. A mismatch marks it out of sync.
 // The repeated client test matches the original's code.
 // @retail 0x682e0

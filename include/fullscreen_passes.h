@@ -19,7 +19,8 @@ struct color3f;
 struct s_coefficient_layout;
 struct s_render_model_matrix_set;
 
-/* The light on one corner of a triangle: the index of a block of 16 reals, kept as a real, and four weights in it. */
+/* One triangle corner stores a block index as a real and four weights.
+   The selected block of 16 reals holds a base color and the changes that the weights apply to it. */
 struct s_sample_point
 {
 	real index;
@@ -209,7 +210,8 @@ void __stdcall screen_transition_draw_bitmap(
 	color3f const *color, real strength, bool zero_tinted_alpha, bool inverse, bool alternate_target,
 	bool screen_target, bool simple, bool zero_simple_alpha);
 
-/* Overlays two bitmaps at screen center with separate scales, angles in radians and opacities.
+/* Adds two bitmaps to the picture at screen center with separate scales and angles in radians.
+   first_alpha and second_alpha weight their colors. The picture underneath keeps its full strength.
    Skips an inactive transition or a tag of NONE. */
 void __stdcall screen_transition_draw_rotating_layers(
 	long tag, long first_bitmap, real first_alpha, real first_angle, real first_scale, long second_bitmap,

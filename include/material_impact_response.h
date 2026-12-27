@@ -65,10 +65,10 @@ s_global_material *__fastcall global_material_get_by_index(c_surface_material_in
    from a table of responses, the material ones from the variants of the material that was hit.
    Sounds and effects are chosen independently. The search starts with the supplied tag unless it is NONE.
    For each entry still missing, the search tries the source material and then its parents.
-   Each lookup tries the hit material and its parents. Extra tags come from the
-   hit material itself. variant selects a slot from 0 to 6, or NONE to skip them. Sliding and rolling use
-   fixed slots when enabled. Each output is optional. Missing tags give NONE, as do events beyond every
-   local camera's range unless ignore_distance is set. */
+   Each lookup tries the hit material and its parents. A sound or effect entry can request an extra
+   tag from the hit material itself. variant selects a slot from 0 to 6, or NONE to skip extra tags.
+   Sliding and rolling use fixed slots when extra tags are enabled. Each output is optional.
+   Missing tags give NONE, as do events beyond every local camera's range unless ignore_distance is set. */
 void __fastcall material_effects_select_tags(
 	long tag_index, bool ignore_distance, point3f const *point,
 	c_surface_material_index source_material_index, c_surface_material_index hit_material_index,

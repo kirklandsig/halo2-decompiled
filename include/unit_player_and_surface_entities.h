@@ -26,19 +26,19 @@ struct s_game_engine_player_update;
 struct s_entity_slot
 {
 	long id; /* Low 10 bits identify the entry. The top four bits distinguish successive uses. */
-	short definition_index;
+	short handler_index; /* Entity type in the simulation's registry, or NONE for a free slot. */
 	byte has_game_entity;
 	signed char pending_event_count;
 	long slot; /* Surface group 0 to 7, or NONE after removal. */
 };
-CHECK_OFFSET(s_entity_slot, definition_index, 0x4);
+CHECK_OFFSET(s_entity_slot, handler_index, 0x4);
 CHECK_OFFSET(s_entity_slot, slot, 0x8);
 
 /* Creation data sent once for a unit. Later changes travel in s_unit_entity_update. */
 struct s_unit_entity_state
 {
 	long scenario_index; /* Scenario placement, or NONE for a unit created during play without one. */
-	long definition_index;
+	long definition_index; /* Tag that defines the unit. */
 	byte map_item_index; /* Scenario equipment index, or 0xff for none. */
 	byte unknown09[3];
 	long emblem_settings;
@@ -68,8 +68,8 @@ public:
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 	virtual void describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer);
 
-	/* Write the estimate through the address in bits. Include 14 unit presence bits. */
-	virtual void estimate_update_bits(long entity, long pending_update, long bits);
+	/* Write the estimate through the address in bits_address. Include 14 unit presence bits. */
+	virtual void estimate_update_bits(long entity, long pending_update, long bits_address);
 
 	/* Write the unit's placement, appearance and optional team. */
 	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
@@ -167,7 +167,7 @@ public:
 	/* Return true if a player owns this entity and the call clears that player's entity identifier.
 	   Return false if no player owns it. */
 	virtual bool remove_from_game(s_entity_slot *entity);
-	virtual bool is_valid(long entity) { return true; }
+	virtual bool accept_on_host_change(long entity) { return true; }
 
 	/* Write update relevance and period to the caller's buffer. */
 	virtual void describe_update(long request, dword *update, long buffer_size, char *buffer);
@@ -225,10 +225,10 @@ public:
 	/* Reset the entity's group number to NONE and always return true. */
 	virtual bool remove_from_game(s_entity_slot *entity);
 	/* Always return true so a new host can keep the surface group.
-	   The host calls c_simulation_entity_definition::is_valid for every entity type.
+	   The host calls c_simulation_entity_definition::accept_on_host_change for every entity type.
 	   This call also records the entity's identifier for groups 0 to 7.
 	   Other group numbers have no effect. */
-	virtual bool register_surface_group(s_entity_slot *entity);
+	virtual bool accept_on_host_change(s_entity_slot *entity);
 
 	/* Write update relevance and period to the caller's buffer. */
 	virtual void describe_update(long request, dword *update, long buffer_size, char *buffer);

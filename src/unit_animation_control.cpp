@@ -224,13 +224,6 @@ struct s_unit_animation_object
 	short animation_control_offset;
 };
 
-/* Entry in g_object_headers for a unit. */
-struct s_unit_animation_object_header
-{
-	byte unknown00[8];
-	s_unit_animation_object *object;
-};
-
 /* This view of s_unit_animation_control in unit_animation_access.h stores the delay as an unsigned byte and the
    angle limits as longs. The stance lookup decrements a signed delay. An aiming screen is a grid of animation
    frames, one for each step of yaw and pitch. Its frame counts and angle steps give the limits, which are
@@ -318,7 +311,8 @@ CHECK_SIZE(s_animation_node_orientation, 1 << k_orientation_size_shift);
 CHECK_OFFSET(s_unit_record, death_delay_ticks, 0x1f4);
 CHECK_OFFSET(s_unit_record, eye_target_point, 0x1a4);
 
-#define UNIT_ANIMATION_OBJECT(index) (((s_unit_animation_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
+// The animation view separates the eye tracking byte from the rest of the unit flags.
+#define UNIT_ANIMATION_OBJECT(index) ((s_unit_animation_object *)OBJECT_DATUM_AT(index))
 #define UNIT_ANIMATION_STATE(unit) ((s_animation_state *)((byte *)(unit) + (unit)->animation_state_offset))
 #define UNIT_ANIMATION_CONTROL(unit) ((s_unit_animation_control *)((byte *)(unit) + (unit)->animation_control_offset))
 #define UNIT_DIALOGUE_STATE(unit) ((s_unit_dialogue_state *)((byte *)(unit) + (unit)->dialogue_offset))
@@ -447,7 +441,8 @@ bool unit_eyes_can_look(long unit_index)
 	return result;
 }
 
-// Moves the root of a unit into the frame of the object that its scripted animation is attached to, if any.
+// Places the unit's root relative to the object its scripted animation follows.
+// Applies that object's first node transform if the object still exists.
 // @retail 0x112dc0
 void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix)
 {
@@ -684,7 +679,8 @@ bool unit_animation_base_is_unfinished(long unit_index)
 			!unit_animation_state_finished(state);
 }
 
-// Tells whether an action overlay or the base animation of the unit has the given name.
+// Returns true if the name matches either action overlay's set or the requested base set.
+// The base channel must have a clip, but the graph can supply a different set.
 // @retail 0x114040
 bool unit_animation_is_playing_name(long unit_index, long name)
 {
@@ -1949,7 +1945,8 @@ PRIVATE __forceinline void vector_to_unit_space(transform4x3f const *matrix, vec
 
 // Adds the unit's overlays to the base pose. Both action channels come first, followed by a flinch
 // or default overlay, dual weapon poses, a fallback overlay driven by sound, ride acceleration,
-// aim, look and grips. The sound fallback applies only without a periodic animation.
+// aim, look and grips. The periodic animation supplies lip poses selected by the sound.
+// The sound fallback applies only when that animation is absent.
 // A positive seat weight scales flinches. The look angles are relative to the aim angles.
 // @retail 0x112070
 void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_mask, long node_count,
@@ -2038,8 +2035,8 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 						lowered_screen = (s_aiming_screen const *)animation_graph_get_aiming_screen(graph, lowered);
 					if (raised_screen || lowered_screen)
 					{
-						// Here and below, the unit's aim and look directions are reached by byte offset to
-						// match the original's code.
+						// These two byte offsets give &unit->aim_direction here and &unit->look_vector
+						// below. The offsets match the original's code.
 						vector_to_unit_space(&matrix, (vector3f *)((byte *)unit + (long)offsetof(s_unit_record, aim_direction)), &projected);
 						vector3f_get_yaw_and_pitch(&angles, &projected);
 						word_flags_set(&control->flags, _aim_limits_bit, true);
@@ -2152,9 +2149,10 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 	}
 }
 
-// Fades the hold of the unit's limbs on its vehicle and its weapon in over 0.267 seconds or out over a
-// quarter of that, and pulls the limbs to both. A unit with two weapons does not reach for one with its
-// other hand.
+// Pulls the unit's limbs toward its vehicle and weapon as each hold fades in or out.
+// Each hold fades in over 0.267 seconds and out over a quarter of that.
+// With two weapons, the reach toward the primary weapon fades out. The remaining weight
+// still pulls the limbs toward it during the fade.
 // @retail 0x1130f0
 void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes)
 {
@@ -2716,7 +2714,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 						{
 							// Never remove a replicated client copy. Keep the last death pose if the body stays.
 							bool should_destroy = false;
-							if ((bool)((definition->flags >> _unit_destroy_without_death_animation_bit) & 1))
+							if ((bool)((definition->flags >> _unit_destroy_on_death_bit) & 1))
 							{
 								if (unit_animation_get_name(unit_index) != _animation_death_airborne ||
 									(unit_data->motion_state_flags & k_motion_at_rest))
@@ -2924,9 +2922,9 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
 	long lookup = g_unit_hit_animation_index_table[type];
 	bool force_overlay = false;
 	bool result = false;
-	long animation = NONE;
+	long indexed_set = NONE;
 	if (lookup != NONE)
-		animation = g_unit_animation_hit_reaction_table[lookup];
+		indexed_set = g_unit_animation_hit_reaction_table[lookup];
 	c_animation_channel *overlay;
 	if (set != NONE)
 	{
@@ -2946,26 +2944,26 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
 					force_overlay = true;
 			}
 		}
-		if (animation != NONE)
+		if (indexed_set != NONE)
 		{
 			// Try the directional hit on a copy before committing to a new base set.
 			byte channel_storage[sizeof(c_animation_channel)];
 			c_animation_channel *channel = (c_animation_channel *)channel_storage;
 			channel->copy_from(&state->channels[_animation_channel_base]);
-			if (!state->channel_play_indexed(channel, animation, side, variant, 0, 0))
+			if (!state->channel_play_indexed(channel, indexed_set, side, variant, 0, 0))
 				force_overlay = true;
 		}
 		// Try a lighter flinch or the alternate death on the overlay channel.
 		if (force_overlay)
 		{
-			if (animation == _animation_hard_flinch)
+			if (indexed_set == _animation_hard_flinch)
 			{
-				animation = _animation_soft_flinch;
+				indexed_set = _animation_soft_flinch;
 				set = NONE;
 			}
-			else if (animation == _animation_indexed_death_over_threshold)
+			else if (indexed_set == _animation_indexed_death_over_threshold)
 			{
-				animation = _animation_indexed_death;
+				indexed_set = _animation_indexed_death;
 				set = NONE;
 			}
 			else
@@ -2986,7 +2984,7 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
 	{
 		long selected_mode = _string_id_current;
 		long play_flags = k_animation_set_tries_default_set_flag;
-		if (animation != NONE)
+		if (indexed_set != NONE)
 			play_flags = k_animation_set_tries_default_set_flag | k_animation_set_accepts_names_flag |
 				k_animation_set_only_looks_up_flag;
 		if ((unit->parent_index == NONE || unit->parent_seat_index == NONE) && mode != NONE)
@@ -2994,18 +2992,18 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
 		result = unit_animation_base_change(unit_index, selected_mode, _string_id_current, _string_id_current, selected_set,
 			0.0f, false, play_flags);
 	}
-	if (animation != NONE)
+	if (indexed_set != NONE)
 	{
 		// Report the actual side and variant selected by the graph.
 		bool animated;
 		if (overlay)
 		{
-			animated = state->channel_play_indexed(overlay, animation, side, variant, side_out, variant_out);
+			animated = state->channel_play_indexed(overlay, indexed_set, side, variant, side_out, variant_out);
 			if (animated)
 				control->is_playing_hit_reaction = true;
 		}
 		else
-			animated = state->play_indexed(animation, side, variant, side_out, variant_out);
+			animated = state->play_indexed(indexed_set, side, variant, side_out, variant_out);
 		if (animated)
 		{
 			*played_indexed_animation = result = true;

@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* Lists and screens of the menus. In a list, attach_items or the constructor makes the rows, initialize focuses
    the present choice, bind_item_row fills in a row and handle_item acts on the chosen one.
+   In bind_item_row, item is the widget. In handle_item it points to the row record's index in the list pool.
    A game variant is a set of rules for a multiplayer game. Where to start for each subject:
    - emblem availability and bit vectors: player_emblem_get_available_mask
    - rules of a variant: variant_category_screen_open, then c_variant_category_options_list for the settings of
@@ -387,7 +388,8 @@ long c_variant_category_options_list::get_item_count()
 
 /* ---- the received messages ---- */
 
-/* The display screen reads the sender and time of an s_online_message_entry as XUID and FILETIME. */
+/* The display screen reads the sender's Xbox Live user ID as an XUID and the time the message was sent
+   as a FILETIME. Both come from the same bytes as in s_online_message_entry. */
 #pragma pack(push, 4)
 struct s_online_message_view
 {
@@ -939,8 +941,8 @@ void c_xbox_live_message_display_screen::update_details()
 }
 
 // Reads the message details when the service finishes sending them. Only a user who may use voice gets
-// text and voice mail. If the service reports that the buffer is too small, the screen requests a separate
-// download. Only that download supplies the byte count needed for playback.
+// text and voice mail. If the service reports that the voice recording does not fit in the buffer,
+// the screen requests a separate download. Only that download supplies the byte count needed for playback.
 __forceinline void c_xbox_live_message_display_screen::read_details()
 {
 	if (details_task_index != NONE)
@@ -2963,7 +2965,8 @@ void c_button_settings_edit_list::handle_item(s_controller_reference **controlle
 	window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 }
 
-// Creates the two choices for automatic leveling.
+// Creates the two choices for automatic leveling. This setting lets the view return toward level
+// as the player moves.
 // @retail 0x2c661f
 c_auto_level_settings_edit_list::c_auto_level_settings_edit_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -3343,8 +3346,9 @@ void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long unused)
 
 enum { _screen_after_variant_map_choice = 0xb4 };
 
-// Sets the squad's map and closes the list. After a variant choice the menu instead searches its history for
-// screen 0xb4. No screen here has that ID, so the list stays open and the squad's map stays unchanged.
+// Requests a change to the squad's map and closes the list even if the request fails.
+// After a variant choice the menu instead searches its history for screen 0xb4.
+// No screen here has that ID, so the list stays open and the squad's map stays unchanged.
 // @retail 0x2c9b17
 void c_custom_game_maps_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3434,8 +3438,9 @@ void c_difficulty_list::bind_item_row(c_ui_widget *widget, long unused)
 
 c_ui_screen *__stdcall campaign_loading_screen_load(s_screen_parameters *parameters);
 
-/* Sets the campaign difficulty and cancels a request to resume a saved game. Only the leader updates the
-   session's difficulty. The lobby list closes, while the solo list opens the loading screen. */
+/* Sets the campaign difficulty and cancels a request to resume a saved game. Only the leader requests
+   a change to the session's difficulty. A remote host still has to apply it.
+   The lobby list closes, while the solo list opens the loading screen. */
 // @retail 0x2c9d38
 void c_difficulty_list::handle_item(s_controller_reference **controller, long *item)
 {

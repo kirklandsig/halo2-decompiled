@@ -77,8 +77,9 @@ static inline void havok_component_end_rebuild(s_havok_component *component, boo
 }
 
 /* Moves the component's bodies with the object, rebuilding the component if constrained to the world.
-   A single root body takes the object's transform minus any biped lunge height offset. Multiple bodies
-   keep their relative poses. Moving a fixed body can discard contacts and impacts. */
+   A lone body with no model node takes the object's transform minus any biped lunge height offset.
+   Otherwise each body moves by the change in the object's transform. This keeps the bodies in the
+   same poses relative to one another. Moving a fixed body can discard contacts and impacts. */
 // @retail 0x1d3fc0
 void __stdcall havok_component_reposition_bodies(long component_index, s_havok_component *component)
 {

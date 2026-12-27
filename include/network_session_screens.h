@@ -48,8 +48,8 @@ bool __fastcall session_state_text_is_pulsing(long status);
 long __fastcall session_lobby_is_team_game(s_game_variant *variant);
 
 /* Show Start and Settings to the leader and the waiting message to everyone else.
-   Restore button focus for the local lobby leader when no local player is choosing a team
-   and the game is not starting. */
+   Restore the local lobby leader's last button focus when the buttons become enabled again.
+   This requires no local player to be choosing a team and the game not to be starting. */
 void __fastcall session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen);
 
 void __fastcall player_list_item_hide_voice_icon(c_ui_widget *item);

@@ -265,7 +265,9 @@ s_slot *actor_formation_get_member_slot(short participant_index, s_slot_target_l
 	return result;
 }
 
-// Returns the formation place assigned to a member, or NONE if it has no active slot.
+// Return the member's assigned place in the formation, or NONE if it has no
+// active slot or no assigned place. A new follower starts without a place.
+// A follower also loses its place when another member takes it.
 // @retail 0x1b10e0
 short actor_formation_get_place_index(short participant_index, s_slot_target_list *formation)
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 /* Tests points and lines against a collection of collision shapes: spheres, cylinders and prisms.
+   A prism extends a flat polygon along its normal by the given thickness.
    Start at collision_find_deepest_penetration for points or collision_trace_shapes for lines. */
 
 #include "base_definitions.h"
@@ -295,10 +296,10 @@ bool collision_trace_sphere(
 			if (discriminant >= 0.f)
 			{
 				/* The order of the comparison and division matches the original's code. */
-				real root = direction_dot_to_center - sqrt(discriminant);
-				if (direction_length_squared >= root)
+				real entry_numerator = direction_dot_to_center - sqrt(discriminant);
+				if (direction_length_squared >= entry_numerator)
 				{
-					*hit_fraction = root / direction_length_squared;
+					*hit_fraction = entry_numerator / direction_length_squared;
 					result = true;
 				}
 			}

@@ -46,14 +46,14 @@ bool __fastcall structure_get_lightmap_triangle(
 	s_collision_test_result const *collision, s_structure_lightmap_triangle *triangle);
 
 /* Finds the visible triangle that a line hits and writes it to the s_structure_lightmap_triangle at
-   triangle_address. Returns false if there is none. The line starts at point and extends by the displacement
-   direction. The trace ignores the object named by ignore_object_index. Requires the same lightmap and scenery policy as
+   triangle_address. Returns false if there is none. The line starts at point and extends by displacement.
+   The trace ignores the object named by ignore_object_index. Requires the same lightmap and scenery policy as
    lightmap_triangle_from_collision. With include_objects true it can hit any object with lightmap models,
    otherwise only scenery and machines besides the level. The incoming value of excluded_scenery_scratch is ignored.
    A two-sided hit without a match allows two more tries, each starting 2% of the displacement
    farther along. probe gets the last start even on failure. */
 bool __fastcall lightmap_trace_triangle(
-	bool include_objects, point3f const *point, vector3f const *direction, long ignore_object_index,
+	bool include_objects, point3f const *point, vector3f const *displacement, long ignore_object_index,
 	bool excluded_scenery_scratch, void *triangle_address, point3f *probe);
 
 #endif

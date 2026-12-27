@@ -113,8 +113,9 @@ long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_pa
 long __stdcall light_create_for_attachment(
 	long tag_index, long object_index, short attachment_index, long function_name, short color_index);
 
-/* Updates every light. One in the cluster partition is taken out and connected again if its object is
-   updated after the physics, and one past its lifetime is deleted. */
+/* Updates every light and deletes lights past their lifetime. If an object's late update flag
+   requests an update after physics, removes its connected lights from the cluster partition
+   and connects them again. */
 void __fastcall lights_advance_tick();
 
 /* Creates the light of an effect part, in the world or on a node of an object, and returns its index or

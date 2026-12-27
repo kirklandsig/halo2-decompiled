@@ -12,9 +12,10 @@
 #include "havok_base_type_descriptor.h"
 #include "havok_class_descriptors.h"
 
-// Copies the object's name into the buffer and returns the full length. A name that fills the buffer leaves
-// no terminator. The reference object uses the same flags and name registry as c_havok_object_base, where bit 15
-// marks a registered name.
+// Copies the object's registered name into the buffer and returns its full length.
+// An unnamed object returns zero and leaves the buffer untouched. A name that fills the buffer leaves
+// no terminator. The reference object uses the same flags and name registry as c_havok_object_base,
+// where bit 15 marks a registered name.
 unsigned int c_reference_object::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);

@@ -5,10 +5,12 @@
    Its signature gives the evaluator, result type and argument types. The collector evaluates
    one argument at a time. A null return means the thread must come back. Evaluators send
    the result to the script through hs_thread_return_value, with real numbers passed as raw bits.
+   The evaluators themselves return void. A result described below is what the script receives.
 
    The subject index in hs_game_evaluators.h follows g_hs_functions_table in hs_evaluation.cpp.
-   Brackets give the table index. Compiled scripts call functions by index, so definitions
-   can appear in any order. Several earlier entries follow [906, 907], starting with [45]. */
+   Brackets give the table index. A heading with several indices covers related calls.
+   Compiled scripts call functions by index, so definitions can appear in any order.
+   Several earlier entries follow [906, 907], starting with [45]. */
 
 #include "location_queries.h"
 #include "player_slot_state.h"
@@ -105,6 +107,7 @@
 #include "effect_new_from_impact.h"
 #include "effect_instances.h"
 #include "damage.h"
+#include "damage_event.h"
 #include "object_list_storage.h"
 #include "object_attachment.h"
 #include "object_interpolated_values.h"
@@ -434,7 +437,8 @@ inline real distance3d_inline(point3f const *from, point3f const *to)
 	return (real)sqrt(delta.j * delta.j + (delta.i * delta.i + delta.k * delta.k));
 }
 
-/* Returns true if all the listed object centers lie inside the volume, or if any do when all is false.
+/* Returns true when every listed object's center lies inside the volume if all is true,
+   or when at least one center lies inside if all is false.
    A trigger volume is a region of the level that scripts can test for entry.
    An empty list passes the test for all and fails the test for any.
    The repeated checks for NONE match the original's code. */
@@ -811,21 +815,9 @@ void effect_create_at_marker(long effect_index, long object_index, long marker_n
 	}
 }
 
-// Scripted damage uses the same point for the source and the hit.
-struct s_damage_data_view
-{
-	byte unknown00[0x1c];
-	s_location location;
-	point3f position;
-	point3f origin;
-	byte unknown3c[0x7c - 0x3c];
-	short material_index;
-	byte unknown7e[0x88 - 0x7e];
-};
-
-CHECK_SIZE(s_damage_data_view, 0x88);
-
-/* Applies damage in a radius around the flag. A distributed client leaves damage to the host. */
+/* Applies damage in a radius around the flag. A distributed client leaves damage to the host.
+   Scripted damage uses the same point for the source and the hit.
+   The material index in each new damage event starts at NONE. */
 // @retail 0x2a06a0
 void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 {
@@ -834,14 +826,13 @@ void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 		// Keep the reference to the flag pointer for the original stack layout.
 		s_cutscene_flag *const &cutscene_flag =
 			&g_scenario->cutscene_flags[cutscene_flag_index];
-		s_damage_data_view damage;
-		damage.material_index = NONE;
-		damage_event_initialize((s_damage_event *)&damage, definition_index);
+		s_damage_event damage;
+		damage_event_initialize(&damage, definition_index);
 		point3f *position = &cutscene_flag->position;
 		damage.origin = *position;
 		damage.position = damage.origin;
 		location_find_for_position(&damage.location, position);
-		damage_apply_in_radius((s_damage_event *)&damage, NONE);
+		damage_apply_in_radius(&damage, NONE);
 	}
 }
 
@@ -852,13 +843,12 @@ void damage_apply_scripted_hit(long definition_index, long object_index)
 {
 	if (g_current_game->simulation_mode != _simulation_distributed_client && object_index != NONE)
 	{
-		s_damage_data_view damage;
-		damage.material_index = NONE;
-		damage_event_initialize((s_damage_event *)&damage, definition_index);
+		s_damage_event damage;
+		damage_event_initialize(&damage, definition_index);
 		object_get_world_position(object_index, &damage.position);
 		damage.origin = damage.position;
 		location_find_for_position(&damage.location, &damage.position);
-		damage_apply_to_object((s_damage_event *)&damage, object_index, NONE, NONE, NONE, NULL);
+		damage_apply_to_object(&damage, object_index, NONE, NONE, NONE, NULL);
 	}
 }
 
@@ -917,7 +907,8 @@ static inline bool local_player_valid(long local_player_index)
 	return result;
 }
 
-/* Targets the units of the local players only. A distributed client leaves damage to the host. */
+/* Applies a separate hit at each local player's unit position. Local players without a unit
+   are skipped. A distributed client leaves damage to the host. */
 // @retail 0x2a0840
 void damage_local_player_units(long definition_index)
 {
@@ -933,13 +924,12 @@ void damage_local_player_units(long definition_index)
 				long unit_index = ((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask].unit_index;
 				if (unit_index != NONE)
 				{
-					s_damage_data_view damage;
-					damage.material_index = NONE;
-					damage_event_initialize((s_damage_event *)&damage, definition_index);
+					s_damage_event damage;
+					damage_event_initialize(&damage, definition_index);
 					object_get_world_position(unit_index, &damage.position);
 					damage.origin = damage.position;
 					location_find_for_position(&damage.location, &damage.position);
-					damage_apply_to_object((s_damage_event *)&damage, unit_index, NONE, NONE, NONE, NULL);
+					damage_apply_to_object(&damage, unit_index, NONE, NONE, NONE, NULL);
 				}
 			}
 		}
@@ -972,7 +962,8 @@ static inline s_hs_player_slot_view *player_slot_get(long index)
 	return index != NONE ? (s_hs_player_slot_view *)&g_player_slots[index] : NULL;
 }
 
-// Returns the campaign level from the signed-in player's saved profile, or 1 if none is available.
+// Returns the last campaign map ID from the signed-in player's saved profile, even if the ID is NONE.
+// A missing slot, a signed-out player or a profile without a file index gives 1.
 // @retail 0x2a0960
 long player_slot_get_selected_level(short index)
 {
@@ -1434,7 +1425,8 @@ extern s_hs_builtin_signature const g_hs_marker_effect_signature =
 	{ _hs_type_effect, _hs_type_object, _hs_type_string_id }
 };
 
-/* [42-44] A hit at a flag affects an area. The object and list forms apply hits directly to their targets.
+/* [42-44] Apply damage around a cutscene flag, to one object or to each object in a list.
+   The flag selects an area. The other two forms hit their targets directly.
    A distributed client leaves all three to the host. */
 // @retail 0x2a11c0
 void __stdcall hs_evaluate_flag_damage(short function_index, long thread_index, bool initialize)
@@ -1692,7 +1684,8 @@ extern s_hs_builtin_signature const g_hs_delete_by_type_signature =
 	{ _hs_type_long_integer }
 };
 
-/* [56] Deletion by definition includes objects tied to players and runs garbage collection immediately. */
+/* [56] Requests deletion of every object that uses the given definition, including objects tied to players.
+   It runs garbage collection immediately and compacts object memory. */
 // @retail 0x2a15d0
 void __stdcall hs_objects_purge_tag_instances(short function_index, long thread_index, bool initialize)
 {
@@ -2137,7 +2130,8 @@ extern s_hs_builtin_signature const g_hs_attach_objects_signature =
 	{ _hs_type_object, _hs_type_string_id, _hs_type_object, _hs_type_string_id }
 };
 
-/* [75] Returns the first child on the marker's node less than one unit from the marker in node space.
+/* [75] Gives the script the first child attached to the marker's node less than one unit from the marker.
+   The test measures both positions relative to that node.
    A missing marker selects the origin of the first node. No matching child gives NONE. */
 // @retail 0x2a1c80
 void __stdcall hs_evaluate_marker_child(short function_index, long thread_index, bool initialize)
@@ -2385,7 +2379,8 @@ extern s_hs_builtin_signature const g_hs_vitality_floor_test_signature =
 	{ _hs_type_object }
 };
 
-/* [87, 88] Both leave a request for the next garbage collection. The last request decides whether to force it. */
+/* [87, 88] Request ordinary or forced garbage collection.
+   The last request decides whether to force the next collection. */
 // @retail 0x2a2060
 void __stdcall hs_evaluate_garbage_collection(short function_index, long thread_index, bool initialize)
 {
@@ -3050,7 +3045,7 @@ void texture_cache_request_bitmap_group(long bitmap_index)
 	}
 }
 
-/* [119] A single bitmap tag can request textures for several images. */
+/* [119] Requests textures for the images in a bitmap tag. One tag can contain several images. */
 // @retail 0x2a2970
 void __stdcall hs_evaluate_bitmap_resources(short function_index, long thread_index, bool initialize)
 {
@@ -3597,7 +3592,8 @@ extern s_hs_builtin_signature const g_hs_scenery_frames_left_signature =
 	{ _hs_type_scenery }
 };
 
-/* [192] Controls whether a living unit exports a value of 1. */
+/* [192] Controls whether the unit's "living" function gives 1 while the unit is alive.
+   Disabling the function makes it give zero. */
 // @retail 0x2a3200
 void __stdcall hs_unit_export_alive(short function_index, long thread_index, bool initialize)
 {
@@ -5185,8 +5181,8 @@ extern s_hs_builtin_signature const g_hs_device_group_limit_signature =
 	{ _hs_type_device_group, _hs_type_boolean }
 };
 
-/* [266, 267] Report whether the named position or power animation starts.
-   A failed name lookup ends scripted motion and tries the default animation.
+/* [266, 267] Report true if the named animation or an overlay of that name starts on the position or power channel.
+   If neither starts, the device ends scripted motion on that channel and tries the default animation.
    Starting the default still gives false. The position channel also takes a blend time in seconds. */
 // @retail 0x2a4b90
 void __stdcall hs_device_select_position_animation(short function_index, long thread_index, bool initialize)
@@ -6022,7 +6018,7 @@ extern s_hs_builtin_signature const g_hs_ai_set_unassigned_actor_flag_signature 
 	{ _hs_type_unit, _hs_type_boolean }
 };
 
-/* [321] Toggles aggressive pursuit for the selected actors. */
+/* [321] Enables aggressive pursuit for the selected actors when the argument is true and disables it when false. */
 // @retail 0x2a5800
 void __stdcall hs_ai_enable_pursuit(short function_index, long thread_index, bool initialize)
 {
@@ -6376,7 +6372,8 @@ enum
 	k_script_alertness_count = 5
 };
 
-/* These helpers write orders and persistent settings to the current command script.
+/* Sets the current actor's order, destination point and speed or arrival radius.
+   The helpers below write orders and persistent settings to the current command script.
    A move to a point with zero speed gives the same order as command_script_move_to_point.
    The high 16 bits of a point reference select the set and the low 16 select the point. */
 inline void command_script_set_point(short type, long point_reference, real speed_or_radius)
@@ -9341,8 +9338,8 @@ extern s_hs_builtin_signature const g_hs_player_look_only_signature =
 	{ _hs_type_boolean }
 };
 
-/* [476, 477] Any player can satisfy either test, but the
-   flashlight or camouflage must have reached full strength. */
+/* [476, 477] Report true if any player's flashlight reaches full brightness
+   or any player's camouflage reaches full strength, respectively. */
 // @retail 0x2a8f80
 void __stdcall hs_player_has_flashlight_on(short function_index, long thread_index, bool initialize)
 {
@@ -9679,8 +9676,8 @@ extern s_hs_builtin_signature const g_hs_player_has_pressed_back_signature =
 
 real g_player_look_test_pitch = g_player_look_pitch_threshold;
 
-/* [499, 500] These test the first local player's actual view angle above or below the horizon.
-   The default threshold is 15 degrees in either direction. */
+/* [499, 500] Report true if the first local player's view reaches or passes the angle
+   above or below the horizon, respectively. The default threshold is 15 degrees in either direction. */
 // @retail 0x2a9400
 void __stdcall hs_player_is_looking_up(short function_index, long thread_index, bool initialize)
 {
@@ -9927,8 +9924,8 @@ extern s_hs_builtin_signature const g_hs_cutscene_block_revert_signature =
 	_hs_type_void, 0, hs_cutscene_block_revert, NULL, 0
 };
 
-/* [558, 559] The usual switch lets the letterbox fade.
-   The immediate form also sets the fade to its endpoint. */
+/* [558, 559] Show or hide the black bars at the top and bottom of the cutscene.
+   The first command lets the bars fade. The second sets the fade to its endpoint immediately. */
 // @retail 0x2a97c0
 void __stdcall hs_cutscene_set_letterbox(short function_index, long thread_index, bool initialize)
 {
@@ -10114,7 +10111,8 @@ extern s_hs_builtin_signature const g_hs_game_shared_campaign_signature =
 	_hs_type_boolean, 0, hs_game_is_campaign_shared, NULL, 0
 };
 
-// [570] Returns script_flag_570 from the current game options in any game mode.
+// [570] Reports true when the current game's script_flag_570 option is set, in any game mode.
+// The option defaults to false. Its purpose is unknown.
 // @retail 0x2a9a70
 void __stdcall hs_game_get_script_flag(short function_index, long thread_index, bool initialize)
 {
@@ -11076,7 +11074,8 @@ extern s_hs_builtin_signature const g_hs_hud_priority_hint_signature =
 	_hs_type_void, 0, hs_hud_prioritize_toggle_hint, NULL, 0
 };
 
-/* Waypoints for units appear on the controlling player's HUD. */
+/* Places a waypoint on the HUD of the player controlling the unit.
+   A unit without a controlling player gets no waypoint. */
 inline void unit_activate_nav_point(short navpoint_index, long unit_index,
 	short is_object, long target_index, real vertical_offset)
 {
@@ -11269,8 +11268,9 @@ extern s_hs_builtin_signature const g_hs_team_unmark_object_signature =
 	{ _hs_type_team, _hs_type_object }
 };
 
-/* [651, 652] Camera shake has separate translation and rotation.
-   The translation arguments move the camera along Y, X and Z.
+/* [651, 652] Set how far the camera moves or turns during a shake.
+   The first command stores its arguments in X, Y and Z order.
+   The camera applies them along Y, X and Z, respectively.
    Rotation takes yaw, pitch and roll in degrees. */
 // @retail 0x2aac10
 void __stdcall hs_camera_shake_set_translation(short function_index, long thread_index, bool initialize)
@@ -12014,8 +12014,8 @@ extern s_hs_builtin_signature const g_hs_is_look_inverted_signature =
 	_hs_type_boolean, 0, hs_player_is_look_inverted, NULL, 0
 };
 
-/* [729] Returns the campaign level saved in the supplied player slot's profile.
-   The result defaults to level 1. */
+/* [729] Gives the script the last campaign map ID in the supplied player's profile, even if the ID is NONE.
+   A missing slot, a signed-out player or a profile without a file index gives 1. */
 // @retail 0x2ab760
 void __stdcall hs_player_selected_level(short function_index, long thread_index, bool initialize)
 {
@@ -12441,7 +12441,8 @@ extern s_hs_builtin_signature const g_hs_interpolator_progress_signature =
 	{ _hs_type_string_id }
 };
 
-/* [859, 860] Start and end times use game time in seconds. A missing interpolator gives zero. */
+/* [859, 860] Give the script the named interpolator's start or end time in seconds of game time.
+   A missing interpolator gives zero. */
 // @retail 0x2abdd0
 void __stdcall hs_interpolator_start_time(short function_index, long thread_index, bool initialize)
 {

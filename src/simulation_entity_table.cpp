@@ -42,8 +42,8 @@ enum
 #define k_entity_deletion_priority 0.85f
 #define ENTRY_INDEX(identifier) ((identifier) & k_entity_index_mask)
 
-// Empties the replicated state of the world before its game starts again: the entities, the events that
-// wait to be sent, the actors and, on a synchronous client, the queue of tick updates.
+// Clears the world's replicated state before the game restarts. Distributed games clear entities,
+// pending events and actors. A synchronous client clears its queue of tick updates.
 // @retail 0x68dc0
 void simulation_world_reset_replication(c_simulation_world_state *world)
 {
@@ -52,6 +52,7 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 	world->save_sync_pending = false;
 	if (world->state == _world_distributed_authority || world->state == _world_distributed_client)
 	{
+		// The distribution holds the entity table and event queue in fixed byte arrays.
 		replication_table_reset((s_replication_entity_table *)world->distribution->entities);
 		replication_table_clear_senders((s_replication_event_queue *)world->distribution->event_queue);
 		world->distribution->replicated_entries.reset_entries();
@@ -102,7 +103,7 @@ bool c_simulation_entity_database::is_entity_valid(dword identifier)
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
 	bool result = false;
 	// The check can change the game state. The new host queues an invalid entity or its whole chain for deletion.
-	if (handler->is_valid(entry))
+	if (handler->accept_on_host_change(entry))
 	{
 		result = true;
 	}
@@ -142,6 +143,7 @@ dword c_simulation_entity_database::get_initial_update_mask(dword identifier)
 	handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, size, buffer);
 	long bits = handler->get_update_field_count();
 	result = (1 << bits) - 1;
+	// The definition takes the field mask as a signed long.
 	if (!handler->collect_state_changes(entry, (long *)&result, size, buffer))
 	{
 		result = 0;

@@ -133,7 +133,7 @@ s_cache_copy *cache_copy_find(char const *map_name)
 	return result;
 }
 
-// Clears the count of failed copies of a map, once it has been copied.
+// Clears the map's entire failure record after a successful copy so another map can use it.
 // @retail 0x2141b0
 void cache_copy_forget(char const *map_name)
 {

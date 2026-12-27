@@ -80,7 +80,7 @@ CHECK_OFFSET(s_vehicle_flip_joint, side.next_place_index, 0x94);
 // The center lies 80% of the character's clearance radius out from the vehicle.
 // With check_sides, both points 0.5 units along the forward axis from the center must also be reachable.
 // place_index selects the center (0), or with check_sides the forward (1) or rear (2) point.
-// On success the optional outputs receive the selected point and its sector.
+// On success the optional outputs receive the selected point and its sector, a patch of walkable ground.
 // @retail 0x1bd400
 bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_node_position const *point,
 	long sector_index, vector3f const *direction, short place_index, bool check_sides,
@@ -161,6 +161,7 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 {
 	bool is_found = false;
 	s_slot_object_view *vehicle = object_get(place->vehicle_index);
+	// The actor's record of the vehicle (its prop reference) supplies a position on the ground.
 	long prop_ref_index = actor_resolve_object_prop(place->vehicle_index, actor_index, false);
 	if (prop_ref_index != NONE)
 	{
@@ -297,7 +298,7 @@ done:
 
 // Ends when the vehicle is gone or upright again, or too few actors take part.
 // @retail 0x1bda60
-short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_continue;
 	s_vehicle_flip_slot *state = (s_vehicle_flip_slot *)slot;

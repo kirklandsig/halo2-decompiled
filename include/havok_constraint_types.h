@@ -65,7 +65,7 @@ struct s_havok_constraint_interface
 
 typedef c_havok_named_reference c_havok_constraint_reference;
 
-/* Returns a partially constructed constraint to the allocator using its stored size. */
+/* Frees the storage of a partially constructed constraint using its stored size. */
 void __cdecl havok_constraint_free_storage(void *object);
 
 /* For joints, get_type_descriptor returns the type record and runtime points to the solver results. Contacts return

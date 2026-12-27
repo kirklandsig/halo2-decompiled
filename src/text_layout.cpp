@@ -517,15 +517,16 @@ bool text_character_is_colored_icon(utf32 codepoint)
 	return result;
 }
 
-/* The width of a line and the index in the text where the next line begins. */
+/* The width of the measured text and the index where measurement resumes. */
 struct s_text_line_measurement
 {
 	real width;
 	long resume_index;
 };
 
-// Measures one line and finds where the next one begins. A tab, a carriage return, a change of
-// justification, the end of the text or a wrap ends the line.
+// Measures a span of text and finds where to resume. A tab, a carriage return, a change of
+// justification, the end of the text or a wrap ends the span. A change of justification
+// starts the next span at the top of the same column in the same row.
 // The pen moves by the glyph's advance plus the offset from the pen to the left edge of the image
 // (the bearing) and the spacing adjustment for the character pair (kerning).
 // After the first glyph, a move to or past the right edge adds no width. With wrapping off, the

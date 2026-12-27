@@ -10,9 +10,10 @@ struct s_impact_data;
 
 /* Returns the first matching impact index or NONE.
    A vehicle's friction points, such as its wheels, can share a sound for a pair of materials.
-   The contact and impact must agree on whether they use a shared sound. For a shared sound,
-   the material pair must match. Other impacts also need the same component pair, friction point
-   and shape type. Bipeds must be using their physics model. With check_position the points must
+   The contact and impact must agree on whether they use a shared sound. Both kinds require
+   the same pair of materials in either order. Impacts without a shared sound also require the
+   same component pair in either order, the same friction point and the same shape type.
+   Bipeds must be using their physics model. With check_position the points must
    be less than 0.5 world units apart, or less than 4 apart with a normal dot product above about 0.525. */
 long __fastcall havok_component_impact_find(
 	s_havok_component *component, s_impact_data const *contact, bool check_position);

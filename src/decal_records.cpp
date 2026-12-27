@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Keeps decal records in lists by layer and cluster. The vertex cache can evict old blocks to make room,
-   except those of permanent and cache-protected decals. Start at decal_create for placement,
-   decals_frame_update for fading and decal_delete_group for removal. */
+/* Keeps decal records in lists by layer and cluster. A decal and its copies in other clusters
+   form a group. They share one block of vertices. When the cache deletes the block, its
+   deletion callback removes the whole group.
+   The cache can evict old blocks to make room unless the group head is permanent or
+   cache-protected. Start at decal_create for placement, decals_frame_update for fading
+   and decal_delete_group for removal. */
 
 #include "data_array.h"
 #include "decal_vertex_block_owners.h"

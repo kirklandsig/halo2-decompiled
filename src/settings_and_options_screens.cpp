@@ -2,6 +2,7 @@
 /* These menus let players edit profiles, controller settings and game variants, start campaigns,
    choose playlists and teams, manage squads and use the Y menu for friends, clans and messages.
    The screens share widgets for images, emblems and player models. Online sign-in also runs its connection probe here.
+   c_campaign_loading_screen::update_tree waits for the map and the end of the menu music before starting play.
    Begin with c_profile_variant_menu::handle_item for the settings, with the constructor of c_campaign_options_list for
    the campaign and with y_menu_player_update_actions for what a player can do about another.
    Most screens follow one pattern, and the functions that only do this have no comment of their own. A ..._screen_load
@@ -9,6 +10,8 @@
    its list. get_load_proc gives the load function, which the menu history calls to open the screen again. In a list,
    bind_item_row fills in the text of a row and handle_item acts on the row that the player chose.
    A widget is a part of a screen, such as a label or an image.
+   The c_widget casts use the alternate view of a list in ui_widget_base.h. The qualified calls here
+   forward directly to c_ui_item_list.
    Several load functions save the screen tag in a volatile local. The original stores the index even
    though the screen never reads it back. */
 
@@ -173,8 +176,9 @@ long widget_item_get_team(s_widget_item *item)
 	return TEST_FIELD_BIT(item->has_team_index) ? item->team_index : NONE;
 }
 
-// Tells whether the item asks for the default colors. They make the first two tints white even when the player has a
-// team.
+// Returns true if the item requests default colors. When the item supplies a player's appearance,
+// these colors make the first two tints white even if the player has a team.
+// Without an appearance, the group ignores this flag and uses the team color for the first tint if available.
 // @retail 0x2b0180
 bool widget_item_uses_default_colors(s_widget_item *item)
 {
@@ -215,7 +219,8 @@ long widget_item_get_color_icon_frame(s_widget_item *item)
 	return TEST_FIELD_BIT(item->has_color_icon_frame) ? item->color_icon_frame : 0;
 }
 
-// Shows another image of the widget's bitmap tag. An invalid frame leaves the current image in place.
+// Selects a frame from the widget's bitmap tag. An invalid frame leaves the selection unchanged.
+// A bitmap supplied by the screen still takes priority over the selected frame.
 // @retail 0x2b0a14
 void bitmap_widget_set_frame(c_ui_image *widget, short frame_index)
 {
@@ -264,7 +269,7 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long screen_r
 
 #include "window_channels.h"
 
-enum { k_widget_number_length = 16 };
+enum { k_widget_number_length = 16, k_clamp_to_image_edges = 1 };
 #define k_widget_color_channel_scale 255.0f /* full intensity in one color byte */
 
 /* While the window manager displays the numbers of the widgets, each image outside the background channel gets its
@@ -383,10 +388,11 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long screen_rect_ad
 			mode = _blend_mode_multiply;
 			break;
 		}
+		// Both draws take the sprite fields at the start of the bitmap.
 		if (widget->definition->scroll_speed_x == 0.0f &&
 			widget->definition->scroll_speed_y == 0.0f)
 		{
-			ui_draw_sprite((s_sprite_element *)bitmap, &source, &rectangle, color, 1, mode);
+			ui_draw_sprite((s_sprite_element *)bitmap, &source, &rectangle, color, k_clamp_to_image_edges, mode);
 		}
 		else
 		{
@@ -593,8 +599,8 @@ c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long mode)
 	return (c_ui_screen *)screen;
 }
 
-// This function and the next four open the squad's submenus for the controller that made the choice: maps, game types,
-// levels, difficulty and privacy.
+// Opens the squad's map submenu for the controller that made the choice.
+// The next four functions do the same for game types, levels, difficulty and privacy.
 // @retail 0x2bb8ac
 void squad_settings_open_maps(s_controller_reference **controller)
 {
@@ -1828,12 +1834,14 @@ c_notification_screen::c_notification_screen(long channel, long window_slot, wor
 	text[0] = 0;
 }
 
+// Copies the sender's name as Unicode for the notification.
 // @retail 0x2b7460
 void c_notification_screen::set_text(const char *sender_name)
 {
 	ascii_string_to_unicode(sender_name, text, k_notification_name_length);
 }
 
+// Selects the frame of the notification icon if the screen has one.
 // @retail 0x2b746e
 void c_notification_screen::set_bitmap(short frame_index)
 {
@@ -3022,18 +3030,21 @@ screen_load_proc c_custom_game_maps_screen::get_load_proc()
 	return follows_variant_choice ? custom_game_maps_screen_load_after_variant : custom_game_maps_screen_load;
 }
 
+// Returns the number of campaign options currently in the list.
 // @retail 0x2b160c
 long c_campaign_options_list::get_item_count()
 {
 	return data->actual_count;
 }
 
+// Returns the fixed number of rows available to display profiles.
 // @retail 0x2b198a
 long c_profile_select_list::get_item_count()
 {
 	return k_profile_select_row_count;
 }
 
+// Returns the profile row array and writes its capacity to count.
 // @retail 0x2b198e
 void *c_profile_select_list::get_items(long *count)
 {
@@ -3105,6 +3116,7 @@ void c_profile_variant_menu::handle_item(s_controller_reference **controller, lo
 	}
 }
 
+// Counts the profile and variant rows plus the optional third row.
 // @retail 0x2b1d60
 long c_profile_variant_menu::get_item_count()
 {
@@ -3625,12 +3637,14 @@ screen_load_proc c_playlist_listing_screen::get_load_proc()
 	return result;
 }
 
+// Updates the saved playlist rows through the standard list update.
 // @retail 0x2b1f5a
 void c_playlist_saved_game_file_list::update_tree()
 {
 	((c_widget *)this)->c_widget::update_tree();
 }
 
+// Initializes the selected player's action list. The actions themselves are filled in later by update_tree.
 // @retail 0x2b5575
 void c_y_menu_player_selected_list::initialize()
 {
@@ -4656,6 +4670,7 @@ c_mp_player_settings_game_list::c_mp_player_settings_game_list(word user_flags) 
 	delegate_register(&item_handlers, &handler);
 }
 
+// Labels the row by setting so omitted voice options leave the visibility label in the right place.
 // @retail 0x2b508c
 void c_mp_player_settings_game_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -5226,6 +5241,7 @@ void c_mp_change_teams_list::handle_item(s_controller_reference **controller, lo
 	get_screen()->start_animation(_widget_animation_close);
 }
 
+// Labels the profile and variant rows. The optional third row keeps its existing text.
 // @retail 0x2b1d6e
 void c_profile_variant_menu::bind_item_row(c_ui_widget *widget, long unused)
 {
@@ -5259,6 +5275,7 @@ void c_squad_privacy_setting_list::bind_item_row(c_ui_widget *widget, long unuse
 	list_item_set_table_text(this, widget, table, 0, k_lobby_privacy_count);
 }
 
+// Uses the value stored in the choice record as the string ID for this row.
 // @retail 0x2b8ccf
 void c_multiple_choice_list::bind_item_row(c_ui_widget *widget, long index)
 {
@@ -5847,6 +5864,7 @@ animate:
 
 #define k_music_share_of_loading_bar 0.3f
 #define k_map_share_of_loading_bar 0.7f
+#define k_campaign_initial_progress_tolerance 0.001f
 #define k_campaign_loading_bar_tolerance 0.0001f
 
 real g_campaign_loading_initial_progress;
@@ -5875,7 +5893,7 @@ void __stdcall campaign_loading_update_progress(char const *map_name)
 	// left then, the share is full from the start.
 	if (0.0f > g_campaign_loading_initial_progress)
 		g_campaign_loading_initial_progress = progress;
-	if (!(0.001f >= 1.0f - g_campaign_loading_initial_progress))
+	if (!(k_campaign_initial_progress_tolerance >= 1.0f - g_campaign_loading_initial_progress))
 	{
 		if (g_campaign_loading_initial_progress > progress) progress = g_campaign_loading_initial_progress;
 		else if (progress > 1.0f) progress = 1.0f;
@@ -5975,7 +5993,7 @@ void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, 
 	}
 }
 
-/* The list update calls this separately to match the original's code. */
+/* Builds the selected player's action list. The list update calls this separately to match the original's code. */
 PRIVATE __declspec(noinline) void y_menu_player_update_actions(c_y_menu_player_selected_list *list);
 
 // The Y menu builds the available actions from the selected player's relationship to the user,
@@ -5996,26 +6014,26 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
 	{
 		record_pool_release_all(list->data);
 		// what the lists, the parties and the messages tell about the player
-		bool listed_friend, on_clan_members_list, in_any_session;
+		bool listed_friend, on_clan_members_list, has_listed_session_id;
 		dword flags;
 		DWORD title;
-		friends_lists_get_user(xuid, &listed_friend, &on_clan_members_list, &flags, &title, &in_any_session, 0);
+		friends_lists_get_user(xuid, &listed_friend, &on_clan_members_list, &flags, &title, &has_listed_session_id, 0);
 		// The clan list can supply an XONLINE_FRIEND too.
 		bool has_friend_record = selection.type == _target_player_friend;
 		bool self = xuid_equal(xuid, &identity.xuid, false);
 		bool online = (bool)(flags & k_friend_is_online_flag);
-		bool in_session = network_session_interface_has_user(xuid);
+		bool in_active_session = network_session_interface_has_user(xuid);
 		long player = session_party_find_xuid(xuid);
 		bool in_party = session_party_has_xuid(xuid);
-		bool joinable = ((flags & k_friend_is_joinable_flag) != 0 || in_session);
-		bool can_join = online && in_any_session && joinable && !self && !in_party && has_friend_record;
+		bool joinable = ((flags & k_friend_is_joinable_flag) != 0 || in_active_session);
+		bool can_join = online && has_listed_session_id && joinable && !self && !in_party && has_friend_record;
 		bool can_join_title = online_title_is_this_title(title) && can_join;
 		long mode = list->mode;
 		bool has_message = online_messages_find_from(xuid, controller, mode);
 		bool is_muted = online_mutelist_contains(controller, xuid);
 		bool online_party = session_network_is_xbox_live();
 		bool is_leader = network_session_manager_is_leader();
-		bool on_this_machine = in_session && player != NONE && session_party_player_is_local(player);
+		bool on_this_machine = in_active_session && player != NONE && session_party_player_is_local(player);
 		s_local_clan_info own_clan;
 		bool in_clan = local_clan_get(&own_clan);
 		// which of the actions fit
@@ -6030,7 +6048,7 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
 		bool can_promote_leader = is_leader && in_party && !on_this_machine;
 		bool can_send_feedback = !self && (list->mode == _selected_player_recent ||
 			list->mode == _selected_player_postgame);
-		bool can_invite_to_squad = !in_party && !self && ((list->mode == _selected_player_postgame && in_session) ||
+		bool can_invite_to_squad = !in_party && !self && ((list->mode == _selected_player_postgame && in_active_session) ||
 			(list->mode != _selected_player_recent && can_send_message));
 		// The user has invited the player to the game, who has not declined yet.
 		bool can_send_game_invite = online_party && !self && (flags & k_friend_sent_game_invite_flag);
@@ -6039,6 +6057,7 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
 			(list->mode == _selected_player_friend || list->mode == _selected_player_recent);
 		bool can_remove_friend = listed_friend && !(flags & k_friend_open_request_flags) &&
 			list->mode == _selected_player_friend;
+		// The slot holds the packed clan record as bytes.
 		long rank = ((s_clan_membership *)&own_clan_entry)->rank;
 		bool can_invite_to_clan = in_clan && !on_clan_members_list && !self && rank >= _clan_rank_may_invite &&
 			list->mode != _selected_player_postgame && list->mode != _selected_player_clan_member;

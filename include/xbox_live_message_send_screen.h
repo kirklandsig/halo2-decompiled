@@ -120,8 +120,9 @@ CHECK_OFFSET(c_xbox_live_message_send_screen, opener, 0xa50);
    since a rejected queue request frees the screen but the function still returns its address. */
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag);
 
-/* Opens the recorder and clears the previous byte count and duration. A controller that cannot
-   talk gets the error sound and keeps its recording. */
+/* Tries to open the voice recorder for a controller that can talk. Clears the previous byte
+   count and duration even if the recorder fails to load. A controller that cannot talk gets
+   the error sound and keeps its recording. */
 void xbox_live_message_send_record_voice(s_controller_reference **controller);
 
 #endif

@@ -241,7 +241,8 @@ model_kind:
 }
 
 // Queues an event for the other machines. The host excludes the given player's machine.
-// A client sends only to the host. If player_index is NONE or the player's machine is not found,
+// A client sends only to the host. A view represents one remote machine and can receive events
+// once its connection is established. If player_index is NONE or the player's machine is not found,
 // every established view is eligible.
 // object_indices is the address of an array of up to two objects. The host names them by the entities it owns, a
 // client by those it received. If the first object has no entity, nothing is sent.

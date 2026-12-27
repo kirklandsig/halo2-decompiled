@@ -119,14 +119,16 @@ public:
 	{
 		list().c_havok_shape_list::get_bounds((__m128 const *)transform, tolerance, out);
 	}
-	/* Returns the greatest projection of any child along direction. */
+	/* Returns the greatest projection of any child along direction. The list must be nonempty
+	   because the search starts at child zero. */
 	virtual float reach(__m128 const &direction) const
 	{
 		return list().c_havok_shape_collection::havok_collection_get_maximum_projection(&direction);
 	}
 	/* Returns a nonzero result if the ray hits any child that its filter accepts.
 	   cast_ray visits every accepted child and records the last key that reports a hit.
-	   collect_hit passes the collector to every accepted child. */
+	   collect_hit passes the collector to every accepted child.
+	   Both queries require a nonempty list because they start at child zero. */
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 	{

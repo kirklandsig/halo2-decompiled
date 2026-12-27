@@ -30,9 +30,9 @@ public:
 	virtual void update();
 
 	/* Fills out with the properties that other machines can search for. The party gives only its free places,
-	   in available_slot_count, and the party sizes that fit. The match adds its public places and players,
-	   its playlist and its players' levels. Bit zero of party_size_mask admits one player, bit one admits two,
-	   and so on. */
+	   in available_slot_count, and the party sizes that fit. The match adds its public slot counts, playlist,
+	   age in seconds and three player levels: the average, adjusted minimum and maximum.
+	   Bit zero of party_size_mask admits one player, bit one admits two, and so on. */
 	virtual void fill_properties(s_session_listing_properties *out);
 
 	/* Returns the minimum wait in milliseconds between attempts to update the listed properties.
@@ -70,8 +70,9 @@ public:
 	s_online_match_session_info info;
 };
 
-/* The match listing advertises the match while the host gathers players. It includes the players' levels
-   and the index of the hopper, as the code calls a matchmaking playlist. */
+/* The match listing advertises the match while the host gathers players. It gives the average,
+   adjusted minimum and maximum player levels. It also gives the index of the hopper, as the code
+   calls a matchmaking playlist. */
 class c_match_listing : public c_session_listing
 {
 public:

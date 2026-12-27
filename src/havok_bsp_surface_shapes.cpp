@@ -851,7 +851,7 @@ void c_physics_model_shape_tree::query_sphere(__m128 const *sphere, s_surface_ke
 	((c_surface_query_library *)this)->query_sphere(sphere, keys);
 }
 
-// Appends keys of children within the expanded bounds of the oriented box.
+// Appends keys of children that may touch the expanded axis-aligned bounds of the oriented box.
 void c_physics_model_shape_tree::query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance, s_surface_key_array *keys)
 {
 	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);

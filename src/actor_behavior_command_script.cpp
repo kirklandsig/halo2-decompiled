@@ -48,7 +48,7 @@ short actor_behavior_find_level(long actor_index, short type)
    A finished script or one without a thread selects the at-rest behavior.
    The volatile read of result matches the original's code. */
 // @retail 0x1b2e80
-short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot)
+short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot_address)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = _behavior_at_rest;
@@ -68,7 +68,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 			   The PC version passes the full candidate slot address. The original passes just the first
 			   byte of the address as a bool. */
 			g_actor_behavior_handler_table[type]->PORT_OR_CONSOLE(evaluate_argument, evaluate)(actor_index, child,
-				PORT_OR_CONSOLE(candidate_slot, *(bool *)&candidate_slot)) == g_actor_behavior_result_continue)
+				PORT_OR_CONSOLE(candidate_slot_address, *(bool *)&candidate_slot_address)) == g_actor_behavior_result_continue)
 		{
 			result = g_actor_behavior_result_continue;
 		}
@@ -77,7 +77,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	}
 	if (!state->child_active)
 	{
-		short status = command_script_step_behavior(actor_index, candidate_slot, actor->active_command_script_index, &result);
+		short status = command_script_step_behavior(actor_index, candidate_slot_address, actor->active_command_script_index, &result);
 		if (status == _script_step_finished || status == _script_step_no_thread)
 		{
 			state->finished = true;
@@ -134,7 +134,7 @@ void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot
 /* Returns continue while the actor has an active command script, or NONE to end the behavior.
    Losing the script marks it finished so the stop callback skips suspension. */
 // @retail 0x1b2e40
-short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_command_script_behavior_state *state = (s_command_script_behavior_state *)slot;
 	short result = g_actor_behavior_result_continue;

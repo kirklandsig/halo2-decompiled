@@ -264,7 +264,8 @@ void cloth_delete_if_owner_dead(long index)
 	}
 }
 
-// Tells whether to draw a cloth. It is not drawn in the first person view of the player whose unit wears it.
+// Returns true if the cloth should appear in this view. It hides the cloth in first person
+// if the root object is a biped controlled by the player viewing it.
 // @retail 0x117100
 bool cloth_is_visible(long index)
 {

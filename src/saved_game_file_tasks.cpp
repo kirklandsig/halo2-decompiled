@@ -173,7 +173,8 @@ inline bool file_ref_close_and_reset(s_file_location *file)
 	return success;
 }
 
-// Reads the main save of the task's path in one turn and checks its signature. The task holds the outcome.
+// Reads the main save in one turn and checks its signature. The save task in parameters->task
+// supplies the path and receives the result. The worker gets _save_work_finished even on failure.
 // @retail 0x2accd0
 PRIVATE long __stdcall saved_game_file_read_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
@@ -916,7 +917,8 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 		break;
 
 	case _signed_file_write_body:
-		// To reserve space, extend the body with one buffer of zeros at its end.
+		// To reserve space, write up to one buffer of zeros ending where the signature begins.
+		// If the body is shorter than the buffer, the write can start in the header.
 		if (parameters->reserve_space_only)
 		{
 			byte *buffer = job_thread_buffer_claim(task);

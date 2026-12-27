@@ -189,7 +189,9 @@ public:
 	virtual void add_motion_state_bytes(long amount);
 	virtual void remove_motion_state_bytes(long amount);
 
-	/* Merge a new overlap in key order. If the bodies belong to different islands
+	/* Merge a new overlap into the sorted list of collision agents.
+	   The caller supplies pairs in order of the first object ID, then the second.
+	   The merge cursor only moves forward. If the bodies belong to different islands
 	   and the other island cannot accept pairs directly, queue the pair there. */
 	virtual void pair_added(void const *pair);
 
@@ -200,16 +202,16 @@ public:
 	long list_index; /* Index in the world's active or inactive list, NONE for the fixed island. */
 	s_havok_island_state_flag dirty; /* Removing a body, action, constraint or overlap requests a split check. */
 	s_havok_island_state_flag is_awake;
-	char unknown2a[2];
+	char bytes_before_strict_check_count[2];
 	/* Each body's deactivator votes on whether the body can sleep. The island needs six unanimous
 	   votes in the strict test or one in the relaxed test. The sixth unanimous strict vote resets
 	   the count. A failed vote leaves it intact. */
 	char successful_strict_check_count;
-	char unknown2d[3];
+	char bytes_before_pair_flag[3];
 	/* While this flag is false, other islands put new overlaps in this island's deferred_pairs.
 	   Integration or waking clears the flag. The island sets it when it finishes its sweep. */
 	s_havok_island_state_flag can_add_pairs_directly;
-	char unknown31[3];
+	char bytes_before_sleep_timers[3];
 	/* Reset both as words to match the original code. c_havok_island_deactivation_timers
 	   accumulates seconds in these same fields as floats. */
 	long strict_elapsed_seconds; /* Seconds accumulated for the strict test. */
@@ -227,7 +229,7 @@ public:
 	/* During dispatch these four pointers hold the world's collision input, the next and end positions
 	   in the old pair list and the next write position in the temporary list. */
 	char pair_dispatch_state[0x10];
-	long cluster_change_time; /* Game tick of the last cluster change, initially NONE. */
+	long cluster_change_time; /* Game tick of the last change of level region (cluster), initially NONE. */
 	short cluster_change_flags; /* Changes in cluster_change_time's tick. Bit 0 for entering, bit 1 for leaving. */
 	char needs_overflow_recovery; /* Set when the amount of extra memory borrowed by physics changes during collision detection or a merge. */
 };

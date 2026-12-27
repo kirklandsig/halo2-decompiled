@@ -452,7 +452,7 @@ bool c_object_type_definition::remove_from_game(s_simulation_entity *entity)
 // Tells whether this machine can keep the entity when it takes over as host. An entity with no object is rejected.
 // Otherwise accept_object prepares the object.
 // @retail 0xa5b80
-bool c_object_type_definition::is_valid(s_simulation_entity *entity)
+bool c_object_type_definition::accept_on_host_change(s_simulation_entity *entity)
 {
 	long index = entity->object_index;
 	bool result = false;
@@ -916,7 +916,9 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 }
 
 // Updates the saved weapon state and returns a mask of the requested fields to send.
-// Objective weapons also report their multiplayer flags and slot.
+// Objective weapons also report their multiplayer flags and slot. The slot identifies the objective
+// in the current game mode. For flags and bombs, slots 0 through 7 belong to teams and slot 8 is neutral.
+// In Oddball the slot identifies the ball.
 // Empty weapons repeat their ammunition update even when the counts and battery use are unchanged.
 // @retail 0xa1f70
 long c_weapon_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)

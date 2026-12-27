@@ -18,7 +18,10 @@ struct s_havok_removable_constraint_list;
    This transfer skips contact constraints. The fixed island also takes actions that involve
    no other movable body.
    When the body becomes movable, havok_entity_extract_world_constraints saves its constraints from the
-   fixed island in removed. havok_world_reinsert_constrained_entity receives them as added and gives them
+   fixed island in removed. Both extraction and transfer request detachment of the body after they
+   handle its connections. A locked world queues the removal. The connections have already moved
+   or been saved.
+   havok_world_reinsert_constrained_entity receives the saved constraints as added and gives them
    to the body's new island. The new island also takes the body's actions held by the fixed island.
    Both reinsertion methods keep the entity's ID and the world's reference. They skip the insertion
    event. The constrained form also queues island merges for connections through joints and actions.

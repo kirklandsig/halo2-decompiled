@@ -197,9 +197,9 @@ s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 	return result;
 }
 
-// Tells whether an object without a name outlives a BSP switch, hidden while its section is unloaded.
-// Units, items, machines, controls, crates and creatures can persist by type alone.
-// Unnamed scenery persists only if its model has damage data.
+// Returns true if a BSP switch hides an unnamed object instead of deleting it when it cannot stay.
+// Units, items, machines, controls, crates and creatures qualify by type alone.
+// Unnamed scenery qualifies only if its model has damage data.
 // @retail 0xd5990 standard
 bool object_placement_can_persist(long type, long tag_index)
 {

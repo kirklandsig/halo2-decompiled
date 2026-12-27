@@ -62,8 +62,9 @@ bool location_is_hard_to_see_in(s_location const *location)
 	return result;
 }
 
-// Return the name table position of the first case-sensitive match, or NONE.
-// The entry's index identifies the placement within its object type.
+// Returns the position of the first case-sensitive match in the scenario's object name table, or NONE.
+// The matching entry's placement_index identifies the placement within its object type.
+// A name can match even when its placement_index is NONE.
 // @retail 0x11c0b0
 short scenario_find_object_name(char const *name, s_scenario_name_table *table)
 {

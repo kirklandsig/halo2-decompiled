@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The targets a unit can lock on to, the last target a weapon was given, and whether a charged shot
+/* These functions find the targets a unit can lock on to and the last target a weapon was given.
+   They also test whether holding the first trigger charges the weapon and whether a charged shot
    can home on a target. A marker is a point on the target model that the weapon can aim at. */
 
 #include "weapons.h"
@@ -31,7 +32,8 @@ CHECK_OFFSET(s_weapon_definition, trigger_count, 0x2c8);
 CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
 
 // Returns true and writes the object and marker if the unit can lock on to them.
-// This requires full primary aim strength and a model target marker that allows locking on.
+// The aim assist score for the weapon in the primary hand must reach full strength.
+// The model target marker must also allow locking on.
 // Failure clears both indices.
 // @retail 0x1061c0
 bool unit_get_lock_on_target(long unit_index, long *out_object_index, byte *out_marker_index)

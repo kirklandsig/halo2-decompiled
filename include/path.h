@@ -105,8 +105,9 @@ struct s_path_location
 #pragma pack(pop)
 CHECK_OFFSET(s_path_location, saved_links, 0x4);
 
-/* A node of the search, seen from its place in the heap on. The whole node (0x44 bytes) starts 0x40 bytes
-   earlier. */
+/* Gives access to the heap_index of each search node. The array starts at the first node's heap_index,
+   0x40 bytes into the node. Each entry spans 0x44 bytes, the size of a whole node, so the next entry
+   starts at the next node's heap_index. */
 struct s_path_node_heap_view
 {
 	short heap_index; /* NONE when the node is off the heap. */

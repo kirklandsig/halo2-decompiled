@@ -150,8 +150,9 @@ enum
 	_prop_being_reacquired = 4
 };
 
-/* The clump and individual trackers keep snapshots of the object. Motion comes from its
-   outermost parent. The sight point and torso marker belong to the object itself.
+/* The clump and individual trackers keep snapshots of the object. The position, sight
+   point and torso marker belong to the object itself. Its outermost parent supplies
+   the velocity and the location in the level.
    s_prop_state_view in slot_handler.h reads only the height of the sight point. */
 struct s_actor_object_observation
 {
@@ -249,7 +250,7 @@ struct s_prop_tracking_view
 	long unreachable_time; /* Tick of the failed approach, NONE when clear. */
 	real enemy_attention;
 	real weighted_damage_taken;
-	real unknown5c; /* Set to zero when tracking starts, never read. */
+	real unused_tracking_value; /* Set to zero when tracking starts, never read. */
 	real strength_advantage;
 	bool is_approaching;
 	byte unknown65;

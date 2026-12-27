@@ -224,7 +224,8 @@ void c_havok_diagonal_inertia_motion::apply_accumulated(float const *step, __m12
 	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_integrate_forces((s_havok_motion_step const *)step, gravity);
 }
 
-// Writes the solver velocities and transposed axes and returns the next free record.
+// Updates the body's velocities, writes the solver velocities and transposed axes,
+// and returns the next free record. The update clears the force and any torque it applies.
 void *c_havok_diagonal_inertia_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	return ((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_write_solver_record(

@@ -119,7 +119,8 @@ inline void actor_set_boost(long actor_index, bool enabled)
 	}
 }
 
-// Sets the actor's alert state and resets its decay timer unless the request exceeds fast notice.
+// Set the actor's alert state and reset its decay timer. Ignore requests above state 3.
+// State 3 is fast notice, the lowest alert state at which the actor notices props at its fastest rate.
 // A prop represents an object or swarm the actor knows about. The two lowest states erase
 // remembered props. The hazard state ends searches for them but keeps the memories.
 // @retail 0x1e4500

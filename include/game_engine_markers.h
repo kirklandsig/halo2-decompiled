@@ -153,7 +153,8 @@ public:
 	/* Returns the player's speed multiplier. Carriers get 0.75, 1 or 1.25 according to the
 	   variant. Other players get 1. */
 	virtual real get_player_speed_multiplier(long player_index);
-	/* Returns the player with the most kills for this item, or NONE. */
+	/* Returns the player with the most kills on the item's team, or NONE.
+	   A neutral item counts all players. */
 	virtual long get_objective_top_scorer(long object_index);
 	/* Gives the new flag or bomb its team color. */
 	virtual void on_objective_registered(long object_index);

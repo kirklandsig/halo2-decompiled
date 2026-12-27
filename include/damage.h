@@ -222,9 +222,11 @@ CHECK_SIZE(s_damage_effect_definition, 0x48);
 struct s_damage_screen_response;
 
 /* Blast distances use world units and angles use radians. A positive player_radius sets the range
-   of controller rumble, camera kick and camera shake and can extend the search. The screen flash
-   uses the damage scale. Each target gets its own event copy, so the single creature rule only
-   stops subsequent hits that share that copy. */
+   of controller rumble, camera kick and camera shake and can extend the search. In a damage report,
+   the screen flash uses the damage scale. When a distributed client handles a blast locally,
+   it passes 1 for both the damage and feedback scales after the range and cover tests.
+   Each target gets its own event copy, so the single creature rule only stops subsequent hits
+   that share that copy. */
 struct s_damage_definition
 {
 	real minimum_radius; /* start of blast falloff */
@@ -322,9 +324,10 @@ void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner)
 void __fastcall object_mark_shield_depleted(long object_index);
 
 /* Marks body and shield depleted once. A distributed client receives the outcome from the host.
-   Other machines destroy flagged regions with the given owner and stage selection and kill seated
-   bipeds in a dying vehicle. With notify_parent, the last rider's death can also trigger
-   a vehicle's deferred death. */
+   Other machines destroy flagged regions with the given owner and kill seated bipeds in a dying
+   vehicle. Pass true for stage_selected if an earlier stage of this hit has set the selection flag.
+   A stage can require that flag or be skipped when it is set. With notify_parent, the last rider's
+   death can also trigger a vehicle's deferred death. */
 void __stdcall object_mark_body_depleted(
 	long object_index, s_damage_owner const *owner, bool notify_parent, bool stage_selected);
 

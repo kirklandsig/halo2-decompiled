@@ -78,7 +78,6 @@ enum
 enum
 {
 	_search_timeout = 1,
-	_search_exhausted = 2,
 	_search_unreachable = 3
 };
 
@@ -133,6 +132,7 @@ enum
 #define k_event_look_seconds 4.f
 
 // Each row gives the sight priority increment, sharing policy, observation mode and tracking mode.
+// Between full sight checks, enemies and projectiles gain priority fastest, followed by allies.
 // Only enemies compete for private tracking records by priority.
 // No object gets type 5 or 8. With perception settings, actor_get_prop_notice_increment
 // uses body timing for type 5 and gives type 8 a full notice increment in one tick.
@@ -265,9 +265,9 @@ void prop_announce_allegiance_change(long prop_ref_index, long actor_index)
 	}
 }
 
-// Records only stronger surprises. At level 3 or above the actor requests retreat behavior 0x43 and
-// line 0x27. If free to act, it requests a front or rear animation when the horizontal direction to
-// the source is within 45 degrees of straight ahead or behind.
+// Records only stronger surprises. At level 3 or above the actor queues the surprise retreat trigger
+// and requests a callout if it has a unit. If free to act, it requests a front or rear animation
+// when the horizontal direction to the source is within 45 degrees of straight ahead or behind.
 // @retail 0x25ace0
 void actor_raise_surprise_level(short level, long actor_index, long prop_ref_index, vector3f const *direction)
 {
@@ -357,12 +357,12 @@ void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f con
 		actor_get(actor_index)->is_close_approach_enabled = false;
 	}
 	s_actor_view *look_override = actor;
-	if (prop_ref_index != NONE && look_override->override_priority <= 0)
+	if (prop_ref_index != NONE && look_override->override_priority <= k_default_override_priority)
 	{
 		look_override->override_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_prop_look_seconds);
 		look_override->override_direction_type = _actor_direction_prop;
 		look_override->override_target_index = prop_ref_index;
-		look_override->override_priority = 0;
+		look_override->override_priority = k_default_override_priority;
 	}
 }
 
@@ -420,12 +420,12 @@ void actor_look_at_contact(long actor_index, long prop_ref_index)
 {
 	s_actor_prop_view *actor = actor_prop_view_get(actor_index);
 
-	if (actor->override_priority <= 0)
+	if (actor->override_priority <= k_default_override_priority)
 	{
 		actor->override_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_contact_look_seconds);
 		actor->override_direction_type = _actor_direction_prop;
 		actor->override_target_index = prop_ref_index;
-		actor->override_priority = 0;
+		actor->override_priority = k_default_override_priority;
 	}
 }
 
@@ -433,12 +433,12 @@ void actor_look_at_contact(long actor_index, long prop_ref_index)
 // @retail 0x25bc20
 void actor_look_at_event_source(long actor_index, long object_index)
 {
-	if (actor_prop_view_get(actor_index)->override_priority <= 0)
+	if (actor_prop_view_get(actor_index)->override_priority <= k_default_override_priority)
 	{
 		actor_prop_view_get(actor_index)->override_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_event_look_seconds);
 		actor_prop_view_get(actor_index)->override_direction_type = _actor_direction_object;
 		actor_prop_view_get(actor_index)->override_target_index = object_index;
-		actor_prop_view_get(actor_index)->override_priority = 0;
+		actor_prop_view_get(actor_index)->override_priority = k_default_override_priority;
 	}
 }
 
@@ -553,7 +553,7 @@ void prop_view_initialize(s_prop_tracking_view *view)
 	view->last_position_visibility = _perception_blocked;
 	view->enemy_attention = 0.f;
 	view->weighted_damage_taken = 0.f;
-	view->unknown5c = 0.f;
+	view->unused_tracking_value = 0.f;
 	view->strength_advantage = 0.f;
 	view->has_remembered_position = false;
 	view->search_direction = *g_real_math_zero_vector3d;
@@ -1255,7 +1255,7 @@ void actor_yield_vehicle_seat(long player_index, long actor_index)
 
 				if (player)
 				{
-					player->unit_index = parent_index;
+					player->reserved_vehicle_index = parent_index;
 					player->reserved_seat_index = (short)seat_index;
 					player->seat_reservation_ticks = g_game_time_globals->ticks_per_second * k_player_reservation_seconds;
 				}
@@ -1460,6 +1460,7 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 			if (unit && parent->type == _object_kind_vehicle)
 			{
 				state->vehicle_index = ai_resolve_vehicle_parent(unit->parent_index);
+				// Only the unit record names the gunner and driver of this vehicle.
 				// As in the original, the unit mask above admits only types 0 and 1, so type 15 cannot match.
 				state->is_vehicle_gunner = ((s_unit_record *)parent)->gunner_index == object_index ||
 					unit->object_type == k_untargetable_object_type;
@@ -1494,6 +1495,7 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 		}
 
 		// Detect the transition to a depleted body before replacing the old state.
+		// The byte member tests body_depleted without loading the whole flag word.
 		bool is_body_depleted = ((((s_object_common_datum *)object)->vitality_flags >> _prop_body_depleted_bit) & 1) != 0;
 		state->has_just_died = is_body_depleted && state->has_depleted_body == 0;
 		state->has_depleted_body = is_body_depleted;
@@ -1630,9 +1632,12 @@ PRIVATE inline void actor_projectile_scale_velocity(vector3f const *vector, real
 	out->k = vector->k * scale;
 }
 
-// Requests line 6 for a visible projectile. For a hostile shot, the projectile marks the shooter's
-// position if the shooter is unnoticed or its last detection at level 2 or higher is over three seconds
-// old. For an unattached projectile, the tracked search direction opposes its horizontal velocity.
+// Use a hostile projectile's position as a clue to the shooter's location and request line 6
+// if the actor sees the projectile and has a unit.
+// The actor needs an existing reference to the shooter. It updates the position if the shooter
+// is unnoticed or its last tracked detection at level 2 or higher is over three seconds old.
+// If the actor already tracks the shooter and the projectile is unattached, the search direction
+// points against the projectile's horizontal velocity.
 // @retail 0x25b6b0
 void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 {
@@ -1700,7 +1705,7 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 // Seated enemies skip the strength and weapon checks. Strong enemies skip the weapon callout.
 // Seeing a tracked prop again can prompt a look and a callout.
 // @retail 0x25b120
-void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool is_new)
+void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool is_new_or_weapon_callout)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
@@ -1712,14 +1717,14 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 	if (view && view->first_seen_time == NONE)
 	{
 		view->first_seen_time = g_game_time_globals->game_time;
-		is_new = true;
+		is_new_or_weapon_callout = true;
 	}
 	if (prop->is_player_controlled && actor->squad_index != NONE)
 	{
 		s_squad_datum *squad = squad_get(actor->squad_index);
 		squad->flags |= k_squad_saw_player_flag;
 	}
-	if (is_new)
+	if (is_new_or_weapon_callout)
 	{
 		if (datum->type == _prop_ally_body)
 		{
@@ -1729,9 +1734,9 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 
 		// Classify the sighting before asking the clump whether to speak.
 		bool is_seated = false;
-		/* From here on is_new tells whether to try the powerful weapon callout.
+		/* From here on is_new_or_weapon_callout tells whether to try the powerful weapon callout.
 		   A separate flag changes the generated code. */
-		is_new = false;
+		is_new_or_weapon_callout = false;
 		bool is_strong = false;
 		if (datum->type == _prop_enemy && ((1 << object_header_get(datum->object_index)->type) & k_object_unit_mask) &&
 			object_get(datum->object_index)->seat_index != NONE)
@@ -1743,17 +1748,19 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 			if (datum->type == _prop_enemy && prop_has_strong_actor(prop_ref_index))
 				is_strong = true;
 			else if (datum->type == _prop_enemy && state->vehicle_index == NONE && prop_has_powerful_weapon(prop_ref_index))
-				is_new = true;
+				is_new_or_weapon_callout = true;
 			else if (actor->alert_state >= k_target_callout_alertness)
 				return;
 		}
 
 		// A successful weapon callout takes precedence over the other lines.
 		bool is_enemy, is_first, should_announce;
-		clump_record_enemy_sighting(datum->prop_index, actor->clump_index, is_strong || is_new, &is_enemy, &is_first, &should_announce);
+		clump_record_enemy_sighting(datum->prop_index, actor->clump_index,
+			is_strong || is_new_or_weapon_callout, &is_enemy, &is_first, &should_announce);
 		if (is_enemy && !prop_state_get_from_ref(datum)->has_depleted_body && should_announce)
 		{
-			if (is_new && ai_dialogue_request_actor_line(_dialogue_powerful_weapon, actor_index, NULL, datum->object_index, NONE))
+			if (is_new_or_weapon_callout &&
+				ai_dialogue_request_actor_line(_dialogue_powerful_weapon, actor_index, NULL, datum->object_index, NONE))
 				return;
 			if (is_seated)
 				ai_dialogue_request_actor_line(_dialogue_sighting, actor_index, NULL, datum->object_index, NONE);
@@ -1768,12 +1775,12 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 	else if (view)
 	{
 		s_actor_view *look_override = actor;
-		if (look_override->override_priority <= 0)
+		if (look_override->override_priority <= k_default_override_priority)
 		{
 			look_override->override_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_prop_look_seconds);
 			look_override->override_direction_type = _actor_direction_prop;
 			look_override->override_target_index = prop_ref_index;
-			look_override->override_priority = 0;
+			look_override->override_priority = k_default_override_priority;
 		}
 		actor_announce_target_reacquired(actor_index, prop_ref_index);
 	}
@@ -1794,12 +1801,12 @@ void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)
 	else
 	{
 		s_actor_view *look_override = actor;
-		if (look_override->override_priority <= 0)
+		if (look_override->override_priority <= k_default_override_priority)
 		{
 			look_override->override_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 			look_override->override_direction_type = _actor_direction_prop;
 			look_override->override_target_index = prop_ref_index;
-			look_override->override_priority = 0;
+			look_override->override_priority = k_default_override_priority;
 		}
 	}
 	if (datum->type == _prop_enemy && is_new)

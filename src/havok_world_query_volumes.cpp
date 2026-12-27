@@ -109,7 +109,7 @@ void c_contact_query_world::remove(void *volume)
 		else
 		{
 			// Slot 0 runs the deleting destructor without a null check to match the original's code.
-			((c_havok_volume_disposer *)object)->destroy(k_havok_island_destructor_free_flag);
+			((c_havok_volume_disposer *)object)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 	int index = havok_world_find_volume(objects, object);

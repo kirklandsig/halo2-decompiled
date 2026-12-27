@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// The bodies and query volumes of a vehicle's physics component, and the search for the height at which a
-// body has room. A query volume tests for overlaps without pushing the objects it finds.
+// Builds a vehicle's rigid bodies and the query volumes that stay with its physics component.
+// Also uses a temporary query volume to find a clear height for a body. A biped uses this
+// search to regain its height after a lunge. A query volume tests for overlaps without
+// pushing the objects it finds.
 #include "havok_floating_point.h"
 #include "base_definitions.h"
 #include "unit_record.h"

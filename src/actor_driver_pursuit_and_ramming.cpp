@@ -286,9 +286,9 @@ void __stdcall actor_behavior_vehicle_charge_update_controls(long actor_index, s
 	}
 }
 
-// Tests whether the driver faces close enough to the target to charge.
-// The driver always needs a tracking record for the direction to the target.
-// Facing matters only when the predicted distance falls inside the alignment range.
+// Returns true if the driver has a tracking record and the target is either outside the
+// alignment range or close enough to straight ahead to charge.
+// The tracking record supplies the direction to the target. The range test uses the predicted distance.
 // Continuing a charge reduces both the range and the required cosine.
 // @retail 0x1ab950
 bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_character_vehicle_entry *settings,

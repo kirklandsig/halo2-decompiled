@@ -49,7 +49,9 @@ bool __fastcall unit_animation_channel_blend_active(long object_index);
 void __fastcall unit_animation_overlay_channels_reset(long object_index);
 
 /* Return true and write the requested mode and set names if the base channel has a clip,
-   even when paused. The graph may have supplied a different set.
+   even when paused. The mode describes the unit's stance, such as crouching or flying.
+   The set names the action. The animation graph lists the unit's animations and may
+   supply a different set from the one requested.
    Without a clip, return false and write NONE to both outputs. */
 bool __fastcall unit_animation_get_current_names(long object_index, long *mode_name, long *set_name);
 

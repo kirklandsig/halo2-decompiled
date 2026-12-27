@@ -12,8 +12,9 @@
    require a larger budget, and a larger budget can require a larger burst. A trial passes if delivery
    improves at an acceptable delay. An unconstrained cycle ends the trial without judging it or
    restoring the old limits.
-   The quality probe is something else, a single measurement of a new connection (network_qos.h). A callback
-   is what the simulation attaches to a connection, active on the machine that runs the simulation. */
+   The quality of service (QoS) probe is something else, a single measurement of a new connection
+   (network_qos.h). A callback is what the simulation attaches to a connection, active on the machine
+   that runs the simulation. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -377,8 +378,8 @@ bool network_observer_get_bandwidth(s_network_observer *observer, long *peak_ban
 	return result;
 }
 
-// Tells whether the machine at the other end still answers. False means that the connection is not established
-// or that reliable sends are recent but acknowledgements are overdue. It lets a peer consider a new host.
+// Returns true if the connection is established and either the last reliable send is no longer recent
+// or the acknowledgment timer has not expired. A false result lets a peer consider a new host.
 // @retail 0x769a0
 bool network_observer_channel_is_responsive(s_network_observer *observer, long owner, long channel_index)
 {
@@ -737,8 +738,9 @@ static inline bool observer_voice_enabled(void)
 	return result;
 }
 
-// Returns true if the remote member is a voice route target when target is set, or has queued voice otherwise.
-// The route test leaves voice_bytes_needed untouched. A successful queue test writes the number of bytes needed.
+// Returns true if the remote member is a voice route target when target is set, or if this machine
+// has voice waiting to send to that member otherwise. The route test leaves voice_bytes_needed
+// untouched. A successful queue test writes the number of bytes needed.
 // @retail 0x76520
 bool network_observer_channel_has_voice(long channel_index, bool target, long *voice_bytes_needed)
 {
@@ -1307,6 +1309,7 @@ void network_observer_channel_probe(s_network_observer *observer, long channel_i
 			if ((channel->owner_mask & (1 << owner)) && observer->owners[owner].key_index != NONE)
 			{
 				s_qos_target target;
+				// The lookup uses the console types for the same session ID, key and address.
 				*(s_session_id *)&target.session_id = observer->owners[owner].id;
 				target.key = *(XNKEY *)observer->owners[owner].key;
 				target.address = *(XNADDR *)channel->remote_id;
@@ -1746,9 +1749,9 @@ void s_network_observer::channel_reduce_bandwidth(long channel_index, bool pass_
 	network_observer_channel_reset_probe(observer, channel_index);
 }
 
-// Counts a failed trial or a delay too long to start one. At the configured number of failures the observer cuts
-// the budget and resets the count. If the count reaches the baseline threshold first, each failure raises the
-// baseline delay instead.
+// Counts a failed trial or a delay too long to start one. At or above the baseline threshold,
+// each failure raises the baseline delay. Below that threshold, reaching the configured number
+// of failures cuts the budget and resets the count.
 // @retail 0x7a160
 void network_observer_channel_probe_failed(s_network_observer *observer, long index)
 {
@@ -2340,10 +2343,10 @@ bool __stdcall probe_priority_compare(long first, long second, const void *conte
 	return priorities[first] < priorities[second];
 }
 
-/* Each helper returns true and supplies the requested session if the manager is initialized
-   and that session has a nonzero state. Otherwise it leaves the output untouched.
-   These are the lookups in network_session_manager_get_party and network_session_manager_get_match,
-   written out as the original has them in network_observer_control_bandwidth. */
+/* Returns true and writes the party session if the manager is initialized and the party has
+   a nonzero state. Otherwise it returns false and leaves the output untouched.
+   This helper and observer_match_get repeat the lookups in network_session_manager_get_party
+   and network_session_manager_get_match as the original has them in network_observer_control_bandwidth. */
 static inline bool observer_party_get(c_network_game_session **session)
 {
 	bool result = false;

@@ -13,7 +13,8 @@ struct s_saved_game_file_location;
    Without retained locations the generation in the old index must match that of the current cache. */
 long __fastcall saved_game_refresh_profile_index(long file_index);
 
-/* Marks save memory active at every stage. Only the shared stage allocates a cache. */
+/* Marks save memory active at every stage. Only _game_memory_stage_shared allocates a cache.
+   The menus, multiplayer and distributed campaigns use this stage. */
 void __stdcall saved_game_memory_initialize(long stage);
 
 /* Preserves the locations of signed-in profiles before releasing the file cache and marking memory

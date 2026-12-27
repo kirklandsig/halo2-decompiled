@@ -172,7 +172,8 @@ CHECK_OFFSET(s_volume_overlap, camera_index, 0x98);
 
 // Adds a bright enough light to the query results at most once.
 // A light already known to be visible skips the sphere test. Otherwise the light must pass
-// the test unless the query keeps all items. The frustum test reuses visible to report
+// the test unless the query keeps all items. A frustum is the whole camera view or the part
+// that reaches a cluster through an opening. The frustum test reuses visible to report
 // containment. The query marks the light only after it fits in the list.
 // @retail 0x132a30
 void visibility_add_light(s_visibility_query *query, long light_index, long cluster_slot, bool visible)
@@ -1054,7 +1055,8 @@ void __stdcall visibility_gather_objects_and_lights(s_visibility_query *query)
 		bool is_in_planar_fog = cluster_contains_fog(cluster, g_render_view_storage.view_context.plane_tag_index);
 		long next;
 		long index;
-		// The machines-only restriction applies just to the colliding partition.
+		// The machines-only restriction applies to colliding objects in ordinary clusters.
+// The separate sky walk accepts all object types.
 		if (!(query->query_flags & k_visibility_query_skips_objects_flag))
 		{
 			next = g_partition_colliding_storage.cluster_first_data_references[cluster];

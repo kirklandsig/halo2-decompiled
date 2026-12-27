@@ -33,7 +33,6 @@ enum
 {
 	_firing_position_search_avoid_hazard = 6,
 	k_alert_driver_mask = 0xbfe,
-	k_evade_on_foot_states = 0x780,
 	_evade_timer = 10,
 	_dialogue_evade = 0x25,
 	_dialogue_driver_evasion = 0x26,
@@ -65,7 +64,7 @@ struct s_driver_evasion_slot
 
 CHECK_SIZE(s_driver_evasion_slot, 0x40);
 
-/* The length of a vector. The pragma and the copies are written this way to match the original's code. */
+/* Return the length of a vector. The pragma and the copies are written this way to match the original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline real vector3f_length(vector3f const *vector)
 {
@@ -197,7 +196,7 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 
 // Returns NONE when the hazard is gone or sticks to the actor and continue otherwise.
 // @retail 0x1a93c0
-short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_continue;
@@ -320,7 +319,7 @@ bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slo
 // with neither the driver nor the tested segment at risk. Danger at the destination alone
 // does not reset the timer.
 // @retail 0x1a96b0
-short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_driver_evasion_slot *state = (s_driver_evasion_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -486,7 +485,7 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 }
 
 // Alert states 7 to 9, on foot. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_evade_trigger_mask = k_evade_on_foot_states;
+long g_actor_behavior_evade_trigger_mask = k_combat_on_foot_mask;
 
 s_slot_trigger_handler g_actor_behavior_evade_trigger =
 {
@@ -531,24 +530,24 @@ bool actor_try_dive_animation(long actor_index, point2f const *heading, short si
 	if (actor->vehicle_index == NONE &&
 		actor_choose_evasion_direction(heading, actor_index, distance, &side, vertical_distance, &has_clear_horizontal_trace, &trace))
 	{
-		point2f dive_direction;
+		point2f scoring_direction;
 		switch (side)
 		{
 		case _evade_left:
-			dive_direction.x = 0.0f - heading->y;
-			dive_direction.y = heading->x;
+			scoring_direction.x = 0.0f - heading->y;
+			scoring_direction.y = heading->x;
 			break;
 		case _evade_right:
-			dive_direction.x = heading->y;
-			dive_direction.y = 0.0f - heading->x;
+			scoring_direction.x = heading->y;
+			scoring_direction.y = 0.0f - heading->x;
 			break;
 		case _evade_forward:
-			dive_direction.x = heading->x;
-			dive_direction.y = heading->y;
+			scoring_direction.x = heading->x;
+			scoring_direction.y = heading->y;
 			break;
 		case _evade_back:
-			dive_direction.x = heading->x;
-			dive_direction.y = heading->y;
+			scoring_direction.x = heading->x;
+			scoring_direction.y = heading->y;
 			break;
 		default:
 			__assume(0);
@@ -561,8 +560,8 @@ bool actor_try_dive_animation(long actor_index, point2f const *heading, short si
 		left.j = actor->forward.i;
 		real facing_i = actor->forward.i;
 		real facing_j = actor->forward.j;
-		axis_values[_evade_forward] = facing_i * dive_direction.x + facing_j * dive_direction.y;
-		axis_values[_evade_left] = left.i * dive_direction.x + left.j * dive_direction.y;
+		axis_values[_evade_forward] = facing_i * scoring_direction.x + facing_j * scoring_direction.y;
+		axis_values[_evade_left] = left.i * scoring_direction.x + left.j * scoring_direction.y;
 		axis_values[_evade_back] = 0.0f - axis_values[_evade_forward];
 		axis_values[_evade_right] = 0.0f - axis_values[_evade_left];
 
@@ -592,23 +591,24 @@ bool actor_try_dive_animation(long actor_index, point2f const *heading, short si
 			switch (best_axis)
 			{
 			case _evade_left:
-				axis_values[0] = dive_direction.y;
-				axis_values[1] = 0.0f - dive_direction.x;
+				axis_values[0] = scoring_direction.y;
+				axis_values[1] = 0.0f - scoring_direction.x;
 				break;
 			case _evade_right:
-				axis_values[0] = 0.0f - dive_direction.y;
-				axis_values[1] = dive_direction.x;
+				axis_values[0] = 0.0f - scoring_direction.y;
+				axis_values[1] = scoring_direction.x;
 				break;
 			case _evade_forward:
-				axis_values[0] = dive_direction.x;
-				axis_values[1] = dive_direction.y;
+				axis_values[0] = scoring_direction.x;
+				axis_values[1] = scoring_direction.y;
 				break;
 			case _evade_back:
-				// This is the facing of a forward dive, so the backward animation moves away from dive_direction.
-				axis_values[0] = dive_direction.x;
-				axis_values[1] = dive_direction.y;
+				// This is the facing of a forward dive, so the backward animation moves away from scoring_direction.
+				axis_values[0] = scoring_direction.x;
+				axis_values[1] = scoring_direction.y;
 				break;
 			}
+			// The request copies the two facing coordinates as 32-bit words.
 			result = actor_request_animation(actor_index, best_animation, (long const *)axis_values);
 		}
 	}

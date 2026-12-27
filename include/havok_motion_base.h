@@ -257,7 +257,9 @@ public:
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point) = 0;
 	virtual void push_angular_change(__m128 const &impulse) = 0;
 
-	/* Accumulate a force and its moment about the centre of mass until the next velocity update. */
+	/* Accumulate forces and torques until the next velocity update.
+	   push_at adds a force and its torque about the center of mass from the world point of application.
+	   add_force and add_torque add the two contributions separately. */
 	virtual void push_at(__m128 const &added_force, __m128 const &point) = 0;
 	virtual void add_force(__m128 const &added_force) = 0;
 	virtual void add_torque(__m128 const &added_torque) = 0;

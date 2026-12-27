@@ -7,6 +7,7 @@
    add_effect_sends and add_source_mixbins. */
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include "layout_checks.h"
 #include <xtl.h>
 #include <string.h>
@@ -235,7 +236,8 @@ bool c_wma_codec::can_submit(s_sound_stream *stream, bool submitted)
 }
 
 // Gives the decoder the address of the current chunk's data at an offset and returns how many bytes it may read.
-// Drops the reference counted by sound_cache_chunk_get_data at once. The stream's lock still keeps the chunk.
+// Drops the cache reference at once. The stream's lock still keeps the chunk.
+// At 255, sound_cache_chunk_get_data stops raising the reference count. This function still lowers it.
 // The byte count is limited to the bytes left. Past the end, *chunk_bytes is null but the unsigned subtraction wraps,
 // so the count can still be nonzero.
 // @retail 0x2ae410
@@ -458,7 +460,7 @@ void sound_stream_release_chunks(s_sound_stream *stream)
 /* Sets a bit by its number, 32 to a dword. */
 static inline void bit_vector_or_flag(dword *vector, long index)
 {
-	vector[index >> 5] |= 1 << (index & 0x1f);
+	vector[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
 // Marks the cache entries of the chunks that the stream is playing from.

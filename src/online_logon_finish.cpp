@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The last step of an Xbox Live logon, once its connection is up: checks the users and services, then starts
-   everything that needs the logon. */
+/* Finishes an Xbox Live sign-in or a change of signed-in users. Checks the connection, users and
+   required services. Only a new sign-in starts the shared downloads, friends service and check
+   for new content. */
 
 #include "base_definitions.h"
 #include <xtl.h>

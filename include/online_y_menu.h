@@ -33,7 +33,7 @@ public:
 	/* Fill the row from its record only on the current tab.
 	   Clear the row if its record cannot be found. */
 	virtual void bind_item_row(c_ui_widget *item, long unused) = 0;
-	/* Write the number of pending messages to count. */
+	/* Return the menu's pending messages and write their number to count. */
 	virtual void *get_items(long *count) = 0;
 
 	long controller_index;
@@ -145,7 +145,9 @@ public:
 	   B, Y and Back close the menu. Pass other events to the base screen. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void load(void *parameters);
-	/* the original shares the code of c_postgame_team_standings_tab here, for all three tabs */
+	/* Return screen_load_none, which opens nothing and returns null. The menu creates
+	   the tabs itself. The original shares this code with c_postgame_team_standings_tab
+	   for all three tabs. */
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
 	long controller_index;
@@ -224,8 +226,8 @@ public:
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	/* True for the visible tab. The three lists have their own checks in
-	   y_menu_friends_list_is_current, y_menu_clan_list_is_current and
+	/* Return true if tab is the tab that has focus. The three lists have their own
+	   checks in y_menu_friends_list_is_current, y_menu_clan_list_is_current and
 	   y_menu_recent_players_list_is_current. */
 	bool tab_is_current(c_ui_screen *tab)
 	{

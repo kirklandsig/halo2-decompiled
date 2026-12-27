@@ -337,8 +337,11 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 			}
 		}
 		// For axes 6 to 14, the candidate starts with two axis numbers. The normal routine
-		// writes directions into the point fields. Their signs select the two edge keys
-		// that replace the axis numbers before the closest-point test.
+		// writes the direction toward the second box in both boxes' frames into the point fields.
+		// The signs select the first edge. The opposite signs select the second edge.
+		// Making each component along its edge positive before reversing the second set of signs
+		// starts the first edge at its positive end and the second at its negative end.
+		// The two edge keys replace the axis numbers before the closest-point test.
 		else
 		{
 			feature->kind = (unsigned short)g_havok_first_box_axis_table[best_axis - k_havok_box_edge_pair_axis_base];

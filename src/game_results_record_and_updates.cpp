@@ -481,7 +481,8 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 		}
 	}
 
-	// Validate each counter against the range for its kind.
+	// Check each counter against its range. After a check fails, the decoder
+	// still reads the group flags but skips the remaining counter lists.
 	for (i = 0; i < (long)k_results_slot_count; i++)
 	{
 		s_counter_group_update *group = &update->groups[i];

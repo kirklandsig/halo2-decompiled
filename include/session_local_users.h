@@ -49,8 +49,9 @@ class c_network_game_session;
 struct s_session_member;
 struct s_network_session_player;
 
-/* Returns how many players the party can have. The best host candidate's upload rate sets the limit.
-   Without a party it is zero. */
+/* Returns the player limit that the lobby uses to warn about insufficient host bandwidth.
+   The best host candidate's upload rate and the configured minimum set this limit.
+   The roster has a separate player limit. Without a party the function returns zero. */
 long __fastcall network_session_interface_player_limit(void);
 
 /* Returns true if the account IDs match and, when requested, the guest numbers also match.

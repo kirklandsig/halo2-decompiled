@@ -63,8 +63,10 @@ enum
 	k_animation_set_accepts_names_flag = 4,  /* the names count as set even if nothing plays */
 	k_animation_set_only_looks_up_flag = 8,
 	k_animation_set_clears_first_flag = 0x10,
-	k_animation_set_keeps_fraction_flag = 0x20,  /* starts as far into the animation as the old one was */
-	k_animation_set_reverses_fraction_flag = 0x40,  /* the same, counted from the end */
+	/* Without a transition, start at the old clip's fraction of playback or count it from the end.
+	   A transition holds the new base clip at frame zero instead. */
+	k_animation_set_keeps_fraction_flag = 0x20,
+	k_animation_set_reverses_fraction_flag = 0x40,
 	k_animation_set_without_movement_blend_flag = 0x100,
 	k_animation_set_without_transition_flag = 0x200,
 	_animation_set_may_wait_bit = 10,
@@ -167,13 +169,16 @@ struct s_animation_state
 	long node_find(long name);
 	/* Return a sound entry, or NULL for NONE. */
 	s_graph_entry *entry_get(long index);
+	/* Returns the skeleton node count, or zero if the graph pointer is null. */
 	long node_count();
+	/* Returns the graph for the state. Requires a valid graph tag index. */
 	s_graph_tag *graph_get();
 
 	/* Choose which stride sends events. The base stride sends them below 0.45 movement_blend,
 	   the slow stride above 0.55. In between, the same stride keeps sending events.
 	   Without a movement blend the base stride sends them. */
 	void update_blend_flags();
+	/* Clears all three channels and keeps the saved lookup names. */
 	void channels_clear();
 	/* Clears all channels except the base channel. */
 	void secondary_channels_clear();
@@ -196,11 +201,13 @@ struct s_animation_state
 	/* Randomly select a linked variant using the state's seed setting. */
 	c_animation_in_graph variant_get(c_animation_in_graph animation_id);
 	/* Return true if the channel starts the clip or a requested variant.
-	   Requires a graph and clip. Save the lookup keys for channel_refresh on success. */
+	   Requires a graph and clip. On success, save the set, indices and source kind.
+	   channel_refresh uses the set and source kind to repeat supported lookups.
+	   It clears indexed hit reactions even though the channel keeps their side and variant. */
 	bool channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long set_id,
 		char item_index, char animation_index, char source_kind, dword channel_flags);
 	/* Apply the transition offset to the root in proportion to playback progress and scale. */
-	void translation_apply(s_animation_node_orientation *orientation, real scale);
+	void translation_apply(real_quaternion_transform *root_transform, real scale);
 	/* Request either or both priority groups for the resolved names, including fallbacks and inherited clips. */
 	void resources_request(long mode, long weapon_class, long weapon_type, bool urgent, bool nonurgent);
 	/* Drop the transition and pose blend and stop the other clips on their last frame. */
@@ -238,7 +245,7 @@ struct s_animation_state
 	/* Apply the current animation to the pose in transforms. Supply a 16-byte-aligned array.
 	   Components the clip does not store keep their values. Sample the transition alone if playing,
 	   otherwise the base stride mixed with the slow stride by movement_blend. A NULL node_mask
-	   allows all nodes. Only the root gets the transition offset. */
+	   allows every node within each channel's arm restriction. Only the root gets the transition offset. */
 	void sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 		long unused, long object_index, long node_count);
 	/* Write movement and turn per second to velocity and turn_rate. Both are zero without an active

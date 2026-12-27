@@ -41,6 +41,7 @@
 // s_player_control_globals_view shows only the view and zoom fields of an entry.
 CHECK_SIZE(s_player_control_action_state, sizeof(s_player_control_view));
 
+// Returns the full action state stored in the local user's view entry.
 static inline s_player_control_action_state *player_control_local_state(long user_index)
 {
 	return (s_player_control_action_state *)&g_player_control_globals->entries[user_index];
@@ -71,12 +72,14 @@ static inline s_player_datum *player_control_lookup_player(s_record_pool *pool, 
 	return result;
 }
 
+// Converts a direction to yaw and pitch in radians.
 static inline void player_control_direction_to_angles(s_view_angles *angles, vector3f const *vector)
 {
 	angles->yaw = (real)atan2(vector->j, vector->i);
 	angles->pitch = (real)atan2(vector->k, sqrt(vector->i * vector->i + vector->j * vector->j));
 }
 
+// Sets the view direction with yaw measured from zero to one full turn.
 static __forceinline void player_control_entry_set_facing(s_player_control_action_state *entry, vector3f const *forward)
 {
 	player_control_direction_to_angles(&entry->facing, forward);
@@ -93,6 +96,7 @@ void player_control_point_view(long user_index, vector3f const *forward)
 	player_control_entry_set_facing(player_control_local_state(user_index), forward);
 }
 
+// Clears both aim scores and all references to the target.
 static inline void player_control_aim_reset(s_aim_target *aim)
 {
 	aim->primary_score = 0.0f;
@@ -349,7 +353,7 @@ void player_control_on_object_deleted(long datum_index)
 	}
 }
 
-// Read the button states separately when updating the script locks.
+// Script locks test whether Confirm and Cancel are down and whether Use was pressed.
 struct s_menu_request_flags
 {
 	dword : 4;
@@ -358,10 +362,10 @@ struct s_menu_request_flags
 	dword : 26;
 };
 
-struct s_primary_interaction_flags
+struct s_use_interaction_flags
 {
 	word : 2;
-	word primary_pressed : 1;
+	word use_pressed : 1;
 	word : 13;
 };
 
@@ -383,7 +387,7 @@ struct s_player_input_sample_view
 	union
 	{
 		word interaction_flags;
-		s_primary_interaction_flags interaction_bits;
+		s_use_interaction_flags interaction_bits;
 	};
 	byte unknown22[2];
 	real uninverted_pitch;
@@ -396,7 +400,7 @@ CHECK_OFFSET(s_player_input_sample_view, interaction_flags, offsetof(s_player_in
 // The part of s_player_control_gamepad_state with the frame counts of the Start and Back buttons.
 struct s_player_menu_buttons
 {
-	byte unknown00[_gamepad_action_start];
+	byte button_frame_counts_before_start[_gamepad_action_start];
 	byte start_frames_down;
 	byte back_frames_down;
 };
@@ -521,7 +525,7 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	}
 	else if (TEST_FIELD_BIT(g_player_control_globals->input_lock_flags.has_requested_interaction))
 	{
-		if (TEST_FIELD_BIT(action->interaction_bits.primary_pressed))
+		if (TEST_FIELD_BIT(action->interaction_bits.use_pressed))
 			globals->input_lock_flags.has_requested_interaction = true;
 		else
 			globals->input_lock_flags.has_requested_interaction = false;
@@ -604,6 +608,7 @@ PRIVATE inline real control_pitch_pin(real pitch, real minimum, real maximum)
 	return minimum > pitch ? minimum : (pitch > maximum ? maximum : pitch);
 }
 
+// Writes the unit vector pointing along the view.
 PRIVATE inline void player_control_angles_to_direction(vector3f *direction, real yaw, real pitch)
 {
 	direction->i = (real)(cos(yaw) * cos(pitch));

@@ -72,7 +72,8 @@
 /* How many times an icon flashes for a new warning. A repeated one flashes once. */
 enum { k_new_ammunition_warning_flashes = 3 };
 
-/* A shield below the first of these sounds its warning, and below the second starts a blinking input. */
+/* A shield above zero but below the first threshold sets the low shield sound flag.
+   An empty shield has its own sound flag. Below the second threshold the blink input gives game time. */
 #define k_low_shield_sound_fraction 0.25f
 #define k_low_shield_blink_fraction 0.2f
 

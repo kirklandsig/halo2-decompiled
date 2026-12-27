@@ -38,8 +38,9 @@ void __fastcall ui_definition_get_string(long string_handle, word *buffer);
    The cache can still force a wait. Ignore NONE. */
 void __fastcall ui_preload_bitmap_group(long tag_index);
 
-/* Plays a menu sound, a nonnegative e_ui_sound index. Ignores indices at or above k_ui_sound_count and missing
-   sounds. A sound with language ranges needs a range for the current language. */
+/* Plays the menu sound selected by a nonnegative e_ui_sound index. Ignores indices at or above
+   k_ui_sound_count and missing sounds. Some sounds group their recordings by language into
+   separate pitch ranges. Such a sound plays only if it has a range for the current language. */
 void __fastcall ui_play_sound(long sound);
 
 /* Return the cursor image or NULL if the tag or image is missing. Nonnegative sequence indices wrap.

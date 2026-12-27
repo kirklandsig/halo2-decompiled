@@ -67,7 +67,8 @@ struct s_actor_moving
 	bool has_reached_firing_position;
 	byte blind_flag;
 	bool is_flying;
-	byte unknown22a[0x238 - 0x22a];
+	byte unknown22a[0x22c - 0x22a];
+	point3f head_position;
 	point3f position;
 	byte unknown244[0x264 - 0x244];
 	bool is_airborne;
@@ -155,7 +156,7 @@ struct s_actor_moving
 	vector3f perch_normal;
 	s_actor_vehicle_turn vehicle_turn; /* Shares steering history with flight and strafing in s_actor_view. */
 	byte unknown67c[0x6c0 - 0x67c];
-	bool idle_animation_allowed;
+	bool can_play_idle_animation; /* Result of the last idle check, including temporary restrictions. */
 	byte unknown6c1[0x6d1 - 0x6c1];
 	bool can_look_freely;
 	byte unknown6d2[0x6fe - 0x6d2];
@@ -171,10 +172,12 @@ struct s_actor_moving
 
 CHECK_SIZE(s_actor_moving, sizeof(s_actor_view));
 CHECK_OFFSET(s_actor_moving, character_index, 0x54);
+CHECK_OFFSET(s_actor_moving, head_position, offsetof(s_actor_view, head_position));
 CHECK_OFFSET(s_actor_moving, path_direction, 0x5ec);
 CHECK_OFFSET(s_actor_moving, launch_horizontal_speed, offsetof(s_actor_view, launch_horizontal_speed));
 CHECK_OFFSET(s_actor_moving, launch_vertical_speed, offsetof(s_actor_view, launch_vertical_speed));
 CHECK_OFFSET(s_actor_moving, vehicle_turn, 0x654);
+CHECK_OFFSET(s_actor_moving, can_play_idle_animation, offsetof(s_actor_view, can_play_idle_animation));
 
 /* The arrival test reads the unit or vehicle through its object header. */
 struct s_moving_object
@@ -184,11 +187,13 @@ struct s_moving_object
 	vector3f velocity;
 };
 
+/* Returns the movement fields of the actor at this index. */
 inline s_actor_moving *actor_moving_get(long actor_index)
 {
 	return (s_actor_moving *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_moving));
 }
 
+/* Returns the object from its pool header without checking that the slot is in use. */
 inline s_moving_object *moving_object_get(long object_index)
 {
 	return (s_moving_object *)((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;

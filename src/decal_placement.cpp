@@ -228,7 +228,8 @@ struct s_decal_wrap_settings
 
 enum { k_decal_wrap_folds_flag = 1 };
 
-/* The distance from the plane of a decal at which a face still counts as in it, as a part of the radius */
+/* A face passes the distance test if at least one vertex lies closer to the plane
+   than this fraction of the decal's radius. */
 #define k_decal_plane_distance 0.05f
 
 PRIVATE s_decal_wrap_settings const g_decal_wrap_settings_table[4] =
@@ -761,8 +762,9 @@ PRIVATE __forceinline real decal_get_game_seconds()
 		? (real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 }
 
-/* Converts a point to world space for the nearby decal test. The next two helpers convert vectors
-   to world space and back so direction snapping can use the surface's own frame.
+/* Converts a point to world space for the nearby decal test. The next two helpers convert
+   directions between the surface's own frame and the coordinates used for clipping.
+   Clipping uses world coordinates for the level and local coordinates for an instance.
    These three are copies of transform4x3f_apply_point, matrix4x3_turn_and_scale_vector and
    matrix4x3_unapply_vector, which the original has inline in decal_prepare_projection. */
 PRIVATE __forceinline void decal_point_to_world(transform4x3f const *matrix,
@@ -782,8 +784,8 @@ PRIVATE __forceinline void decal_point_to_world(transform4x3f const *matrix,
 	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-// Turns and scales a local direction into world space.
-PRIVATE __forceinline void decal_vector_to_world(transform4x3f const *matrix,
+// Turns and scales a direction from the surface frame into the coordinates used for clipping.
+PRIVATE __forceinline void decal_vector_from_surface_frame(transform4x3f const *matrix,
 	vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -801,7 +803,7 @@ PRIVATE __forceinline void decal_vector_to_world(transform4x3f const *matrix,
 }
 
 // Undoes the scale and rotation to express a direction in the surface frame.
-PRIVATE __forceinline void decal_vector_to_local(transform4x3f const *matrix,
+PRIVATE __forceinline void decal_vector_to_surface_frame(transform4x3f const *matrix,
 	vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -929,7 +931,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 			transform4x3f basis;
 			matrix4x3_on_plane(&placement->plane, &basis);
 			vector3f local;
-			decal_vector_to_local(&basis, direction, &local);
+			decal_vector_to_surface_frame(&basis, direction, &local);
 			long selected = k_decal_snap_positive_y;
 			real minimum = FLT_MAX;
 			for (long k = 0; k < k_decal_snap_direction_count; ++k)
@@ -953,8 +955,8 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 				perpendicular.i = (real)g_decal_snap_axis_y_table[selected];
 				perpendicular.j = (real)-g_decal_snap_axis_x_table[selected];
 				perpendicular.k = 0.0f;
-				decal_vector_to_world(&basis, &tangent, &tangent);
-				decal_vector_to_world(&basis, &perpendicular, &perpendicular);
+				decal_vector_from_surface_frame(&basis, &tangent, &tangent);
+				decal_vector_from_surface_frame(&basis, &perpendicular, &perpendicular);
 			}
 			else
 			{

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scripts place the camera at a scenario point, pan between points, play an animation or look through
-   a unit's eyes. This file starts the first three modes and turns all four into camera observer commands.
+   a unit's eyes. This file starts the first three modes and turns all four into commands for the camera
+   observer. The observer moves the camera toward the commanded view over the specified blend time.
    The camera's cluster is the part of the level used to decide what it can see. This file finds it
    and requests resources for camera points and animation frames.
    camera_scripting_view.cpp supplies the first-person unit and field of view controls.
@@ -292,13 +293,13 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->up, &camera->up);
 				matrix4x3_turn_and_scale_vector(&matrix, (vector3f *)&camera->position, (vector3f *)&camera->position);
 			{
-				/* offset + 1 points to camera->point.right, which directly follows offset in
-				   s_camera_point_state. Written this way to match the original's code. */
-				vector3f *offset = &camera->point.offset;
+				/* The right axis follows the initial object position in s_camera_point_state.
+				   The pointer step matches the original's code. */
+				vector3f *initial_object_position = &camera->point.initial_object_position;
 				vector3f *right;
 
-				offset->xyz = matrix.position;
-				right = offset + 1;
+				initial_object_position->xyz = matrix.position;
+				right = initial_object_position + 1;
 				vector3f const *up = &camera->up;
 				vector3f const *forward = &camera->forward;
 				camera_cross3f(forward, up, right);
@@ -494,6 +495,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 		{
 			animation_matrix.position = *g_real_math_origin3d;
 		}
+		// The cutscene flag turns the path and places it in the level.
 		if (camera_animation->cutscene_flag_index != NONE)
 		{
 			s_cutscene_flag *flag = &g_scenario->cutscene_flags[camera_animation->cutscene_flag_index];
@@ -645,13 +647,13 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 						length_squared = dot3f(&plane.n, &camera->point.right);
 						if (length_squared != 0.0f)
 						{
-							t = 0.0f - plane_distance_to_point(&plane, &camera->point.offset.xyz) / length_squared;
+							t = 0.0f - plane_distance_to_point(&plane, &camera->point.initial_object_position.xyz) / length_squared;
 						}
 						else
 						{
 							t = 0.0f;
 						}
-						vector3f_add_scaled(&camera->point.offset, &camera->point.right, t,
+						vector3f_add_scaled(&camera->point.initial_object_position, &camera->point.right, t,
 							(vector3f *)&command->object_matrix.position);
 					}
 					break;

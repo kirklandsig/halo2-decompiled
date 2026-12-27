@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* The requests for files in online storage: they queue a message to send or receive the file
-   (pending_message_queue.cpp), check what arrived, tell the owner of the file, and try again after
-   a failure. pending_message_request_receive and pending_message_request_send start a transfer, and
-   pending_message_request_finish decides what follows it. */
+/* Handles requests to send and receive files in online storage. Requests queue a message
+   (pending_message_queue.cpp), check what arrived, tell the file's owner and retry after a failure.
+   Some downloads borrow memory from the texture cache, which can reclaim it during a transfer.
+   Start at pending_message_request_receive or pending_message_request_send.
+   pending_message_request_finish decides what follows a transfer. */
 
 #include "base_definitions.h"
 #include "pending_messages.h"
@@ -175,10 +176,10 @@ void pending_message_request_finish(s_pending_request *request, long result)
 	{
 		transfer_succeeded = true;
 		if (request->last_operation == _pending_request_state_sending)
-			request->flags &= ~(_pending_request_service_error_5_flag | _pending_request_unread_flag);
+			request->flags &= ~(_pending_request_service_error_5_flag | _pending_request_clear_on_success_flag);
 		else if (request->last_operation == _pending_request_state_receiving)
 			request->flags = (request->flags & ~(_pending_request_service_error_5_flag | _pending_request_has_defaults_flag |
-				_pending_request_unread_flag)) | _pending_request_has_data_flag;
+				_pending_request_clear_on_success_flag)) | _pending_request_has_data_flag;
 	}
 	else if (request->last_operation == _pending_request_state_receiving && result == _pending_message_result_service_error_5)
 		request->flags |= _pending_request_service_error_5_flag;
@@ -248,8 +249,9 @@ retry:
 	}
 }
 
-// Cancels any pending transfer and returns the request's block to the texture cache.
-// The cache calls this function to reclaim the memory. Cancellation can queue a retry.
+// Returns the request's block to the texture cache when the cache reclaims the memory.
+// If the request has a storage kind, it cancels any pending transfer first.
+// Cancellation can queue a retry.
 // @retail 0x812d0
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_request *request)
 {

@@ -5,8 +5,8 @@
    calls a hopper. Start at network_session_interface_update near the end.
    A member is a machine on the roster. Its players can each have their own controller and voice settings.
    voice_update_local_properties and network_session_interface_update_ratings refresh those players' local records.
-   The manager's party_session pointer exposes only the session state. The casts to c_network_game_session
-   give access to the roster and settings too.
+   The manager declares party_session as a pointer to an incomplete type. The casts to c_network_game_session
+   let this file read the session state, roster and settings.
    The party stays the active session through matchmaking. The match takes over from its start to its results. */
 
 #include "transport_and_bandwidth.h"
@@ -55,8 +55,9 @@ enum
 	_player_handicap_none = 0
 };
 
-// Returns how many players the party can have. The best host candidate's upload rate sets the limit.
-// Without a party it is zero.
+// Returns the player limit that the lobby uses to warn about insufficient host bandwidth.
+// The best host candidate's upload rate and the configured minimum set this limit.
+// The roster has a separate player limit. Without a party the function returns zero.
 // @retail 0x63ec0
 long network_session_interface_player_limit(void)
 {
@@ -133,7 +134,8 @@ void network_session_interface_clear_session_slot(long session_index)
 	}
 }
 
-// Finds the party's session in any state but closed. Callers check separately whether the roster is available.
+// Returns true and stores the party's session in *session if the session is open.
+// Any state except closed counts as open. Callers check separately whether the roster is available.
 static inline bool session_interface_find_open_party(c_network_game_session **session)
 {
 	bool result = false;
@@ -178,7 +180,7 @@ long network_session_interface_get_lobby_mode(void)
 // Returns true if this machine requests a stop to the party's countdown.
 static inline bool session_interface_stop_countdown(c_network_game_session *session)
 {
-	return network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
+	return network_session_request_countdown_change(session, false, 0 /* seconds left */, _countdown_delay_none, 0);
 }
 
 // Returns true if the lobby leader requests the game rules, the simulation mode and a stop to the countdown.
@@ -984,7 +986,7 @@ bool network_session_interface_set_map_selection_and_stop_countdown(long campaig
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_map_selection(session, campaign_id, map_id, scenario_path) &&
-			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0 /* seconds left */, _countdown_delay_none, 0);
 	}
 	return result;
 }
@@ -999,7 +1001,7 @@ bool network_session_interface_set_campaign_difficulty(short difficulty)
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_campaign_difficulty(session, difficulty) &&
-			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0 /* seconds left */, _countdown_delay_none, 0);
 	}
 	return result;
 }
@@ -1075,6 +1077,7 @@ bool network_session_interface_request_countdown_change(long user_index, bool st
 		s_session_interface_user *user = &g_network_session_interface_globals.users[user_index];
 		if (user->valid)
 		{
+			// The request takes the delaying player's XUID as 32-bit words.
 			if (network_session_request_countdown_change(session, start, countdown, delay_mode, (const long *)&user->xuid))
 				result = true;
 		}
@@ -1115,7 +1118,7 @@ void network_session_interface_add_user(c_network_game_session *session, long us
 	}
 	else if (elapsed >= g_network_configuration.player_add_retry_time)
 	{
-		if (network_session_player_add(session, user_index, (const XUID *)&user->xuid, user->controller_index,
+		if (network_session_player_add(session, user_index, &user->xuid, user->controller_index,
 			user->properties, user->voice_flags))
 			user->add_request_times[session_index] = session_interface_time_get();
 		else
@@ -1129,8 +1132,9 @@ void network_session_interface_add_user(c_network_game_session *session, long us
 	}
 }
 
-// Requests the removal of a local user's player from the session's roster, once per retry interval. player_index
-// tells only whether the roster has the player. The request itself names the local user.
+// Requests removal of a local user's player from the session's roster.
+// Only a successful request starts the retry interval. player_index tells only whether the roster
+// has the player. The request itself names the local user.
 // @retail 0x65b80
 void network_session_interface_remove_user(c_network_game_session *session, long user_index, long player_index)
 {
@@ -1145,7 +1149,8 @@ void network_session_interface_remove_user(c_network_game_session *session, long
 	}
 }
 
-// Sends a local user's settings, controller and voice flags to the session, once per update interval.
+// Sends a local user's settings, controller and voice flags to the session.
+// Only a successful update starts the next update interval.
 // @retail 0x65c10
 void network_session_interface_update_user(long user_index, c_network_game_session *session)
 {

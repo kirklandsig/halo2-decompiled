@@ -221,10 +221,10 @@ void prop_sample_object_motion(long object_index, s_prop_motion_sample *result)
 		result->sight_point = result->position;
 }
 
-// Request one spoken warning about the current attacker while there are other enemies.
-// The attacker must have dealt enough damage. A high threat level suppresses the line.
-// The speaker's dialogue weight for the player must be positive.
-// Even a failed request prevents another request for this prop.
+// Request one spoken warning about the current target while there are other enemies.
+// The target must have dealt enough damage. A threat level of _threat_off_axis_fire
+// or higher suppresses the warning. The speaker's dialogue weight for the player
+// must be positive. Even a failed request prevents another request for this prop.
 // @retail 0x266540
 void actor_call_out_attacker(long actor_index)
 {
@@ -1558,10 +1558,12 @@ bool object_has_pending_region_damage(long object_index, short *remaining_ticks_
 	return result;
 }
 
-// Rate how directly a prop faces the actor. direction points from the actor to the prop.
-// Return 4 for an angle of 90 degrees or more. Otherwise return 0 for aim within 7 degrees
-// or passing within 0.5 units of the actor, 1 within 25 degrees or 1.5 units,
-// 2 for an angle under 60 degrees and 3 for the remaining angles.
+// Rate how directly a prop faces the actor. Supply two unit vectors. direction points
+// from the actor to the prop and facing points where the prop looks.
+// Measure the angle between facing and the direction back to the actor.
+// Return 4 for an angle of 90 degrees or more. Otherwise return 0 for aim within
+// about 7 degrees or passing within 0.5 units of the actor, 1 within about 25 degrees
+// or 1.5 units, 2 for an angle under 60 degrees and 3 for the remaining angles.
 // @retail 0x264260
 long prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance)
 {

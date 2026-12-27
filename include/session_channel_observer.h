@@ -136,10 +136,12 @@ struct s_network_observer_channel
 	bool burst_limited;             /* Pending packets reduced the room for this one. */
 	byte unknown4a3;
 
-	/* The current measurement cycle. */
+	/* Byte counts for the current measurement cycle. */
 	long sent_bytes;
 	long received_bytes;            /* Sent bytes acknowledged in this cycle. */
-	long stream_delay;              /* Round trip from the acknowledgement stream, or zero. */
+
+	/* Delay measurements and loss history carry over between cycles. */
+	long stream_delay;              /* Round trip from the acknowledgment stream, or zero. */
 	long smoothed_delay;            /* Average packet round trip. */
 	long smoothed_interval;         /* Average time between acknowledgements. */
 	long loss_count;
@@ -276,7 +278,8 @@ struct s_network_observer : public c_connection_owner
 	   Only acknowledgments contribute to the delivery statistics. */
 	void packet_arrived(long connection_index, long size);
 
-	/* Count the bytes delivered to the peer and sample the round trip in milliseconds on active channels. */
+	/* Count acknowledged bytes for every channel. On an active channel, also add them to the current
+	   cycle and sample the round trip in milliseconds. */
 	void packet_acknowledged(long connection_index, long size, long delay);
 
 	/* Records whether the peer received the packet and whether the reply was late.
@@ -330,12 +333,12 @@ bool network_observer_channel_must_wait(
 void network_observer_mark_message(
 	s_network_observer *observer, long owner, long channel_index, long message_type);
 
-/* Tells whether the machine at the other end still answers. False means that the connection is not established
-   or that the last reliable send is recent and the acknowledgement timer has expired. It lets a peer accept a
-   new host. */
+/* Returns true if the connection is established and either the last reliable send is no longer recent
+   or the acknowledgment timer has not expired. A false result lets a peer accept a new host. */
 bool network_observer_channel_is_responsive(s_network_observer *observer, long owner, long channel_index);
 
-/* True when the connection has an active simulation callback on the authority. */
+/* Returns true if the connection has an active simulation callback.
+   The machine that runs the authoritative simulation sets the callback's active flag. */
 bool __fastcall link_connection_has_active_callback(s_link_connection *connection);
 
 /* Returns true and writes the bandwidth measurements when both rates and at least one completed period exist.
@@ -352,8 +355,9 @@ long __fastcall network_observer_channel_connect_status(s_network_observer *obse
 /* Releases connections and outstanding quality probes, then clears the registered owners. */
 void __fastcall network_observer_dispose_channels(s_network_observer *observer);
 
-/* Returns true if the remote member is a voice route target when target is set, or has queued voice otherwise.
-   The route test leaves voice_bytes_needed untouched. A successful queue test writes the number of bytes needed. */
+/* Returns true if the remote member is a voice route target when target is set, or if this machine
+   has voice waiting to send to that member otherwise. The route test leaves voice_bytes_needed
+   untouched. A successful queue test writes the number of bytes needed. */
 bool __fastcall network_observer_channel_has_voice(long channel_index, bool target, long *voice_bytes_needed);
 
 /* Returns true when a gap in reliable sends calls for a packet to keep the connection open.

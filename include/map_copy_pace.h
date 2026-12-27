@@ -20,7 +20,8 @@ inline bool map_copy_is_in_data(void)
 		g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 }
 
-/* Advances the map copy for this frame. In the main menu or before a scenario loads, a second step asks for the next piece
+/* Advances the map copy for this frame. Call only when g_cache_copy_globals.done is true.
+   In the main menu or before a scenario loads, a second step asks for the next piece
    as soon as the last one has come. */
 inline void map_copy_advance_for_picture(void)
 {

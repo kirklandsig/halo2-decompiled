@@ -77,10 +77,10 @@ struct s_obstacle_object_flags
 	dword : 8;
 };
 
-struct s_obstacle_unit_flags
+struct s_obstacle_vitality_flags
 {
 	word : 2;
-	word no_obstacle : 1;
+	word body_depleted : 1;
 	word : 13;
 };
 
@@ -260,7 +260,7 @@ struct s_obstacle_object_view
 	byte unknown0b8[0xec - 0xb8];
 	real body_vitality;
 	byte unknown0f0[0x10a - 0xf0];
-	s_obstacle_unit_flags unit_flags;
+	s_obstacle_vitality_flags vitality_flags;
 	byte unknown10c[0x12c - 0x10c];
 	long actor_index;
 	byte unknown130[0x138 - 0x130];
@@ -290,6 +290,7 @@ struct s_obstacle_device_definition
 	word machine_flags;
 };
 
+/* Returns the object with the fields used to decide whether it blocks the actor. */
 static inline s_obstacle_object_view *obstacle_object_get(long object_index)
 {
 	return (s_obstacle_object_view *)ai_object_get(object_index);
@@ -387,7 +388,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 		long type = obstacle_object_get(object_index)->type;
 		if (type == _object_kind_biped)
 		{
-			if (TEST_FIELD_BIT(obstacle_object_get(object_index)->unit_flags.no_obstacle))
+			if (TEST_FIELD_BIT(obstacle_object_get(object_index)->vitality_flags.body_depleted))
 				continue;
 			if (actor_index != NONE)
 			{
@@ -476,7 +477,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 		s_obstacle_ai_properties *ai_properties = NULL;
 		bool blocking = false;
 		dword obstacle_flags = 0;
-		dword sphere_flags = 0;
+		dword destructible_flag = 0;
 		bool is_intact = true;
 
 		// The actor avoids repeating a maneuver at the same obstacle.
@@ -605,7 +606,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 			/* Bit 6 marks destructible objects only in the ordinary obstacle list. */
 			if (ai_properties && TEST_FIELD_BIT(flags & k_obstacle_collect_destructible) &&
 				(ai_properties->flags & k_object_ai_destructible_flag))
-				sphere_flags = k_obstacle_flag_destructible;
+				destructible_flag = k_obstacle_flag_destructible;
 		}
 		if (definition->model_tag_index == NONE)
 			continue;
@@ -663,7 +664,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 				if (dot > 0.0f && vector3d_dot_product_zyx(&object->velocity, direction) > k_retry_biped_speed)
 					ordinary_obstacle_flags = k_obstacle_flag_ignore_on_retry;
 			}
-			ordinary_obstacle_flags |= sphere_flags | obstacle_flags;
+			ordinary_obstacle_flags |= destructible_flag | obstacle_flags;
 			if (blocking)
 			{
 				if (blocking_obstacles)
@@ -842,6 +843,7 @@ void obstacle_list_group(s_obstacle_list *list, real radius)
 
 point2f const *g_real_math_unit_j2d = &g_matrix4x3_identity_transform.left.xy;
 
+/* Scales a horizontal offset. The input and output can be the same point. */
 PRIVATE __forceinline void path_scale_offset_direction(real scale, point2f const *v, point2f *out)
 {
 	out->x = scale * v->x;
@@ -1269,7 +1271,8 @@ bool path_is_right_corner_preferred(point2f const *previous_point, point2f const
 /* Shortens a route: leaves out walking steps where a straight path is clear and keeps special links, the jumps, climbs
    and vertical moves. Where an edge blocks the straight path, tries a waypoint around one of its corners and accepts it
    if both corners exist and both legs trace clear. Stops at four steps or after emitting a step more than 20 units
-   from the start. Requires at least one input step. May clear complete. */
+   from the start. Requires at least one input step. Clears complete if the scan ends without copying
+   the last step directly. Without pathfinding data it returns no steps and clears complete. */
 // @retail 0x2c2060
 void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_actor_point_entry const *points,
 	short *result_count, s_actor_point_entry *result, bool *complete)
@@ -1358,7 +1361,8 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 						{
 							point2f right_corner;
 							point2f left_corner;
-							// The search stores its sector data as a void pointer.
+								// The corner search uses the search state's sector data.
+								// The clearance trace above uses the current structure's sector data.
 							bool has_right_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,
 								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, true, &right_corner);
 							bool has_left_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,

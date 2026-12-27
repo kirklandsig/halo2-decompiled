@@ -120,7 +120,9 @@ class c_havok_simplex_test_result;
 class c_havok_penetration_hull_storage
 {
 public:
-	// Face tests narrow the interval shared by the whole horizon search.
+	// The horizon search needs a distance threshold that separates the faces that stay
+	// from the faces it replaces. Each face test narrows the range of possible thresholds.
+	// The search fails if low reaches or exceeds high.
 	float low;
 	float high;
 

@@ -206,8 +206,9 @@ static __forceinline long liquid_datum_get(s_record_pool *pool, long index)
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Creates a liquid on the object and returns its index, or NONE on failure. The tag needs a marker name.
-// A tag of the retarget kind creates nothing and always returns NONE. On a projectile, it moves the endpoints
+// Creates a liquid on the object or moves the endpoints of existing liquids for a retarget tag.
+// Creation requires a marker name and returns the new liquid's index or NONE on failure.
+// A retarget tag creates nothing and always returns NONE. On a projectile, it moves the endpoints
 // of the targeted liquids in the owner's object tree to the projectile's current position and restarts their fade.
 // @retail 0xc3ad0
 long __stdcall liquid_create_or_retarget(long tag_index, long object_index)

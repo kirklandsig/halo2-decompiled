@@ -2,8 +2,8 @@
 /* The simulation watcher (g_simulation_session_tracker) follows the machines and players of the network session
    for the simulation world. It turns changes in the session into player updates, makes and releases views
    of remote machines and lets the world take the role of host or client that the session gives it.
-   Each view tracks one connection. The watcher also tells the joining screen how far this machine has got,
-   and finds the machines and players again after a game state is loaded.
+   Each view tracks one connection. An authority view follows the host. The watcher also tells the joining screen
+   how far this machine has got, and finds the machines and players again after a game state is loaded.
    Start at simulation_watcher_update, at the end. */
 
 #include "base_definitions.h"
@@ -706,8 +706,9 @@ static __forceinline void watcher_player_add(s_simulation_world_owner *watcher,
 // Checks only a live in-game session whose change count differs from the watcher's player_update_number.
 // Resetting that number to NONE forces another check.
 // Records departures before applying configuration changes and adding players to the watcher.
-// Skips a new player with no controller or whose user slot or controller index is already in use
-// on the same machine.
+// Skips a new player if the session has no controller index for that player yet.
+// Also skips the player if another active player on the same machine already uses
+// that user slot or controller index.
 // @retail 0x83610
 void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owner *watcher,
 	long *count, s_simulation_player_update *updates)
@@ -858,7 +859,7 @@ bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *
 	// Only machines with surviving views count as present.
 	dword present = 0;
 	s_view_iterator iterator;
-	iterator.mask = NONE;
+	iterator.mask = NONE;  // Every view type has its bit set.
 	iterator.index = 0;
 	while (world_next_view(watcher->world, &iterator, view_address))
 	{
@@ -950,7 +951,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 		// Addresses identify machines even when a departure shifts the remaining members down a slot.
 		c_simulation_view *view;
 		s_view_iterator iterator;
-		iterator.mask = NONE;
+		iterator.mask = NONE;  // Every view type has its bit set.
 		iterator.index = 0;
 		while (world_next_view(watcher->world, &iterator, &view))
 		{

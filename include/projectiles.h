@@ -42,11 +42,13 @@ void __fastcall projectile_apply_impulse(long projectile_index, vector3f const *
 void __fastcall projectile_play_detonation_sound(
 	long definition_index, point3f const *point, vector3f const *forward);
 
-/* Starts the detonation effect of a projectile definition at point. Combined means that several shots stuck
-   to one target go off as one, airburst that no surface lies close below. Combined shots use
-   combined_detonation_effect_index even for an airburst. Other shots use the airburst or ordinary
-   detonation effect. Two markers face along and against the shot. The other two point straight down
-   and up. Owner is optional. */
+/* Starts the detonation effect of a projectile definition at point. Combined means that several shots
+   stuck to one target go off as one. An airburst means that a downward probe misses every surface
+   within its reach. A shot with a parent, a shot at rest or a shot with zero probe length skips
+   the probe and counts as an ordinary detonation unless combined.
+   Combined shots use combined_detonation_effect_index even for an airburst. Other shots use the
+   airburst or ordinary detonation effect. Two markers face along and against the shot. The other
+   two point straight down and up. Owner is optional. */
 void __fastcall projectile_spawn_detonation_effect(
 	long definition_index, point3f const *point, vector3f const *forward, s_effect_owner const *owner,
 	bool combined, bool airburst);

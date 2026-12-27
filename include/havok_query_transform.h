@@ -85,7 +85,8 @@ struct s_havok_bounds
 	__m128 upper;
 };
 
-/* The path of a cast, in the frame of the shape it is tested against. */
+/* The two endpoints give the path of a cast. A shape can store rays in its own frame.
+   The multiray query transforms both endpoints into the target shape's frame before casting. */
 struct s_havok_segment
 {
 	__m128 start;

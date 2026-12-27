@@ -13,7 +13,8 @@ struct s_creature_type_definition_view;
 
 extern s_creature_type_definition_view g_object_type_creature;
 
-/* Returns 1 while a request is active, otherwise 0. A request can outlast its animation. */
+/* Returns 1 while an explicit animation request is active, otherwise 0.
+   The request can outlast its animation. */
 byte __fastcall creature_is_playing_request(long object_index);
 
 /* Marks the creature as pushed. Walking physics treats the push as an external force

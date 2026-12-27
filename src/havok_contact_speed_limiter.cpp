@@ -22,11 +22,6 @@
 #include "havok_world_contact_events.h"
 #include "physics_allocator.h"
 
-enum
-{
-	k_destroy_free_memory_flag = 1
-};
-
 class hkWorld;
 
 class c_havok_listener_deletion_view
@@ -81,7 +76,7 @@ void c_havok_contact_speed_limiter::havok_on_world_destroyed(void *world_)
 		}
 		else
 		{
-			((c_havok_listener_deletion_view *)object)->destroy(k_destroy_free_memory_flag);
+			((c_havok_listener_deletion_view *)object)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 }
@@ -163,13 +158,14 @@ static __forceinline float havok_velocity_length_squared(hkVector4 const &vector
 void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contact_)
 {
 	s_havok_constraint_contact_event *contact = (s_havok_constraint_contact_event *)contact_;
+	// The listener sees the same parent links as the manager, with the owner typed as hkEntity.
 	// The root of a nested shape's parent chain supplies the entity.
-	s_havok_contact_entity_body const *first_root = contact->first;
+	s_havok_contact_body_link const *first_root = (s_havok_contact_body_link const *)contact->first;
 	while (first_root->parent)
 	{
 		first_root = first_root->parent;
 	}
-	s_havok_contact_entity_body const *second_root = contact->second;
+	s_havok_contact_body_link const *second_root = (s_havok_contact_body_link const *)contact->second;
 	while (second_root->parent)
 	{
 		second_root = second_root->parent;
@@ -186,10 +182,10 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	// The root entity supplies the rigid body velocity. The swept child supplies the limit.
 	if (((c_havok_sweep_distance_shape *)contact->first->shape)->shape_kind() == _havok_shape_type_convex_sweep)
 	{
-		hkEntity *entity = (hkEntity *)first_root->entity;
+		hkEntity *entity = first_root->entity;
 		c_havok_sweep_distance_shape *shape = (c_havok_sweep_distance_shape *)contact->first->shape;
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
-		hkEntity *other = (hkEntity *)second_root->entity;
+		hkEntity *other = second_root->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
 			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->relative_normal_speed))
 		{
@@ -208,10 +204,10 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	// The second test sees any change to the first body's velocity. Both use the event's closing speed.
 	if (((c_havok_sweep_distance_shape *)contact->second->shape)->shape_kind() == _havok_shape_type_convex_sweep)
 	{
-		hkEntity *entity = (hkEntity *)second_root->entity;
+		hkEntity *entity = second_root->entity;
 		c_havok_sweep_distance_shape *shape = (c_havok_sweep_distance_shape *)contact->second->shape;
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
-		hkEntity *other = (hkEntity *)first_root->entity;
+		hkEntity *other = first_root->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
 			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->relative_normal_speed))
 		{

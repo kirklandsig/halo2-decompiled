@@ -9,8 +9,9 @@
 #include "globals.h"
 #include "machine_address.h"
 
-/* What holds back a cooperative respawn, in s_players_globals::respawn_block_reason. The HUD has messages
-   for a blocking unit, enemies, an airborne teammate and the value 7. */
+/* What holds back a cooperative respawn, in s_players_globals::respawn_block_reason. The heads-up display (HUD)
+   has messages for a blocking unit, enemies and an airborne teammate. It also has a message for _respawn_blocked_unused
+   (7), which the game never sets. The reason for that extra message is unknown. */
 enum e_respawn_block_reason
 {
 	_respawn_clear = 0,
@@ -173,9 +174,9 @@ void __fastcall player_release_slot(long player_index);
    moved player's new index. */
 void __fastcall players_swap_slots(long first_slot_index, long second_slot_index);
 
-/* Replaces the machine list and moves players to their machines' new slots by address.
-   Copies all 16 addresses. Each set bit in valid_mask selects a machine.
-   Players whose machines disappeared leave the game. */
+/* Replaces the machine list and updates each player's machine index by matching addresses.
+   Players keep their slots in the player pool. Copies all 16 addresses.
+   Each set bit in valid_mask selects a machine. Players whose machines disappeared leave the game. */
 void __fastcall players_set_machines(dword valid_mask, s_machine_address const *addresses);
 
 /* Keeps the submitted s_player_settings_block and a verified copy. Reports team and handicap changes

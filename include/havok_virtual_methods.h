@@ -9,11 +9,11 @@
 
 #if GAME_BUILD
 
-/* The questions that a shape answers: its kind, its bounds, how far it reaches in a direction, whether a ray hits it, and
-   its vertices. A shape made at run time has the layout of a shape in the tags and passes them on to the methods of that
-   class (havok_shape_method_bodies.h). get_support writes the vertex that lies farthest in a direction, with its byte
-   offset in the fourth number, and gather fetches vertices by such offsets. vertices is the one method in which a capsule
-   differs from other shapes. */
+/* Declares the queries for a shape's kind, bounds, reach in a direction, ray hits and vertices.
+   A shape made at run time has the layout of a shape in the tags. It forwards these queries to that
+   class's methods in havok_shape_method_bodies.h. get_support writes the vertex farthest in a direction.
+   The low 16 bits of its fourth component hold the byte offset that gather uses to fetch the vertex.
+   The vertices parameter supplies the one declaration that differs between a sphere and a capsule. */
 #define HAVOK_SHAPE_QUERIES(vertices) \
 	virtual long shape_kind() const; \
 	virtual void get_bounds(struct s_havok_shape_transform const &transform, float tolerance, \
@@ -111,10 +111,11 @@
 	virtual void query_penetrations(long collector) = 0; \
 	virtual void set_shape(c_havok_query_volume_shape *shape) = 0;
 
-/* An agent compares two bodies, a and b: whether they overlap, where they come closest, what stops a on its way
-   (start_collector may be missing and gets the contacts at the start), and which contacts they have now. It gives its
-   contacts back, tells whether it takes the bodies the other way round, and hears of a new collision filter. Agents in
-   other files take the place of these methods with their own, so the types of the parameters have to stay as they are. */
+/* Declares the methods an agent uses to test two bodies for overlap, find their closest points,
+   cast a against b and update their contacts. The optional start_collector receives contacts at the
+   start of the cast. cleanup releases the agent's contacts. is_swapped writes true if the agent takes
+   the bodies in reverse order. update_filter handles a change to the collision filter.
+   Agents in other files override these methods, so the parameter types must stay as they are. */
 #define HAVOK_AGENT_METHODS \
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector); \
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector); \
@@ -126,7 +127,8 @@
 	virtual void update_filter(struct s_havok_tree_body_view const *a, struct s_havok_tree_type_view **b, \
 		struct s_havok_tree_filter_context const *context);
 
-/* The bodies of these methods: one call each, in the order above. No agent here takes the bodies the other way round. */
+/* Defines the agent methods above using the operations supplied by the caller.
+   is_swapped always writes false because these agents take the bodies in the given order. */
 #define DEFINE_HAVOK_AGENT_METHODS(own_class, penetrations, closest_points, cast, contacts, give_back, new_filter) \
 	void own_class::get_penetrations(void const *a, void const *b, void const *input, void *collector) { penetrations; } \
 	void own_class::get_closest_points(void const *a, void const *b, void const *input, void *collector) { closest_points; } \

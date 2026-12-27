@@ -108,6 +108,8 @@ struct s_shape_result;
 
 /* Returns true if the point lies inside a shape and writes the header, depth and plane of the deepest hit.
    Depth measures the distance to the sphere's surface, the cylinder's curved side or the prism's outer face.
+   Within 0.0001 world units of the cylinder's axis, the test uses the full radius as the depth
+   and points the normal straight up.
    A cylinder's flat ends and a prism's sides and base affect whether the point is inside but do not
    limit its depth.
    Equal depths favor the first shape tested, in sphere, cylinder, then prism order. Returns false and

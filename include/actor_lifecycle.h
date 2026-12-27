@@ -104,7 +104,8 @@ void __fastcall actor_refresh_movement_state(long actor_index);
 void __stdcall actor_on_damage(
 	long actor_index, word damage_type, long attacker_index, real amount, long damage_direction_address);
 
-/* Chooses a response by comparing the combat strengths of the two weapons. */
+/* Request a spoken reaction to a weapon trade with a player.
+   Compare the combat strengths of the old and new weapons. An empty hand counts as zero. */
 void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon);
 
 /* Return the actor index or NONE. With substitute set, the squad may choose a replacement

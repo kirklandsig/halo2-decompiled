@@ -772,7 +772,8 @@ HRESULT online_task_continue(s_online_operation_record *task)
 	return result;
 }
 
-// Goes on with a task's request and keeps in the flags whether it has results, has ended or has failed.
+// Advances the request and returns the result from online_task_continue.
+// Updates the task flags to show whether results are available or the request has finished or failed.
 // @retail 0x6c450
 HRESULT online_task_update(s_online_operation_record *task)
 {

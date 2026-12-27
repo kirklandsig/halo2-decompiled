@@ -47,8 +47,9 @@ enum
 #define HAVOK_LEAF_READ_THREE_BYTES(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define HAVOK_LEAF_READ_FOUR_BYTES(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
-// Appends the last leaf's offset to the list. The walk follows the last branch at each split
-// and adds the leaf's own offset to the running offset.
+// Appends the last leaf's offset to the list if the walk reaches a leaf.
+// The walk follows the last branch at each split and adds the leaf's own offset to the running offset.
+// A stop command ends the walk without adding anything to the list.
 // @retail 0x2ff210
 void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {
@@ -197,9 +198,11 @@ found:
 	offsets->append(position->offset + offset);
 }
 
-// Appends the first leaf's offset to the list. The walk follows the first branch at each split
-// and adds the leaf's own offset to the running offset. Only the split commands 0x10 through 0x1c
-// and 0x20 through 0x25 can select different offsets from those used for the last leaf.
+// Appends the first leaf's offset to the list if the walk reaches a leaf.
+// The walk follows the first branch at each split and adds the leaf's own offset to the running offset.
+// A stop command ends the walk without adding anything to the list.
+// Only the split commands 0x10 through 0x1c and 0x20 through 0x25 can select different offsets
+// from those used for the last leaf.
 // @retail 0x2ff570
 void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {

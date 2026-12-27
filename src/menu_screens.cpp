@@ -457,8 +457,8 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 	}
 }
 
-// Prepares the menu when it opens: clears the selected playlist, lets all signed-in controllers use the menu and
-// puts the focus on the row chosen last.
+// Prepares the menu when it opens. It clears the selected playlist and lets all signed-in controllers use the menu.
+// It restores the last saved choice if the row is valid. Choosing downloads leaves the saved choice unchanged.
 // @retail 0x231170
 void c_xbox_live_menu_screen::on_loaded()
 {
@@ -721,7 +721,8 @@ screen_load_proc c_squad_privacy_screen::get_load_proc()
 	return squad_privacy_screen_load;
 }
 
-// Creates and queues the screen where a player chooses a handicap.
+// Creates and queues the screen where a player chooses a handicap. Each step takes a quarter off the player's
+// shield limit and the damage the player deals to others.
 // @retail 0x2323c3
 c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parameters)
 {
@@ -839,8 +840,9 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long channel, long window
 }
 
 /* Handles editor input and returns true if the event is handled. B or Back ends editing and
-   returns to the previous screen. For a new profile, the controller that closes the editor
-   switches to the profile if already signed in, or starts signing in with it otherwise.
+   returns to the previous screen. If the new profile loader opened the editor, the controller
+   that closes it switches to the profile if already signed in, or starts signing in with it otherwise.
+   This also happens when window history reopens an existing profile through that loader.
    The base screen handles other events. */
 // @retail 0x2b7abe
 bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)

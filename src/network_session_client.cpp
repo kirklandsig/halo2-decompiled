@@ -88,9 +88,10 @@ void __stdcall session_client_remove_party(c_session_client *client, const s_ses
 
 // Fills in a player's entry in the game roster. It combines the session player's machine, controller,
 // name and appearance with the level and rating from matchmaking, if a playlist (hopper) is selected.
-// The byte test reads s_game_variant::teams_enabled without loading the whole rule_flags word.
-// With teams, an assigned team is held within the eight that exist. Without them default_team, the
-// player's index, replaces it. An unassigned team stays unassigned.
+// The session stores its game variant as bytes. The team test reads only the low byte of rule_flags.
+// With teams, an assigned team is limited to the eight available teams. Without teams, default_team
+// replaces it. The caller passes the player's index in the session roster. The player's local user
+// slot goes in output->index. An unassigned team stays unassigned.
 // @retail 0x6e910
 void session_player_table_build_entry(const s_network_session_player *player, const s_machine_address *machines,
 	const byte *rules, s_session_summary *summary, char default_team, s_session_player *output, long hopper_index)
@@ -117,7 +118,7 @@ void session_player_table_build_entry(const s_network_session_player *player, co
 	}
 	if (rules && output->team_index != k_no_team_byte)
 	{
-		if (rules[k_game_variant_rule_flags_offset] & k_variant_teams_flag)
+		if (((const s_game_variant *)rules)->teams_enabled)
 		{
 			long team;
 			if ((char)output->team_index < 0)
@@ -166,7 +167,7 @@ bool c_session_client::session_client_add_request(long address, s_session_join_r
 	return result;
 }
 
-// Returns a request's memory to the network heap and counts the block off.
+// Frees a join request on the network heap and decreases the allocation count for a nonnull request.
 static __forceinline void join_request_release_memory(s_allocator_globals *heap, s_session_request *request)
 {
 	heap->allocator->release(request, NONE);
@@ -679,11 +680,11 @@ bool network_session_build_game_roster(c_network_game_session *session)
 			for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 			{
 				// Player slots can have gaps. The two copies match the original code.
-				dword roster;
-				memcpy(&roster, &session->player_mask, sizeof(roster));
+				dword player_mask;
+				memcpy(&player_mask, &session->player_mask, sizeof(player_mask));
 				long hopper_index;
 				memcpy(&hopper_index, &session->matchmaking_list_index, sizeof(hopper_index));
-				if ((roster & (1 << i)) && session->players[i].controller_index != NONE)
+				if ((player_mask & (1 << i)) && session->players[i].controller_index != NONE)
 					session_player_table_build_entry(&session->players[i], addresses,
 						rules, summary, (char)i, &players[i], hopper_index);
 			}
@@ -951,8 +952,8 @@ bool __stdcall session_state_joining_connect(c_session_state_joining *state, boo
 		levels[j] = NONE;
 		ratings[j] = NONE;
 	}
-	s_session_id id;
-	memset(&id, 0, sizeof(id));
+	s_session_id party_session_id;
+	memset(&party_session_id, 0, sizeof(party_session_id));
 	// The join reads the ID, key and address from the destination's three byte arrays.
 	if (network_session_join(joining, ((s_session_state_joining_view *)state)->destination.network_mode,
 		((s_session_state_joining_view *)state)->destination.uses_local_addresses,
@@ -960,7 +961,7 @@ bool __stdcall session_state_joining_connect(c_session_state_joining *state, boo
 		(const XNKEY *)((s_session_state_joining_view *)state)->destination.session_key,
 		(const s_session_member_identity *)((s_session_state_joining_view *)state)->destination.host_address,
 		count, (const XUID *)identities, levels, ratings,
-		reserve, g_network_configuration.join_reservation_time, &id, 0))
+		reserve, g_network_configuration.join_reservation_time, &party_session_id, 0))
 		return true;
 	if (SESSION_STATE_IS_LIVE(party->state))
 	{
@@ -1036,7 +1037,7 @@ void session_state_joining_transfer_party(c_session_state_joining *self)
 		{
 			if (session_state_is_live(joining))
 			{
-				if (network_session_players_match(party, joining))
+				if (network_session_all_players_in_other_session(party, joining))
 				{
 					network_session_set_mode(party, _network_session_mode_party_join_departure);
 					state->party_ready_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();

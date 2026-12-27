@@ -251,9 +251,10 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 		stream_write_checked(stream, message->voice_relay_member_index + 1, k_session_count_bits);
 }
 
-// Reads the host's session settings and returns whether they are valid.
-// The decoder checks the settings and roster and requires the update to follow its baseline.
-// network_session_merge_parameters_update checks the baseline against the receiver's current version.
+// Read the host's session settings and return true if the stream has enough data, the settings
+// and roster pass their checks and any baseline is older than the update.
+// A full update has no baseline. For a partial update, network_session_merge_parameters_update
+// checks that the baseline matches the receiver's current version.
 // @retail 0xb0900
 bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, s_message_parameters_update *message)
 {

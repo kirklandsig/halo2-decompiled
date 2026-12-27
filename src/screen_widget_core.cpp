@@ -210,9 +210,10 @@ void c_ui_screen::save_focus(s_screen_focus *focus)
 	focus->datum = focused_datum;
 }
 
-/* Gives the focus back to the control that had it when the window left this screen. A saved list record is
-   selected in the first list, since a row can show a different record after a rebuild. The screen must then
-   have a list among its direct children. Without a saved record, the widget ID finds the control. */
+/* Tries to restore the focus saved when the window left this screen.
+   A saved list record takes precedence because a row can show a different record after a rebuild.
+   The screen must then have a list among its direct children. The first list tries to select the record.
+   If the record is gone, focus stays where it is. Only a request without a saved record uses the widget ID. */
 // @retail 0x23021e
 void c_ui_screen::restore_focus(s_screen_focus *focus)
 {

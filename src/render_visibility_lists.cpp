@@ -3,12 +3,14 @@
 // level), requests the resources of clusters, decides which lights to draw, prepares object models and draws decals.
 // Start at render_view_build_visibility for what the camera sees, visible_geometry_collect for the lists and
 // object_render_batch_prepare near the end for the models.
-// Locals named ..._reference hold the address of a parameter, which keeps the parameter on the stack as in the
-// original's code.
+// Locals named ..._reference hold the address of a parameter or another local.
+// Taking a parameter's address keeps it on the stack as in the original's code.
 
 #include "bit_vector.h"
 #include "model_tag.h"
 #include "object_datum.h"
+#include "scenery_animation.h"
+#include <limits.h>
 #include "object_kinds.h"
 #include "object_tag_definitions.h"
 #include "bitmap_sequences.h"
@@ -70,10 +72,8 @@
 #include "object_lighting_cache.h"
 #include "decal_render_state.h"
 #include "animation_graph_lookups.h"
-#include "physical_memory_stages.h"
 
 #define k_decal_vertex_size_shift 4  // Each s_decal_quad_vertex occupies 16 bytes.
-#define k_placement_cell_width 8.0f
 
 long g_placement_visible_node_count;
 
@@ -191,8 +191,9 @@ void placement_visible_nodes_clear(void)
 	g_placement_visible_node_count = 0;
 }
 
-// Adds the object that carries a light to those that the light shines on, and with casts_shadow to those that
-// cast a shadow in it. It is the biped, or else the topmost object, that the light's own object is attached to.
+// Adds the light's carrier to the query as a lit object. With casts_shadow set, it also marks the carrier
+// as a shadow caster. The search starts at object_index and follows parents until it reaches a biped
+// or an object without a parent. NONE adds nothing.
 // @retail 0x31c20
 void visibility_object_lists_add_light_carrier(s_visibility_query *query, bool casts_shadow, long object_index)
 {
@@ -286,9 +287,10 @@ void cluster_predict_visible_resources(long cluster_index)
 	}
 }
 
-// Requests everything except bitmaps for a cluster and for the unseen neighbors of seen clusters that can
-// potentially be seen from it. After a request, j continues in the neighbor's portal list,
-// but the test for which side of a portal to take still uses the seen cluster i, as the original does.
+// Requests resources other than bitmaps for the given cluster and for unseen clusters that may be visible
+// from it. Each search starts with the portals of a cluster seen this frame.
+// After a request, j continues in the neighbor's portal list. The test for which side of a portal to take
+// still uses the original seen cluster i, as the original does.
 // @retail 0x3f500
 void cluster_predict_adjacent_resources(long cluster_index)
 {
@@ -437,7 +439,8 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
 				{
 					g_decal_current_bitmap_tag_index = definition->bitmap_index;
 					g_decal_current_bitmap_index = entry->signed_bitmap_index;
-					texture_stage_bind_typed_bitmap(0, _bitmap_type_flat, g_decal_current_bitmap_tag_index, 1, (short)g_decal_current_bitmap_index, 0.0f);
+					texture_stage_bind_typed_bitmap(0, _bitmap_type_flat, g_decal_current_bitmap_tag_index,
+						k_default_flat_bitmap_index, (short)g_decal_current_bitmap_index, 0.0f);
 					texture_stages_apply();
 				}
 				// The comparison and copy use the four color bytes as one packed value.
@@ -520,8 +523,8 @@ bool object_is_in_first_person_view(long object_index)
 	{
 		if (g_render_view_storage.view_context.local_user != NONE && !camera_get_view_type(g_render_view_storage.view_context.local_user))
 		{
-			long parent = object_get_root(object_index);
-			s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[parent & k_object_pool_index_mask];
+			long root_index = object_get_root(object_index);
+			s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[root_index & k_object_pool_index_mask];
 			if (header->type == _object_kind_biped)
 			{
 				s_unit_record *object = (s_unit_record *)header->object;
@@ -535,8 +538,9 @@ bool object_is_in_first_person_view(long object_index)
 
 #include "light_datum.h"
 
-// Tells whether a light may be seen, as some shine only in first person and some only in third person. A light
-// without an attachment counts as one in third person.
+// Returns true if the light passes the first-person and third-person restrictions for this view.
+// An attached light counts as first-person if its owner passes object_is_in_first_person_view.
+// A light without an attachment counts as third-person. NONE returns false.
 // @retail 0x31520
 bool light_allowed_in_view_mode(long index)
 {
@@ -555,8 +559,9 @@ bool light_allowed_in_view_mode(long index)
 	return result;
 }
 
-// Fills in the sort levels of the transparent parts of an object drawn as one model: for each region that of the
-// object's variant. Without a variant, and for several models, all are 0.
+// Sets the drawing order of transparent parts by model region.
+// For one model, each region gets its sort level from the object's variant.
+// A region missing from the variant gets zero. Without a variant or with several models, all levels are zero.
 // @retail 0x4c0d0
 void object_get_variant_sort_levels(long object_index, s_object_render_batch *batch, long model_count)
 {
@@ -1115,15 +1120,6 @@ PRIVATE inline s_player_control_view *zoom_requesting_player_controls_get()
 	return NULL;
 }
 
-/* The batch reads only the low word of s_scenery_object_datum::lightmap_entry_index. */
-struct s_scenery_lightmap_view
-{
-	s_object_common_datum object;
-	byte unknown12c[0x134 - 0x12c];
-	short lightmap_entry_index;
-};
-CHECK_OFFSET(s_scenery_lightmap_view, lightmap_entry_index, 0x134);
-
 /* Packs the drawable models into consecutive slots with their sections, matrices and lighting.
    First-person models always get fresh matrices. Other models can reuse matrices from this frame and
    view at the requested detail level if no region needed a fallback. */
@@ -1145,7 +1141,8 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 	short lightmap_index = NONE;
 	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	if (header->type == _object_kind_scenery)
-		lightmap_index = ((s_scenery_lightmap_view *)header->object)->lightmap_entry_index;
+		// The batch reads only the signed low half of the scenery's 32-bit lightmap index.
+		lightmap_index = *(short const *)&((s_scenery_object_datum *)header->object)->lightmap_entry_index;
 	batch->scenery_lightmap_index = lightmap_index;
 	for (long index = 0; index < model_count; ++index)
 	{
@@ -1166,7 +1163,8 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 			batch->shader_inputs[slot]->node_matrices_stamp.value == view_stamp_get().value;
 		if (reuse)
 			batch->detail_level = previous;
-		// Only the first model may fall back to a different detail level.
+		// The first model can use a different detail level. Later models must use the initial level,
+		// even if the cache or the choice of loaded sections gives them another level.
 		bool fallback;
 		signed char *sections = batch->sections[slot];
 		bool built = object_choose_loaded_detail_level(&batch->region_counts[slot], object_index,
@@ -1262,7 +1260,7 @@ void decals_draw_layer(long layer)
 {
 	decal_layer_set_render_state(layer);
 	// All 16 bits set also select clusters with no flags.
-	masked_list_iterate(g_visibility_camera_query.legacy_lists.clusters, 0xffff, decals_draw_cluster);
+	masked_list_iterate(g_visibility_camera_query.legacy_lists.clusters, (int)USHRT_MAX, decals_draw_cluster);
 	g_render_state_cache[_render_state_solid_offset_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 }

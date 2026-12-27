@@ -190,8 +190,9 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 		state->header.settled_carrier_index = carrier_object_index;
 }
 
-/* What the movement input takes from a walking character: the header and parts of s_walker_state, which
-   character_physics_walking.cpp declares. */
+/* Reads the support fields needed for walking input. This view starts at the character's physics header.
+   The s_walker_state in character_physics_walking.cpp starts immediately after that 16-byte header.
+   Its support_component_index, matrix and normal appear here at offsets 16 bytes greater. */
 struct s_walker_support_state
 {
 	s_character_motion_header header;

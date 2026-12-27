@@ -2,8 +2,10 @@
 // Havok (third-party physics library): collision between a shape inside a bounding volume and another shape.
 // Penetration queries test only the bounding volume. Collision steps, closest-point queries and casts
 // test the shape inside only if the volume is hit.
-// There are two ways in. c_havok_bounding_volume_agent serves a pair of bodies that stays together: its methods
-// create the agent for the shape inside as needed and release it on a miss, as process_collision does for contacts.
+// There are two ways in. c_havok_bounding_volume_agent serves a pair of bodies that stays together.
+// Start with process_collision for contacts. Collision steps, closest-point queries and casts create
+// the inner agent as needed and release it when the bounding volume misses.
+// Penetration queries leave the inner agent alone.
 // The havok_bounding_volume_query functions answer a single query without an agent and call the dispatcher's
 // handlers for the two shape types directly. The swapped forms take the bounded shape as the second body.
 // The dispatcher chooses the handler for each pair of shape types.

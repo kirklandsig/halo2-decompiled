@@ -17,8 +17,9 @@ void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *w
 void __cdecl havok_world_notify_entity_inserted(s_havok_event_listener_groups *world, void *entity);
 
 /* Notify the world's listeners that an entity is leaving the world.
-   The entity has left the broad phase but still belongs to its island. World listeners run
-   before the entity's own listeners, constraints and actions. */
+   The broad phase no longer tracks overlaps with the entity's bounding box.
+   The entity still belongs to its island. World listeners run before the entity's own
+   listeners, constraints and actions. */
 void __cdecl havok_world_notify_entity_removed(s_havok_event_listener_groups *world, void *entity);
 
 /* Notify the world's listeners that a query volume has joined the world.

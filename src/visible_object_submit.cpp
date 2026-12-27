@@ -165,7 +165,8 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 		bool is_camouflaged = false;
 		if (!is_overlay)
 		{
-			// The overlay that a function of the object drives
+			// The model names a value on the object and supplies an overlay material.
+// A positive value sets the strength of this overlay.
 			if (entry->batch.flags & k_render_batch_function_overlay_flag)
 			{
 				vector3f delta;

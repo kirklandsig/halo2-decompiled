@@ -819,9 +819,9 @@ bool __stdcall object_request_resources(long object_index, bool skip_bitmaps);
    in each affected region. */
 void __stdcall object_set_permutation_by_name(long object_index, long region_name, long permutation_name);
 
-/* Return true if the device starts the named position animation.
-   If the named animation fails to start, the device tries the default animation.
-   The call still returns false if the default starts. */
+/* Return true if the device starts the named position animation or an overlay of that name.
+   The device tries the overlay if the animation fails to start.
+   If neither starts, it tries the default animation and still returns false. */
 bool __stdcall device_change_position_animation(long device_index, long animation_name, real blend_seconds);
 
 /* Remove selected actors and their units or swarms. Spare vehicles tied to players. */
@@ -837,7 +837,7 @@ long __stdcall ai_build_object_list(long ai_index);
 short __stdcall ai_board_squad_vehicles(long ai_index);
 
 /* Return the live flock index or NONE if AI is inactive or the name is absent. */
-long flock_find_by_name(long name);
+long flock_find_by_name(long name_id);
 
 /* Try to transfer the current command script to the first selected actor.
    The current actor's script ends even if no other actor takes it.

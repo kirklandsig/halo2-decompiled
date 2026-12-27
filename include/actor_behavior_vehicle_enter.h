@@ -67,7 +67,7 @@ bool __fastcall actor_can_take_seat(
 long __fastcall vehicle_find_player_rider(long object_index, long *rider_index);
 
 /* Returns true if the vehicle is an unattached fixed gun that can face the specified target.
-   prop_ref_index identifies the actor's record of the target and must not be NONE.
+   Pass the actor's record of the target as prop_ref_index. NONE gives false.
    Unless the gun ignores yaw, the last weapon seat sets the yaw limits, excluding the minimum
    and including the maximum. A missing weapon seat or undefined horizontal bearing passes. */
 bool __fastcall vehicle_gun_can_face_prop(long object_index, long prop_ref_index);

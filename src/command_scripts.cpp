@@ -64,6 +64,7 @@ enum
 	k_maximum_joint_cs_participants = 10,
 	k_cs_alert_limit_disabled = 10,
 	k_recording_name_stride = 0x28,
+	k_cs_default_grenade_throw_selector = 0,
 	k_cs_grenade_throw_selector_count = 3,
 	k_dialogue_adopted_priority = 14,
 	k_follow_request_ticks = 1,
@@ -457,7 +458,7 @@ long joint_command_script_allocate(long script_index)
 
 // Replaces the actor's queue by a new script. If one of the actor's own scripts asks for it, the old ones
 // are only marked, and command_script_update_queue removes them. Failure still costs the actor its old queue.
-// Returns the new script index or NONE if allocation fails.
+// Returns the new entry's index in g_command_scripts or NONE if allocation fails.
 // @retail 0x257ed0
 long command_script_replace_queue(long actor_index, short script_index, long thread_index)
 {
@@ -491,7 +492,7 @@ long command_script_replace_queue(long actor_index, short script_index, long thr
 }
 
 // Puts a new script first in the queue. An order that was being carried out starts again after it.
-// Returns the new script index or NONE if the queue could not grow.
+// Returns the new entry's index in g_command_scripts or NONE if the queue could not grow.
 // @retail 0x257fa0
 long command_script_push(long actor_index, short script_index, long thread_index)
 {
@@ -521,7 +522,7 @@ long command_script_push(long actor_index, short script_index, long thread_index
 }
 
 // Adds a script to the end of the queue and makes it current if the queue was empty.
-// Returns the new script index or NONE if the pool is full.
+// Returns the new entry's index in g_command_scripts or NONE if the pool is full.
 // @retail 0x258040
 long command_script_enqueue(long actor_index, short script_index, long thread_index)
 {
@@ -1083,6 +1084,7 @@ short command_script_step_behavior(long actor_index, long behavior_parameters, l
 	{
 		short status;
 
+		// A finished or failed order lets the thread issue another order on this tick.
 		if (cs->state == _script_state_running_order)
 		{
 			status = command_script_visit_participants(actor_index, command_script_update_order, cs_index);
@@ -1295,6 +1297,7 @@ bool command_script_set_move_goal(long actor_index, long cs_index)
 
 	bool can_pass_through = cs->type == _script_order_move_to_and_pass || cs->type == _script_order_fly_through;
 
+	// Flight orders use the point directly. Ground orders also need its pathfinding sector.
 	actor->ignores_obstacles = cs->ignores_obstacles;
 	switch (cs->type)
 	{
@@ -1485,7 +1488,9 @@ void command_script_apply_controls(long actor_index)
 		actor->wants_weapon_lowered = true;
 	}
 
-	// Direct the actor's gaze at the script's look target or straight ahead while looking is restricted.
+	// Look at the script's target or straight ahead if the target is invalid.
+	// Without a look target, look straight ahead only when the thread is ready,
+	// the script restricts looking and it has no aim target.
 	if (cs->has_look_target)
 	{
 		bool target_set = false;
@@ -1936,6 +1941,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 			success = cs->has_pending_animation;
 			break;
 		// The script supplies a grenade before the actor prepares the throw.
+		// Throw selectors 0 through 2 are valid. Other values select 0.
 		case _script_order_throw_grenade:
 			{
 				s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
@@ -1947,7 +1953,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				unit_give_grenades(actor->unit_index, grenade_settings->grenade_type, 1);
 				cs->is_throw_prepared = false;
 				cs->grenade_target = target_point->position;
-				cs->grenade_throw_selector = 0;
+				cs->grenade_throw_selector = k_cs_default_grenade_throw_selector;
 				short throw_selector = command->selector;
 				if (throw_selector >= 0 && throw_selector < k_cs_grenade_throw_selector_count)
 				{
@@ -2214,8 +2220,9 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 }
 
 // Advances one participant's order for a tick and returns _script_order_done or _script_order_ongoing.
-// Only ongoing orders update timers and controls. An order that starts a child behavior reports
-// ongoing when it selects the behavior and finishes when the behavior returns control.
+// Only ongoing orders reach the shared countdown and control code at the end.
+// An order that starts a child behavior reports ongoing when it selects the behavior
+// and finishes when the behavior returns control.
 // A path failure without retries counts as done unless the actor still needs to turn.
 // For a jump by angle, the actor runs forward during the run-up and briefly after requesting
 // the jump. The run ends early once the actor is airborne.

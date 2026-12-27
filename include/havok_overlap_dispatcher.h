@@ -1,5 +1,6 @@
-/* The broad phase reports which pairs of objects start or stop overlapping. The dispatcher filters the new
-   pairs and tells a listener about each change. */
+/* The dispatcher tells listeners when two objects' bounding boxes start or stop overlapping.
+   The broad phase finds these pairs before the collision agents test the shapes for contact.
+   The dispatcher filters new pairs before reporting them. */
 
 #ifndef HAVOK_OVERLAP_DISPATCHER_H
 #define HAVOK_OVERLAP_DISPATCHER_H

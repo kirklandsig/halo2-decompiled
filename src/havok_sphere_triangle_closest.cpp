@@ -46,8 +46,10 @@ inline __m128 havok_sphere_triangle_splat(float value)
 }
 
 // Finds the closest point on the rounded triangle and classifies the hit.
-// A gap at or above the tolerance returns 0. A face projection returns 1 even slightly beyond
-// an edge, provided all three barycentric weights (one per corner) exceed -0.001.
+// A gap at or above the tolerance returns 0. A face projection returns 1 if all three
+// barycentric weights exceed -0.001. These weights give the projected point as a weighted
+// sum of the three corners. A negative weight puts it beyond the edge opposite that corner,
+// so the test accepts projections slightly outside the face.
 // An edge or corner hit returns 2.
 // The contact lies one triangle radius along the normal from the selected point.
 __forceinline int __cdecl havok_sphere_triangle_find_closest(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b, s_havok_contact_query_input const *input, float const *terms, s_havok_sphere_triangle_closest_contact *contact)

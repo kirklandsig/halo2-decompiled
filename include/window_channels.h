@@ -396,7 +396,8 @@ public:
 
 	/* The window slot that is drawn, which window_manager_render writes as a long. NONE means no slot. */
 	byte render_window_index[sizeof(long)];
-	bool active; /* Set on opening the initial menu and cleared when the last screen goes away. */
+	bool active; /* Opening the initial menu sets this flag. Removing a screen clears it if no window has
+	   a current or queued screen. A previous screen can still be visible. */
 	/* Indexed by e_debug_display. */
 	byte debug_display_flags[k_debug_display_count];
 	/* The variant list omits Juggernaut and Territories while online play is required. */

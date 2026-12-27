@@ -36,7 +36,8 @@ c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *param
 /* Creates and queues the screen where the squad chooses who may join. */
 c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters);
 
-/* Creates and queues the screen where a player chooses a handicap. */
+/* Creates and queues the screen where a player chooses a handicap. Each step takes a quarter off the
+   player's shield limit and the damage the player deals to others. */
 c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parameters);
 
 /* Creates and queues the team selection screen from the multiplayer pause menu. */

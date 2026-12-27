@@ -39,8 +39,9 @@ struct s_sound_effect_settings
 //   add_send            a single mix bin
 //   add_source_mixbins  the speakers and the mix bin that the sound chooses for itself
 //   add_sends           a gain of its own for each of the four speakers, and the reverb
-// With use_split_sends, the sound goes straight to speaker bins. Otherwise it can also go through
-// the left, right and reverb buffers. use_alternate_mixbins selects the direct speaker bins.
+// Split sends use the mix's split front and rear levels and go straight to the speakers.
+// Direct sends can also go through the left, right and reverb buffers.
+// use_split_sends selects split sends. use_alternate_mixbins selects the direct speaker bins.
 // channel_type is mono or stereo (e_sound_channel_type). Stereo needs one entry per channel in the list
 // even when both use the same level. rear allows rear speakers for this call. The driver can leave it
 // off even with surround speakers.

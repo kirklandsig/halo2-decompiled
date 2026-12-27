@@ -97,8 +97,8 @@ enum
 #define k_tint_seed_index 431.12894f
 #define k_tint_blend_index 0.71211f
 
-// This view of s_object_common_datum serves object_advance_walk, which returns an s_object. It names the cleanup
-// flags and the emblem fields that the functions below read. The macro gives this file's s_object a name of its own.
+// This view of s_object_common_datum names the cleanup flags and emblem fields used below.
+// The macro declares it as s_object, the type that object_advance_walk returns a pointer to.
 #define s_base_object_view s_object
 struct s_base_object_view
 {

@@ -42,6 +42,7 @@
 #include "havok_components.h"
 #include "game_allegiances.h"
 #include "collision_queries.h"
+#include "collision_result.h"
 #include "character_physics_move.h"
 #include "game_engine_defaults.h"
 #include "object_base_type.h"
@@ -83,7 +84,6 @@ enum
 	_creature_attaches_on_hit_bit = 5,
 	_creature_physics_follows_surfaces_bit = 3,
 	k_creature_physics_flying_bit = 4,
-	_havok_collision_layer_creature = 0xf,
 	k_force_velocity_update = 1,
 	k_maximum_contact_ticks = 0xfe,
 	k_campaign_use_default_team = 0,
@@ -800,31 +800,6 @@ void __stdcall creature_late_update(long object_index)
 	}
 }
 
-// The trace takes an s_biped_ground_collision pointer. This view also names the hit location,
-// region, node and material used for damage.
-struct s_creature_path_collision
-{
-	long hit_kind;
-	real hit_fraction;
-	point3f point;
-	byte unknown14[8];
-	s_location end_location;
-	short material_type;
-	byte unknown26[2];
-	vector3f normal;
-	byte unknown34[0xc];
-	long object_index;
-	short region_index;
-	short node_index;
-	byte unknown48[0x12];
-	short bsp_material_index;
-};
-
-CHECK_SIZE(s_creature_path_collision, 0x5c);
-CHECK_OFFSET(s_creature_path_collision, normal, 0x28);
-CHECK_OFFSET(s_creature_path_collision, object_index, 0x40);
-CHECK_OFFSET(s_creature_path_collision, bsp_material_index, 0x5a);
-
 // Returns the sum of the squared j and k components. The caller adds the squared i component last
 // to preserve the rounding of the strike speed.
 static __inline real squared_length_jk(vector3f const *vector)
@@ -843,8 +818,9 @@ static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-// Strikes the nearest biped in the creature's path and returns 1 for a hit or 0 for a miss.
+// Strikes the nearest biped among the hits returned by the traces. Returns 1 for a hit or 0 for a miss.
 // Traces along the creature's velocity against nearby enemy units and the objects in their collision lists.
+// Each trace gives one hit. A vehicle hit leaves no biped to consider from that trace.
 // A hit counts even without a damage effect. A shield can kill the attacker.
 // Otherwise the creature attaches to the target or bounces off.
 // @retail 0x119c10
@@ -885,24 +861,25 @@ long creature_strike_enemy_in_path(long creature_index)
 				if (!TEST_FIELD_BIT(candidate->body_depleted)
 					&& game_is_team_hostile(creature->team, candidate->team))
 				{
-					s_creature_path_collision collision;
+					s_collision_test_result collision;
 					collision.material_type = NONE;
+					// The trace takes the biped ground probe view of the same result.
 					if (collision_trace_object_list(k_collision_units_both_directions_mask,
 						(s_biped_ground_collision *)&collision, candidate_index,
-						&creature->bounds_center, &movement, NONE, NONE) && collision.hit_kind == _collision_hit_object)
+						&creature->bounds_center, &movement, NONE, NONE) && collision.type == _collision_hit_object)
 					{
 						s_object_header_datum *hit_header = (s_object_header_datum *)(g_object_headers->data +
-							(collision.object_index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum));
-						if (hit_header->type == _object_kind_biped && closest_fraction > collision.hit_fraction)
+							(collision.struck_object_index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum));
+						if (hit_header->type == _object_kind_biped && closest_fraction > collision.t)
 						{
-							target_index = collision.object_index;
+							target_index = collision.struck_object_index;
 							target_node = collision.node_index;
 							target_region = collision.region_index;
 							target_material_index = collision.bsp_material_index;
 							hit_point = collision.point;
-							hit_normal = collision.normal;
+							hit_normal = collision.plane.n;
 							hit_location = collision.end_location;
-							closest_fraction = collision.hit_fraction;
+							closest_fraction = collision.t;
 						}
 					}
 				}
@@ -1021,7 +998,7 @@ bool __stdcall creature_update(long object_index)
 		word state_flags = creature->rigid_body_flags;
 		s_biped_movement const *physics_definition = &definition->physics;
 		character_physics_initialize_movement_input(&move_input, physics, animation, 1.0f,
-			creature->havok_component_index, object_index, physics_definition, _havok_collision_layer_creature,
+			creature->havok_component_index, object_index, physics_definition, _collision_layer_creature,
 			(bool)((state_flags >> (long)_unit_physics_active_bit) & 1), false, true, false,
 			(bool)((state_flags >> (long)_object_physics_at_rest_bit) & 1), TEST_FIELD_BIT(object_flags.is_airborne),
 			(bool)((object_flags.value >> (long)_creature_slipping_bit) & 1), false, g_physics_globals->gravity, 1.0f,

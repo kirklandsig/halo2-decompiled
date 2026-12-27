@@ -24,7 +24,8 @@ struct s_havok_contact_modifier_view
 	float scale_b; // For velocity this holds the sign, -1 for body A or +1 for B
 };
 
-/* The solver keeps a linear direction and two angular terms for each friction row. */
+/* Each of the two sliding friction rows has a linear direction and two angular terms.
+   The separate row for turning friction has only angular terms. */
 struct s_havok_contact_solver_row
 {
 	float linear[k_havok_contact_vector_lanes]; // Fourth lane includes the velocity bias

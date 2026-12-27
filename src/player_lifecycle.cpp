@@ -1785,9 +1785,10 @@ void game_engine_kill_player_changing_team(long player_index, short new_team);
 void game_engine_on_player_team_changed(long player_index, short new_team);
 void game_engine_on_player_handicap_changed(short old_value, short new_value, long player_index);
 
-// Keeps the original settings and checks the new team before replacing the active settings. The name comparison has
-// no effect on the result and stays to match the original's code. Both team calls receive the verified team, but only
-// the first sees the old team in the player record.
+// Saves the submitted settings and makes a verified copy the player's active settings.
+// Checks for a team change before replacing the old settings. Both team calls receive the verified team,
+// but only the first sees the old team in the player record. The name comparison has no effect on the
+// result and stays to match the original's code.
 static __forceinline void player_configuration_apply(long player_index, s_player_settings_block const *configuration)
 {
 	s_player_datum *player = player_get(player_index);
@@ -2058,9 +2059,11 @@ static __forceinline long player_round_ticks(real value)
 	return result;
 }
 
-// Applies one tick of input to the unit of a player: interactions, reloading, leaving a vehicle, power-ups,
-// melee attacks and grenades. Also counts the sprint of a player on foot outside multiplayer, and remembers
-// the target of a tracking weapon for five seconds after it is lost. Updates the action in place.
+// Applies one tick of player input to the unit and updates the action in place.
+// Handles interactions, reloading, leaving a vehicle, power-ups, melee attacks and grenades.
+// Counts sprint time on foot outside multiplayer. While either weapon tracks a target, the player
+// remembers the last target for five seconds after losing aim. When neither weapon tracks a target,
+// the player forgets it immediately.
 // @retail 0x14f820
 void __stdcall player_perform_action_requests(long player_index, long unit_index, s_player_action *action)
 {
@@ -2091,7 +2094,9 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 		action->flags &= ~(long)k_use_held;
 	}
 
-	// Taking or putting away a second weapon cancels the pending weapon switch.
+	// Taking a second weapon or releasing it cancels the pending weapon switch.
+	// On release, the game tries to put the weapon away first. The pickup check rejects
+	// the weapon already in that hand, so the game tries to drop it.
 	if ((action->flags & k_switch_held) &&
 		player_interaction_pick_up_weapon(player_index, false, (s_target_candidate *)&action->target.reference))
 	{
@@ -2119,7 +2124,9 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 		action->flags &= ~(long)k_use_pressed;
 	}
 
-	// After seat entry, boarding takes precedence over a grenade press.
+		// After entry into a boarding seat, try to board unless this machine is a distributed client.
+		// A grenade press requests a throw here if boarding fails or this machine is a client.
+		// The regular grenade check below still sees the button.
 	if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 	{
 		s_unit_record *parent = (s_unit_record *)object_get_unchecked(unit->parent_index);
@@ -2288,7 +2295,8 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 			moving = true;
 		}
 
-		// Rest takes sprint time away again. What is left stays between zero and the delay and duration together.
+		// Subtract the scaled rest time when checking the sprint limits. Clamp the result to zero
+		// or the combined delay and duration before counting this tick's movement.
 		real idle = (real)player->sprint_rest_ticks * rest_scale;
 
 		if ((real)player->sprint_ticks - idle < 0.0f)
@@ -2399,9 +2407,10 @@ static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
 }
 
 // Counts down the cooperative respawn delay and then brings the missing players back near a teammate.
-// Cutscenes pause the timer and block even a forced respawn. Once checks pass, the last teammate in the
-// player list who is not in the air supplies the position. The request stays pending if none qualifies or
-// any connected player still in the game fails to spawn or teleport.
+// Cutscenes pause the timer and block even a forced respawn. The last teammate who passes the airborne
+// check supplies the position. The check tests a biped with no parent or a rider's root vehicle.
+// Other units pass without a test. The request stays pending if no teammate qualifies or any connected
+// player still in the game fails to spawn or teleport.
 // @retail 0x14cdd0
 void players_update_respawn_countdown(void)
 {
@@ -2433,7 +2442,7 @@ void players_update_respawn_countdown(void)
 	if (globals->respawn_block_reason != _respawn_clear)
 		return;
 
-	// The last grounded teammate supplies the respawn position. An airborne player can set the HUD reason
+	// Keep the last teammate who passes the airborne check. A teammate who fails can set the HUD reason
 	// without disqualifying a different teammate.
 	long last_unit = NONE;
 	point3f last_position;

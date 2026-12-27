@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Capture the Flag and Assault share rules for carrying, dropping and returning flags and bombs.
    The engine checks spawn zones, awards carrier bonuses and medals, tracks scores and decides overtime.
-   It sends objective updates to clients and draws HUD markers and bomb site rings.
+   It sends objective updates to clients and draws markers on the heads-up display (HUD) and rings at bomb sites.
    A team designator identifies a base on the map. Each team has a slot for its flag or bomb,
    with one extra slot for a neutral item.
    Start at c_game_engine_markers::update for the rules that run each tick. ctf_objective_update looks after one
@@ -78,6 +78,8 @@
 enum
 {
 	k_marker_search_capacity = 8,
+	k_ctf_spawn_or_goal_marker_number = 0,
+	k_ctf_first_goal_bounds_marker_number = 1,
 	k_bomb_effect_marker_count = 5,
 	k_site_ring_vertex_count = 32,
 	k_marker_default_fuse_seconds = 5,
@@ -477,7 +479,8 @@ long ctf_find_scenario_markers(long team_designator, bool for_spawn, long *secon
 	else
 		marker_type = (options->engine_index == _match_engine_assault) * k_scenario_marker_assault_stride + k_scenario_marker_ctf_goal;
 
-	long count = marker_find_matching(0, 0.0f, (short)marker_type, (short)team_designator, 0, k_marker_search_capacity, marker_indices, 0.0f);
+	long count = marker_find_matching(0, 0.0f, (short)marker_type, (short)team_designator,
+		k_ctf_spawn_or_goal_marker_number, k_marker_search_capacity, marker_indices, 0.0f);
 	long result = NONE;
 	long i = 0;
 
@@ -531,7 +534,8 @@ void ctf_compute_goal_bounds(long base_index)
 			long marker_type = (g_current_game->engine_index == _match_engine_assault) *
 				k_scenario_marker_assault_stride + k_scenario_marker_ctf_goal;
 			long count = marker_find_matching(0, 0.0f, (short)marker_type, (short)base_index,
-				(short)(goal_index + 1), k_marker_search_capacity, marker_indices, 0.0f);
+				(short)(goal_index + (long)k_ctf_first_goal_bounds_marker_number), k_marker_search_capacity,
+				marker_indices, 0.0f);
 			point3f goal_position;
 			ctf_marker_get_position(g_scenario->marker_entries, marker_index, &goal_position);
 			long j;
@@ -648,8 +652,8 @@ PRIVATE __forceinline color3f *ctf_get_marker_color()
 	return color;
 }
 
-// Builds the HUD marker over a goal: one fully filled icon in the viewing player's marker color. Always
-// returns true.
+// Builds the HUD marker over a goal and always returns true.
+// The marker has one fully filled icon in the viewing player's marker color.
 // @retail 0x243ed0
 bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 {
@@ -676,8 +680,9 @@ bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 
 // Tries to add a flag or bomb icon in the given color and always returns true.
 // A full list or an item without a slot leaves the list unchanged.
-// The fill shows the fraction of the return time or fuse left. A zero fuse setting gives
-// the icon 5 seconds and the planted bomb 10 seconds.
+// The fill divides the seconds left by the return time or fuse time.
+// A zero fuse setting starts the bomb at 10 seconds but uses 5 seconds for the icon.
+// The fill fraction therefore starts at 2.
 // @retail 0x2440a0
 bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, s_color_bits const *color)
 {
@@ -1010,7 +1015,7 @@ void c_game_engine_markers::on_objective_picked_up(long object_index, long unit_
 	}
 }
 
-/* The team that an event names for the item of a slot, or NONE for the neutral slot. */
+/* Returns the team named in the drop event, or NONE for the neutral slot. */
 PRIVATE __forceinline short ctf_drop_event_team(short slot)
 {
 	short team = NONE;
@@ -1480,9 +1485,10 @@ CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 
 s_location *object_get_root_location(long object_index, s_location *location);
 
-// Resets the timer and charge and returns the item if it has a spawn marker. Before the game ends,
-// a planted bomb detonates unless skips_detonation is set. If it lies at a target goal and its planter is
-// still in the game, the game tries to award the planter a point. Other bomb returns use the return effect.
+// Resets the timer and charge and returns the item if it has a spawn marker.
+// A planted bomb detonates unless skips_detonation is set or the finish countdown has started.
+// If the bomb detonates at a target goal and the planter's player record still exists,
+// the game tries to award the planter a point. Other bomb returns use the return effect.
 // The finish countdown suppresses both effects and scoring.
 // @retail 0x242660
 void ctf_return_objective_home(long object_index, bool skips_detonation)
@@ -2097,7 +2103,7 @@ PRIVATE __forceinline long players_next_occupied_local_slot(long start_slot)
 void __stdcall ctf_objective_update(long object_index)
 {
 	s_slot_object *object = slot_object_get(object_index);
-	dword return_seconds = ctf_options()->reset_time;
+	dword countdown_ceiling_seconds = ctf_options()->reset_time;
 	long slot_index = object->slot;
 	s_event event;
 
@@ -2107,8 +2113,8 @@ void __stdcall ctf_objective_update(long object_index)
 
 	// The ceiling on each countdown step is the variant's return time or five seconds, whichever is longer.
 	// The same ceiling applies to a planted bomb's fuse.
-	if (return_seconds <= k_ctf_minimum_countdown_ceiling_seconds)
-		return_seconds = k_ctf_minimum_countdown_ceiling_seconds;
+	if (countdown_ceiling_seconds <= k_ctf_minimum_countdown_ceiling_seconds)
+		countdown_ceiling_seconds = k_ctf_minimum_countdown_ceiling_seconds;
 
 	if (ctf_options()->simulation_mode != _simulation_distributed_client && slot_index >= 0 &&
 		slot_index < k_objective_slot_count && entry)
@@ -2176,7 +2182,7 @@ void __stdcall ctf_objective_update(long object_index)
 			if ((short)ticks_left == 0)
 			{
 				g_ctf_objective_table->seconds_left[slot_index] = (short)(seconds_left - 1 < 0 ? 0 :
-					((dword)(seconds_left - 1) > return_seconds ? return_seconds : seconds_left - 1));
+					((dword)(seconds_left - 1) > countdown_ceiling_seconds ? countdown_ceiling_seconds : seconds_left - 1));
 				game_engine_globals_mark_changed(k_ctf_update_timers_mask);
 
 				if (g_ctf_objective_table->seconds_left[slot_index] == 0)
@@ -2644,7 +2650,7 @@ void c_game_engine_markers::draw_objective_markers(long player_index)
 		s_player_datum *player = ctf_player_get(player_index);
 		if (ctf_options()->team_mode != _variant_neutral_objective)
 		{
-			if ((byte)player->team == k_no_team_byte)
+			if (player->team_byte == k_no_team_byte)
 				return;
 			s_game_engine_object_entry *entry = game_engine_find_objective_entry(player->team);
 			if (!entry || entry->object_index == NONE)

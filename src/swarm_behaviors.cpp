@@ -207,7 +207,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 			}
 			else
 			{
-				s_actor_object_observation *prop = prop_state_get_by_index(actor->prop_ref_index);
+				s_actor_object_observation *target_observation = prop_state_get_by_index(actor->prop_ref_index);
 				real range = character->scatter_distance * k_swarm_scatter_completion_fraction;
 				s_ai_object_iterator iterator;
 				s_handler_object_view *object;
@@ -222,9 +222,9 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 					s_object_ai_data *creature;
 					if (!object->controller_type && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
 					{
-						double delta_x = (double)prop->position.x - creature->position.x;
-						double delta_y = (double)prop->position.y - creature->position.y;
-						double delta_z = (double)prop->position.z - creature->position.z;
+						double delta_x = (double)target_observation->position.x - creature->position.x;
+						double delta_y = (double)target_observation->position.y - creature->position.y;
+						double delta_z = (double)target_observation->position.z - creature->position.z;
 						double distance_squared = delta_z * delta_z;
 						distance_squared += delta_x * delta_x;
 						distance_squared += delta_y * delta_y;
@@ -422,6 +422,7 @@ bool object_find_upward_marker(s_object_marker *markers, long object_index, bool
 	return result;
 }
 
+// Tells whether the object has lost all of its body vitality.
 PRIVATE __forceinline bool object_body_is_depleted(s_object_common_datum *object)
 {
 	return TEST_FIELD_BIT(object->body_depleted);
@@ -434,11 +435,11 @@ PRIVATE __forceinline bool object_body_is_depleted(s_object_common_datum *object
 bool prop_ref_is_usable_body(long prop_ref_index)
 {
 	bool result = false;
-	s_prop_datum *prop = prop_ref_get(prop_ref_index);
+	s_prop_datum *prop_ref = prop_ref_get(prop_ref_index);
 
-	if (prop->state >= _prop_perceived && prop->state <= _prop_just_lost && prop->type == _prop_ally_body)
+	if (prop_ref->state >= _prop_perceived && prop_ref->state <= _prop_just_lost && prop_ref->type == _prop_ally_body)
 	{
-		s_object_common_datum *object = (s_object_common_datum *)object_get(prop->object_index);
+		s_object_common_datum *object = (s_object_common_datum *)object_get(prop_ref->object_index);
 
 		if (object_body_is_depleted(object) && object->object_type == _object_kind_biped &&
 			(!(object->ai_combat_flags & k_combat_restriction_restrict_melee) ||
@@ -508,6 +509,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 			{
 				s_object_ai_data *creature;
 
+				// The iterator's view gives the AI block offset. The slot view also names the parent.
 				if (!object->controller_type && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL &&
 					((s_slot_object_view *)object)->parent_index == NONE && creature->goal_prop_ref == NONE)
 				{

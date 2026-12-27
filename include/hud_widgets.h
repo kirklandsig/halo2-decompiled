@@ -155,7 +155,9 @@ enum e_hud_bitmap_widget_flags
 	k_hud_bitmap_extend_flag = 1 << 4
 };
 
-/* s_new_hud_bitmap_widget::color_source: which values of the status the shader gets as its colors. */
+/* s_new_hud_bitmap_widget::color_source selects the colors for the shader.
+   Player, rival and zone colors come from the HUD status. The first shield layer uses
+   the HUD style's colors. The other layers use a fixed palette. */
 enum e_hud_color_source
 {
 	_hud_color_player_appearance = 1,
@@ -204,8 +206,10 @@ CHECK_SIZE(s_widget_transform_block, 0x8);
 CHECK_OFFSET(s_widget_transform_block, count, 0x0);
 CHECK_OFFSET(s_widget_transform_block, address, 0x4);
 
-/* A widget shows if one of the required conditions holds and none of the excluded ones. The limits
-   apply to the weapon of the layout and set three bits of its weapon conditions. */
+/* A widget shows if one of the required conditions holds and none of the excluded ones.
+   The limits apply to the weapon of the layout and set three bits of its weapon conditions.
+   The depleted flag has a separate test. It requires a spent battery or an empty magazine
+   and empty reserve that both have capacity. The weapon suggestion needs no reserve capacity. */
 struct s_condition_masks
 {
 	word required[k_hud_condition_mask_count];

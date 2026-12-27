@@ -1,4 +1,5 @@
-/* First person weapon animations, sounds, attachment markers and models for each local player. */
+/* First person weapon animations, sounds, attachment markers and models for each local player.
+   A marker is a named attachment point on the weapon or arms model. */
 
 #ifndef FIRST_PERSON_USERS_H
 #define FIRST_PERSON_USERS_H
@@ -125,8 +126,9 @@ void __fastcall first_person_users_reset_all(void);
 /* Takes the unit away from the first person state of every local user. */
 void __fastcall first_person_users_detach_all(void);
 
-/* Rebuilds the first person weapon slots that show a weapon object that is being deleted. */
-void __stdcall first_person_weapons_on_object_deleted(long weapon_index);
+/* Rebuilds every first person weapon slot that holds the object being deleted.
+   Inactive slots count too. */
+void __stdcall first_person_weapons_on_object_deleted(long object_index);
 
 /* Follows each local user's unit and weapon slots, and updates the first person weapons for a tick. */
 void __fastcall first_person_users_tick_all(void);

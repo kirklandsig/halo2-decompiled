@@ -68,7 +68,8 @@ struct s_firing_position_candidate
 {
 	s_firing_position_source_record *definition;
 	s_reference reference;
-	/* 0 means clear and 1 partial. A blocked line shorter than one unit gives 4.
+	/* 0 means clear. 1 means the center trace and a side trace disagree about whether
+	   the view is clear. A blocked line shorter than one unit gives 4.
 	   On longer lines, including lines exactly one unit long, a hit less than one unit
 	   from the source gives 2. Otherwise retreat and cover give 3 for a hit less than
 	   four units from the target. Other blocked lines and invisible clusters give 4. */

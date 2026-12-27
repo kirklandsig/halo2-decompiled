@@ -10,8 +10,10 @@
 #include "havok_quaternions.h"
 #include "float_rounding.h"
 
+#define k_havok_angular_sweep_lane 3
+#define k_havok_sweep_fraction_lane 3
 #define k_havok_motion_keep_lane 0xffffffff
-#define k_havok_motion_half_step 0.5f
+#define k_havok_half_angular_velocity_factor 0.5f
 
 /* The integrator uses the same four lanes for arithmetic on velocities, centres and rotations. */
 struct s_havok_motion_vector
@@ -82,11 +84,11 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 		previous_centre_and_sweep = world_centre_and_fraction; \
 		havok_motion_as_vector(world_centre_and_fraction).add_mul( \
 			havok_motion_broadcast_scalar(*step), world_linear_velocity); \
-		havok_motion_as_vector(previous_centre_and_sweep)(3) = PORT_UNROUNDED(sweep_radius) * \
+		havok_motion_as_vector(previous_centre_and_sweep)(k_havok_angular_sweep_lane) = PORT_UNROUNDED(sweep_radius) * \
 			*step * havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 		c_havok_rotation_quaternion spin; \
 		havok_motion_as_vector(spin.vector).set_mul( \
-			havok_motion_broadcast_scalar(k_havok_motion_half_step), world_angular_velocity); \
+			havok_motion_broadcast_scalar(k_havok_half_angular_velocity_factor), world_angular_velocity); \
 		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask); \
 		c_havok_rotation_quaternion change; \
 		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation); \
@@ -99,7 +101,7 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 		havok_motion_integrate_pose(step); \
 		transform_translation = _mm_sub_ps(world_centre_and_fraction, \
 			havok_motion_rotate_vector(transform_rotation, local_centre_inverse_mass)); \
-		havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f; \
+		havok_motion_as_vector(world_centre_and_fraction)(k_havok_sweep_fraction_lane) = 1.0f; \
 	} \
 	__forceinline void havok_motion_step_with_quaternion(float const *step) \
 	{ \
@@ -110,7 +112,7 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 				*(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass); \
 			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v); \
 		} \
-		havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f; \
+		havok_motion_as_vector(world_centre_and_fraction)(k_havok_sweep_fraction_lane) = 1.0f; \
 	}
 
 #endif

@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The cache holds names, appearances and highest levels of local players, players met recently and players
    requested by a screen. It is saved in a file and supplies requests to read and write online statistics.
+   Two linked lists share the same entries. The use list decides which player to evict.
+   The meeting list orders the recent players shown in the menu. Even entries without the
+   met flag have a place in that list, but the menu skips them.
    Start at player_configuration_cache_update_player and player_configuration_cache_get_player near the end.
    The last lines also define the globals of the network transport (transport_and_bandwidth.h), which lie
    right before the cache in the original's memory. */
@@ -281,7 +284,7 @@ void player_configuration_cache_mark_used(long index)
 
 // Moves an entry to the front of the meeting chain without setting the met flag.
 // @retail 0x7fe40
-void player_configuration_cache_mark_met(long index)
+void player_configuration_cache_move_to_front_of_met_list(long index)
 {
 	if (g_recent_players_file.newest_met_index != index)
 	{
@@ -477,7 +480,7 @@ bool player_configuration_cache_load(void)
 	file.signature = FILE_REFERENCE_SIGNATURE;
 	file.location = NONE;
 	// This path starts empty. The file reference still goes through the usual path append steps.
-	if ((byte)file.flags & _file_reference_flag_is_file)
+	if (file.low_flags & _file_reference_flag_is_file)
 		file_path_string_cut_last_part(file.path);
 	file_path_append_name(file.path, g_player_configuration_cache_path);
 	file.low_flags |= (long)_file_reference_flag_is_file;
@@ -675,9 +678,9 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 // Moves the updated player to the front of the meeting chain without changing the met flag.
 // The wrappers limit inline expansion to match the original's code.
 #pragma inline_depth(0)
-static __forceinline void player_configuration_cache_mark_updated_met(long index)
+static __forceinline void player_configuration_cache_move_updated_player_to_front_of_met_list(long index)
 {
-	player_configuration_cache_mark_met(index);
+	player_configuration_cache_move_to_front_of_met_list(index);
 }
 #pragma inline_depth(8)
 
@@ -730,7 +733,7 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 		changed = changed || !(entry->flags & k_recent_player_met_flag);
 		entry->flags |= k_recent_player_met_flag;
 	}
-	player_configuration_cache_mark_updated_met(index);
+	player_configuration_cache_move_updated_player_to_front_of_met_list(index);
 	if (changed || refresh_time_changed)
 		g_player_configuration_cache_dirty = true;
 }
@@ -911,8 +914,9 @@ void player_configuration_cache_get_player(const s_cached_player_identity *ident
 bool g_player_configuration_cache_save_enabled;
 dword g_player_configuration_cache_save_time;
 
-// Saves the cache if it has changed and marks the players whose details are to be read again.
-// A save needs saving enabled and more than ten seconds since the last attempt.
+// Queues a save if the cache is marked for saving and marks players whose details need a refresh.
+// Saving must be enabled and more than ten seconds must pass since the last attempt.
+// A queued write clears the mark. A statistics reply can change player details without setting it.
 // Players are due for refresh when the six-minute counter advances by more than 72 (7.2 hours).
 // @retail 0x80390
 void player_configuration_cache_update(void)

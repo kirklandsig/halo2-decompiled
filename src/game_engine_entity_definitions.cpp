@@ -180,7 +180,7 @@ public:
 		long flags, long state_size, long state);
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
 	virtual bool remove_from_game(s_entity_slot *entity);
-	virtual bool is_valid(s_entity_slot *entity);
+	virtual bool accept_on_host_change(s_entity_slot *entity);
 	virtual void describe_update(s_creation_request const *request, s_update_state const *pending_update,
 		long size, char *buffer)
 	{
@@ -344,7 +344,8 @@ public:
 		long flags, long state_size, long state);
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
 	virtual bool remove_from_game(s_entity_slot *entity);
-	virtual bool is_valid(s_entity_slot *entity)
+	// The new host accepts the score table without registering an identifier here.
+	virtual bool accept_on_host_change(s_entity_slot *entity)
 	{
 		return true;
 	}
@@ -435,7 +436,9 @@ const char *c_slayer_globals_entity_definition::get_name()
 	return "slayer-engine-globals";
 }
 
-// Reports relevance (priority for transmission) and the interval between updates.
+// Reports the relevance score and the interval between updates.
+// The score measures how much the entity matters to the receiving machine's observers.
+// The sender uses it to calculate transmission priority. A fixed priority leaves both reported values at -1.
 // The shared description tests bit numbers as masks, so its labels can name the wrong fields
 // and never mention the team mapping.
 // @retail 0x99830
@@ -489,7 +492,7 @@ void c_ctf_globals_entity_definition::estimate_update_bits(long entity, s_update
 	*bits = result;
 }
 
-// Describes the shared fields, priority and update interval for Capture the Flag and Assault.
+// Describes the shared fields, relevance and update interval for Capture the Flag and Assault.
 // @retail 0x99960
 void c_ctf_globals_entity_definition::describe_update(
 	s_creation_request const *request, s_update_state const *pending_update, long size, char *buffer)
@@ -672,7 +675,7 @@ const char *c_oddball_globals_entity_definition::get_name()
 	return "oddball-engine-globals";
 }
 
-// Describes the shared fields, priority and update interval for Oddball.
+// Describes the shared fields, relevance and update interval for Oddball.
 // @retail 0x9a170
 void c_oddball_globals_entity_definition::describe_update(
 	s_creation_request const *request, s_update_state const *pending_update, long size, char *buffer)
@@ -780,7 +783,7 @@ bool c_king_globals_entity_definition::read_update(long is_creation, dword *flag
 	return result;
 }
 
-// Describes the shared fields, priority and update interval for King of the Hill.
+// Describes the shared fields, relevance and update interval for King of the Hill.
 // @retail 0x9a310
 void c_king_globals_entity_definition::describe_update(
 	s_creation_request const *request, s_update_state const *pending_update, long size, char *buffer)
@@ -914,7 +917,7 @@ bool c_territories_globals_entity_definition::read_update(long is_creation, dwor
 	return result;
 }
 
-// Describes the shared fields, priority and update interval for Territories.
+// Describes the shared fields, relevance and update interval for Territories.
 // @retail 0x9a650
 void c_territories_globals_entity_definition::describe_update(
 	s_creation_request const *request, s_update_state const *pending_update, long size, char *buffer)
@@ -1004,7 +1007,7 @@ bool c_juggernaut_globals_entity_definition::read_update(long is_creation, dword
 	return result;
 }
 
-// Describes the shared fields, priority and update interval for Juggernaut.
+// Describes the shared fields, relevance and update interval for Juggernaut.
 // @retail 0x9aa40
 void c_juggernaut_globals_entity_definition::describe_update(
 	s_creation_request const *request, s_update_state const *pending_update, long size, char *buffer)
@@ -1064,7 +1067,7 @@ void c_game_engine_statborg_entity_definition::describe_creation(s_creation_requ
 	string_format_bounded(buffer, size, "statborg creation: relevance=%5.3f", relevance);
 }
 
-// Describes the priority of a score update and its interval in milliseconds.
+// Describes the relevance of a score update and its interval in milliseconds.
 // @retail 0x9ba30
 void c_game_engine_statborg_entity_definition::describe_update(
 	s_creation_request const *request, s_update_state const *pending_update, long size, char *buffer)
@@ -1335,7 +1338,7 @@ bool c_game_engine_entity_definition::apply_update(s_entity_slot *entity, long f
 
 // Registers the entity on the new host and returns true if the match still uses this game mode.
 // @retail 0xa47a0
-bool c_game_engine_entity_definition::is_valid(s_entity_slot *entity)
+bool c_game_engine_entity_definition::accept_on_host_change(s_entity_slot *entity)
 {
 	bool result = false;
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
@@ -1378,7 +1381,7 @@ bool c_game_engine_entity_definition::create_in_game(s_entity_slot *entity, long
 	if (engine)
 		active_type = engine->get_simulation_entity_type();
 	bool result = false;
-	if (entity->definition_index == active_type)
+	if (entity->handler_index == active_type)
 	{
 		if (previous_id != NONE)
 			g_multiplayer_match_state->globals_entity_index = NONE;

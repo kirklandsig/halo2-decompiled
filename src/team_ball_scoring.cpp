@@ -268,7 +268,7 @@ void __stdcall oddball_update_ball(long ball_index)
 					game_results_add_player_counter(entry->carrier_player_index, game_engine_is_team_game(),
 						_statistic_ball_time, 1);
 
-					// Reset the streak only when an update finds no carrier.
+					// Announce every fifth completed interval, even if the carrier earns no point.
 					if (g_oddball_game_state->possession_intervals[ball_index] % k_ball_tally_announce_interval == 0)
 					{
 						s_event event;
@@ -283,6 +283,7 @@ void __stdcall oddball_update_ball(long ball_index)
 		}
 		else
 		{
+			// Reset the streak only when an update finds no carrier.
 			g_oddball_game_state->possession_intervals[ball_index] = 0;
 		}
 	}

@@ -203,8 +203,9 @@ void __fastcall simulation_update(void);
 /* Sets up the world, watcher and game results for a new map. A map restart keeps all three. */
 void simulation_begin_map(void);
 
-/* Fills a tick from the game or the synchronous client queue. Clients flag a mismatch in sequence,
-   game time or random seed as a loss of synchronization. */
+/* Clears the block and fills it with the next tick from the game or a synchronous client's queue.
+   A synchronous client must have a tick in the queue before this call.
+   Clients flag a mismatch in sequence, game time or random seed as a loss of synchronization. */
 void __fastcall simulation_get_next_tick_update(s_simulation_block_data *block);
 
 /* Applies actor controls, machine changes and player updates in order. A failed player update requests a

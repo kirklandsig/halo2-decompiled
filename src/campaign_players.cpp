@@ -127,9 +127,10 @@ s_campaign_respawn campaign_respawn_begin()
 }
 
 // Returns true if the countdown must skip this player on this pass.
-// An initial spawn beside a teammate takes care of itself. A placement retry skips fallen players.
-// If the player waits for a ride and everyone still rides, restart the countdown and set *failed.
-// The other cases leave *failed unchanged.
+// First skip an initial spawn beside a teammate, which happens outside the countdown.
+// On a placement retry, also skip fallen players. Neither case changes the countdown or *failed.
+// Otherwise, if the player waits for a ride and everyone still rides, restart the countdown,
+// set *failed and skip the player. All other cases leave *failed unchanged.
 bool campaign_respawn_must_wait(s_campaign_respawn const *respawn, long player_index, bool *failed)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -321,7 +322,8 @@ void campaign_retry_placement()
 }
 
 /* Reserves the units outside the script pair if either member heads the list and at least one
-   vehicle entry request was accepted. The rider may still be climbing in.
+   vehicle entry request was accepted. A later unit on the list can supply that request.
+   The rider may still be climbing in.
    The countdown waits until at least one player has an unattached unit. Another player
    in a grounded vehicle can still supply the respawn position. An initial spawn can go ahead.
    The wait ends when the player has a unit again (player_spawn_unit). */
@@ -331,14 +333,14 @@ void campaign_players_wait_for_riders(long accepted_entry_count, long list_index
 		return;
 
 	long reference_index;
-	long rider_index = script_list_head_object(list_index, &reference_index);
-	if (rider_index == NONE)
+	long head_unit_index = script_list_head_object(list_index, &reference_index);
+	if (head_unit_index == NONE)
 		return;
 
 	long units[MAXIMUM_CAMPAIGN_PLAYERS], script_units[k_level_player_count];
 	campaign_player_units(units);
 	campaign_script_units(units, script_units);
-	if (rider_index != script_units[0] && rider_index != script_units[1])
+	if (head_unit_index != script_units[0] && head_unit_index != script_units[1])
 		return;
 	s_data_datum_iterator iterator;
 	players_iterator_begin(&iterator);
@@ -349,7 +351,7 @@ void campaign_players_wait_for_riders(long accepted_entry_count, long list_index
 		{
 			if (player->unit_index == script_units[0] || player->unit_index == script_units[1])
 				continue;
-			player_reserve_unit_for_respawn(iterator.datum_index, rider_index);
+			player_reserve_unit_for_respawn(iterator.datum_index, head_unit_index);
 		}
 		player->waits_for_ride = true;
 		// The ride can be long, so take the last prompt off the screen now.

@@ -115,10 +115,12 @@ void __fastcall prop_ref_tick_timers(s_prop_datum *node);
    or NONE if there is none. */
 bool __fastcall object_has_pending_region_damage(long object_index, short *remaining_ticks_out);
 
-/* Rate how directly the prop faces the actor. The direction points from the actor to the prop.
-   Return 4 for an angle of 90 degrees or more. Otherwise return 0 for aim within 7 degrees
-   or passing within 0.5 units of the actor, 1 within 25 degrees or 1.5 units,
-   2 for an angle under 60 degrees and 3 for the remaining angles. */
+/* Rate how directly the prop faces the actor. Supply two unit vectors. direction points
+   from the actor to the prop and facing points where the prop looks.
+   Measure the angle between facing and the direction back to the actor.
+   Return 4 for an angle of 90 degrees or more. Otherwise return 0 for aim within
+   about 7 degrees or passing within 0.5 units of the actor, 1 within about 25 degrees
+   or 1.5 units, 2 for an angle under 60 degrees and 3 for the remaining angles. */
 long __fastcall prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance);
 
 /* Return the increase in notice per tick for detection levels 0 to 3. The actor notices

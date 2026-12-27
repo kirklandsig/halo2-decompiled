@@ -156,8 +156,9 @@ public:
 	virtual void session_client_receive_join_request(long address, s_session_join_request *request);
 
 	/* Remove a departing machine's party from the match while the host admits parties in the lobby.
-	   Release its reservations and remove its roster entry. Remove its other machines unless
-	   the session is disbanding or changing hosts. Leave our own party alone. */
+	   Leave our own party alone. Skip removal if the session is leaving, disbanding or set to leave
+	   after a host handoff. Otherwise release the reservations and remove the roster entry.
+	   Remove the party's other machines too unless the session is changing hosts. */
 	virtual void session_client_member_left(const s_session_id *id);
 
 	/* Refuse all waiting requests. */
@@ -305,7 +306,8 @@ public:
 	long transfer_start_time;
 	long extra_gather_time;         /* Added to the gathering time, can be negative. */
 	long status;                    /* an e_matchmaking_status */
-	/* The search runs from here to selected_session (s_session_search, src/online_session_search.cpp). */
+	/* The search record starts at is_search_active and ends with seen_session_ids.
+	   See s_session_search in src/online_session_search.cpp. The chosen session follows it. */
 	byte is_search_active;
 	byte unknown97d[3];
 	dword query_start_time;        /* Reset for each query that starts successfully. */

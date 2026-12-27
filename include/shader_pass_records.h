@@ -452,16 +452,20 @@ CHECK_OFFSET(s_shader_pass_tag, definition, 0x20);
 /* The part of the queue's s_sort_record that a draw uses to select its shader programs. */
 struct s_sorted_draw_record_view
 {
-	byte unknown00[4];
+	word index; /* Source in the draw queue. */
+	word key; /* Low word of the material tag index. */
 	byte variant; /* Material variant within the pass. */
-	byte unknown05[3];
+	byte group;
+	word subkey;
 	word format; /* Vertex shader variant. */
-	byte unknown0a[6];
+	word unknown0a;
+	dword geometry_key; /* Groups draws of the same geometry for sorting. */
 	s_shader_pass_program_view const *pass;
 };
 CHECK_SIZE(s_sorted_draw_record_view, 0x14);
 CHECK_OFFSET(s_sorted_draw_record_view, variant, 4);
 CHECK_OFFSET(s_sorted_draw_record_view, format, 8);
+CHECK_OFFSET(s_sorted_draw_record_view, geometry_key, 0xc);
 CHECK_OFFSET(s_sorted_draw_record_view, pass, 0x10);
 
 #endif

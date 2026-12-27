@@ -94,6 +94,8 @@ c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters
 }
 
 // Sets up both buttons and starts on the custom game pane with no countdown.
+// Start is button 0 and Settings is button 1 in the screen definition.
+// The shared handler uses these indices to tell which button the player pressed.
 // @retail 0x24fa88
 c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_lobby, channel, window_slot, user_flags),

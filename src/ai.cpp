@@ -4,11 +4,13 @@
    Start at ai_allocate_game_state and ai_reset_map_state for map setup and cleanup.
    Nearby teammates form a clump and share records of known objects called props.
    The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint
-   or respawn and which actors and squads to discard. Effects can request a swarm.
+   or respawn and which actors and squads to discard.
+   Effects can request a swarm, a group of creatures controlled by one actor.
    The AI also scales outgoing damage and handles seat changes, projectile impacts and changes of allegiance.
    See ai_scratch_buffer_get for how the AI borrows temporary memory from visibility and physics. */
 
 #include "ai.h"
+#include "visible_clusters.h"
 #include "damage.h"
 #include "damage_event.h"
 #include "ai_projectile_clearance.h"
@@ -142,7 +144,7 @@ inline void ai_players_reset(void)
 	for (i = 0; i < MAXIMUM_CAMPAIGN_PLAYERS; i++) // the slots of players who may join later, too
 	{
 		g_ai_player_records[i].player_index = NONE;
-		g_ai_player_records[i].unit_index = NONE;
+		g_ai_player_records[i].reserved_vehicle_index = NONE;
 		g_ai_player_records[i].seat_reservation_ticks = 0;
 	}
 }
@@ -172,7 +174,7 @@ void ai_player_add(long player_index)
 			{
 				memset(player, 0, sizeof(s_ai_player));
 				player->player_index = player_index;
-				player->unit_index = NONE;
+				player->reserved_vehicle_index = NONE;
 				player->reserved_seat_index = NONE;
 				player->seat_reservation_ticks = 0;
 				added = true;
@@ -251,9 +253,9 @@ void ai_players_unit_deleted(long unit_index)
 	{
 		s_ai_player *player = &g_ai_player_records[i];
 
-		if (player->unit_index == unit_index)
+		if (player->reserved_vehicle_index == unit_index)
 		{
-			player->unit_index = NONE;
+			player->reserved_vehicle_index = NONE;
 			player->reserved_seat_index = NONE;
 			player->seat_reservation_ticks = 0;
 		}
@@ -571,8 +573,10 @@ void ai_clear_structure_flocks(void)
 	}
 }
 
-// The AI borrows the visibility buffer for two scratch blocks. Physics gives up both overflow
-// pools if its scratch pool exists. Only the scratch pool is restored afterward.
+// The AI borrows the camera and light query records as two scratch blocks.
+// Each block is the size of one s_visible_cluster_collection (0x22974 bytes).
+// Physics gives up both overflow pools if its scratch pool exists.
+// Only the scratch pool is restored afterward.
 struct s_ai_scratch_buffer
 {
 	bool used;
@@ -584,7 +588,7 @@ struct s_ai_scratch_buffer
 CHECK_SIZE(s_ai_scratch_buffer, 0xc);
 
 #define AI_SCRATCH_BUFFER_COUNT 2
-#define AI_SCRATCH_BUFFER_SIZE 0x22974
+#define AI_SCRATCH_BUFFER_SIZE ((long)sizeof(s_visible_cluster_collection))
 
 s_ai_scratch_buffer g_ai_temporary_memory_blocks[AI_SCRATCH_BUFFER_COUNT];
 bool g_ai_scratch_buffers_active;
@@ -1073,7 +1077,8 @@ void ai_reset_map_state(void)
 		memset(g_ai_scene_started_flags, 0, k_ai_scene_started_flags_size);
 		ai_pool_reset(g_ai_flock_pool);
 		ai_assault_reset();
-		// The projectile history is a circular list. Its tail and head both start at event zero.
+		// Reset the circular projectile history. Set projectile_history.tail_index and
+		// projectile_history.head_index to zero, then clear projectile_history.events.
 		// Byte addressing keeps the two cursor stores before the bulk clear.
 		*(short *)((byte *)g_ai_shared_state + (long)offsetof(s_ai_globals, projectile_history.tail_index)) = 0;
 		*(short *)((byte *)g_ai_shared_state + (long)offsetof(s_ai_globals, projectile_history.head_index)) = 0;
@@ -1278,20 +1283,20 @@ long __stdcall actor_create(long definition_index)
 			// No child is on cooldown and no requests or invitations are pending.
 			for (long i = 0; i < (long)NUMBEROF(actor->times); ++i)
 				actor->times[i] = NONE;
-			long memory_index = 0;
+			long request_index = 0;
 			do
 			{
-				actor->behavior_requests[memory_index].type = NONE;
-				++memory_index;
+				actor->behavior_requests[request_index].type = NONE;
+				++request_index;
 			}
-			while (memory_index < (long)NUMBEROF(actor->behavior_requests));
-			memory_index = 0;
+			while (request_index < (long)NUMBEROF(actor->behavior_requests));
+			long invitation_index = 0;
 			do
 			{
-				actor->joint_invitations[memory_index].type = NONE;
-				++memory_index;
+				actor->joint_invitations[invitation_index].type = NONE;
+				++invitation_index;
 			}
-			while (memory_index < (long)NUMBEROF(actor->joint_invitations));
+			while (invitation_index < (long)NUMBEROF(actor->joint_invitations));
 
 			// Start on foot with no script, vehicle or planned route.
 			actor->first_command_script_index = NONE;
@@ -1397,7 +1402,8 @@ long __stdcall actor_create(long definition_index)
 			actor->player_attention_ticks = 0;
 			actor->player_attention_loss_ticks = 0;
 
-			// The first general settings block in the character's parent chain decides assault eligibility.
+			// Read actor->character_index again and follow the character's parent links.
+			// The first general settings block decides assault eligibility.
 			// The parent walk stays inline to match the original's code.
 			s_actor_creation_definition *assault_definition = NULL;
 			byte *lookup_actor_storage = g_actors->data;
@@ -1426,8 +1432,9 @@ long __stdcall actor_create(long definition_index)
 	return result;
 }
 
-// Tells whether a shot from origin along direction (its full length) would clear the collected friendly bipeds.
-// Skip excluded_object. If supplied, blocking_index gets the first blocker in collection order's prop reference or NONE.
+// Returns true if a shot from origin along the full length of direction clears the collected friendly bipeds.
+// Skip the object whose index is excluded_object. If supplied, blocking_index gets the prop reference
+// of the first blocker in collection order or NONE.
 // A clump member can block the shot even when blocking_index receives NONE.
 // @retail 0x1c8d20
 bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,

@@ -75,8 +75,8 @@ enum
 	k_juggernaut_players_flag = 1 << _juggernaut_players_bit
 };
 
-/* The shared game state, followed by one bit for each player who is a juggernaut. Clients rebuild the
-   team mask locally. */
+/* The shared game state is followed by one bit per player slot. A set bit marks a juggernaut.
+   Clients rebuild the team mask locally. */
 struct s_juggernaut_globals_update
 {
 	s_game_engine_globals_update globals;
