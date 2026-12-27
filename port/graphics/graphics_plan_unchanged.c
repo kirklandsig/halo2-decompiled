@@ -120,8 +120,6 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned f
 	return out;
 }
 
-enum { PORT_BLEND_INVERSE_SOURCE_COLOR = 0x301, PORT_BLEND_REVERSE_SUBTRACT = 0x800b };
-
 /* whether a draw of STATE leaves the channels MASK as they were where the
    parts ZERO of its colour are 0 */
 static int port_plan_dark_blend(struct port_pixel_state const *state, DWORD mask, unsigned zero)
@@ -135,7 +133,7 @@ static int port_plan_dark_blend(struct port_pixel_state const *state, DWORD mask
 		/* nothing is added, and the target's part stays whole */
 		if (!((zero >> c & 1) || (from == D3DBLEND_SRCALPHA && (zero & 8))) ||
 			!(to == D3DBLEND_ONE || (to == D3DBLEND_INVSRCALPHA && (zero & 8)) ||
-				(to == PORT_BLEND_INVERSE_SOURCE_COLOR && (zero >> c & 1))))
+				(to == PORT_BLEND_INV_SRC_COLOR && (zero >> c & 1))))
 			return 0;
 	}
 	return 1;
@@ -154,7 +152,7 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 		return;
 	plan->dark = 0;
 	if (plan->wide != PORT_WIDE_PLAIN || plan->check || plan->kill || !state->blend || state->alpha_test || !mask ||
-		(state->operation != D3DBLENDOP_ADD && state->operation != PORT_BLEND_REVERSE_SUBTRACT) || !port_pixel_dark_mode())
+		(state->operation != D3DBLENDOP_ADD && state->operation != PORT_BLEND_OP_REVERSE_SUBTRACT) || !port_pixel_dark_mode())
 		return;
 	memset(plan->dark_parts, 0, sizeof(plan->dark_parts));
 	memset(plan->dark_twos, 0, sizeof(plan->dark_twos));

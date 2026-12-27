@@ -75,15 +75,15 @@ PORT_W_INLINE wide_vec PORT_W(factor)(DWORD factor, wide_vec const s[4], wide_ve
 	switch (factor)
 	{
 	case 0: return port_w_splat(0.0f);
-	case PORT_BLEND_SOURCE_COLOR: return s[part];
-	case PORT_BLEND_INVERSE_SOURCE_COLOR: return one - s[part];
+	case PORT_BLEND_SRC_COLOR: return s[part];
+	case PORT_BLEND_INV_SRC_COLOR: return one - s[part];
 	case D3DBLEND_SRCALPHA: return s[3];
 	case D3DBLEND_INVSRCALPHA: return one - s[3];
 	case PORT_BLEND_DEST_ALPHA: return d[3];
-	case PORT_BLEND_INVERSE_DEST_ALPHA: return one - d[3];
+	case PORT_BLEND_INV_DEST_ALPHA: return one - d[3];
 	case PORT_BLEND_DEST_COLOR: return d[part];
-	case PORT_BLEND_INVERSE_DEST_COLOR: return one - d[part];
-	case PORT_BLEND_SOURCE_ALPHA_SATURATE:
+	case PORT_BLEND_INV_DEST_COLOR: return one - d[part];
+	case PORT_BLEND_SRC_ALPHA_SAT:
 		if (part == 3)
 			return one;
 		else
@@ -92,7 +92,7 @@ PORT_W_INLINE wide_vec PORT_W(factor)(DWORD factor, wide_vec const s[4], wide_ve
 			return port_w_select(s[3] < rest, s[3], rest);
 		}
 	case D3DBLEND_CONSTANTCOLOR: return port_w_splat(k[part]);
-	case PORT_BLEND_INVERSE_CONSTANT_COLOR: return port_w_splat(1.0f - k[part]);
+	case PORT_BLEND_INV_CONSTANT_COLOR: return port_w_splat(1.0f - k[part]);
 	case D3DBLEND_CONSTANTALPHA: return port_w_splat(k[3]);
 	case D3DBLEND_INVCONSTANTALPHA: return port_w_splat(1.0f - k[3]);
 	default: return one;
@@ -571,7 +571,7 @@ PORT_W_INLINE int PORT_W(whole_groups)(wide_ivec const at[3], wide_ivec const ah
 /* Can the span reuse this blend factor without reading the destination? */
 PORT_W_INLINE int PORT_W(source_only)(DWORD factor)
 {
-	return factor <= D3DBLEND_ONE || (factor >= PORT_BLEND_SOURCE_COLOR && factor <= D3DBLEND_INVSRCALPHA) ||
+	return factor <= D3DBLEND_ONE || (factor >= PORT_BLEND_SRC_COLOR && factor <= D3DBLEND_INVSRCALPHA) ||
 		(factor >= D3DBLEND_CONSTANTCOLOR && factor <= D3DBLEND_INVCONSTANTALPHA);
 }
 

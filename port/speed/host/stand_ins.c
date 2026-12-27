@@ -21,6 +21,15 @@ ALONE struct port_graphics_state port_graphics;
 ALONE struct port_target_counts port_target_counts;
 ALONE unsigned long port_memory_epoch = 1;
 
+/* (a test keeps no file in the folder of the port's data) */
+int port_root_folder(char *folder, size_t size);
+ALONE int port_root_folder(char *folder, size_t size)
+{
+	(void)folder;
+	(void)size;
+	return -1;
+}
+
 ALONE unsigned long port_visibility_serial(void)
 {
 	return 0;

@@ -33,8 +33,7 @@ enum
 	WIDTH = 640, HEIGHT = 480,
 	ALPHA_KILL_ON = 4,
 	CLAMP_DEPTH = 0x10,
-	WRITE_RGBA = 0x1010101,
-	LINEAR_ARGB = 0x12
+	WRITE_RGBA = 0x1010101
 };
 
 /* a corner at a window place (its w 1), its colour and its first stage's

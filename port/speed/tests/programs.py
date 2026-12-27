@@ -15,6 +15,8 @@ DRAWING_FILES = ["graphics_%s.c" % name for name in (
     "triangles", "triangles_cut", "triangles_named", "planes", "raster", "raster_plain", "raster_list", "raster_hidden",
     "queue", "bands", "meets", "threads", "census", "pixel", "samplers", "texel_reads", "pixel_colour", "plan",
     "plan_colour", "plan_levels", "plan_unchanged", "wide", "combiners", "combiners_eight", "kept", "texels")]
+# and the one of the device's other files that it takes a hash from
+SHARED_FILES = ["graphics_files.c"]
 # its steps for several pixels at once, which two of those files take in
 DRAWING_LANES = ["graphics_raster_lanes.h", "graphics_pixel_lanes.h"] + [
     "graphics_pixel_lanes_%s.h" % name for name in ("reads", "flat", "levels", "dots", "passes")]
@@ -81,7 +83,7 @@ def drawing_objects(host):
     """The drawing's files and the stand-ins, as objects. Each is compiled once per host. Tests link the ones they need."""
     with OBJECTS_LOCK:
         if host.name not in OBJECTS:
-            OBJECTS[host.name] = compile_all(host, [os.path.join(GRAPHICS, name) for name in DRAWING_FILES] +
+            OBJECTS[host.name] = compile_all(host, [os.path.join(GRAPHICS, name) for name in DRAWING_FILES + SHARED_FILES] +
                                              [os.path.join(SOURCES, STAND_INS)], scratch("objects-" + host.name))
     return OBJECTS[host.name]
 

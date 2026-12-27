@@ -44,7 +44,7 @@
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 enum { WIDTH = 640, HEIGHT = 480, SLOT = 5, HEAVY_EVERY = 7 };
-enum { WRITE_RGBA = 0x1010101, LINEAR_ARGB = 0x12 };
+enum { WRITE_RGBA = 0x1010101 };
 
 /* the built-in program, as draw_test.cpp's */
 static void use_game_program(void)
@@ -473,7 +473,7 @@ static void kept_from_frames_left_out(void)
 /* a target in rows that is not the frame's own */
 static void target_in_rows(void)
 {
-	small_target target = create_small_target((D3DFORMAT)LINEAR_ARGB);
+	small_target target = create_small_target(LINEAR_ARGB);
 	/* Each character is a frame, starting with a drawn one. '-' leaves the target alone.
 	   'm' requests a clear and a draw that take effect. 'p' requests both but expects neither.
 	   A skipped frame updates the target only if neither of the last two drawn frames drew
