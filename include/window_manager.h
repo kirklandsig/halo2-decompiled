@@ -1,6 +1,8 @@
 /* The window manager opens and draws menu screens, routes controller input and keeps the player's
    selections and edits as the player moves between screens. Every screen opens in a window of a channel
-   (e_window_channel in screen_widgets.h), and a function that takes channel and index means one such window. */
+   (e_window_channel in screen_widgets.h), and a function that takes channel and index means one such window.
+   window_manager_update advances the menus once per frame. The profile and variant functions
+   handle storage space, saving and deletion. */
 
 #ifndef WINDOW_MANAGER_H
 #define WINDOW_MANAGER_H
@@ -150,10 +152,10 @@ void __fastcall window_manager_sign_out();
 void __fastcall online_task_screen_open(
 	long controller_index, long task_index, long poll_task, long cancelled, long callback_argument);
 
-/* Copies the selection or clears it for a null request. Unless clan is _target_player_clan_keep,
-   drops the previous lookups and results. A new lookup requires a valid user or friend ID
-   and a signed-in controller. Neither may be a guest. */
-void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan);
+/* Copies the selection or clears it for a null request. clan_lookup_action selects an e_target_player_clan
+   action. Only _target_player_clan_keep preserves the previous lookups and results.
+   A new lookup requires a valid user or friend ID and a signed-in controller. Neither may be a guest. */
+void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan_lookup_action);
 
 /* Stops tracking the lobby, closes every window and releases the interface memory pool. */
 void window_manager_dispose(void);

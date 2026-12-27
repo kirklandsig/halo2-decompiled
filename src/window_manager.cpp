@@ -1,8 +1,9 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The window manager places screens in windows, draws them, routes input and keeps the menus' selections,
    edited profiles and game variants. Dialogs, submenus and menus have shared and per-controller windows.
-   The priority dialog draws last and gets input first. The file also opens the first screen of the menus and
-   shows the dialogs for a failed logon or save. Start at window_manager_update near the end, then see
+   A channel groups windows of one kind. The priority dialog draws last and gets input first.
+   The manager also opens the initial menu, looks up a selected player's clan, handles saved files
+   and shows dialogs for failed logons and saves. Start at window_manager_update near the end, then see
    window_manager_dispatch_controller_event for input and window_manager_render for drawing. */
 
 #include "saved_game_variant_types.h"
@@ -90,6 +91,8 @@ void __stdcall player_slot_store_profile(long player, s_player_profile_settings 
 // @retail 0x147f6d
 void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 {
+	// This lookup rejects the background and unknown channels. The general window lookup
+	// returns the background for both.
 	long index = get_window_slot();
 	c_window_channel *window;
 
@@ -251,6 +254,14 @@ bool window_manager_has_any_screen()
 	return active;
 }
 
+/* Nothing in the game opens dialogs 0x34, 0x76 and 0xa2. */
+enum
+{
+	_dialog_unopened_34 = 0x34,
+	_dialog_unopened_76 = 0x76,
+	_dialog_unopened_a2 = 0xa2
+};
+
 /* Starts closing the online menu, all submenus and the dialogs that belong to it, and the keyboard. A dialog window
    closes its current screen if one of the listed dialogs is current or queued there. Without an online menu, current
    or queued, only the keyboard closes. */
@@ -259,14 +270,13 @@ void window_manager_online_menu_close()
 {
 	if (window_channel_has_screen(&g_window_manager.online_menu_window))
 	{
-		/* Nothing in the game opens dialogs 0x34, 0x76 and 0xa2. */
 		long dialog_ids[] =
 		{
 			_dialog_remove_clan_member,
-			0x34,
+			_dialog_unopened_34,
 			_dialog_remove_friend,
 			_dialog_transfer_clan_leadership,
-			0x76,
+			_dialog_unopened_76,
 			_dialog_leave_clan,
 			_dialog_join_accepted_invite,
 			_dialog_nobody_signed_in,
@@ -280,7 +290,7 @@ void window_manager_online_menu_close()
 			_dialog_boot_player,
 			_dialog_leave_match_results,
 			_dialog_quit_network_game_as_leader,
-			0xa2,
+			_dialog_unopened_a2,
 			_dialog_open_download_page,
 			_dialog_block_sender,
 			_dialog_send_complaint,
@@ -448,7 +458,7 @@ void window_manager_remove_screen(c_ui_screen *screen)
 	active = window_channel_has_screen(&g_window_manager.background_window) ||
 		window_channel_has_screen(&g_window_manager.priority_dialog_window) ||
 		window_channel_has_screen(&g_window_manager.online_menu_window) ||
-			window_channel_has_screen(&g_window_manager.keyboard_window);
+		window_channel_has_screen(&g_window_manager.keyboard_window);
 	for (long i = 0; !active && i < k_windows_per_channel; i++)
 	{
 		active = window_channel_has_screen(&g_window_manager.menu_windows[i]) ||
@@ -485,6 +495,7 @@ c_ui_widget *window_manager_get_focused_widget(long channel, long index)
 {
 	c_window_channel *window;
 
+	// The lookup is written out here to match the original code. The slot must be valid.
 	switch (channel)
 	{
 	case _window_channel_priority_dialog:
@@ -658,8 +669,8 @@ void window_manager_set_menu_user(s_menu_user_words *user)
 	}
 }
 
-// Saves the edited variant, then clears its index and working copy. A built-in file is never
-// written.
+// Tries to save the edited variant unless it is built in. The manager clears the file index
+// and working copy even if the save fails.
 // @retail 0x148a58
 void game_variant_commit_changes()
 {
@@ -729,6 +740,7 @@ void profile_edit_save()
 
 		if (pinned == player)
 		{
+			// The slot copies a whole profile. Only its file index matters here.
 			byte profile[sizeof(s_player_profile_settings)];
 			long found_index;
 
@@ -924,6 +936,7 @@ void online_task_screen_open(long controller_index, long task_index, long poll_t
 	screen->task_index = task_index;
 	screen->poll_task = (online_task_screen_callback)poll_task;
 	screen->cancelled = (online_task_screen_callback)cancelled;
+	// The screen stores the caller's value or address in a four-byte array.
 	*(long *)screen->callback_argument = callback_argument;
 }
 
@@ -950,9 +963,9 @@ struct _XUID;
    results are dropped unless the caller keeps them (e_target_player_clan). A new lookup needs the ID of a user or
    friend who is not a guest, and a signed-in controller that is not a guest either. */
 // @retail 0x148893
-void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan)
+void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan_lookup_action)
 {
-	if (clan != _target_player_clan_keep)
+	if (clan_lookup_action != _target_player_clan_keep)
 	{
 		if (g_window_manager.team_task != NONE)
 		{
@@ -972,7 +985,7 @@ void __stdcall window_manager_set_target_player(s_target_player_selection *reque
 		s_target_player_selection *selection = &g_window_manager.target_player;
 
 		g_window_manager.target_player = *request;
-		if (clan == _target_player_clan_look_up)
+		if (clan_lookup_action == _target_player_clan_look_up)
 		{
 			XUID *xuid = selection_get_xuid(selection);
 
@@ -1230,7 +1243,7 @@ bool __stdcall window_manager_is_controller_required(long controller)
 		c_window_channel *window;
 
 		// A mask of NONE requires no controller. Other masks require each controller whose bit is set.
-// k_all_controllers_mask requires all four.
+		// k_all_controllers_mask requires all four.
 		if (index == k_window_channel_shared_window &&
 			window_channel_can_accept_input(window = &g_window_manager.priority_dialog_window))
 		{
@@ -1518,6 +1531,7 @@ void player_slots_initialize();
 // @retail 0x1476c7
 void window_manager_initialize()
 {
+	// The window slot occupies the first four bytes of the manager and is written as a long.
 	*(long *)g_window_manager.render_window_index = NONE;
 	g_window_manager.active = false;
 	g_window_manager.debug_display_flags[_debug_display_safe_frame] = false;
@@ -1586,6 +1600,7 @@ void window_fill_rectangle(short_rectangle2d const *rectangle, dword color)
 // @retail 0x147cdb
 void c_render_window::window_fill_background(dword color)
 {
+	// The renderer passes the viewport rectangle itself as the window.
 	short_rectangle2d bounds = *(short_rectangle2d const *)this;
 	short top = -bounds.top;
 	short left = -bounds.left;
@@ -1640,6 +1655,8 @@ void __stdcall saved_game_delete_and_reindex(long index)
 
 struct s_main_menu_music;
 
+#define k_ui_milliseconds_per_second 1000.f
+
 // Updates the menus once a frame. Advances the UI clock in milliseconds from elapsed seconds, frees the screens queued
 // for removal, then updates the windows. Restores the initial menu if needed and resumes a paused game when all windows
 // are empty. Starts the attract movie when the main menu or Press Start sits idle long enough.
@@ -1647,7 +1664,7 @@ struct s_main_menu_music;
 void __stdcall window_manager_update(real elapsed)
 {
 	/* the clock, and what changed outside the menus */
-	g_window_manager_time_ms += (long)(elapsed * 1000.f);
+	g_window_manager_time_ms += (long)(elapsed * k_ui_milliseconds_per_second);
 	disc_error_update();
 	session_lobby_update_presence();
 	window_manager_update_depth_range();
@@ -1709,7 +1726,6 @@ enum
 };
 
 #define k_opening_fade_per_millisecond 0.001f
-#define k_opening_opaque_alpha 255.f
 #define k_paused_game_shade 0x7f000000
 
 /* The safe frame spans 85 percent of each dimension of a 640 by 480 screen. Its edges are this far from the middle. */
@@ -1779,7 +1795,7 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 				{
 					fade_time = k_opening_fade_length;
 				}
-				real fade = (1.f - (real)fade_time * k_opening_fade_per_millisecond) * k_opening_opaque_alpha;
+				real fade = (1.f - (real)fade_time * k_opening_fade_per_millisecond) * k_ui_color_channel_scale;
 				color = (dword)real_to_long(fade) << k_ui_alpha_shift;
 			}
 			else

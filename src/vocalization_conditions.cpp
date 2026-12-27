@@ -25,6 +25,7 @@
 #include "units.h"
 
 // What a dialogue rule can ask of the source or the target of an event.
+// A unit can be a character or a vehicle. An actor supplies a unit's AI.
 enum e_vocalization_object_condition
 {
 	_dialogue_any_object = 0,
@@ -44,8 +45,10 @@ enum e_vocalization_object_condition
 	_dialogue_postcombat = 14,
 	_dialogue_postcombat_light_losses = 15,
 	_dialogue_postcombat_heavy_losses = 16,
-	_dialogue_player_representation_0 = 17,
-	_dialogue_player_representation_1 = 18,
+	// The names follow the heads-up display (HUD) styles in first_person_users.h.
+	// Dialogue tests the model index directly.
+	_dialogue_standard_hud_player_model = 17,
+	_dialogue_alternate_hud_player_model = 18,
 	_dialogue_heretic_actor = 19,
 	_dialogue_high_base_strength = 20,
 	_dialogue_only_driver_or_gunner = 21,
@@ -253,7 +256,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 		// Some lines depend on player appearance, team or character strength.
 		// The two player tests accept model 0 with the standard HUD or model 1 with the
 		// alternate HUD. The multiplayer models 2 and 3 share those HUD styles but fail both tests.
-		case _dialogue_player_representation_0:
+		case _dialogue_standard_hud_player_model:
 			if (unit)
 			{
 				long player_index = unit->controlling_player;
@@ -261,7 +264,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 					result = dialogue_player_representation(player_index) == k_first_player_representation;
 			}
 			break;
-		case _dialogue_player_representation_1:
+		case _dialogue_alternate_hud_player_model:
 			if (unit)
 			{
 				long player_index = unit->controlling_player;

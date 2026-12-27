@@ -2,7 +2,8 @@
 // The windows of the menus. Each c_window_channel is one window: it opens and closes its screens and passes input to
 // the widget with focus. Its kinds below add the main menu background, the menu history, the priority dialog and
 // the online prompt with its notices. The last part sorts a screen's widgets and draws them back to front.
-// The background blur follows the fade of the screens.
+// The background blur follows the fade of the screens. A widget is a screen or one of its controls.
+// Input goes to the focused widget or the first parent that accepts the controller.
 // Start at c_window_channel::update and c_window_channel::render.
 
 #include "screen_transition.h"
@@ -125,6 +126,8 @@ void c_window_channel::update()
 		{
 			next->widget_start_animation(_widget_animation_open);
 		}
+
+		// Only one closing screen can stay visible behind the new one.
 		if (current)
 		{
 			if (previous)
@@ -143,6 +146,7 @@ void c_window_channel::update()
 		if (!current->has_focus_in_subtree())
 			current->set_focus(true);
 	}
+
 	if (next)
 		next->update_tree();
 	if (current)
@@ -156,7 +160,6 @@ enum
 	k_untinted_screen_id = 0xd4, // No entry in e_screen_id has this number.
 	k_default_tint_rgb = 0xf
 };
-#define k_color_channel_scale 255.f
 #define k_default_tint_alpha 191.25
 
 // Draws the window's screens, the outgoing one first. Their combined fade controls the tint and blur
@@ -212,13 +215,13 @@ void c_window_channel::render(long window)
 	{
 		long alpha, red, green, blue;
 		real channel_value;
-		channel_value = globals->tint.alpha * fade * k_color_channel_scale;
+		channel_value = globals->tint.alpha * fade * k_ui_color_channel_scale;
 		REAL_TO_LONG(channel_value, alpha);
-		channel_value = globals->tint.red * k_color_channel_scale;
+		channel_value = globals->tint.red * k_ui_color_channel_scale;
 		REAL_TO_LONG(channel_value, red);
-		channel_value = globals->tint.green * k_color_channel_scale;
+		channel_value = globals->tint.green * k_ui_color_channel_scale;
 		REAL_TO_LONG(channel_value, green);
-		channel_value = globals->tint.blue * k_color_channel_scale;
+		channel_value = globals->tint.blue * k_ui_color_channel_scale;
 		REAL_TO_LONG(channel_value, blue);
 		color = (((alpha << k_ui_color_channel_bits | red) << k_ui_color_channel_bits | green)
 			<< k_ui_color_channel_bits) | blue;
@@ -233,6 +236,7 @@ void c_window_channel::render(long window)
 	}
 
 	// Draw the outgoing screen behind the one taking its place.
+	// The renderer passes the address of the view rectangle as a long.
 	if (tint)
 		((c_render_window *)window)->window_fill_background(color);
 	if (blur)
@@ -258,6 +262,7 @@ void c_window_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_re
 		next = 0;
 	}
 	next = screen;
+	// Both this copy and the history stack copy use the base screen parameters.
 	(s_screen_parameters &)request = *new_request;
 }
 
@@ -747,21 +752,22 @@ void c_screen_history_channel::unload_screens()
 
 // Priority dialogs, including the prompt to reconnect a controller
 
-// Makes the priority dialog's window with unknown38 and unknown3c clear. The second clear changes nothing and stands
-// to match the original's code.
+// Creates the priority dialog window and clears both unused words.
+// The second clear changes nothing and stands to match the original's code.
 // @retail 0x235795
 c_priority_dialog_channel::c_priority_dialog_channel()
 {
-	memset(&unknown38, 0, sizeof(unknown38) + sizeof(unknown3c));
-	memset(&unknown38, 0, sizeof(unknown38) + sizeof(unknown3c));
+	memset(&unused_dialog_state, 0, sizeof(unused_dialog_state) + sizeof(unused_dialog_data));
+	memset(&unused_dialog_state, 0, sizeof(unused_dialog_state) + sizeof(unused_dialog_data));
 }
 
-// Updates the screens. Clears the two unknown fields first if unknown38 is set, which nothing in the game does.
+// Updates the priority dialog's screens. A nonzero state would clear both words first.
+// Nothing in the game sets that state to a nonzero value.
 // @retail 0x2357b6
 void c_priority_dialog_channel::update()
 {
-	if (unknown38)
-		memset(&unknown38, 0, sizeof(unknown38) + sizeof(unknown3c));
+	if (unused_dialog_state)
+		memset(&unused_dialog_state, 0, sizeof(unused_dialog_state) + sizeof(unused_dialog_data));
 	c_window_channel::update();
 }
 
@@ -921,14 +927,14 @@ void window_channel_update_notification(c_online_notification_channel *channel)
 		{
 			s_channel_slot *slot = &channel->slots[index];
 
-			if (slot->time)
+			if (slot->display_deadline_ms)
 			{
-				if (slot->time >= now)
+				if (slot->display_deadline_ms >= now)
 				{
 					channel->notification_screen->update_tree();
 					return;
 				}
-				slot->time = 0;
+				slot->display_deadline_ms = 0;
 			}
 			index = channel_slot_next(index);
 		}
@@ -941,7 +947,7 @@ void window_channel_update_notification(c_online_notification_channel *channel)
 
 		do
 		{
-			if (channel->slots[index].time)
+			if (channel->slots[index].display_deadline_ms)
 			{
 				window_channel_show_notification(channel, index);
 				if (channel->notification_screen)
@@ -1020,6 +1026,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 
 					if (online_notification_receive(index, &message))
 					{
+						// The two halves of each send time have the layout of a FILETIME.
 						// A result of 1 means that the new message was sent later than the one kept.
 						if (CompareFileTime((FILETIME const *)&message.entry.sent_time,
 							(FILETIME const *)&channel->slots[index].message.entry.sent_time) == 1)
@@ -1031,9 +1038,9 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 						((s_player_slot_view *)g_player_slots)[index].has_new_messages = true;
 					}
 					// Wait for a poll with no new message before starting the display timer.
-					else if (channel->slots[index].has_pending_message && !channel->slots[index].time)
+					else if (channel->slots[index].has_pending_message && !channel->slots[index].display_deadline_ms)
 					{
-						channel->slots[index].time = g_window_manager_time_ms + k_notification_show_milliseconds;
+						channel->slots[index].display_deadline_ms = g_window_manager_time_ms + k_notification_show_milliseconds;
 						channel->slots[index].has_pending_message = false;
 					}
 				}

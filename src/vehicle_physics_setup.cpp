@@ -60,7 +60,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 		// Save the main body's inertia for flight and its center of mass for contact torques.
 		vector3f linear_velocity;
 		object_root_read_velocities(vehicle_index, &linear_velocity, NULL);
-		component->rigid_body_inertia_get(k_vehicle_main_body, &state->world_inertia_tensor);
+		component->rigid_body_inertia_get(k_vehicle_main_body, &state->local_inertia_tensor);
 		c_havok_body_motion_state *body_motion = component->rigid_bodies.data[k_vehicle_main_body].rigid_body->m_motion;
 		point3f const *center = &body_motion->m_center_of_mass;
 		real_point3d_set(&state->mass_center, center->x, center->y, center->z);

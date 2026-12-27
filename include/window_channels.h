@@ -30,6 +30,7 @@ enum { k_ui_default_label_font = 1 };
 
 /* Menu tints and sprite colors pack alpha above the red, green and blue bytes. */
 enum { k_ui_color_channel_bits = 8, k_ui_alpha_shift = 24 };
+#define k_ui_color_channel_scale 255.f
 
 /* Notification types follow the order of e_online_message_type but start at zero. The last three are named after
    the service's numbers, 5 through 7, because their meaning is unknown. */
@@ -139,10 +140,11 @@ public:
 	c_ui_widget *focus;
 };
 
-/* a keyframe of a widget animation: the opacity (scale) and the offset from the widget's own place */
+/* Each key gives the widget's opacity (scale) and offset from its usual position.
+   Interpolation uses only these two fields. The first word is unused in both fade keys too. */
 struct s_widget_animation_key
 {
-	long unknown00;
+	long unused_key_word;
 	real scale;
 	point3f offset;
 };
@@ -178,10 +180,10 @@ public:
 		s_widget_animation_key transition_keys[2];
 		struct
 		{
-			long unknown38;
+			long unused_start_key_word;
 			real start_scale;
 			point3f start_offset;
-			long unknown4c;
+			long unused_end_key_word;
 			real end_scale;
 			point3f end_offset;
 		};
@@ -247,11 +249,12 @@ class c_priority_dialog_channel : public c_window_channel
 public:
 	c_priority_dialog_channel();
 
+	/* Updates the dialog's screens after checking the unused state. */
 	virtual void update();
 
-	/* update clears both if the first is nonzero. No writer sets it to a nonzero value. */
-	long unknown38;
-	long unknown3c;
+	/* A nonzero state would clear both words. No writer sets the state to a nonzero value. */
+	long unused_dialog_state;
+	long unused_dialog_data;
 };
 
 /* The notification channel gets the icon type and message ID from the service, then looks up
@@ -274,7 +277,7 @@ struct s_channel_slot
 {
 	/* Five-second deadline in UI milliseconds, or zero while inactive. The shared notice
 	   stays visible until every controller's deadline has passed. */
-	dword time;
+	dword display_deadline_ms;
 	byte unknown04[4];
 	s_channel_message message;
 	/* An incoming message sets this flag. The first poll with no new message and no running
@@ -442,7 +445,7 @@ public:
 	};
 	/* The settings screens edit a working copy of the player profile here. */
 	s_profile_edit profile_edit;
-	/* The session menus keep their hopper and campaign selections in the window manager. */
+	/* A hopper is a matchmaking playlist. The session menus remember it and the campaign selection. */
 	bool has_selected_hopper;
 	byte unknown1221[3];
 	/* The lobby uses this playlist only while has_selected_hopper is set. */

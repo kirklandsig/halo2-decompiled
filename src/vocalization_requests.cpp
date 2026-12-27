@@ -2,6 +2,7 @@
 // Chooses who speaks which line of dialogue. vocalization_request answers an AI event,
 // vocalization_schedule_reply a line that is being spoken. Both hand their choice to
 // vocalization_submit_selection, which gives it to the unit or puts it in the queue of the speaker's side.
+// A line type indexes the dialogue table. A record index identifies one queued use of that line.
 
 #include "object_kinds.h"
 #include "vocalization_records.h"
@@ -58,6 +59,8 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 	long *record_index_result = record_index_out;
 	if (record_index_result)
 		*record_index_result = NONE;
+
+	// Both paths pass the subject and any event for the listener along with the line.
 	s_vocalization_context context;
 	context.rule_group_index = group_index;
 	context.target_index = chosen_line->target_index;
@@ -65,6 +68,7 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 		context.listener_event = *event;
 	else
 		context.listener_event.message_type = _ai_message_none;
+
 	if (definition->priority >= k_immediate_dialogue_priority)
 	{
 		short line_type = chosen_line->line_type;
@@ -82,6 +86,7 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 			is_submitted = true;
 		}
 	}
+
 	if (is_submitted)
 	{
 		real cooldown = g_game_time_globals->ticks_per_second * table->entries[chosen_line->line_type].cooldown_seconds;
@@ -150,14 +155,14 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 	while (line_type != NONE)
 	{
 		s_vocalization_definition *definition = &table->entries[line_type];
-			// Byte addressing in this loop matches the original's code.
-			// The reply lookup below finds &definition->replies[reply_index].
+		// Byte addressing in this loop matches the original's code.
 		if (VOCALIZATION_FIELD(definition, long, reply_count) > 0)
 		{
 			for (short reply_index = 0; reply_index < definition->reply_count; reply_index++)
 			{
 				if ((short)candidate_count >= k_vocalization_candidate_limit)
 					break;
+				// This is &definition->replies[reply_index].
 				s_vocalization_reply *reply = (s_vocalization_reply *)
 					(VOCALIZATION_FIELD(definition, byte *, replies) + reply_index * (int)sizeof(s_vocalization_reply));
 				short reply_type = reply->line_type;

@@ -171,7 +171,7 @@ struct s_vehicle_physics_state
 	long object_index;
 	s_vehicle_physics_definition *definition;
 	transform4x3f matrix;
-	matrix3x3 world_inertia_tensor;
+	matrix3x3 local_inertia_tensor;
 	point3f mass_center;
 	real mass;
 	real engine_load_torque;  /* Powered contacts subtract forward friction and add backward friction. */
@@ -204,7 +204,7 @@ CHECK_OFFSET(s_friction_point, speed, 0x8c);
 CHECK_OFFSET(s_friction_point, material_index, 0xb0);
 CHECK_OFFSET(s_friction_point, destroyed, 0xb3);
 CHECK_OFFSET(s_vehicle_physics_state, matrix.rotation, 0xc);
-CHECK_OFFSET(s_vehicle_physics_state, world_inertia_tensor, 0x3c);
+CHECK_OFFSET(s_vehicle_physics_state, local_inertia_tensor, 0x3c);
 CHECK_OFFSET(s_vehicle_physics_state, mass_center, 0x60);
 CHECK_OFFSET(s_vehicle_physics_state, mass, 0x6c);
 CHECK_OFFSET(s_vehicle_physics_state, movement_input, 0x74);
