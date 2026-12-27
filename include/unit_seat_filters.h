@@ -27,11 +27,11 @@ enum
 enum
 {
 	k_actor_seat = 0, /* any nonzero type except the two for carried vehicles */
-	k_mode_for_seat_type_1 = 1,
-	k_mode_for_seat_type_2 = 2,
-	k_mode_for_seat_type_5 = 3, /* the squad makes a new vehicle even if an earlier one has a free seat */
-	k_mode_for_vehicle_seat_type_3 = 4, /* types 3 and 4 hold vehicles that another vehicle carries */
-	k_mode_for_vehicle_seat_type_4 = 5,
+	k_actor_mode_1 = 1,
+	k_actor_mode_2 = 2,
+	k_actor_new_vehicle_mode = 3, /* the squad makes a new vehicle even if an earlier one has a free seat */
+	k_carry_zero_rank_vehicle = 4, /* types 3 and 4 hold vehicles that another vehicle carries */
+	k_carry_nonzero_rank_vehicle = 5,
 	k_spawn_vehicle_only = 6, /* the location places a vehicle without an actor */
 	k_spawn_actor_only = 7 /* and here an actor without a vehicle */
 };

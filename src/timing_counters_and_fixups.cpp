@@ -3,7 +3,7 @@
 // fixups, but there are none here.
 #include "base_definitions.h"
 #include <xtl.h>
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 
 #define k_tsc_ticks_per_second 733333333
 
@@ -17,7 +17,7 @@ static inline __int64 read_tsc(void)
 	__asm rdtsc
 }
 
-// Clears a counter and starts it.
+// Clears and starts the counter and returns its address.
 // @retail 0x223af0
 timing_counter *timing_counter_start(timing_counter *counter)
 {

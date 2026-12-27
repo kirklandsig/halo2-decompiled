@@ -9,7 +9,7 @@
 #include <d3d8.h>
 #include "texture_cache_bitmaps.h"
 #include "xbox_texture_cache_update.h"
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 
 /* The long wait allows this many cache updates before the first deadline check.
    See texture_cache_bitmaps.h for the short wait. */

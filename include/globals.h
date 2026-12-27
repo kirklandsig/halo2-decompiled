@@ -913,7 +913,7 @@ struct s_tag_header_globals
 	{
 		byte *player_information;
 		s_unit_player_settings *zoom_settings;
-		s_unit_player_settings *grenade_throw_settings;
+		s_unit_player_settings *player_settings;
 	};
 	byte unknown138[0x144 - 0x138];
 	byte *falling_damage;
@@ -950,7 +950,7 @@ CHECK_OFFSET(s_tag_header_globals, render_globals_count, 0x108);
 CHECK_OFFSET(s_tag_header_globals, render_globals, 0x10c);
 CHECK_OFFSET(s_tag_header_globals, player_information, 0x134);
 CHECK_OFFSET(s_tag_header_globals, zoom_settings, 0x134);
-CHECK_OFFSET(s_tag_header_globals, grenade_throw_settings, 0x134);
+CHECK_OFFSET(s_tag_header_globals, player_settings, 0x134);
 CHECK_OFFSET(s_tag_header_globals, falling_damage, 0x144);
 CHECK_OFFSET(s_tag_header_globals, material_count, 0x150);
 CHECK_OFFSET(s_tag_header_globals, materials, 0x154);

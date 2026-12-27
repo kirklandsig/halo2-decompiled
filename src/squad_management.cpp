@@ -1646,7 +1646,7 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 			for (long target = squad->first_vehicle_index; target != NONE; )
 			{
 				s_vehicle_record *target_vehicle = (s_vehicle_record *)squad_transfer_object(target);
-				short mode = definition->ai_hazard_rank != 0 ? k_mode_for_vehicle_seat_type_4 : k_mode_for_vehicle_seat_type_3;
+				short mode = definition->ai_hazard_rank != 0 ? k_carry_nonzero_rank_vehicle : k_carry_zero_rank_vehicle;
 				long selected = NONE;
 				short seat = squad_find_available_seat(target, mode, &selected, NULL);
 				if (seat != NONE && squad_transfer_request(vehicle_index, selected, seat))

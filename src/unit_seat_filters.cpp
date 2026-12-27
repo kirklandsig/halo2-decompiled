@@ -18,11 +18,11 @@
 enum e_squad_seat_type
 {
 	_squad_seat_none = 0, // squads never use the seat
-	_squad_seat_type_1 = 1, // for an actor
-	_squad_seat_type_2 = 2, // for an actor
-	_squad_seat_vehicle_3 = 3, // carries a vehicle whose ai_hazard_rank is zero (squad_board_transport_vehicles)
-	_squad_seat_vehicle_4 = 4, // carries a vehicle of any other ai_hazard_rank
-	_squad_seat_type_5 = 5 // for an actor. The mode that asks for this type always gets a new vehicle.
+	_squad_seat_actor_mode_1 = 1, // for an actor
+	_squad_seat_actor_mode_2 = 2, // for an actor
+	_squad_seat_zero_rank_vehicle = 3, // carries a vehicle whose ai_hazard_rank is zero (squad_board_transport_vehicles)
+	_squad_seat_nonzero_rank_vehicle = 4, // carries a vehicle of any other ai_hazard_rank
+	_squad_seat_new_vehicle_actor = 5 // for an actor. The mode that asks for this type always gets a new vehicle.
 };
 
 enum
@@ -84,29 +84,29 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 			switch (mode)
 			{
 			case k_actor_seat:
-				if (seat_definition->squad_seat_type == _squad_seat_vehicle_3)
+				if (seat_definition->squad_seat_type == _squad_seat_zero_rank_vehicle)
 					continue;
-				if (seat_definition->squad_seat_type == _squad_seat_vehicle_4)
-					continue;
-				break;
-			case k_mode_for_seat_type_1:
-				if (seat_definition->squad_seat_type != _squad_seat_type_1)
+				if (seat_definition->squad_seat_type == _squad_seat_nonzero_rank_vehicle)
 					continue;
 				break;
-			case k_mode_for_seat_type_2:
-				if (seat_definition->squad_seat_type != _squad_seat_type_2)
+			case k_actor_mode_1:
+				if (seat_definition->squad_seat_type != _squad_seat_actor_mode_1)
 					continue;
 				break;
-			case k_mode_for_seat_type_5:
-				if (seat_definition->squad_seat_type != _squad_seat_type_5)
+			case k_actor_mode_2:
+				if (seat_definition->squad_seat_type != _squad_seat_actor_mode_2)
 					continue;
 				break;
-			case k_mode_for_vehicle_seat_type_3:
-				if (seat_definition->squad_seat_type != _squad_seat_vehicle_3)
+			case k_actor_new_vehicle_mode:
+				if (seat_definition->squad_seat_type != _squad_seat_new_vehicle_actor)
 					continue;
 				break;
-			case k_mode_for_vehicle_seat_type_4:
-				if (seat_definition->squad_seat_type != _squad_seat_vehicle_4)
+			case k_carry_zero_rank_vehicle:
+				if (seat_definition->squad_seat_type != _squad_seat_zero_rank_vehicle)
+					continue;
+				break;
+			case k_carry_nonzero_rank_vehicle:
+				if (seat_definition->squad_seat_type != _squad_seat_nonzero_rank_vehicle)
 					continue;
 				break;
 			case k_spawn_vehicle_only:
@@ -146,15 +146,16 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 	short const *palette_reference = &palette_index;
 	short fewest_occupied = k_initial_occupancy_limit;
 	short best_seat;
-	if (mode != k_mode_for_seat_type_5 && mode != k_spawn_vehicle_only && object_index != NONE)
+	if (mode != k_actor_new_vehicle_mode && mode != k_spawn_vehicle_only && object_index != NONE)
 	{
 		// The vehicle palette, the scenario's list of vehicle types, is addressed by byte offset to match
 		// the original's code.
-		byte *palette_entry = g_scenario->vehicle_palette + *palette_reference * (long)sizeof(s_scenario_palette_entry);
+		s_scenario_palette_entry *palette_entry = (s_scenario_palette_entry *)(g_scenario->vehicle_palette +
+			*palette_reference * (long)sizeof(s_scenario_palette_entry));
 		do
 		{
 			s_vehicle_record *vehicle = (s_vehicle_record *)((byte *)OBJECT_DATUM_AT(object_index));
-			if (*(long *)(palette_entry + (long)offsetof(s_scenario_palette_entry, tag_index)) == vehicle->definition_index)
+			if (palette_entry->tag_index == vehicle->definition_index)
 			{
 				// The counter occupies a long slot, but the seat search writes only its low short.
 				long occupied = 0;

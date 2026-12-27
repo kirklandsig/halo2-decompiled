@@ -948,7 +948,7 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 				// Offset the player's release point and keep full speed even on interruption.
 				if (unit->controlling_player != NONE)
 				{
-					s_unit_player_settings *settings = g_globals_tag->grenade_throw_settings;
+					s_unit_player_settings *settings = g_globals_tag->player_settings;
 					vector3f const *up = g_real_math_up3d;
 					vector3f forward = direction;
 					vector3f left;
@@ -1705,7 +1705,7 @@ bool __stdcall unit_action_play_animation_tree(long object_index, long animation
 		if ((TEST_FIELD_BIT((child->object_flags >> _object_variant_child_bit) & 1)) && ((1 << header->type) & k_object_unit_mask) &&
 			unit_action_play_animation_tree(child_index, animation_name))
 			result = true;
-		child_index = ((s_object_common_datum *)child)->next_sibling_index;
+		child_index = child->next_sibling_index;
 	}
 	return result;
 }
@@ -1806,7 +1806,7 @@ __declspec(noinline) void unit_action_set_horizontal_facing(long unit_index, poi
 __declspec(noinline) void object_cancel_pose_blend(long unit_index);
 
 // Plays a single animation, called an impulse, switching to the default mode if needed.
-// An unattached unit can turn to the requested heading.
+// Returns true if the impulse starts. An unattached unit can turn to the requested heading.
 // @retail 0xe9690
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request)
 {
@@ -1835,6 +1835,7 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 			s_unit_animation_control *control = (s_unit_animation_control *)((byte *)unit + unit->animation_control_offset);
 
 			control->playing_impulse = true;
+			// Each long in facing_bits holds the bits of one horizontal component.
 			if (request->animation_impulse.has_impulse_facing && unit->parent_index == NONE)
 				unit_action_set_horizontal_facing(unit_index, (point2f const *)&request->animation_impulse.facing_bits);
 			result = true;
@@ -1849,6 +1850,7 @@ __declspec(noinline) bool unit_action_play_facing_animation(long unit_index, lon
 
 // Plays an animation and turns an unattached unit to facing or, without one, to its aim if the animation
 // is a base animation. Cancels the pose blend unless keep_blend is set.
+// Returns true if the animation starts or is already playing. channel_out gets the channel or NULL on failure.
 // @retail 0xe9780
 bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out)
@@ -1867,7 +1869,7 @@ bool unit_action_play_facing_animation(long unit_index, long animation_name, boo
 		if (animation->type == _animation_type_base && unit->parent_index == NONE)
 		{
 			if (facing)
-				unit_action_set_horizontal_facing(unit_index, (point2f const *)facing);
+				unit_action_set_horizontal_facing(unit_index, &facing->xy);
 			else
 				unit_action_face_aim(unit_index);
 		}
@@ -2179,7 +2181,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 			actions->melee_damage_scale = 0;
 			actions->melee_counter = 0;
 
-			s_unit_player_settings *settings = (s_unit_player_settings *)g_globals_tag->player_information;
+			s_unit_player_settings *settings = g_globals_tag->player_settings;
 
 			if (settings->melee_reference_speed > 0.0f &&
 				dot3f(&unit->linear_velocity, &unit->forward) / settings->melee_reference_speed > k_melee_forward_speed_fraction)
@@ -2763,7 +2765,7 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long request_typ
    another boarding seat for the same target holds a player or a unit that is boarding already. Units without
    actors always may. */
 // @retail 0xeaf50
-bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_index)
+bool unit_action_can_board_seat(long unit_index, long vehicle_index, short target_seat_index)
 {
 	bool result = true;
 
@@ -2786,7 +2788,7 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_
 			occupant = (s_unit_record *)attached_unit_iterator_next(&iterator))
 		{
 			// The actor can only displace a hostile rider.
-			if (iterator.seat_index == seat_index)
+			if (iterator.seat_index == target_seat_index)
 			{
 				s_unit_record *target_rider = (s_unit_record *)object_try_get(iterator.unit_index, k_object_unit_mask);
 				short other_team = NONE;
@@ -2805,7 +2807,7 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_
 				// A player can block boarding even before starting to board.
 				s_unit_seat_definition *seat = VEHICLE_SEAT_AT(parent_unit_tag, iterator.seat_index);
 
-				if (TEST_FIELD_BIT((seat->flag_bits >> _seat_boarding_bit) & 1) && seat->boarding_target_seat == seat_index &&
+				if (TEST_FIELD_BIT((seat->flag_bits >> _seat_boarding_bit) & 1) && seat->boarding_target_seat == target_seat_index &&
 					(occupant->controlling_player != NONE || unit_action_active(iterator.unit_index, _unit_request_vehicle_board)))
 				{
 					result = false;
@@ -3947,10 +3949,10 @@ void __stdcall unit_action_leap_on_exit(long unit_index, long request_type)
 	vector3f velocity;
 
 	object_get_world_position(unit_index, &unit_position);
-	projectile_solve_ballistic_arc(1.0f, 1.0f, &unit_position, (point3f const *)&actions->leap_target, &launch_speed, NULL, NULL,
+	projectile_solve_ballistic_arc(1.0f, 1.0f, &unit_position, &actions->leap_target.xyz, &launch_speed, NULL, NULL,
 		false, &velocity, &speed, NULL, NULL, NULL, NULL);
 	launch_speed += k_leap_speed_margin;
-	if (projectile_solve_ballistic_arc(launch_speed, 1.0f, &unit_position, (point3f const *)&actions->leap_target,
+	if (projectile_solve_ballistic_arc(launch_speed, 1.0f, &unit_position, &actions->leap_target.xyz,
 		NULL, NULL, NULL, false, &velocity, &speed, NULL, NULL, NULL, NULL))
 	{
 		vector3f_scale(&velocity, speed, &velocity);

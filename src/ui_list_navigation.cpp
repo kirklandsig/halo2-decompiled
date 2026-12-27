@@ -133,7 +133,7 @@ void c_ui_widget::focus_first_child(c_ui_widget *widget)
 		widget->set_focus(true);
 		for (c_ui_widget *item = widget->child; item; item = item->next)
 		{
-			if (item->has_valid_type())
+			if (item->type_can_take_focus())
 			{
 				widget->focus_first_child(item);
 				break;
@@ -149,7 +149,7 @@ void c_ui_widget::focus_next_sibling()
 	c_ui_widget *widget = next_wrapped();
 	while (widget)
 	{
-		if (widget->has_valid_type())
+		if (widget->type_can_take_focus())
 		{
 			set_focus(false);
 			widget->set_focus(true);
@@ -166,7 +166,7 @@ void c_ui_widget::focus_previous_sibling()
 	c_ui_widget *widget = previous_wrapped();
 	while (widget)
 	{
-		if (widget->has_valid_type())
+		if (widget->type_can_take_focus())
 		{
 			set_focus(false);
 			widget->set_focus(true);

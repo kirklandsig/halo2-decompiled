@@ -15,7 +15,7 @@
 #include "name_buffer.h"
 #include "texture_cache_bitmaps.h"
 #include "xbox_texture_cache_update.h"
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 #include "zlib_block_compress.h"
 #include "zlib_block_decompress.h"
 #include "texture_cache_allocation_retry.h"

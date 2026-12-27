@@ -566,7 +566,7 @@ bool unit_aim_limits_apply(long unit_index)
 // @retail 0xc5890
 void unit_play_toggle_sound(long object_index, short sound_index)
 {
-	long tag_index = ((s_unit_player_settings *)g_globals_tag->player_information)->toggle_sounds[sound_index].tag_index;
+	long tag_index = g_globals_tag->player_settings->toggle_sounds[sound_index].tag_index;
 
 	if (tag_index != NONE)
 	{
@@ -1056,7 +1056,7 @@ short unit_find_unstowable_weapon_slot(long unit_index)
 }
 
 /* Returns the next grenade type the unit has, or NONE if it has no grenades.
-   Start at type 0 for NONE. Search forward or backward for a negative direction.
+   The search starts at type 0 for NONE and runs backward for negative directions, forward otherwise.
    Keep the starting type as a fallback unless direction is zero, which gives it first choice. */
 // @retail 0xcbec0
 short unit_find_next_grenade_type(long unit_index, short grenade_type, short direction)
@@ -1147,7 +1147,7 @@ real vehicle_get_open_fraction(long vehicle_index)
 			result = 0.0f;
 			if (animation->channels[_animation_channel_base].graph_tag_index != NONE && animation->channels[_animation_channel_base].animation_id.index != NONE)
 			{
-				result = ((c_animation_channel *)animation)->get_frame_ratio();
+				result = animation->channels[_animation_channel_base].get_frame_ratio();
 			}
 		}
 		else if (animation->current_set == _animation_close)
@@ -1156,7 +1156,7 @@ real vehicle_get_open_fraction(long vehicle_index)
 
 			if (animation->channels[_animation_channel_base].graph_tag_index != NONE && animation->channels[_animation_channel_base].animation_id.index != NONE)
 			{
-				ratio = ((c_animation_channel *)animation)->get_frame_ratio();
+				ratio = animation->channels[_animation_channel_base].get_frame_ratio();
 			}
 			result = 1.0f - ratio;
 		}
@@ -1416,9 +1416,9 @@ short unit_cycle_magnification(long unit_index, short level)
 
 	if (weapon_index != NONE)
 	{
-		byte *definition = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		s_weapon_definition *definition = (s_weapon_definition *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 
-		blocks_unit_zoom = *(definition + offsetof(s_weapon_definition, flags) + k_weapon_blocks_unit_zoom_byte) &
+		blocks_unit_zoom = definition->flag_bytes[k_weapon_blocks_unit_zoom_byte] &
 			k_weapon_blocks_unit_zoom_byte_mask;
 		if (weapon_has_zoom(weapon_index))
 		{
@@ -1493,6 +1493,7 @@ bool __stdcall unit_is_facing_along_direction(long object_index, vector3f const 
 		long name = NONE;
 
 		unit_animation_get_current_names(object_index, &name, &action_name);
+		// The facing test reads only the byte containing its flag.
 		if (!(*(UNIT_DEFINITION_GET(unit) + offsetof(s_unit_definition, unit.flags) + k_unit_facing_flags_byte) & k_unit_blocks_facing_test))
 		{
 			if (name == _unit_mode_ignores_facing)
@@ -1509,11 +1510,10 @@ bool __stdcall unit_is_facing_along_direction(long object_index, vector3f const 
 }
 
 // The console compiler tests these bits through a word view of vitality_flags.
+// The unit inherits body_depleted. Clearing invulnerability needs bit 7 of the same word.
 struct s_unit_vitality_bits
 {
-	word : 2;
-	word body_depleted : 1;
-	word : 4;
+	word : 7;
 	word is_invulnerable : 1;
 };
 
@@ -1539,7 +1539,7 @@ void unit_die_when_timer_expires(long unit_index)
 			damage_event_initialize(&damage, globals->delayed_death_damage_index);
 			damage_apply_to_object(&damage, unit_index, NONE, NONE, NONE, 0);
 		}
-		if (!TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted))
+		if (!TEST_FIELD_BIT(unit->body_depleted))
 		{
 			unit->vitality_flags |= k_vitality_request_death;
 			object_wake_with_parents(unit_index);
@@ -2118,11 +2118,11 @@ void unit_follow_network_seat(long unit_index)
 
 		if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 		{
-			long last_parent_index = unit->replicated_parent_index;
+			long replicated_parent_index = unit->replicated_parent_index;
 
-			if (unit->parent_index != last_parent_index || unit->parent_seat_index != unit->replicated_seat_index)
+			if (unit->parent_index != replicated_parent_index || unit->parent_seat_index != unit->replicated_seat_index)
 			{
-				if (unit_action_active(unit_index, _unit_request_vehicle_board) && last_parent_index == NONE)
+				if (unit_action_active(unit_index, _unit_request_vehicle_board) && replicated_parent_index == NONE)
 				{
 					unit_action_interrupt(unit_index, _unit_request_vehicle_board);
 				}
@@ -2154,7 +2154,7 @@ bool __stdcall unit_can_ready_weapon(long unit_index, long mode_name, long weapo
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
 	s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
-	long seat_state_name;
+	long seat_mode_name;
 	bool seat_blocks;
 	bool result;
 
@@ -2163,17 +2163,17 @@ bool __stdcall unit_can_ready_weapon(long unit_index, long mode_name, long weapo
 		s_unit_seat_definition *seat =
 			&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(unit->parent_index)))[unit->parent_seat_index];
 
-		seat_state_name = seat->label;
+		seat_mode_name = seat->label;
 		seat_blocks = !(TEST_FIELD_BIT((seat->flag_bits >> _seat_allows_weapons_bit) & 1));
 	}
 	else
 	{
-		seat_state_name = _string_id_current;
+		seat_mode_name = _string_id_current;
 		seat_blocks = false;
 	}
 	if (mode_name == NONE || mode_name == _string_id_current)
 	{
-		mode_name = seat_state_name;
+		mode_name = seat_mode_name;
 	}
 	if ((1 << unit->object_type) & k_object_vehicle_flag)
 	{
@@ -2188,6 +2188,7 @@ bool __stdcall unit_can_ready_weapon(long unit_index, long mode_name, long weapo
 		byte available = unit_animation_supports_weapon(unit_index, mode_name, weapon_definition->animation_weapon_class,
 			weapon_definition->animation_weapon_type);
 
+		// The animation lookup returns its Boolean as a byte.
 		result = *(bool *)&available;
 	}
 	if (unit->controlling_player != NONE && TEST_FIELD_BIT((weapon_definition->flags >> _weapon_exclude_players_bit) & 1))
@@ -2342,9 +2343,9 @@ bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 				unit->grenade_counts[((s_pickup_equipment_tag *)definition)->grenade_type]++;
 				simulation_object_mark_changed(unit_index, k_unit_update_grenades);
 				simulation_event_send_pickup_grenade(unit_index, grenade->definition_index);
-				long controller = unit_get_player_index(unit_index) == NONE ? NONE :
+				long user_index = unit_get_player_index(unit_index) == NONE ? NONE :
 					PLAYER_DATUM_AT(unit_get_player_index(unit_index))->user_index;
-				if (controller != NONE)
+				if (user_index != NONE)
 				{
 					equipment_play_object_pickup_sound(grenade_index);
 				}
@@ -2399,7 +2400,7 @@ bool __stdcall units_find_attacking_or_dying(long *unit_index_out)
    Direction 1 or -1 cycles forward or backward from the given slot. Direction 0 starts at that slot
    and prefers the most recently readied weapon. Start at slot 0 for NONE. */
 // @retail 0xcdeb0
-short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, short slot, short direction)
+short __stdcall unit_find_next_weapon_slot(long unit_index, long mode_name, short slot, short direction)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
 	short result = NONE;
@@ -2411,7 +2412,7 @@ short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, sho
 	do
 	{
 		if (unit->weapon_object_indices[i] != NONE &&
-			unit_can_ready_weapon(unit_index, state_name, unit->weapon_object_indices[i]) && i != unit->secondary_weapon_index)
+			unit_can_ready_weapon(unit_index, mode_name, unit->weapon_object_indices[i]) && i != unit->secondary_weapon_index)
 		{
 			long weapon_index = unit->weapon_object_indices[i];
 			long time = unit->last_weapon_ready_time[i];
@@ -2846,8 +2847,7 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
 				// The local user index is read twice to match the original's code.
 				if (player->user_index != NONE)
 				{
-					player_request_history_record((s_player_request_history_entry *)((byte *)g_player_hint_globals +
-						player->user_index * sizeof(s_player_hint_state) + offsetof(s_player_hint_state, requests)),
+					player_request_history_record(g_player_hint_globals->players[player->user_index].requests,
 						(short)request.type, result);
 				}
 			}
@@ -2937,7 +2937,7 @@ long __stdcall unit_choose_damage_reaction(long unit_index, bool fatal, bool str
 			result = _unit_death_grounded;
 		}
 	}
-	else if (!TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted))
+	else if (!TEST_FIELD_BIT(unit->body_depleted))
 	{
 		unit_get_flinch_severity(unit_index, &severity, shield_damage, body_damage);
 		if (force_hard)
@@ -3020,7 +3020,7 @@ void unit_update_team(long unit_index)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
 
-	if (TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted))
+	if (TEST_FIELD_BIT(unit->body_depleted))
 	{
 		return;
 	}
@@ -3296,9 +3296,9 @@ void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 		if (unit_get_player_index(unit_index) != NONE)
 		{
 			long player_index = unit_get_player_index(unit_index);
-			long controller = PLAYER_DATUM_AT(player_index)->user_index;
+			long user_index = PLAYER_DATUM_AT(player_index)->user_index;
 
-			if (controller != NONE)
+			if (user_index != NONE)
 			{
 				// The last word clears the padding after the team.
 				struct
@@ -3316,7 +3316,7 @@ void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 				direction.i = 0.0f - unit->aim_direction.i;
 				direction.j = 0.0f - unit->aim_direction.j;
 				direction.k = 0.0f - unit->aim_direction.k;
-				camera_effects_on_damage(controller, definition_index, &owner, &direction, 0, 1.0f, 1.0f, 0);
+				camera_effects_on_damage(user_index, definition_index, &owner, &direction, 0, 1.0f, 1.0f, 0);
 			}
 		}
 	}
@@ -3519,7 +3519,7 @@ void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f cons
 	long parent_index = unit->parent_index;
 	point3f reference;
 
-	if (parent_index == NONE && !(TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted)))
+	if (parent_index == NONE && !(TEST_FIELD_BIT(unit->body_depleted)))
 	{
 		if (unit->object_type == _object_kind_biped)
 		{
@@ -3618,7 +3618,7 @@ bool unit_update_seats(long unit_index)
 				break;
 			}
 			// A destroyed vehicle loses power even with riders aboard.
-			if (!(TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted)) && active)
+			if (!(TEST_FIELD_BIT(unit->body_depleted)) && active)
 			{
 				if (unit->seat_power[i] != 1.0f)
 				{
@@ -3721,8 +3721,10 @@ void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event co
 		(s_object_header_datum const *)((byte *)g_object_headers->data + (unit_index & k_object_pool_index_mask) * sizeof(s_object_header_datum));
 	s_unit_definition *unit_definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool is_biped = (1 << header->type) & k_object_biped_flag;
-	s_damage_effect_definition *damage =
-		(s_damage_effect_definition *)(g_tag_instances[result->definition_index & k_tag_index_mask].bytes + offsetof(s_damage_definition, side_effect));
+	// The original keeps a pointer into the tag at side_effect. In this view, flags and flags_low
+	// read the tag's hit_rules and hit_rules_low.
+	s_damage_effect_definition *damage = (s_damage_effect_definition *)
+		&((s_damage_definition *)g_tag_instances[result->definition_index & k_tag_index_mask].bytes)->side_effect;
 	bool fatal = result->flags_low & k_damage_report_body_depleted;
 	bool airborne_death = false;
 	bool strong = fatal && damage->impulse >= k_strong_death_impulse;
@@ -3802,7 +3804,7 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
 	switch (name)
 	{
 	case _unit_function_living:
-		if (TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted) ||
+		if (TEST_FIELD_BIT(unit->body_depleted) ||
 			TEST_FIELD_BIT((unit->state_flags >> _unit_suppress_function_bit) & 1))
 		{
 			result = 0.0f;
@@ -3916,7 +3918,7 @@ void unit_toss_object(long unit_index, long marker_name, long object_index, real
 	// Round the randomized speed before scaling the throw.
 	real speed = (real)(k_minimum_toss_speed + (k_maximum_toss_speed - k_minimum_toss_speed) * ((real)random_next(seed) * (1.0f / k_random_word_maximum_real)));
 	object->linear_velocity = *g_real_math_zero_vector3d;
-	((s_object_common_datum *)object)->angular_velocity = *g_real_math_zero_vector3d;
+	object->angular_velocity = *g_real_math_zero_vector3d;
 	vector3f direction;
 	random_vector_in_cone(seed, &unit->aim_direction, 0.0f, scale * k_unit_toss_cone, &direction);
 	speed *= scale;
@@ -4033,7 +4035,7 @@ void unit_update_light_toggle(long unit_index)
 			}
 		}
 		// Entering a seat or dying turns the light off even during the grace period.
-		if (unit->parent_index != NONE || TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted) ||
+		if (unit->parent_index != NONE || TEST_FIELD_BIT(unit->body_depleted) ||
 			(!g_light_globals->is_switched_on && unit->flashlight_grace_time == 0.0f))
 		{
 			bit_vector_set(&unit->state_flags, _unit_flashlight_bit, false);
@@ -4847,7 +4849,7 @@ void __stdcall unit_remember_attacker(long unit_index, real amount, short damage
 		responsible_index = responsible->gunner_index;
 		responsible = UNIT_GET(responsible->gunner_index);
 	}
-	if (TEST_FIELD_BIT(((s_unit_vitality_bits *)&responsible->vitality_flags)->body_depleted))
+	if (TEST_FIELD_BIT(responsible->body_depleted))
 	{
 		return;
 	}
@@ -4879,7 +4881,7 @@ void unit_update_ride_acceleration(long unit_index)
 
 	bit_vector_set(&unit->state_flags, _unit_excess_attach_acceleration_bit, false);
 	bit_vector_set(&unit->state_flags, _unit_ride_acceleration_bit, false);
-	bool skip_sample = TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted) &&
+	bool skip_sample = TEST_FIELD_BIT(unit->body_depleted) &&
 		(unit_at_masked_index(unit_index)->object_type != _object_kind_biped || !biped_is_airborne(unit_index));
 	if (unit_get_acceleration_frame(unit_index, &matrix, &acceleration_settings) && !skip_sample)
 	{
@@ -5885,12 +5887,12 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		{
 			weapon_empty = true;
 		}
-		byte *weapon_tag = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
-		dual_wieldable = bit_vector_test((dword const *)(weapon_tag + offsetof(s_weapon_definition, flags)), _weapon_can_dual_wield_bit) ||
-			bit_vector_test((dword const *)(weapon_tag + offsetof(s_weapon_definition, flags)), _weapon_is_offhand_only_bit);
+		s_weapon_definition const *weapon_tag = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		dual_wieldable = bit_vector_test(&weapon_tag->flags, _weapon_can_dual_wield_bit) ||
+			bit_vector_test(&weapon_tag->flags, _weapon_is_offhand_only_bit);
 		// The offhand test reads the weapon tag again to match the original's code.
-		byte *pickup_tag = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
-		offhand_only = bit_vector_test((dword const *)(pickup_tag + offsetof(s_weapon_definition, flags)), _weapon_is_offhand_only_bit);
+		s_weapon_definition const *pickup_tag = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		offhand_only = bit_vector_test(&pickup_tag->flags, _weapon_is_offhand_only_bit);
 		// Compare the pickup with other copies in the inventory.
 		for (long i = 0; i < k_unit_weapon_slot_count; i++)
 		{
@@ -6143,7 +6145,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			}
 		}
 	}
-	if (!(TEST_FIELD_BIT((definition->unit.flags >> _unit_skip_aim_update_bit) & 1)) && !(TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted)))
+	if (!(TEST_FIELD_BIT((definition->unit.flags >> _unit_skip_aim_update_bit) & 1)) && !(TEST_FIELD_BIT(unit->body_depleted)))
 	{
 		// A forced drop takes precedence over both desired slots.
 		if (unit->ai_combat_flags & k_unit_drop_both_weapons)
@@ -6233,7 +6235,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			else
 			{
 				// Without weapon zoom, the player's zoom settings supply the sound.
-				s_unit_player_settings *settings = (s_unit_player_settings *)g_globals_tag->player_information;
+				s_unit_player_settings *settings = g_globals_tag->player_settings;
 
 				if (unit->current_zoom_level == NONE)
 				{
@@ -6328,6 +6330,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 				flags.bits | k_weapon_control_third : (word)(flags.bits & (word)~k_weapon_control_third);
 			flags.bits = block_fire ? flags.bits | k_weapon_control_block_fire : (word)(flags.bits & (word)~k_weapon_control_block_fire);
 			flags.bits = unit->current_zoom_level != NONE ? flags.bits | k_weapon_control_zoom : (word)(flags.bits & (word)~k_weapon_control_zoom);
+			// The input record stores each trigger pull as the bits of a real.
 			real trigger_pull = primary ? *(real *)&unit->primary_trigger_pull : *(real *)&unit->secondary_trigger_pull;
 			weapon_set_control_input(weapon_index, flags, trigger_pull);
 		}
@@ -6346,7 +6349,7 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool moved = false;
 
-	if (!(TEST_FIELD_BIT((definition->unit.flags >> _unit_skip_aim_update_bit) & 1)) && !(TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted)))
+	if (!(TEST_FIELD_BIT((definition->unit.flags >> _unit_skip_aim_update_bit) & 1)) && !(TEST_FIELD_BIT(unit->body_depleted)))
 	{
 		vector3f old_aim = unit->aim_direction;
 		vector3f old_look = unit->look_vector;
@@ -6791,11 +6794,11 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	if (unit_get_player_index(unit_index) != NONE)
 	{
 		long player_index = unit_get_player_index(unit_index);
-		long controller = PLAYER_DATUM_AT(player_index)->user_index;
+		long user_index = PLAYER_DATUM_AT(player_index)->user_index;
 
-		if (controller != NONE)
+		if (user_index != NONE)
 		{
-			camera_effects_on_damage(controller, report->definition_index, (void *)&report->owner, (void *)&report->direction, 0,
+			camera_effects_on_damage(user_index, report->definition_index, (void *)&report->owner, (void *)&report->direction, 0,
 				report->scale, report->feedback_scale, (report->flags >> _damage_report_positive_base_damage_bit) & 1);
 		}
 	}
@@ -6821,7 +6824,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	}
 	if (report->reaction_type > _unit_reaction_none)
 	{
-		unit_play_damage_reaction(unit_index, report->reaction_type, (word)report->reaction_animation_index, (point2f const *)&report->direction);
+		unit_play_damage_reaction(unit_index, report->reaction_type, (word)report->reaction_animation_index, &report->direction.xy);
 	}
 	// Record damage between players before deciding who gets credit.
 	long victim_player_index = unit->controlling_player;
@@ -6872,7 +6875,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 		{
 			ai_on_unit_killed(unit_index, attacker_index, damage_category, total);
 		}
-		else if (!TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted))
+		else if (!TEST_FIELD_BIT(unit->body_depleted))
 		{
 			ai_on_unit_damaged(unit_index, attacker_index, damage_category, total, (long)&report->direction, false);
 		}
@@ -6891,7 +6894,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	// Limit multiplayer stun by both the damage definition and the player settings.
 	if (unit->controlling_player != NONE && definition->stun_increment > 0.0f && g_current_game->game_type == _game_state_multiplayer)
 	{
-		s_unit_player_settings *settings = (s_unit_player_settings *)g_globals_tag->player_information;
+		s_unit_player_settings *settings = g_globals_tag->player_settings;
 		real add = definition->stun_increment * report->scale;
 		real cap = definition->maximum_stun * report->scale;
 
@@ -6930,7 +6933,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	}
 	if (fatal)
 	{
-		unit_on_death(unit_index, report->hit_node_index, (point3f const *)&report->direction, false,
+		unit_on_death(unit_index, report->hit_node_index, &report->direction.xyz, false,
 			(report->flags >> _damage_report_delete_object_bit) & 1);
 	}
 }
@@ -6980,7 +6983,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 		else
 		{
 			s_unit_record *parent = UNIT_GET(object->parent_index);
-			transform4x3f const *node = (transform4x3f const *)((byte *)parent + ((s_object_common_datum *)parent)->node_matrices_offset +
+			transform4x3f const *node = (transform4x3f const *)((byte *)parent + parent->node_matrices_offset +
 				object->attached_node_index * (long)sizeof(transform4x3f));
 
 			real i = object->forward.i;
@@ -7025,6 +7028,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 			{
 				fire = 0.0f;
 			}
+			// The forced pull uses the same floating-point bits as player input.
 			*(real *)&unit->primary_trigger_pull = fire;
 			if (--unit->forced_button_ticks == 0)
 			{
@@ -7037,7 +7041,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 		{
 			long driver_index = unit->driver_index;
 
-			if (driver_index != NONE && !(TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted)))
+			if (driver_index != NONE && !(TEST_FIELD_BIT(unit->body_depleted)))
 			{
 				s_unit_record *driver = UNIT_GET(driver_index);
 				long animation_name = unit_animation_get_name(driver_index);
@@ -7074,7 +7078,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				changed = true;
 			}
 			// A player can aim during entry before the gunner can fire.
-			if (unit->gunner_index != NONE && !(TEST_FIELD_BIT(((s_unit_vitality_bits *)&unit->vitality_flags)->body_depleted)) &&
+			if (unit->gunner_index != NONE && !(TEST_FIELD_BIT(unit->body_depleted)) &&
 				unit_animation_allows_gunner(unit_index))
 			{
 				long gunner_index = unit->gunner_index;
@@ -7399,9 +7403,15 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 			{
 				simulation_event_request_melee_damage(unit_index, &hit, damage_index);
 			}
-			else if (!game_is_distributed_client())
+			else
 			{
-				unit_apply_melee_damage(unit_index, damage_index, &hit);
+				// Called through a pointer so it stays out of line to match the original's code.
+				bool (__fastcall *is_distributed_client)() = game_is_distributed_client;
+
+				if (!is_distributed_client())
+				{
+					unit_apply_melee_damage(unit_index, damage_index, &hit);
+				}
 			}
 		}
 	}
@@ -7421,7 +7431,10 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 			damage.direction.j = 0.0f - unit->aim_direction.j;
 			damage.direction.k = 0.0f - unit->aim_direction.k;
 			damage.position = unit->bounds_center;
-			if (!game_is_distributed_client())
+			// Called through a pointer so it stays out of line to match the original's code.
+			bool (__fastcall *is_distributed_client)() = game_is_distributed_client;
+
+			if (!is_distributed_client())
 			{
 				damage_apply_to_object(&damage, unit_index, NONE, NONE, NONE, 0);
 			}
@@ -7430,9 +7443,9 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 				if (unit_get_player_index(unit_index) != NONE)
 				{
 					long player_index = unit_get_player_index(unit_index);
-					long controller = PLAYER_DATUM_AT(player_index)->user_index;
+					long user_index = PLAYER_DATUM_AT(player_index)->user_index;
 
-					if (controller != NONE)
+					if (user_index != NONE)
 					{
 						s_damage_owner owner;
 
@@ -7440,7 +7453,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 						owner.object_index = NONE;
 						owner.team = NONE;
 						owner.padding = 0;
-						camera_effects_on_damage(controller, self_damage_index, &owner, &damage.direction, 0, 1.0f, 1.0f, 0);
+						camera_effects_on_damage(user_index, self_damage_index, &owner, &damage.direction, 0, 1.0f, 1.0f, 0);
 					}
 				}
 			}

@@ -27,9 +27,9 @@ enum
 
 // Snaps direction to a movement axis of reference (0 forward, 1 back, 2 left, 3 right).
 // Without usable movement, axis 0 keeps direction in 3D. In planar mode it uses the normalized
-// horizontal direction or the current facing (fallback) if that fails. Either output may be null.
+// horizontal direction or the current facing if that fails. Either output may be null.
 // @retail 0xe64e0
-void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *fallback,
+void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *current_facing,
 	bool three_dimensional, vector3f *result, short *axis_index)
 {
 	vector3f axes[k_facing_axis_count];
@@ -41,7 +41,7 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 		axes[_facing_axis_forward] = *reference;
 		if (vector3f_normalize_get_length(&axes[_facing_axis_forward]) == 0.0f)
 		{
-			axes[_facing_axis_forward] = *fallback;
+			axes[_facing_axis_forward] = *current_facing;
 			has_movement = false;
 		}
 		/* In three dimensions both sideways axes are zero, so a sideways choice returns axis 2
@@ -54,7 +54,7 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 		axes[_facing_axis_forward].k = 0.0f;
 		if (vector3f_normalize_get_length(&axes[_facing_axis_forward]) == 0.0f)
 		{
-			axes[_facing_axis_forward] = *fallback;
+			axes[_facing_axis_forward] = *current_facing;
 			has_movement = false;
 		}
 		axes[_facing_axis_left].i = -axes[_facing_axis_forward].j;
@@ -95,13 +95,13 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 
 		if (three_dimensional)
 		{
-			facing_forward_dot = dot3f(fallback, &axes[_facing_axis_forward]);
+			facing_forward_dot = dot3f(current_facing, &axes[_facing_axis_forward]);
 			aim_forward_dot = dot3f(direction, &axes[_facing_axis_forward]);
 			aim_left_dot = dot3f(direction, &axes[_facing_axis_left]);
 		}
 		else
 		{
-			facing_forward_dot = fallback->i * axes[_facing_axis_forward].i + fallback->j * axes[_facing_axis_forward].j;
+			facing_forward_dot = current_facing->i * axes[_facing_axis_forward].i + current_facing->j * axes[_facing_axis_forward].j;
 			aim_forward_dot = direction->i * axes[_facing_axis_forward].i + direction->j * axes[_facing_axis_forward].j;
 			aim_left_dot = direction->i * axes[_facing_axis_left].i + direction->j * axes[_facing_axis_left].j;
 		}

@@ -28,7 +28,7 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 /* Give the point and direction of the following view. The camera track in the unit's or vehicle's definition is
    a curve of offsets from the eye. Aim pitch selects a point on it and aim yaw turns the offset around the
    eye. The direction is the unit's aim. _unit_alternate_camera_bit selects the alternate track. */
-void __fastcall camera_get_follow_view(long unit_index, point3f *position, vector3f *forward);
+void __fastcall camera_get_follow_view(long unit_index, point3f *position, vector3f *aim_direction);
 
 /* The following camera remembers the previous unit, seat and track choice. It adds the accumulated
    yaw and pitch to the player's view angles while camera input is active. */

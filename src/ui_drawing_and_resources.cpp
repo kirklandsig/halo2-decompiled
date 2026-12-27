@@ -86,7 +86,7 @@ void ui_preload_bitmap_group(long tag_index)
 {
 	if (tag_index != NONE)
 	{
-		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
+		s_bitmap_tag *bitmap = g_tag_instances[tag_index & k_tag_index_mask].bitmap;
 		long count = bitmap->bitmap_count;
 
 		for (long i = 0; i < count; i++)
@@ -337,13 +337,14 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 	long controller_index = 0;
 	do
 	{
-		if (TEST_FIELD_BIT(((s_player_slot_view *)g_player_slots)[controller_index].signed_in))
+		if (TEST_FIELD_BIT(g_player_slots[controller_index].signed_in))
 		{
 			entry_count++;
 			s_session_player *entry = cursor++;
 
 			entry->active = true;
 			entry->machine = *address;
+			/* The storage view exposes the session user index as bytes. */
 			entry->index = (short)((s_player_slot_view *)g_player_slots)[controller_index].session_user_index;
 			entry->controller = controller_index;
 			/* The part of the entry from the name on has the layout of s_player_properties. */

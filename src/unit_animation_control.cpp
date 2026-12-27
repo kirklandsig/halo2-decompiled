@@ -502,9 +502,10 @@ void node_matrix_turn_toward_point(transform4x3f *matrix, point3f const *target,
 	transform4x3f frame;
 	matrix4x3_from_position_and_axes(&frame, &matrix->position, &orientation->forward, &orientation->up);
 	vector3f direction;
-	transform_point_to_local_space(&frame, target, (point3f *)&direction);
+	transform_point_to_local_space(&frame, target, &direction.xyz);
 	particle_direction_normalize(&direction);
 	s_view_angles angles;
+	// Yaw and pitch occupy the two components in that order.
 	vector3f_get_yaw_and_pitch((vector2f *)&angles, &direction);
 	if (0.0f - yaw_limit > angles.yaw)
 		angles.yaw = 0.0f - yaw_limit;
@@ -592,14 +593,14 @@ bool unit_animation_allows_layer(long unit_index, long bit)
 	{
 		s_graph_tag *graph = GRAPH_GET(state->channels[_animation_channel_base].graph_tag_index);
 		s_animation *animation = animation_graph_resolve_and_request(graph, state->channels[_animation_channel_base].animation_id);
-		if (animation && ((1 << bit) & *(word *)((byte *)animation + (long)offsetof(s_animation, playback_flags))))
+		if (animation && ((1 << bit) & *(word *)&animation->playback_flags))
 			result = false;
 	}
 	if (control->action_channel.animation_id.index != NONE)
 	{
 		s_graph_tag *graph = GRAPH_GET(control->action_channel.graph_tag_index);
 		s_animation *animation = animation_graph_resolve_and_request(graph, control->action_channel.animation_id);
-		if (animation && ((1 << bit) & *(word *)((byte *)animation + (long)offsetof(s_animation, playback_flags))))
+		if (animation && ((1 << bit) & *(word *)&animation->playback_flags))
 			return false;
 	}
 	return result;
@@ -738,6 +739,7 @@ bool unit_animation_layer_weights_advance(long unit_index)
 {
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
+	// The blend functions read the slot ticks and curve as signed bytes.
 	bool result = animation_blend_counter_advance((s_blend_counter *)&control->slots[_fade_weapon_grip]);
 	result |= animation_blend_counter_advance((s_blend_counter *)&control->slots[_fade_parent_hold]);
 	result |= animation_blend_counter_advance((s_blend_counter *)&control->slots[_fade_weapon_lowering]);
@@ -1165,27 +1167,29 @@ bool unit_animation_stop_name(long unit_index, long name)
 
 /* Written this way to match the original's code. */
 __declspec(noinline) bool __stdcall unit_animation_play_name(long unit_index, long name, real blend,
-	c_animation_channel **output, long mode);
+	c_animation_channel **output, long overlay_weapon_choice);
 
 // Plays a set by its name. Tries an overlay first, then keeps or starts the named base animation. On success,
-// output can receive the channel. For an overlay, mode chooses the weapon whose clip plays: 0 the current one,
-// 2 the first of two, and 1 and 3 the other one. Only mode 3 uses the second overlay channel.
+// output can receive the channel. For an overlay, overlay_weapon_choice selects the current weapon (0),
+// the primary of a pair (2) or the offhand (1 or 3). Only 3 uses the second overlay channel.
 // @retail 0x113e90
-bool __stdcall unit_animation_play_name(long unit_index, long name, real blend, c_animation_channel **output, long mode)
+bool __stdcall unit_animation_play_name(long unit_index, long name, real blend,
+	c_animation_channel **output, long overlay_weapon_choice)
 {
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
-	c_animation_channel *channel = mode == _action_channel_secondary ? &control->secondary_action_channel : &control->action_channel;
+	c_animation_channel *channel = overlay_weapon_choice == _action_channel_secondary ?
+		&control->secondary_action_channel : &control->action_channel;
 	long weapon_type;
 	long weapon_class = _string_id_current;
 	weapon_type = _string_id_current;
-	if (mode == _action_use_offhand_weapon || mode == _action_channel_secondary)
+	if (overlay_weapon_choice == _action_use_offhand_weapon || overlay_weapon_choice == _action_channel_secondary)
 	{
 		weapon_class = _animation_dual_weapon_class;
 		weapon_type = control->weapon_type;
 	}
-	else if (mode == _action_use_primary_weapon && state->current_weapon_class == _animation_dual_weapon_class)
+	else if (overlay_weapon_choice == _action_use_primary_weapon && state->current_weapon_class == _animation_dual_weapon_class)
 	{
 		weapon_class = control->weapon_class;
 		weapon_type = _string_id_current;
@@ -2378,7 +2382,7 @@ void unit_eyes_look_at_target(long unit_index, dword const *node_mask, long node
 		} input;
 		input.input_bits = unit->input_bits;
 		if ((input.unit_input_flags[1] & (char)k_unit_eye_target_high) != 0)
-			target_point = (point3f const *)&((s_unit_record *)unit)->eye_target_point;
+			target_point = &((s_unit_record *)unit)->eye_target_point.xyz;
 		else
 		{
 			if (!(unit->eye_tracking_flags & k_unit_watch_player))

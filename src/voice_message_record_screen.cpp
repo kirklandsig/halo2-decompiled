@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "screen_widgets.h"
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 #include "window_channels.h"
 #include "voice_message_record_screen.h"
 #include "window_manager.h"
@@ -171,7 +171,7 @@ void c_voice_message_record_button::focus_next_sibling()
 	c_ui_widget *widget = next_wrapped();
 	while (widget)
 	{
-		if (widget->has_valid_type() && widget->is_visible)
+		if (widget->type_can_take_focus() && widget->is_visible)
 		{
 			set_focus(false);
 			widget->set_focus(true);
@@ -188,7 +188,7 @@ void c_voice_message_record_button::focus_previous_sibling()
 	c_ui_widget *widget = previous_wrapped();
 	while (widget)
 	{
-		if (widget->has_valid_type() && widget->is_visible)
+		if (widget->type_can_take_focus() && widget->is_visible)
 		{
 			set_focus(false);
 			widget->set_focus(true);

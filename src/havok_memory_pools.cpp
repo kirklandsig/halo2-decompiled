@@ -9,7 +9,7 @@
 #include "havok_memory_pools.h"
 #include "game_havok_memory.h"
 #include "physical_memory.h"
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 #include "texture_cache_bitmaps.h"
 #include "xbox_texture_cache_update.h"
 #include "havok_bsp_lifecycle.h"

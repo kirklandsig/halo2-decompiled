@@ -44,8 +44,8 @@ struct s_unit_eye_object_header
 	s_unit_eye_object *object;
 };
 
-#define EYE_OBJECT(index) (((s_unit_eye_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-#define EYE_DEFINITION(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
+#define EYE_OBJECT(index) (((s_unit_eye_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
+#define EYE_DEFINITION(type, index) ((type *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 // Tests for a fast melee lunge that has crouched the biped.
 // @retail 0xe0dc0
@@ -89,7 +89,7 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 	havok_component_index = (*root_reference)->havok_component_index;
 	if (havok_component_index != NONE)
 	{
-		s_havok_component *component = &((s_havok_component *)g_havok_components->data)[havok_component_index & 0xffff];
+		s_havok_component *component = &((s_havok_component *)g_havok_components->data)[havok_component_index & k_record_pool_index_mask];
 		long body_index = havok_component_main_rigid_body_index_get(component);
 
 		if (body_index != NONE)
@@ -113,10 +113,10 @@ extern "C" void _ReadWriteBarrier(void);
 void unit_get_eye_position(long unit_index, point3f *position)
 {
 	s_unit_eye_object_header *objects = (s_unit_eye_object_header *)g_object_headers->data;
-	s_unit_eye_object *unit = objects[unit_index & 0xffff].object;
+	s_unit_eye_object *unit = objects[unit_index & k_object_pool_index_mask].object;
 	// A second object lookup reads the unit tag before the branch to match the original's code.
 	s_unit_definition *definition =
-		EYE_DEFINITION(s_unit_definition, objects[unit_index & 0xffff].object->definition_index);
+		EYE_DEFINITION(s_unit_definition, objects[unit_index & k_object_pool_index_mask].object->definition_index);
 
 	if (unit->parent_index == NONE && !TEST_FIELD_BIT(unit->body_depleted) && unit->object_type == _object_kind_biped)
 	{
@@ -194,7 +194,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		/* Use the gunner's seat marker if the gunner has a seat, otherwise use the head marker. */
 		if (unit->gunner_index != NONE)
 		{
-			s_unit_eye_object *seated = objects[unit->gunner_index & 0xffff].object;
+			s_unit_eye_object *seated = objects[unit->gunner_index & k_object_pool_index_mask].object;
 
 			if (seated->parent_seat_index != NONE)
 			{
