@@ -9,14 +9,14 @@
 #define CODE 0x10000u
 #define STACK 0x20000u
 #define LIBRARY 0x70001234u
-enum { STUB, DRAWS, SHOWS, PLAYS, STARTS, OTHER, FUNCTIONS, WORDS = 48 };
-static unsigned char code[FUNCTIONS * 0x40];
+enum { STUB, DRAWS, SHOWS, PLAYS, STARTS, OTHER, FUNCTIONS, WORDS = 48, FUNCTION_SIZE = 0x40 };
+static unsigned char code[FUNCTIONS * FUNCTION_SIZE];
 static uint32_t stack[WORDS];
 
 /* where a made-up function begins */
 static uint32_t function(int which)
 {
-	return CODE + which * 0x40;
+	return CODE + which * FUNCTION_SIZE;
 }
 
 /* the address of a word of the made-up stack */
@@ -43,7 +43,7 @@ static const struct port_program_code program = {CODE, CODE + sizeof(code), made
 /* a call at the offset BEHIND in a function; gives the address it returns to */
 static uint32_t calls(int from, int behind, int to)
 {
-	unsigned char *at = code + from * 0x40 + behind;
+	unsigned char *at = code + from * FUNCTION_SIZE + behind;
 	const uint32_t back = function(from) + behind + 5, distance = function(to) - back;
 	at[0] = 0xe8;
 	at[1] = (unsigned char)distance;
@@ -56,7 +56,7 @@ static uint32_t calls(int from, int behind, int to)
 /* the same for a call through a register */
 static uint32_t calls_by_pointer(int from, int behind)
 {
-	unsigned char *at = code + from * 0x40 + behind;
+	unsigned char *at = code + from * FUNCTION_SIZE + behind;
 	at[0] = 0xff;
 	at[1] = 0xd0;
 	return function(from) + behind + 2;
@@ -76,13 +76,10 @@ static uint32_t shows_draws, plays_shows, starts_plays;
    The stack pointer starts at the first word of the stack. */
 static void lay_out()
 {
-	int i;
-	for (i = 0; i < (int)sizeof(code); i++)
-		code[i] = 0x90;
-	for (i = 0; i < WORDS; i++)
-		stack[i] = 0;
-	code[STUB * 0x40] = 0xff; /* a jump through the table of the libraries' functions */
-	code[STUB * 0x40 + 1] = 0x25;
+	test_fill(code, 0x90, sizeof(code)); /* x86 no-operation instructions */
+	test_fill(stack, 0, sizeof(stack));
+	code[STUB * FUNCTION_SIZE] = 0xff; /* a jump through the table of the libraries' functions */
+	code[STUB * FUNCTION_SIZE + 1] = 0x25;
 	shows_draws = calls(SHOWS, 8, DRAWS);
 	plays_shows = calls(PLAYS, 8, SHOWS);
 	starts_plays = calls(STARTS, 8, PLAYS);
@@ -120,6 +117,7 @@ static void test_callers()
 	lay_out();
 	frame(28, 0, 0);
 	frame(36, 0, 0);
+	/* A stack search skips a lone frame, but a valid frame pointer finds it. */
 	TEST_CHECK("port_crash_callers", "a frame alone is found by nobody", port_crash_callers(&program, word(0), 0x10, callers, 8) == 0 &&
 		port_crash_callers(&program, word(0), word(20), callers, 8) == 1);
 	lay_out();
@@ -129,7 +127,7 @@ static void test_callers()
 	lay_out();
 	frame(36, word(WORDS), starts_plays);
 	TEST_CHECK("port_crash_callers", "an end at memory that is not there", found_all(word(0), word(20)) && found_all(word(0), 0x10));
-	frame(36, word(38) + 2, starts_plays);
+	frame(36, word(38) + 2, starts_plays); /* an address between two stack words */
 	TEST_CHECK("port_crash_callers", "an end at an odd address", found_all(word(0), word(20)));
 }
 

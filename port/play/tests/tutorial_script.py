@@ -32,10 +32,10 @@ class Tutorial:
 
     def __init__(self):
         path = os.path.join(pad_script.SCRIPTS, "tutorial.txt")
-        steps, problems = pad_script.read_script(path)
-        assert not problems, problems
         with open(path) as f:
             self.lines = f.readlines()
+        steps, problems = pad_script.script_steps(self.lines)
+        assert not problems, problems
         first = len(menu_steps())
         self.menus, self.level = steps[:first], steps[first:]
         self.presses = [s for s in self.level if s["action"] == "press"]
@@ -142,8 +142,10 @@ def tutorial_steps_along_the_console():
     t = Tutorial()
     steps = [s for s in t.console if pushed(s)]
     assert steps and t.presses[0]["line"] < steps[0]["line"], "no X while still, before the steps"
-    assert [way(s) == FORWARD for s in steps] == [k % 2 == 1 for k in range(len(steps))], [way(s) for s in steps]
-    assert {tuple(way(s)) for s in steps[::2]} == {tuple(RIGHT), tuple(LEFT)}, "the steps do not cross back"
+    directions = [way(s) for s in steps]
+    sideways = directions[::2]
+    assert all(d == FORWARD for d in directions[1::2]) and FORWARD not in sideways, directions
+    assert {tuple(d) for d in sideways} == {tuple(RIGHT), tuple(LEFT)}, "the steps do not cross back"
     assert all(t.ticks(s) <= 8 for s in t.console if not pushed(s)), "a step longer than 8 ticks"
 
 

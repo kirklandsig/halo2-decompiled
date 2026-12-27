@@ -26,7 +26,8 @@ struct port_find
 	char pattern[256];
 };
 
-static void port_find_close(void *object)
+/* Close the directory and free the search, whether or not it received a handle. */
+void port_find_free(void *object)
 {
 	struct port_find *find = (struct port_find *)object;
 	if (find->directory)
@@ -168,16 +169,11 @@ void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 	}
 	if (!port_find_next(find, data))
 	{
-		port_find_close(find);
+		port_find_free(find);
 		port_set_error(ERROR_FILE_NOT_FOUND);
 		return NULL;
 	}
 	return find;
-}
-
-void port_find_free(void *object)
-{
-	port_find_close(object);
 }
 
 BOOL port_find_continue(void *object, WIN32_FIND_DATA *data)
@@ -202,10 +198,10 @@ HANDLE WINAPI port_FindFirstFileA(const char *pattern, WIN32_FIND_DATA *data)
 	void *find = port_find_open(pattern, data);
 	if (!find)
 		return INVALID_HANDLE_VALUE;
-	handle = port_handle_new(PORT_HANDLE_FIND, find, port_find_close);
+	handle = port_handle_new(PORT_HANDLE_FIND, find, port_find_free);
 	if (!handle)
 	{
-		port_find_close(find);
+		port_find_free(find);
 		return INVALID_HANDLE_VALUE;
 	}
 	return handle;

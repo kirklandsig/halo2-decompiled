@@ -706,18 +706,26 @@ DWORD port_attributes_of(int is_folder)
 	return is_folder ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 }
 
+/* Fill status for a console path. Return FALSE with the last error set if translation or stat fails. */
+static BOOL port_stat_path(const char *path, struct stat *status)
+{
+	char host_path[PORT_PATH_SIZE];
+	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
+		return FALSE;
+	if (stat(host_path, status) != 0)
+	{
+		port_path_error(host_path, errno);
+		return FALSE;
+	}
+	return TRUE;
+}
+
 PORT_EXPORT(GetFileAttributesA, "_GetFileAttributesA@4");
 DWORD WINAPI port_GetFileAttributesA(const char *path)
 {
-	char host_path[PORT_PATH_SIZE];
 	struct stat status;
-	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
+	if (!port_stat_path(path, &status))
 		return 0xFFFFFFFF;
-	if (stat(host_path, &status) != 0)
-	{
-		port_path_error(host_path, errno);
-		return 0xFFFFFFFF;
-	}
 	return port_attributes_of(S_ISDIR(status.st_mode));
 }
 
@@ -727,23 +735,14 @@ DWORD WINAPI port_GetFileAttributesA(const char *path)
 PORT_EXPORT(SetFileAttributesA, "_SetFileAttributesA@8");
 BOOL WINAPI port_SetFileAttributesA(const char *path, DWORD attributes)
 {
-	char host_path[PORT_PATH_SIZE];
 	struct stat status;
 	(void)attributes;
-	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
-		return FALSE;
-	if (stat(host_path, &status) != 0)
-	{
-		port_path_error(host_path, errno);
-		return FALSE;
-	}
-	return TRUE;
+	return port_stat_path(path, &status);
 }
 
 PORT_EXPORT(GetFileAttributesExA, "_GetFileAttributesExA@12");
 BOOL WINAPI port_GetFileAttributesExA(const char *path, enum port_file_info_level level, void *information)
 {
-	char host_path[PORT_PATH_SIZE];
 	struct stat status;
 	WIN32_FILE_ATTRIBUTE_DATA *data = (WIN32_FILE_ATTRIBUTE_DATA *)information;
 	if (level != GetFileExInfoStandard || !data)
@@ -751,13 +750,8 @@ BOOL WINAPI port_GetFileAttributesExA(const char *path, enum port_file_info_leve
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return FALSE;
 	}
-	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
+	if (!port_stat_path(path, &status))
 		return FALSE;
-	if (stat(host_path, &status) != 0)
-	{
-		port_path_error(host_path, errno);
-		return FALSE;
-	}
 	memset(data, 0, sizeof(*data));
 	data->dwFileAttributes = port_attributes_of(S_ISDIR(status.st_mode));
 	port_file_time_store(&data->ftLastWriteTime, port_file_time_from_unix(status.st_mtim.tv_sec, status.st_mtim.tv_nsec));

@@ -118,7 +118,10 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	port_fault_say(&line, "port runtime: on the stack:");
 	for (i = 0; i < 4096 && said < 40 && ((uintptr_t)(stack + i) & 0xfff || !i); i++)
 		if (etext && stack[i] >= (uintptr_t)__executable_start && stack[i] < (uintptr_t)etext)
-			port_fault_hex(&line, " ", stack[i]), said++;
+		{
+			port_fault_hex(&line, " ", stack[i]);
+			said++;
+		}
 	port_fault_end_line(&line);
 	if (divided)
 		raise(signal); /* the division would go on after a return */
@@ -185,7 +188,9 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 /* files.c's; a weak name, null in a program without it */
 void port_files_finish(void) __attribute__((weak));
 
-/* Sends the program the interrupt signal as at Ctrl+C, as sse_fixup.c does on x86. A handler may return. */
+/* Send SIGINT as at Ctrl+C. A handler may return. Unlike the x86 handler
+   in sse_fixup.c, the ARM handler has no shutdown timer. The two-second
+   fallback below applies only when the default action should end the program. */
 void PORT_HOST_CALL port_host_interrupt(void)
 {
 	static const char line[] = "port runtime: an interrupt from the program (port_host_interrupt); the program "

@@ -43,7 +43,7 @@ def look_rule_turns():
         assert abs(rule.turn(axis, v, *times) - degrees) < 1e-6, (axis, v, times)
     for want in ((90.0, 0.0), (10.0, -6.0), (-3.0, 20.0), (170.0, 10.0), (0.0, -40.0)):
         v, seconds = rule.push(*want, 0.12)
-        for k, got in enumerate(ToyAim.stretched(None, *rule.stick(*v))):
+        for k, got in enumerate(ToyAim.stretched(*rule.stick(*v))):
             turned = math.copysign(rule.turn(k, got, seconds), got)
             # (the hold's threshold is a step in what a push turns: a turn that falls into it goes a tenth too far)
             assert abs(turned - want[k]) < 0.12 * abs(want[k]) + 0.3, (want, v, got, turned)

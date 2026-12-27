@@ -326,10 +326,16 @@ static void port_size_shown(uint64_t bytes, char *text, size_t size)
 		snprintf(text, size, "%lu MB", (unsigned long)(bytes / 1000000));
 }
 
-/* a small one: megabytes with a tenth, rounded down, or up for what is wanted */
-static void port_small_size_shown(uint64_t bytes, int up, char *text, size_t size)
+/* Return tenths of a decimal megabyte, rounding up for space needed and down for space available or used. */
+static unsigned long port_tenths_mb(uint64_t bytes, int round_up)
 {
-	unsigned long tenths = (unsigned long)((bytes + (up ? 99999 : 0)) / 100000);
+	const unsigned long unit = 100000;
+	return (unsigned long)((bytes + (round_up ? unit - 1 : 0)) / unit);
+}
+
+/* Format a size already rounded to tenths of a megabyte. */
+static void port_small_size_shown(unsigned long tenths, char *text, size_t size)
+{
 	snprintf(text, size, "%lu.%lu MB", tenths / 10, tenths % 10);
 }
 
@@ -427,7 +433,7 @@ void port_drives_want_room(char drive, unsigned long blocks)
 	const uint64_t wants = (uint64_t)blocks * PORT_BLOCK_SIZE;
 	uint64_t room = 0, saves_size;
 	struct statvfs disk;
-	unsigned long saves;
+	unsigned long saves, free_tenths, wanted_tenths;
 	int counted, trial;
 	if (drive < 'a' || drive > 'z' || port_drive_folder(drive, folder, sizeof(folder)) != 0)
 		return;
@@ -437,9 +443,11 @@ void port_drives_want_room(char drive, unsigned long blocks)
 	if (counted)
 		room = (uint64_t)disk.f_bavail * disk.f_frsize;
 	saves = port_saves_count(folder, &saves_size);
-	port_small_size_shown(room, 0, free_text, sizeof(free_text));
-	port_small_size_shown(wants, 1, wants_text, sizeof(wants_text));
-	port_small_size_shown(saves_size, 0, saves_text, sizeof(saves_text));
+	free_tenths = port_tenths_mb(room, 0);
+	wanted_tenths = port_tenths_mb(wants, 1);
+	port_small_size_shown(free_tenths, free_text, sizeof(free_text));
+	port_small_size_shown(wanted_tenths, wants_text, sizeof(wants_text));
+	port_small_size_shown(port_tenths_mb(saves_size, 0), saves_text, sizeof(saves_text));
 	saves_words[0] = 0;
 	if (saves)
 		snprintf(saves_words, sizeof(saves_words), " (the %lu profile%s and other saves in that folder take %s)", saves,
@@ -447,7 +455,7 @@ void port_drives_want_room(char drive, unsigned long blocks)
 	if (counted && room < wants)
 	{
 		/* the difference of the two as they are shown: the reader's own sum */
-		port_small_size_shown((wants + 99999) / 100000 * 100000 - room / 100000 * 100000, 0, missing_text, sizeof(missing_text));
+		port_small_size_shown(wanted_tenths - free_tenths, missing_text, sizeof(missing_text));
 		snprintf(line, sizeof(line), "the disk of %s is full: the game wants %s for what it saves and %s are free there, so "
 			"%s are missing. The console had a page of its own for making room; a PC has none, so the game has ended. Make "
 			"room on that disk%s and start the game again, or take the page's other choice, which goes on without saving.", shown,
@@ -619,21 +627,19 @@ static void port_say_in_use(char drive, int ends)
    if no write or creation test fails. */
 static void port_look_at_drives(int make)
 {
-	static const char drives[] = {'z', 'n', 'u'};
-	int faults = 0, e;
-	size_t i;
-	for (i = 0; i < sizeof(drives); i++)
+	int i, faults = 0, e;
+	for (i = 0; i < PORT_DRIVES_OWN; i++)
 	{
 		char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE];
-		if (port_drive_folder(drives[i], folder, sizeof(folder)) != 0)
+		if (port_drive_folder(port_drives_own[i], folder, sizeof(folder)) != 0)
 			continue;
-		e = make ? port_drive_make(drives[i], folder) : 0;
+		e = make ? port_drive_make(port_drives_own[i], folder) : 0;
 		port_nearest_folder(folder, nearest, sizeof(nearest));
 		if (!e)
 			e = port_folder_trial(nearest);
 		if (!e)
 			continue;
-		port_say_fault(port_group_of(drives[i]), e == ENOSPC ? PORT_KIND_FULL : e == EIO ? PORT_KIND_FAILS :
+		port_say_fault(port_group_of(port_drives_own[i]), e == ENOSPC ? PORT_KIND_FULL : e == EIO ? PORT_KIND_FAILS :
 			PORT_KIND_FORBIDDEN, folder, e, PORT_DRIVE_WRITE);
 		faults++;
 	}

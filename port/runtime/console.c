@@ -62,10 +62,16 @@ static DWORD port_language_of(const char *locale)
    in order of preference. A single locale is a list of one. */
 static DWORD port_language_wanted(const char *list)
 {
-	DWORD language = 0;
-	for (; !language && *list; list += strcspn(list, ":"), list += *list == ':')
-		language = port_language_of(list);
-	return language;
+	while (*list)
+	{
+		DWORD language = port_language_of(list);
+		if (language)
+			return language;
+		list += strcspn(list, ":");
+		if (*list == ':')
+			list++;
+	}
+	return 0;
 }
 
 /* The language: $HALO2_PORT_LANGUAGE (1-9), else the host's locale, else English
