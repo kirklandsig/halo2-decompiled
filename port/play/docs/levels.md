@@ -102,8 +102,8 @@ level's opening scene and the start of play after that scene.
   it is three times as slow, passes two squads, and has a hole at x 404 to 408.
 - **The streets** past volume 114 have two steps: a ramp taken from the west, and a
   jump. The way to volume 23, with a drop of 3.3 on it, is run: marksmen and the walking
-  platform look down on it. In **the yard before volume 24** lies a weapon of six rounds
-  that burst, which gets the unit through.
+  platform look down on it. **The yard before volume 24** is fought for while the unit has
+  rounds. A weapon of six rounds that burst lies there, which gets it through.
 - **The hall before volume 29** is run, and the unit then waits in a niche out of sight
   for global 26 (`SHELTER`), 9,000 ticks at most. There is no way back through it. The
   doors on the deck open on global 33.

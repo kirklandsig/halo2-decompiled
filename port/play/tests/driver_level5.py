@@ -227,11 +227,18 @@ def shelter_of_the_fifth_level():
 
 @check
 def run_down_to_the_yard():
-    """The way to volume 23, on which marksmen look down, is run with rounds in hand too, but not with the shield low."""
+    """The way to volume 23, on which marksmen look down, is run with rounds in hand too, but not with the shield low. The
+    run ends there: the yard before volume 24 has cover and a weapon, and is run through with nothing left alone."""
     at, box = at4(825.6, 836.1, -14.5), geometry.level_box(at4(826.5, 783.0, -20.0), (6.0, 8.0, 4.0))
     for shield, begins in ((1.0, True), (0.4, False)):
         d = on_level5(2023, vitality=Vitality(1, 1, 1.0, shield), actors=[], rounds=(150, 150))
         assert bool(d.rush(1.0, 8000, at, 2023, box)) == begins, shield
+    at, box = at4(*levels.WAYS[2023][-1]), geometry.level_box(at4(*levels.WAYS[2024][-1]), (3.0, 3.0, 3.0))
+    for rounds, goes_on in (((150, 150), False), ((0, 0), True)):
+        d = on_level5(2023, vitality=Vitality(1, 1, 1.0, 1.0), actors=[], rounds=rounds, rush=8000, passed=[])
+        d.passed(1.0, 8200, at, "a check")
+        assert d.goal == 2024 and d.on_last_stretch(at, 2024, box)
+        assert bool(d.rush(1.1, 8210, at, 2024, box)) == goes_on, rounds
 
 
 @check

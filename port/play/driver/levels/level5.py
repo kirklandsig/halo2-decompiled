@@ -161,6 +161,7 @@ ARMS.update(dict.fromkeys((2089, 2066), ((((1021.8, 664.0, -7.17),), (1021.0, 10
 RUSH_DRY = (2024, 2025, 2039)
 TURNED_BACK = RUSH_DRY
 RUSH = {2023: 70.0, 2024: 60.0, 2025: 60.0, 2039: 60.0, 2041: 32.0, 2029: 45.0}
+FIGHT_FOR = (2024,)                         # the run to volume 23 ends at the yard, which is fought for with rounds in hand
 NO_BACK = (2041, 2029, 2032)                # where nobody turns back to rest: it would be through that hall
 # where the unit stands in cover during a wait: the niche's north end, behind its wall's edge and a crate
 SHELTER = {2032: ((986.9, 713.0, -18.37), (987.45, 714.5, -18.37))}
