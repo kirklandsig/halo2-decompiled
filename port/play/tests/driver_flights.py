@@ -6,9 +6,9 @@ the first player's flight begins and ends."""
 import math
 import struct
 
-from driver import conditions, geometry, later_rides, watches
+from driver import geometry, later_rides, watches
 from driver.levels import level7
-from tests.common import check, load_drive, walk_of
+from tests.common import check, facing, load_drive, walk_of
 from tests.worlds import MADE_UP, made_up_level
 
 SECOND = watches.other_specs(2)             # what is read of the second player
@@ -30,8 +30,7 @@ class Flyer:
         self.until, self.upon, self.climbed, self.landed = None, 0, 0, []
 
     def ahead(self):
-        y, p = math.radians(self.yaw), math.radians(self.pitch)
-        return math.cos(p) * math.cos(y), math.cos(p) * math.sin(y), math.sin(p)
+        return facing(self.yaw, self.pitch)
 
     def take(self, due, words, tick, air):
         """One line of the script, for this player's gamepad."""
@@ -126,7 +125,7 @@ class Air:
 
     def reads(self):
         reads = {later_rides.OFFER: 5 if self.offers(self.one) else 0,
-                 conditions.global_place(7): int(self.came is not None and self.tick - self.came > WAITED_FOR)}
+                 watches.global_spec(7): int(self.came is not None and self.tick - self.came > WAITED_FOR)}
         for n, vehicle in self.vehicles.items():
             handle, place, ahead = watches.parked_specs(n)
             reads.update({handle: VEHICLE_HANDLE_BASE + n, place: struct.pack("<3f", *vehicle),
@@ -199,13 +198,16 @@ def flown_well(w):
 @check
 def flight_requires_driver_seat():
     """The first player accepts any seat offer kind, but only for seat zero."""
-    for offer in (None, 3, 4, 5, 6, 7, 0x10004, 0xff000005):
+    # The low two bytes give the kind, the third byte the seat. The fourth byte is ignored.
+    seat_one = (1 << 16) | 4
+    seat_zero_high_byte = (0xff << 24) | 5
+    for offer in (None, 3, 4, 5, 6, 7, seat_one, seat_zero_high_byte):
         sent = []
         d = load_drive().Driver(sent.extend, lambda: "", lambda text: None)
         at, fw = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)
         d.parked = lambda reads, objects: [{"place": at, "forward": fw}]
         d.later_take(1.0, 100, {later_rides.OFFER: offer}, at, fw, "air", (5,))
-        assert any("x-button" in line for line in sent) == (offer in (4, 5, 6, 0xff000005)), (offer, sent)
+        assert any("x-button" in line for line in sent) == (offer in (4, 5, 6, seat_zero_high_byte)), (offer, sent)
 
 
 @check

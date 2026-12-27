@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import planner
 import menu_fight
@@ -121,6 +122,9 @@ def floors_laid_out_ahead():
         nowhere.kept, nowhere.requested_ahead, nowhere.laying = None, set(), None
         nowhere.ahead([0])
         assert nowhere.laying is None, "with no folder to keep them in there is nothing to lay out ahead"
+        nowhere.kept, nowhere.laying = early, SimpleNamespace(poll=lambda: None)
+        nowhere.ahead([0])
+        assert not nowhere.requested_ahead, "a busy planner must leave the new request for later"
     finally:
         client.memory_free = free
         if asked:
@@ -281,6 +285,11 @@ def columns_and_switches():
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
     grid = grid_of(floors)
     level, at, to, low, high = by_hand(grid), *(grid.point(p) for p in ((2, 2, 0), (36, 9, 0), (17, 6, 0), (24, 6, 0)))
+    lift = Search(grid)
+    lift.add_column(low, high)
+    # Seven columns from the lift costs extra. One more step sideways is outside the radius.
+    assert lift.worse[10, 6, 0] == 2.0 and (10, 7, 0) not in lift.worse and (17, 6, 0) not in lift.worse
+    assert lift.carried == {(17, 6, 0): [((24, 6, 0), 3.0, "carried")]}
     q = {"at": at, "point": to, "structure": 0}
     with made_up_level({}, 5):
         assert level.answer(q)["end"] == "near", level.answer(q)
@@ -319,7 +328,10 @@ def footing_by_the_ground():
     floors = dict(((x, y), (0.0,)) for x in range(20) for y in range(12) if x != 5)
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
     grid = grid_of(floors)
+    assert grid.deep((9, 6, 0)) > 0
+    grid.falls.clear()
     grid.mesh.solid = dict(((5, y), grid.mesh.layers(0.0, 2.0)) for y in range(12))
+    assert grid.deep((9, 6, 0)) == 0
     level = by_hand(grid)
     d, _, _ = a_driver()
     here, wall = grid.point((16, 6, 0)), grid.point((9, 6, 0))

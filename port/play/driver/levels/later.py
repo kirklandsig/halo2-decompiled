@@ -60,6 +60,14 @@ def plug(control, device, hole):
             ("wait", ("device", device, 0.97), ("ticks", 200), down), ("fall", hole, down, ("again", device)))
 
 
+def tube(entrance, exit_point, distance):
+    """Enter a tube at the middle of its mouth and walk straight toward the exit.
+    A gap beside the entrance drops the unit outside the tube."""
+    return (("stand", entrance, ("near", entrance, 1.0)),
+            ("fall", (*entrance, 3.0), ("near", entrance, 0.2), ("ticks", 300)),
+            ("fall", (*exit_point, distance), ("near", exit_point, 2.5)))
+
+
 LEVELS = {
     121: {
           "name": "eighth", "thousand": 5000, "friends": (2,),
@@ -238,13 +246,8 @@ LEVELS = {
             # (the lift that carries upwards has no floor: into its middle, and up)
             "up12": (("fall", (-179.73, -135.27, -82.35, 2.5), ("inside", 90)), ("hold", ("ticks", 150))),
             # (two tubes without a floor that carry along them, each from one building to the next)
-            "tube12": (("stand", (114.0, -172.0, -15.6), ("near", (114.0, -172.0, -15.6), 1.0)),
-                       # (from the middle of its mouth: beside that is a gap down to the tube's outside)
-                       ("fall", (114.0, -172.0, -15.6, 3.0), ("near", (114.0, -172.0, -15.6), 0.2), ("ticks", 300)),
-                       ("fall", (158.0, -172.0, -15.6, 46.0), ("near", (158.0, -172.0, -15.6), 2.5))),
-            "tube12b": (("stand", (206.5, -172.0, -15.6), ("near", (206.5, -172.0, -15.6), 1.0)),
-                        ("fall", (206.5, -172.0, -15.6, 3.0), ("near", (206.5, -172.0, -15.6), 0.2), ("ticks", 300)),
-                        ("fall", (250.0, -172.0, -15.65, 44.0), ("near", (250.0, -172.0, -15.65), 2.5))),
+            "tube12": tube((114.0, -172.0, -15.6), (158.0, -172.0, -15.6), 46.0),
+            "tube12b": tube((206.5, -172.0, -15.6), (250.0, -172.0, -15.65), 44.0),
             "last12": (("wait", ("runs", 271)),),
         },
           "switches": ((1, 0, 1), (2, 1, 0), (3, 1, 2), (4, 2, 3), (5, 3, 4), (6, 4, 5), (7, 5, 4),

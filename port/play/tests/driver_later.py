@@ -6,10 +6,11 @@ The remaining checks cover planning around other players, entering volumes and c
 import math
 import struct
 
-from driver import conditions, later_play, saves, watches
+from driver import later_play, saves, watches
 from driver.enemies import Actor, SWARM
 from driver.later_steps import NO_ANSWER
-from driver.levels import later, level3, level4, level5, level6, level7
+from driver.levels import BY_NUMBER, later, thousand
+from driver.objects import POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive
 from tests.worlds import MADE_UP, NoPlanner, made_up_level, one_wait
 
@@ -39,7 +40,7 @@ def later_conditions_in_order():
     step = ("wait", ("device", 11, 0.5), ("clear", 8), ("ended", 3))
     with made_up_level(one_wait(door=(step,))):
         d, _, logs = begun(MADE_UP, "door")
-        extra = conditions.global_place(8)
+        extra = watches.global_spec(8)
         assert d.s["watch_more"] == (*watches.device_specs(11), extra)
         d.s["later_threads"] = {3: 1}
         d.one_step(2.0, 200, {}, ORIGIN, AHEAD, "door")
@@ -54,15 +55,16 @@ def seated_actor_position():
     """Follow the unit handle to its world center. Fall back to the actor position on either failed read."""
     d = load_drive().Driver(lambda lines: None, lambda: "", lambda text: None)
     actor = Actor(2, 3, 4, ORIGIN)
-    reads = {watches.actor_specs(2).unit: 0xabcd0003, watches.POOL: 1000}
+    pool, unit, slot = 1000, 2000, 3
+    reads = {watches.actor_specs(2).unit: 0xabcd0000 | slot, watches.POOL: pool}
     parts = {}
     d.memory = lambda at, size: parts.get((at, size))
     assert d.middle_of_actor(reads, actor) == ORIGIN
-    parts[1036, 12] = struct.pack("<HBBII", 0xabcd, 1, 0, 0, 2000)
+    parts[pool + slot * POOL_HEADER.size, POOL_HEADER.size] = POOL_HEADER.pack(0xabcd, 1, 0, 0, unit)
     assert d.middle_of_actor(reads, actor) == ORIGIN
-    parts[2048, 12] = struct.pack("<3f", 3, 4, 5)
+    parts[unit + WORLD_MIDDLE, POSITION_SIZE] = struct.pack("<3f", 3, 4, 5)
     assert d.middle_of_actor(reads, actor) == (3, 4, 5)
-    parts[2048, 12] = struct.pack("<3f", 3, math.nan, 5)
+    parts[unit + WORLD_MIDDLE, POSITION_SIZE] = struct.pack("<3f", 3, math.nan, 5)
     assert d.middle_of_actor(reads, actor) == ORIGIN
 
 
@@ -70,10 +72,13 @@ def seated_actor_position():
 def later_goals():
     """Every goal but the last is a volume the level has or a wait that is told, and none is in two levels; the last
     one is the level's end."""
+    assert list(BY_NUMBER) == list(range(3, 8))
+    for number, level in BY_NUMBER.items():
+        assert level.THOUSAND == thousand(number)
+        assert set(later.ALL_GOALS).isdisjoint(level.GOALS)
     levels = later.LEVELS
     assert sorted(lv["thousand"] for lv in levels.values()) == list(range(5000, 13000, 1000))
     assert len(set(later.ALL_GOALS)) == len(later.ALL_GOALS)
-    assert not set(later.ALL_GOALS) & set(level3.GOALS + level4.GOALS + level5.GOALS + level6.GOALS + level7.GOALS)
     for count, lv in levels.items():
         for g in lv["goals"]:
             assert later.level_of(g) == count, g
@@ -112,6 +117,11 @@ def check_step(name, what, rest):
 @check
 def later_waits():
     """Each step of a wait is of a kind the driver knows, with what that kind needs."""
+    for name, distance, height in (("tube12", 46.0, -15.6), ("tube12b", 44.0, -15.65)):
+        start, align, cross = later.LEVELS[later.level_of(name)]["waits"][name]
+        assert start[0] == "stand" and start[2] == ("near", start[1], 1.0)
+        assert align == ("fall", (*start[1], 3.0), ("near", start[1], 0.2), ("ticks", 300))
+        assert cross[0] == "fall" and cross[1][2:] == (height, distance) and cross[2] == ("near", cross[1][:3], 2.5)
     for lv in later.LEVELS.values():
         for name, steps in lv["waits"].items():
             for what, *rest in steps:

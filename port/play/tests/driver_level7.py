@@ -15,6 +15,9 @@ from tests.driver_levels import level_reads
 ROOM, ON_LIFT = (0.3, 109.5, 52.0), (0.5, 83.0, 40.0)
 # a script's calls as level_state.py records them, under way and in a wait of its own
 RUNS, WAITING = "f33,f21,f0", "f13,f21,f0"
+# Script 224 wakes 221 when the hall's south door is free. Script 208 has yet to start.
+BEFORE_SOUTH_DOOR = {208: "", 224: "f5,f21,f0"}
+SOUTH_DOOR_FREE = {208: "", 221: "f0", 224: "f6,f21,f0"}
 SOUTH = (0.0, -1.0, 0.0)
 NO_COMBAT_HEIGHT = -50  # A height limit this far below the unit excludes every nearby enemy.
 
@@ -30,6 +33,13 @@ def seventh_level_ways():
     assert levels.WAYS["mouth7"][:-1] == levels.WAYS["lift7"][:6]
     assert levels.WAYS[4018][-4:] == levels.WAYS[4019][:4]
     assert levels.WAYS[4019] == levels.WAYS[4020][:-2]
+    # The return through the tower retraces the lower hall and both stairs between different endpoints.
+    hall = levels.WAYS[3064][:-2]
+    lower = levels.WAYS[3062][:-1]
+    upper = levels.WAYS[3058][-3:] + levels.WAYS[3059][2:4]
+    assert levels.WAYS[4068][:-1] == hall[::-1]
+    assert levels.WAYS[4067] == lower[::-1]
+    assert levels.WAYS[4076][:5] == upper[::-1]
     # from the bridge at the shaft's foot, where the game saves, every way goes through the door at its end, y 82.2,
     # first
     for g in (4018, 4019, 4020):
@@ -119,8 +129,7 @@ def passage_is_held():
     for tick, who, done in ((710, foe, False), (1000, foe, False), (1100, [], False), (1230, [], False),
                             (1245, [], True)):
         w.d.s["actors"] = who
-        assert w.passes("mouth7", (0.5, 91.2, 52.0),
-                        tick) if done else w.stands("mouth7", (0.5, 91.2, 52.0), tick), tick
+        assert w.matches_wait("mouth7", level7.LIFT_MOUTH, tick, done), tick
 
 
 @check
@@ -235,9 +244,9 @@ def hall_under_the_ledge():
     Restoring a save from before that signal sends the unit back to the stand until the door is free again."""
     w, full, low = Waits("yard7"), Vitality(30.0, 70.0, 1.0, 1.0), Vitality(30.0, 70.0, 1.0, 0.4)
     d, at = w.d, level7.YARD
-    d.s["threads"] = {208: "", 224: "f5,f21,f0"}
+    d.s["threads"] = BEFORE_SOUTH_DOOR
     assert w.stands("yard7", at, 650)
-    d.s.update(threads={208: "", 221: "f0", 224: "f6,f21,f0"}, vitality=low)
+    d.s.update(threads=SOUTH_DOOR_FREE, vitality=low)
     assert w.stands("yard7", at, 655)
     d.s.update(threads={208: "", 221: ""}, vitality=full)
     assert w.passes("yard7", at, 660)
@@ -275,7 +284,7 @@ def room_between_two_doors():
                                            (1020, 0.0, "", 1.0, True), (640, 0.0, "", 1.0, False),
                                            (660, 0.6, "", 1.0, False), (965, 0.0, "", 1.0, True)):
         w.d.s.update(devices={356: door}, threads={233: runs}, vitality=Vitality(30.0, 70.0, 1.0, shield))
-        assert w.passes("door7", level7.DOOR, tick) if done else w.stands("door7", level7.DOOR, tick), tick
+        assert w.matches_wait("door7", level7.DOOR, tick, done), tick
     assert w.passes("door7", (0.1, 36.0, 20.0), 1100)
 
 
@@ -291,7 +300,7 @@ def core_is_won():
                                            (2310, [], "", 1, False), (2400, [], "", 1, False),
                                            (2470, [], "", 2, False), (2480, [], "f15,f21,f0", 2, True)):
         w.d.s.update(actors=who, threads={236: runs, 252: WAITING}, vitality=Vitality(1, 1, 1.0, 0.5 if who else 1.0))
-        assert w.passes("core7", level7.CORE_DOOR, tick) if done else w.stands("core7", level7.CORE_DOOR, tick), tick
+        assert w.matches_wait("core7", level7.CORE_DOOR, tick, done), tick
         assert w.presses("press a-button") == presses, (tick, w.lines_sent)
     assert w.d.s["trail"] == [] == w.d.s["trail_healed"]
 

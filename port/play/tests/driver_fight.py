@@ -480,12 +480,13 @@ def fight_changes_weapon():
                 d.s["fight"]["on_it"] = 0
             assert d.fight(1.0 + k, 1000 + 16 * k, ORIGIN, AHEAD)
         assert sum("y-button" in l for l in sent) == swaps, (rounds, sent)
-    d.s["fight"]["at_it"], d.s["actors"] = 11, [Actor(4, 60, 3, (3.0, 0.0, 0.25))]
+    d.s["fight"]["at_it"] = shooting.SWAP_AFTER - 1
+    d.s["actors"] = [Actor(4, 60, 3, (3.0, 0.0, 0.25))]
+    last_burst = d.s["fight"]["burst"]
     for tick in (1190, 1193, 1196):
         assert d.fight(5.0, tick, ORIGIN, AHEAD)
-    ticks_per_burst = 15
-    assert abs(d.s["fight"]["at_it"] - (14 + 3 + 3) / ticks_per_burst) < 0.001 and \
-            sum("y-button" in l for l in sent) == 1, d.s["fight"]
+        assert abs(d.s["fight"]["at_it"] - (tick - last_burst) / shooting.HOLD) < 0.001, d.s["fight"]
+    assert sum("y-button" in l for l in sent) == 1, d.s["fight"]
 
 
 @check

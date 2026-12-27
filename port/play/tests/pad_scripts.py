@@ -529,6 +529,7 @@ def reader_pads_and_ticks():
         assert [n for n, _ in problems] == list(range(8, 16)), problems
         assert problems[0][1] == problems[1][1] == "pad takes a number from 1 to 4"
         assert "plug takes a time in seconds" in problems[6][1]
+        assert pad_script.script_steps(["43t pad 1 plug"])[1] == []
         assert pad_script.read_script(os.path.join(pad_script.SCRIPTS, "campaign.txt"))[0][0]["pad"] == 1
         # 'level' alone as the script's first line: the next level, the first after the start
         with open(path, "w") as f:

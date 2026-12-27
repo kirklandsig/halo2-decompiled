@@ -21,8 +21,9 @@ LIST_COUNT_LIMIT = 100000      # reject counts at or above this value
 MACHINES, MACHINE_SIZE, TYPES, TYPE_SIZE = 0xa8, 0x48, 0xb0, 0x28
 TYPE_TAG_INDEX = 4
 WEAPONS, WEAPON_SIZE = 0x90, 0x54       # (a placed one begins as a machine does: type, script object, flags, place)
-VOLUMES = 0x108
+VOLUMES, VOLUME_CARRIER = 0x108, 4
 STRUCTURES, STRUCTURE_SIZE = 0x210, 0x44
+LOADED_SECTION_POINTER, COLLISION_MESH_POINTER = 4, 0x18
 # Placement fields shared by machines and weapons (include/scenario_object_placement.h).
 OBJECT_POSITION, OBJECT_YAW = 0x08, 0x14
 STRUCTURE_MASK, ORIGIN_STRUCTURE, STRUCTURE_POLICY = 0x26, 0x2c, 0x30
@@ -93,8 +94,9 @@ class MapFile:
             raise ValueError("the level has %d structures, and no number %d" % (n, index))
         place, size, address = self.get(a + index * STRUCTURE_SIZE, "<3I")
         self.parts = self.parts[:2] + [(address, size, place)]
-        structure = self.word(address + 4)
-        self.symbols = {"g_loaded_level_section": structure, "g_structure_collision_bsp": self.word(structure + 0x18)}
+        structure = self.word(address + LOADED_SECTION_POINTER)
+        collision = self.word(structure + COLLISION_MESH_POINTER)
+        self.symbols = {"g_loaded_level_section": structure, "g_structure_collision_bsp": collision}
 
     def boxes(self):
         """The trigger volumes as drive.py's watches read them."""
@@ -106,7 +108,7 @@ class MapFile:
         """The script object number of what trigger volume INDEX hangs on (its box is then a place of that object's own
         frame), or -1 for one of the level's own."""
         n, a = self.list(self.scenario + VOLUMES)
-        return self.get(a + VOLUME_SIZE * index + 4, "<h")[0] if 0 <= index < n else -1
+        return self.get(a + VOLUME_SIZE * index + VOLUME_CARRIER, "<h")[0] if 0 <= index < n else -1
 
     def machines(self):
         """The placed machines, each as machine() has it."""

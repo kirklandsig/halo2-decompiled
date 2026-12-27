@@ -159,8 +159,7 @@ class Level2:
         waits = ("function", WAIT_FUNCTION) in calls[:at]
         late = tick - l2["looks_from"] > 6000
         if inner == WALK_TEST and waits or late:
-            timed = "\n".join(["0 " + l2["rest_lines"][0].split(" ", 1)[1]] + l2["rest_lines"][1:])
-            _, ticks, _ = step_ticks(timed)
+            _, ticks, _ = step_ticks("\n".join(l2["rest_lines"]))
             l2.update(phase="wait", looked=True, secs=seconds, rest=pos, ticks=ticks)
             # (the facing had not settled at the level's first sample)
             self.record_start_frame(pos, fw)

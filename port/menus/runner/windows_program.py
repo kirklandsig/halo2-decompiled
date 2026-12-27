@@ -93,7 +93,7 @@ class HeldCache:
             self.did = "kept"
 
     def close(self):
-        self.play.cache_unlock(self.lock)
+        self.play.release_lock(self.lock)
         self.lock = None
 
 

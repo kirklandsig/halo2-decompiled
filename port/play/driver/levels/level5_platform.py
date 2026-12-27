@@ -30,6 +30,8 @@ QUIET = 900
 # nobody came after before the unit goes down
 SLOPE_HEAD = [(4.0, 0.0, 2.96), (2.0, 0.0, 2.96), (0.4, 0.0, 2.96), (-0.5, 0.0, 2.96)]
 SLOPE_FOOT, CALL_QUIET, CALLS = (-4.3, 0.0, 1.2), 300, 3
+# Ticks between attempts, from arrival to the deadline, and from the last attempt to the return to the front.
+CALL_INTERVAL, CALL_DEADLINE, RETURN_DELAY = 75, 400, 45
 # the roof over the slope, which few see, for a hurt unit: by one of the two lanes beside it to its back end and up;
 # and from it off its front
 ROOF = [(3.4, 1.5, 2.96), (0.8, 1.6, 2.96), (-3.8, 1.4, 3.56), (-4.2, 0.6, 3.56), (-3.6, 0.0, 3.72), (-2.4, -0.1, 4.3)]
@@ -304,13 +306,13 @@ class Platform:
                 seconds, tick, self.where(pos), len(self.crew(0.4, 2.5)), s.get("grenades")))
         held = sum(s.get("grenades") or (0, 0))
         most = 1 if not held or s.get("last_call_at") else 2
-        if tick - c["at"] >= 75 and c["call_tries"] < most and tick - c["tick"] < 400:
+        if tick - c["at"] >= CALL_INTERVAL and c["call_tries"] < most and tick - c["tick"] < CALL_DEADLINE:
             if self.look_to(self.on_platform(SLOPE_FOOT), pos, fw, tick):
                 return
             c["call_tries"], c["at"] = c["call_tries"] + 1, tick
             self.send(["+0 stick left 0 0", "+0 press %s 4t" % ("left-trigger" if held else "right-trigger")])
             self.log("t%d %s down the slope from %s" % (tick, "a grenade" if held else "a shot", self.where(pos)))
-        elif tick - c["at"] >= 45:
+        elif tick - c["at"] >= RETURN_DELAY:
             s["call"], s["last_call_at"], s["calls"], s["fronts_due"] = None, tick, s.get("calls", 0) + 1, s.get("fronts", 0) + 1
             self.reset_walk()
 
@@ -331,8 +333,9 @@ class Platform:
             near = [q for q in (self.body_frame(a.place) for a in self.foes()) if abs(q[0]) <= 7.0 and
                     0.8 <= abs(q[1]) <= 3.0 and q[2] >= 2.4]
             left = sum(1 for q in near if q[1] > 0)
-            r = s["roof5"] = {"tick": tick, "side": 1 if left < len(near) - left or 2 * left == len(near) and
-                              at[1] >= 0 else -1}
+            right = len(near) - left
+            take_left = left < right or (left == right and at[1] >= 0)
+            r = s["roof5"] = {"tick": tick, "side": 1 if take_left else -1}
             s["call"], s["lured"], s["roofed"] = None, None, tick
             self.fight_end(tick, "to the roof")
             s.pop("pending", None)

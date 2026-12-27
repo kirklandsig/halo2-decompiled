@@ -176,13 +176,18 @@ EDGES = ("aboard5",)
 AMBUSH = {"aboard5": (1072.0, 1077.7, 637.0, 642.0, -7.9, -6.4)}
 
 
+def door_by_global(driver, number, maximum, message):
+    """Treat a set or unread global as an open door. Goals.hold rounds the wait down to multiples of 600 ticks."""
+    told = driver.script_global(number)
+    return told is None or bool(told), maximum, message, 600
+
+
 def door2061(driver):
     """Check whether the unit can proceed through the doors before volume 61.
     The first result is True if global 33 is set or unread. Goals.hold then ends the wait for this goal.
     Script 298 unlocks the doors when script 287 sets global 33, some time after script 291
     sees the unit in volumes 31 and 33."""
-    told = driver.script_global(33)
-    return told is None or bool(told), 6000, "global 33 not set, the doors shut (%d of at most %d ticks)", 600
+    return door_by_global(driver, 33, 6000, "global 33 not set, the doors shut (%d of at most %d ticks)")
 
 
 def door2032(driver):
@@ -190,11 +195,9 @@ def door2032(driver):
     The first result is True if global 26 is set or unread. Goals.hold then ends the wait for this goal.
     Script 299 opens the door when script 301 sets global 26. That happens when both groups in the hall
     are dead or after about 7,000 ticks."""
-    told = driver.script_global(26)
-    return told is None or bool(told), 9000, "global 26 not set, the door shut (%d of at most %d ticks)", 600
+    return door_by_global(driver, 26, 9000, "global 26 not set, the door shut (%d of at most %d ticks)")
 
 
-# Goals.hold rounds the elapsed ticks in both door messages down to multiples of 600.
 DOORS = {2061: door2061, 2032: door2032}
 
 

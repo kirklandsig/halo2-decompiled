@@ -53,8 +53,11 @@ class Planner:
         If memory is short or that process is busy, leave the request for a later call.
         Once requested, a structure stays in requested_ahead even if its process fails."""
         wanted = [st for st in structures if st not in self.requested_ahead]
-        if not self.kept or not wanted or self.laying is not None and self.laying.poll() is None or \
-                memory_free() < AHEAD_FREE:
+        if not self.kept or not wanted:
+            return
+        if self.laying is not None and self.laying.poll() is None:
+            return
+        if memory_free() < AHEAD_FREE:
             return
         self.requested_ahead.update(wanted)
         self.laying = subprocess.Popen(self.command + ["--run", str(os.getpid()), "--lay", ",".join(map(str, wanted))],

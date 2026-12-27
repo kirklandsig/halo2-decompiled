@@ -31,7 +31,7 @@ class Conditions:
     # ---- the level
 
     def until_global(self, at, n, is_set=True):
-        value = at.reads.get(global_place(n))
+        value = at.reads.get(watches.global_spec(n))
         return "global %d %s" % (n, "set" if is_set else "clear") if isinstance(value, int) and \
                 bool(value & 0xff) == is_set else None
 

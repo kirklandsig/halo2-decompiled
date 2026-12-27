@@ -8,7 +8,7 @@ A numeric goal is THOUSAND plus the volume number. Levels 4 and 5 share START as
 the world's axes. The routes follow the collision mesh from ways.py."""
 import math
 
-from driver.geometry import box_at, flat
+from driver.geometry import flat
 
 NAME = "fourth"
 THOUSAND = 1000
@@ -26,6 +26,7 @@ DWELL = dict((goal, 5) for goal in GOALS if isinstance(goal, int))
 TOLD = {1016: 37, 1018: 36, 1023: 32, 1029: 29, 1037: 28, 1041: 24, 1050: 20, 1051: 14, 1053: 13, 1084: 9, 1065: 3}
 # scripts whose calls and termination the driver logs
 WATCHED_SCRIPTS = (404, 405, 402, 399, 377, 374, 372, 362, 342, 330, 312, 297, 287, 266, 245, 230, 201, 196, 178)
+YARD_REACHED, GATE_OPEN = 43, 44     # script globals
 GATE = (21.08, 17.96, -0.79)
 YARD = (10.45, 15.2, -1.57)                 # the stand between the waves: in volumes 67 and 79, not in 11 or 68
 # The ways to them, as the third level's.
@@ -92,6 +93,7 @@ LEADS = {1016: [([(12.05, 32.05, -1.57), (12.05, 29.05, -1.57)] + NOOK, 0),
 # yard and from the nook under it; the west walkway; the start's own floor; and, by two ways, the yard's floor
 # behind the wall in the north
 SIDE_ROOM = [(20.45, 28.65, -1.57), (24.85, 28.65, -0.43), (25.25, 29.05, -0.43), (25.25, 30.45, -0.43)]
+BEHIND_NORTH_WALL = [(20.05, 37.45, -1.57), (20.65, 38.05, -1.57), (23.45, 37.65, -1.57), (24.45, 37.85, -1.57)]
 HUNTS = ([(12.85, 20.65, -1.57)] + SIDE_ROOM,
          [(22.05, 29.45, -1.47), (21.85, 30.25, -1.37), (21.45, 30.65, -1.37), (20.45, 30.65, -1.55),
           (19.85, 30.05, -1.57), (20.05, 29.05, -1.57)] + SIDE_ROOM,
@@ -99,11 +101,9 @@ HUNTS = ([(12.85, 20.65, -1.57)] + SIDE_ROOM,
                     (10.25, 23.45, 0.13)],
          WEST_WALK[:3] + [(9.65, 32.45, 0.13), (10.25, 33.45, 0.13), (12.65, 33.25, 0.13), (15.65, 31.45, 0.13)],
          [(10.45, 11.45, -1.57), (10.25, 4.45, -0.36), (9.85, 4.05, -0.33), (6.65, 3.85, -0.33)],
-         [(18.85, 27.05, -1.63), (19.25, 32.05, -1.63), (20.05, 37.45, -1.57), (20.65, 38.05, -1.57),
-          (23.45, 37.65, -1.57), (24.45, 37.85, -1.57)],
+         [(18.85, 27.05, -1.63), (19.25, 32.05, -1.63)] + BEHIND_NORTH_WALL,
          [(12.05, 30.05, -1.57), (10.65, 26.05, -1.57), (10.85, 24.65, -1.57), (12.25, 24.25, -1.57),
-          (13.85, 24.65, -1.57), (17.25, 29.45, -1.63), (19.25, 33.85, -1.63), (20.05, 37.45, -1.57),
-          (20.65, 38.05, -1.57), (23.45, 37.65, -1.57), (24.45, 37.85, -1.57)])
+          (13.85, 24.65, -1.57), (17.25, 29.45, -1.63), (19.25, 33.85, -1.63)] + BEHIND_NORTH_WALL)
 # The road from the low ground beside volume 43, where friends come with a vehicle, to the level's last volume: 1.2 to
 # 1.6 free on both sides, round the crates, the scenery and the machines that the meshes do not have.
 ROAD = (
@@ -237,12 +237,12 @@ class Level4:
         Return True for either goal, including while the unit waits. Return False for other goals."""
         s = self.s
         if goal == "waves4":
-            if self.script_global(43):
+            if self.script_global(YARD_REACHED):
                 self.passed(seconds, tick, pos, "global 43 set: script 377 has seen the unit in the yard")
             else:
                 self.waves4(seconds, tick, pos, fw)
         elif goal == "gate4":
-            if self.script_global(44) or (self.device(101) or 0.0) >= 0.9:
+            if self.script_global(GATE_OPEN) or (self.device(101) or 0.0) >= 0.9:
                 self.passed(seconds, tick, pos, "the gate is open (device 101)")
             elif not self.look_at(self.unframe(GATE), pos, fw, tick) and s.get("gate_said") != self.passed_at():
                 s["gate_said"] = self.passed_at()
@@ -263,9 +263,4 @@ class Level4:
                 self.healed() and \
                 self.hunt(seconds, tick, pos, fw, 40.0):
             return
-        yard = self.unframe(YARD) + (START[2] + YARD[2],)
-        if flat(pos, yard) > 1.0:
-            if self.approach("yard", box_at(yard, 0.8, 1.0), pos, fw, tick, seconds):
-                self.reset_walk()
-        else:
-            self.rest(fw, tick)
+        self.stand_at("yard", YARD, seconds, tick, pos, fw)

@@ -6,7 +6,7 @@ so the driver can look up a goal without knowing its level."""
 from driver.levels import later, level3, level4, level5, level6, level7
 
 WITH_WAYS = (level3, level4, level5, level6, level7)
-BY_NUMBER = {3: level3, 4: level4, 5: level5, 6: level6, 7: level7}
+BY_NUMBER = dict(enumerate(WITH_WAYS, start=3))
 
 
 def thousand(number):

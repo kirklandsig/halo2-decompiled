@@ -14,6 +14,7 @@ from driver.levels import level3, level4, level5, level6
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check, facing
 from tests.driver_levels import level_reads
+from tests.driver_weapons import RIGHT_SLOT_0
 
 ON_LIFT, AT_PANEL = (122.9, 0.1, 64.5), (147.7, 5.9, 40.8)
 # Device numbers in the level script.
@@ -33,6 +34,7 @@ def sixth_level_ways():
     assert ways[3009][-3:] == ways[3010][3:6]
     assert ways[3010][-5:] == ways[3011][:5] and ways[3011][2][-1] == "jump"
     assert ways[3012][-5:] == ways[3013][:5]
+    assert ways[3014][-3:] == ways["lift6"] and ways["lift6"][1:] == ways["west6"][:2]
     assert ways["west6"][-5:] == ways["ride6"][:-1] and ways["ride6"][-2:] == [level6.LIFT_WEST, level6.LIFT]
     assert ways["panel6"][-5:] == ways[3047][4::-1]
     assert levels.ARMS["lift6"] == ((((126.3, 0.1, 62.93), (127.37, 2.2, 62.93)), (120.0, 131.0, -4.5, 4.6)),)
@@ -89,7 +91,7 @@ def friends_of_the_sixth_level():
 @check
 def blade_has_no_rounds():
     """Of two weapons with a charge, the one that is the blade counts as empty."""
-    reads = {watches.HELD: 0xff00}
+    reads = {watches.HELD: RIGHT_SLOT_0}
     for i, handle in enumerate((0x30001, 0x40002)):
         reads.update(zip(watches.weapon_specs(i), (handle, 0, struct.pack("<f", 0.1 * i))))
         reads.update(zip(watches.magazine_specs(i), (7 + i, 0, 0)))
@@ -133,7 +135,7 @@ def lift_comes_up():
     w = Waits("lift6", since=250)
     for tick, place, up in ((300, 0.3, False), (400, 0.1, False), (440, 0.0, False), (460, 0.0, True)):
         w.d.s["devices"][LIFT] = place
-        assert w.passes("lift6", (126.3, 0.1, 64.5), tick) if up else w.stands("lift6", (126.3, 0.1, 64.5), tick), tick
+        assert w.matches_wait("lift6", level6.LIFT_SIDE, tick, up), tick
     assert w.stands("west6", (124.0, -3.0, 64.5), 480) and w.passes("west6", (121.3, 0.3, 64.5), 490)
 
 
@@ -205,7 +207,7 @@ def gallery_doors_in_turn():
     """Each door of the last room's gallery is gone to in its turn, and the unit goes through the one that opens. It
     never searches for another way there."""
     w = Waits("halls6", since=5000)
-    went, w.d.approach = [], lambda goal, box, *a, **k: went.append(box.corner[1] + 0.4)
+    went, w.d.approach = [], lambda goal, box, *a, **k: went.append(geometry.centre(box)[1])
     for tick, pos, doors, y in ((5010, (127.0, 0.0, 26.5), (0.0, 0.0), 6.4),
                                 (5600, (122.5, 6.4, 28.0), (0.0, 0.0), None),
                                 (6210, (122.5, 6.4, 28.0), (0.0, 0.0), -6.4),
@@ -270,12 +272,13 @@ def flight_of_the_sixth_level():
     w = Waits("board6")
     d, sky = w.d, Flight(w)
     d.s["globals"][27] = 0
-    for end, low, high in ((level6.LOOK_ROUND[-1], 26.5, 28.6), (level6.FLIGHT[-1], 54.4, 57.0)):
-        assert d.peeked() == (end is level6.FLIGHT[-1])
+    for first_flight, end, low, high in ((True, level6.LOOK_ROUND[-1], 26.5, 28.6),
+                                         (False, level6.FLIGHT[-1], 54.4, 57.0)):
+        assert d.peeked() == (not first_flight)
         out, seen = sky.fly()
         assert geometry.flat(out, end) < 3.1 and low < out[2] < high, (out, len(seen))
         assert all(q[2] < 51.0 for q in seen if q[0] > 65.0 and abs(q[1]) < 20.0) and max(q[1] for q in seen) > 100.5
-        if end is level6.LOOK_ROUND[-1]:
+        if first_flight:
             d.s.update(seat=None, goal=level6.GOALS.index("board6"))
             # (no vehicle until then)
             assert not d.fly(1.0, sky.tick + 4, out) and d.peeked() and not d.by_road(out)

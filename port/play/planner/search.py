@@ -10,6 +10,8 @@ MOST = 900000           # the places one search looks at
 STEEP = 1.0             # rise per horizontal unit above which a climb of more than 0.5 costs extra
 HELD = 30.0             # what a place that held the unit costs more
 JUMP_PENALTY, STEEP_PENALTY = 3.0, 15.0
+LIFT_RADIUS_SQUARED = 50                   # squared distance in grid columns, exclusive
+LIFT_APPROACH_PENALTY, LIFT_RIDE_COST = 2.0, 3.0
 EDGE_WEIGHT, FALL_WEIGHT = 0.15, 0.8       # extra cost per unit of travel
 INITIAL_COST_LIMIT = 1e9                   # a first route to a place must cost less than this
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -65,13 +67,17 @@ class Grid(menu_fight.Ways):
                 for y in range(column[1] - reach, column[1] + reach + 1)
                 for i, h in enumerate(self.mesh.floors.get((x, y), ())) if abs(h - height) < close]
 
+    def wall_layers(self, z):
+        """Return the mask of layers where a solid column blocks the unit standing at height z."""
+        return self.mesh.layers(z + 0.3, z + 1.2)
+
     def deep(self, place):
         """Score the risk of a fall in eight directions. Stop at a wall. A missing floor within two columns
         adds 1, one three or four columns away adds 0.4. The unit can stray 0.8 from its route."""
         got = self.falls.get(place)
         if got is None:
             z, got, mesh = self.height(place), 0, self.mesh
-            body = mesh.layers(z + 0.3, z + 1.2)
+            body = self.wall_layers(z)
             for dx, dy in SIDES:
                 for k in (1, 2, 3, 4):
                     column = (place[0] + dx * k, place[1] + dy * k)
@@ -100,7 +106,7 @@ class Grid(menu_fight.Ways):
         "#" marks a wall or a narrower gap."""
         size, z, mesh = menu_fight.CELL, at[2], self.mesh
         x, y, n = int(at[0] // size), int(at[1] // size), int(reach / size)
-        body = mesh.layers(z + 0.3, z + 1.2)
+        body = self.wall_layers(z)
 
         def letter(column):
             if any(-1.5 <= h - z <= 1.3 for h in mesh.floors.get(column, ())):
@@ -144,11 +150,12 @@ class Search:
         if not low:
             return
         z = self.grid.height(low)
-        for place in self.grid.around(low, 7, z, 0.6):
-            if 0 < (place[0] - low[0]) ** 2 + (place[1] - low[1]) ** 2 < 50:
-                self.worse[place] = max(self.worse.get(place, 0.0), 2.0)
+        reach = math.isqrt(LIFT_RADIUS_SQUARED - 1)
+        for place in self.grid.around(low, reach, z, 0.6):
+            if 0 < (place[0] - low[0]) ** 2 + (place[1] - low[1]) ** 2 < LIFT_RADIUS_SQUARED:
+                self.worse[place] = max(self.worse.get(place, 0.0), LIFT_APPROACH_PENALTY)
         for place in self.grid.around(low, 0, z, 0.5) if high else ():
-            self.carried.setdefault(place, []).append((high, 3.0, "carried"))
+            self.carried.setdefault(place, []).append((high, LIFT_RIDE_COST, "carried"))
 
     def way(self, start, left):
         """Return (route, goal reached, distance left). Each route step is (place, how it was reached).

@@ -69,6 +69,7 @@ TEAM = UNIT + "0x138:2"
 # the numbers of the weapons in its right hand and in its left one, a byte each (include/unit_record.h), and two counts
 # of a byte, the grenades of each kind
 HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
+CHARGE_SPENT_LIMIT = 0.98   # at this fraction spent, count an energy weapon as empty
 RIGHT, LEFT = 0, 8          # where in HELD each hand's number begins
 
 
@@ -112,7 +113,7 @@ def rounds(reads, blade=None):
             continue
         n = (both & 0xffff) + (both >> 16 & 0xffff)
         spent = number(spent)
-        if not n and spent is not None and spent < 0.98 and (spent > 0.0 or charged(reads, i)):
+        if not n and spent is not None and spent < CHARGE_SPENT_LIMIT and (spent > 0.0 or charged(reads, i)):
             n = max(1, int(100 * (1.0 - spent) + 0.5))
         if handle == blade:
             n = 0
@@ -253,8 +254,9 @@ def node_address(address, record):
     return address + struct.unpack_from("<h", record, NODE_OFFSET)[0]
 
 
-# ---- the actors (the pool g_actors, 0x888 bytes a record, include/squads.h): so many of its records are read
+# ---- the actors (g_actors, include/squads.h)
 ACTORS_WATCHED = 32
+ACTOR_SIZE = 0x888
 # what the actors know of (the pool g_prop_references; s_prop_node_view in include/slot_handler.h): its records, how
 # many of them may be in use, the size of one, and in it the object, how well the actor sees that, and the next one the
 # actor knows of (sights in enemies.py)
@@ -268,14 +270,15 @@ ActorSpecs = collections.namedtuple("ActorSpecs", "used unit squad place team vi
 def actor_specs(i):
     """Whether the record is in use, its unit, its squad, and that unit's place, team and vitality."""
     obj = object_spec("ac%d" % i)
-    return ActorSpecs("g_actors->0x44->0x%x:2" % (0x888 * i), "ac%d=g_actors->0x44->0x%x" % (i, 0x888 * i + 0x18),
-                      "g_actors->0x44->0x%x" % (0x888 * i + 0x30), obj + "0x64:float3", obj + "0x138:2",
+    offset = ACTOR_SIZE * i
+    return ActorSpecs("g_actors->0x44->0x%x:2" % offset, "ac%d=g_actors->0x44->0x%x" % (i, offset + 0x18),
+                      "g_actors->0x44->0x%x" % (offset + 0x30), obj + "0x64:float3", obj + "0x138:2",
                       obj + "0xe4:float4")
 
 
 def first_known(i):
     """The first of what actor i knows of, the newest."""
-    return "g_actors->0x44->0x%x" % (0x888 * i + 0x58)
+    return "g_actors->0x44->0x%x" % (ACTOR_SIZE * i + 0x58)
 
 
 # ---- the screens: the window manager's current screen of each watched window, the front one first, its number and the widget

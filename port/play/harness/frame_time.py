@@ -136,4 +136,4 @@ def work_per_frame(notes, start, end=None):
         return None
     return {"from frame": first, "to frame": last, "frames": last - first,
             "counters": [{"name": k, "per frame": round((n - before[k]) / float(last - first), 1)}
-                         for k, n in after.items() if n != before.get(k, n)]}
+                         for k, n in after.items() if k in before and n != before[k]]}

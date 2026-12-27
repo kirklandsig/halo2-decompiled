@@ -40,8 +40,8 @@ from harness.pad_script import SCRIPTS, find_script, read_script, script_steps  
 from harness.pictures import FrameKeeper, frame_numbers  # noqa: E402
 from harness.report import report_text  # noqa: E402
 # what port/menus, port/longrun and port/winplay use of the harness, through this file
-from harness.folders import CACHE_DRIVES, cache_lock, cache_unlock, copy_saves, forget_preferences  # noqa: E402, F401
-from harness.folders import freeze_preferences, lock_holder, take_lock  # noqa: E402, F401
+from harness.folders import CACHE_DRIVES, cache_lock, copy_saves, forget_preferences  # noqa: E402, F401
+from harness.folders import freeze_preferences, lock_holder, release_lock, take_lock  # noqa: E402, F401
 from harness.network import loopback_env, online_loopback  # noqa: E402, F401
 from harness.pad_script import BUTTONS  # noqa: E402, F401
 from harness.pictures import bmp_pixels, frame_note_number  # noqa: E402, F401

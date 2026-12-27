@@ -5,7 +5,7 @@ import math
 from itertools import chain
 
 from driver import watches
-from driver.conditions import At, StepKey, device_value, global_place
+from driver.conditions import At, StepKey, device_value
 from driver.geometry import box, centre, flat, inside
 from driver.later_rides import OFFER
 from driver.level_changes import KEPT
@@ -80,7 +80,7 @@ class LaterPlay:
                 want += [x for n in about for x in watches.parked_specs(n)] + [OFFER]
             for name, *numbers in conditions:
                 if name in ("global", "clear"):
-                    want.append(global_place(numbers[0]))
+                    want.append(watches.global_spec(numbers[0]))
                 elif name == "device":
                     want += watches.device_specs(numbers[0])
                     devices.add(numbers[0])

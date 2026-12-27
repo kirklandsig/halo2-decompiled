@@ -60,16 +60,21 @@ def driver_refused():
         refused(["--name", "drv", "--out", out, "--dry-run", *bad])
 
 
+def check_rejected(parse, inputs):
+    """Require the parser to raise ValueError for each invalid input."""
+    for bad in inputs:
+        try:
+            parse(bad)
+        except ValueError:
+            continue
+        raise AssertionError("taken: %r" % bad)
+
+
 @check
 def hand_over_marks():
     """The marks between which the driver takes over come in pairs; a script without them stays whole."""
     begins, ends = script_copy.HAND_OVER + "\n", script_copy.GIVEN_BACK + "\n"
-    for bad in (begins + "+1t stick left 0 0\n", ends + begins, begins + begins + ends):
-        try:
-            script_copy.drive_cut(bad)
-        except ValueError:
-            continue
-        raise AssertionError("taken: %r" % bad)
+    check_rejected(script_copy.drive_cut, (begins + "+1t stick left 0 0\n", ends + begins, begins + begins + ends))
     assert script_copy.drive_cut("1 press a-button\n") == ("1 press a-button\n", [], 0)
 
 
@@ -78,12 +83,8 @@ def beside_words():
     """The words that link.py hands on to the driver."""
     assert beside.split_words(["--script", "S", "--log", "G", "--opt", "a=1", "--opt", "b=2"]) == {
         "--script": "S", "--log": "G", "--held": None, "--opt": ["a=1", "b=2"]}
-    for bad in (["--script", "S"], ["--script", "S", "--log"], ["--script", "S", "--log", "G", "--watch", "x"]):
-        try:
-            beside.split_words(bad)
-        except ValueError:
-            continue
-        raise AssertionError("taken: %s" % bad)
+    check_rejected(beside.split_words, (["--script", "S"], ["--script", "S", "--log"],
+                                        ["--script", "S", "--log", "G", "--watch", "x"]))
 
 
 class BesideRun:

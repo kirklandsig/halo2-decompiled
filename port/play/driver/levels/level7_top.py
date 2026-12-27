@@ -268,7 +268,6 @@ class Top:
             s.pop("web", None)
         if not self.walk_web("part %d" % n, self.swung(s["stand7"]), 0.5, seconds, tick, pos, fw):
             return
-        s["cutting"] = tick
         # (the machine swings, and nothing harms its parts)
         if found[n]["proof"] or self.script_global(36) and not self.script_global(30):
             self.rest(fw, tick)
@@ -360,8 +359,8 @@ class Top:
         Return False if the unit holds a blade or has no rounds in its current weapon."""
         s = self.s
         there = [a for a in self.foes(pos, 4.0, 0.6) if self.sees(a)]
-        (_, blade_in_hand), (rounds, _) = self.blade_carried_and_in_hand(), s.get("rounds") or (0, 0)
-        if not there or blade_in_hand or not rounds:
+        rounds, _ = s.get("rounds") or (0, 0)
+        if not there or self.blade_in_hand() or not rounds:
             return False
         if not 0 <= tick - s.get("landing7", tick + 1) < 3000:
             s["landing7"] = tick

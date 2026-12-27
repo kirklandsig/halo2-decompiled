@@ -11,8 +11,9 @@ from driver import levels, options, watches
 from driver.enemies import Actor
 from driver.geometry import heading, level_box
 from driver.levels import level3, level4
+from driver.levels.level4 import GATE_OPEN, YARD_REACHED
 from driver.watches import Vitality
-from tests.common import AHEAD, a_driver, box_reads, check
+from tests.common import AHEAD, a_driver, at_third_level_end, box_reads, check
 from tests.driver_levels import at4, level_reads
 
 START = level4.START
@@ -64,18 +65,22 @@ def fourth_level_ways():
         way = levels.WAYS[g]
         assert min(math.dist(way[0][:2], e[:2]) for e in recent_places) < 13.0, (g, way[0])
         recent_places = (recent_places + [q[:3] for q in way])[-12:]
-    assert set(level4.TOLD) < set(fourth) and set(level4.TOLD.values()) | {43, 44} <= set(watches.GLOBALS)
+    assert set(level4.TOLD) < set(fourth)
+    assert set(level4.TOLD.values()) | {YARD_REACHED, GATE_OPEN} <= set(watches.GLOBALS)
+
+
+def sample_last_tick(tick, opts=(), **more):
+    """Sample the last tick of level 3 before the transition to level 4."""
+    d, sent, logs = at_third_level_end(opts, tick, origin=(60.49, -9.18, 7.01), start_facing=1.0, **more)
+    d.sample(9.0, tick, {watches.VOLUMES: level3.VOLUMES})
+    return d, sent, logs
 
 
 @check
 def fourth_level_begins():
     """Its play begins once its opening scene is over, with none after a skipped closing scene, or from a kept save."""
     # the level after the third's end: nothing is sent in its opening scene; its play begins where the ticks go back
-    d, sent, logs = a_driver()
-    d.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
-                "max_tick": 60000, "origin": (60.49, -9.18, 7.01), "start_facing": 1.0, "arms": {(0, 0, 0): 5},
-                "fight": {"on": True}})
-    d.sample(9.0, 60000, {watches.VOLUMES: 52})
+    d, sent, logs = sample_last_tick(60000, arms={(0, 0, 0): 5}, fight={"on": True})
     for sec, tick in ((10.0, 400), (11.0, 1500), (12.0, 2230)):
         d.sample(sec, tick, world(START))
         assert not sent and d.level == 3, (tick, logs)
@@ -85,10 +90,7 @@ def fourth_level_begins():
     assert math.dist(d.s["origin"], START) < 1e-6 and d.s["start_facing"] == 0.0 and d.past(46) and d.past("last")
     # after a skipped closing scene there is no opening scene, and the tick does not go back
     for opts, begun in (((), 500), (("skip=0",), 2500)):
-        d, sent, logs = a_driver(opts)
-        d.s.update({"play": 1.0, "level_seen_at": 0.5, "goal": level3.GOALS.index("end"), "passed": [("last", 9000)],
-                    "max_tick": 9500, "origin": (60.49, -9.18, 7.01), "start_facing": 1.0})
-        d.sample(9.0, 9500, {watches.VOLUMES: 52})
+        d, sent, logs = sample_last_tick(9500, opts)
         for tick in range(0, begun + 1, 100):
             d.sample(10.0 + tick / 30.0, tick, world(START))
             assert (d.level == 4) == (tick >= begun), (tick, logs)
@@ -108,6 +110,11 @@ def fourth_level_begins():
         pass
 
 
+def moves(sent):
+    """Return True if any command pushes the left stick away from centre."""
+    return any(line.startswith("+0 stick left") and line != "+0 stick left 0 0" for line in sent)
+
+
 @check
 def waves_and_gate():
     """The stand between its first waves, the look at the gate, and what ends either wait."""
@@ -115,7 +122,7 @@ def waves_and_gate():
     beside = (YARD[0], YARD[1] - 5.0, YARD[2])
     d, sent, logs = at_goal("waves4", beside)
     d.waves4(2.0, 1010, beside, (0.0, 1.0, 0.0))
-    assert any(l.startswith("+0 stick left") and l != "+0 stick left 0 0" for l in sent), sent
+    assert moves(sent), sent
     # Pursue enemies on the upper floor directly. Take the known route down to enemies in the yard.
     unit = at4(6.1, 4.6, -0.33)
     for foe, want in (((18.0, 18.8, -1.5), "yard"), ((2.0, 5.0, 0.1), "hunt")):
@@ -124,24 +131,27 @@ def waves_and_gate():
         d.waves4(2.0, 9000, unit, (0.0, 1.0, 0.0))
         assert ("to the enemy" in "\n".join(logs)) == (want == "hunt") and sent, (foe, logs)
         assert want == "hunt" or "the known way to volume yard, from its point 1" in "\n".join(logs), logs
+    edge = (YARD[0] + 1.0, YARD[1], YARD[2])
     d, sent, logs = at_goal("waves4", YARD)
     d.waves4(2.0, 1010, YARD, (0.0, 1.0, 0.0))
-    assert not any(l.startswith("+0 stick left") and l != "+0 stick left 0 0" for l in sent), sent
+    assert not moves(sent), sent
+    d.waves4(2.1, 1015, edge, (0.0, 1.0, 0.0))
+    assert not moves(sent), sent
     d.sample(3.0, 1100, world(YARD))
     assert d.goals[d.s["goal"]] == "waves4"
-    d.sample(4.0, 1200, world(YARD, {43}))
+    d.sample(4.0, 1200, world(YARD, {YARD_REACHED}))
     assert d.goals[d.s["goal"]] == "gate4" and "goal waves4 done" in logs[-1], logs
     # the gate: the view turned to it by look pushes and then left; its device or the script's global ends the wait
     gate = at4(*level4.GATE)
     toward = heading(YARD, gate)
-    d, sent, logs = at_goal("gate4", YARD, globals={43: 1})
+    d, sent, logs = at_goal("gate4", YARD, globals={YARD_REACHED: 1})
     assert d.look_at(gate, YARD, (math.cos(toward + 1.5), math.sin(toward + 1.5), 0.0), 1010)
     assert sent[0].startswith("+0 stick right ") and float(sent[0].split()[3]) > 0, sent       # (to the right)
-    d, sent, logs = at_goal("gate4", YARD, globals={43: 1})
+    d, sent, logs = at_goal("gate4", YARD, globals={YARD_REACHED: 1})
     assert not d.look_at(gate, YARD, (math.cos(toward + 0.1), math.sin(toward + 0.1), 0.0), 1010) and not sent, sent
-    d.sample(5.0, 1300, world(YARD, {43}, fw=(math.cos(toward), math.sin(toward), 0.0)))
+    d.sample(5.0, 1300, world(YARD, {YARD_REACHED}, fw=(math.cos(toward), math.sin(toward), 0.0)))
     assert d.goals[d.s["goal"]] == "gate4" and "the view on the gate" in logs[-1], logs
-    d.sample(6.0, 1400, world(YARD, {43, 44}, fw=(math.cos(toward), math.sin(toward), 0.0)))
+    d.sample(6.0, 1400, world(YARD, {YARD_REACHED, GATE_OPEN}, fw=(math.cos(toward), math.sin(toward), 0.0)))
     assert d.goals[d.s["goal"]] == 1016 and "goal gate4 done" in logs[-1], logs
 
 
@@ -167,7 +177,7 @@ def volumes_that_kill_are_read():
     kill = world(START, (), [(48, FAR, 2.0), (100, YARD, 2.0)])
     kill.update({watches.kill_spec(48): 1, watches.kill_spec(100): 2})
     kill.update((k, 0) for k in watches.KILL_BITS)
-    for count, want in ((52, [48]), (132, [48, 100]), (None, [])):
+    for count, want in ((level3.VOLUMES, [48]), (level4.VOLUMES, [48, 100]), (None, [])):
         d.kills(1000, dict(kill, **{watches.VOLUMES: count}))
         assert [n for n, _ in d.s["kill"]] == want, (count, d.s["kill"])
 
@@ -217,6 +227,10 @@ def hunts_in_the_yard():
 def weapons_of_the_yard():
     """The yard's own weapons: with little left the unit goes to the one on its floor, and to those up the ramp once
     that one has been gone to; from the start's side of the yard it goes to none."""
+    d, _, _ = a_driver()
+    for rounds, total in ((None, 0), ((0, None), 0), ((None, 5), 5), ((4, 7), 11)):
+        d.s["rounds"] = rounds
+        assert d.total_rounds() == total, rounds
     for unit, went, want in (((13.8, 18.8, -1.57), {}, (6.85, 24.05)), ((10.4, 15.3, -1.57), {}, (6.85, 24.05)),
                              ((10.4, 15.3, -1.57), {(6.85, 24.05, -1.57): 900}, (7.85, 33.85)),
                              ((10.4, 6.0, -1.57), {}, None)):

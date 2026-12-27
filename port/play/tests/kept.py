@@ -105,11 +105,11 @@ def cache_locked():
         assert holder in str(e), e
     refused(["--name", "late", "--forget-preferences"] + r.words, holder)
     assert os.path.exists(r.preferences), "a refused run deleted the holder's preferences file"
-    folders.cache_unlock(lock)
+    folders.release_lock(lock)
     gone = subprocess.Popen([sys.executable, "-c", "pass"])
     gone.wait()
     assert r.hold(gone.pid) == folders.cache_lock(r.folder) == lock
-    folders.cache_unlock(lock)
+    folders.release_lock(lock)
     assert not os.path.exists(lock)
 
 

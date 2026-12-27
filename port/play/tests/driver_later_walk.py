@@ -5,9 +5,9 @@ including turns, blocked paths and rides up columns. AtWait and Gap test jumps a
 """
 import math
 
-from driver import conditions, look, watches
+from driver import look, watches
 from driver.planned_walk import Nearest, WayPlace
-from tests.common import AHEAD, ORIGIN, a_driver, box_reads, check, load_drive, walk_of
+from tests.common import AHEAD, ORIGIN, a_driver, box_reads, check, facing, load_drive, walk_of
 from tests.worlds import MADE_UP, NoPlanner, ToyAim, made_up_level, one_wait
 
 STILL = (0.0, 0.0)          # the stick let go
@@ -80,7 +80,7 @@ class Walk:
         d = self.d
         self.goal = d.goal
         self.seen.add(self.goal)
-        reads = dict(box_reads(BOXES), **{conditions.global_place(n): int(n in self.on) for n in (7, 8)})
+        reads = dict(box_reads(BOXES), **{watches.global_spec(n): int(n in self.on) for n in (7, 8)})
         d.later_walk(tick / 30.0, tick, reads, tuple(self.pos), AHEAD, self.goal)
         if self.goal == "wait" and tick - d.s["passed"][-1][1] > 200:
             self.on.add(8)
@@ -158,7 +158,7 @@ class OneWay:
         The view starts at the given angle in degrees to the left."""
         del self.sent[:]
         self.d.s["view"] = view, 0.0
-        ahead = math.cos(math.radians(view)), math.sin(math.radians(view)), 0.0
+        ahead = facing(view)
         self.d.later_follow(tick / 30.0, tick, pos, ahead, 1, w)
         return next((walk for walk in self.sent if walk != STILL), STILL)
 
@@ -196,9 +196,10 @@ def later_wide_turn():
         one, blocked, w = OneWay(pushes_only=True), [], on_a_way()
         one.d.view_turning = lambda *a: False
         one.d.later_blocked = lambda seconds, tick, *more: blocked.append(tick)
-        for tick in range(4000, 6000, 8):
+        start, turn_allowance = 4000, 400
+        for tick in range(start, start + 2000, 8):
             one.follow(tick, w, view=120.0 if tick // 8 % 6 < 4 else 20.0)
-    assert blocked and 4400 < blocked[0] < 4800, blocked[:1]
+    assert blocked and turn_allowance < blocked[0] - start < 2 * turn_allowance, blocked[:1]
 
 
 @check

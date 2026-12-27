@@ -54,7 +54,8 @@ def read_when(word):
 
 
 def wrong_words(action, words, clock, pad):
-    """What is wrong with an action's words, or None."""
+    """Return the problem with an action's arguments or timing, or None if valid.
+    Reads count polls of pad 1, so plugging that pad back in needs another clock, such as ticks or seconds."""
     if action in ("press", "down"):
         if not words or words[0] not in BUTTONS or len(words) > 2:
             return "a button the game does not name"

@@ -28,6 +28,10 @@ ARMS_AGAIN = 3000           # ticks after which a weapon the level keeps may be 
 TAKE_FOR, KEPT_FOR = 500, 900               # ticks a trip to a weapon that lies about and to a kept one may take
 # rounds of a weapon that blasts whoever stands near: it is told from the others by how few it holds
 BURSTS_WITH = 8
+# A weapon still firing after release loses rounds for consecutive samples in this interval after the last command.
+MAX_DROP_PER_SAMPLE = 20
+MIN_TRIGGER_AGE, MAX_TRIGGER_AGE = 60, 2000     # ticks, upper bound excluded
+FIRING_SAMPLES = 4
 
 
 class Weapons:
@@ -72,15 +76,15 @@ class Weapons:
         Detects it by a steady drop in rounds over successive samples some time after the last trigger command."""
         s, (now, _), (then, _) = self.s, self.s.get("rounds") or (None, None), before or (None, None)
         less = then - now if None not in (then, now) else 0
-        if s.get("trigger") or not 0 < less <= 20 or not tick - 2000 < s.get("trigger_line_at", tick) <= tick - 60:
+        age = tick - s.get("trigger_line_at", tick)
+        if s.get("trigger") or not 0 < less <= MAX_DROP_PER_SAMPLE or not MIN_TRIGGER_AGE <= age < MAX_TRIGGER_AGE:
             s["fires_on"] = 0
             return
         s["fires_on"] = s.get("fires_on", 0) + 1
-        if s["fires_on"] >= 4:
+        if s["fires_on"] >= FIRING_SAMPLES:
             s["fires_on"] = 0
             self.log("t%d the weapon fires on by itself, %d ticks after the trigger's last line, %d rounds left: one "
-                     "pull to end it" % (
-                tick, tick - s["trigger_line_at"], now))
+                     "pull to end it" % (tick, age, now))
             self.send(["+0 press right-trigger 3t"])
 
     def makes_carried(self, reads):
@@ -136,6 +140,10 @@ class Weapons:
             s["loads_at"] = tick
             self.log("t%d nobody near: the weapon in hand is loaded, with %d in it and %d left" % (tick, loaded, left))
             self.send(["+0 " + LOAD])
+
+    def total_rounds(self):
+        """Count the rounds in both weapons, treating unread counts as zero."""
+        return sum(n or 0 for n in self.s.get("rounds") or ())
 
     def dry(self):
         """Whether the weapon in hand reads empty and no rounds are known in the other. One just taken may still fire, so
@@ -216,7 +224,7 @@ class Weapons:
         if not routes:
             return None
         length, way, rest = min(routes, key=lambda route: route[0])
-        have = sum(n or 0 for n in s.get("rounds") or ())
+        have = self.total_rounds()
         if self.goal in (17, 41, 40) and length > (3.5 if have > 120 else 9.0 if have > 60 else 99.0):
             return None
         if only_ask:
@@ -251,7 +259,7 @@ class Weapons:
             # (the known way is taken up again after it, at the place then nearest)
             for k in ("known_point", "known_line", "known_over", "known_fails"):
                 s.pop(k, None)
-            has = sum(n or 0 for n in s.get("rounds") or ())
+            has = self.total_rounds()
             if t["held"] is None and "had" in t and has >= t["had"] + 20:
                 # (one of a kind that the unit carries gives its rounds as the unit walks over it:
                 # that is all there is to take)

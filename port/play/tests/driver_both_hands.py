@@ -3,9 +3,10 @@ from driver import watches
 from driver.enemies import Actor
 from driver.objects import Make
 from tests.common import AHEAD, ORIGIN, check, fighter
-from tests.driver_weapons import CALM, LyingAbout
+from tests.driver_weapons import CALM, RIGHT_SLOT_0, LyingAbout
 
 HOLDS, PULLS = Make(True, False, None, True), Make(True, False, 11, True)       # fires on, and once a pull
+BOTH_SLOTS_0_1 = 0x0100     # right hand in slot 0, left hand in slot 1
 TWO_HANDED = Make(True, False, None, False)
 FITS = (1.5, 0.0, 0.0), 0, 40, 0.0, 0                       # a weapon that lies about, as LyingAbout takes it
 ENEMY = Actor(3, 60, 3, (1.0, 0.0, 0.0), 2, 2.0)
@@ -67,8 +68,8 @@ def left_hand_is_read():
     d, _, log = fighter([])
     there = LyingAbout()
     d.memory = there.memory
-    for held, left, said in ((0xff00, None, None), (0x0100, HOLDS, "in the left hand too"), (0x0100, HOLDS, None),
-                             (0xff00, None, "is empty again")):
+    for held, left, said in ((RIGHT_SLOT_0, None, None), (BOTH_SLOTS_0_1, HOLDS, "in the left hand too"),
+                             (BOTH_SLOTS_0_1, HOLDS, None), (RIGHT_SLOT_0, None, "is empty again")):
         reads = dict(there.reads, **{watches.HELD: held})
         for i in range(2):
             reads.update(zip(watches.weapon_specs(i), (0xe1000003 + i, 40, 0.0)))
