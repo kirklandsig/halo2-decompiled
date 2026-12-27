@@ -3,21 +3,21 @@ Start with goal_run for ordered goals and after_run for waits that must start la
 checks how the player selects and rereads the file for a level. The last checks cover waits the player
 has already passed."""
 
-import json
 import math
 import os
 
-from winplay import geometry, player_report
+from winplay import geometry
 from winplay.player import choosing, common, level, way_files
 from winplay.tests.support import capture, check, put_back, scratch_folder
 from winplay.tests.stage import Stage
+from winplay.tests.worlds import DEFAULT_BOXES, level_report_text, stand_in_ways
 from winplay.tests.level_worlds import LevelWorld, StandWorld, StructureWorld, level_world_run, still_answer
 from winplay.tests.fight_worlds import FightWatcher, SquadWorld, fire_world_run
 
 
-GOAL_BOXES = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 7: ((1.5, -1.0, 0.8), 0.0, (0.6, 0.6, 2.0), 0xffff),
-              12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
-FURTHER = ((3.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)       # a box of a volume that a check adds
+GOAL_BOXES = {9: DEFAULT_BOXES[9], 7: ((1.5, -1.0, 0.8), 0.0, (0.6, 0.6, 2.0), common.VOLUME_NONE),
+              12: DEFAULT_BOXES[12]}
+FURTHER = ((3.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)       # a box of a volume that a check adds
 
 
 def way_text(text, name="ways.txt"):
@@ -63,7 +63,13 @@ def goal_rank_limits():
     lv = still_answer()
     lv.ways = {"goals": [[1], [2, 3], [4]], "once": {1, 2, 3}, "overs": {4: {"tests": 4}, 5: {"tests": 5}}}
     checked = []
-    lv.globals_hold = lambda tests: checked.append(tests) or True
+
+    def check_globals(tests):
+        """Record which tests the player asks about and let them all pass."""
+        checked.append(tests)
+        return True
+
+    lv.globals_hold = check_globals
     waits = [(6, 4), (7, 1), (8, 3), (9, 2), (10, 3)]
     assert lv.goal_waits(waits) == waits[1:] and checked == [4]
     lv.passed = [(9, 2)]
@@ -109,6 +115,8 @@ def level_goals():
 def level_way_of_each():
     """Of two way files the one that names the level's count of trigger volumes is used, with its own start frame, and keeps
     its place among them when it is read again; one whose level is not there stays unused. Two for one level are refused."""
+    from winplay.tests.test_view import read_settings
+
     texts = {"first.txt": "level 52\nstart 5 5 5 90\nway 9  1 1 0\n", "second.txt": "level 30\nstart 0 0 1.6 0\ngoals 9 12\n"}
     with scratch_folder() as d:
         paths = [os.path.join(d, name) for name in texts]
@@ -131,7 +139,7 @@ def level_way_of_each():
                     "--scripts", "2", "--answer-level", "--level-way", paths[0], "--level-way")
             status, out, err = capture(stage.argv(*base, paths[1]), stage.env())
             assert status == 0, err
-            settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+            settings = read_settings(out)
             assert settings["answer_level"]["way"] == "first.txt, second.txt", settings
             status, out, err = capture(stage.argv(*base, paths[0]), stage.env())
             assert status != 0 and "no two the same" in err, err
@@ -169,7 +177,8 @@ def level_goal_too_early():
     _, _, went = goal_run("9 12 15\nafter 12  global 3 not 0  most 90", {15: FURTHER}, 260.0, waits=(9, 15), also=(42, 12))
     assert went[:2] == [9, 12], went
     for x, inside in ((2.0, True), (12.0, False)):
-        _, lv, went = goal_run("9 13 12", {15: GOAL_BOXES[7], 13: ((x, 1.0, 0.3), 0.0, (3.0, 3.0, 3.0), 0xffff)}, 120.0, **long)
+        boxes = {15: GOAL_BOXES[7], 13: ((x, 1.0, 0.3), 0.0, (3.0, 3.0, 3.0), common.VOLUME_NONE)}
+        _, lv, went = goal_run("9 13 12", boxes, 120.0, **long)
         said = any("stands in volume 13, and no script asks for it" in r["what"] for r in lv.rows)
         assert went == ([9, 12] if inside else [9]) and said == inside, (x, went, [r["what"] for r in lv.rows][-6:])
     return "gone for %.0f s after it was asked for" % (note["to"] - note["from"])
@@ -199,11 +208,10 @@ def level_saved_wait():
 
     def go(place, rules={9: (25, 20.0)}):
         at[:] = place
+        routes = {25: [[3.0, 2.5, 0.0], [2.0, 3.5, 0.0], [0.5, 4.5, 0.0]]}
+        ways = stand_in_ways(routes, start=(0.0, 0.0, 1.0, 0.0), onwards=rules)
         return fire_world_run(watcher=FightWatcher, kind=BehindWorld, foe_until=1e9, fight=True, foe=(0.0, 7.5, 1.0),
-                              foe_shield=0.0, shield=0.0, limit=260.0, ways={
-                                  "level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {},
-                                  "avoid": {}, "onwards": rules, "ways": {25: [[3.0, 2.5, 0.0], [2.0, 3.5, 0.0],
-                                                                  [0.5, 4.5, 0.0]]}})
+                              foe_shield=0.0, shield=0.0, limit=260.0, ways=ways)
     at = [3.0, 2.0]
     w, lv = go([3.0, 2.0])
     told = [r for r in lv.rows if "the save had passed that wait" in r["what"]]
@@ -223,16 +231,17 @@ class LateWorld(LevelWorld):
     script_globals = {3: lambda t: 1 if t >= 110.0 else 0}
 
 
-AFTER_BOXES = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((0.5, -1.5, 0.8), 0.0, (0.4, 0.4, 2.0), 0xffff),
-               15: ((3.0, -2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+AFTER_BOXES = {9: DEFAULT_BOXES[9], 12: ((0.5, -1.5, 0.8), 0.0, (0.4, 0.4, 2.0), common.VOLUME_NONE),
+               15: ((3.0, -2.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}
 
 
 def after_run(limit=200.0, most=300.0, kind=LateWorld, **more):
     """A level whose scripts wait for volume 9 and, in vain, for 12, which is nearer, by a way file whose "after" line has 12
     too early until global 3 is set, MOST seconds at most (None: no way file): the world, the level answer, its summary."""
-    ways = None if most is None else {
-        "level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {},
-        "afters": {12: {"tests": [(3, "not", 0)], "most": most}}, **more}
+    ways = None
+    if most is not None:
+        ways = stand_in_ways({}, afters={12: {"tests": [(3, "not", 0)], "most": most}})
+        ways.update(more)
     w, a = level_world_run(limit=limit, boxes=AFTER_BOXES, waits=(9,), kind=kind, ways=ways, also=(42, 12))
     return w, a.level, a.level.summary()
 
@@ -247,7 +256,7 @@ def level_after():
     assert [h["index"] for h in hops] == [9, 12] and w.passed and w.passed[0][1] < 100.0 and \
         hops[1]["read at"] >= 109.0 and len(early) == 1 and early[0]["volume"] == 12 and \
         109.0 <= early[0]["to"] <= 116.0 and early[0]["why"] == "its globals read as asked", (w.passed, early, hops)
-    text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
+    text = level_report_text(s, lv.rows)
     assert "Script 42's wait for volume 12 too early (global 3 not 0; 300 s at most)" in text, text
     over = after_run(most=50.0)[2]["way file"]["too early"][0]
     assert over["to"] - over["from"] >= 50.0 and over["to"] < 105.0 and "waited" in over["why"], over
@@ -297,9 +306,8 @@ def level_after_again():
     When play resumes from a save with no recorded pass, the delay still applies near the route to the volume.
     It no longer applies near the route that leads on from there."""
     lv = still_answer()
-    lv.ways = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {},
-               "ways": {12: [[1.0, 0.0, 0.0], [3.0, 2.0, 0.0]], 25: [[3.5, 2.5, 0.0], [6.0, 5.0, 0.0]]},
-               "afters": {12: {"tests": [(3, "not", 0)], "most": 50.0}}}
+    routes = {12: [[1.0, 0.0, 0.0], [3.0, 2.0, 0.0]], 25: [[3.5, 2.5, 0.0], [6.0, 5.0, 0.0]]}
+    lv.ways = stand_in_ways(routes, afters={12: {"tests": [(3, "not", 0)], "most": 50.0}})
     lv.watch_value, lv.frame = lambda spec: 0, ((0.0, 0.0, 0.0), 0.0)
     lv.passed = [(40, 12)]
     assert not lv.too_early(43, 12, 250.0) and not lv.early

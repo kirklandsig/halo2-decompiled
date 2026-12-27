@@ -8,11 +8,11 @@ import math
 import os
 import struct
 
-from winplay import geometry, memory, player_report
-from winplay.player import common, doors, level, scripts_read
-from winplay.script_threads import LevelThread
+from winplay import geometry, memory
+from winplay.player import common, doors, level
 from winplay.tests.support import change, check, put_back, scratch_folder
-from winplay.tests.level_worlds import WallWorld, level_world_run
+from winplay.tests.worlds import level_report_text, script_call, stand_in_ways
+from winplay.tests.level_worlds import WallWorld, level_world_run, waiting_thread
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, FireWorld, SquadWorld, UnitWatcher, fire_world_run
 
 
@@ -49,15 +49,9 @@ class OpenedWorld(DoorWorld):
 def door_run(world, way, limit, read=True, **lines):
     """A walk along WAY to volume 9, which lies behind the door of WORLD at x 4: (the world, the answer, the way's row in the
     report, what the report's rows say). READ: whether the answer reads the door; LINES: more of the way file."""
-    worlds = []
-
-    class Kept(world):
-        def __init__(self, *args, **kw):
-            worlds.append(self)
-            super().__init__(*args, **kw)
-
     def read_doors(self, second):
-        w, u = worlds[-1], worlds[-1].unit()
+        w = self.watcher.world
+        u = w.unit()
         state = "shut" if w.opened is None else "open"
         self.door_places[5] = [4.0, 0.0, u[2] + 0.3]
         self.doors_near = {5: {
@@ -67,9 +61,11 @@ def door_run(world, way, limit, read=True, **lines):
         return self.doors_near
     with put_back():
         level.LevelAnswer.read_doors = read_doors
-        w, a = level_world_run(limit=limit, boxes={9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}, waits=(9,), kind=Kept,
-                               ways=dict({"ways": {9: way}, "holds": {}, "avoid": {}, "level": None, "start": None,
-                                          "file": "a way"}, **lines), walls=(((4.0, -30.0), (4.0, 30.0)),))
+        boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), common.VOLUME_NONE)}
+        ways = stand_in_ways({9: way}, file="a way")
+        ways.update(lines)
+        w, a = level_world_run(limit=limit, boxes=boxes, waits=(9,), kind=world, ways=ways,
+                               walls=(((4.0, -30.0), (4.0, 30.0)),))
         return w, a.level, a.level.summary()["way file"]["walked"][0], [r["what"] for r in a.level.rows]
 
 
@@ -81,6 +77,7 @@ def level_door_wait():
     """Checks that the unit waits beside a shut door and walks on when it opens, without losing its place on the way.
     No long push takes it across the shut door on a run. Without the door reads, failed pushes take it back."""
     w, lv, n, rows = door_run(DoorWorld, RUN_WAY, 140.0, runs=[9])
+    assert lv.watcher.world is w and lv.ways["file"] == "a way" and lv.ways["runs"] == [9]
     assert w.passed and w.opened and n["backs"] == 0 and n["failed"] <= 2 and n["doors"][0][0] == 5 and \
         20.0 <= n["doors"][0][2] <= doors.DOOR_WAIT and any("a shut door" in q for q in rows), (w.passed, w.opened, n, rows[-8:])
     # no push over several places leads across the door while it is shut
@@ -114,9 +111,8 @@ def level_door_stand():
     greater_than, group_value = 15, 259
     device_argument = ("value", 18, 0)
     real_zero = ("value", 6, 0)
-    condition = ("call", greater_than, None, [("call", group_value, None, [device_argument]), real_zero])
-    active_wait = LevelThread(0x002c0000, 44, greater_than, condition, 0,
-                              [greater_than, common.LEVEL_SLEEP_UNTIL, scripts_read.LEVEL_BLOCK])
+    condition = script_call(greater_than, script_call(group_value, device_argument), real_zero)
+    active_wait = waiting_thread(0x002c0000, 44, condition)
     for state, over in (("shut", False), ("open", True)):
         lv.passed, lv.left, lv.stand_for, lv.stand_doing = [(44, 23)], {(40, 9)}, [44, 300.0], None
         lv.shut_out, lv.door_states, lv.kept = {9: 5}, {5: state}, None
@@ -266,7 +262,7 @@ def level_leave_door():
 
     class OwnWatcher(UnitWatcher):
         def read_at(self, address, size):
-            if address & 0xffff == memory.UNIT_CENTRE + 12 and size == 4:
+            if self.split_address(address)[1] == memory.UNIT_CENTRE + 12 and size == 4:
                 return struct.pack("<f", 0.4)
             return UnitWatcher.read_at(self, address, size)
 
@@ -275,7 +271,8 @@ def level_leave_door():
                                "state": "open", "flags": 1, "front": True, "others": 0}}
         self.door_states = {5: "open"}
         return self.doors_near
-    boxes = {9: ((3.0, 3.0, 0.8), 0.0, (1.0, 2.6, 2.0), 0xffff), 12: ((-2.0, 6.0, 0.8), 0.0, (1.2, 0.8, 2.0), 0xffff)}
+    boxes = {9: ((3.0, 3.0, 0.8), 0.0, (1.0, 2.6, 2.0), common.VOLUME_NONE),
+             12: ((-2.0, 6.0, 0.8), 0.0, (1.2, 0.8, 2.0), common.VOLUME_NONE)}
     got = []
     with put_back():
         level.LevelAnswer.read_doors = read_doors
@@ -343,7 +340,7 @@ def level_doors():
     out, a door out of reach counted with no rows; the report says what the flags mean."""
     assert [door_motion(20, t) for t in (60, 62, 80, 82)] == [(0.5, 0.5), (1.0, 0.0), (0.5, -0.5), (0.0, 0.0)]
     w, lv = fire_world_run(watcher=DoorWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=120.0,
-                           ways={"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {}})
+                           ways=stand_in_ways({}))
     door_rows = dict((str(d["object"]), d) for d in lv.summary()["doors"])
     assert sorted(door_rows) == ["20", "21", "23"] and not door_rows["23"]["rows"] and door_rows["20"]["flags"] == 9 and \
         door_rows["20"]["radius"] == 2.5 and door_rows["21"]["radius"] == 0.7 and door_rows["20"]["faces"] == -90.0, door_rows
@@ -351,7 +348,7 @@ def level_doors():
     assert [q for q, _ in states] == ["shut", "opening", "open", "shutting", "shut"] and \
         all(abs(t - at) <= 1 for (_, t), at in zip(states[1:], (60, 62, 80, 82))), states
     assert [r[1] for r in door_rows["21"]["rows"]] == ["shut"] and door_rows["20"]["rows"][0][4] == "front", door_rows
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "does not open by itself, shut to a player's unit on its front side; flags 0x9" in text and \
         "opens by itself to any unit; flags 0x0" in text and \
         "The level's doors read: 3; 1 do not open by themselves, 0 stay shut" in text and "2 came near" in text, text

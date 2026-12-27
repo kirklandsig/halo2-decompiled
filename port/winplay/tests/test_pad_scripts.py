@@ -22,6 +22,11 @@ def written(folder, name, text):
     return path
 
 
+def write_follow_source(folder):
+    """Write a stand-in gamepad reader that advertises support for following a script."""
+    return written(folder, "gamepad_script.c", '/* getenv("%s") */\n' % follow_pad.FOLLOW_SETTING)
+
+
 def campaign_script(play):
     """Return the timed campaign script's path, parsed steps and line count."""
     path = pad_scripts.timed_script(play, play.find_script("campaign"))
@@ -547,9 +552,7 @@ def pause_after_the_second_press():
 def started_again_with_a_followed_script():
     """The run started again reads the new copy of a followed script, and still follows it."""
     with Stage() as stage:
-        source = os.path.join(stage.dir, "gamepad_script.c")
-        with open(source, "w") as f:
-            f.write('/* getenv("%s") */\n' % follow_pad.FOLLOW_SETTING)
+        source = write_follow_source(stage.dir)
         _, _, runs = title_run(stage, "early-follow", EARLY, 7, "--title-margin", "0", "--pad", "follow", "--script-source",
                                source, *FRAMES, earlier=0.1)
         copy = os.path.join(stage.out, "early-follow", "gamepad-script.txt")

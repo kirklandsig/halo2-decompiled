@@ -157,7 +157,8 @@ def games_account():
     class Menus:
         TO_MAIN_MENU, TO_SYSTEM_LINK = [("title",)], [("title",), ("link",)]
         LOBBY_SCREEN, RESULTS_SCREEN, SIGN_IN_SCREEN = "lobby", "results", "sign-in"
-        SESSION_MARK, SESSION_PRE_GAME, SESSION_POST_GAME, RESULTS_SECONDS = "=state %d", 1, 4, 20
+        SESSION_MARK, RESULTS_SECONDS = "=state %d", 20
+        SESSION_PRE_GAME, SESSION_IN_GAME, SESSION_POST_GAME = 1, 3, 4
 
     made = g.plans(Menus, ["pause", "score", "time"], 5, 300)
     split, host, guest = (made["winplay-" + n] for n in ("split", "host", "guest"))
@@ -167,14 +168,16 @@ def games_account():
     assert "after" not in actions, "one program waits for no other"
     assert ("after", "*", "=state 1", 10) in host and all(s[0] != "options" for s in guest), \
         "only the copy that leads sets the options"
-    assert g.games_seen([(1, 1), (5, 3), (9, 4), (12, 1), (20, 3), (30, 4)]) == [[5, 9, 12], [20, 30, None]]
+    events = [(1, Menus.SESSION_PRE_GAME), (5, Menus.SESSION_IN_GAME), (9, Menus.SESSION_POST_GAME),
+              (12, Menus.SESSION_PRE_GAME), (20, Menus.SESSION_IN_GAME), (30, Menus.SESSION_POST_GAME)]
+    assert g.games_seen(events) == [[5, 9, 12], [20, 30, None]]
 
     class Plan:
         stopped, index, steps = None, 4, [0] * 4
 
     class Copy:
         name, windows, status, fighter, planner = "split", ("i", "m"), 5, None, Plan
-        lines, state_log = [], [(1, 1), (5, 3), (9, 4), (12, 1), (20, 3), (30, 4), (33, 1)]
+        lines, state_log = [], events + [(33, Menus.SESSION_PRE_GAME)]
     lines, whole = g.verdict(["pause", "pause"], [Copy])
     assert whole and "results at 9 s, the lobby again at 12 s" in lines[1], lines
     lines, whole = g.verdict(["pause", "pause", "pause"], [Copy])
@@ -182,6 +185,6 @@ def games_account():
     Copy.lines = [(40, "port windows: crash: exception 0xc0000005")]
     lines, whole = g.verdict(["pause", "pause"], [Copy])
     assert not whole and "crash" in lines[-1], lines
-    Copy.lines, Copy.state_log = [], [(5, 3), (9, 4)]
+    Copy.lines, Copy.state_log = [], [(5, Menus.SESSION_IN_GAME), (9, Menus.SESSION_POST_GAME)]
     assert not g.verdict(["pause"], [Copy])[1], "a game whose lobby never came back counts as whole"
     return "three ends, two programs or one; four accounts"

@@ -3,6 +3,7 @@
 from winplay.player import level, stands
 from winplay.tests.support import change, check, put_back
 from winplay.tests.worlds import level_report_text
+from winplay.tests.level_worlds import with_planner
 from winplay.tests.fight_worlds import FightWatcher, SquadWorld, fire_world_run
 
 
@@ -52,11 +53,11 @@ def ambush_run(out, times=stands.AMBUSH_TIMES):
     """Run an encounter in which the player approaches a hidden enemy and waits for it to come out.
     Return the world, the (run second, enemy distance) samples along the approach, the run seconds when
     each wait begins and the run seconds when the player gives up waiting."""
-    planner, near, begin, step = AmbushPlanner(out), [], level.LevelAnswer.__init__, level.LevelAnswer.read_vitals
+    planner, near, step = AmbushPlanner(out), [], level.LevelAnswer.read_vitals
 
-    def noted(self, *a, **k):
-        begin(self, *a, **k)
-        self.planner, planner.level = planner, self
+    def begun(answer):
+        """Let the planner see when the player starts waiting for the enemy."""
+        planner.level = answer
 
     def read(self, second):
         got = step(self, second)
@@ -65,10 +66,11 @@ def ambush_run(out, times=stands.AMBUSH_TIMES):
             near.append((second, min(foes)))
         return got
     with put_back():
-        level.LevelAnswer.__init__, level.LevelAnswer.read_vitals = noted, read
+        level.LevelAnswer.read_vitals = read
         change(AMBUSH_TIMES=times)
-        w, lv = fire_world_run(watcher=FightWatcher, kind=SquadWorld, foe_until=1e9, fight=True, foe=(3.0, 7.5, 1.0),
-                               shield=1.0, foe_shield=0.0, limit=200.0)
+        w, lv = with_planner(planner, lambda: fire_world_run(
+            watcher=FightWatcher, kind=SquadWorld, foe_until=1e9, fight=True, foe=(3.0, 7.5, 1.0),
+            shield=1.0, foe_shield=0.0, limit=200.0), begun)
     return w, near, *([r["run second"] for r in lv.rows if words in r["what"]] for words in (
         "behind something: the way to it waits", "did not come out in"))
 
@@ -100,15 +102,9 @@ def sight_run(planner, high=1.0, limit=300.0):
     """Run a fight in which the script waits for the enemy squad to die.
     Set the enemy's vertical coordinate to high. Pass None to run without a planner.
     Return the world and the level answer."""
-    begin = level.LevelAnswer.__init__
-
-    def noted(self, *a, **k):
-        begin(self, *a, **k)
-        self.planner = planner
-    with put_back():
-        level.LevelAnswer.__init__ = noted
-        return fire_world_run(watcher=FightWatcher, kind=SquadWorld, foe_until=1e9, fight=True, foe=(3.0, 6.5, high),
-                              shield=0.0, foe_shield=0.0, limit=limit)
+    return with_planner(planner, lambda: fire_world_run(
+        watcher=FightWatcher, kind=SquadWorld, foe_until=1e9, fight=True, foe=(3.0, 6.5, high),
+        shield=0.0, foe_shield=0.0, limit=limit))
 
 
 @check

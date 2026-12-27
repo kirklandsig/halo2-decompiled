@@ -7,7 +7,8 @@ from unittest.mock import Mock
 
 from winplay import memory
 from winplay.player import common, deck, device, riding, scripts_read, volume, way_search, weapons
-from winplay.tests.fight_worlds import ArmsWatcher, ArmsWorld, FightWorld, at_east, quiet_answer
+from winplay.tests.fight_worlds import (
+    LOOSE_WEAPON_FLAGS, LOOSE_WEAPON_INDEX, ArmsWatcher, ArmsWorld, FightWorld, at_east, quiet_answer)
 from winplay.tests.support import check
 
 
@@ -157,9 +158,9 @@ def level_loose_weapon_fields():
     """A loose weapon has a centre and flags, with -1 for an unrecognised field."""
     world = ArmsWorld([0, 0, 1], {}, (), lying=[[1, 2, 3], [10, 0]])
     watcher = ArmsWatcher(world)
-    weapon = watcher.object_address(12)
+    weapon = watcher.object_address(LOOSE_WEAPON_INDEX)
     assert watcher.read_at(weapon + memory.UNIT_CENTRE, 12) == struct.pack("<3f", 1, 2, 3)
-    assert watcher.read_at(weapon + weapons.ITEM_FLAGS, 4) == struct.pack("<I", 4)
+    assert watcher.read_at(weapon + weapons.ITEM_FLAGS, 4) == struct.pack("<I", LOOSE_WEAPON_FLAGS)
     assert watcher.read_at(weapon + 1, 4) == struct.pack("<i", -1)
 
 

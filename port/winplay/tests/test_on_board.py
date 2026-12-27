@@ -4,12 +4,15 @@ Start with deck_fight for a full run. Start with level_on_board for tests of ind
 A slope connects the upper deck to the lower deck, where the trigger volume is.
 The only crew member starts below, out of sight from the upper deck."""
 
-import os
 import struct
 
-from winplay import carriers, geometry, image, level_report, memory, player_report
-from winplay.player import deck, level, volume, way_files
-from winplay.tests.support import check, put_back, scratch_folder
+from winplay import carriers, geometry, image, level_report, memory
+from winplay.player import deck, level, volume
+from winplay.player.common import VOLUME_NONE
+from winplay.tests.support import check
+from winplay.tests.test_goals import way_text
+from winplay.tests.worlds import level_report_text
+from winplay.tests.level_worlds import with_planner
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, fire_world_run
 
 # where the tables, the object and its definition lie in the stand-in's memory
@@ -138,35 +141,28 @@ LINES = "level 30\ngoals 9 12\ndeck 9  -6 -2.9 0.95  7 2.9 5.65\ndeck 9 post  0.
     "deck 9 post 3.7 0.6 3.31  4 0 3.31\ndeck 9 down  4 0 3.31  2 0 3.31  -0.6 0 3.31  -2.6 0 2.39  -3.3 0 1.9  -4 0 1.55\n" \
     "deck 9 call  4 0 3.31  2 0 3.31  -0.5 0 3.31\ndeck 9 foot  -4.3 0 1.3\ndeck 9 face  -1.2 0 3.55\n"
 ROOF = "deck 9 roof  3.4 1.5 3.31  0.8 1.6 3.31  -0.5 1.6 3.31\n"
-BOXES = {9: ((0.0, 0.0, 0.0), 0.0, (1.98, 3.41, 1.84), 102), 12: ((-6.0, -6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+BOXES = {9: ((0.0, 0.0, 0.0), 0.0, (1.98, 3.41, 1.84), 102), 12: ((-6.0, -6.0, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
 
 
 def read_lines(text):
-    with scratch_folder() as folder:
-        path = os.path.join(folder, "way.txt")
-        with open(path, "w") as f:
-            f.write(text)
-        return dict(way_files.read_ways(path), path=None)
+    """Parse the deck lines and disable rereading once the temporary file is gone."""
+    return dict(way_text(text, "way.txt"), path=None)
 
 
 def go(ways, limit, hurt=None, below=None):
     """A run on board: (the world, the level answer, the planner). HURT: when the unit is hurt at its post; BELOW: "slope" for
     one that is hurt on the slope."""
-    begin, eyes = level.LevelAnswer.__init__, Eyes()
-
-    def noted(self, *a, **k):
-        begin(self, *a, **k)
-        self.planner = eyes
+    eyes = Eyes()
 
     class World(DeckWorld):
         def __init__(self, *a, **k):
             DeckWorld.__init__(self, *a, **k)
             self.hurt, self.below = hurt, below
             self.boxes[9] = ([-4.91, -1.74, 1.18], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.98, 3.41, 1.84], 102)
-    with put_back():
-        level.LevelAnswer.__init__ = noted
-        return fire_world_run(watcher=DeckWatcher, kind=World, foe_until=1e9, fight=True, foe=(0.0, 3.0, 1.0),
-                              boxes=BOXES, ways=ways, shield=0.02, foe_shield=0.2, limit=limit) + (eyes,)
+    w, lv = with_planner(eyes, lambda: fire_world_run(
+        watcher=DeckWatcher, kind=World, foe_until=1e9, fight=True, foe=(0.0, 3.0, 1.0),
+        boxes=BOXES, ways=ways, shield=0.02, foe_shield=0.2, limit=limit))
+    return w, lv, eyes
 
 
 @check
@@ -196,7 +192,7 @@ def deck_fight():
         d[0]["downs"] == 1 and w.deaths == 0 and -3.9 < w.min_deck_x < -2.93, (order, d, w.min_deck_x, rows)
     first = [r["run second"] for r in lv.rows if "a burst" in r["what"] or "the view kept on" in r["what"]]
     assert first and min(first) > w.called and not lv.retreats, (first[:3], w.called)
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "On board of an object" in text, text
     record = dict(d[0], posts=1, calls=2, throws=3, downs=4, ups=5, roofs=6, hides=7, to=None, **{"passed over": 8})
     line = level_report.errands_text(dict(lv.summary(), **{"on board": [record]}))[0]
@@ -232,8 +228,7 @@ def deck_hurt_on_slope():
 
 def level_on_board():
     """The level answer of a run that has come on board, for the rules one by one."""
-    _, lv, eyes = go(read_lines(LINES), 60.0)
-    lv.planner = eyes
+    _, lv, _ = go(read_lines(LINES), 60.0)
     return lv
 
 
@@ -281,7 +276,14 @@ def stubbed():
     lv.carrier = {"matrix": UPRIGHT, "volume": 9, "by": 7, "lines": {
         "box": [-9.0] * 3 + [9.0] * 3, "post": [[2.0, 0.0, 3.31], [4.0, 0.0, 3.31]]}}
     lv.crew, lv.in_hand, lv.fight_step, lv.load_step = lambda: [], lambda: None, lambda *a: False, lambda *a: False
-    lv.arm_step, lv.deck_walk = lambda *a: said.append("weapon") or True, lambda *a: said.append(a[5]) or True
+
+    def record_errand(name):
+        """Record the selected errand and tell the player it has started."""
+        said.append(name)
+        return True
+
+    lv.arm_step = lambda *args: record_errand("weapon")
+    lv.deck_walk = lambda view, pad, now, second, r, name, at: record_errand(name)
     return lv, said
 
 

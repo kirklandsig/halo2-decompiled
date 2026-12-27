@@ -13,7 +13,8 @@ from winplay.tests.test_goals import way_text
 from winplay.tests.worlds import DEFAULT_BOXES, DeviceWorld, level_report_text, stand_in_ways
 from winplay.tests.level_worlds import LevelWorld, answer_of, level_world_run
 from winplay.tests.fight_worlds import (
-    ArmsWatcher, ArmsWorld, FightWatcher, FightWorld, RuleWatcher, RuleWorld, UnitWatcher, fire_world_run)
+    FAR, LOOSE_WEAPON_INDEX, ArmsWatcher, ArmsWorld, FightWatcher, FightWorld,
+    RuleWatcher, RuleWorld, UnitWatcher, fire_world_run)
 
 
 class HeldSwitchWorld(LevelWorld):
@@ -52,7 +53,7 @@ def level_use():
             if self.used_at is not None and self.eye[2] > -6.0:
                 self.eye[2] -= 0.5 * self.FRAME
 
-    boxes = {9: ((3.0, 0.0, -4.0), 0.0, (3.0, 3.0, 7.0), 0xffff)}
+    boxes = {9: ((3.0, 0.0, -4.0), 0.0, (3.0, 3.0, 7.0), common.VOLUME_NONE)}
     places = [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.9, 0.0, 0.0]]
     ways = stand_in_ways({9: places}, start=(0.0, 0.0, 1.0, 0.0))
 
@@ -97,21 +98,26 @@ def level_switch_on_way():
     class SwitchWatcher(UnitWatcher):
         """UnitWatcher with a machine (60) beside the switch and one far off (61) that moves all the while."""
         def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
-            return [(60, common.OBJECT_MACHINE, 0x3d0000), (61, common.OBJECT_MACHINE, 0x3e0000)] if common.OBJECT_MACHINE in types else []
+            if common.OBJECT_MACHINE not in types:
+                return []
+            return [(index, common.OBJECT_MACHINE, self.object_address(index)) for index in (60, 61)]
 
         def read_at(self, address, size):
             w, at = self.world, common.MACHINE_AT
-            if address not in (0x3d0000, 0x3e0000):
-                return UnitWatcher.read_at(self, address, size) if address < 0x3d0000 else None
+            index, offset = self.split_address(address)
+            if index < 60:
+                return UnitWatcher.read_at(self, address, size)
+            if index not in (60, 61) or offset:
+                return None
             raw = bytearray(size)
-            struct.pack_into("<3f", raw, at["centre"], *((3.0, 1.5, 1.0) if address == 0x3d0000 else (40.0, 0.0, 1.0)))
-            struct.pack_into("<f", raw, at["open"], w.t if address == 0x3e0000 else 0.0 if w.used_at is None else
+            struct.pack_into("<3f", raw, at["centre"], *((3.0, 1.5, 1.0) if index == 60 else (40.0, 0.0, 1.0)))
+            struct.pack_into("<f", raw, at["open"], w.t if index == 61 else 0.0 if w.used_at is None else
                              min(1.0, (w.t - w.used_at) / 3.0))
             return bytes(raw)
     SwitchWorld.watcher_class = SwitchWatcher
     SwitchWorld.body = SwitchWorld.shield = 1.0
     SwitchWorld.foe, SwitchWorld.foe_until = [90.0, 90.0, 1.0], -1.0
-    boxes = {9: ((8.0, 0.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+    boxes = {9: ((8.0, 0.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}
     places = [[1.0, 0.0, 0.0], [2.0, 0.2, 0.0], [3.5, 0.0, 0.0], [6.0, 0.0, 0.0], [8.0, 0.0, 0.0]]
     ways = stand_in_ways({9: places}, start=(0.0, 0.0, 1.0, 0.0))
 
@@ -158,7 +164,7 @@ class CutWorld(ArmsWorld):
         if self.t >= 40.0:
             self.flags[31] = 1
         on = self.pressed is not None and self.buttons.get(self.pressed) == "right-trigger"
-        if on and not self.was_struck and self.held_weapons[self.slot][0] == 12:
+        if on and not self.was_struck and self.held_weapons[self.slot][0] == LOOSE_WEAPON_INDEX:
             for thing, mark in ((380, 91), (379, 92)):
                 if geometry.flat(self.unit(), self.struck_at[mark]) <= 1.3 and \
                         abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.struck_at[mark]))) <= 30.0:
@@ -171,20 +177,24 @@ class CutWatcher(ArmsWatcher):
     """ArmsWatcher that reads the two things and their marks, and weapon 12 as of a kind of its own."""
 
     def named_object(self, name):
-        return {380: 0x10000 * 41, 379: 0x10000 * 42, 91: 0x10000 * 43, 92: 0x10000 * 44}.get(name)
+        index = {380: 40, 379: 41, 91: 42, 92: 43}.get(name)
+        return self.object_address(index) if index is not None else None
 
     def value(self, spec):
         return self.world.flags[31] if spec[0] == scripts_read.script_global_spec(31) else ArmsWatcher.value(self, spec)
 
     def read_at(self, address, size):
-        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        w = self.world
+        idx, at = self.split_address(address)
         if idx in (40, 41) and at == common.OBJECT_VITALITY:
             return struct.pack("<4f", 1.0, 0.0, w.hung[380 if idx == 40 else 379], 0.0)
         if idx in (42, 43) and at == memory.UNIT_CENTRE:
             return struct.pack("<3f", *w.struck_at[91 if idx == 42 else 92])
-        if at == 0 and 10 <= idx <= 12:
-            return struct.pack("<i", 0x7000 + (4 if idx == 12 else 1))
-        return ArmsWatcher.read_at(self, address, size) if idx < 10 or at == arms.WEAPON_ROUNDS or idx == 12 else None
+        if at == 0 and 10 <= idx <= LOOSE_WEAPON_INDEX:
+            return struct.pack("<i", 0x7000 + (4 if idx == LOOSE_WEAPON_INDEX else 1))
+        if idx < 10 or at == arms.WEAPON_ROUNDS or idx == LOOSE_WEAPON_INDEX:
+            return ArmsWatcher.read_at(self, address, size)
+        return None
 
     def record(self, group, handle):
         return None
@@ -196,7 +206,7 @@ CUT_LINES = {"cuts": {9: {"tests": [(31, "is", 1)], "things": [(380, 91), (379, 
 def cut_run(lines, kind=CutWorld, limit=260.0, **kw):
     """A CutWorld with a blade that lies about, by a way file of these LINES: the world, the level answer."""
     ways = dict(stand_in_ways({}, file="a way"), **lines)
-    return fire_world_run(watcher=CutWatcher, kind=kind, foe_until=-1.0, foe=(30.0, 30.0, 1.0), fight=True, limit=limit,
+    return fire_world_run(watcher=CutWatcher, kind=kind, foe_until=-1.0, foe=FAR, fight=True, limit=limit,
                           rounds=((0, 0), (30, 0)), lying=[[1.0, 2.5, 1.0], [30, 90]], ways=ways, **kw)
 
 
@@ -227,6 +237,16 @@ def level_cut_set_back():
         not any(w.hung.values()), (w.backs, lv.backs, w.hung, [q["what"] for q in lv.rows][-12:])
 
 
+def check_bad_way_lines(*examples):
+    """Require the way file reader to reject each malformed example with ValueError."""
+    for bad in examples:
+        try:
+            way_text(bad, "way.txt")
+        except ValueError:
+            continue
+        raise AssertionError("taken: %r" % bad)
+
+
 @check
 def cut_lines():
     """Check how the reader accepts "cut" and "blade" lines and rejects a cut without a blade.
@@ -234,12 +254,7 @@ def cut_lines():
     This excludes a gun dropped beside just one place. With one listed place, the weapon there counts."""
     got = way_text("level 7\ncut 9 global 31 is 1 380/91 379/92\nblade 9 1.0 2.5 0.0\n", "way.txt")
     assert {k: got[k] for k in CUT_LINES} == CUT_LINES, got
-    for bad in ("cut 9 380/91\n", "cut 9 380\nblade 9 1 2 0\n", "cut 9 global 31 380/91\nblade 9 1 2 0\n"):
-        try:
-            way_text(bad, "way.txt")
-        except ValueError:
-            continue
-        raise AssertionError("taken: %r" % bad)
+    check_bad_way_lines("cut 9 380/91\n", "cut 9 380\nblade 9 1 2 0\n", "cut 9 global 31 380/91\nblade 9 1 2 0\n")
     three = [[0.0, 0.0, 0.0], [9.0, 0.0, 0.0], [0.0, 9.0, 0.0]]
     lie = [("blade", 1, [0.1, 0.0, 0.0]), ("blade", 2, [9.0, 0.2, 0.0]), ("gun", 3, [0.0, 8.5, 0.0]), ("gun", 4, [4.0, 4.0, 0.0])]
     for about, places, kinds in ((lie, three, {"blade"}), (lie, three[2:], {"gun"}), (lie, [], set()), ([], three, set())):
@@ -281,36 +296,43 @@ OBJECT_SIBLING, OBJECT_CHILD = 0x0c, 0x10
 
 class FlyWatcher(RuleWatcher):
     """RuleWatcher with the vehicle, and three nobody can take: one driven (41), a wreck (42), one on its back (43)."""
-    THINGS = {41: [2.5, 3.0, 1.0], 42: [3.0, 2.2, 1.0], 43: [3.0, 3.8, 1.0]}
+    VEHICLE_INDEX, DRIVER_INDEX = 40, 50
+    DRIVEN, WRECK, OVERTURNED = 41, 42, 43
+    VEHICLES = (VEHICLE_INDEX, DRIVEN, WRECK, OVERTURNED)
+    VEHICLE_HANDLE = 0x10000 | VEHICLE_INDEX
+    DRIVER_HANDLE = 0x10000 | DRIVER_INDEX
+    THINGS = {DRIVEN: [2.5, 3.0, 1.0], WRECK: [3.0, 2.2, 1.0], OVERTURNED: [3.0, 3.8, 1.0]}
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
         return (RuleWatcher.objects(self, types, most) if 0 in types else []) + (
-            [(k, 1, 0x10000 * (k + 1)) for k in (40, 41, 42, 43)] if 1 in types else [])
+            [(k, 1, self.object_address(k)) for k in self.VEHICLES] if 1 in types else [])
 
     def object_type(self, handle):
-        return 1 if 40 <= handle & 0xffff <= 43 else 0
+        return 1 if (handle & 0xffff) in self.VEHICLES else 0
 
     def read_at(self, address, size):
-        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        w = self.world
+        idx, at = self.split_address(address)
         if idx == 1 and at == common.OBJECT_PARENT:
-            return struct.pack("<i", 0x00010028 if w.inside_car else -1)
+            return struct.pack("<i", self.VEHICLE_HANDLE if w.inside_car else -1)
         if at == riding.UNIT_SEAT:
             return struct.pack("<h", 0)
-        if idx == 50:
+        if idx == self.DRIVER_INDEX:
             return struct.pack("<i", -1)            # (the driver of 41 has no sibling)
-        if idx not in (40, 41, 42, 43):
+        if idx not in self.VEHICLES:
             return RuleWatcher.read_at(self, address, size)
         raw = bytearray(riding.VEHICLE_READ_SIZE)
-        struct.pack_into("<2i", raw, OBJECT_CHILD, 0x00010032 if idx == 41 else -1, -1)
-        struct.pack_into("<3f", raw, memory.UNIT_CENTRE, *(w.car if idx == 40 else self.THINGS[idx]))
+        struct.pack_into("<2i", raw, OBJECT_CHILD, self.DRIVER_HANDLE if idx == self.DRIVEN else -1, -1)
+        struct.pack_into("<3f", raw, memory.UNIT_CENTRE, *(w.car if idx == self.VEHICLE_INDEX else self.THINGS[idx]))
         struct.pack_into("<3f", raw, riding.VEHICLE_FACING, 1.0, 0.0, 0.0)
-        struct.pack_into("<3f", raw, riding.VEHICLE_UP, 0.0, 0.0, -1.0 if idx == 43 else 1.0)
-        if idx == 42:
+        struct.pack_into("<3f", raw, riding.VEHICLE_UP, 0.0, 0.0, -1.0 if idx == self.OVERTURNED else 1.0)
+        if idx == self.WRECK:
             raw[riding.VEHICLE_WRECK[0]] |= riding.VEHICLE_WRECK[1]
         return bytes(raw[at:at + size])
 
 
-FLY_BOXES = {9: ((40.0, 0.0, 12.0), 0.0, (16.0, 6.0, 6.0), 0xffff), 12: ((60.0, 4.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff)}
+FLY_BOXES = {9: ((40.0, 0.0, 12.0), 0.0, (16.0, 6.0, 6.0), common.VOLUME_NONE),
+             12: ((60.0, 4.0, 0.8), 0.0, (1.5, 1.5, 2.0), common.VOLUME_NONE)}
 FLY_LINES = "level 30\nstart 0 0 1 0\nway 9 1 0 0 2 1 0\nonce 9 12\nboard 9 4 3 0\n" \
             "fly 9 6 3 4 20 0 11 40 0 11 52 0 10 60 0 0.5\nway 12 60 0 0 60 2 0 60 4 0\n"
 
@@ -330,12 +352,7 @@ def level_flight_lines():
     ways = way_text(FLY_LINES + "or 9 1 1 0 0 3 0 0\npress 9 1 1 0\n", "way.txt")
     assert ways["once"] == {9, 12} and ways["ors"] == {9: [[[1.0, 0.0, 0.0], [3.0, 0.0, 0.0]]]} and \
         ways["presses"] == {9: [[1.0, 1.0, 0.0]]} and ways["boards"][9] == [[4.0, 3.0, 0.0]] and len(ways["flies"][9]) == 5, ways
-    for bad in ("fly 9 1 2 3\n", "or 9 1 1 2 3\n"):
-        try:
-            way_text(bad, "way.txt")
-        except ValueError:
-            continue
-        raise AssertionError("taken: %r" % bad)
+    check_bad_way_lines("fly 9 1 2 3\n", "or 9 1 1 2 3\n")
     return "5 kinds of line"
 
 
@@ -386,7 +403,7 @@ def later_ways():
                 ways={9: [[1.0, 0.0, 0.0], [2.0, 1.0, 0.0]], 12: [[2.0, 1.0, 0.0], [2.6, 1.0, 0.0]]})
 
 
-LATER_BOXES = {9: ((2.0, 1.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: FLY_BOXES[9]}
+LATER_BOXES = {9: ((2.0, 1.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE), 12: FLY_BOXES[9]}
 
 
 @check

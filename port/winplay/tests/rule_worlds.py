@@ -6,6 +6,7 @@ from winplay.driver_rules import boarding, stretches, with_rules
 
 HERE = (0.0, 0.0, 0.0)
 CAR, HALL, OTHER_CAR, PLAIN, YARD = 1, 0, 2, 3, 4       # indexes into Driver.goals
+BOARDING_SQUAD_9, BOARDING_SQUAD_15 = 137, 60
 
 
 class Driver:
@@ -38,8 +39,8 @@ class Driver:
         return reads.get(a.record, a.place)
 
     def later_level(self):
-        return {"waits": {boarding.GOAL: (("board", (137,), ("global", 26)),),
-                          "board15": (("board", (60,), ("runs", 1)),)}}
+        return {"waits": {boarding.GOAL: (("board", (BOARDING_SQUAD_9,), ("global", 26)),),
+                          "board15": (("board", (BOARDING_SQUAD_15,), ("runs", 1)),)}}
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
         self.calls.append("sample")

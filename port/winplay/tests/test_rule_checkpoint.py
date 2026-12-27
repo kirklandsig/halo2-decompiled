@@ -11,6 +11,10 @@ TIMED_REQUEST, OPEN_ENDED_REQUEST = checkpoint.WAITING
 SAMPLE_TICKS = 4
 WALK_PER_TICK = 0.066
 
+# The game judges safety here. The driver allows extra time and distance in checkpoint.py.
+GAME_SIGHT_TICKS = 90
+DANGER_ALWAYS, DANGER_SEEN_RECENTLY, DANGER_VISIBLE = 4.0, 12.0, 15.0
+
 
 class Corridor:
     """What the rule finds of the driver, in a small world: a corridor along x with a corner at 0, so that who stands past 0 is
@@ -87,8 +91,11 @@ class Corridor:
         """Check whether the game can make a checkpoint here.
         Three consecutive safe checks make the checkpoint. An unsafe check resets the count."""
         away = abs(self.foe[0] - self.at[-1])
-        seen = self.tick - self.saw < 90
-        self.safe = 0 if away < 4.0 or away < 12.0 and seen or away < 15.0 and self.x > 0.0 else self.safe + 1
+        seen = self.tick - self.saw < GAME_SIGHT_TICKS
+        danger = (away < DANGER_ALWAYS or
+                  (seen and away < DANGER_SEEN_RECENTLY) or
+                  (self.x > 0.0 and away < DANGER_VISIBLE))
+        self.safe = 0 if danger else self.safe + 1
         if self.safe == 3:
             self.stage, self.made = IDLE, self.tick
         elif self.tick - self.since >= checkpoint.REQUEST_LASTS:

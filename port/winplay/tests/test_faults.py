@@ -119,6 +119,13 @@ def traced_run():
 # Sizes in bytes for the 32-bit ELF files written below.
 ELF_HEADER, PROGRAM_HEADER, SECTION_HEADER = 52, 32, 40
 ELF_X86, SHARED_LIBRARY = 3, 3
+ELF_SYMBOL = struct.Struct("<IIIBBH")
+GLOBAL_FUNCTION = 0x12
+DYNAMIC_SYMBOL_TABLE, STRING_TABLE = 11, 3
+
+# The 32-bit host stores a thread ID and 17 registers in each status note.
+THREAD_ID_AT, REGISTERS_AT, REGISTER_COUNT = 24, 72, 17
+STATUS_BYTES, SIGNAL_BYTES, PAGE_BYTES = 144, 128, 4096
 
 
 def elf_header(kind, programs, sections_at=0, sections=0):
@@ -151,22 +158,26 @@ def fault_file(path, threads, signal_code, address, ranges, files, call_page=0xf
         named.update(eip=ip, esp=sp)
         regs = [named.get(name, 0) for name in fault_record.REGS_32]
         thread_id = 5000 + (len(threads) if n == 0 else n)
-        status = (struct.pack("<iiiHH", 11, 0, 0, 11, 0) + b"\0" * 8 + struct.pack("<i", thread_id) +
-                  b"\0" * 44 + struct.pack("<17I", *regs) + b"\0" * 4)
+        status = bytearray(STATUS_BYTES)
+        struct.pack_into("<iiiHH", status, 0, signal.SIGSEGV, 0, 0, signal.SIGSEGV, 0)
+        struct.pack_into("<i", status, THREAD_ID_AT, thread_id)
+        struct.pack_into("<%dI" % REGISTER_COUNT, status, REGISTERS_AT, *regs)
         notes += note(fault_record.NOTE_STATUS, status)
         if n == 0:
-            notes += note(fault_record.NOTE_SIGNAL, struct.pack("<iiiI", 11, 0, signal_code, address) + b"\0" * 112)
+            info = bytearray(SIGNAL_BYTES)
+            struct.pack_into("<iiiI", info, 0, signal.SIGSEGV, 0, signal_code, address)
+            notes += note(fault_record.NOTE_SIGNAL, info)
             notes += note(fault_record.NOTE_TABLE, struct.pack("<4I", fault_record.TABLE_CALL_PAGE, call_page, 0, 0))
             names = b"".join(name.encode() + b"\0" for _, _, _, name in files)
-            notes += note(fault_record.NOTE_FILES, struct.pack("<II", len(files), 4096) + b"".join(
-                struct.pack("<III", start, end, offset // 4096) for start, end, offset, _ in files) + names)
+            notes += note(fault_record.NOTE_FILES, struct.pack("<II", len(files), PAGE_BYTES) + b"".join(
+                struct.pack("<III", start, end, offset // PAGE_BYTES) for start, end, offset, _ in files) + names)
     count = 1 + len(ranges)
     at = ELF_HEADER + PROGRAM_HEADER * count
     table = struct.pack("<8I", elf.NOTES, at, 0, 0, len(notes), 0, 0, 4)
     body_at = at + len(notes)
     body = b""
     for start, end, flags, kept in ranges:
-        table += struct.pack("<8I", elf.LOADED, body_at + len(body), start, 0, kept, end - start, flags, 4096)
+        table += struct.pack("<8I", elf.LOADED, body_at + len(body), start, 0, kept, end - start, flags, PAGE_BYTES)
         body += b"\0" * kept
     head = elf_header(elf.CORE, count)
     with open(path, "wb") as f:
@@ -177,18 +188,19 @@ def host_library(path, functions, base=0x1000, code_at=0x400):
     """A made-up 32-bit host library with no code in it: one loaded part (the file from CODE_AT on, at address BASE) and a
     table of the names it gives other files, FUNCTIONS as (name, address, bytes)."""
     text = b"\0" + b"".join(name.encode() + b"\0" for name, _, _ in functions)
-    table, at = b"\0" * 16, 1
+    table, at = bytes(ELF_SYMBOL.size), 1
     for name, address, size in functions:
-        table += struct.pack("<IIIBBH", at, address, size, 0x12, 0, 1)
+        table += ELF_SYMBOL.pack(at, address, size, GLOBAL_FUNCTION, 0, 1)
         at += len(name) + 1
     sections_at = ELF_HEADER + PROGRAM_HEADER
     table_at = sections_at + 3 * SECTION_HEADER
     text_at = table_at + len(table)
     assert text_at + len(text) <= code_at
     head = elf_header(SHARED_LIBRARY, 1, sections_at, 3)
-    part = struct.pack("<8I", elf.LOADED, code_at, base, base, 0x2000, 0x2000, 5, 0x1000)
-    sections = b"\0" * SECTION_HEADER + struct.pack("<10I", 0, 11, 2, 0, table_at, len(table), 2, 1, 4, 16) + \
-        struct.pack("<10I", 0, 3, 2, 0, text_at, len(text), 0, 0, 1, 0)
+    part = struct.pack("<8I", elf.LOADED, code_at, base, base, 0x2000, 0x2000, 5, PAGE_BYTES)
+    sections = bytes(SECTION_HEADER)
+    sections += struct.pack("<10I", 0, DYNAMIC_SYMBOL_TABLE, 2, 0, table_at, len(table), 2, 1, 4, ELF_SYMBOL.size)
+    sections += struct.pack("<10I", 0, STRING_TABLE, 2, 0, text_at, len(text), 0, 0, 1, 0)
     body = head + part + sections + table + text
     with open(path, "wb") as f:
         f.write(body + b"\0" * (code_at + 0x2000 - len(body)))
@@ -204,7 +216,22 @@ class FaultMap:
         self.learnt += list(addresses)
 
     def where(self, address):
-        return {"text": "function_at_0x%x" % (address & ~0xfff)}
+        return {"text": "function_at_0x%x" % (address & ~(PAGE_BYTES - 1))}
+
+
+# Keep the simulated header layout independent of the reader in faults.py.
+PE_AT, PE_POINTER_AT = 0x80, 0x3c
+MACHINE_AT, OPTIONAL_HEADER_AT = PE_AT + 4, PE_AT + 24
+IMAGE_SIZE_AT = OPTIONAL_HEADER_AT + 56
+
+
+def windows_header(size):
+    """Build a blank Windows program header with the DOS and PE signatures in place."""
+    head = bytearray(size)
+    head[:2] = b"MZ"
+    struct.pack_into("<I", head, PE_POINTER_AT, PE_AT)
+    head[PE_AT:MACHINE_AT] = b"PE\0\0"
+    return head
 
 
 class FaultStage:
@@ -216,12 +243,9 @@ class FaultStage:
         d = self.dir = self.folder.name
         self.image, self.core = os.path.join(d, "image.exe"), os.path.join(d, "core")
         with open(self.image, "wb") as f:
-            head = bytearray(0x400)
-            head[:2] = b"MZ"
-            struct.pack_into("<I", head, 0x3c, 0x80)
-            head[0x80:0x84] = b"PE\0\0"
-            struct.pack_into("<I", head, 0x80 + 24 + 56, 0x300000)      # the image's extent once loaded
-            f.write(bytes(head))
+            head = windows_header(0x400)
+            struct.pack_into("<I", head, IMAGE_SIZE_AT, 0x300000)
+            f.write(head)
         self.data = os.path.join(d, "data")
         os.makedirs(os.path.join(self.data, "maps"))
         level = os.path.join(self.data, "maps", "example_level.map")

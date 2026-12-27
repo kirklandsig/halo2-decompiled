@@ -91,13 +91,14 @@ def start_up_lines():
               "port windows: still running after "]
     for piece in pieces:
         assert '"%s"' % piece in text, "the start-up no longer writes %r" % piece
-    # a crash line put together from the start-up's own pieces
-    line = pieces[0] + "0xc0000005" + pieces[1] + "0x00b1e3d3" + pieces[2] + "0x00400000)" + pieces[4] + \
-        "0x00000000" + pieces[5] + "0x00b1e638 0x006f0001"
-    m = faults.CRASH_RE.search(line)
-    assert m and m.group(1) == "c0000005" and m.group(2) == "00b1e3d3" and m.group(4) == "reading" and \
-        m.group(6).split() == ["0x00b1e638", "0x006f0001"], "the crash line's pattern does not read %r" % line
-    assert faults.TIME_RE.search(pieces[6] + "420 s; the program ends itself").group(1) == "420"
+    crash, at, base, writing, reading, stack, timeout = pieces
+    for access, action in ((reading, "reading"), (writing, "writing")):
+        line = (f"{crash}0xc0000005{at}0x00b1e3d3{base}0x00400000)"
+                f"{access}0x00000000{stack}0x00b1e638 0x006f0001")
+        m = faults.CRASH_RE.search(line)
+        assert m and m.group(1) == "c0000005" and m.group(2) == "00b1e3d3" and m.group(4) == action and \
+            m.group(6).split() == ["0x00b1e638", "0x006f0001"], "the crash line's pattern does not read %r" % line
+    assert faults.TIME_RE.search(timeout + "420 s; the program ends itself").group(1) == "420"
     # each ends the program with its own status: the last call of its function
     def ends_with_status(body, status):
         # the status written as its number or as a name the start-up defines to it

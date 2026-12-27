@@ -3,24 +3,23 @@ waits for by their number, and which change of them the unit goes for."""
 
 from winplay import memory
 from winplay.player import scripts_read, structures
-from winplay.player.common import LEVEL_SLEEP_UNTIL
-from winplay.player.scripts_read import LEVEL_BLOCK, LEVEL_BOOLEAN
+from winplay.player.common import VOLUME_NONE
+from winplay.player.scripts_read import LEVEL_BOOLEAN
 from winplay.player.structures import LEVEL_EQUAL
-from winplay.script_threads import LevelThread
 from winplay.tests.support import check
 from winplay.tests.worlds import (
     CURRENT_STRUCTURE, DEFAULT_BOXES, IF, TICKS_PER_SECOND, VOLUME_HAS_ALL,
     level_report_text, script_call, script_volume_test, structure_comparison)
-from winplay.tests.level_worlds import StructureWorld, level_world_run, still_answer
+from winplay.tests.level_worlds import StructureWorld, level_world_run, still_answer, waiting_thread
 
 
 # volumes where the level goes from one structure to another (0 is where it begins), and the table's rows for them.
 # The first, from 0 to 5, leads away and is the nearest
 STRUCTURE_BOXES = {9: DEFAULT_BOXES[9],
-                   20: ((9.0, 6.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),
-                   21: ((7.0, 8.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),
-                   22: ((14.0, 9.0, 0.8), 20.0, (1.5, 1.5, 2.0), 0xffff),
-                   23: ((1.0, 5.5, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff)}
+                   20: ((9.0, 6.0, 0.8), 0.0, (1.5, 1.5, 2.0), VOLUME_NONE),
+                   21: ((7.0, 8.0, 0.8), 0.0, (1.5, 1.5, 2.0), VOLUME_NONE),
+                   22: ((14.0, 9.0, 0.8), 20.0, (1.5, 1.5, 2.0), VOLUME_NONE),
+                   23: ((1.0, 5.5, 0.8), 0.0, (1.5, 1.5, 2.0), VOLUME_NONE)}
 STRUCTURE_TABLE = ((23, 0, 5), (20, 0, 1), (21, 1, 0), (22, 1, 2))
 
 
@@ -33,12 +32,12 @@ def structure_world_run(limit=700.0, boxes=STRUCTURE_BOXES, table=STRUCTURE_TABL
 def volume_wait_thread(thread_id, script, volume):
     """Build a thread waiting for the volume test inside a sleep-until call."""
     test = script_volume_test(volume, VOLUME_HAS_ALL)
-    return (thread_id, script, VOLUME_HAS_ALL, test, 0, [VOLUME_HAS_ALL, LEVEL_SLEEP_UNTIL, LEVEL_BLOCK])
+    return waiting_thread(thread_id, script, test)
 
 
 def structure_wait_thread(thread_id, script, index):
     """Build a thread waiting for a particular structure to load."""
-    return (thread_id, script, LEVEL_EQUAL, structure_comparison(index), 0, [LEVEL_EQUAL, LEVEL_SLEEP_UNTIL, LEVEL_BLOCK])
+    return waiting_thread(thread_id, script, structure_comparison(index))
 
 
 @check
@@ -104,7 +103,7 @@ def level_structure_choices():
 def level_structure_back():
     """After a structure change script 40's thread stays in the list, finished, and another script waits for the index to be 0
     again: no stand for the finished thread, and the row back (volume 21, 2 to 0) is not gone for."""
-    boxes = {9: STRUCTURE_BOXES[9], 20: STRUCTURE_BOXES[20], 21: ((5.0, 3.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff)}
+    boxes = {9: STRUCTURE_BOXES[9], 20: STRUCTURE_BOXES[20], 21: ((5.0, 3.0, 0.8), 0.0, (1.5, 1.5, 2.0), VOLUME_NONE)}
     w, lv = structure_world_run(limit=500.0, boxes=boxes, table=((20, 0, 2), (21, 2, 0)), finished=True, loop=True)
     said = [r["what"] for r in lv.rows]
     assert [c[0] for c in w.changed] == [0] and w.now == 2, (w.changed, w.now, said[-8:])
@@ -155,8 +154,9 @@ def level_row_back():
     A script first seen after the change can keep the return route closed. Here script 46 first waits for
     volume 28. The route opens when that script waits for structure 0 instead.
     A volume wait from script 76 at the end of the previous level cannot keep the route closed."""
-    boxes = {9: DEFAULT_BOXES[9], 20: ((6.0, 3.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),
-             21: ((3.0, 7.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff), 28: ((9.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+    boxes = {9: DEFAULT_BOXES[9], 20: ((6.0, 3.0, 0.8), 0.0, (1.5, 1.5, 2.0), VOLUME_NONE),
+             21: ((3.0, 7.0, 0.8), 0.0, (1.5, 1.5, 2.0), VOLUME_NONE),
+             28: ((9.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE)}
     go = lambda **kw: level_world_run(limit=600.0, boxes=boxes, waits=(9,), kind=WaveWorld, wave=28,
                                       table=((20, 0, 2), (21, 2, 0)), finished=True, **kw)
     w, a = go()
@@ -175,7 +175,7 @@ def level_row_back_from_save():
     def asked(index, row, wants=0):
         """The volumes gone for with the structure index at INDEX, a table of one ROW and a script that WANTS an index."""
         lv.structure_now, lv.structure_rows = lambda: index, lambda: [dict(zip(("row", "volume", "from", "to"), row))]
-        thread = LevelThread(*structure_wait_thread(0x00830000, 387, wants))
+        thread = structure_wait_thread(0x00830000, 387, wants)
         return [x[1] for x in lv.structure_waits([thread], 900.0)]
     lv = still_answer()
     lv.resumed, lv.frame = True, ((0.0, 0.0, 0.0), 0.0)

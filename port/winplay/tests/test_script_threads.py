@@ -70,8 +70,12 @@ def script_world(link, mem, base, waiting=True):
     mem.word(0x530000 + link.POOL_DATA, 0x540000)
     frame = 0x540000 + link.HS_THREAD_STACK
     thread = bytearray(link.HS_THREAD_SIZE)
-    struct.pack_into("<hBBiiiI", thread, 0, 0x1234, 0, 0, 7, 0 if waiting else 960, 0, frame)
-    struct.pack_into("<Ii", thread, link.HS_THREAD_STACK, 0, 0 if waiting else 4)
+    salt = 0x1234     # high half of the thread ID, with pool index 0 in the low half
+    kind, flags, script = 0, 0, 7
+    sleep_until, saved_sleep_until = (0 if waiting else 960), 0
+    previous_frame, root_node = 0, (0 if waiting else 4)
+    struct.pack_into("<hBBiiiI", thread, 0, salt, kind, flags, script, sleep_until, saved_sleep_until, frame)
+    struct.pack_into("<Ii", thread, link.HS_THREAD_STACK, previous_frame, root_node)
     mem.put(0x540000, bytes(thread))
     # the function table: the global itself, each entry's evaluator at +4
     for fi, entry, evaluator in ((34, 0x550000, 0x401100 + delta), (12, 0x550010, 0x401200 + delta)):

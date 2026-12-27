@@ -11,6 +11,7 @@ from winplay import image, memory, pad_scripts, plan, room, watched
 from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import ScriptMemory
+from winplay.tests.test_faults import MACHINE_AT, windows_header
 
 
 # Keep the simulated records independent of the watch reader's stride and pointer lookup.
@@ -137,15 +138,12 @@ def watch_object_headers():
 @check
 def watch_program_header():
     """A program's header is read from its file, and nothing from a file that is no program."""
-    head = bytearray(0x200)
-    head[0:2] = b"MZ"
-    struct.pack_into("<I", head, 0x3c, 0x80)
-    head[0x80:0x84] = b"PE\0\0"
-    head[0x84:0x86] = b"\x4c\x01"
+    head = windows_header(0x200)
+    head[MACHINE_AT:MACHINE_AT + 2] = b"\x4c\x01"
     with scratch_folder() as d:
         exe = os.path.join(d, "a.exe")
         with open(exe, "wb") as f:
-            f.write(bytes(head))
+            f.write(head)
         at, sig = image.image_header(exe)
         assert at == 0x80 and sig[:6] == b"PE\0\0\x4c\x01" and len(sig) == 60, (at, sig)
         with open(exe, "wb") as f:

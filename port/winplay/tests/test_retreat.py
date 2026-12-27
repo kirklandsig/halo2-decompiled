@@ -1,9 +1,9 @@
 """port/winplay/tests/test_retreat.py: the way back for the shield: when the unit leaves a fight for
 it, by which places it goes, where it rests, and how it gets on to its way again."""
 
-from winplay import player_report
 from winplay.player import level, retreat
 from winplay.tests.support import change, check, put_back
+from winplay.tests.worlds import level_report_text, stand_in_ways
 from winplay.tests.fight_worlds import (
     VIEW, FightWatcher, SquadWorld, at_east, beside_enemy, fire_world_run, quiet_answer, track_east)
 
@@ -33,7 +33,7 @@ def level_retreat():
     assert w.deaths == 0 and went and went[0]["back"] >= retreat.LEVEL_RETREAT_MIN and \
         went[0]["ended"] and went[0]["ended"].startswith("the shield is full"), (w.deaths, went)
     assert [p[0] for p in w.passed] == [9, 12], w.passed
-    text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
+    text = level_report_text(s, lv.rows)
     assert "retreat at" in text and "0 deaths" in text, text
 
     with put_back():
@@ -49,8 +49,6 @@ def level_retreat():
 def level_retreat_way():
     """Check that the unit retraces its retreat when it resumes a saved route.
     If the route gives instructions for each leg, they must stay aligned with the places on the route."""
-    from winplay.tests.test_ways import stand_in_ways
-
     places = [[3.0, 2.0, 0.0], [2.0, 3.0, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
               [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]
     way = stand_in_ways({12: places})
@@ -120,8 +118,6 @@ def level_fight_or_back():
 def level_cover():
     """A retreat from inside a way file's cover box goes by its places to the last, out of the enemy's reach, and in a stand
     the unit comes out again by them."""
-    from winplay.tests.test_ways import stand_in_ways
-
     def go(covers):
         way = stand_in_ways({}, start=(0.0, 0.0, 1.0, 0.0), covers=covers)
         w, lv = run_stand(ways=way)
@@ -132,7 +128,7 @@ def level_cover():
             w.deaths, retreats)
     said = [r["what"] for r in lv.rows]
     assert any("out from the place out of sight, place 1 of 1" in line for line in said), said[-8:]
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "to a place out of sight" in text, text
     w2, _, retreats2 = go([])
     assert not any(r.get("cover") for r in retreats2), retreats2

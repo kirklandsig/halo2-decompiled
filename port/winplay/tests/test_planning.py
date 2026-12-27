@@ -127,6 +127,7 @@ def search_no_goals():
 class CarrierMemory:
     """What the planner reads of an object THING (definition 5) whose model has a floor on node 0 and a wall on node 1, which is
     turned a quarter to the left; both nodes are AT one place. BARE is an object with no collision model."""
+    TAG_ENTRY_BYTES, TAG_DEFINITION_AT = 16, 8
     TAGS, THING, DEFINITION, MODEL, SHAPE = 0x100000, 0x200000, 0x300000, 0x400000, 0x500000
     REGIONS, LOOKS, MESHES, BARE, NO_MODEL = 0x600000, 0x610000, 0x620000, 0x700000, 0x710000
 
@@ -141,7 +142,7 @@ class CarrierMemory:
                       self.LOOKS + surfaces.SHAPE_MESHES_AT: ("<iI", 2, self.MESHES),
                       self.MESHES: ("<h", 0), self.MESHES + surfaces.SHAPE_MESH_BYTES: ("<h", 1)}
         for kind, where in ((5, self.DEFINITION), (6, self.MODEL), (7, self.SHAPE), (8, self.NO_MODEL)):
-            self.known[self.TAGS + 16 * kind + 8] = ("<I", where)
+            self.known[self.TAGS + self.TAG_ENTRY_BYTES * kind + self.TAG_DEFINITION_AT] = ("<I", where)
 
     def bytes(self, address, size):
         if address == self.MODEL:

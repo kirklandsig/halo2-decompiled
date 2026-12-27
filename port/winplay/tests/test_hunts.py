@@ -5,11 +5,12 @@ level_long_way for what pauses or resets it."""
 
 import types
 
-from winplay import geometry, player_report
-from winplay.player import common, hunts, level, progress, scripts_read, structures
-from winplay.script_threads import LevelThread
+from winplay import geometry
+from winplay.player import common, hunts, progress, structures
 from winplay.tests.support import change, check, put_back
-from winplay.tests.level_worlds import answer_of, still_answer
+from winplay.tests.level_worlds import answer_of, still_answer, waiting_thread, with_planner
+from winplay.tests.worlds import (
+    CURRENT_STRUCTURE, DEFAULT_BOXES, PLAYER_UNITS, VOLUME_HAS_ALL, level_report_text, script_call, stand_in_ways)
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, SquadWorld, fire_world_run
 
 
@@ -18,17 +19,10 @@ HS_REAL, HS_SHORT, HS_VOLUME, HS_AI = 6, 7, 13, 19
 VITALITY_035_BITS = 0x3eb33333  # 0.35 as a single-precision script constant
 
 
-def waiting_thread(thread_id, script, condition):
-    """Build a thread evaluating the condition of a sleep-until call, innermost frame first."""
-    function = condition[1]
-    frames = [function, common.LEVEL_SLEEP_UNTIL, scripts_read.LEVEL_BLOCK]
-    return LevelThread(thread_id, script, function, condition, 0, frames)
-
-
 def volume_condition(index):
     """Build a script expression that tests whether all players are in the given trigger volume."""
-    player_units = ("call", 28, None, [])
-    return ("call", common.LEVEL_VOLUME_TESTS[2], None, [("value", HS_VOLUME, index), player_units])
+    player_units = script_call(PLAYER_UNITS)
+    return script_call(VOLUME_HAS_ALL, ("value", HS_VOLUME, index), player_units)
 
 
 def squad_run(kind=SquadWorld, foe=(3.0, 10.5, 1.0), limit=300.0, fight=True, **kw):
@@ -67,16 +61,16 @@ def level_hunt():
         w.foe_gone, w.passed, hunted, last_said(lv))
     assert len(hunted) == 1 and hunted[0]["pushes"] >= 2 and hunted[0]["ended"] and \
         hunted[0]["run second"] >= w.passed[0][1] + common.LEVEL_HUNT_AFTER - 2.0, hunted
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "a walk to the enemies a script waits for" in text and "to the nearest enemy" in text, text
 
     class StrengthWorld(SquadWorld):
         """The wait is for the group's vitality at 0.35 or under: function 18 on function 328."""
 
         def threads(self):
-            vitality = ("call", common.LEVEL_LIVING[1], None, [("value", HS_AI, 0x25)])
+            vitality = script_call(common.LEVEL_LIVING[1], ("value", HS_AI, 0x25))
             at_most = 18
-            condition = ("call", at_most, None, [vitality, ("value", HS_REAL, VITALITY_035_BITS)])
+            condition = script_call(at_most, vitality, ("value", HS_REAL, VITALITY_035_BITS))
             wait = waiting_thread(0x00280000, 40, condition)
             return [wait if t[2] == structures.LEVEL_EQUAL and t[1] == 40 else t for t in SquadWorld.threads(self)]
     w2, lv2, hunted2 = squad_run(StrengthWorld)
@@ -124,8 +118,8 @@ def level_hunt_first():
             got = SquadWorld.threads(self)
             other = [(0x002c0001, 44) + t[2:] for t in got if t[1] == 40]
             if self.waits == [12] or not self.waits:
-                structure = ("call", common.LEVEL_GO_ON[0], None, [])
-                condition = ("call", structures.LEVEL_EQUAL, None, [structure, ("value", HS_SHORT, 0)])
+                structure = script_call(CURRENT_STRUCTURE)
+                condition = script_call(structures.LEVEL_EQUAL, structure, ("value", HS_SHORT, 0))
                 got = [t for t in got if t[1] != 40] + [waiting_thread(0x00280000, 40, condition)]
             return got + other
     w, lv, hunted = squad_run(TwoWorld)
@@ -140,7 +134,7 @@ def level_hunt_first():
         40 for the squad's end and then for volume 12."""
 
         def __init__(self, start, boxes, waits, **world):
-            boxes = {**boxes, 14: ((0.0, -60.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+            boxes = {**boxes, 14: ((0.0, -60.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}
             SquadWorld.__init__(self, start, boxes, waits[1:], **world)
 
         def threads(self):
@@ -196,18 +190,13 @@ BACK = "back to the stand place after volume 9"
 def early_run(short, limit, kind=EarlyWorld, **lines):
     """A unit with an enemy 26 away, and a planned way reported as SHORT of it. LINES: more of the way file. (the world,
     the answer, the planner, what the report's rows say)."""
-    planner, begin = HuntPlanner(short), level.LevelAnswer.__init__
-
-    def noted(self, *a, **k):
-        begin(self, *a, **k)
-        self.planner = planner
-    with put_back():
-        level.LevelAnswer.__init__ = noted
-        w, lv = fire_world_run(watcher=FightWatcher, kind=kind, foe_until=1e9, fight=True, foe=(-3.0, 26.0, 1.0), shield=0.0,
-                               limit=limit, ways=dict({
-                                   "level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {},
-                                   "ways": {}, "goals": [[9], [12]], "afters": {12: {"tests": [(3, "not", 0)], "most": 900.0}}},
-                                   **lines))
+    planner = HuntPlanner(short)
+    ways = stand_in_ways({}, start=(0.0, 0.0, 1.0, 0.0), goals=[[9], [12]],
+                         afters={12: {"tests": [(3, "not", 0)], "most": 900.0}})
+    ways.update(lines)
+    w, lv = with_planner(planner, lambda: fire_world_run(
+        watcher=FightWatcher, kind=kind, foe_until=1e9, fight=True, foe=(-3.0, 26.0, 1.0),
+        shield=0.0, limit=limit, ways=ways))
     assert [p[0] for p in w.passed] == [9], w.passed
     return w, lv, planner, [r["what"] for r in lv.rows]
 
@@ -248,8 +237,8 @@ def level_early_stand():
 
 
 # The search timer runs for a squad wait and stops when the script switches to a volume wait.
-POPULATION = ("call", common.LEVEL_LIVING[0], None, [("value", HS_AI, 20)])
-SQUAD_GONE = ("call", structures.LEVEL_EQUAL, None, [POPULATION, ("value", HS_SHORT, 0)])
+POPULATION = script_call(common.LEVEL_LIVING[0], ("value", HS_AI, 20))
+SQUAD_GONE = script_call(structures.LEVEL_EQUAL, POPULATION, ("value", HS_SHORT, 0))
 PLAYERS_INSIDE = volume_condition(12)
 STANDS_AT = {"unit centre": [0.0, 0.0, 1.0]}
 
@@ -261,7 +250,7 @@ def waits_for(expr):
 
 def standing_answer(**more):
     """A level answer that stands for script 40 at volume 9's passed wait, with these fields besides."""
-    w = FightWorld([0.0, 0.0, 1.6], {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, (9,))
+    w = FightWorld([0.0, 0.0, 1.6], {9: DEFAULT_BOXES[9]}, (9,))
     lv = answer_of(w, FightWatcher)
     lv._row = lambda *a: None
     for name, value in dict(dict(stand_for=[40, 0.0], hop={}, gain_at=0.0, passed=[(40, 9)]), **more).items():

@@ -2,11 +2,11 @@
 enters trigger volumes in the first two levels. Start with device_answer_world for the control and
 volume_world_run for the walk back, the lift and the choice of the next volume."""
 
-import json
 import math
 
 from winplay import geometry, memory, player_report
 from winplay.player import device, view, volume
+from winplay.player.common import VOLUME_NONE
 from winplay.tests.support import capture, check
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS, VolumeWorld, volume_box
@@ -383,8 +383,8 @@ def volume_carried():
 def volume_next():
     """After the lift, into the nearest volume on the new floor, a nearer one on the floor left behind and one on an
     object left out; with no other volume there the player stands."""
-    more = [((0.5, 1.6, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),      # 1: the floor left behind, nearer
-            ((3.0, 2.0, 4.8), 30.0, (1.0, 1.2, 2.0), 0xffff),     # 2: the new floor
+    more = [((0.5, 1.6, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),      # 1: the floor left behind, nearer
+            ((3.0, 2.0, 4.8), 30.0, (1.0, 1.2, 2.0), VOLUME_NONE),     # 2: the new floor
             ((1.0, -1.0, 4.8), 0.0, (1.0, 1.0, 2.0), 5)]          # 3: on an object
     w, a = volume_world_run(limit=400.0, global_index=-1, lift_after=20.0, more=more, next_=True)
     v = a.volume
@@ -417,6 +417,8 @@ def volume_next():
 def volume_option():
     """The option needs --answer-device, adds the volume's watches (the scenario's trigger
     volumes, 0x44 bytes each, at +0x10c, their count at +0x108; the unit's centre; the global) and is kept in the settings."""
+    from winplay.tests.test_view import read_settings
+
     specs = volume.volume_specs()
     assert specs == {"volume count": "g_scenario->0x108:i32", "volume object": "g_scenario->0x10c->0x4:u16",
                      "volume forward": "g_scenario->0x10c->0xc:f32x3", "volume up": "g_scenario->0x10c->0x18:f32x3",
@@ -432,12 +434,12 @@ def volume_option():
         base = ("--dry-run", "--no-data", "--pad", "follow", "--answer-view", "--answer-device")
         status, out, err = capture(stage.argv(*(base + ("--answer-volume",))), stage.env())
         assert status == 0 and "then the volume answer's" in out, out + err
-        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        settings = read_settings(out)
         assert settings["answer_volume"], settings
         assert all(spec in settings["watch"] for spec in specs.values()), settings["watch"]
         assert "g_scenario->0x10c->0x%x:f32x3" % (0x44 * 15 + 0x30) in settings["watch"], settings["watch"]
         status, out, err = capture(stage.argv(*base[:-1], "--answer-volume"), stage.env())
         assert status != 0 and "--answer-volume needs --answer-device" in err, err
         status, out, err = capture(stage.argv(*base), stage.env())
-        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        settings = read_settings(out)
         assert status == 0 and not settings["answer_volume"], settings
