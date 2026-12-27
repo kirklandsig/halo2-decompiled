@@ -97,7 +97,7 @@ The tests compare the two paths pixel for pixel.
 | **Tests** | |
 | `test.py`, `*_tests.py`, `graphics_tools.py` | what builds and runs the tests, a file for each subject, and what those share ([Building and testing](#the-tests)) |
 | `*_test.cpp`, `pixel_test*.h` | the tests, written as the game calls the device; the parts of the longest one |
-| `test.h`, `test_drawing.h`, `test_looks.h`, `levels_test.h` | what they share: the checks; a device, a vertex program, random numbers; a frame's pixels read back; made-up levels |
+| `test.h`, `test_drawing.h`, `test_scenes.h`, `test_looks.h`, `levels_test.h` | what they share: the checks; a device, vertex programs, random numbers and shared scenes; a frame's pixels read back; made-up levels |
 | `host/` | the tests that call the port's own functions, and the stand-in for the Vulkan loader ([host/README.md](host/README.md)) |
 | `port/speed` | the tests and notes on speed of the software path |
 

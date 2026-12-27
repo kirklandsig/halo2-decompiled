@@ -7,30 +7,13 @@
    About half the draws blend and a quarter test alpha. Combining or reordering
    shader operations can change a last bit and, rarely, a pixel. */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
+#include "graphics_pixel.h"
 
 enum { WIDTH = 640, HEIGHT = 480, FRAMES = 8, DRAWS = 24, SIDE = 64 };
 
 /* a corner at a window place with its w and its four texture coordinates */
 struct corner_of { float x, y, w, sets[4][4]; DWORD color; };
-
-static void corner(corner_of const &c)
-{
-	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(textures_program[i].from, c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
-	D3DDevice_SetVertexDataColor(9, c.color);
-	/* Undo the vertex program's window transform so the corner lands at (c.x, c.y). */
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f,
-		(c.y - 240.5f) * c.w / -240.0f, 0.0f, c.w);
-}
-
-static void quad(corner_of const corners[4])
-{
-	D3DDevice_Begin(D3DPT_QUADLIST);
-	for (int i = 0; i < 4; i++)
-		corner(corners[i]);
-	D3DDevice_End();
-}
 
 static D3DTexture *colors[4];
 
@@ -138,10 +121,11 @@ static void random_program(void)
 static void random_draw(void)
 {
 	/* Zero, one, then each of source colour, source alpha and target colour followed by its complement. */
-	static DWORD const factors[8] = { 0, D3DBLEND_ONE, 0x300, 0x301,
-		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, 0x306, 0x307 };
-	/* the sum, more often than the two differences */
-	static DWORD const operations[5] = { D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD, 0x800a, 0x800b };
+	static DWORD const factors[8] = { PORT_BLEND_ZERO, D3DBLEND_ONE, PORT_BLEND_SRC_COLOR, PORT_BLEND_INV_SRC_COLOR,
+		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, PORT_BLEND_DEST_COLOR, PORT_BLEND_INV_DEST_COLOR };
+	/* Sample addition three times as often as either subtraction. */
+	static DWORD const operations[5] = { D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD,
+		PORT_BLEND_OP_SUBTRACT, PORT_BLEND_OP_REVERSE_SUBTRACT };
 	corner_of corners[4];
 	float const x0 = between(0.0f, 300.0f), y0 = between(0.0f, 200.0f), x1 = x0 + between(150.0f, 340.0f),
 		y1 = y0 + between(120.0f, 280.0f);
@@ -170,7 +154,7 @@ static void random_draw(void)
 			c.sets[set][3] = 1.0f;
 		}
 	}
-	quad(corners);
+	draw_textured_quad(corners);
 }
 
 int main()
@@ -203,7 +187,7 @@ int main()
 		DWORD sum;
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 		D3DDevice_SetRenderTarget(back, depth);
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff406080, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff406080, 1.0f, 0);
 		seed = 0x9e3779b9u + frame * 6007u;
 		for (int i = 0; i < DRAWS; i++)
 			random_draw();

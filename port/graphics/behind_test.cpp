@@ -23,7 +23,7 @@
    Locking the last draw's texture must wait for that draw, so writing new
    pixels through the lock cannot change the draw's result. */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 enum
@@ -34,22 +34,10 @@ enum
 	MOST = 24      /* frames of pass 2 */
 };
 
-/* the built-in program and its window registers, as draw_test.cpp's */
-static void use_game_program(void)
-{
-	float rows[20];
-	D3DDevice_LoadVertexShaderProgram(game_program, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	for (int i = 0; i < 20; i++)
-		rows[i] = (i % 5 == 0 && i < 16) ? 1.0f : 0.0f;
-	D3DDevice_SetVertexShaderConstant(81, rows, 5);
-}
-
 static void vertex(float x, float y, DWORD color)
 {
 	D3DDevice_SetVertexDataColor(9, color);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.0f) / 320.0f, (240.0f - y) / 240.0f, 0.5f, 1.0f);
+	send_position(D3DVSDE_VERTEX, x, y);
 }
 
 /* one scene: the window cleared, then quads over all of it, each blended
@@ -58,15 +46,12 @@ static void vertex(float x, float y, DWORD color)
 static void scene(DWORD number)
 {
 	DWORD seed = 20261222 + number * 7919;
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000 | (number * 0x203040), 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000 | (number * 0x203040), 1.0f, 0);
 	for (int i = 0; i < QUADS; i++)
 	{
 		DWORD colors[4];
 		for (int c = 0; c < 4; c++)
-		{
-			seed = seed * 1664525u + 1013904223u;
-			colors[c] = 0x60000000 | (seed >> 8);
-		}
+			colors[c] = 0x60000000 | next_24_bits(seed);
 		D3DDevice_Begin(D3DPT_QUADLIST);
 		vertex(0, 0, colors[0]);
 		vertex(WIDTH, 0, colors[1]);
@@ -242,7 +227,8 @@ int main()
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	use_game_program();
+	use_game_program(game_program);
+	set_window_registers(WIDTH, HEIGHT);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);

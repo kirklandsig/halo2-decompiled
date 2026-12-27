@@ -34,7 +34,7 @@ static long port_shake_draw(void)
 {
 	port_step();
 	port_step();
-	return port_bits(port_draw() * 2.0f - 1.0f);
+	return port_bits(port_between(-1.0f, 1.0f));
 }
 
 static void port_test(void)

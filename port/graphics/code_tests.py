@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import time
 
+from card_tests import watch_library_path, watch_lines
 from graphics_tools import (
     GRAPHICS, LINK, LINK_LIBS, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WATCH_FILE, build_test, build_watch,
     no_card_limit, run)
@@ -19,6 +20,7 @@ CODE_FILE = "driver-code.bin"
 CODE_FOLDER = "driver-code"
 CODE_MS = 40                    # how long the stand-in's driver compiles a pipeline
 CODE_HEAD = 32                  # bytes in the simulated driver's cache header
+FILE_HEADER_ALLOWANCE = 100     # room for the port's header around the driver cache
 CODE_MOST = CODE_HEAD + 12 * 256    # the "few" build allows the header and 12 pipeline records
 
 # Each build gives the test, the compiler options and the source files to rebuild with those options.
@@ -46,6 +48,11 @@ def build_program(name, objs, log):
     return exe if p.returncode == 0 else None
 
 
+def recovery_args(*, losses, reopenings, backend_active, pause_ms):
+    """Arguments for watch_test.cpp's again_part, including the expected final backend state."""
+    return "again", losses, reopenings, int(backend_active), pause_ms
+
+
 class CodeRuns:
     """The programs' runs, in chains that go side by side: each chain is a method with a root folder of its own, and what
     is wrong goes into a list."""
@@ -63,7 +70,7 @@ class CodeRuns:
         env["XDG_CACHE_HOME"] = str(self.folder / "store")
         if log is not None:
             env.update(WATCH_LOG=str(log), WATCH_CODE=str(CODE_MS), MESA_SHADER_CACHE_MAX_SIZE="1G")
-            env["LD_LIBRARY_PATH"] = str(self.folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+            env["LD_LIBRARY_PATH"] = watch_library_path(self.folder, env)
         if "WATCH_CARDS" not in settings:       # (else one of the made-up cards)
             env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
         env.update(settings)
@@ -98,7 +105,7 @@ class CodeRuns:
             out.seek(0)
             lines = out.read().splitlines()
         took = time.monotonic() - began
-        found = log.read_text(errors="replace").splitlines() if log.exists() else []
+        found = watch_lines(log)
         code = next(([int(n) for n in re.findall(r"\d+", line)] for line in found if line.startswith("CODE ")), [0, 0, 0, 0])
         if status != 0 and until is None:
             self.wrong.append("%s: ended with %s" % (name, status))
@@ -198,7 +205,7 @@ class CodeRuns:
         for turn, name in enumerate(("most-first", "most-second", "most-third")):
             got = self.go(home, name, "few")
             size = (home / CODE_FILE).stat().st_size if (home / CODE_FILE).exists() else 0
-            self.check(size <= CODE_MOST + 100, "%s: a file of %d bytes" % (name, size))
+            self.check(size <= CODE_MOST + FILE_HEADER_ALLOWANCE, "%s: a file of %d bytes" % (name, size))
             self.check((got["code"][2] > 0) == (turn == 1) and (size > 0) == (turn != 1), "%s: not begun anew when it was too "
                        "much: %s, %d bytes" % (name, got["code"], size))
 
@@ -214,15 +221,17 @@ class CodeRuns:
         In the last case, start empty so the driver compiles and the cache writer asks for its bytes.
         The driver holds that thread for 60 seconds. The program must finish in under 40.
         The 50 ms pause per frame gives the backend time to retry while the device is unavailable."""
-        for name, words, settings in (("lost", "1 1 1 50", {"WATCH_LOST": "6"}),
-                                      ("hangs", "1 1 1 50", {"WATCH_HANG": "6", "HALO2_PORT_VULKAN_WAIT": "3"}),
-                                      ("hangs-asked", "1 0 0 50", {"WATCH_HANG": "6", "HALO2_PORT_VULKAN_WAIT": "3",
-                                                                   "WATCH_SLOW": "vkGetPipelineCacheData:60000"})):
+        recovered = recovery_args(losses=1, reopenings=1, backend_active=True, pause_ms=50)
+        stopped = recovery_args(losses=1, reopenings=0, backend_active=False, pause_ms=50)
+        hang = {"WATCH_HANG": "6", "HALO2_PORT_VULKAN_WAIT": "3"}
+        for name, words, settings in (("lost", recovered, {"WATCH_LOST": "6"}),
+                                      ("hangs", recovered, hang),
+                                      ("hangs-asked", stopped, dict(hang, WATCH_SLOW="vkGetPipelineCacheData:60000"))):
             home, hang_during_save = self.root(name), name == "hangs-asked"
             if not hang_during_save:
                 self.go(home, name + "-before", "again", ("again",), WATCH_CARDS="discrete")
                 self.check((home / CODE_FILE).exists(), "%s: no code written before" % name)
-            got = self.go(home, name, "again", ["again"] + words.split(), WATCH_CARDS="discrete", **settings)
+            got = self.go(home, name, "again", words, WATCH_CARDS="discrete", **settings)
             self.check(got["code"][0] > 0 and got["took"] < 40
                        if hang_during_save else got["code"][2] > CODE_HEAD,
                        "%s: %s, %.0f s" % (
@@ -237,7 +246,8 @@ class CodeRuns:
         The port does not reopen the device. The simulated driver reports an error
         if the port asks the lost device for cache data."""
         home = self.root("lost-last")
-        got = self.go(home, "lost-last", "once", ("again", 1, 0, 0, 0), WATCH_CARDS="discrete", WATCH_LOST="6",
+        words = recovery_args(losses=1, reopenings=0, backend_active=False, pause_ms=0)
+        got = self.go(home, "lost-last", "once", words, WATCH_CARDS="discrete", WATCH_LOST="6",
                       HALO2_PORT_VULKAN_AGAIN="0")
         self.check(got["code"][0] > 0, "lost-last: nothing compiled")
         self.check(not (home / CODE_FILE).exists(), "lost-last: a lost device's code kept")

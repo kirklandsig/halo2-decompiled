@@ -34,24 +34,29 @@ static void port_view(s_port_view *out, s_light_shape_view *source, s_light_fram
 		&out->halving_count, &out->unshifted_u, &out->unshifted_v);
 }
 
+/* Draw one value per real, in memory order, including any unused fields. */
+static void port_fill_reals(real *values, unsigned int count, real low, real high)
+{
+	for (unsigned int i = 0; i < count; i++)
+		values[i] = port_between(low, high);
+}
+
 static void port_test(void)
 {
+	static short const modes[] = { 0, _light_depth_from_near_plane, _light_depth_from_light, 3 };
 	for (int i = 0; i < 4000; i++)
 	{
 		s_light_shape_view source;
 		s_light_frame_view light_frame;
 		vector3f colour[2];
 		s_port_view view, from_light;
-		short mode = (short)(i & 3);
+		short const mode = modes[i % NUMBEROF(modes)];
+		bool const widening = (i / NUMBEROF(modes)) % 2 != 0;
 
-		for (unsigned int j = 0; j < sizeof(source) / sizeof(real); j++)
-			((real *)&source)[j] = port_between(0.5f, 4.0f);
-		for (unsigned int j = 0; j < sizeof(light_frame) / sizeof(real); j++)
-			((real *)&light_frame)[j] = port_between(-1.0f, 1.0f);
-		for (unsigned int j = 0; j < sizeof(colour) / sizeof(real); j++)
-			((real *)colour)[j] = port_between(0.0f, 2.0f);
-		source.kind = mode == _light_depth_from_near_plane || (i & 4) ?
-			_light_kind_widening : _light_kind_sphere;
+		port_fill_reals((real *)&source, sizeof(source) / sizeof(real), 0.5f, 4.0f);
+		port_fill_reals((real *)&light_frame, sizeof(light_frame) / sizeof(real), -1.0f, 1.0f);
+		port_fill_reals((real *)colour, sizeof(colour) / (sizeof(real)), 0.0f, 2.0f);
+		source.kind = mode == _light_depth_from_near_plane || widening ? _light_kind_widening : _light_kind_sphere;
 
 		port_view(&view, &source, &light_frame, mode, &colour[0], &colour[1]);
 		port_view(&from_light, &source, &light_frame, _light_depth_from_light, &colour[0], &colour[1]);

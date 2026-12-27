@@ -7,7 +7,9 @@ import pytest
 
 @pytest.fixture
 def reports(monkeypatch, tmp_path):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "port" / "graphics"))
+    port = Path(__file__).resolve().parents[1] / "port"
+    monkeypatch.syspath_prepend(str(port))
+    monkeypatch.syspath_prepend(str(port / "graphics"))
     import frame_tests
 
     monkeypatch.setattr(frame_tests, "OUT", tmp_path)
@@ -60,3 +62,66 @@ def test_totals_omit_missing_counts_but_keep_zero_and_errors(reports, monkeypatc
     assert reports.run_frame_tests([], [], report) == status
     assert len(report) == len(endings)
     assert all(line.endswith(end) for line, end in zip(report, endings))
+
+
+def test_frame_line_and_saved_picture(reports):
+    run = reports.Run("frame_test", "headless-one-thread")
+    pixels = b"\x01\x02\x03\x04"
+    output = ("frame 4 1 1 00000000\nframe 4 1 1 %08x\nframe 4 1 1 abcd\n"
+              "frame 4 1 1 00000000 extra\n" % reports.checksum(pixels))
+    run.look(dict(output=output, status=0, done=True, calls={"frame": [("PASS", "clear")]}))
+    assert not run.holds(4)
+    run.picture = (1, 2, pixels)
+    assert not run.holds(4)
+    run.picture = (1, 1, bytes(4))
+    assert not run.holds(4)
+    run.picture = (1, 1, pixels)
+    assert run.holds(4) and not run.holds(5)
+    report = []
+    reports.FrameTest("frame_test.cpp", report, False).frame(run)
+    assert "size and checksum" in report[0]
+
+
+def test_first_matching_note_controls_the_queue_counts(reports):
+    run = reports.Run("frame_test", "headless-every")
+    good = "copies\t1, 2, 3, 4, 5, 6"
+    for bad in ("", "1, 2", "1, -2, 3, 4, 5, 6", "1, 2, 3, 4, 5, x", "1, 2, 3, 4, 5, 6, 7"):
+        run.notes = ["copies\t" + bad, good]
+        assert run.note("copies", count=6) is None
+    run.notes = ["copies\t-1\t1, 2, 3, 4, 5, 6"]
+    assert run.note("copies") == [-1]
+    assert run.note("copies", count=6) == [1, 2, 3, 4, 5, 6]
+    assert run.note("missing", count=6) is None
+
+
+@pytest.mark.parametrize("shown, wording", [(4, ""), (3, "1 frame behind"), (2, "2 frames behind")])
+def test_window_reports_actual_lag(reports, shown, wording):
+    run = reports.Run("frame_test", "vulkan-window")
+    run.times_file.write_text("header\n" + "time\n" * 4)
+    output = ("backend vulkan\nwindow 1 %d 640 480 1 1\nwindow answers 4 0\n"
+              "stderr: port window 640 x 480 video driver %s\n" % (shown, reports.WINDOW_DRIVER))
+    run.look(dict(output=output, status=0, done=True))
+    report = []
+    test = reports.FrameTest("frame_test.cpp", report, False)
+    test.window(run)
+    assert not test.failed
+    assert wording in report[0] if wording else "behind" not in report[0]
+
+
+def test_writer_reports_what_matched_when_notes_lag(reports):
+    report = []
+    test = reports.FrameTest("frame_test.cpp", report, False)
+    run = reports.Run(test.stem, reports.EVERY_CHECK_MODE)
+    pixels = b"\x10\x20\x30\x40"
+    output = "frame 1 1 1 00000000\nframe 2 1 1 %08x\nthread stacks 1\n" % reports.checksum(pixels)
+    run.notes_file.write_text("frame\t2\nsize\t1 x 1\nframe files written\t2\n"
+                              "copies of a swizzled target into rows made in the software\t0, 2, 0, 0, 2, 0\n")
+    run.look(dict(output=output, done=True, status=0))
+    run.picture = (1, 1, pixels)
+    test.every_file(run)
+    test.newest_file(run)
+    run.notes_file.write_text("frame\t1\nsize\t1 x 1\n")
+    test.newest_file(run)
+    assert not test.failed
+    assert all("size and checksum of frame 2" in report[i] for i in (0, 2, 3))
+    assert "with notes for frame 1" in report[-1]

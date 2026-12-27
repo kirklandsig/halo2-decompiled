@@ -14,6 +14,7 @@ import shutil
 from graphics_tools import (
     OUT, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, checksum, drawn_lines,
     frame_file_known, picture_rows, run_built)
+from watch_tests import check_picture_matches_requested_frame, parse_frame_lines
 
 # All three tests know the expected pixels of frame 4. Use it for the file comparisons unless a run asks
 # for another frame.
@@ -273,11 +274,7 @@ class Run:
         except OSError:
             self.notes = []
         # the frames by the test's own lines: {number: (width, height, checksum)}
-        self.frames = {}
-        for line in self.lines:
-            m = re.match(r"^frame (\d+) (\d+) (\d+) ([0-9a-f]{8})$", line)
-            if m:
-                self.frames[int(m.group(1))] = (int(m.group(2)), int(m.group(3)), int(m.group(4), 16))
+        self.frames = parse_frame_lines(self.lines)
         # and by what the device held right before each was presented
         self.drawn = drawn_lines(result["output"])
         return self
@@ -287,15 +284,22 @@ class Run:
         return [line[len(start):] for line in self.lines if line.startswith(start)]
 
     def numbers(self, start, count):
-        """the numbers on the first line that begins so and has so many, and nothing else; None without one"""
+        """Return the first row after the prefix with exactly count signed integers, or None."""
         rows = [rest.split() for rest in self.said(start + " ")]
         return next(([int(word) for word in row] for row in rows
                      if len(row) == count and all(re.fullmatch(r"-?\d+", word) for word in row)), None)
 
-    def note(self, start):
-        """the numbers of the first of the frame's notes that begins so, or None"""
+    def note(self, start, count=None):
+        """Read integers from the first matching note, or None if it is absent.
+        With count, require that many unsigned fields in the last column.
+        Other notes have their numbers in the second column and can include signs."""
         line = next((line for line in self.notes if line.startswith(start)), None)
-        return line and [int(word) for word in line.split("\t")[1].split(", ")]
+        if line is None:
+            return None
+        fields = line.split("\t")[-1 if count is not None else 1].split(", ")
+        if count is not None and (len(fields) != count or not all(word.isdigit() for word in fields)):
+            return None
+        return [int(word) for word in fields]
 
     def noted_frame(self):
         return (self.note("frame\t") or [0])[0]
@@ -310,9 +314,7 @@ class Run:
 
     def holds(self, number):
         """Whether the picture's size and checksum match the test's "frame" line for this number."""
-        wanted = self.frames.get(number)
-        return self.picture is not None and wanted is not None and self.picture[:2] == wanted[:2] and \
-            checksum(self.picture[2]) == wanted[2]
+        return check_picture_matches_requested_frame(number, self.picture, self.frames)
 
 
 def passed(checks):
@@ -417,7 +419,7 @@ class FrameTest:
                   "fail; frame file: frame %d %s" % (
                       self.test, run.backend + (", " + also if also else ""), good, passed(run.checks("depth")),
                       passed(run.checks("draw")), passed(run.checks("pixel")), len(checks) - good, FRAME_FILE_NUMBER,
-                      "(%d x %d) holds the test's own frame byte for byte%s" % (
+                      "(%d x %d) matches the test's frame size and checksum%s" % (
                           *run.picture[:2], " (the frame the window got)" if run.mode in WINDOW_MODES else "")
                       if held else "FAILS"))
         self.report.extend("  FAIL frame (%s): %s" % (run.mode, what) for state, what in checks if state != "PASS")
@@ -461,11 +463,13 @@ class FrameTest:
         fine = state is not None and state[0] == 1 and presented > 0 and \
             presented - (1 if headless else 2) <= state[1] <= presented and state[5] == 1 and len(opened) == 1 and \
             answers is not None and answers[0] > 0 and answers[1] == 0
+        lag = presented - state[1] if fine else 0
+        behind = " (%d frame%s behind the present)" % (lag, "" if lag == 1 else "s") if lag else ""
         self.tell(fine, "window (%s, %s): %s" % (
             self.test, "headless" if headless else run.backend,
             "shown %d of %d presented frames%s, the window %d x %d at the end, on the library's %s driver (no display); its "
             "answer called %d times from the draws" % (
-                state[1], presented, "" if state[1] == presented else " (a frame behind the present)", state[2], state[3],
+                state[1], presented, behind, state[2], state[3],
                 WINDOW_DRIVER, answers[0])
             if fine else "FAILS (state %r, %d presented, said %r, answers %r)" % (state, presented, said[:3], answers)))
 
@@ -571,14 +575,17 @@ class FrameTest:
         presented frame because the writer can still be updating the notes at exit."""
         held, number, how = frame_file_known(run.frame_file, run.picture, run.frames, run.drawn)
         presented = max([0, *run.frames, *run.drawn])
-        words = "holds frame %d of %d presented (the frame its notes name), byte for byte, by %s" % (number, presented, how)
+        words = "matches the size and checksum of frame %d of %d presented (the frame its notes name), by %s" % (
+            number, presented, how)
         if not held:
             # the writer puts the picture in place, then the notes; at exit it is given at most 5 s to finish
             # (port_frame_writer_finish), so on a very loaded host the notes can be an earlier frame's: then any
             # frame the test presented
             other = frame_file_presented(run.picture, run.frames, run.drawn)
-            held, words = bool(other), "holds frame %d of %d presented, byte for byte, the notes beside it frame %d's (the " \
-                "writer still had the picture's notes at exit)" % (other[0], presented, number) if other else how
+            held = bool(other)
+            words = ("matches the size and checksum of frame %d of %d presented, with notes for frame %d "
+                     "(the writer still had the picture's notes at exit)" % (other[0], presented, number)
+                     if other else how)
         self.tell(held, "frame file without a number (%s, headless): %s" % (self.test, words))
 
     def drawn_file(self, run):
@@ -599,9 +606,7 @@ class FrameTest:
         held = run.holds(number)
         fine = held and number >= 2 and written >= 2 and not left and run.whole
         # (the queue's steps: swizzled copies, frames, the copies compared and different, the frames compared and different)
-        steps = next((line.split("\t")[-1].split(", ") for line in run.notes
-                      if line.startswith("copies of a swizzled target into rows made in the software")), [])
-        steps = [int(step) for step in steps] if len(steps) == 6 and all(step.isdigit() for step in steps) else None
+        steps = run.note("copies of a swizzled target into rows made in the software", count=6)
         words = ", their pixels from the copies the presents' own commands made"
         if run.mode != "vulkan-every":
             checking = run.mode == EVERY_CHECK_MODE
@@ -610,8 +615,9 @@ class FrameTest:
             words = ", %s of them copied in the software path's queue%s" % (
                 steps[1] if steps else "?", " and each compared with the memory after a wait, none different" if checking else "")
         self.tell(fine, "frame file off the frame's path (%s, %s): %s" % (
-            self.test, run.backend, "the file left is frame %d of %d presented, byte for byte, with that frame's notes (%d files "
-            "written, all but the first by the writer's thread%s)" % (number, len(run.frames), written, words) if fine else
+            self.test, run.backend, "the file left matches the size and checksum of frame %d of %d presented, "
+            "with that frame's notes (%d files written, all but the first by the writer's thread%s)" % (
+                number, len(run.frames), written, words) if fine else
             "FAILS (frame %d, held %s, written %d, left %r, exit %s, the queue's steps %r)" % (
                 number, held, written, left, run.result["status"], steps)))
         # the writer's thread (the numbered runs write their frame on the presenting thread and start none) has the

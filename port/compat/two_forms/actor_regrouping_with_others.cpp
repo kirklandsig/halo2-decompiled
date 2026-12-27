@@ -10,12 +10,14 @@ s_record_pool *g_actors, *g_prop_references, *g_clumps, *g_joint_states;
 static long port_actors[2][sizeof(s_actor_view) / sizeof(long)];
 static long port_view[sizeof(s_prop_view_fields) / sizeof(long)];
 
+/* Without GAME_BUILD even NONE reaches this stub. Return the same tracking
+   record without dereferencing the address computed from the missing target. */
 s_prop_tracking_view *prop_view_get_from_node(s_prop_datum *) { return (s_prop_tracking_view *)port_view; }
 
 static void port_test(void)
 {
 	static s_record_pool actors, props;
-	static byte nodes[4 * sizeof(s_prop_node_view)];
+	static byte nodes[2 * sizeof(s_prop_node_view)];
 	s_actor_view *actor = (s_actor_view *)port_actors[0];
 
 	actors.data = (byte *)port_actors;
@@ -32,9 +34,7 @@ static void port_test(void)
 			((long *)port_actors)[j] = (long)port_step();
 		for (int j = 0; j < (int)NUMBEROF(list.entries); j++)
 			list.entries[j].actor_index = port_step() >> 31 ? 1 : NONE;
-		/* Vary the record so a lookup with no target can change the result.
-		   The stub returns this record for every node. It ignores the
-		   address that the build without GAME_BUILD computes from NONE. */
+		/* Vary the record so a lookup with no target can change the result. */
 		view->last_position_visibility = (short)(port_step() >> 30) - 1;
 		*(byte *)&view->is_last_position_checked = (byte)(port_step() >> 31);
 		actor->prop_ref_index = none ? NONE : i & 2 ? 1 : 0;

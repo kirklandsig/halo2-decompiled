@@ -198,3 +198,53 @@ def test_cache_worker_failure_survives_a_skipped_store(runners, monkeypatch):
     monkeypatch.setattr(code.CodeRuns, "lost_last", fail)
     with pytest.raises(RuntimeError, match="lost device"):
         code.run_code_test([], [], [])
+
+
+def test_checks_keep_loader_reports_before_incomplete_run(runners):
+    cards, _ = runners
+    run = dict(calls={"first": [("PASS", "ok"), ("FAIL", "wrong")], "second": [("PASS", "ok")]},
+               status=0, done=True)
+    assert cards.check_results(run, ["report"], ", not in the lighter way") == (
+        2, ["wrong", "report", "ended with 0 after 3 checks, not in the lighter way"])
+    assert cards.check_results(dict(run, calls={})) == (0, ["ended with 0 after 0 checks"])
+    assert cards.check_results(dict(run, status="timeout", done=False)) == (
+        2, ["wrong", "ended with timeout after 3 checks"])
+
+
+def test_vulkan_backend_must_start_a_line(runners):
+    cards, _ = runners
+    for prefix in ("", "note\n", "backend headless\r\n"):
+        assert cards.vulkan_line(prefix + "backend vulkan watch\ndone 0") == "backend vulkan watch"
+    for output in ("", "stderr: backend vulkan", " backend vulkan"):
+        assert cards.vulkan_line(output) is None
+
+
+def test_light_clears_only_its_own_log(runners, tmp_path, monkeypatch):
+    cards, _ = runners
+    log = tmp_path / "pixel_test-halftexels.log"
+    log.write_text("REPORT stale\n")
+    other = tmp_path / "pixel_test-half.log"
+    other.touch()
+
+    def draw(exe, lines, env, tag):
+        assert Path(env["WATCH_LOG"]) == log and not log.exists()
+        assert tag == "light-halftexels"
+        return {"output": cards.LIGHT_NOTE}
+
+    monkeypatch.setattr(cards, "run_built", draw)
+    got = cards.run_with_light("test", "pixel_test.cpp", "half texels", {}, tmp_path, [])
+    assert got["light"] and not got["faults"] and other.exists()
+
+
+def test_cache_loader_and_recovery_arguments(runners, tmp_path, monkeypatch):
+    cards, code = runners
+    runs = code.CodeRuns(tmp_path, {})
+    log = tmp_path / "watch.log"
+    assert cards.watch_lines(log) == []
+    log.write_bytes(b"one\ntwo\xff\n")
+    assert cards.watch_lines(log) == ["one", "two\ufffd"]
+    for path in ("", "first:second"):
+        monkeypatch.setenv("LD_LIBRARY_PATH", path)
+        assert runs.environment(tmp_path, log, {})["LD_LIBRARY_PATH"] == str(tmp_path) + (":" + path if path else "")
+    assert code.recovery_args(losses=1, reopenings=1, backend_active=True, pause_ms=50) == ("again", 1, 1, 1, 50)
+    assert code.recovery_args(losses=1, reopenings=0, backend_active=False, pause_ms=0) == ("again", 1, 0, 0, 0)

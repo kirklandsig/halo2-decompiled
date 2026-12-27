@@ -20,11 +20,12 @@ static void port_test(void)
 			s_input_state *state = &g_input_globals.gamepad_states[j];
 			s_gamepad_preferences *preferences = &GAMEPAD_STORAGE->preferences[j];
 
+			short const swept_value = (short)(i + j - 32768);
 			g_input_globals.gamepads[j] = state;
-			state->thumbsticks[_thumbstick_left_x] = (short)(i + j - 32768);
+			state->thumbsticks[_thumbstick_left_x] = swept_value;
 			state->thumbsticks[_thumbstick_left_y] = (short)(port_step() >> 16);
 			state->thumbsticks[_thumbstick_right_x] = (short)(port_step() >> 16);
-			state->thumbsticks[_thumbstick_right_y] = (short)(i + j - 32768);
+			state->thumbsticks[_thumbstick_right_y] = swept_value;
 			preferences->stick_layout = (short)((i / k_maximum_gamepads) % k_stick_layout_count);
 			preferences->is_look_inverted = (port_step() >> 31) != 0;
 		}

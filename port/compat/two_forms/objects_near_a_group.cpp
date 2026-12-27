@@ -44,7 +44,7 @@ s_object *object_advance_walk(s_object_table_cursor *iterator)
    so the candidate scores zero. */
 s_object *object_try_get(long object_index, dword)
 {
-	port_looked_up[object_index & (k_test_objects - 1)] = true;
+	port_looked_up[object_index] = true;
 	return 0;
 }
 

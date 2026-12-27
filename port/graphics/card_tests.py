@@ -236,6 +236,30 @@ def watch_lines(path):
     return path.read_text(errors="replace").splitlines() if path.exists() else []
 
 
+def fresh_watch_log(folder, test, card):
+    """Return the log path for this test and card after removing any previous run's log."""
+    path = folder / ("%s-%s.log" % (test.split(".")[0], card))
+    path.unlink(missing_ok=True)
+    return path
+
+
+def vulkan_line(output):
+    """Return the first Vulkan backend line, or None if the test printed none."""
+    return next((line for line in output.splitlines() if line.startswith("backend vulkan")), None)
+
+
+def check_results(result, reports=(), missing=""):
+    """Count passes and list failed checks, loader reports and an incomplete run, in that order.
+    A missing requirement such as lighter shading also makes the run incomplete."""
+    checks = [check for calls in result["calls"].values() for check in calls]
+    failures = [what for state, what in checks if state != "PASS"]
+    passed = len(checks) - len(failures)
+    failures.extend(reports)
+    if result["status"] != 0 or not result["done"] or not checks or missing:
+        failures.append("ended with %s after %d checks%s" % (result["status"], len(checks), missing))
+    return passed, failures
+
+
 def watch_reports(path):
     """Return distinct reports in sorted order. The rules test keeps every occurrence in log order."""
     return sorted({line for line in watch_lines(path) if line.startswith("REPORT ")})
@@ -255,8 +279,7 @@ def run_cardless_test(objs, log, report):
 
     def one(job):
         test, card = job
-        kept = folder / ("%s-%s.log" % (test.split(".")[0], card))
-        kept.unlink(missing_ok=True)
+        kept = fresh_watch_log(folder, test, card)
         env = test_settings.fresh()
         env.update({"HALO2_PORT_RASTER_THREADS": "2", "HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_SHAPES": "0",
                     "HALO2_PORT_GRAPHICS": "vulkan", "WATCH_NODRAW": "1",
@@ -268,7 +291,7 @@ def run_cardless_test(objs, log, report):
     jobs = [(test, card) for card in cards for test in CARDLESS_TESTS] if file else []
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = dict(zip(jobs, pool.map(one, jobs)))
-    if not any("\nbackend vulkan" in "\n" + result["output"] for result in got.values()):
+    if not any(vulkan_line(result["output"]) for result in got.values()):
         report.append("a card's driver without its card: NOT RUN: none here opens so")
         return 0
     wrong, shapes, longest = [], 0, 0.0
@@ -311,8 +334,7 @@ def run_card_pictures(objs, log, report, name, cards, check_card, title, summary
         env = test_settings.fresh()
         env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_LEVEL_SHAPES="0")
         env.setdefault("LP_NUM_THREADS", "2")
-        kept = folder / ("%s-%s.log" % (test.split(".")[0], card))
-        kept.unlink(missing_ok=True)
+        kept = fresh_watch_log(folder, test, card)
         if card != "headless":
             env.update(cards[card], HALO2_PORT_GRAPHICS="vulkan", WATCH_LOG=str(kept),
                        LD_LIBRARY_PATH=watch_library_path(folder, env))
@@ -326,15 +348,12 @@ def run_card_pictures(objs, log, report, name, cards, check_card, title, summary
     wrong, good, compared, pictures = [], 0, 0, {}
     for (test, card), result in zip(jobs, results):
         lines = result["output"].splitlines()
-        backend = next((line for line in lines if line.startswith("backend vulkan")), None)
+        backend = vulkan_line(result["output"])
         if card != "headless" and backend is None:
             report.append("%s (%s): NOT RUN: no Vulkan here" % (title, test))
             return 0
-        checks = [check for calls in result["calls"].values() for check in calls]
-        good += sum(1 for state, _ in checks if state == "PASS")
-        failures = [what for state, what in checks if state != "PASS"] + result["faults"]
-        if result["status"] != 0 or not result["done"] or not checks:
-            failures.append("ended with %s after %d checks" % (result["status"], len(checks)))
+        passed, failures = check_results(result, result["faults"])
+        good += passed
         if card != "headless":
             check_card(test, card, backend, lines, failures)
         wrong.extend("%s, %s: %s" % (test, card, failure) for failure in failures)
@@ -480,7 +499,7 @@ def run_layer_test(objs, log, report):
         messages = LAYER_MESSAGE.findall(result["output"])
         states = [state for checks in result["calls"].values() for state, _ in checks]
         checks_pass += states.count("PASS")
-        backend = re.search(r"^backend vulkan", result["output"], re.M)
+        backend = vulkan_line(result["output"])
         if messages or "FAIL" in states or not states or result["status"] != 0 or not result["done"] or not backend:
             status = 1
             told.append("  FAIL layer %s (%s): %d messages%s; %d checks fail; exit %s%s" % (
@@ -499,8 +518,7 @@ def run_with_light(exe, test, name, settings, folder, log):
     it also lists an error if the loader rounds nothing to half precision.
     light is true if the program reports that it uses lighter shading."""
     name = re.sub(r"\W", "", name)
-    kept = folder / ("%s-%s.log" % (test.split(".")[0], name))
-    kept.unlink(missing_ok=True)
+    kept = fresh_watch_log(folder, test, name)
     env = test_settings.fresh()
     env.setdefault("LP_NUM_THREADS", "2")
     env.update(settings, HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_LEVEL_SHAPES="0", HALO2_PORT_GRAPHICS="vulkan",
@@ -529,18 +547,15 @@ def run_light_test(objs, log, report):
     choices = [("twosided_test.cpp", name, settings) for name, settings, _ in LIGHT_CHOICES]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = list(pool.map(lambda job: run_with_light(built[job[0]], *job, folder, log), runs + choices))
-    if not any(line.startswith("backend vulkan") for line in got[0]["output"].splitlines()):
+    if not vulkan_line(got[0]["output"]):
         report.append("%s: NOT RUN: no Vulkan here" % title)
         return 0
     wrong, good = [], 0
     for (test, name, _), result in zip(runs, got):
-        checks = [check for calls in result["calls"].values() for check in calls]
-        good += sum(1 for state, _ in checks if state == "PASS")
-        wrong += ["%s, %s: %s" % (test, name, what) for state, what in checks if state != "PASS"]
-        wrong += ["%s, %s: %s" % (test, name, line) for line in result["faults"]]
-        if result["status"] != 0 or not result["done"] or not checks or not result["light"]:
-            wrong.append("%s, %s: ended with %s after %d checks%s" % (
-                test, name, result["status"], len(checks), "" if result["light"] else ", not in the lighter way"))
+        missing = "" if result["light"] else ", not in the lighter way"
+        passed, failures = check_results(result, result["faults"], missing)
+        good += passed
+        wrong.extend("%s, %s: %s" % (test, name, failure) for failure in failures)
     for (what, _, wanted), result in zip(LIGHT_CHOICES, got[len(runs):]):
         if result["light"] != wanted or result["status"] != 0:
             wrong.append("%s: %s the lighter way" % (what, "takes" if result["light"] else "does not take"))
@@ -578,18 +593,16 @@ def run_told_test(objs, log, report):
         return dict(result, faults=watch_reports(kept))
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = list(pool.map(one, TOLD_RUNS))
-    if not any("\nbackend vulkan" in "\n" + result["output"] for result in got):
+    if not any(vulkan_line(result["output"]) for result in got):
         report.append("what a player is told (%s): NOT RUN: no Vulkan here" % TOLD_TEST)
         return 0
     wrong, good = [], 0
     for (name, _, told, draws), result in zip(TOLD_RUNS, got):
         lines = result["output"].splitlines()
         said = [line[len("stderr: "):] for line in lines if line.startswith("stderr: ")]
-        checks = [check for calls in result["calls"].values() for check in calls]
-        good += sum(1 for state, _ in checks if state == "PASS")
-        wrong += ["%s: %s" % (name, what) for state, what in checks if state != "PASS"]
-        if result["status"] != 0 or not result["done"] or not checks:
-            wrong.append("%s: ended with %s after %d checks" % (name, result["status"], len(checks)))
+        passed, failures = check_results(result)
+        good += passed
+        wrong.extend("%s: %s" % (name, failure) for failure in failures)
         wrong += ["%s: the log has no line with '%s'" % (name, part) for part in told
                   if not any(part in line for line in said)]
         if any(TOLD_LAYERS in line for line in said) != any(TOLD_LAYERS in part for part in told):
