@@ -87,7 +87,7 @@ bool path_estimate_distance(byte *buffer, long sector_index, s_actor_point_targe
    Return g_firing_position_none when neither position works. */
 s_reference firing_position_search_with_fallback(
 	s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry,
-	long *displaced_actor_index_out, byte *buffer, bool *has_valid_search_path_out);
+	long *other_claimant_index_out, byte *buffer, bool *has_valid_search_path_out);
 
 /* Recalculates the target score of each tracked prop, a shared record of an object or swarm. */
 void actor_refresh_target_scores(long actor_index);

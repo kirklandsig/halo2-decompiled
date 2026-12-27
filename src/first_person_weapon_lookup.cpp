@@ -8,7 +8,7 @@
 #include "matrix_products.h"
 
 // Lookups in the local users' first person weapon slots. Effects use them to find who holds a weapon
-// and where its model nodes are in the view and in the world.
+// and where its model nodes (moving parts) are in the view and in the world.
 
 // Returns the last local user with this weapon in either slot, or NONE. Inactive slots count too.
 // Passing NONE finds the last user with an empty slot.

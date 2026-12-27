@@ -88,8 +88,7 @@ bool firing_position_candidate_initialize(s_reference reference, s_firing_positi
 // Tests whether a fallback position survives the scoring rules.
 // This declaration keeps the fallback evaluation out of line in the single-position test.
 __declspec(noinline) bool firing_position_evaluate_fallback(long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry);
-struct s_reference_filter_view;
-bool firing_position_is_eligible(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference);
+bool firing_position_is_eligible(s_firing_position_request const *filter, long actor_index, s_actor_view *actor, s_reference reference);
 
 // Returns true if the filters and selection rules choose this position when it is the only candidate.
 // A scenario position counts as preferred here regardless of the squad's area orders.
@@ -104,7 +103,7 @@ bool firing_position_is_suitable(long actor_index, s_reference reference, s_firi
 	if (definition)
 	{
 		firing_position_search_prepare(actor_index, request);
-		if (firing_position_is_eligible((s_reference_filter_view const *)request, actor_index, actor, reference))
+		if (firing_position_is_eligible(request, actor_index, actor, reference))
 		{
 			struct
 			{
@@ -142,17 +141,6 @@ bool firing_position_is_suitable(long actor_index, s_reference reference, s_firi
 	return result;
 }
 
-/* the search as firing_position_search_with_fallback reads it */
-struct s_firing_position_fallback_view
-{
-	byte unknown000[0x15];
-	bool allows_random_fallback;
-	byte unknown016[0x618 - 0x16];
-	bool has_point;
-	byte unknown619[0x620 - 0x619];
-	point3f point;
-};
-
 // Returns squared distance with the vertical term first to match the original's order of addition.
 PRIVATE __forceinline real point_distance_squared_ordered(point3f const *from, point3f const *to)
 {
@@ -168,12 +156,14 @@ PRIVATE __forceinline real point_distance_squared_ordered(point3f const *from, p
 // A reusable claim disables random fallback. If the search fails, the actor keeps that claim
 // unless evaluation rejects it. The search skips evaluation if entry is null or the claimed
 // position cannot be resolved or initialized.
-// Reusing a claim displaces no other actor and leaves the path buffer invalid.
+// Selection reports any other claimant without changing ownership.
+// Reusing a claim sets other_claimant_index_out to NONE and leaves the path buffer invalid.
 // @retail 0x261280
-s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry, long *displaced_actor_index_out, byte *buffer, bool *has_valid_search_path_out)
+s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry,
+	long *other_claimant_index_out, byte *buffer, bool *has_valid_search_path_out)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_firing_position_fallback_view *request = (s_firing_position_fallback_view *)search;
+	s_firing_position_request *request = (s_firing_position_request *)search;
 	s_reference reference;
 
 	if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) && actor->can_reuse_firing_position)
@@ -184,8 +174,8 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 	{
 		request->allows_random_fallback = true;
 	}
-	reference = actor_find_firing_position(actor_index, (s_firing_position_request *)search, entry,
-		displaced_actor_index_out, buffer, has_valid_search_path_out);
+	reference = actor_find_firing_position(actor_index, request, entry,
+		other_claimant_index_out, buffer, has_valid_search_path_out);
 
 	if (REFERENCE_EQUAL(reference, g_firing_position_none) &&
 		!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) && actor->can_reuse_firing_position)
@@ -206,7 +196,7 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 				reference = g_firing_position_none;
 			}
 		}
-		*displaced_actor_index_out = NONE;
+		*other_claimant_index_out = NONE;
 		*has_valid_search_path_out = false;
 	}
 	return reference;
@@ -249,18 +239,10 @@ bool firing_position_candidate_initialize(s_reference reference, s_firing_positi
 	return result;
 }
 
-struct s_reference_direction_request
-{
-	byte unknown000[0x54];
-	bool needs_target_path_direction;
-	byte unknown055[0x620 - 0x55];
-	point3f point;
-};
-
 // Stores the straight distance from the target to a candidate, and the direction if the search asks for it.
 // It stands in for a path length where the actor flies. A candidate 20 units away or more is left as it is.
 // @retail 0x260530
-void firing_position_measure_target_offset(s_firing_position_candidate_view *entry, s_reference_direction_request const *request)
+void firing_position_measure_target_offset(s_firing_position_candidate_view *entry, s_firing_position_request const *request)
 {
 	vector3f delta;
 	vector3d_from_points3d(&request->point, &entry->position, &delta);
@@ -272,23 +254,13 @@ void firing_position_measure_target_offset(s_firing_position_candidate_view *ent
 	}
 }
 
-/* The flight and perch filters start at offset 0x56 of the firing position request. */
-struct s_reference_filter_view
-{
-	byte unknown00[0x56];
-	bool uses_flight_paths;
-	bool requires_perch;
-	bool can_fly_without_landing;
-	bool allows_perches;
-};
-
 // Tests whether the actor may use the position under the movement and ownership rules.
 // Without flight, a position needs a sector and flag 0x20 (perch) or 0x40 (standing).
 // The filter can require, allow or exclude perches even for flyers.
 // Only a teammate's claim can be taken over, and only if that teammate is at least one unit from
 // the position and at least twice as far away as the actor. A null filter bypasses all checks.
 // @retail 0x2623a0
-bool firing_position_is_eligible(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference)
+bool firing_position_is_eligible(s_firing_position_request const *filter, long actor_index, s_actor_view *actor, s_reference reference)
 {
 	bool result = true;
 	if (filter)
@@ -373,7 +345,7 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long zone_
 							s_reference reference;
 							reference.entry_index = index;
 							reference.block_or_type = (short)zone_index;
-							if (firing_position_is_eligible((s_reference_filter_view const *)context, actor_index, actor, reference))
+							if (firing_position_is_eligible((s_firing_position_request const *)context, actor_index, actor, reference))
 							{
 								s_firing_position_candidate_view *entry = &entries[*count];
 								if (firing_position_candidate_initialize(reference, entry))
@@ -683,7 +655,7 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
 		for (short index = 0; index < list->count && (short)count < maximum_count; ++index)
 		{
 			s_reference reference = { index, (word)(list_index | k_dynamic_firing_position_flag) };
-			if (firing_position_is_eligible((s_reference_filter_view const *)request, actor_index, actor, reference) &&
+			if (firing_position_is_eligible(request, actor_index, actor, reference) &&
 				firing_position_candidate_initialize(reference, &entries[(short)count]))
 			{
 				if (list->type == _dynamic_firing_set_cover)
@@ -762,6 +734,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 		{
 			s_prop_datum *node = (s_prop_datum *)prop_node_get(prop_ref_index);
 			s_actor_object_observation *state = prop_state_get_from_ref(node);
+			// The tracking lookup stays out of line to match the original code.
 #pragma inline_depth(0)
 			s_prop_tracking_view *tracking = prop_view_get_from_node(node);
 #pragma inline_depth()
@@ -769,7 +742,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			prop_update_path_location(prop_ref_index);
 			parameters->has_point = true;
 			parameters->point = state->position;
-			memcpy(parameters->target_path_point, &state->path_point, sizeof(s_path_node_position));
+			memcpy(parameters->target_path_point, &state->path_position, sizeof(s_path_node_position));
 			parameters->target_sector_index = state->sector_index;
 			parameters->target_cluster_index = state->location.cluster_index;
 			context->target_distance = node->distance;
@@ -781,13 +754,12 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 				root = node->object_index;
 			parameters->target_root_index = object_get_root(root);
 			// For an unseen biped or vehicle, cover searches can test visibility at its last known location.
-			// The search point itself stays at the observed position. Both tracking views name
-			// last_seen_position. The search direction lies beyond s_prop_view_fields.
+			// The search point itself stays at the observed position.
 			if (parameters->type == _firing_position_search_cover && ((1 << object->type) & k_object_unit_mask) &&
 				node->visual_detection_level < _detection_faint && tracking && tracking->last_seen_time >= 0)
 			{
 				point3f point;
-				path_point_get_world_position(&((s_prop_view_fields *)tracking)->last_seen_position, &point);
+				path_point_get_world_position(&tracking->last_seen_position, &point);
 				actor_predict_aim_origin(node->object_index, _aim_origin_standing, &point, NULL, NULL, &parameters->visibility_point);
 				long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, &parameters->visibility_point);
 				if (leaf != NONE)
@@ -802,6 +774,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			if (node->state >= _prop_remembered && !context->has_preferred_direction)
 			{
 				context->has_preferred_direction = true;
+				// The tracking record extends past s_prop_view_fields to include the search direction.
 				context->preferred_direction = tracking->search_direction;
 			}
 			context->allows_blocked_views = parameters->type == _firing_position_search_squad_area || parameters->type == _firing_position_search_avoid_hazard;

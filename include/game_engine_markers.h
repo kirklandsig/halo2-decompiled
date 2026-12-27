@@ -176,9 +176,9 @@ public:
 	/* Returns the announcement event for a credited kill of a flag or bomb carrier.
 	   Returns NONE for any other death. */
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited);
-	/* Returns true if the spawn point's applicable home or away conditions allow the spawn.
+	/* Returns true if the spawn zone's applicable home or away conditions allow the spawn.
 	   Checks the team's item or the sole defender's item. A missing item passes the test. */
-	virtual bool meets_objective_conditions(long player_index, long query_address);
+	virtual bool meets_objective_conditions(long player_index, long spawn_zone_address);
 	/* Returns true only for selector zero. The purpose of the selector is unknown. */
 	virtual bool accepts_selector(long selector);
 	/* Returns true if the player has the requested bonus. The variant controls camouflage,

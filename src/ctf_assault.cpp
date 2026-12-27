@@ -1138,9 +1138,9 @@ long c_game_engine_markers::get_first_team()
 // so the bomb conditions pass. An away condition selects its test in either game.
 // Flag conditions take precedence.
 // @retail 0x2413f0
-bool c_game_engine_markers::meets_objective_conditions(long player_index, long query_address)
+bool c_game_engine_markers::meets_objective_conditions(long player_index, long spawn_zone_address)
 {
-	s_spawn_zone const *query = (s_spawn_zone const *)query_address;
+	s_spawn_zone const *query = (s_spawn_zone const *)spawn_zone_address;
 	bool result = true;
 	dword flags = query->objective_conditions;
 

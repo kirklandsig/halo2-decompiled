@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Combines nearby fog and plane fog, then chooses the background and far clip for the view.
+   Plane fog fills the negative side of a plane or a whole cluster (a region of the level).
    The far clip sets the distance beyond which the renderer can omit hidden geometry. */
 
 #include "base_definitions.h"
@@ -15,9 +16,9 @@
 #include "tag_links.h"
 
 /* Each view clears these three flags. Nothing reads them. */
-bool g_4e64b8;
-bool g_4e64b9;
-bool g_4e64ba;
+bool g_unused_fog_view_flag_1;
+bool g_unused_fog_view_flag_2;
+bool g_unused_fog_view_flag_3;
 point3f g_fog_view_position;
 
 // Limits one channel of the blended background color to the range from zero to one.
@@ -120,7 +121,7 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 		g_fog_gamma_weight = fog->gamma_weight;
 		g_fog_gamma = fog->target_gamma;
 	}
-	g_4e64b8 = false;
-	g_4e64b9 = false;
-	g_4e64ba = false;
+	g_unused_fog_view_flag_1 = false;
+	g_unused_fog_view_flag_2 = false;
+	g_unused_fog_view_flag_3 = false;
 }

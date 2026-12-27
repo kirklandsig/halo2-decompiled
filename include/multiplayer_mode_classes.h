@@ -68,7 +68,7 @@ public:
 	/* Return the event to announce, or NONE to use the usual kill announcement. */
 	virtual long get_kill_event(long attacker_index, long victim_index, bool kill_uncredited);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
-	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
+	virtual bool meets_objective_conditions(long player_index, long spawn_zone_address) { return true; }
 
 	/* Return true if the game mode accepts the selector.
 	   Slayer and Juggernaut accept 1. Capture the Flag and Assault accept 0.

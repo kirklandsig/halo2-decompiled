@@ -77,8 +77,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		if (request->uses_flight_paths)
 		{
 			for (short i = 0; i < count; i++)
-				firing_position_measure_target_offset((s_firing_position_candidate_view *)&entries[i],
-					(s_reference_direction_request const *)request);
+				firing_position_measure_target_offset(&entries_argument[i], request);
 		}
 		else if (request->target_sector_index != NONE)
 		{
@@ -101,11 +100,10 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 				s_firing_position_candidate *entry = &entries[i];
 				if ((entry->is_perch && request->checks_perch_flight) ||
 					(entry->skips_landing && request->can_fly_without_landing))
-					firing_position_measure_target_offset((s_firing_position_candidate_view *)entry,
-						(s_reference_direction_request const *)request);
+					firing_position_measure_target_offset(&entries_argument[i], request);
 				else
 					path_estimate_distance((byte *)target_path, entry->definition->sector_index,
-						(s_actor_point_target const *)entry->definition, &entry->target_path_distance, 0,
+						entries_argument[i].path_position, &entry->target_path_distance, 0,
 						request->needs_target_path_direction ? (long)&entry->target_path_direction : 0);
 			}
 			ai_scratch_buffer_release((byte *)target_path);
@@ -182,7 +180,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 				!(entries[index].skips_landing && request->can_fly_without_landing))
 			{
 				path_estimate_distance(scratch, entries[index].definition->sector_index,
-					(s_actor_point_target const *)entries[index].definition, &entries[index].approach_length,
+					entries_argument[index].path_position, &entries[index].approach_length,
 					(long)&entries[index].path_clearance,
 					request->checks_hazard_clearance ? (long)&entries[index].initial_travel_direction : 0);
 			}
@@ -231,7 +229,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		for (short i = 0; i < k_firing_position_history_count; i++, history++)
 			history->reference = g_firing_position_none;
 		if (!firing_position_evaluate_fallback(actor_index, (s_firing_position_search *)request,
-			(s_firing_position_candidate_view *)&entries[best_index]))
+			&entries_argument[best_index]))
 			best_index = NONE;
 	}
 	else
@@ -293,7 +291,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		return result;
 
 	if (reported_entry)
-		*reported_entry = *(s_firing_position_candidate_view *)&entries[best_index];
+		*reported_entry = entries_argument[best_index];
 	result = entries[best_index].reference;
 	if (reported_owner)
 	{

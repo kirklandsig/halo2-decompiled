@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Limits each fog layer, blends the layers by the viewer's depth and chooses how to draw them.
+   A distance layer thickens with distance. Plane fog fills one side of a plane or an entire region.
    fog_state_compute_for_view in fog_view_state.cpp calls the functions in this order: fog_state_validate_layers,
    fog_state_blend_by_plane_depth, fog_state_validate_sheets, fog_state_choose_mode. */
 
@@ -71,6 +72,7 @@ void fog_state_validate_sheets(s_fog_state *fog)
 	if (fog->maximum_sheet_amount == 0.0f)
 	{
 		// The vector holds the three channels of g_color_opaque_black.rgb after alpha.
+		// The pointer load matches the original code.
 		color3f const *black = (color3f const *)&g_color_argb_black->vector;
 
 		fog->sheet_color = *black;
@@ -152,7 +154,7 @@ long fog_state_choose_mode(s_fog_state *fog)
 }
 
 // Returns a pointer to the three channels of g_color_opaque_black.rgb.
-// The shader reads the same channels as a vector.
+// The shader reads the same channels as a vector. The pointer load matches the original code.
 static __forceinline color3f const *fog_black(void)
 {
 	return (color3f const *)&g_color_argb_black->vector;

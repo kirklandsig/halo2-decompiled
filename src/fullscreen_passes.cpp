@@ -3,7 +3,11 @@
    drifting sheets, the brightness curve, the screen transition, the picture around the crosshair and copies
    between render targets. It also holds the light that the structure's light samples give to objects.
    Start at draw_all_views for the frame. render_player_view calls render_world_view, at the end, for the scene.
-   For object lighting, light_transfer_light_object samples the level's light at model nodes and caches it by region. */
+   A render target is the picture a pass writes. screen_quad_draw draws a rectangle on it.
+   exposure_update adjusts the brightness curve and depth_ramp_set_pixel_shader turns distance into a fade.
+   For object lighting, light_transfer_light_object samples the level's light at model nodes and caches it by region.
+   A region is a part of a model. Its nodes give the positions and orientations of its moving pieces.
+   draw_all_views also resets the frame memory pool. Other helpers handle vectors and texture addresses. */
 
 #include "depth_ramp.h"
 #include "pixel_shader_words.h"
@@ -33,6 +37,7 @@
 #include "base_definitions.h"
 #include "split_screen_detail.h"
 #include "camera_storage.h"
+#include "render_frame_views.h"
 #include "frame_storage.h"
 #include "shader_input_state.h"
 #include "animated_light_sample.h"
@@ -90,6 +95,11 @@
 
 #define k_real_epsilon 0.0001f
 #define k_radians_per_degree 0.017453292f
+#define k_default_ambient_intensity 0.09f
+#define k_default_primary_intensity 0.12f
+#define k_default_secondary_intensity 0.09f
+#define k_default_direction_length 0.4f
+#define k_default_shadow_intensity 0.4f
 #define k_default_light_elevation_radians -1.2566370964050293
 #define k_screen_width_real 640.0f
 #define k_screen_height_real 480.0f
@@ -101,6 +111,14 @@
 #define k_exposure_histogram_bin_count 256
 #define k_exposure_update_frame_mask 7
 #define k_exposure_range_blend 0.16f
+#define k_exposure_maximum_bin_real 255.0f
+#define k_exposure_highlight_fraction 0.01f
+#define k_exposure_minimum_high 0.7f
+#define k_exposure_previous_average_weight 0.8f
+#define k_exposure_current_average_weight 0.2f
+#define k_exposure_gamma_gain 0.8f
+#define k_exposure_reset_high 0.75f
+#define k_exposure_reset_average 0.4f
 #define k_unused_render_frame_value 98304.0f
 #define k_exposure_curve_format 0x06610629
 #define k_crosshair_capture_size 64.0f
@@ -123,6 +141,8 @@ enum
 	k_light_transfer_packed_vertex_bytes = 10,
 	k_light_transfer_float_vertex_bytes = 20,
 	k_spherical_harmonics_order = 3,
+	k_light_transfer_coefficient_capacity = 16, /* Space for up to four bands per color. */
+	k_fog_register_count = 6,
 	k_exposure_sample_height = 48,
 	k_exposure_histogram_max_bin = 255,
 	k_exposure_curve_size = 64,
@@ -141,6 +161,7 @@ enum
 // A depth ramp maps a span of scene depths to a fade from zero to one.
 #define k_depth_ramp_units 65536.0f
 #define k_depth_ramp_near_scale 256.0f
+#define k_depth_ramp_slope_scale 256.0f
 #define k_depth_ramp_near_inverse_scale 0.00390625f
 #define k_depth_ramp_sprite_slope_limit 512.0f
 #define k_depth_ramp_fog_slope_limit 64.0f
@@ -151,7 +172,8 @@ enum
 enum
 {
 	k_depth_ramp_fraction_bits = 8,
-	k_depth_ramp_fraction_mask = 0xff
+	k_depth_ramp_fraction_mask = 0xff,
+	k_depth_ramp_byte_maximum = 255
 };
 
 enum e_depth_ramp_mode
@@ -187,17 +209,17 @@ void render_context_initialize(s_shader_input_context *context)
 	context->read_function_value = NULL;
 	context->overlay_opacity = 0;
 	context->camouflage = 0;
-	light->ambient_color_vector.i = 0.09f;
-	light->primary_color_vector.i = 0.12f;
-	light->secondary_color_vector.i = 0.09f;
-	light->ambient_color_vector.j = 0.09f;
-	light->primary_color_vector.j = 0.12f;
-	light->secondary_color_vector.j = 0.09f;
-	light->ambient_color_vector.k = 0.09f;
-	light->primary_color_vector.k = 0.12f;
-	light->secondary_color_vector.k = 0.09f;
-	context->lighting.direction_length = 0.4f;
-	context->lighting.shadow_intensity = 0.4f;
+	light->ambient_color_vector.i = k_default_ambient_intensity;
+	light->primary_color_vector.i = k_default_primary_intensity;
+	light->secondary_color_vector.i = k_default_secondary_intensity;
+	light->ambient_color_vector.j = k_default_ambient_intensity;
+	light->primary_color_vector.j = k_default_primary_intensity;
+	light->secondary_color_vector.j = k_default_secondary_intensity;
+	light->ambient_color_vector.k = k_default_ambient_intensity;
+	light->primary_color_vector.k = k_default_primary_intensity;
+	light->secondary_color_vector.k = k_default_secondary_intensity;
+	context->lighting.direction_length = k_default_direction_length;
+	context->lighting.shadow_intensity = k_default_shadow_intensity;
 	light->primary_direction.i = (real)(cos(0.0) * cos(k_default_light_elevation_radians));
 	light->primary_direction.j = (real)(sin(0.0) * cos(k_default_light_elevation_radians));
 	light->primary_direction.k = (real)sin(k_default_light_elevation_radians);
@@ -210,36 +232,21 @@ void render_context_initialize(s_shader_input_context *context)
 	context->lighting.unknown50 = NONE;
 }
 
-/* s_render_frame_view with the visibility camera fields in place. local_user_index selects a local slot.
-   render_world_view copies the frame camera as bytes and keeps a pointer to the exposure state. */
-struct s_render_player_view
-{
-	long is_interface_view, view_index, local_user_index;
-	point3f position;
-	vector3f forward, up;
-	byte unused_flag_and_padding[4];
-	real vertical_field_of_view;
-	byte scale_and_view_rectangles[0x4c - 0x38];
-	real near_distance, far_distance;
-	byte near_plane_crop_and_offset[0x80 - 0x54];
-	byte frame_camera[sizeof(s_camera_storage)];
-	byte exposure[sizeof(s_exposure_state)];
-};
-CHECK_SIZE(s_render_player_view, 0x118);
-CHECK_OFFSET(s_render_player_view, exposure, 0xf4);
+// The frame camera supplies the drawing projection. The visibility camera can have a shorter far distance.
+CHECK_LAYOUT(sizeof(s_render_frame_view) - offsetof(s_render_frame_view, histogram_range) == sizeof(s_exposure_state));
 
-void render_world_view(s_render_camera_viewport const *view, long cluster, long view_index,
-	byte const *camera, bool is_object_camera, long leaf, bool invalid, box2f const *clip_rectangle,
+void render_world_view(s_camera_storage const *view, long cluster, long view_index,
+	s_camera_storage const *camera, bool is_object_camera, long leaf, bool invalid, box2f const *clip_rectangle,
 	long view_mode, long local_user_index, long controller_index, byte sky_has_render_model, long sky_index,
-	byte const *fog_state, bool unused_view_flag, long unused_view_word, byte const *exposure,
+	byte const *fog_state, bool unused_view_flag, long unused_view_word, s_exposure_state *exposure,
 	long unused_effect_flag, s_screen_fade_result const *screen_fade);
 extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_render_last_leaf_indices[4];
 
 // Draws the world for a player or an object camera if the vertical field of view exceeds 0.0001 radians.
-// Finds the cluster, sky and fog and evaluates the local player's screen fade.
+// Finds the cluster (the region of the level around the camera), sky and fog and evaluates the local player's screen fade.
 // Fog can shorten the far distance.
 // @retail 0x2b790
-void render_player_view(s_render_player_view *view, bool is_object_camera)
+void render_player_view(s_render_frame_view *view, bool is_object_camera)
 {
 	struct location_indices
 	{
@@ -255,7 +262,7 @@ void render_player_view(s_render_player_view *view, bool is_object_camera)
 	g_render_cache_view_index = view->view_index;
 	location.cluster = g_render_last_cluster_indices[view->view_index];
 	location.leaf = g_render_last_leaf_indices[view->view_index];
-	if (camera_find_cluster(&view->position, &location.cluster, &location.leaf))
+	if (camera_find_cluster(&view->camera.position, &location.cluster, &location.leaf))
 	{
 		g_render_last_cluster_indices[view->view_index] = location.cluster;
 		g_render_last_leaf_indices[view->view_index] = location.leaf;
@@ -276,34 +283,35 @@ void render_player_view(s_render_player_view *view, bool is_object_camera)
 	byte sky_has_render_model = cluster_get_sky(location.cluster, &sky_index, &sky_and_clip_bounds.color,
 		&sky_has_clear_color);
 	byte fog_state[sizeof(s_fog_state)];
-	fog_state_compute_for_view(location.cluster, fog_state, &view->position, &view->forward, sky_has_render_model, true);
+	fog_state_compute_for_view(location.cluster, fog_state, &view->camera.position, &view->camera.forward, sky_has_render_model, true);
 	if (sky_has_clear_color)
 		*(vector3f *)&((s_fog_state *)fog_state)->background_color = sky_and_clip_bounds.color;
 	if (((s_fog_state *)fog_state)->has_far_clip)
 	{
 		real distance = ((s_fog_state *)fog_state)->far_clip_distance;
-		if (view->far_distance > distance && distance > view->near_distance)
-			view->far_distance = distance;
+		if (view->camera.far_distance > distance && distance > view->camera.near_distance)
+			view->camera.far_distance = distance;
 	}
-	// The visibility camera starts at position. The same union address now carries four bounds to render_world_view.
-	render_camera_get_clip_bounds((s_render_camera_viewport const *)&view->position, sky_and_clip_bounds.bounds);
-	if (view->local_user_index != NONE)
+	// The viewport is an s_camera_storage with no added fields.
+	render_camera_get_clip_bounds((s_render_camera_viewport const *)&view->camera, sky_and_clip_bounds.bounds);
+	if (view->local_player_index != NONE)
 	{
-		long player = player_get_index(view->local_user_index);
+		long player = player_get_index(view->local_player_index);
 		location.controller_index = PLAYER_DATUM_AT(player)->controller_index;
-		screen_fade_evaluate(view->local_user_index, &screen_fade);
+		screen_fade_evaluate(view->local_player_index, &screen_fade);
 	}
+	// The exposure record begins with the two brightness ranges and runs to the end of the view.
 	double const minimum_view_angle = 0.0001;
-	if (view->vertical_field_of_view > (real)minimum_view_angle)
-		render_world_view((s_render_camera_viewport const *)&view->position, location.cluster, view->view_index,
-			view->frame_camera, is_object_camera, location.leaf, location.invalid, (box2f const *)sky_and_clip_bounds.bounds,
-			_view_mode_screen, view->local_user_index,
+	if (view->camera.angle > (real)minimum_view_angle)
+		render_world_view(&view->camera, location.cluster, view->view_index,
+			&view->frame_camera, is_object_camera, location.leaf, location.invalid, (box2f const *)sky_and_clip_bounds.bounds,
+			_view_mode_screen, view->local_player_index,
 			location.controller_index, sky_has_render_model, sky_index, fog_state,
-			false, NONE, view->exposure, 0, &screen_fade);
+			false, NONE, (s_exposure_state *)view->histogram_range, 0, &screen_fade);
 }
 
 long render_target_get_screen_copy(void);
-s_render_player_view g_render_object_camera_player_view;
+s_render_frame_view g_render_object_camera_player_view;
 dword g_render_object_camera_view_initialized;
 
 /* The renderer sees the camera as an array of longs. These fields follow s_object_camera
@@ -323,7 +331,7 @@ CHECK_OFFSET(s_object_camera_view, field_of_view_degrees, 0x28);
 // view supplies the camera defaults. Outside a cutscene the camera is cleared afterward, so it must be set again each
 // frame.
 // @retail 0x25820
-bool render_object_camera_view(s_render_player_view const *source)
+bool render_object_camera_view(s_render_frame_view const *source)
 {
 	bool result = false;
 	transform4x3f matrix;
@@ -335,14 +343,15 @@ bool render_object_camera_view(s_render_player_view const *source)
 			g_render_object_camera_view_initialized |= k_object_camera_initialized_flag;
 			g_render_object_camera_player_view = *source;
 		}
-		g_render_object_camera_player_view.position = matrix.position;
-		g_render_object_camera_player_view.forward = matrix.forward;
-		g_render_object_camera_player_view.local_user_index = NONE;
-		g_render_object_camera_player_view.up = matrix.up;
+		g_render_object_camera_player_view.camera.position = matrix.position;
+		g_render_object_camera_player_view.camera.forward = matrix.forward;
+		g_render_object_camera_player_view.local_player_index = NONE;
+		g_render_object_camera_player_view.camera.up = matrix.up;
 		real field_of_view_degrees = ((s_object_camera_view const *)g_object_camera)->field_of_view_degrees;
 		if (field_of_view_degrees != 0.0f)
-			g_render_object_camera_player_view.vertical_field_of_view = field_of_view_degrees * k_radians_per_degree;
-		memcpy(g_render_object_camera_player_view.frame_camera, &g_render_object_camera_player_view.position, sizeof(g_render_object_camera_player_view.frame_camera));
+			g_render_object_camera_player_view.camera.angle = field_of_view_degrees * k_radians_per_degree;
+		memcpy(&g_render_object_camera_player_view.frame_camera, &g_render_object_camera_player_view.camera,
+			sizeof(g_render_object_camera_player_view.frame_camera));
 		render_player_view(&g_render_object_camera_player_view, true);
 		if (!g_object_camera_replaces_view)
 		{
@@ -364,9 +373,9 @@ bool render_object_camera_view(s_render_player_view const *source)
 
 // Returns the world position of a node that a section of the object model is attached to, or null.
 // @retail 0x23600
-void *object_section_get_node_position(long tag, byte const *indices, long region_index, long object_index, long node_index)
+point3f *object_section_get_node_position(long tag, byte const *indices, long region_index, long object_index, long node_index)
 {
-	void *result = NULL;
+	point3f *result = NULL;
 	if (tag != NONE)
 	{
 		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[tag & k_tag_index_mask].bytes;
@@ -375,7 +384,8 @@ void *object_section_get_node_position(long tag, byte const *indices, long regio
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 			byte *nodes = ((s_render_model_section_geometry *)section->geometry)->nodes;
-			result = (byte *)object + object->node_matrices_offset + (long)offsetof(transform4x3f, position) + nodes[node_index] * (long)sizeof(transform4x3f);
+			transform4x3f *matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
+			result = &matrices[nodes[node_index]].position;
 		}
 	}
 	return result;
@@ -402,16 +412,25 @@ CHECK_SIZE(s_light_transfer_entry, 0x68);
 
 /* The coefficient and vertex stream views share the same model data. Each group has a
    base color and one change per column for each color channel. */
-struct s_coefficient_level
+struct s_light_transfer_section
 {
-	long offset, unknown04, unknown08;
+	long section_index;
+	long first_value_offset;
 };
+
+struct s_light_transfer_level
+{
+	long offset; /* First coefficient for this detail level, in reals. */
+	long count;
+	s_light_transfer_section *entries;
+};
+
 struct s_coefficient_layout
 {
 	short order, groups, columns;
 	byte unknown06[0xe];
 	long level_count;
-	s_coefficient_level const *levels;
+	s_light_transfer_level const *levels;
 	long unknown1c;
 	real const *data;
 };
@@ -542,8 +561,8 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	*(long *)g_window_manager.render_window_index = NONE;
 	for (long i = 0; i < count; i++)
 	{
-		// The player camera and exposure occupy the corresponding fields of the source view.
-		s_render_player_view *view = (s_render_player_view *)source + i;
+		// Drawing can shorten the far distance and update the player's exposure in place.
+		s_render_frame_view *view = (s_render_frame_view *)source + i;
 		if (!view->is_interface_view)
 		{
 			if (!render_object_camera_view(view) || !g_object_camera_replaces_view)
@@ -555,7 +574,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 			}
 		}
 		else
-			render_interface_view((s_render_frame_view const *)view);
+			render_interface_view(view);
 	}
 	saved_screen_fade_draw();
 	render_device_unbind_resources();
@@ -586,12 +605,12 @@ long light_transfer_set_region_offsets(
 	short count,
 	s_render_model_matrix_set const *matrix_set,
 	s_light_transfer_entry *entry,
-	long multiplier)
+	long reals_per_node)
 {
 	long total = 0;
 	for (long i = 0; i < count; i++)
 	{
-		entry->data_offset[i] = total * multiplier;
+		entry->data_offset[i] = total * reals_per_node;
 		// The second short holds an unsigned count, as in light_transfer_light_object.
 		long node_count = (word)matrix_set->region_matrix_ranges[i][1];
 		if (node_count > k_light_transfer_max_nodes_per_region)
@@ -648,7 +667,8 @@ inline real magnitude3d(
 	return (real)sqrt(vector->i*vector->i + vector->j*vector->j + vector->k*vector->k);
 }
 
-// Interleaves the bits of two words, the first in the odd places, as swizzled textures are addressed.
+// Interleaves the bits of two words, the first in the odd places, to address a swizzled texture.
+// In this layout the row and column bits alternate in the pixel address.
 // @retail 0x24e50
 dword interleave_word_bits(
 	word odd_bits,
@@ -971,19 +991,6 @@ PORT_ONLY(static bool light_transfer_forget_other_detail(long object_index, long
 CHECK_SIZE(s_sample_point, k_light_transfer_float_vertex_bytes);
 CHECK_LAYOUT(k_light_transfer_values_per_vertex * sizeof(short) == k_light_transfer_packed_vertex_bytes);
 
-struct s_light_transfer_section
-{
-	long section_index;
-	long first_value_offset;
-};
-
-struct s_light_transfer_level
-{
-	long unknown00;
-	long count;
-	s_light_transfer_section *entries;
-};
-
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 // Sets the shared vertex stream's offsets for a lit object's model section and returns the stream, or null.
@@ -1065,6 +1072,18 @@ void light_transfer_set_shader_constants(
 	D3DDevice_SetVertexShaderConstant(k_light_coefficients_register, data, vectors);
 }
 
+// The triangle sampler uses the four-column layout written by light_transfer_apply_coefficients.
+// Each vertex weight adjusts all three channels of the base color.
+struct s_light_transfer_group
+{
+	color3f base;
+	real unused;
+	real red_changes[4];
+	real green_changes[4];
+	real blue_changes[4];
+};
+CHECK_SIZE(s_light_transfer_group, k_light_transfer_group_reals * sizeof(real));
+
 // Returns true if the object has a lighting entry this frame and writes the light color at a point in its triangle.
 // Each color component ranges from 0 to 1. direction_out gets the stored light direction multiplied by 0.8.
 // Animated and fallback lighting can leave an old direction. Without an entry the function returns false.
@@ -1103,24 +1122,26 @@ bool light_transfer_sample_triangle(
 		do
 		{
 			s_sample_point const *point = points[i];
-			real const *coefficients = data + (long)point->index * k_light_transfer_group_reals;
-			real red = coefficients[6] * point->weight[2];
-			red += coefficients[4] * point->weight[0];
-			red += coefficients[7] * point->weight[3];
-			red += coefficients[5] * point->weight[1];
-			red += coefficients[0];
+			// The vertex stores its group index as a real.
+			s_light_transfer_group const *coefficients = (s_light_transfer_group const *)
+				(data + (long)point->index * k_light_transfer_group_reals);
+			real red = coefficients->red_changes[2] * point->weight[2];
+			red += coefficients->red_changes[0] * point->weight[0];
+			red += coefficients->red_changes[3] * point->weight[3];
+			red += coefficients->red_changes[1] * point->weight[1];
+			red += coefficients->base.red;
 			corner[i][0] = red;
-			real green = coefficients[10] * point->weight[2];
-			green += coefficients[8] * point->weight[0];
-			green += coefficients[11] * point->weight[3];
-			green += coefficients[9] * point->weight[1];
-			green += coefficients[1];
+			real green = coefficients->green_changes[2] * point->weight[2];
+			green += coefficients->green_changes[0] * point->weight[0];
+			green += coefficients->green_changes[3] * point->weight[3];
+			green += coefficients->green_changes[1] * point->weight[1];
+			green += coefficients->base.green;
 			corner[i][1] = green;
-			real blue = coefficients[14] * point->weight[2];
-			blue += coefficients[12] * point->weight[0];
-			blue += coefficients[15] * point->weight[3];
-			blue += coefficients[13] * point->weight[1];
-			blue += coefficients[2];
+			real blue = coefficients->blue_changes[2] * point->weight[2];
+			blue += coefficients->blue_changes[0] * point->weight[0];
+			blue += coefficients->blue_changes[3] * point->weight[3];
+			blue += coefficients->blue_changes[1] * point->weight[1];
+			blue += coefficients->base.blue;
 			corner[i][2] = blue;
 			i++;
 		}
@@ -1235,7 +1256,7 @@ void exposure_histogram_measure_range(real const *histogram, s_exposure_range *r
 		sum += histogram[i];
 		if (sum >= 0.0f)
 		{
-			low = (real)i * (1.0f / 255.0f);
+			low = (real)i * (1.0f / k_exposure_maximum_bin_real);
 			break;
 		}
 	}
@@ -1243,24 +1264,26 @@ void exposure_histogram_measure_range(real const *histogram, s_exposure_range *r
 	for (long j = k_exposure_histogram_max_bin; j >= 0; --j)
 	{
 		sum += histogram[j];
-		if (sum >= 0.01f)
+		if (sum >= k_exposure_highlight_fraction)
 		{
-			high = (real)j * (1.0f / 255.0f);
+			high = (real)j * (1.0f / k_exposure_maximum_bin_real);
 			break;
 		}
 	}
 	sum = 0.0f;
 	for (long k = 0; k < k_exposure_histogram_bin_count; ++k)
 		sum += (real)k * histogram[k];
-	real average = sum * (1.0f / 255.0f);
+	real average = sum * (1.0f / k_exposure_maximum_bin_real);
 	range->low = low;
 	range->high = high;
 	range->average = average;
 	range->smoothed_low = histogram_blend(range->smoothed_low, low);
 	range->smoothed_high = histogram_blend(range->smoothed_high, high);
-	range->smoothed_average = range->smoothed_average * 0.8f + average * 0.2f;
+	range->smoothed_average = range->smoothed_average * k_exposure_previous_average_weight +
+		average * k_exposure_current_average_weight;
 	range->smoothed_low = range->smoothed_low < 0.0f ? 0.0f : range->smoothed_low > 0.0f ? 0.0f : range->smoothed_low;
-	range->smoothed_high = range->smoothed_high < 0.7f ? 0.7f : range->smoothed_high > 1.0f ? 1.0f : range->smoothed_high;
+	range->smoothed_high = range->smoothed_high < k_exposure_minimum_high ? k_exposure_minimum_high :
+		range->smoothed_high > 1.0f ? 1.0f : range->smoothed_high;
 	range->smoothed_average = range->smoothed_average < range->smoothed_low ? range->smoothed_low :
 		range->smoothed_average > range->smoothed_high ? range->smoothed_high : range->smoothed_average;
 }
@@ -1275,21 +1298,17 @@ namespace D3D
 }
 
 void *render_target_get_texture(long index);
-struct s_histogram_state
-{
-	s_exposure_range range;
-	real *histogram;
-};
 
 #include "render_targets.h"
 
 // Counts pixels at each brightness level and measures the brightness range and average.
-// The graphics device calls this function after it draws the brightness picture.
+// The graphics device calls this function with the view's exposure record after it draws the brightness picture.
 // @retail 0x24970
-void __cdecl exposure_histogram_read_back(s_histogram_state *state)
+void __cdecl exposure_histogram_read_back(s_exposure_state *state)
 {
+	// Taking the address keeps the parameter on the stack for the original compiler.
 	(void)&state;
-	real *histogram = state->histogram;
+	real *histogram = state->curve.histogram;
 	XSaveFloatingPointStateForDpc();
 	s_render_target *entry = &g_render_targets[_render_target_exposure_sample];
 	D3DPixelContainer *texture = NULL;
@@ -1299,9 +1318,10 @@ void __cdecl exposure_histogram_read_back(s_histogram_state *state)
 	dword pitch, width, height, slice;
 	D3D::PixelJar::FindSurfaceWithinTexture(texture, (D3DCUBEMAP_FACES)0, 0,
 		&bits, &pitch, &width, &height, &slice);
+	// The device gives the row pitch in bytes. Each pixel takes one dword.
 	exposure_histogram_count_pixels(histogram, (dword const *)bits, (word)(pitch >> 2));
 	exposure_histogram_normalize(histogram);
-	exposure_histogram_measure_range(histogram, &state->range);
+	exposure_histogram_measure_range(histogram, &state->curve.range);
 	XRestoreFloatingPointStateForDpc();
 }
 
@@ -1432,6 +1452,29 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 	return true;
 }
 
+// For a dot lookup, stages 1 and 2 supply the two coordinates of texture 2.
+// Distortion uses signed offsets. Fog uses depth and can also sample the sheets on stage 3.
+// The texture modes occupy five bits per stage, the dot mappings four each starting at stage 1.
+enum
+{
+	k_texture_modes_dot_lookup = 0x2621,
+	k_texture_modes_exposure_curve = 0x41e1,
+	k_texture_modes_fog_sheets = 0xa621,
+	k_dot_mapping_distortion = 0x11,
+	k_dot_mapping_depth = 0x44
+};
+
+// A combiner is a shader stage that multiplies and adds colors or alpha values.
+enum
+{
+	k_combiner_red_mask = 0xff0000,
+	k_combiner_green_mask = 0xff00,
+	k_combiner_blue_mask = 0xff,
+	k_combiner_alpha_shift = 24,
+	k_combiner_second_dot_product = 0x1000, /* Dot product of C and D. */
+	k_combiner_subtract_half = 0x80 /* Subtracts one half from an input. */
+};
+
 // Each pass builds a pixel shader in this shared record. The packed input words select
 // colors and alpha for each stage. The output words select the registers that receive them.
 // pixel_shader_words.h describes how a stage (combiner) multiplies and adds its four inputs.
@@ -1465,8 +1508,10 @@ bool __stdcall fog_flat_begin(void *context)
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
 		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_alpha_and_color3f(g_frame_storage.flat_amount, &g_frame_storage.flat_color);
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1200000;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1100;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+			PS_COMBINERINPUTS(_combiner_constant0, _combiner_one, 0, 0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+			PS_COMBINERINPUTS(0, 0, _combiner_constant0 | k_combiner_alpha, 0);
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
 		vertex_shader_apply(g_shader_cache.binding_cache);
@@ -1587,11 +1632,13 @@ bool __stdcall fog_sheets_composite_begin(void *context)
 	g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
 	// The alpha calculation takes coverage from the texture's blue channel.
 	// The final stage scales the fog color by coverage and uses coverage as the output alpha.
-	g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x8200000;
-	g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+	g_render_pixel_shader_definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(_combiner_texture0, _combiner_one, 0, 0);
+	g_render_pixel_shader_definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
 	g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_color3f(&g_frame_storage.sheet_color);
-	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1c010000;
-	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
+	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+		PS_COMBINERINPUTS(_combiner_temporary0 | k_combiner_alpha, _combiner_constant0, 0, 0);
+	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+		PS_COMBINERINPUTS(0, 0, _combiner_temporary0 | k_combiner_alpha, 0);
 	pixel_shader_apply(&g_render_pixel_shader_definition);
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
 	vertex_shader_apply(g_shader_cache.binding_cache);
@@ -1652,6 +1699,7 @@ bool __stdcall screen_transition_distort_begin(long context)
 	device_state_write_cached(D3DRS_CULLMODE, _cull_mode_none);
 	device_state_write_cached(D3DRS_STENCILENABLE, FALSE);
 	g_render_state_cache[_render_state_depth_mode] = _depth_mode_off;
+	// The inline_depth pairs keep these calls out of line to match the original code.
 #pragma inline_depth(0)
 	D3DDevice_SetRenderState_ZEnable(_depth_mode_off);
 #pragma inline_depth(255)
@@ -1663,11 +1711,12 @@ bool __stdcall screen_transition_distort_begin(long context)
 	if (g_screen_transition_drawing.state.is_distortion_enabled)
 	{
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSTextureModes = 0x2621;
-		g_render_pixel_shader_definition.PSDotMapping = 0x11;
+		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_dot_lookup;
+		g_render_pixel_shader_definition.PSDotMapping = k_dot_mapping_distortion;
 		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
 		constant = pack_color3f(&color);
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xa010000;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+			PS_COMBINERINPUTS(_combiner_texture2, _combiner_constant0, 0, 0);
 		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = constant;
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
@@ -1678,7 +1727,8 @@ bool __stdcall screen_transition_distort_begin(long context)
 		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
 		constant = pack_color3f(&color);
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x8010000;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+			PS_COMBINERINPUTS(_combiner_texture0, _combiner_constant0, 0, 0);
 		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = constant;
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
@@ -1743,15 +1793,19 @@ bool __stdcall exposure_curve_apply_begin(void *context)
 #pragma inline_depth(255)
 		// Reassemble the corrected red, green and blue channels.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSTextureModes = 0x41e1;
+		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_exposure_curve;
 		g_render_pixel_shader_definition.PSCombinerCount = 2 | k_combiner_constants_per_stage;
-		g_render_pixel_shader_definition.PSConstant0[0] = 0xff0000;
-		g_render_pixel_shader_definition.PSConstant1[0] = 0xff00;
-		g_render_pixel_shader_definition.PSRGBInputs[0] = 0x9010a02;
-		g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc00;
-		g_render_pixel_shader_definition.PSConstant1[1] = 0xff;
-		g_render_pixel_shader_definition.PSRGBInputs[1] = 0xc200a02;
-		g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;
+		g_render_pixel_shader_definition.PSConstant0[0] = k_combiner_red_mask;
+		g_render_pixel_shader_definition.PSConstant1[0] = k_combiner_green_mask;
+		g_render_pixel_shader_definition.PSRGBInputs[0] =
+			PS_COMBINERINPUTS(_combiner_texture1, _combiner_constant0,
+				_combiner_texture2, _combiner_constant1);
+		g_render_pixel_shader_definition.PSRGBOutputs[0] = COMBINER_SUM_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSConstant1[1] = k_combiner_blue_mask;
+		g_render_pixel_shader_definition.PSRGBInputs[1] =
+			PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one,
+				_combiner_texture2, _combiner_constant1);
+		g_render_pixel_shader_definition.PSRGBOutputs[1] = COMBINER_SUM_TO(_combiner_temporary0);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = _combiner_temporary0;
 	}
 	else
@@ -1766,7 +1820,8 @@ bool __stdcall exposure_curve_apply_begin(void *context)
 	}
 
 	/* Apply the pixel shader and the fullscreen quad vertex shader. */
-	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
+	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+		PS_COMBINERINPUTS(0, 0, _combiner_texture0 | k_combiner_alpha, 0);
 	pixel_shader_apply(&g_render_pixel_shader_definition);
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
 	vertex_shader_apply(g_shader_cache.binding_cache);
@@ -2119,12 +2174,17 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 #pragma inline_depth(255)
 		// Each sheet lets through one minus its coverage. The product gives the fraction
 		// still visible through all four sheets. The final stage inverts it to get coverage.
-		g_render_pixel_shader_definition.PSRGBInputs[2] = 0x28292a2b;
-		g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xcd;
-		g_render_pixel_shader_definition.PSRGBInputs[3] = 0x0c0d0000;
-		g_render_pixel_shader_definition.PSRGBOutputs[3] = 0xc0;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x2c;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x2c00;
+		g_render_pixel_shader_definition.PSRGBInputs[2] =
+			PS_COMBINERINPUTS(_combiner_texture0 | k_combiner_inverted, _combiner_texture1 | k_combiner_inverted,
+				_combiner_texture2 | k_combiner_inverted, _combiner_texture3 | k_combiner_inverted);
+		g_render_pixel_shader_definition.PSRGBOutputs[2] =
+			COMBINER_PRODUCT_TO(_combiner_temporary0) | COMBINER_SECOND_PRODUCT_TO(_combiner_temporary1);
+		g_render_pixel_shader_definition.PSRGBInputs[3] =
+			PS_COMBINERINPUTS(_combiner_temporary0, _combiner_temporary1, 0, 0);
+		g_render_pixel_shader_definition.PSRGBOutputs[3] = COMBINER_PRODUCT_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = _combiner_temporary0 | k_combiner_inverted;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+			PS_COMBINERINPUTS(0, 0, _combiner_temporary0 | k_combiner_inverted, 0);
 	}
 	else
 	{
@@ -2135,19 +2195,30 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 		g_render_pixel_shader_definition.PSConstant0[1] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->third.color);
 		g_render_pixel_shader_definition.PSConstant1[1] = pack_color3f(&((s_filter_rows const *)&g_layered_fog.rows)->fourth.color);
 #pragma inline_depth(255)
-		g_render_pixel_shader_definition.PSConstant0[2] = 0xff0000;
-		g_render_pixel_shader_definition.PSConstant1[2] = 0xff00;
-		g_render_pixel_shader_definition.PSRGBInputs[2] = 0x9010a02;
-		g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xc00;
-		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = 0xff;
+		g_render_pixel_shader_definition.PSConstant0[2] = k_combiner_red_mask;
+		g_render_pixel_shader_definition.PSConstant1[2] = k_combiner_green_mask;
+		g_render_pixel_shader_definition.PSRGBInputs[2] =
+			PS_COMBINERINPUTS(_combiner_texture1, _combiner_constant0,
+				_combiner_texture2, _combiner_constant1);
+		g_render_pixel_shader_definition.PSRGBOutputs[2] = COMBINER_SUM_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = k_combiner_blue_mask;
 		// Textures 1, 2 and 3 supply red, green and blue. Texture 0 supplies the output alpha.
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xb01000c;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x800;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+			PS_COMBINERINPUTS(_combiner_texture3, _combiner_constant0, 0, _combiner_temporary0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(0, 0, _combiner_texture0, 0);
 	}
-	g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8010902;
-	g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x3089;
-	g_render_pixel_shader_definition.PSRGBInputs[1] = 0xa010b02;
-	g_render_pixel_shader_definition.PSRGBOutputs[1] = 0x30ab;
+	g_render_pixel_shader_definition.PSRGBInputs[0] =
+		PS_COMBINERINPUTS(_combiner_texture0, _combiner_constant0,
+			_combiner_texture1, _combiner_constant1);
+	g_render_pixel_shader_definition.PSRGBOutputs[0] =
+		COMBINER_PRODUCT_TO(_combiner_texture0) | COMBINER_SECOND_PRODUCT_TO(_combiner_texture1) |
+			k_combiner_dot_product | k_combiner_second_dot_product;
+	g_render_pixel_shader_definition.PSRGBInputs[1] =
+		PS_COMBINERINPUTS(_combiner_texture2, _combiner_constant0,
+			_combiner_texture3, _combiner_constant1);
+	g_render_pixel_shader_definition.PSRGBOutputs[1] =
+		COMBINER_PRODUCT_TO(_combiner_texture2) | COMBINER_SECOND_PRODUCT_TO(_combiner_texture3) |
+			k_combiner_dot_product | k_combiner_second_dot_product;
 	D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
 	vertex_shader_select_global_variant(0, 0, _global_vertex_shader_screen_filter);
 	vertex_shader_apply(g_shader_cache.binding_cache);
@@ -2186,12 +2257,12 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 	real high = state->range.smoothed_high;
 	real gamma = 1.0f;
 	if (mode)
-		gamma += ((state->range.smoothed_average - low) / (high - low)) * 0.8f;
+		gamma += ((state->range.smoothed_average - low) / (high - low)) * k_exposure_gamma_gain;
 	// Map the darkest and brightest values to black and white.
 	byte curve[k_exposure_histogram_bin_count];
 	for (long i = 0; i < k_exposure_histogram_bin_count; ++i)
 	{
-		real value = (real)i * (1.0f / 255.0f);
+		real value = (real)i * (1.0f / k_exposure_maximum_bin_real);
 		real result;
 		if (value <= low)
 			result = 0.0f;
@@ -2205,7 +2276,7 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 			else if (result > 1.0f)
 				result = 1.0f;
 		}
-		byte mapped = (byte)(long)(result * 255.0f + 0.5f);
+		byte mapped = (byte)(long)(result * k_exposure_maximum_bin_real + 0.5f);
 		curve[i] = mapped;
 		// In split screen the shared table leaves every shade unchanged.
 		if (mode == _exposure_mode_table && g_render_player_view_count == 1)
@@ -2379,7 +2450,7 @@ void screen_grid_draw_radial(long target, real const *weights, long blend, dword
 	s_screen_quad_parameters parameters;
 	parameters.depth = depth >= 0.0f ? depth : 0.0f - depth;
 	parameters.distortion = 0.0f;
-	for (long i = 0; i < 4; ++i)
+	for (long i = 0; i < (long)k_screen_quad_texture_count; ++i)
 	{
 		parameters.offsets[i].x = 0.0f;
 		parameters.offsets[i].y = 0.0f;
@@ -2391,7 +2462,7 @@ void screen_grid_draw_radial(long target, real const *weights, long blend, dword
 	parameters.low = low;
 	parameters.high = high;
 	parameters.scale = 1.0f;
-	parameters.count = 4;
+	parameters.count = k_screen_quad_texture_count;
 	screen_quad_set_target_states(target, blend, color_write, use_depth, depth_write, depth);
 	t_screen_quad_vertex chosen = vertex ? vertex : (t_screen_quad_vertex)screen_quad_get_vertex_attribute;
 	screen_grid_draw(NULL, bounds, chosen, NULL, k_radial_grid_columns, k_radial_grid_rows, (long)&parameters);
@@ -2427,11 +2498,11 @@ void exposure_update(s_exposure_state *state, real *histogram, short mode)
 		break;
 	default:
 		state->curve.range.low = 0.0f;
-		state->curve.range.high = 0.75f;
-		state->curve.range.average = 0.4f;
+		state->curve.range.high = k_exposure_reset_high;
+		state->curve.range.average = k_exposure_reset_average;
 		state->curve.range.smoothed_low = 0.0f;
-		state->curve.range.smoothed_high = 0.75f;
-		state->curve.range.smoothed_average = 0.4f;
+		state->curve.range.smoothed_high = k_exposure_reset_high;
+		state->curve.range.smoothed_average = k_exposure_reset_average;
 		state->frame_count = 0;
 		break;
 	}
@@ -2476,7 +2547,8 @@ void __stdcall render_target_copy(long texture, long target)
 	g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 	g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
 	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = _combiner_texture0;
-	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
+	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+		PS_COMBINERINPUTS(0, 0, _combiner_texture0 | k_combiner_alpha, 0);
 	pixel_shader_apply(&g_render_pixel_shader_definition);
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache,
 		render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
@@ -2644,7 +2716,7 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
 				alpha = unclamped_alpha;
 		}
 		g_render_pixel_shader_definition.PSConstant0[0] = pack_alpha(alpha);
-		g_render_pixel_shader_definition.PSConstant1[0] = 0xff;
+		g_render_pixel_shader_definition.PSConstant1[0] = k_combiner_blue_mask;
 		g_render_pixel_shader_definition.PSRGBInputs[0] = PS_COMBINERINPUTS(_combiner_texture0, _combiner_one,
 			_combiner_constant1, _combiner_constant0 | k_combiner_alpha);
 		g_render_pixel_shader_definition.PSRGBOutputs[0] = COMBINER_SUM_TO(inverse ? (long)_combiner_texture0 : 0);
@@ -2760,7 +2832,8 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		bool use_samples = false;
 		if (structure_has_matching_samples())
 			use_samples = true;
-		real red[16], green[16], blue[16];
+		real red[k_light_transfer_coefficient_capacity], green[k_light_transfer_coefficient_capacity],
+			blue[k_light_transfer_coefficient_capacity];
 		// Unmatched lighting gives white light from above. A matching structure with no samples
 		// gives green light from above in light_samples_evaluate_at_point.
 		if (!use_samples)
@@ -2774,7 +2847,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		real const *coefficients = layout->data;
 		long level = MIN(k_light_transfer_max_detail_level - detail_level, layout->level_count - 1);
 		// The references keep the level pointer and its offset separate for the original compiler.
-		s_coefficient_level const *const &level_record = &layout->levels[level];
+		s_light_transfer_level const *const &level_record = &layout->levels[level];
 		long level_offset = level_record->offset;
 		long const &offset = level_offset;
 		coefficients += offset;
@@ -2806,13 +2879,14 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 						continue;
 					transform4x3f matrix;
 					matrix3x3 rotation;
-					real rotated_red[16], rotated_green[16], rotated_blue[16];
+					real rotated_red[k_light_transfer_coefficient_capacity], rotated_green[k_light_transfer_coefficient_capacity],
+						rotated_blue[k_light_transfer_coefficient_capacity];
 					real determinant;
 					transform_from_matrix_rows(source, &matrix);
 					if (use_samples)
 					{
 						s_level_lightmap const *lightmap = g_level_baked_lighting->lighting;
-						point3f const *position = (point3f const *)object_section_get_node_position(
+						point3f const *position = object_section_get_node_position(
 							render_model_index, section_indices, region_index, object_index, 0);
 						if (position)
 						{
@@ -2837,7 +2911,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 						if (use_samples)
 						{
 							s_level_lightmap const *lightmap = g_level_baked_lighting->lighting;
-							point3f const *position = (point3f const *)object_section_get_node_position(
+							point3f const *position = object_section_get_node_position(
 								render_model_index, section_indices, region_index, object_index, 1);
 							if (position)
 							{
@@ -2940,8 +3014,10 @@ void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitma
 	g_render_pixel_shader_definition.PSCombinerCount = 2 | k_combiner_constants_per_stage;
 	g_render_pixel_shader_definition.PSConstant0[0] = pack_alpha(first_alpha < 0.0f ? 0.0f : first_alpha > 1.0f ? 1.0f : first_alpha);
 	g_render_pixel_shader_definition.PSConstant1[0] = pack_alpha(second_alpha < 0.0f ? 0.0f : second_alpha > 1.0f ? 1.0f : second_alpha);
-	g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8110912;
-	g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc00;
+	g_render_pixel_shader_definition.PSRGBInputs[0] =
+		PS_COMBINERINPUTS(_combiner_texture0, _combiner_constant0 | k_combiner_alpha,
+			_combiner_texture1, _combiner_constant1 | k_combiner_alpha);
+	g_render_pixel_shader_definition.PSRGBOutputs[0] = COMBINER_SUM_TO(_combiner_temporary0);
 	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = _combiner_temporary0;
 	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
 	pixel_shader_apply(&g_render_pixel_shader_definition);
@@ -3059,12 +3135,17 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 				alpha = unclamped_alpha;
 		}
 		g_render_pixel_shader_definition.PSConstant0[0] = pack_alpha(alpha);
-		g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8200000;
-		g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x80;
-		g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18110000;
-		g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x10080;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x8180000;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
+		g_render_pixel_shader_definition.PSRGBInputs[0] = PS_COMBINERINPUTS(_combiner_texture0, _combiner_one, 0, 0);
+		g_render_pixel_shader_definition.PSRGBOutputs[0] = COMBINER_PRODUCT_TO(_combiner_texture0);
+		g_render_pixel_shader_definition.PSAlphaInputs[0] =
+			PS_COMBINERINPUTS(_combiner_texture0 | k_combiner_alpha, _combiner_constant0 | k_combiner_alpha,
+				0, 0);
+		g_render_pixel_shader_definition.PSAlphaOutputs[0] =
+			COMBINER_PRODUCT_TO(_combiner_texture0) | k_combiner_result_doubled;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+			PS_COMBINERINPUTS(_combiner_texture0, _combiner_texture0 | k_combiner_alpha, 0, 0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+			PS_COMBINERINPUTS(0, 0, _combiner_texture0 | k_combiner_alpha, 0);
 		D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
 		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache,
 			render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
@@ -3170,9 +3251,27 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 	}
 }
 
-
+// Returns the value rounded down to a whole number.
+// This declaration keeps the rounding call out of line in the depth ramp.
 __declspec(noinline) double __stdcall real_whole_part_below(real value);
 
+
+// The ramp keeps the signed difference from the start depth in the two temporary registers.
+// These words supply the four combiner inputs for correcting the fractional and whole parts.
+#define k_depth_ramp_fraction_inputs 0xcc202d20
+#define k_depth_ramp_whole_inputs 0xdd202df1
+#define k_depth_ramp_sprite_bias_inputs 0xdd201120
+#define k_depth_ramp_sprite_bias 0x80000000
+
+enum
+{
+	k_depth_ramp_one_alpha_step = 0x1000000,
+	k_depth_ramp_alpha_127 = 0x7f000000,
+	k_depth_ramp_near_sheet_channels = 0x7f0000ff,
+	k_depth_ramp_output_shift = 12,
+	k_depth_ramp_double = k_combiner_result_doubled >> k_depth_ramp_output_shift,
+	k_depth_ramp_quadruple = k_combiner_result_quadrupled >> k_depth_ramp_output_shift
+};
 
 #define FILTER_PIN(x) ((x) < 0.0f ? 0.0f : (x) > 1.0f ? 1.0f : (x))
 
@@ -3180,21 +3279,24 @@ __declspec(noinline) double __stdcall real_whole_part_below(real value);
    The stage multiplies its result by 1 at or below threshold, by 2 one step above it and by 4 beyond that. */
 PRIVATE __forceinline dword filter_output_shift(long exponent, long threshold)
 {
-	return ((exponent > threshold + 1 ? 0x20 : exponent > threshold ? 0x10 : 0) << 12) | 0xd00;
+	return ((exponent > threshold + 1 ? k_depth_ramp_quadruple : exponent > threshold ? k_depth_ramp_double : 0)
+		<< k_depth_ramp_output_shift) | COMBINER_SUM_TO(_combiner_temporary1);
 }
 
 // Encodes the first factor of the slope, either one or two.
 PRIVATE __forceinline dword filter_output_first_shift(long exponent)
 {
 	// This stage has no step for a factor of 4.
-	return ((exponent > 0 ? 0x10 : 0) << 12) | 0xd00;
+	return ((exponent > 0 ? k_depth_ramp_double : 0) << k_depth_ramp_output_shift) |
+		COMBINER_SUM_TO(_combiner_temporary1);
 }
 
 /* The value rounded down and limited to 0 to 255. direct only changes how the first test rounds, to match the
    original's code. */
 #define FILTER_QUANTIZED_BYTE(value, direct) \
 	((long)((direct) ? floor((double)(value)) : real_whole_part_below(value)) < 0 ? 0 : \
-	(long)real_whole_part_below(value) > 255 ? 255 : (long)real_whole_part_below(value))
+	(long)real_whole_part_below(value) > k_depth_ramp_byte_maximum ? k_depth_ramp_byte_maximum : \
+	(long)real_whole_part_below(value))
 
 /* Sets the blending and depth states of a depth ramp, but for the depth bias, which each caller sets itself.
    The pragmas match the original's code. */
@@ -3342,32 +3444,39 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		long fraction = fixed & k_depth_ramp_fraction_mask;
 		long input = small ? _combiner_second_vertex_color : _combiner_vertex_color;
 		long alpha_input = small ? _combiner_vertex_color : (_combiner_texture0 | k_combiner_alpha);
-		if (whole > 255)
-			fraction = whole = 255;
+		if (whole > k_depth_ramp_byte_maximum)
+			fraction = whole = k_depth_ramp_byte_maximum;
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 		g_render_pixel_shader_definition.PSCombinerCount = 8 | k_combiner_constants_per_stage | k_combiner_choose_by_high_bit;
-		g_render_pixel_shader_definition.PSConstant0[0] = 0xff0000;
-		g_render_pixel_shader_definition.PSConstant1[0] = 0xff00;
+		g_render_pixel_shader_definition.PSConstant0[0] = k_combiner_red_mask;
+		g_render_pixel_shader_definition.PSConstant1[0] = k_combiner_green_mask;
 		// The red and green masks put the two depth channels into separate vertex color registers.
-		g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8010802;
-		g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x3045;
-		g_render_pixel_shader_definition.PSConstant0[1] = (dword)fraction << 24;
+		g_render_pixel_shader_definition.PSRGBInputs[0] =
+			PS_COMBINERINPUTS(_combiner_texture0, _combiner_constant0,
+				_combiner_texture0, _combiner_constant1);
+		g_render_pixel_shader_definition.PSRGBOutputs[0] =
+			COMBINER_PRODUCT_TO(_combiner_vertex_color) | COMBINER_SECOND_PRODUCT_TO(_combiner_second_vertex_color) |
+				k_combiner_dot_product | k_combiner_second_dot_product;
+		g_render_pixel_shader_definition.PSConstant0[1] = (dword)fraction << k_combiner_alpha_shift;
 		g_render_pixel_shader_definition.PSRGBInputs[1] = PS_COMBINERINPUTS(input, _combiner_one,
 			_combiner_constant0 | k_combiner_alpha, _combiner_minus_one);
-		g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;
-		g_render_pixel_shader_definition.PSAlphaInputs[1] = PS_COMBINERINPUTS(input, _combiner_one, 0x91, _combiner_minus_one);
-		g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xc00;
-		g_render_pixel_shader_definition.PSConstant0[2] = (dword)whole << 24;
-		g_render_pixel_shader_definition.PSRGBInputs[2] = 0x2020;
-		g_render_pixel_shader_definition.PSRGBOutputs[2] = 0x4d00;
-		g_render_pixel_shader_definition.PSAlphaInputs[2] = ((dword)alpha_input << 24) | 0x201140;
-		g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0xd00;
-		g_render_pixel_shader_definition.PSConstant0[3] = 0x1000000;
-		g_render_pixel_shader_definition.PSRGBInputs[3] = 0xcc202d20;
-		g_render_pixel_shader_definition.PSRGBOutputs[3] = 0xc00;
-		g_render_pixel_shader_definition.PSAlphaInputs[3] = 0xdd202df1;
-		g_render_pixel_shader_definition.PSAlphaOutputs[3] = 0xd00;
+		g_render_pixel_shader_definition.PSRGBOutputs[1] = COMBINER_SUM_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSAlphaInputs[1] = PS_COMBINERINPUTS(input, _combiner_one,
+			_combiner_constant0 | k_combiner_alpha | k_combiner_subtract_half, _combiner_minus_one);
+		g_render_pixel_shader_definition.PSAlphaOutputs[1] = COMBINER_SUM_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSConstant0[2] = (dword)whole << k_combiner_alpha_shift;
+		g_render_pixel_shader_definition.PSRGBInputs[2] = PS_COMBINERINPUTS(0, 0, _combiner_one, _combiner_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[2] =
+			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_choose_product;
+		g_render_pixel_shader_definition.PSAlphaInputs[2] = PS_COMBINERINPUTS(alpha_input, _combiner_one,
+			_combiner_constant0 | k_combiner_alpha, _combiner_minus_one);
+		g_render_pixel_shader_definition.PSAlphaOutputs[2] = COMBINER_SUM_TO(_combiner_temporary1);
+		g_render_pixel_shader_definition.PSConstant0[3] = k_depth_ramp_one_alpha_step;
+		g_render_pixel_shader_definition.PSRGBInputs[3] = k_depth_ramp_fraction_inputs;
+		g_render_pixel_shader_definition.PSRGBOutputs[3] = COMBINER_SUM_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSAlphaInputs[3] = k_depth_ramp_whole_inputs;
+		g_render_pixel_shader_definition.PSAlphaOutputs[3] = COMBINER_SUM_TO(_combiner_temporary1);
 		// Split the slope between power-of-two shifts and a remaining factor.
 		long exponent = 0;
 		while (slope > (real)(1 << exponent))
@@ -3389,36 +3498,52 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 					device_state_write_cached(D3DRS_ZBIAS, 0);
 				}
 				g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_two;
-				g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x19140000;
-				g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x90;
+				g_render_pixel_shader_definition.PSAlphaInputs[0] =
+					PS_COMBINERINPUTS(_combiner_texture1 | k_combiner_alpha, _combiner_vertex_color | k_combiner_alpha,
+						0, 0);
+				g_render_pixel_shader_definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_texture1);
 			}
-			g_render_pixel_shader_definition.PSConstant0[4] = 0x80000000;
-			g_render_pixel_shader_definition.PSRGBInputs[4] = 0x1d201d00 | (exponent > 3 ? 0x20 : 0);
+			g_render_pixel_shader_definition.PSConstant0[4] = k_depth_ramp_sprite_bias;
+			g_render_pixel_shader_definition.PSRGBInputs[4] =
+				(int)PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_one,
+					_combiner_temporary1 | k_combiner_alpha, 0) | (exponent > 3 ? (int)_combiner_one : 0);
 			g_render_pixel_shader_definition.PSRGBOutputs[4] = filter_output_shift(exponent, 1);
-			g_render_pixel_shader_definition.PSAlphaInputs[4] = 0xdd201120;
-			g_render_pixel_shader_definition.PSAlphaOutputs[4] = 0xc00;
-			g_render_pixel_shader_definition.PSRGBInputs[5] = 0x2020;
-			g_render_pixel_shader_definition.PSRGBOutputs[5] = 0x4400;
-			g_render_pixel_shader_definition.PSAlphaInputs[5] = 0xd200d00 | (exponent > 6 ? 0x20 : 0);
+			g_render_pixel_shader_definition.PSAlphaInputs[4] = k_depth_ramp_sprite_bias_inputs;
+			g_render_pixel_shader_definition.PSAlphaOutputs[4] = COMBINER_SUM_TO(_combiner_temporary0);
+			g_render_pixel_shader_definition.PSRGBInputs[5] = PS_COMBINERINPUTS(0, 0, _combiner_one, _combiner_one);
+			g_render_pixel_shader_definition.PSRGBOutputs[5] =
+				COMBINER_SUM_TO(_combiner_vertex_color) | k_combiner_choose_product;
+			g_render_pixel_shader_definition.PSAlphaInputs[5] =
+				(int)PS_COMBINERINPUTS(_combiner_temporary1, _combiner_one, _combiner_temporary1, 0) |
+					(exponent > 6 ? (int)_combiner_one : 0);
 			g_render_pixel_shader_definition.PSAlphaOutputs[5] = filter_output_shift(exponent, 4);
 			real gain = 1.0f / (exponent > 8 ? 4.0f : exponent > 7 ? 2.0f : 1.0f);
 			gain /= exponent > 0 ? 2.0f : 1.0f;
 			gain /= slope / (real)(1 << exponent);
 			g_render_pixel_shader_definition.PSConstant1[6] = pack_alpha(FILTER_PIN(gain * offset));
-			g_render_pixel_shader_definition.PSConstant0[6] = 0x7f000000;
-			g_render_pixel_shader_definition.PSRGBInputs[6] = 0x1d201220;
+			g_render_pixel_shader_definition.PSConstant0[6] = k_depth_ramp_alpha_127;
+			g_render_pixel_shader_definition.PSRGBInputs[6] =
+				PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_one,
+					_combiner_constant1 | k_combiner_alpha, _combiner_one);
 			g_render_pixel_shader_definition.PSRGBOutputs[6] = filter_output_shift(exponent, 7);
-			g_render_pixel_shader_definition.PSAlphaInputs[6] = 0x18201120;
-			g_render_pixel_shader_definition.PSAlphaOutputs[6] = 0xc00;
-			long upper = FILTER_QUANTIZED_BYTE(slope * 256.0f / (real)(1 << exponent), true);
+			g_render_pixel_shader_definition.PSAlphaInputs[6] =
+				PS_COMBINERINPUTS(_combiner_texture0 | k_combiner_alpha, _combiner_one,
+					_combiner_constant0 | k_combiner_alpha, _combiner_one);
+			g_render_pixel_shader_definition.PSAlphaOutputs[6] = COMBINER_SUM_TO(_combiner_temporary0);
+			long upper = FILTER_QUANTIZED_BYTE(slope * k_depth_ramp_slope_scale / (real)(1 << exponent), true);
 			long lower = FILTER_QUANTIZED_BYTE(slope * 0.5f, true);
-			g_render_pixel_shader_definition.PSConstant1[7] = ((dword)upper << 24) | lower;
+			g_render_pixel_shader_definition.PSConstant1[7] = ((dword)upper << k_combiner_alpha_shift) | lower;
 			g_render_pixel_shader_definition.PSRGBInputs[7] = PS_COMBINERINPUTS(0, 0, small ? _combiner_one : 0, _combiner_one);
-			g_render_pixel_shader_definition.PSRGBOutputs[7] = 0x4500;
-			g_render_pixel_shader_definition.PSAlphaInputs[7] = 0xd120c02;
+			g_render_pixel_shader_definition.PSRGBOutputs[7] =
+				COMBINER_SUM_TO(_combiner_second_vertex_color) | k_combiner_choose_product;
+			g_render_pixel_shader_definition.PSAlphaInputs[7] =
+				PS_COMBINERINPUTS(_combiner_temporary1, _combiner_constant1 | k_combiner_alpha,
+					_combiner_temporary0, _combiner_constant1);
 			g_render_pixel_shader_definition.PSAlphaOutputs[7] = filter_output_first_shift(exponent);
 			g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_alpha(offset);
-			g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x41d1105;
+			g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+				PS_COMBINERINPUTS(_combiner_vertex_color, _combiner_temporary1 | k_combiner_alpha,
+					_combiner_constant0 | k_combiner_alpha, _combiner_second_vertex_color);
 			g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
 				(extra_texture ? (_combiner_texture1 | k_combiner_alpha) : _combiner_one) << 8;
 		}
@@ -3439,30 +3564,45 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 				set_filter_blending(false);
 				device_state_write_cached(D3DRS_ZBIAS, 0);
 			}
-			g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x8200000;
-			g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x40;
-			g_render_pixel_shader_definition.PSAlphaInputs[4] = 0x1d201d00 | (exponent > 3 ? 0x20 : 0);
+			g_render_pixel_shader_definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(_combiner_texture0, _combiner_one, 0, 0);
+			g_render_pixel_shader_definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_vertex_color);
+			g_render_pixel_shader_definition.PSAlphaInputs[4] =
+				(int)PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_one,
+					_combiner_temporary1 | k_combiner_alpha, 0) | (exponent > 3 ? (int)_combiner_one : 0);
 			g_render_pixel_shader_definition.PSAlphaOutputs[4] = filter_output_shift(exponent, 1);
 			real gain = 1.0f / (exponent > 5 ? 4.0f : exponent > 4 ? 2.0f : 1.0f);
 			gain /= exponent > 0 ? 2.0f : 1.0f;
 			gain /= slope / (real)(1 << exponent);
 			g_render_pixel_shader_definition.PSConstant1[5] = pack_alpha(FILTER_PIN(gain * offset));
-			g_render_pixel_shader_definition.PSAlphaInputs[5] = 0x1d201220;
+			g_render_pixel_shader_definition.PSAlphaInputs[5] =
+				PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_one,
+					_combiner_constant1 | k_combiner_alpha, _combiner_one);
 			g_render_pixel_shader_definition.PSAlphaOutputs[5] = filter_output_shift(exponent, 4);
 			g_render_pixel_shader_definition.PSConstant0[6] = pack_color4f(&first);
-			long upper = FILTER_QUANTIZED_BYTE(slope * 256.0f / (real)(1 << exponent), false);
+			long upper = FILTER_QUANTIZED_BYTE(slope * k_depth_ramp_slope_scale / (real)(1 << exponent), false);
 			long lower = FILTER_QUANTIZED_BYTE(slope * 0.5f, false);
-			g_render_pixel_shader_definition.PSConstant1[6] = ((dword)upper << 24) | lower;
-			g_render_pixel_shader_definition.PSRGBInputs[6] = 0x1341134;
-			g_render_pixel_shader_definition.PSRGBOutputs[6] = 0x45;
-			g_render_pixel_shader_definition.PSAlphaInputs[6] = 0x1d120c02;
+			g_render_pixel_shader_definition.PSConstant1[6] = ((dword)upper << k_combiner_alpha_shift) | lower;
+			g_render_pixel_shader_definition.PSRGBInputs[6] =
+				PS_COMBINERINPUTS(_combiner_constant0, _combiner_vertex_color | k_combiner_alpha | k_combiner_inverted,
+					_combiner_constant0 | k_combiner_alpha, _combiner_vertex_color | k_combiner_alpha | k_combiner_inverted);
+			g_render_pixel_shader_definition.PSRGBOutputs[6] =
+				COMBINER_PRODUCT_TO(_combiner_vertex_color) | COMBINER_SECOND_PRODUCT_TO(_combiner_second_vertex_color);
+			g_render_pixel_shader_definition.PSAlphaInputs[6] =
+				PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_constant1 | k_combiner_alpha,
+					_combiner_temporary0, _combiner_constant1);
 			g_render_pixel_shader_definition.PSAlphaOutputs[6] = filter_output_first_shift(exponent);
 			g_render_pixel_shader_definition.PSConstant0[7] = pack_color4f(&second);
-			g_render_pixel_shader_definition.PSAlphaInputs[7] = 0x11141d05;
-			g_render_pixel_shader_definition.PSAlphaOutputs[7] = 0xc00;
+			g_render_pixel_shader_definition.PSAlphaInputs[7] =
+				PS_COMBINERINPUTS(_combiner_constant0 | k_combiner_alpha, _combiner_vertex_color | k_combiner_alpha,
+					_combiner_temporary1 | k_combiner_alpha, _combiner_second_vertex_color);
+			g_render_pixel_shader_definition.PSAlphaOutputs[7] = COMBINER_SUM_TO(_combiner_temporary0);
 			g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_color4f(&second);
-			g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x114000f;
-			g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1d041c00;
+			g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+				PS_COMBINERINPUTS(_combiner_constant0, _combiner_vertex_color | k_combiner_alpha,
+					0, _combiner_product_ef);
+			g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+				PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_vertex_color,
+					_combiner_temporary0 | k_combiner_alpha, 0);
 		}
 		else if (mode == _depth_ramp_fog_sheets)
 		{
@@ -3473,24 +3613,37 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 				device_state_write_cached(D3DRS_ZBIAS, 0);
 			}
 			g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_two;
-			g_render_pixel_shader_definition.PSConstant0[4] = small ? 0x7f0000ff : 0;
-			g_render_pixel_shader_definition.PSRGBInputs[4] = 0x1d201d00 | (exponent > 3 ? 0x20 : 0);
+			g_render_pixel_shader_definition.PSConstant0[4] = small ? k_depth_ramp_near_sheet_channels : 0;
+			g_render_pixel_shader_definition.PSRGBInputs[4] =
+				(int)PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_one,
+					_combiner_temporary1 | k_combiner_alpha, 0) | (exponent > 3 ? (int)_combiner_one : 0);
 			g_render_pixel_shader_definition.PSRGBOutputs[4] = filter_output_shift(exponent, 1);
-			g_render_pixel_shader_definition.PSAlphaInputs[4] = 0x18011120;
-			g_render_pixel_shader_definition.PSAlphaOutputs[4] = 0xc00;
+			g_render_pixel_shader_definition.PSAlphaInputs[4] =
+				PS_COMBINERINPUTS(_combiner_texture0 | k_combiner_alpha, _combiner_constant0,
+					_combiner_constant0 | k_combiner_alpha, _combiner_one);
+			g_render_pixel_shader_definition.PSAlphaOutputs[4] = COMBINER_SUM_TO(_combiner_temporary0);
 			g_render_pixel_shader_definition.PSConstant0[5] = pack_alpha(((s_fog_sheet_ramp const *)configuration)->minimum_sheet_amount);
 			g_render_pixel_shader_definition.PSConstant1[5] = pack_alpha(((s_fog_sheet_ramp const *)configuration)->maximum_sheet_amount);
-			g_render_pixel_shader_definition.PSRGBInputs[5] = 0x39111912;
-			g_render_pixel_shader_definition.PSRGBOutputs[5] = 0xd00;
-			g_render_pixel_shader_definition.PSAlphaInputs[5] = 0xd200d00 | (exponent > 6 ? 0x20 : 0);
+			g_render_pixel_shader_definition.PSRGBInputs[5] =
+				PS_COMBINERINPUTS(_combiner_texture1 | k_combiner_alpha | k_combiner_inverted, _combiner_constant0 | k_combiner_alpha,
+					_combiner_texture1 | k_combiner_alpha, _combiner_constant1 | k_combiner_alpha);
+			g_render_pixel_shader_definition.PSRGBOutputs[5] = COMBINER_SUM_TO(_combiner_temporary1);
+			g_render_pixel_shader_definition.PSAlphaInputs[5] =
+				(int)PS_COMBINERINPUTS(_combiner_temporary1, _combiner_one, _combiner_temporary1, 0) |
+					(exponent > 6 ? (int)_combiner_one : 0);
 			g_render_pixel_shader_definition.PSAlphaOutputs[5] = filter_output_shift(exponent, 4);
-			long upper = FILTER_QUANTIZED_BYTE(slope * 256.0f / (real)(1 << exponent), false);
+			long upper = FILTER_QUANTIZED_BYTE(slope * k_depth_ramp_slope_scale / (real)(1 << exponent), false);
 			long lower = FILTER_QUANTIZED_BYTE(slope * 0.5f, false);
-			g_render_pixel_shader_definition.PSConstant1[6] = ((dword)upper << 24) | lower;
-			g_render_pixel_shader_definition.PSAlphaInputs[6] = 0x1d120c02;
+			g_render_pixel_shader_definition.PSConstant1[6] = ((dword)upper << k_combiner_alpha_shift) | lower;
+			g_render_pixel_shader_definition.PSAlphaInputs[6] =
+				PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_constant1 | k_combiner_alpha,
+					_combiner_temporary0, _combiner_constant1);
 			g_render_pixel_shader_definition.PSAlphaOutputs[6] = filter_output_first_shift(exponent);
-			g_render_pixel_shader_definition.PSAlphaInputs[7] = 0x1d0d0d20;
-			g_render_pixel_shader_definition.PSAlphaOutputs[7] = 0x4d00;
+			g_render_pixel_shader_definition.PSAlphaInputs[7] =
+				PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_temporary1,
+					_combiner_temporary1, _combiner_one);
+			g_render_pixel_shader_definition.PSAlphaOutputs[7] =
+				COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_choose_product;
 			// A later pass can take coverage from the blue channel.
 			if (((s_fog_sheet_ramp const *)configuration)->separate)
 			{
@@ -3500,14 +3653,16 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 					device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_blue);
 					device_state_write_cached(D3DRS_ALPHABLENDENABLE, FALSE);
 				}
-				g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1d;
+				g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = _combiner_temporary1 | k_combiner_alpha;
 				g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
 			}
 			else
 			{
 				g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_color3f(&((s_fog_sheet_ramp const *)configuration)->sheet_color);
-				g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1d010000;
-				g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1d00;
+				g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+					PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_constant0, 0, 0);
+				g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+					PS_COMBINERINPUTS(0, 0, _combiner_temporary1 | k_combiner_alpha, 0);
 			}
 		}
 		else if (mode == _depth_ramp_weather)
@@ -3517,31 +3672,54 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 				set_filter_blending(false);
 				device_state_write_cached(D3DRS_ZBIAS, 0);
 			}
-			// Each weather layer supplies its strength in green.
+			// Each layer's tint carries its strength in green. The texture supplies alpha or RGB.
 			g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_all_four;
 			g_render_pixel_shader_definition.PSConstant0[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[0]);
 			g_render_pixel_shader_definition.PSConstant1[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[1]);
-			g_render_pixel_shader_definition.PSRGBInputs[4] = PS_COMBINERINPUTS(((s_weather_layer_ramp const *)configuration)->use_texture_alpha ? 0x19 : 0x09, 0x01, ((s_weather_layer_ramp const *)configuration)->use_texture_alpha ? 0x1a : 0x0a, 0x02);
-			g_render_pixel_shader_definition.PSRGBOutputs[4] = 0x3045;
-			g_render_pixel_shader_definition.PSAlphaInputs[4] = 0x1d201d00 | (exponent > 3 ? 0x20 : 0);
+			g_render_pixel_shader_definition.PSRGBInputs[4] = PS_COMBINERINPUTS(
+				((s_weather_layer_ramp const *)configuration)->use_texture_alpha ?
+					(_combiner_texture1 | k_combiner_alpha) : _combiner_texture1, _combiner_constant0,
+				((s_weather_layer_ramp const *)configuration)->use_texture_alpha ?
+					(_combiner_texture2 | k_combiner_alpha) : _combiner_texture2, _combiner_constant1);
+			g_render_pixel_shader_definition.PSRGBOutputs[4] =
+				COMBINER_PRODUCT_TO(_combiner_vertex_color) | COMBINER_SECOND_PRODUCT_TO(_combiner_second_vertex_color) |
+					k_combiner_dot_product | k_combiner_second_dot_product;
+			g_render_pixel_shader_definition.PSAlphaInputs[4] =
+				(int)PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_one,
+					_combiner_temporary1 | k_combiner_alpha, 0) | (exponent > 3 ? (int)_combiner_one : 0);
 			g_render_pixel_shader_definition.PSAlphaOutputs[4] = filter_output_shift(exponent, 1);
 			g_render_pixel_shader_definition.PSConstant0[5] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[2]);
-			g_render_pixel_shader_definition.PSRGBInputs[5] = PS_COMBINERINPUTS(0x24, 0x25, ((s_weather_layer_ramp const *)configuration)->use_texture_alpha ? 0x1b : 0x0b, 0x01);
-			g_render_pixel_shader_definition.PSRGBOutputs[5] = 0x1045;
-			g_render_pixel_shader_definition.PSAlphaInputs[5] = 0x1d201d00 | (exponent > 6 ? 0x20 : 0);
+			g_render_pixel_shader_definition.PSRGBInputs[5] = PS_COMBINERINPUTS(
+				_combiner_vertex_color | k_combiner_inverted, _combiner_second_vertex_color | k_combiner_inverted,
+				((s_weather_layer_ramp const *)configuration)->use_texture_alpha ?
+					(_combiner_texture3 | k_combiner_alpha) : _combiner_texture3, _combiner_constant0);
+			g_render_pixel_shader_definition.PSRGBOutputs[5] =
+				COMBINER_PRODUCT_TO(_combiner_vertex_color) | COMBINER_SECOND_PRODUCT_TO(_combiner_second_vertex_color) |
+					k_combiner_second_dot_product;
+			g_render_pixel_shader_definition.PSAlphaInputs[5] =
+				(int)PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_one,
+					_combiner_temporary1 | k_combiner_alpha, 0) | (exponent > 6 ? (int)_combiner_one : 0);
 			g_render_pixel_shader_definition.PSAlphaOutputs[5] = filter_output_shift(exponent, 4);
-			long upper = FILTER_QUANTIZED_BYTE(slope * 256.0f / (real)(1 << exponent), false);
+			long upper = FILTER_QUANTIZED_BYTE(slope * k_depth_ramp_slope_scale / (real)(1 << exponent), false);
 			long lower = FILTER_QUANTIZED_BYTE(slope * 0.5f, false);
-			g_render_pixel_shader_definition.PSConstant1[6] = ((dword)upper << 24) | lower;
-			g_render_pixel_shader_definition.PSRGBInputs[6] = 0x4250000;
-			g_render_pixel_shader_definition.PSRGBOutputs[6] = 0xd0;
-			g_render_pixel_shader_definition.PSAlphaInputs[6] = 0x1d120c02;
+			g_render_pixel_shader_definition.PSConstant1[6] = ((dword)upper << k_combiner_alpha_shift) | lower;
+			g_render_pixel_shader_definition.PSRGBInputs[6] =
+				PS_COMBINERINPUTS(_combiner_vertex_color, _combiner_second_vertex_color | k_combiner_inverted,
+					0, 0);
+			g_render_pixel_shader_definition.PSRGBOutputs[6] = COMBINER_PRODUCT_TO(_combiner_temporary1);
+			g_render_pixel_shader_definition.PSAlphaInputs[6] =
+				PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_constant1 | k_combiner_alpha,
+					_combiner_temporary0, _combiner_constant1);
 			g_render_pixel_shader_definition.PSAlphaOutputs[6] = filter_output_first_shift(exponent);
-			g_render_pixel_shader_definition.PSAlphaInputs[7] = 0x1d2d0000;
-			g_render_pixel_shader_definition.PSAlphaOutputs[7] = 0xd0;
+			g_render_pixel_shader_definition.PSAlphaInputs[7] =
+				PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_temporary1 | k_combiner_inverted,
+					0, 0);
+			g_render_pixel_shader_definition.PSAlphaOutputs[7] = COMBINER_PRODUCT_TO(_combiner_temporary1);
 			g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_color3f(&((s_weather_layer_ramp const *)configuration)->final_color);
-			g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1d010000;
-			g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1d00;
+			g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+				PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha, _combiner_constant0, 0, 0);
+			g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+				PS_COMBINERINPUTS(0, 0, _combiner_temporary1 | k_combiner_alpha, 0);
 		}
 
 		/* Apply the pixel shader and return the start depth clamped to the near plane. */
@@ -3571,7 +3749,7 @@ failure:
 // @retail 0x25a10
 void fog_set_shader_constants(byte const *state, point3f const *position, vector3f const *direction)
 {
-	real constants[24];
+	real constants[k_fog_register_count * 4];
 	// The caller passes the fog record starting at the frame's fog_mode.
 	s_fog_state const *settings = (s_fog_state const *)state;
 	real dot = dot3f((vector3f const *)position, direction);
@@ -3614,7 +3792,7 @@ void fog_set_shader_constants(byte const *state, point3f const *position, vector
 	constants[21] = 0.0f;
 	constants[22] = 0.0f;
 	constants[23] = 0.0f;
-	D3DDevice_SetVertexShaderConstant(k_fog_first_register, constants, 6);
+	D3DDevice_SetVertexShaderConstant(k_fog_first_register, constants, k_fog_register_count);
 	g_render_state_cache[_render_state_fog_color] = pack_color3f(&settings->first_layer_color);
 	D3DDevice_SetRenderState(D3DRS_FOGCOLOR, g_render_state_cache[_render_state_fog_color]);
 	layered_fog_update();
@@ -3719,31 +3897,49 @@ bool __stdcall fog_layers_begin(void *context)
 	colors[2].blue = FILTER_PIN(flat_color.blue);
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 	D3DPIXELSHADERDEF *program = &g_render_pixel_shader_definition;
-	program->PSTextureModes = 0x2621;
-	program->PSDotMapping = 0x44;
+	program->PSTextureModes = k_texture_modes_dot_lookup;
+	program->PSDotMapping = k_dot_mapping_depth;
 	program->PSCombinerCount = 4 | k_combiner_constants_per_stage;
 	program->PSConstant0[0] = pack_color4f(&colors[0]);
 	program->PSConstant1[0] = pack_color4f(&colors[1]);
-	program->PSRGBInputs[0] = 0x10a021a;
-	program->PSRGBOutputs[0] = 0xcd;
-	program->PSAlphaInputs[0] = 0x111a120a;
-	program->PSAlphaOutputs[0] = 0xcd;
+	program->PSRGBInputs[0] =
+		PS_COMBINERINPUTS(_combiner_constant0, _combiner_texture2,
+			_combiner_constant1, _combiner_texture2 | k_combiner_alpha);
+	program->PSRGBOutputs[0] =
+		COMBINER_PRODUCT_TO(_combiner_temporary0) | COMBINER_SECOND_PRODUCT_TO(_combiner_temporary1);
+	program->PSAlphaInputs[0] =
+		PS_COMBINERINPUTS(_combiner_constant0 | k_combiner_alpha, _combiner_texture2 | k_combiner_alpha,
+			_combiner_constant1 | k_combiner_alpha, _combiner_texture2);
+	program->PSAlphaOutputs[0] =
+		COMBINER_PRODUCT_TO(_combiner_temporary0) | COMBINER_SECOND_PRODUCT_TO(_combiner_temporary1);
 	program->PSConstant0[1] = pack_alpha(first_alpha);
 	program->PSConstant1[1] = pack_alpha(second_alpha);
-	program->PSAlphaOutputs[1] = 0xcd;
-	program->PSAlphaOutputs[2] = 0xcd;
-	program->PSRGBInputs[1] = 0xc3c0d3d;
-	program->PSRGBOutputs[1] = 0xc00;
-	program->PSAlphaInputs[1] = 0x110a121a;
-	program->PSAlphaInputs[2] = 0x3c3d0820;
+	program->PSAlphaOutputs[1] =
+		COMBINER_PRODUCT_TO(_combiner_temporary0) | COMBINER_SECOND_PRODUCT_TO(_combiner_temporary1);
+	program->PSAlphaOutputs[2] =
+		COMBINER_PRODUCT_TO(_combiner_temporary0) | COMBINER_SECOND_PRODUCT_TO(_combiner_temporary1);
+	program->PSRGBInputs[1] =
+		PS_COMBINERINPUTS(_combiner_temporary0, _combiner_temporary0 | k_combiner_alpha | k_combiner_inverted,
+			_combiner_temporary1, _combiner_temporary1 | k_combiner_alpha | k_combiner_inverted);
+	program->PSRGBOutputs[1] = COMBINER_SUM_TO(_combiner_temporary0);
+	program->PSAlphaInputs[1] =
+		PS_COMBINERINPUTS(_combiner_constant0 | k_combiner_alpha, _combiner_texture2,
+			_combiner_constant1 | k_combiner_alpha, _combiner_texture2 | k_combiner_alpha);
+	program->PSAlphaInputs[2] =
+		PS_COMBINERINPUTS(_combiner_temporary0 | k_combiner_alpha | k_combiner_inverted, _combiner_temporary1 | k_combiner_alpha | k_combiner_inverted,
+			_combiner_texture0, _combiner_one);
 	// Mix in the flat fog after both distance layers.
 	program->PSConstant0[3] = pack_color4f(&colors[2]);
-	program->PSRGBInputs[3] = 0x3d0c1d01;
-	program->PSRGBOutputs[3] = 0xc00;
-	program->PSAlphaInputs[3] = 0x3d3c1d11;
-	program->PSAlphaOutputs[3] = 0xc00;
+	program->PSRGBInputs[3] =
+		PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha | k_combiner_inverted, _combiner_temporary0,
+			_combiner_temporary1 | k_combiner_alpha, _combiner_constant0);
+	program->PSRGBOutputs[3] = COMBINER_SUM_TO(_combiner_temporary0);
+	program->PSAlphaInputs[3] =
+		PS_COMBINERINPUTS(_combiner_temporary1 | k_combiner_alpha | k_combiner_inverted, _combiner_temporary0 | k_combiner_alpha | k_combiner_inverted,
+			_combiner_temporary1 | k_combiner_alpha, _combiner_constant0 | k_combiner_alpha);
+	program->PSAlphaOutputs[3] = COMBINER_SUM_TO(_combiner_temporary0);
 	program->PSFinalCombinerInputsABCD = _combiner_temporary0;
-	program->PSFinalCombinerInputsEFG = 0x1c00;
+	program->PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(0, 0, _combiner_temporary0 | k_combiner_alpha, 0);
 	pixel_shader_apply(&g_render_pixel_shader_definition);
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
 	vertex_shader_apply(g_shader_cache.binding_cache);
@@ -3865,32 +4061,55 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	   Save the coverage in blue or use it to blend the fog color directly onto the screen. */
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 	D3DPIXELSHADERDEF *fields = &g_render_pixel_shader_definition;
-	fields->PSTextureModes = 0xa621;
-	fields->PSDotMapping = 0x44;
+	fields->PSTextureModes = k_texture_modes_fog_sheets;
+	fields->PSDotMapping = k_dot_mapping_depth;
 	fields->PSCombinerCount = 6 | k_combiner_constants_per_stage;
 	fields->PSConstant0[0] = pack_color4f(&sheet_depths);
-	fields->PSAlphaInputs[0] = 0x1a20b120;
-	fields->PSAlphaOutputs[0] = 0x10c00;
-	fields->PSRGBInputs[0] = 0xa20a120;
-	fields->PSRGBOutputs[0] = 0x10c00;
-	fields->PSRGBInputs[1] = 0xb0c1b1c;
-	fields->PSRGBOutputs[1] = 0xcd;
-	fields->PSAlphaInputs[2] = 0x2c2d0000;
-	fields->PSAlphaOutputs[2] = 0x40;
-	fields->PSConstant0[2] = 0xff0000;
-	fields->PSConstant1[2] = 0xff00;
-	fields->PSRGBInputs[2] = 0x10c020c;
-	fields->PSRGBOutputs[2] = 0x3045;
-	fields->PSAlphaInputs[3] = 0x24251a1a;
-	fields->PSAlphaOutputs[3] = 0x58;
+	fields->PSAlphaInputs[0] =
+		PS_COMBINERINPUTS(_combiner_texture2 | k_combiner_alpha, _combiner_one,
+			_combiner_constant0 | k_combiner_alpha | k_combiner_half_minus, _combiner_one);
+	fields->PSAlphaOutputs[0] = COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_doubled;
+	fields->PSRGBInputs[0] =
+		PS_COMBINERINPUTS(_combiner_texture2, _combiner_one,
+			_combiner_constant0 | k_combiner_half_minus, _combiner_one);
+	fields->PSRGBOutputs[0] = COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_doubled;
+	fields->PSRGBInputs[1] =
+		PS_COMBINERINPUTS(_combiner_texture3, _combiner_temporary0,
+			_combiner_texture3 | k_combiner_alpha, _combiner_temporary0 | k_combiner_alpha);
+	fields->PSRGBOutputs[1] =
+		COMBINER_PRODUCT_TO(_combiner_temporary0) | COMBINER_SECOND_PRODUCT_TO(_combiner_temporary1);
+	fields->PSAlphaInputs[2] =
+		PS_COMBINERINPUTS(_combiner_temporary0 | k_combiner_inverted, _combiner_temporary1 | k_combiner_inverted,
+			0, 0);
+	fields->PSAlphaOutputs[2] = COMBINER_PRODUCT_TO(_combiner_vertex_color);
+	fields->PSConstant0[2] = k_combiner_red_mask;
+	fields->PSConstant1[2] = k_combiner_green_mask;
+	fields->PSRGBInputs[2] =
+		PS_COMBINERINPUTS(_combiner_constant0, _combiner_temporary0,
+			_combiner_constant1, _combiner_temporary0);
+	fields->PSRGBOutputs[2] =
+		COMBINER_PRODUCT_TO(_combiner_vertex_color) | COMBINER_SECOND_PRODUCT_TO(_combiner_second_vertex_color) |
+			k_combiner_dot_product | k_combiner_second_dot_product;
+	fields->PSAlphaInputs[3] =
+		PS_COMBINERINPUTS(_combiner_vertex_color | k_combiner_inverted, _combiner_second_vertex_color | k_combiner_inverted,
+			_combiner_texture2 | k_combiner_alpha, _combiner_texture2 | k_combiner_alpha);
+	fields->PSAlphaOutputs[3] =
+		COMBINER_PRODUCT_TO(_combiner_second_vertex_color) | COMBINER_SECOND_PRODUCT_TO(_combiner_texture0);
 	fields->PSConstant0[4] = pack_color4f(&minimum_amount);
 	fields->PSConstant1[4] = pack_color4f(&maximum_amount);
-	fields->PSAlphaInputs[4] = 0x14150000;
-	fields->PSAlphaOutputs[4] = 0xc0;
-	fields->PSRGBInputs[4] = 0xa010a02;
-	fields->PSRGBOutputs[4] = 0xcd;
-	fields->PSRGBInputs[5] = 0x1c0c3c0d;
-	fields->PSRGBOutputs[5] = 0xc00;
+	fields->PSAlphaInputs[4] =
+		PS_COMBINERINPUTS(_combiner_vertex_color | k_combiner_alpha, _combiner_second_vertex_color | k_combiner_alpha,
+			0, 0);
+	fields->PSAlphaOutputs[4] = COMBINER_PRODUCT_TO(_combiner_temporary0);
+	fields->PSRGBInputs[4] =
+		PS_COMBINERINPUTS(_combiner_texture2, _combiner_constant0,
+			_combiner_texture2, _combiner_constant1);
+	fields->PSRGBOutputs[4] =
+		COMBINER_PRODUCT_TO(_combiner_temporary0) | COMBINER_SECOND_PRODUCT_TO(_combiner_temporary1);
+	fields->PSRGBInputs[5] =
+		PS_COMBINERINPUTS(_combiner_temporary0 | k_combiner_alpha, _combiner_temporary0,
+			_combiner_temporary0 | k_combiner_alpha | k_combiner_inverted, _combiner_temporary1);
+	fields->PSRGBOutputs[5] = COMBINER_SUM_TO(_combiner_temporary0);
 	if (save_coverage)
 	{
 		device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_blue);
@@ -3901,8 +4120,8 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	else
 	{
 		fields->PSFinalCombinerConstant0 = pack_color3f(&g_frame_storage.sheet_color);
-		fields->PSFinalCombinerInputsABCD = 0xc010000;
-		fields->PSFinalCombinerInputsEFG = 0xc00;
+		fields->PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(_combiner_temporary0, _combiner_constant0, 0, 0);
+		fields->PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(0, 0, _combiner_temporary0, 0);
 	}
 	pixel_shader_apply(&g_render_pixel_shader_definition);
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
@@ -3917,15 +4136,15 @@ extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache
 // Both camera projections use the same clip rectangle.
 // Object camera views skip screen effects and the HUD. While a movie plays, only the movie is drawn.
 // @retail 0x2ba10
-void render_world_view(s_render_camera_viewport const *view, long cluster, long view_index,
-	byte const *camera, bool is_object_camera, long leaf, bool invalid, box2f const *clip_rectangle,
+void render_world_view(s_camera_storage const *view, long cluster, long view_index,
+	s_camera_storage const *camera, bool is_object_camera, long leaf, bool invalid, box2f const *clip_rectangle,
 	long view_mode, long local_user_index, long controller_index, byte sky_has_render_model, long sky_index,
-	byte const *fog_state, bool unused_view_flag, long unused_view_word, byte const *exposure,
+	byte const *fog_state, bool unused_view_flag, long unused_view_word, s_exposure_state *exposure,
 	long unused_effect_flag, s_screen_fade_result const *screen_fade)
 {
 	/* Populate the view context, camera and projection, then update view-dependent models and lights. */
 	if (!camera)
-		camera = (byte const *)view;
+		camera = view;
 	g_render_view_storage.view_context.view_index = view_index;
 	g_render_view_storage.view_context.cluster = cluster;
 	g_render_view_storage.view_context.leaf = leaf;
@@ -3962,7 +4181,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	frame.effects.sets_fog = true;
 	// The fade spans flash_blend_mode, flash_amount and flash_color.
 	memcpy(&frame.effects.flash_blend_mode, screen_fade, sizeof(*screen_fade));
-	frame.effects.exposure = (s_exposure_state *)exposure;
+	frame.effects.exposure = exposure;
 	frame.effects.unused_effect_flag = (byte)unused_effect_flag;
 	long saved_index = ++g_render_view_stack_top;
 	g_saved_frames_storage.frames[saved_index] = frame;
@@ -3991,6 +4210,6 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	if (g_render_view_storage.view_context.local_user != NONE)
 		hud_draw_for_current_player();
 	screen_flash_draw();
-	window_manager_render(NONE, controller_index, (c_render_window *)&((s_camera_storage const *)camera)->top);
+	window_manager_render(NONE, controller_index, (c_render_window *)&camera->top);
 	view_stack_pop();
 }

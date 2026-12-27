@@ -84,7 +84,8 @@ public:
 	/* Returns the announcement for this kill or NONE to use the shared rules. */
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited) { return 0; }
 	virtual void add_spawn_influences(long player_index, long list_pointer) {}
-	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
+	/* Returns true if the objective rules allow this player to use the given s_spawn_zone. */
+	virtual bool meets_objective_conditions(long player_index, long spawn_zone_address) { return true; }
 	/* Returns true if the game mode accepts the selector. Capture the Flag and Assault accept 0.
 	   Slayer and Juggernaut accept 1. What the selector represents is unknown. */
 	virtual bool accepts_selector(long selector) { return false; }

@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The first person weapons of the local users, their animations, sounds and recoil, and the models and
    markers built from their poses. A marker is a named attachment point on the model.
+   An animation graph lists clips and the nodes (moving parts) that they animate.
    Start at first_person_users_tick_all for the animation update and
    first_person_weapons_get_models at the end for drawing. */
 
@@ -135,20 +136,16 @@ enum
 #define k_sway_positive_pitch_frame 7.0f
 #define k_sway_recoil_frame 8.0f
 
-// Clears one overlay's graph and animation indices.
-static inline void first_person_overlay_id_reset(c_animation_in_graph *pair)
-{
-	pair->graph_index = NONE;
-	pair->index = NONE;
-}
-
 // Clears the three overlay references. Each graph index and the animation index
 // immediately after it form one clip reference (c_animation_in_graph).
 static inline void first_person_indices_reset(s_first_person_indices *indices)
 {
-	first_person_overlay_id_reset((c_animation_in_graph *)&indices->sway_graph_index);
-	first_person_overlay_id_reset((c_animation_in_graph *)&indices->ammo_graph_index);
-	first_person_overlay_id_reset((c_animation_in_graph *)&indices->aiming_graph_index);
+	indices->sway_graph_index = NONE;
+	indices->sway_animation_index = NONE;
+	indices->ammo_graph_index = NONE;
+	indices->ammo_animation_index = NONE;
+	indices->aiming_graph_index = NONE;
+	indices->aiming_animation_index = NONE;
 }
 
 // render_model_get_named_markers writes the same record for world and first-person markers.
@@ -241,7 +238,8 @@ static inline s_object_common_datum *first_person_object_get(long object_index)
 
 // Returns the object's tag through the weapon view, which includes the first person positioning fields.
 // For a unit, first_person_weapons_get_models uses only the common object definition at the start.
-static inline s_first_person_weapon_definition *first_person_object_definition_get(s_object_common_datum *object)
+template <typename t_object>
+static inline s_first_person_weapon_definition *first_person_object_definition_get(t_object *object)
 {
 	return (s_first_person_weapon_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 }
@@ -361,7 +359,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 	s_first_person_marker *markers, short marker_count)
 {
 	short result = 0;
-	s_object *weapon = object_try_get(weapon_index, k_object_weapon_flag);
+	s_weapon_firing_view *weapon = (s_weapon_firing_view *)object_try_get(weapon_index, k_object_weapon_flag);
 
 	if (weapon)
 	{
@@ -379,7 +377,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 				if (marker_name != _first_person_arms_marker)
 				{
 					s_weapon_player_animation *player_animation =
-						&first_person_object_definition_get((s_object_common_datum *)weapon)->player_animations[
+						&first_person_object_definition_get(weapon)->player_animations[
 							first_person_representation_to_weapon_animation_index(user->character_index)];
 					long render_model_index = player_animation->render_model_index;
 
@@ -697,7 +695,7 @@ s_animation const *first_person_weapon_animation_get(long weapon_index, long ani
 {
 	s_animation const *result = NULL;
 	s_weapon_firing_view *weapon = (s_weapon_firing_view *)first_person_object_get(weapon_index);
-	s_first_person_weapon_definition *definition = first_person_object_definition_get((s_object_common_datum *)weapon);
+	s_first_person_weapon_definition *definition = first_person_object_definition_get(weapon);
 
 	if (weapon->unit_index != NONE)
 	{
@@ -1366,6 +1364,7 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 						first_person_indices_reset(&weapon->indices);
 						state->overlay_play_for_class(&weapon->charged_overlay, k_weapon_delayed_overlay_flags, weapon_class,
 							_string_id_current, _animation_charge_overlay);
+						// Each clip fills two adjacent shorts, the graph and the animation within it.
 						*(c_animation_in_graph *)&weapon->indices.sway_graph_index = state->overlay_find_for_class(weapon_class,
 							_string_id_current, _animation_sway_overlay);
 						*(c_animation_in_graph *)&weapon->indices.ammo_graph_index = state->overlay_find_for_class(weapon_class,
@@ -1450,7 +1449,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 		}
 
 		// Move the sway weights toward the throttle and the previous tick's turn rates.
-// Movement and turning have separate speed and acceleration limits.
+		// Movement and turning have separate speed and acceleration limits.
 		real_approach_with_acceleration(&user->sway.forward, &user->sway.forward_velocity, unit->throttle.i,
 			g_game_time_globals->seconds_per_tick, movement_speed, movement_acceleration, false, -1.0f, 1.0f);
 		real_approach_with_acceleration(&user->sway.left, &user->sway.left_velocity, unit->throttle.j,
@@ -1745,7 +1744,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 	{
 		s_weapon_firing_view *weapon_object = (s_weapon_firing_view *)first_person_object_get(weapon_index);
 		s_first_person_weapon_definition *definition =
-			first_person_object_definition_get((s_object_common_datum *)weapon_object);
+			first_person_object_definition_get(weapon_object);
 		long player_animation_index = first_person_representation_to_weapon_animation_index(user->character_index);
 		s_render_model_tag_view *weapon_model = (s_render_model_tag_view *)
 			g_tag_instances[definition->player_animations[player_animation_index].render_model_index & k_tag_index_mask].bytes;
@@ -1811,6 +1810,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 							k_charge_overlay_base_weight), NULL, weapon->orientation_count,
 							(real_quaternion_transform *)orientations, 0, 0);
 					}
+					// channel_play takes both indices together as a clip reference.
 					aimed = false;
 					if (weapon->indices.aiming_animation_index != NONE &&
 						state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.aiming_graph_index, 0))
@@ -1853,6 +1853,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 			}
 
 			// The ammo display is independent of the movement and aiming fade.
+			// Its graph and animation indices also travel as one clip reference.
 			if (weapon->indices.ammo_animation_index != NONE &&
 				state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.ammo_graph_index, 0))
 			{

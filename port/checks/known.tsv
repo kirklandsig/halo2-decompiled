@@ -45,4 +45,3 @@ undefined	null	port/compat/msvc_runtime_test.cpp	null_this::get	port	the member 
 undefined	bool	port/compat/msvc_runtime_test.cpp	main	port	the test loads bytes that are no bool on purpose, to see that the runtime says so (run.py --command)
 undefined	undefined	port/compat/msvc_runtime_test.cpp	main	port	the test calls a function through a pointer of another type on purpose, to see that the runtime says so (run.py --command)
 address	stack-buffer-overflow	port/compat/msvc_runtime_test.cpp	stack_check_fill	port	the test writes past an array on purpose, to see that the stack check ends the program (run.py --command)
-undefined	bounds	src/game_engine_scoreboard.cpp	game_engine_scoreboard_draw	console	a row's cells differ only in how many characters they hold (6, 20 and more), and the file reads the byte behind the text of each through the kind that holds 6: it is the cell's own valid byte
