@@ -287,7 +287,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 			point.y = g_real_math_up3d->j * k_vehicle_melee_approach_height + collision.point.y;
 			point.z = g_real_math_up3d->k * k_vehicle_melee_approach_height + collision.point.z;
 			target.point = point;
-			target.output_index = NONE;
+			target.binding_index = NONE;
 			return actor_set_point_goal(actor_index, &target, NONE, target_root_index, true);
 		}
 		return false;

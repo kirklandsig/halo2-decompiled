@@ -3038,10 +3038,10 @@ void placement_submit_visible(void)
 			long batch_index = range->first_batch + i;
 			s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->placements, batch_index);
 			s_geometry_block_info *block = &TABLE_ENTRY(s_placement_block, table->pages, batch->page)->block;
-			signed char definition_index = batch->model;
+			signed char definition_index = batch->tag_reference_index;
 			if (definition_index < 0 || definition_index >= scenario->reference_count
 				|| batch->count <= 0 || !geometry_cache_block_acquire(block, k_geometry_block_read_and_wait)) continue;
-			s_tag_reference const *reference = &scenario->references[batch->model];
+			s_tag_reference const *reference = &scenario->references[batch->tag_reference_index];
 			if (reference->tag_index == NONE)
 				continue;
 			long group_index = batch->group_index;

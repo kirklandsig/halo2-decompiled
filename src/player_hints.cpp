@@ -244,7 +244,7 @@ void player_hint_track_interaction(s_hint_interaction_state *state, s_player_act
 	{
 		state->type = type;
 		state->object_index = source->target.reference.index;
-		state->target_value = source->target.reference.value;
+		state->target_value = source->target.reference.interaction_low_byte;
 		state->release_count = 0;
 		state->unknown0a = 0;
 	}

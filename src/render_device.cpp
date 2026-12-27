@@ -5477,7 +5477,7 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 	s_tag_reference const *references = g_scenario->references;
 	s_placement_batch const *record = table->placements + PLACEMENT_HANDLE_BATCH(handle);
 	s_placement_definition_lookup model;
-	model.entry = references + record->model;
+	model.entry = references + record->tag_reference_index;
 	model.definition = TAG_GET(s_placement_definition, model.entry->tag_index);
 	s_placement_block *page = table->pages + record->page;
 	word const *indices = model.definition->indices;
@@ -5667,7 +5667,7 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long group, lo
 	s_placement_table_view const *table = placement_table_get();
 	s_placement_batch const *record = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH(handle));
 	s_placement_block *block = TABLE_ENTRY(s_placement_block, table->pages, record->page);
-	s_tag_reference const *entry = g_scenario->references + record->model;
+	s_tag_reference const *entry = g_scenario->references + record->tag_reference_index;
 	// The two C++ references to locals match the original's code.
 	s_tag_reference const *const &reference = entry;
 	s_placement_definition const *definition = (s_placement_definition const *)g_tag_instances[reference->tag_index & k_tag_index_mask].bytes;

@@ -205,7 +205,7 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 		s_path_node_position *target = &((s_postcombat_slot_state *)slot)->visit.destination;
 		real distance_squared;
 
-		if (target->output_index == NONE)
+		if (target->binding_index == NONE)
 		{
 			vector3f offset;
 

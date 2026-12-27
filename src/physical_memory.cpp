@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The allocator behind the game's caches (physical_memory.h): it finds consecutive pages for a new block, frees
    old blocks to make room, and keeps the blocks in a list in the order of their pages.
-   Start at physical_memory_allocator_reserve, at the end, which compares the possible runs of pages. */
+   A page is the smallest unit of space the cache allocates. physical_memory_used_pages counts pages
+   still in use or too recent to reclaim. Start at physical_memory_allocator_reserve, at the end,
+   which compares the possible runs of pages. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -134,6 +136,7 @@ PRIVATE __forceinline byte *physical_memory_next_block(s_record_pool_iterator *i
 		record = pool->data + pool->size * next_index;
 		iterator->index = next_index;
 		// The salt forms the high half of the block handle. It is read as a short to match the original's code.
+		// Direct member access changes the code in set_page_count.
 		iterator->datum_index = (*(short *)(record + (long)offsetof(s_physical_block, salt)) << k_record_pool_salt_shift) | next_index;
 	}
 	else

@@ -93,7 +93,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 	// The sector view names the sector index in each path trace result.
 	s_sector_trace_result traces[k_flip_place_count];
 	// As in the original, the trace converts the direction a second time. The shared push uses the first conversion.
-	path_node_vector_from_world(point->output_index, direction, &local_direction);
+	path_node_vector_from_world(point->binding_index, direction, &local_direction);
 	if (settings)
 	{
 		real distance = settings->clearance_radius * k_flip_clearance_fraction;
@@ -107,7 +107,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 			// A group needs both side positions even when this actor takes the center.
 			if (check_sides)
 			{
-				path_node_vector_from_world(point->output_index, &object->forward, &local_direction);
+				path_node_vector_from_world(point->binding_index, &object->forward, &local_direction);
 				local_direction.k = 0.0f;
 				if (vector3f_normalize_get_length(&local_direction) != 0.0f)
 				{
@@ -131,7 +131,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 				if (out_point)
 				{
 					out_point->point = traces[place_index].point;
-					out_point->output_index = point->output_index;
+					out_point->binding_index = point->binding_index;
 				}
 				if (out_sector)
 					*out_sector = traces[place_index].sector_index;
@@ -179,7 +179,7 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 				direction.j = vehicle->forward.i * vehicle_up->k - vehicle->forward.k * vehicle_up->i;
 				direction.k = vehicle->forward.j * vehicle_up->i - vehicle->forward.i * vehicle_up->j;
 			}
-			path_node_vector_from_world(prop_state->path_position.output_index, &direction, &direction);
+			path_node_vector_from_world(prop_state->path_position.binding_index, &direction, &direction);
 			s_path_node_position push_position;
 			long push_sector_index;
 			is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_state->path_position,

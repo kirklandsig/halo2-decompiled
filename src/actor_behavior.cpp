@@ -552,7 +552,7 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 	real distance_squared;
 
 	// A point attached to an object must first be brought into world space.
-	if (destination->output_index == NONE)
+	if (destination->binding_index == NONE)
 	{
 		vector3f offset;
 
@@ -808,7 +808,7 @@ bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 			s_path_node_position destination;
 			path_point_get_world_position(points[state->counter].path_position, &position);
 			destination.point = position;
-			destination.output_index = NONE;
+			destination.binding_index = NONE;
 			actor_fly_toward_point(actor_index, &destination);
 		}
 	}

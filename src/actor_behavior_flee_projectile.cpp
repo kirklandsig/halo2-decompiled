@@ -122,7 +122,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 
 				// Test one full turn in eighths. An actor on a moving object, such as a lift, stands on one of that
 				// object's nodes. The traces run in the node's frame.
-				path_node_vector_from_world(actor->path_location.point.output_index, &actor->forward, &forward);
+				path_node_vector_from_world(actor->path_location.point.binding_index, &actor->forward, &forward);
 				for (short turn = 0; turn < k_flee_direction_count; turn++)
 				{
 					real angle = (real)turn * k_unit_eighth_turn;
@@ -146,7 +146,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 				{
 					// The winning direction goes through the same world-to-node conversion a second time, as in the
 					// original. On a turned object the actor can therefore run the wrong way.
-					path_node_vector_from_world(actor->path_location.point.output_index, &best_direction, &state->run_direction);
+					path_node_vector_from_world(actor->path_location.point.binding_index, &best_direction, &state->run_direction);
 				}
 			}
 		}

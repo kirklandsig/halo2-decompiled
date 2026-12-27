@@ -26,8 +26,7 @@ struct s_player_appearance_output
 	byte emblem_foreground;
 	byte emblem_background;
 	byte emblem_flags;
-	long unknown08;
-	long unknown0c;
+	long cleared_tail[2]; /* The last eight bytes stay zero. */
 };
 CHECK_SIZE(s_player_appearance_output, sizeof(s_player_appearance));
 CHECK_OFFSET(s_player_appearance_output, model, offsetof(s_player_appearance, model));

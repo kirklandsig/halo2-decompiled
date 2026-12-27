@@ -493,7 +493,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 					s_firing_position_definition_view *candidate = &zone->positions[index];
 					real distance_squared;
 					// Points on the same object node already share a coordinate system.
-					if (point->output_index == candidate->point.output_index)
+					if (point->binding_index == candidate->point.binding_index)
 					{
 						vector3f delta;
 						vector3d_from_points3d(&point->point, &candidate->point.point, &delta);

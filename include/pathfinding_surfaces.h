@@ -65,6 +65,12 @@ struct s_pathfinding_node
 	};
 };
 
+enum e_pathfinding_surface_type
+{
+	_pathfinding_surface_edge = 0,
+	_pathfinding_surface_breakable = 7
+};
+
 /* A sector's surface records form a chain. Type 0 leads across an edge to another sector.
    Types 1, 2, 5 and 6 describe a jump, vertical move, climb or jump onto a perch respectively.
    Type 7 names the breakable surface under the sector. linked_edge_or_instance_index is the edge that a
@@ -84,11 +90,12 @@ struct s_pathfinding_surface
 			short vertical_mode;
 		};
 	};
-	byte portal_edge_indices[0x14 - 0xc];
+	long portal_edge_indices[k_pathfinding_edge_side_count]; /* Type 0, right then left in the corner walk. */
 };
 
 CHECK_SIZE(s_pathfinding_surface, 0x14);
 CHECK_OFFSET(s_pathfinding_surface, second_vertex, 8);
+CHECK_OFFSET(s_pathfinding_surface, portal_edge_indices, 0xc);
 CHECK_OFFSET(s_pathfinding_surface, vertical_mode, 0xa);
 
 /* A sector edge (16 bytes). nodes gives the sector on each side, k_pathfinding_invalid_index for a missing one.

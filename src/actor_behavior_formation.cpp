@@ -673,7 +673,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				/* The original goes on with route_vector as origin, because it lies in the same memory. The
 				   game build copies it there and gives the point no object to be relative to. */
 				origin.point = route_vector.xyz;
-				origin.output_index = NONE;
+				origin.binding_index = NONE;
 #endif
 				origin_sector = start_point->sector_index;
 				has_script_route = true;

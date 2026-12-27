@@ -245,10 +245,10 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 				point.z = z;
 
 				// Test reachability in the same coordinate system as the owner's ground point.
-				short output_index = record->point.output_index;
+				short output_index = record->point.binding_index;
 				if (path_node_point_from_world(output_index, &point, &output->point))
 				{
-					output->output_index = output_index;
+					output->binding_index = output_index;
 					if (path_find_reachable_sector(&record->point.point, &output->point, record->sector_index, output_sector))
 					{
 						if (output_world_point)
@@ -510,7 +510,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					for (long component = 0; component < (long)NUMBEROF(point.n); ++component)
 						point.n[component] += g_real_math_up3d->n[component] * k_ring_ground_probe_height;
 					point3f world;
-					if (!path_node_point_to_world(record->point.output_index, &point, &world))
+					if (!path_node_point_to_world(record->point.binding_index, &point, &world))
 						world = point;
 					s_pathfinding_data *volatile saved_pathfinding = NULL;
 					structure = g_loaded_level_section;
@@ -518,7 +518,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 						saved_pathfinding = structure->pathfinding;
 					// The probe takes a long pointer but writes a complete path point.
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,
-						(long *)&entry->point, &collision);
+						&entry->point, &collision);
 
 					// The cluster probe starts just above the hit or, on a miss, just above the end of the ground probe.
 					point3f const &contact = collision.point;

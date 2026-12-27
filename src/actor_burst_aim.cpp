@@ -69,9 +69,9 @@ void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte 
 	s_path_node_position const *aim = &actor->aim_position;
 	{
 		point3f target;
-		if (aim->output_index != NONE)
+		if (aim->binding_index != NONE)
 		{
-			if (!path_node_point_to_world(aim->output_index, &aim->point, &target))
+			if (!path_node_point_to_world(aim->binding_index, &aim->point, &target))
 				target = aim->point;
 		}
 		else

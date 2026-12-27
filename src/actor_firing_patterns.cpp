@@ -278,9 +278,9 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_grenade_settings *ranges = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	point3f point;
-	if (target->output_index != NONE)
+	if (target->binding_index != NONE)
 	{
-		if (!path_node_point_to_world(target->output_index, &target->point, &point))
+		if (!path_node_point_to_world(target->binding_index, &target->point, &point))
 			point = target->point;
 	}
 	else

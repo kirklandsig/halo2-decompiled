@@ -2,7 +2,8 @@
    Start at c_havok_overlap_volume for the shared listeners and overlap updates.
    c_havok_box_query_volume uses two corners. c_havok_placed_query_shape uses a shape
    and a transform. Its derived class c_contact_query_transform_volume keeps the bodies
-   that the shape can test for contacts along a path. */
+   that the shape can test for contacts along a path. havok_broadphase_prepare_pair_list
+   sorts the overlap pairs. */
 
 #ifndef PLACED_QUERY_SHAPE_H
 #define PLACED_QUERY_SHAPE_H
@@ -253,9 +254,11 @@ CHECK_OFFSET(c_contact_query_transform_volume, bodies, 0xc0);
 class c_havok_box_query_volume : public c_havok_overlap_volume
 {
 public:
-	void *field_54;
+	byte bounds_padding[0x60 - 0x54]; /* Unused space before the 16-byte aligned corners. */
 	s_havok_query_volume_bounds bounds;
 };
+
+CHECK_OFFSET(c_havok_box_query_volume, bounds, 0x60);
 
 /* Puts the smaller key first in each pair and sorts the pairs by first key, then second key. */
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_overlap_pair *pairs, long count);

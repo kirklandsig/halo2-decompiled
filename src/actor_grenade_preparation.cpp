@@ -39,9 +39,9 @@ bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_po
 		(s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	point3f target_position;
 
-	if (target_point->output_index != NONE)
+	if (target_point->binding_index != NONE)
 	{
-		if (!path_node_point_to_world(target_point->output_index, &target_point->point, &target_position))
+		if (!path_node_point_to_world(target_point->binding_index, &target_point->point, &target_position))
 			target_position = target_point->point;
 	}
 	else
@@ -216,8 +216,8 @@ bool actor_plan_grenade_throw(
 	bool result = false;
 	long target_vehicle_index = NONE;
 	point3f world_point;
-	if (target_point->output_index == NONE ||
-		!path_node_point_to_world(target_point->output_index, &target_point->point, &world_point))
+	if (target_point->binding_index == NONE ||
+		!path_node_point_to_world(target_point->binding_index, &target_point->point, &world_point))
 	{
 		world_point = target_point->point;
 	}

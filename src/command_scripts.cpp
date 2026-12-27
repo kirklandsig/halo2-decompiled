@@ -1545,7 +1545,7 @@ void command_script_apply_controls(long actor_index)
 				actor->aiming_direction_type = _actor_direction_object;
 				actor->aiming_target.object_index = cs->aim_target_index;
 				ai_object_get_position(cs->aim_target_index, &aim_point.point);
-				aim_point.output_index = NONE;
+				aim_point.binding_index = NONE;
 				has_aim_point = true;
 			}
 			break;

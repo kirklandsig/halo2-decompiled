@@ -416,7 +416,7 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
 					point.point.x = actor->position.x + direction.i * distance;
 					point.point.y = actor->position.y + direction.j * distance;
 					point.point.z = actor->position.z + direction.k * distance;
-					point.output_index = NONE;
+					point.binding_index = NONE;
 					actor_plan_grenade_throw(actor_index, &point, NONE, false);
 				}
 			}

@@ -154,7 +154,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 			break;
 		}
 		// The probe writes a path point through its long pointer.
-		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, (long *)&location, &collision.result);
+		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, &location, &collision.result);
 		// Measure rise from the actor's height or the last probe, and drop from the fixed origin.
 		if (!(height + k_maximum_probe_rise > collision.result.point.z) ||
 			!(k_maximum_probe_drop > origin.z - collision.result.point.z))

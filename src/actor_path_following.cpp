@@ -61,7 +61,7 @@ void actor_path_update_direction(long actor_index)
 	}
 
 	point = &actor->path[actor->path_index];
-	if (point->node.output_index == NONE)
+	if (point->node.binding_index == NONE)
 	{
 		vector3d_from_points3d(&position, &point->node.point, &actor->path_direction);
 	}
@@ -147,7 +147,7 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	real distance_squared;
 
 	// A destination on a moving object travels with it.
-	if (target->output_index == NONE)
+	if (target->binding_index == NONE)
 	{
 		vector3d_from_points3d(&target->point, position, &delta);
 		distance_squared = length_sq3f(&delta);

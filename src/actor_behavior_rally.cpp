@@ -536,7 +536,7 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 							// Only the full observation names the velocity.
 							s_actor_object_observation *target_motion = (s_actor_object_observation *)target_state;
 							vector3f path_velocity;
-							path_node_vector_from_world(target_state->path_position.output_index,
+							path_node_vector_from_world(target_state->path_position.binding_index,
 								&target_motion->velocity, &path_velocity);
 							s_path_node_position predicted_location = target_state->path_position;
 							predicted_location.point.x += path_velocity.i * k_vehicle_grenade_lead_seconds;

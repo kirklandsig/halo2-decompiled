@@ -137,7 +137,7 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 		ground_hit.material_type = NONE;
 		// The probe takes a long pointer for its path node output.
 		long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &destination,
-			(long *)approach_point, &ground_hit);
+			approach_point, &ground_hit);
 		if (ground_sector_index != NONE)
 		{
 			result = true;
@@ -157,14 +157,14 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 			approach_point->point.x = target_point->x + g_real_math_up3d->i;
 			approach_point->point.y = target_point->y + g_real_math_up3d->j;
 			approach_point->point.z = target_point->z + g_real_math_up3d->k;
-			approach_point->output_index = NONE;
+			approach_point->binding_index = NONE;
 			if (is_detour)
 				*is_detour = true;
 		}
 		else
 		{
 			approach_point->point = *target_point;
-			approach_point->output_index = NONE;
+			approach_point->binding_index = NONE;
 		}
 		result = true;
 	}

@@ -404,7 +404,7 @@ CHECK_OFFSET(s_prop_view_fields, visibility, 6);
 CHECK_OFFSET(s_prop_view_fields, last_detection_time, 0xc);
 CHECK_OFFSET(s_prop_view_fields, investigation_cluster_index, 0x72);
 CHECK_OFFSET(s_prop_view_fields, investigation_sector_index, 0x74);
-CHECK_OFFSET(s_prop_view_fields, investigation_destination.output_index, 0x84);
+CHECK_OFFSET(s_prop_view_fields, investigation_destination.binding_index, 0x84);
 CHECK_OFFSET(s_prop_view_fields, last_position_visibility, 0x8c);
 
 /* This view of s_actor_object_observation in props.h reads just the height of the sight point

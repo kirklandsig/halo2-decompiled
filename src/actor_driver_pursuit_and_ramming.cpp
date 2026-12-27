@@ -466,7 +466,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 
 			if (structure->pathfinding_count > 0)
 				pathfinding = structure->pathfinding;
-			path_node_vector_from_world(actor->path_location.point.output_index, &actor->forward, &direction);
+			path_node_vector_from_world(actor->path_location.point.binding_index, &actor->forward, &direction);
 			path_trace_sectors(pathfinding, &actor->path_location.point.point, actor->path_location.sector_index,
 				NONE, &direction, k_ram_trace_distance, NULL, &trace);
 			// The sector view names the edge in the path trace.

@@ -345,7 +345,7 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 	s_placement_table_view const *table = placement_table_get();
 	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH((dword)handle));
 	// The scenario's references are pairs of a tag group and a tag index.
-	long definition_tag = g_scenario->references[batch->model].tag_index;
+	long definition_tag = g_scenario->references[batch->tag_reference_index].tag_index;
 	s_placement_definition *definition = (s_placement_definition *)g_tag_instances[definition_tag & k_tag_index_mask].bytes;
 	s_geometry_block_info *block = &TABLE_ENTRY(s_placement_block, table->pages, batch->page)->block;
 	if (geometry_cache_block_acquire(&definition->block, k_geometry_block_read_and_wait) && geometry_cache_block_acquire(block, k_geometry_block_read_and_wait))
@@ -429,7 +429,7 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH((dword)handle));
 	s_geometry_block_info *block = &TABLE_ENTRY(s_placement_block, blocks, batch->page)->block;
 	// The extra reference keeps the same lookup form as the pass tables above.
-	s_tag_reference const *model_reference = &g_scenario->references[batch->model];
+	s_tag_reference const *model_reference = &g_scenario->references[batch->tag_reference_index];
 	s_tag_reference const *const &kept_reference = model_reference;
 	long definition_tag = kept_reference->tag_index;
 	s_placement_definition const *definition = (s_placement_definition const *)g_tag_instances[definition_tag & k_tag_index_mask].bytes;

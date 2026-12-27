@@ -1461,9 +1461,9 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 // The transform is inline here so that the compiler keeps the two orders of the sum of squares below.
 PRIVATE __forceinline point3f *squad_area_get_world_point(s_path_node_position const *point, point3f *out)
 {
-	if (point->output_index != NONE)
+	if (point->binding_index != NONE)
 	{
-		if (!path_node_point_to_world(point->output_index, &point->point, out))
+		if (!path_node_point_to_world(point->binding_index, &point->point, out))
 			*out = point->point;
 	}
 	else
@@ -1479,7 +1479,7 @@ PRIVATE __forceinline real squad_area_distance_to_center(s_path_node_position co
 {
 	real distance_squared;
 
-	if (center->output_index == NONE)
+	if (center->binding_index == NONE)
 	{
 		vector3f offset;
 		vector3d_from_points3d(&center->point, position, &offset);

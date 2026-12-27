@@ -131,7 +131,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 			{
 				s_path_node_position *point = &view->investigation_destination;
 				path_point_get_world_position(point, &request.explicit_point);
-				short cluster_index = view->investigation_destination.output_index == NONE ?
+				short cluster_index = view->investigation_destination.binding_index == NONE ?
 					view->investigation_cluster_index : structure_find_cluster_above_point(g_loaded_level_section, &request.explicit_point);
 				request.has_explicit_point = true;
 				request.explicit_location.point = *point;

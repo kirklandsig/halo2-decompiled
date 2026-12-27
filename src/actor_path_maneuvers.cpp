@@ -141,7 +141,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 		if (pathfinding)
 		{
 			vector3f local;
-			path_node_vector_from_world(actor->path_location.output_index, &horizontal, &local);
+			path_node_vector_from_world(actor->path_location.binding_index, &horizontal, &local);
 			long sector = actor->sector_index;
 			// The sector trace stores both indices in the caller's result buffer.
 			if (!path_trace_sectors(pathfinding, &actor->path_location.point, sector,
@@ -563,7 +563,7 @@ bool actor_approach_perch(long actor_index, vector3f *facing, short *movement_ax
 			request.type = _unit_request_perch_pose;
 			request.perch_pose.animation_variant = _unit_variant_2;
 			request.perch_pose.point = target;
-			if (!path_node_vector_to_world(actor->perch_target.output_index, &actor->perch_normal, &request.perch_pose.facing))
+			if (!path_node_vector_to_world(actor->perch_target.binding_index, &actor->perch_normal, &request.perch_pose.facing))
 				request.perch_pose.facing = actor->perch_normal;
 			if (unit_request_dispatch(actor->unit_index, &request))
 				actor->perch_expiration_time = NONE;
@@ -709,7 +709,7 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 		request->path_entries[0].unused_step_value = 0;
 		request->path_entries[0].surface_index = NONE;
 		request->path_entries[0].point = target->point;
-		request->path_entries[0].node_index = target->sector_index;
+		request->path_entries[0].sector_index = target->sector_index;
 		request->path_entries[0].type = _path_step_perch;
 		request->blocking_object_index = NONE;
 		request->obstacle_action = NONE;
@@ -1429,8 +1429,8 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 		real distance = movement_normalize2d(&desired);
 		vector3f local_direction = { desired.x, desired.y, 0.0f };
 		point3f local_origin = { start_point->x, start_point->y, actor->position.z };
-		path_node_vector_from_world(actor->path_location.point.output_index, &local_direction, &local_direction);
-		path_node_point_from_world(actor->path_location.point.output_index, &local_origin, &local_origin);
+		path_node_vector_from_world(actor->path_location.point.binding_index, &local_direction, &local_direction);
+		path_node_point_from_world(actor->path_location.point.binding_index, &local_origin, &local_origin);
 
 		// Reject a turn that would cut through an obstacle.
 		long sector = actor->path_location.sector_index;

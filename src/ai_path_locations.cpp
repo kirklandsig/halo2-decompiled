@@ -64,7 +64,7 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 			else
 			{
 				location->point.point = query_point;
-				location->point.output_index = NONE;
+				location->point.binding_index = NONE;
 			}
 		}
 		break;
@@ -81,7 +81,7 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 			else
 			{
 				location->point.point = query_point;
-				location->point.output_index = NONE;
+				location->point.binding_index = NONE;
 			}
 		}
 		break;
@@ -101,8 +101,8 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 
 				probe_point = object->bounds_center;
 				contact.collision.material_type = NONE;
-				// The probe takes a long pointer to the path point at the start of location.
-				sector = path_probe_ground_along_axis(g_real_math_up3d, &probe_point, (long *)location, &contact.collision);
+				// The probe takes a pointer to the path point at the start of location.
+				sector = path_probe_ground_along_axis(g_real_math_up3d, &probe_point, (s_path_node_position *)location, &contact.collision);
 			}
 		}
 		break;
@@ -123,7 +123,7 @@ void actor_update_path_location(long actor_index)
 	{
 		actor->path_location.point.point = actor->position;
 		actor->has_cached_location = true;
-		actor->path_location.point.output_index = NONE;
+		actor->path_location.point.binding_index = NONE;
 		actor->path_location.sector_index = NONE;
 		if (actor->flying)
 		{
@@ -227,7 +227,7 @@ void __stdcall prop_update_path_location(long prop_ref_index)
 		request.collision.material_type = NONE;
 		// The probe writes a path point through its long pointer.
 		observation->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &observation->position,
-			(long *)&observation->path_position, &request.collision);
+			&observation->path_position, &request.collision);
 		observation->is_path_location_valid = true;
 	}
 }

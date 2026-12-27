@@ -1041,7 +1041,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 			real length = vector3f_normalize_get_length(&forward);
 			if (length > 0.f)
 			{
-				path_node_vector_from_world(actor->path_location.point.output_index, &forward, &forward);
+				path_node_vector_from_world(actor->path_location.point.binding_index, &forward, &forward);
 				point3f const *origin = &actor->path_location.point.point;
 				s_path_trace_result trace;
 				path_trace_sectors(actor->path_location.sector_index, NULL, &trace, pathfinding,
@@ -1080,7 +1080,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 					{
 						if (k_open_direction_cosine > dot3f(&directions[best_index], &forward))
 						{
-							path_node_vector_to_world(actor->path_location.point.output_index,
+							path_node_vector_to_world(actor->path_location.point.binding_index,
 								&directions[best_index], &directions[best_index]);
 							specification->type = _actor_direction_vector;
 							specification->vector = directions[best_index];

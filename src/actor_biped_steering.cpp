@@ -744,7 +744,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 
 				// Probe in the sector frame before accepting the change of heading.
 				vector3f sector_direction;
-				path_node_vector_from_world(actor->input.path_location.point.output_index, &turned, &sector_direction);
+				path_node_vector_from_world(actor->input.path_location.point.binding_index, &turned, &sector_direction);
 				s_path_trace_result trace;
 				sector_index = actor->input.path_location.sector_index;
 				pathfinding = pathfinding_get_current_block();
@@ -858,7 +858,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 					if (normalize2d(&direction.xy) > 0.0f)
 					{
 						vector3f sector_direction;
-						path_node_vector_from_world(actor->input.path_location.point.output_index, &direction, &sector_direction);
+						path_node_vector_from_world(actor->input.path_location.point.binding_index, &direction, &sector_direction);
 						sector_index = actor->input.path_location.sector_index;
 						pathfinding = pathfinding_get_current_block();
 						// The sector view names the jump data in the trace buffer.
@@ -973,7 +973,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			*movement_out = *g_real_math_zero_vector3d;
 			actor->control.animation.flags.requires_precise_facing = true;
 			actor->control.animation.flags.can_look_freely = false;
-			if (actor->input.path_location.sector_index == step->node_index)
+			if (actor->input.path_location.sector_index == step->sector_index)
 			{
 				*reached = true;
 				break;
@@ -1080,7 +1080,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		/* Save the landing surface for actor_approach_perch before leaving the ground. */
 		if (jump_accepted && step->type == _path_step_perch && !actor->input.unit.is_airborne)
 		{
-			s_pathfinding_node const *node = &pathfinding->nodes[step->node_index];
+			s_pathfinding_node const *node = &pathfinding->nodes[step->sector_index];
 			s_collision_test_result collision;
 			point3f entry_point;
 			vector3f up;
@@ -1094,7 +1094,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				vector3f const *normal =
 					(vector3f const *)((byte const *)&collision + (long)offsetof(s_collision_test_result, plane.n));
 				vector3f perch_normal;
-				if (!path_node_vector_from_world(step->point.output_index, normal, &perch_normal))
+				if (!path_node_vector_from_world(step->point.binding_index, normal, &perch_normal))
 					perch_normal = *normal;
 				actor->control.leap.landing.perch_expiration_time = g_game_time_globals->game_time +
 					g_game_time_globals->ticks_per_second * k_perch_memory_seconds;

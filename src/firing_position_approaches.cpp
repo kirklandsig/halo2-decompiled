@@ -74,7 +74,7 @@ bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_po
 				if (start_point_out)
 				{
 					start_point_out->point = start_point;
-					start_point_out->output_index = origin->output_index;
+					start_point_out->binding_index = origin->binding_index;
 				}
 				if (sector_out)
 					*sector_out = reached_sector;

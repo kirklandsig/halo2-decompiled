@@ -4213,7 +4213,7 @@ dword damage_get_connected_regions(long object_index, long region_index)
 
 					if (!constraint)
 						break;
-					if (!damage_constraint_is_broken(object_index, iterator.type, iterator.index))
+					if (!damage_constraint_is_broken(object_index, iterator.joint_key.type, iterator.joint_key.index))
 					{
 						word node_a = ((s_damage_joint *)constraint)->node_a;
 						if (node_a != k_no_constraint_node)

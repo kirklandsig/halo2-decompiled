@@ -23,9 +23,10 @@ enum
 	k_boot_player_event = 0x26
 };
 
+// Looks up the player by slot without checking whether the slot has been reused.
 static inline s_player_datum *game_engine_player_get(long player_index)
 {
-	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
+	return (s_player_datum *)(g_player_records->data + (player_index & k_player_slot_mask) * sizeof(s_player_datum));
 }
 
 // Keeps the teammate who betrayed a player, for the prompt, and tells the clients. Only the first one counts
@@ -109,7 +110,7 @@ void game_engine_boot_player(long player_index)
 		game_engine_event_set_effect_player_inline(&event, player_index);
 		game_engine_event_send_inline(&event);
 		session = g_simulation_session_tracker->session;
-		member_index = network_session_find_member_by_machine(session, (s_machine_address const *)&player->machine_address);
+		member_index = network_session_find_member_by_machine(session, &player->machine_address);
 		if (member_index != NONE)
 		{
 			network_session_host_boot_member(session, member_index);

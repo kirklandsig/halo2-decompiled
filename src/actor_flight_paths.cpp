@@ -79,8 +79,8 @@ PRIVATE __forceinline void path_initialize_world_step(s_actor_point_entry *step,
 	step->type = NONE;
 	step->surface_index = NONE;
 	step->point.point = *position;
-	step->point.output_index = NONE;
-	step->node_index = NONE;
+	step->point.binding_index = NONE;
+	step->sector_index = NONE;
 	step->unused_step_value = 0;
 }
 
@@ -337,7 +337,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		if (!path_node_point_from_world(position_definition->output_index,
 			&animation_position, &final_point.point))
 			goto use_requested_point;
-		final_point.output_index = position_definition->output_index;
+		final_point.binding_index = position_definition->output_index;
 		point3f approach_position;
 		/* The optional approach point lies 1.5 units from the animation start along the perch facing. */
 		approach_position.x = animation_position.x + facing.i * k_perch_approach_distance;
@@ -352,7 +352,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		else if (path_node_point_from_world(position_definition->output_index,
 			&approach_position, &approach_point.point))
 		{
-			approach_point.output_index = final_point.output_index;
+			approach_point.binding_index = final_point.binding_index;
 			has_approach_point = true;
 		}
 		goto plan_route;
@@ -380,7 +380,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		if (!path_node_point_from_world(position_definition->output_index,
 			&animation_position, &final_point.point))
 			goto use_requested_point;
-		final_point.output_index = position_definition->output_index;
+		final_point.binding_index = position_definition->output_index;
 		goto plan_route;
 	}
 use_requested_point:
@@ -389,9 +389,9 @@ use_requested_point:
 plan_route:
 	// Test in world coordinates but keep the destination relative to its node.
 	point3f final_position;
-	if (final_point.output_index != NONE)
+	if (final_point.binding_index != NONE)
 	{
-		if (!path_node_point_to_world(final_point.output_index, &final_point.point, &final_position))
+		if (!path_node_point_to_world(final_point.binding_index, &final_point.point, &final_position))
 			final_position = final_point.point;
 	}
 	else
@@ -409,7 +409,7 @@ plan_route:
 	{
 		route->path_entries[0].type = NONE;
 		route->path_entries[0].point = final_point;
-		route->path_entries[0].node_index = NONE;
+		route->path_entries[0].sector_index = NONE;
 		route->path_entries[0].surface_index = NONE;
 		route->path_count = 1;
 		route->is_path_complete = true;
@@ -440,7 +440,7 @@ plan_route:
 			{
 				route->path_entries[route->path_count - 1].type = NONE;
 				route->path_entries[route->path_count - 1].point = final_point;
-				route->path_entries[route->path_count - 1].node_index = NONE;
+				route->path_entries[route->path_count - 1].sector_index = NONE;
 				route->path_entries[route->path_count - 1].surface_index = NONE;
 			}
 		}
@@ -461,7 +461,7 @@ plan_route:
 		approach_step->type = NONE;
 		approach_step->surface_index = NONE;
 		approach_step->point = approach_point;
-		approach_step->node_index = NONE;
+		approach_step->sector_index = NONE;
 		approach_step->unused_step_value = 0;
 	}
 	route->has_valid_path = is_found;

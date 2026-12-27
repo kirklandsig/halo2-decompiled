@@ -972,7 +972,7 @@ CHECK_OFFSET(s_actor_view, steering_mode, 0x270);
 CHECK_OFFSET(s_actor_view, weapon_holder_index, 0x274);
 CHECK_OFFSET(s_actor_view, has_cached_location, 0x278);
 CHECK_OFFSET(s_actor_view, cached_location_flag, 0x278);
-CHECK_OFFSET(s_actor_view, path_location.point.output_index, 0x288);
+CHECK_OFFSET(s_actor_view, path_location.point.binding_index, 0x288);
 CHECK_OFFSET(s_actor_view, path_location.sector_index, 0x28c);
 CHECK_OFFSET(s_actor_view, forward, 0x290);
 CHECK_OFFSET(s_actor_view, aim_direction, 0x29c);

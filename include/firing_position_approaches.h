@@ -69,7 +69,7 @@ CHECK_OFFSET(s_flight_point_list, point_count, 0xb4);
 /* Tests the horizontal path from origin to where an animation into cover starts. pose_type is the side of
    the cover, 1 right, 2 left or 3 center, and peek selects that side's peek animation. With actor_index
    NONE, tests the path to cover_point itself. On success the optional outputs give the start point at
-   cover_point's height, with origin's output_index, and the sector reached. */
+   cover_point's height, with origin's binding_index, and the sector reached. */
 bool __stdcall firing_position_find_cover_start(
 	long actor_index, s_path_node_position const *origin, long sector_index, short pose_type,
 	bool peek, point3f const *cover_point, vector3f const *cover_direction,

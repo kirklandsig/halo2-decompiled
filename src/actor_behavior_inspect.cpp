@@ -270,7 +270,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 			if (view && view->search_mode == _search_investigation_point)
 			{
 				path_point_get_world_position(&view->investigation_destination, &request.explicit_point);
-				short cluster = view->investigation_destination.output_index == NONE ?
+				short cluster = view->investigation_destination.binding_index == NONE ?
 					view->investigation_cluster_index :
 					structure_find_cluster_above_point(g_loaded_level_section, &request.explicit_point);
 				request.has_explicit_point = true;

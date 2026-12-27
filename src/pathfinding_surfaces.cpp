@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "bit_vector.h"
 #include "real_math_types.h"
 #include "pathfinding_surfaces.h"
 #include "slot_handler.h"
@@ -18,12 +19,6 @@
 #define k_tree2d_index_mask 0x7fffffff
 
 #define k_collision_surface_breakable_flag 8
-
-enum e_pathfinding_surface_type
-{
-	_pathfinding_surface_edge = 0,
-	_pathfinding_surface_breakable = 7
-};
 
 enum
 {
@@ -160,9 +155,10 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 			if (surface->flags & k_collision_surface_breakable_flag)
 			{
 				dword bit = surface->breakable_index;
+				// The mask is stored as bytes and tested one 32-bit word at a time.
 				dword *bits = (dword *)breakable_surface_intact_mask(record->linked_edge_or_instance_index);
 
-				result = (bits[bit >> 5] & (1 << (bit & 31))) == 0;
+				result = (bits[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_bit_vector_dword_mask))) == 0;
 			}
 			break;
 		}
@@ -250,7 +246,8 @@ struct s_contact_surface_owner
 	byte unknown14[8];
 };
 
-// Finds the sector at a collision hit, or NONE. The full BSP key selects an object's sector range.
+// Finds the sector at a collision hit, or NONE. The full BSP key identifies the collision part
+// hit on an object and selects its sector range.
 // For that range or a structure instance, surface_index counts from its first sector. For the structure itself,
 // the point projects along the plane's dominant axis for a search in the surface's 2D tree.
 // @retail 0x1fa3a0
@@ -331,11 +328,11 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 					// The projected hit selects a sector within the structure surface.
 					s_collision_bsp_surface_view *surfaces = bsp->surfaces;
 					plane3f plane;
-					short axis = vector3f_get_dominant_axis((vector3f *)bsp3d_get_plane(bsp,
-						surfaces[surface_index].plane_index, &plane));
-					byte side = ((real *)&plane)[axis] > 0.0f;
+					short axis = vector3f_get_dominant_axis(&bsp3d_get_plane(bsp,
+						surfaces[surface_index].plane_index, &plane)->n);
+					byte side = plane.n.n[axis] > 0.0f;
 					point2f projected;
-					point3f_project_along_axis((real const *)point, axis, side, (real *)&projected);
+					point3f_project_along_axis(point->n, axis, side, &projected.x);
 					long root_index = *surface_root;
 					long const &root_reference = root_index;
 					result = pathfinding_find_sector_leaf(root_reference, &projected, (s_tree2d *)table);

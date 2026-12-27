@@ -768,12 +768,12 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				start_node = state->source.start_node_index;
 			}
 			point3f const *goal = &steps[step_index].point.point;
-			long goal_node = steps[step_index].node_index;
+			long goal_node = steps[step_index].sector_index;
 
 			// The search for nearby obstacles starts in world coordinates.
 			if (steps[step_index].type == NONE)
 			{
-				short node_binding_index = steps[step_index].point.output_index;
+				short node_binding_index = steps[step_index].point.binding_index;
 				vector3f direction;
 				vector3f actor_forward;
 				point3f position;
@@ -894,7 +894,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						if (step_index > 0)
 						{
 							start = &steps[step_index - 1].point.point;
-							start_node = steps[step_index - 1].node_index;
+							start_node = steps[step_index - 1].sector_index;
 						}
 						found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
 							radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, true);
@@ -928,14 +928,14 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						s_actor_point_entry *step = &path_steps[path_count++];
 						s_avoidance_node *node = &search->nodes[node_index];
 
-						step->node_index = node->sector_index;
+						step->sector_index = node->sector_index;
 						step->point.point.x = node->position.x;
 						step->point.point.y = node->position.y;
 						step->point.point.z = goal->z;
 						step->type = NONE;
 						step->surface_index = NONE;
 						step->unused_step_value = 0;
-						step->point.output_index = steps[step_index].point.output_index;
+						step->point.binding_index = steps[step_index].point.binding_index;
 						node_index = node->parent;
 						if (path_count >= k_maximum_avoidance_nodes)
 						{
@@ -987,7 +987,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				*step = steps[step_index];
 				(*step_count_out)++;
 				previous_point = step->point.point;
-				previous_node = step->node_index;
+				previous_node = step->sector_index;
 			}
 
 			// The blocking list takes as much of the retry group as fits, including objects the retry ignored.
@@ -1031,7 +1031,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						else
 						{
 							from = &steps_out[j - 1].point.point;
-							sector = steps_out[j - 1].node_index;
+							sector = steps_out[j - 1].sector_index;
 						}
 						delta.i = steps_out[j].point.point.x - from->x;
 						delta.j = steps_out[j].point.point.y - from->y;

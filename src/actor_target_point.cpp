@@ -23,7 +23,7 @@ PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *datum, long mark
 // Find the prop's aim point and return true unless a requested path conversion fails.
 // Use the current target's marker if available or the stored torso point otherwise.
 // Both outputs are optional. A broken node binding returns false when the path point is
-// requested. It copies the world point to each requested output and leaves output_index unchanged.
+// requested. It copies the world point to each requested output and leaves binding_index unchanged.
 // @retail 0x200110
 bool actor_get_prop_aim_point(long actor_index, long prop_ref_index, point3f *world_point_out, s_path_node_position *path_point_out)
 {
@@ -62,7 +62,7 @@ bool actor_get_prop_aim_point(long actor_index, long prop_ref_index, point3f *wo
 		result = false;
 		if (path_node_point_from_world((short)path_output_index, &aim_point, &(*path_point_reference)->point))
 		{
-			(*path_point_reference)->output_index = (short)path_output_index;
+			(*path_point_reference)->binding_index = (short)path_output_index;
 			result = true;
 		}
 	}

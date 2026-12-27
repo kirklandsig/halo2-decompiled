@@ -339,9 +339,9 @@ bool path_node_point_to_world(short binding_index, point3f const *point, point3f
 // @retail 0x210850
 point3f *path_point_get_world_position(s_path_node_position const *point, point3f *out)
 {
-	if (point->output_index != NONE)
+	if (point->binding_index != NONE)
 	{
-		if (!path_node_point_to_world(point->output_index, &point->point, out))
+		if (!path_node_point_to_world(point->binding_index, &point->point, out))
 			*out = point->point;
 	}
 	else
@@ -359,7 +359,7 @@ real path_point_distance_squared(s_path_node_position const *first, s_path_node_
 {
 	real distance_squared;
 
-	if (first->output_index == second->output_index)
+	if (first->binding_index == second->binding_index)
 	{
 		vector3f difference;
 		vector3d_from_points3d(&first->point, &second->point, &difference);
@@ -386,7 +386,7 @@ inline real path_point_world_distance_squared(s_path_node_position const *first,
 {
 	real distance_squared;
 
-	if (first->output_index == NONE)
+	if (first->binding_index == NONE)
 	{
 		vector3f difference;
 		vector3d_from_points3d(&first->point, second, &difference);
@@ -558,7 +558,7 @@ real path_point_distance(s_path_node_position const *first, s_path_node_position
 {
 	real distance_squared;
 
-	if (first->output_index == second->output_index)
+	if (first->binding_index == second->binding_index)
 	{
 		vector3f difference;
 		vector3d_from_points3d(&first->point, &second->point, &difference);
@@ -585,7 +585,7 @@ real path_point_world_distance(s_path_node_position const *first, point3f const 
 {
 	real distance_squared;
 
-	if (first->output_index == NONE)
+	if (first->binding_index == NONE)
 	{
 		vector3f difference;
 		vector3d_from_points3d(&first->point, second, &difference);
@@ -607,11 +607,11 @@ real path_point_world_distance(s_path_node_position const *first, point3f const 
 // @retail 0x210be0
 void path_point_vector_between(s_path_node_position const *first, s_path_node_position const *second, vector3f *out)
 {
-	if (first->output_index == second->output_index)
+	if (first->binding_index == second->binding_index)
 	{
 		vector3d_from_points3d(&first->point, &second->point, out);
-		if (first->output_index != NONE)
-			path_node_vector_to_world(first->output_index, out, out);
+		if (first->binding_index != NONE)
+			path_node_vector_to_world(first->binding_index, out, out);
 	}
 	else
 	{
@@ -628,7 +628,7 @@ void path_point_vector_between(s_path_node_position const *first, s_path_node_po
 // @retail 0x210c90
 void path_point_vector_from_world(point3f const *start, s_path_node_position const *end, vector3f *out)
 {
-	if (end->output_index == NONE)
+	if (end->binding_index == NONE)
 	{
 		vector3d_from_points3d(start, &end->point, out);
 	}

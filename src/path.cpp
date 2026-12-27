@@ -314,7 +314,7 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 		while (node->parent != NONE)
 		{
 			s_path_node_key_view *parent = &lookup->nodes[node->parent];
-			if (point->output_index != parent->entry_point.output_index)
+			if (point->binding_index != parent->entry_point.binding_index)
 			{
 				break;
 			}
@@ -486,7 +486,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			bool needs_transition = false;
 			if (count == 0)
 				count = node->depth + 1;
-			steps[node->depth].node_index = node->sector_index;
+			steps[node->depth].sector_index = node->sector_index;
 			if (previous_index == NONE)
 				steps[node->depth].point = result->path_destination;
 			else
@@ -511,7 +511,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 				// so the next pass through the loop copies it into the parent's step.
 				path_build_transition_endpoints(actor_index, &node->entry_point, state, (s_pathfinding_data *)state->pathfinding,
 					node->target.index, &parent->entry_point, parent->sector_index, &parent->sector_index,
-					&steps[node->depth - 1].point, &steps[node->depth - 1].node_index);
+					&steps[node->depth - 1].point, &steps[node->depth - 1].sector_index);
 			}
 			else if (node->target.type == _path_surface_vertical)
 			{
@@ -561,7 +561,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			// Truncate the route after the first edge crossing beyond 40 units from the start.
 			real distance_squared;
 			s_path_node_position const *origin = &input->start;
-			if (origin->output_index == point->output_index)
+			if (origin->binding_index == point->binding_index)
 			{
 				vector3f delta;
 				vector3d_from_points3d(&origin->point, &point->point, &delta);
@@ -570,18 +570,18 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			else
 			{
 				point3f start, end;
-				if (origin->output_index != NONE)
+				if (origin->binding_index != NONE)
 				{
-					if (!path_node_point_to_world(origin->output_index, &origin->point, &start))
+					if (!path_node_point_to_world(origin->binding_index, &origin->point, &start))
 						start = origin->point;
 				}
 				else
 				{
 					start = origin->point;
 				}
-				if (point->output_index != NONE)
+				if (point->binding_index != NONE)
 				{
-					if (!path_node_point_to_world(point->output_index, &point->point, &end))
+					if (!path_node_point_to_world(point->binding_index, &point->point, &end))
 						end = point->point;
 				}
 				else
@@ -724,7 +724,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 					if (result->path_count > 0)
 					{
 						result->path_destination = result->path_entries[result->path_count - 1].point;
-						result->path_destination_sector_index = result->path_entries[result->path_count - 1].node_index;
+						result->path_destination_sector_index = result->path_entries[result->path_count - 1].sector_index;
 					}
 					else
 					{
@@ -1027,7 +1027,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			s_path_node_position point;
 			// Both the midpoint and the projection below use the point coordinates as vectors.
 			vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, 0.5f, (vector3f *)&point.point);
-			point.output_index = link->point.output_index;
+			point.binding_index = link->point.binding_index;
 
 			// With a goal and a link longer than both four units and the diameter, project the world
 			// direction to the goal onto the stored link vector, leaving a radius at each end.
@@ -1206,7 +1206,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	short count = 0;
 	s_pathfinding_node const *nodes = pathfinding->nodes;
 	long sector_index = node->sector_index;
-	short binding_index = node->entry_point.output_index;
+	short binding_index = node->entry_point.binding_index;
 
 	// Special exits come first. The settings select allowed surface types by bit.
 	short surface_index = nodes[sector_index].first_surface;
@@ -1239,7 +1239,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 						point3f const *first_vertex = &pathfinding->vertices[edge->vertices[0]];
 						point3f const *second_vertex = &pathfinding->vertices[edge->vertices[1]];
 						link->point.point = *first_vertex;
-						link->point.output_index = binding_index;
+						link->point.binding_index = binding_index;
 						vector3d_from_points3d(first_vertex, second_vertex, &link->vector);
 						link->requires_clearance = ((dword)edge->flags >> k_pathfinding_edge_requires_clearance_bit) & 1;
 						link->is_surface_link = true;
@@ -1263,7 +1263,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					{
 						break;
 					}
-					word next_sector_index = surface->destination_node_index;
+					word next_sector_index = surface->jump_destination_sector;
 					if ((long)next_sector_index == NONE || next_sector_index == (word)NONE)
 					{
 						break;
@@ -1284,13 +1284,13 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 
 					// For a jump between different frames, test the endpoints in world space unless the surface skips the test.
 					if (!(surface->transition_flags & k_skip_jump_feasibility_flag) &&
-						surface->source_output_index != surface->destination_output_index)
+						surface->source_binding_index != surface->destination_binding_index)
 					{
 						point3f const *from_vertex = &pathfinding->vertices[surface->takeoff_start_vertex_index];
 						point3f const *end_vertex = &pathfinding->vertices[surface->landing_start_vertex_index];
 						point3f start, end;
-						path_node_point_to_world(surface->source_output_index, from_vertex, &start);
-						path_node_point_to_world(surface->destination_output_index, end_vertex, &end);
+						path_node_point_to_world(surface->source_binding_index, from_vertex, &start);
+						path_node_point_to_world(surface->destination_binding_index, end_vertex, &end);
 						bool traversable = false;
 						for (short jump_type = 0; jump_type < k_jump_height_count; ++jump_type)
 						{
@@ -1317,12 +1317,12 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					s_path_link_view *link = &links[count];
 					link->target.type = surface->type;
 					link->target.index = surface_index;
-					link->sector_index = surface->destination_node_index;
+					link->sector_index = surface->jump_destination_sector;
 					link->requires_clearance = true;
 					link->is_surface_link = true;
 					link->sector_flags = sector_flags | k_pathfinding_sector_walkable_flag;
 					link->point.point = *link_point;
-					link->point.output_index = surface->destination_output_index;
+					link->point.binding_index = surface->destination_binding_index;
 					link->uses_entry_position = surface->type == _path_surface_perch_jump;
 					vector3d_from_points3d(link_point, link_end, &link->vector);
 					++count;
@@ -1356,7 +1356,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					link->sector_index = surface->destination_sector;
 					link->sector_flags = nodes[link->sector_index].flags | k_pathfinding_sector_walkable_flag;
 					link->point.point = *point;
-					link->point.output_index = binding_index;
+					link->point.binding_index = binding_index;
 					link->vector = *g_real_math_zero_vector3d;
 					link->requires_clearance = true;
 					link->is_surface_link = true;
@@ -1391,7 +1391,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					link->sector_index = surface->destination_sector;
 					link->sector_flags = nodes[link->sector_index].flags;
 					link->point.point = *point;
-					link->point.output_index = binding_index;
+					link->point.binding_index = binding_index;
 					link->vector = *g_real_math_zero_vector3d;
 					link->requires_clearance = true;
 					link->is_surface_link = true;
@@ -1428,7 +1428,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 				point3f const *first_vertex = &pathfinding->vertices[edge->vertices[0]];
 				point3f const *second_vertex = &pathfinding->vertices[edge->vertices[1]];
 				link->point.point = *first_vertex;
-				link->point.output_index = binding_index;
+				link->point.binding_index = binding_index;
 				vector3d_from_points3d(first_vertex, second_vertex, &link->vector);
 				++count;
 			}
@@ -1521,8 +1521,8 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 	real distance = FLT_MAX;
 	point3f local_end;
 	point3f local_repeller;
-	path_node_point_from_world(start->output_index, end, &local_end);
-	path_node_point_from_world(start->output_index, &input->repeller_point, &local_repeller);
+	path_node_point_from_world(start->binding_index, end, &local_end);
+	path_node_point_from_world(start->binding_index, &input->repeller_point, &local_repeller);
 	vector3f delta;
 	vector3d_from_points3d(&start->point, &local_end, &delta);
 	real length_squared = squared_length_kij(&delta);

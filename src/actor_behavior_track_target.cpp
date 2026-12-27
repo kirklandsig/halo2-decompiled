@@ -189,7 +189,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 
 					path_point_get_world_position(&view->investigation_destination, &point);
 					actor_predict_aim_origin(actor->unit_index, _aim_origin_head, &point, NULL, NULL, &predicted_aim_origin);
-					cluster = view->investigation_destination.output_index == NONE ?
+					cluster = view->investigation_destination.binding_index == NONE ?
 						view->investigation_cluster_index : structure_find_cluster_above_point(g_loaded_level_section, &point);
 					state->is_finished = ai_rate_line_of_sight(actor->object_location.cluster_index,
 						&actor->head_position, &predicted_aim_origin, cluster, NONE, probe_mode, false,
@@ -228,7 +228,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 				target.point.x = direction->i * distance + origin->x;
 				target.point.y = direction->j * distance + origin->y;
 				target.point.z = direction->k * distance + origin->z;
-				target.output_index = observation->path_position.output_index;
+				target.binding_index = observation->path_position.binding_index;
 				result = actor_set_point_goal(actor_index, &target, trace.sector_index, NONE, false);
 			}
 			else
