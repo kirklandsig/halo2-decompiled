@@ -150,7 +150,8 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 			word zone_index = iterator.unsigned_zone_index;
 			s_scenario_firing_zone *zones = g_scenario->candidate_zones;
 			s_firing_area *areas = zones[zone_index].areas;
-			// Score the area's center in world space. Byte addressing preserves the stack layout of the scoring loop.
+			// Score the area's center in world space. target is &areas[area_index].center.
+			// Byte addressing preserves the stack layout of the scoring loop.
 			s_path_node_position *target = (s_path_node_position *)((byte *)areas +
 				area_index * (long)sizeof(s_firing_area) + (long)offsetof(s_firing_area, center));
 			point3f point;
@@ -221,7 +222,8 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
 			if (!result)
 				goto done;
 		}
-		// Find a firing position in the chosen area and keep its search path for the move.
+		// Find a firing position in the chosen area. Reuse the search path for the move
+		// if one is available. A random fallback leaves no reusable path.
 		byte *scratch = ai_scratch_buffer_get();
 		s_firing_position_request request;
 		memset(&request, 0, sizeof(request));

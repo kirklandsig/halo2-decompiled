@@ -8,7 +8,8 @@
 
 /* Makes a path point from a ground contact and always returns true.
    The point is relative to the object's node if possible. Otherwise it stays in world space.
-   The low byte of the BSP key selects the node unless the key is NONE. */
+   The BSP key identifies the part of the object the contact hits.
+   Its low byte selects the node unless the key is NONE. */
 // @retail 0x210420
 bool path_point_from_ground_contact(point3f const *point, long object_index, long bsp_key, s_path_node_position *node_point)
 {

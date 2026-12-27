@@ -161,9 +161,11 @@ long __fastcall object_create_from_scenario(
 	s_scenario_object_placement const *datum, long type, long placement_index, s_scenario_block *palette,
 	bool check_local_creation, bool start_at_rest);
 
-/* Copies the pose and velocities of the object's movable rigid bodies into the object and notes whether it
-   rests. The first inactive tick keeps the last pose and velocities. Without active physics the object
-   inherits its parent's rest state or rests if it has no parent. */
+/* Updates the object's pose, velocities and rest state from physics. For a movable main body,
+   the pose comes from that body and the velocities come from the first body. If animation controls
+   the body, the object keeps its pose and its velocities are set to zero. The first inactive tick
+   keeps the last pose and velocities. Without active physics the object inherits its parent's rest
+   state or rests if it has no parent. */
 void __stdcall object_copy_physics_motion(long object_index);
 
 /* Attaches the child to a node of the parent. The child's pose is stored relative to that node, so its world
@@ -172,8 +174,9 @@ void __stdcall object_copy_physics_motion(long object_index);
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node);
 
 /* Attaches the child at the parent's marker. A child_marker_name of zero or NONE places the child's
-   origin there. A named marker that cannot be found falls back to the object's first node. Even a rejected
-   parent link leaves the child moved and inactive. */
+   origin there. A missing named marker falls back to the object's first node. The function deactivates
+   the child and tries to move it before checking the parent link. Rejection of the link does not undo
+   these steps. */
 void __stdcall object_attach_by_markers(
 	long parent_index, long parent_marker_name, long child_index, long child_marker_name);
 

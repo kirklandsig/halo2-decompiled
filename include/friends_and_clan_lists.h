@@ -119,7 +119,8 @@ extern s_online_player_data_globals g_online_player_data;
    ended, and keeps that result for the error dialog, or E_FAIL if the task no longer exists. */
 void __fastcall online_task_screen_dispose_task(c_online_task_screen *screen);
 
-/* Closes the task and takes the callback off, which makes the screen close at its next update. */
+/* Closes the task and removes the callback. The next update starts the closing animation
+   unless the screen is already closing. */
 void __fastcall online_task_screen_finish(c_online_task_screen *screen);
 
 /* Waits while the task runs, then finishes the screen and shows a dialog on failure. */

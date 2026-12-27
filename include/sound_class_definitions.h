@@ -74,8 +74,11 @@ struct s_sound_class_ducking
 	real fade_out_time; /* When releasing the previous ambience, this divides hold_time. The fade lasts one second. */
 };
 
-/* One entry per class. Voice limits apply to the same sound definition across all sources
-   and separately at each source. */
+/* Each entry sets the playback rules for one sound class. Voice limits apply to the same sound
+   definition across all sources and separately at each source.
+   Obstruction measures how much of the path from the listener to the sound is blocked.
+   Occlusion measures the loss through doors. obstruction_attenuation_scale applies to both
+   and to the loss along the path through portals. */
 struct s_sound_class_settings
 {
 	short definition_voice_limit;

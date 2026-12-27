@@ -64,9 +64,10 @@ bool __stdcall unit_action_weapon_reload_update(long unit_index, long request_ty
    The same test passes if both load timers are NONE. */
 void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long request_type);
 
-/* Plays the unit's animation for firing, chambering, charging, overheating or recovery. The request selects the
-   hand and the barrel, magazine or trigger. Both hands use the default channel for firing and skip the overlay
-   blend. Other offhand requests use the second channel. */
+/* Requests a weapon animation and returns true if it starts or is already playing as the base animation.
+   The animation shows firing, chambering, charging, overheating or recovery. The request selects
+   the hand and the barrel, magazine or trigger. Both hands use the default channel for firing
+   and skip the overlay blend. Other offhand requests use the second channel. */
 bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request);
 
 /* Attempts to throw the selected grenade and returns true only if a timed throw starts.
@@ -75,9 +76,10 @@ bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request
    and returns false even on release. */
 bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request);
 
-/* Creates the grenade on tick two and releases it on the first later tick at or past the animation event,
-   or on tick three if there is no event. After release or failed creation, returns false once neither
-   throw animation is playing. Otherwise returns true. */
+/* Advances the throw and returns true while the grenade or its animation still needs an update.
+   Creates the grenade on tick two. Releases it on the first later tick at or past the animation
+   event, or on tick three if there is no event. After release or failed creation, a later update
+   returns false once neither throw animation is playing. */
 bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_type);
 
 /* Releases a grenade that is already in the hand when the throw is broken off. */
@@ -102,12 +104,14 @@ void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long reque
    A slot already in use by the other hand leaves this hand empty. */
 void __stdcall unit_action_weapon_switch_finished(long unit_index, long request_type);
 
-/* Drops the weapon in either hand, first merging its ammunition into an identical weapon in the other hand.
-   Only a primary drop can select a replacement. */
+/* Drops the selected hand's weapon and returns true if that hand held a weapon.
+   First merges its ammunition into an identical weapon in the other hand.
+   Only a primary drop can select a replacement. A drop can delete the weapon. */
 bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request);
 
-/* Picks up an unheld weapon if the requested hand can take it. Both best-weapon modes require
-   an empty primary hand. Returns true only if the unit takes the weapon. */
+/* Tries to pick up an unheld weapon in the requested hand and returns true if the unit takes it.
+   Both best-weapon modes require an empty primary hand.
+   A failed pickup can still drop a weapon. */
 bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *request);
 
 /* Offers the unit's primary weapon to a player and returns true if the player takes it.
@@ -115,16 +119,19 @@ bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *reques
    On refusal, the unit tries to put the offered weapon back in hand. */
 bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *request);
 
-/* Opens a vehicle or a weapon that has just been set up. Opening and closing succeed if the unit or any variant
-   child, a part that the unit's model variant attaches to it, plays the animation. The request can finish it
-   immediately or hold it paused. */
+/* Requests opening and returns true if the unit or any of its variant children plays the opening animation.
+   The unit can be a vehicle or a weapon that has just been set up. A variant child is a part
+   that the model variant attaches to the unit. Opening and closing can finish matching animations
+   immediately on the unit and its immediate children, or pause playing channels on the unit. */
 bool __stdcall unit_action_begin_opening(long unit_index, s_unit_request *request);
 
-/* Closes a vehicle with the same playback options as opening. */
+/* Requests closing and returns true if the vehicle or any of its variant children plays the closing
+   animation. The playback options are the same as for opening. */
 bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *request);
 
-/* Plays the requested animation once, as an impulse, switching to the default mode if needed. An unattached
-   unit can also turn to the supplied heading. */
+/* Requests a single animation, called an impulse, and returns true if it starts or is already
+   playing as the base animation. Switches to the default mode if needed.
+   An unattached unit can also turn to the supplied heading. */
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request);
 
 /* Starts a melee animation whose primary events can cause area damage. Actors and scripts attack this way.
@@ -158,23 +165,26 @@ bool __stdcall unit_action_vehicle_entry_update(long unit_index, long request_ty
    if the seat supports opening and closing. Only channels already playing can pause. */
 bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *request);
 
-/* Starts an exit unless the rider is already leaving, boarding or being ejected. */
+/* Requests a dismount and returns true if the exit request becomes active.
+   A rider already leaving, boarding or being ejected cannot start an exit.
+   A vehicle acting as a rider detaches immediately but still gets an active exit request. */
 bool __stdcall unit_action_vehicle_exit(long unit_index, s_unit_request *request);
 
 /* Finishes a vehicle exit with the stored hurry setting and the motion from the animation. */
 void __stdcall unit_action_complete_dismount(long unit_index, long request_type);
 
-/* Leaves the vehicle without an animation. Returns true even if the unit has already left. */
+/* Leaves the vehicle without an animation and always returns true, even if the unit has already left. */
 bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_request *request);
 
-/* Keeps the exit going, restarting its animation if another has replaced it. For the first 0.2 seconds a biped
-   also pushes down on a vehicle attached to another object. The animation ends the request, so this update
-   always returns true. */
+/* Keeps the exit active and always returns true. The exit animation ends the request.
+   If another animation replaces it, the rider tries to start the exit again.
+   For the first 0.2 seconds a biped also pushes down on a vehicle attached to another object. */
 bool __stdcall unit_action_vehicle_exit_update(long unit_index, long request_type);
 
-/* Starts the animation in which a unit in a boarding seat ejects the rider of another seat, the target. If the
-   unit will take that seat and steer, it asks the seat to open and turns a local player's view to the
-   vehicle's heading. */
+/* Starts boarding from a boarding seat and returns true if the request becomes active.
+   During the animation the unit requests ejection of the rider of another seat, the target.
+   If the unit will take that seat and steer, it asks the seat to open and turns a local
+   player's view to the vehicle's heading. */
 bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *request);
 
 /* Ends boarding by leaving the vehicle or requesting ejection of the target seat's occupant and trying to take
@@ -187,8 +197,9 @@ void __stdcall unit_action_complete_boarding_transfer(long unit_index, long requ
    pushes down on a vehicle attached to another object. */
 bool __stdcall unit_action_vehicle_board_update(long unit_index, long request_type);
 
-/* Ejects the rider at once or starts the ejection animation. Immediate ejection keeps the stored death
-   request. Animated ejection records a new one. */
+/* Requests ejection and returns true if the rider leaves at once or the ejection animation
+   or its idle fallback starts. Immediate ejection keeps the stored death request.
+   Animated ejection records a new one. */
 bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *request);
 
 /* Ejects the rider with the stored death request and forces a hard landing for a biped. The two-second ban on
@@ -214,20 +225,23 @@ bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_reque
    not move. */
 void __stdcall unit_action_vertical_entry_finished(long unit_index, long request_type);
 
-/* Starts the pose for leaving a climb at the requested point and facing.
-   Returns true if the exit animation or its idle fallback starts and the request becomes active.
+/* Requests an exit from a climb and returns true if the exit animation or its idle fallback
+   starts and the request becomes active. The pose uses the requested point and facing.
    The end of _animation_exit_vertical finishes the request and selects the airborne animation. */
 bool __stdcall unit_action_exit_vertical_movement(long unit_index, s_unit_request *request);
 
-/* Takes cover at the requested point and facing. From a peek, the pose that looks out of cover, the unit returns
-   to the corresponding cover pose in place. */
+/* Requests cover and returns true if the entry animation or idle in the cover mode starts.
+   A new cover pose uses the requested point and facing. From a peek, the pose that looks
+   out of cover, the unit returns to the corresponding cover pose in place. */
 bool __stdcall unit_action_take_cover(long unit_index, s_unit_request *request);
 
-/* Peeks from cover at the requested point and facing. From a cover pose, the unit uses the corresponding peek
-   pose in place. */
+/* Requests a peek from cover and returns true if the entry animation or idle in the peek mode starts.
+   A new peek uses the requested point and facing. From a cover pose, the unit uses the
+   corresponding peek pose in place. */
 bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *request);
 
-/* Starts a named pose at the current position. */
+/* Requests a named pose at the current position and returns true if the entry animation
+   or idle in that mode starts. Success detaches the unit from its parent. */
 bool __stdcall unit_action_play_named_pose(long unit_index, s_unit_request *request);
 
 /* Leaves a pose with its exit animation and returns true only if that starts. Without the animation, leaves the
@@ -255,10 +269,12 @@ bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *reque
    and in the requested direction. A biped can also play its impact effect. The attempt ends the action. */
 bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_type);
 
-/* Starts the vault at the requested point and facing. */
+/* Requests a vault at the given point and facing and returns true if the entry animation
+   or idle in vault mode starts. */
 bool __stdcall unit_action_vault_obstacle(long unit_index, s_unit_request *request);
 
-/* Starts the climb at the requested point and facing. */
+/* Requests a climb onto an obstacle at the given point and facing and returns true if the
+   entry animation or idle in climb mode starts. */
 bool __stdcall unit_action_climb_onto_obstacle(long unit_index, s_unit_request *request);
 
 /* Starts flight immediately or requests a takeoff pose and returns true if the requested animation
@@ -274,23 +290,28 @@ void __fastcall biped_set_flying_physics(long unit_index);
 void __stdcall unit_action_enable_hover_after_takeoff(long unit_index, long request_type);
 
 /* Requests a landing at the given point and facing and returns true if the landing or its fallback succeeds.
-   If a biped fails to start the landing animation, it tries to return to idle in the default mode.
-   Only a successful return to idle clears its actions and restores walking physics on this path. */
+   The pose first tries the landing animation and then idle in flying mode.
+   If a biped is still without the landing animation, it tries idle in the default mode.
+   Only success in the default mode clears its actions and restores walking physics on this path. */
 bool __stdcall unit_action_land(long unit_index, s_unit_request *request);
 
 /* Returns the unit to idle, and a biped to walking physics, when the landing animation has ended. */
 void __stdcall unit_action_restore_walking_after_flight(long unit_index, long request_type);
 
-/* Puts the unit in one of four perch poses at the requested point and facing. A biped already moving under
-   animation control skips the entry animation. */
+/* Requests one of four perch poses at the given point and facing and returns true if the entry
+   animation or idle in the selected perch mode starts.
+   A biped already moving under animation control skips the entry animation. */
 bool __stdcall unit_action_set_perch_pose(long unit_index, s_unit_request *request);
 
-/* Leaves the current pose and keeps the target for the leap at the end of the exit animation. Without that
-   animation, leaves the pose but returns false. */
+/* Prepares a leap and returns true if the exit animation starts and the unit saves the target.
+   The unit tries to leap when the animation ends. Without an exit animation, the unit leaves
+   the pose but the function returns false. */
 bool __stdcall unit_action_leap_from_pose(long unit_index, s_unit_request *request);
 
-/* Tries to leap to the stored target at 0.01 above the minimum speed that reaches it. Without gravity, or for a
-   target right at the unit, the first solve aims straight and leaves that minimum unset. */
+/* Tries to leap to the stored target at 0.01 above the minimum speed that reaches it.
+   The first calculation aims straight and leaves the minimum speed unset if gravity is nonpositive
+   or if both the horizontal distance and the target's height above the unit are at most 0.0001.
+   This includes a target directly below the unit. */
 void __stdcall unit_action_leap_on_exit(long unit_index, long request_type);
 
 /* Plays the jump preparation animation and returns true if it starts.
@@ -300,9 +321,10 @@ bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request
 /* Makes a biped jump when the animation that prepares it has ended. */
 void __stdcall unit_action_jump_preparation_finished(long unit_index, long request_type);
 
-/* Holds the unit in a revival animation for the requested ticks. Variant 0 or 1 selects the required marker and
-   hold animation. A nonpositive tick count gives a two-second hold. A biped switches to walking physics
-   even if the hold fails. */
+/* Starts a revival hold and returns true if the unit finds the required marker and starts
+   the hold animation. Variant 0 or 1 selects both. The hold lasts for the requested ticks,
+   or two seconds for a nonpositive tick count. A biped switches to walking physics even if
+   the hold fails. */
 bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request);
 
 /* Counts down the revival hold and returns true while the hold continues.
@@ -310,8 +332,9 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
    Leaving both hold animations early ends the hold without a release. */
 bool __stdcall unit_action_revival_hold_update(long unit_index, long request_type);
 
-/* Starts to let a member of the requested squad out of a vehicle. If the vehicle's current animation is its
-   closing one, it opens first. Otherwise it plays the spawn animation at once. */
+/* Requests that a vehicle let out a squad member and returns true if opening or the spawn animation
+   succeeds. If the vehicle is closing, it requests opening first. The update then tries the spawn
+   animation. Otherwise the vehicle requests the spawn animation at once. */
 bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *request);
 
 /* Advances the vehicle's spawn request and returns true while it waits for the opening or spawn event.

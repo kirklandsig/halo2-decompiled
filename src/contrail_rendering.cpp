@@ -69,7 +69,9 @@ struct s_ribbon_vertex
 	dword color;
 };
 
-/* Packs the color like pack_color4f, with alpha in the high byte and no clamping. */
+/* Packs the color like pack_color4f, with alpha in the high byte and no clamping.
+   The four loads read alpha, red, green and blue in color4f order. The floating-point
+   stack gives them back in reverse order after scaling. */
 PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 {
 	long b, g, r, a;

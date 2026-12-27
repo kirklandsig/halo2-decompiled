@@ -14,6 +14,8 @@
 
 // Gets an object's named function value and returns whether it is on. Requires a live object even for constants.
 // Checks script blends, constants, object types and the object's definition in that order.
+// A script blend supplies a value that a script can change gradually. A matching blend counts as on
+// even when its value is zero. It keeps supplying its final value until cleared or replaced.
 // An object created by its parent's model variant asks the parent for a name it does not have.
 // @retail 0xbab40
 bool __stdcall object_find_named_value(long object_index, long name, real *value)

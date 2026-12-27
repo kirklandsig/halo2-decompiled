@@ -174,9 +174,10 @@ struct s_path_link_view
 	bool uses_entry_position;
 };
 
-// The node nearest to the goal so far, where a route ends that does not reach the goal's sector. distance is what
-// remains from there to the goal and decides alone whether the point is inside the goal radius. estimated_cost is the
-// estimate for the whole way from the start over this node to the goal.
+// Records the fallback point for a route that misses the goal sector. With a positive goal radius,
+// the search keeps the nearest entry it finds, starting with the origin. With a zero radius it keeps
+// the origin until it reaches the goal sector. distance is the remaining distance to the goal.
+// estimated_cost includes both the cost to reach this node and the remaining distance.
 struct s_path_closest_view
 {
 	byte unknown00[0x90];
@@ -744,9 +745,10 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 	return result->has_valid_path;
 }
 
-// Sets the goal of the search: the point, its sector and the radius within which a point near it will do.
-// If the goal sector is unreachable, the search accepts a point at or inside the radius.
-// path_finalize_actor_route requires that fallback point to be strictly inside.
+// Sets the goal point, its sector and the radius for accepting a nearby point.
+// If the search misses the goal sector, it accepts a fallback at or inside the radius.
+// Only a positive radius lets a nearer entry replace the start as the fallback.
+// path_finalize_actor_route requires the fallback to be strictly inside the radius.
 // @retail 0x2713c0
 void path_set_destination(s_path_search_state *state, s_path_node_position const *point,
 	long sector_index, real radius)
@@ -1055,7 +1057,8 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, fraction, (vector3f *)&point.point);
 			}
 
-			// Score the candidate entry with repeller weight, link penalty and goal heuristic.
+			// Apply the repeller weight and link penalty to the cost of reaching this entry.
+			// Add the straight-line distance to the goal to estimate the whole route's cost.
 			real distance = path_point_distance(&node->entry_point, &point);
 			real entry_distance = distance;
 			real path_distance = distance + node->path_distance;

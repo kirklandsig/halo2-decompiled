@@ -33,9 +33,11 @@ inline void map_copy_advance_for_picture(void)
 		cache_copy_advance();
 }
 
-/* Draws the progress screen if a picture is due, and otherwise waits for the next piece of the map.
-   was_in_copy_piece_state tells whether the copy was asking for one before its last step: without a buffer nothing would
-   end the wait. Other steps, including retries after a read error, still go on once in each picture. */
+/* Draws the progress screen when a picture is due. Otherwise it waits for the copy to finish a piece
+   or for the next picture to come due, whichever comes first.
+   was_in_copy_piece_state tells whether the last step tried to start a piece. If it had no buffer,
+   no copy started, so draw at once. Other steps, including retries after a read error, still run
+   once per picture. */
 inline void loading_progress_draw_when_due(real progress, bool was_in_copy_piece_state,
 	void (__fastcall *draw)(real progress))
 {

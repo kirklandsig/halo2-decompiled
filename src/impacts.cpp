@@ -62,7 +62,7 @@ enum
 enum
 {
 	k_maximum_impacts = 0x20,
-	// The scan counts up to and including this, so it passes 33 components per update.
+	// The scan includes this count, so it checks up to 33 components per update.
 	k_impact_scan_last_count = 0x20,
 	k_impact_component_b_faster_flag = 2,
 	k_joint_suppresses_impact_flag = 2,
@@ -317,7 +317,8 @@ long impacts_last_sorted(void)
 	return result;
 }
 
-// Returns true if either side still has a looping sound or an effect.
+// Returns true if the impact still has a looping sound or an effect
+// from the primary response or the material response.
 // @retail 0x22a0e0
 bool impact_has_sounds_or_effects(
 	s_impact *impact)
@@ -470,10 +471,11 @@ void impact_set_contact_from_component(
 		impact->motion_direction = object->forward;
 }
 
-// True if a contact and an impact are of the same kind, wherever they lie.
-// Both must agree on whether they share a sound. For shared sounds only the material
-// pair must also match. Other impacts also need the same component pair, friction point index
-// and shape type. The shape index is ignored.
+// Returns true if the contact matches the impact without testing position or normals.
+// Both must have the same sound sharing setting and the same materials in either order.
+// For shared sounds that is enough. Other impacts also need the same component pair
+// in either order, the same friction point index and the same shape type.
+// The shape index is ignored.
 // @retail 0x227640
 bool impacts_match(
 	long impact_component_a,

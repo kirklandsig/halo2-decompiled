@@ -495,8 +495,10 @@ enum
 
 // The inline depth matches the original's code.
 #pragma inline_depth(0)
-// Applies the animation functions of a light definition to its intensity, its color and its texture offsets.
-// Unless the lights go in step, the seed puts each at a time of its own, up to a minute later.
+// Applies the light's animation curves to its intensity, color and texture offsets.
+// For a curve with two sets of parameters, range blends between them. Zero selects the first
+// set and one selects the second. Unless the lights go in step, the seed puts each at a time
+// of its own, up to a minute later.
 // @retail 0xc0b00
 void light_animation_apply(s_light_animation const *animation, long seed, real range, real *intensity, vector3f *color, real *texture_offsets)
 {
@@ -587,8 +589,9 @@ static inline void light_scale_sphere_radius(real value, s_light_frame const *fr
 	*result = value * frame->radius_scale;
 }
 
-// Works out the origin, direction, slopes and near and far sizes of a light shape from the frame of the
-// light. The bitmap of the definition, if it has one, changes the height by its own proportions.
+// Computes the dimensions and origin of a light for drawing. A sphere uses the larger scaled radius.
+// For other shapes, it computes the direction, slopes, near and far distances and the sizes at the
+// light and at the far distance. A bitmap changes the height by its own proportions.
 // @retail 0xc1a80
 void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition)
 {
@@ -720,9 +723,10 @@ enum
 // The far distance of a shape that is a local, by its offset to match the original's code
 #define LIGHT_SHAPE_FAR_DISTANCE(shape) (*(real const *)((byte const *)&(shape) + (long)offsetof(s_light_shape, cone.far_distance)))
 
-// Returns true if the light can be prepared for drawing and writes eight corners for its distance fade sphere.
-// The first four are at the light and the last four are at its far distance.
-// The corners ignore the near distance and the radius scale. On failure, corners stays untouched.
+// Returns true if it prepares the light for drawing and writes eight corners for its distance fade sphere.
+// The caller must supply a nonspherical light. The first four corners are at the light and the last
+// four are at its far distance. They ignore the near distance and the radius scale.
+// On failure, corners stays untouched.
 // @retail 0xc35a0
 bool light_get_volume_corners(long light_index, point3f *corners)
 {
@@ -810,8 +814,10 @@ byte g_light_extra_markers_seen;
 // An axis of a light, by its offset to match the original's code
 #define LIGHT_AXIS(light, axis) ((vector3f *)((byte *)(light) + offsetof(s_light_datum, frame.axis)))
 
-// Queues the lens flare of a light, at the marker that the light is attached to or at the light itself, and its beam.
-// Both fade with the camouflage of the object unless the light ignores camouflage.
+// Queues the lens flare and beam of a lit light allowed in this view.
+// An attachment gets a flare at its first matching marker. Other lights get it at the light itself.
+// The beam starts at the light even without a flare. Both fade with the camouflage of the object
+// unless the light ignores camouflage. The callback ignores the requested visibility flags.
 // @retail 0xc3340
 void __stdcall light_submit_lens_flare(long light_index, long unused)
 {
@@ -1165,8 +1171,9 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 #include "matrix_transform.h"
 #include "slot_handler.h"
 
-// Updates a lit light's position and marks it connected even if no cluster links are made. A light without a
-// shadow can use its object's root location if its sphere center lies outside the level. The local references and
+// Updates a lit light's position and enters it in the clusters its bounding sphere reaches.
+// Marks it connected even if no cluster links are made. A light without a shadow can use its
+// object's root location if its sphere center lies outside the level. The local references and
 // single-use names match the original's code.
 // @retail 0xc2d00
 void __stdcall light_connect_to_map(long light_index)

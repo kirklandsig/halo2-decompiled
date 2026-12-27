@@ -92,19 +92,24 @@ public:
 
 	/* Return true if the widget is visible and drawable and its animation delay has elapsed. */
 	virtual bool can_render() { return ((c_ui_widget *)(void *)this)->c_ui_widget::can_render(); }
-	/* Slot 17 attaches the items as children (ui_list_navigation.cpp). */
+	/* Attaches the rows as children and gives them the list's controller mask.
+	   This calls the implementation of list slot 17 in ui_list_navigation.cpp. */
 	virtual void attach_items() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::attach_items(); }
-	/* Slots 18 and 19 supply the first row and the number of row widgets. */
+	/* Return the row array and the number of row widgets, respectively.
+	   These correspond to list slots 18 and 19. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return k_default_list_row_count; }
-	/* Slots 20 to 23 are those of c_postgame_statistics_list, which bind a row to its record, test its focus,
-	   fill in its statistics and answer its activation. */
+	/* Stand in for slots 20 through 23 of c_postgame_statistics_list. The bodies here are unused.
+	   The postgame methods bind a row to its record, test its focus, fill in its statistics and
+	   handle activation. The focus test returns true when selection is enabled and the row or
+	   one of its descendants has focus. */
 	virtual void bind_item_row(s_widget_event *item, long unused) {}
 	virtual bool focus_is_on_item(s_widget_event *item) { return false; }
 	virtual void fill_row(c_widget *item, long row) {}
 	virtual void handle_item(s_controller_reference **controller, long *item) {}
 	virtual ~c_widget() {}
-	/* Slots 1, 2 and 3 assign IDs, release records and update the list (ui_list_navigation.cpp). */
+	/* Call the list methods that assign IDs and fill rows, release owned records and update the list.
+	   These are list slots 1 through 3 in ui_list_navigation.cpp. */
 	virtual void initialize() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::initialize(); }
 	virtual void dispose() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::dispose(); }
 	virtual void update_tree() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::update_tree(); }

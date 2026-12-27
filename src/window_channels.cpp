@@ -50,7 +50,8 @@ enum
 	k_empty_focus_byte = 0xff
 };
 
-// Makes an empty window with the shared index. window_manager_initialize then gives each window its own.
+// Makes an empty window with the shared index. window_manager_initialize assigns controller indices
+// to the personal menu, submenu and dialog windows. The other windows keep the shared index.
 // @retail 0x234e43
 c_window_channel::c_window_channel() :
 	controller_slot_index(k_window_channel_shared_window),
@@ -335,8 +336,9 @@ static __forceinline c_ui_widget *widget_parent_for_user(c_ui_widget *widget, lo
 	return widget;
 }
 
-// Passes an event to the focused widget or its nearest ancestor that takes the user's input, and tells
-// whether it was handled. While the window cannot accept input, every event counts as handled.
+// Returns true if the window cannot accept input or a widget handles the event.
+// When the window accepts input, it sends the event to the focused widget or the nearest ancestor
+// that accepts this user's input. If neither accepts it, the function returns false.
 // @retail 0x23515d
 bool window_channel_dispatch_event(c_window_channel *channel, s_widget_event *event)
 {
@@ -354,7 +356,7 @@ bool window_channel_dispatch_event(c_window_channel *channel, s_widget_event *ev
 	return true;
 }
 
-// Checks that the focus is in the current screen and that this screen is neither opening nor closing.
+// Returns true if the focus is in the current screen and that screen is neither opening nor closing.
 // @retail 0x235246
 bool window_channel_can_accept_input(c_window_channel *channel)
 {

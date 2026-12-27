@@ -349,8 +349,10 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 	}
 }
 
-// Gets the place and direction of the marker an antenna hangs from. If that has moved by more than 1 unit
-// along an axis since the last call, all nodes move with it, so that the antenna is not torn out of shape.
+// Gets the position and direction of the marker an antenna hangs from.
+// If the marker is missing, object_find_markers supplies the object's first node even when it returns zero.
+// If the attachment moves more than 1 unit along any axis since the last call, all nodes move with it
+// so that the antenna keeps its shape.
 // @retail 0x116750
 void antenna_follow_marker(s_chain_record *record, s_chain_definition *definition,
 	s_location *location, point3f *origin, vector3f *direction)

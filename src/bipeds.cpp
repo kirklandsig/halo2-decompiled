@@ -1827,7 +1827,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 }
 
 /* Applies the push and spin of a hit unless the unit's definition blocks damage impulses.
-   Living bipeds take half the push and spin only if they fly or align themselves to surfaces.
+   Living bipeds take half the linear push. They spin only if they fly or align themselves to surfaces.
    A hit of strength 1.4 or less gives a biped in fallen physics no linear push, even if it is alive.
    A stronger hit marks the biped airborne, frees a fallen body from its platform and ragdoll,
    and spins a dead biped. */
@@ -2461,8 +2461,8 @@ void biped_restore_height_after_lunge(long biped_object_index)
    Kept out of line to match the original's code. */
 __declspec(noinline) bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
-/* Writes the signed height offset from the physics body to the biped in world units and returns true. Without
-   an offset it returns false and leaves the output alone.
+/* Writes the signed height offset from the physics body to the biped in world units and returns true
+   if any steps remain. With no steps, it returns false and leaves the output alone.
    After a forced crouch ends, the offset shrinks by one step per movement tick. */
 // @retail 0xe0d70
 bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset)
@@ -4534,7 +4534,7 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, 
 
 /* Applies motion and animation and returns true if the biped has a reason to wake or runs the movement step.
    A resting corpse with no reason to wake skips the step and returns false if its animation is frozen
-   or controls its motion.
+   or it holds its death pose.
    The step handles mode changes and crouching and moves bodies outside the physics world directly.
    Moving animations can persist for 0.1 seconds before idle. While standing outside multiplayer,
    the biped can lean fully to either side in a quarter second. */

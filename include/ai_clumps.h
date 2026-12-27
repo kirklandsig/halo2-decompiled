@@ -71,7 +71,7 @@ struct s_clump
 	long active_time; /* Game tick used to compare inactive clumps when reclaiming props. */
 	short minimum_prop_priority;
 	short state; /* e_clump_phase */
-	long state_time; /* Game tick when the phase began. */
+	long state_time; /* Game tick when the phase began. Squad orders can reset it to zero for idle. */
 	real prop_priority_range; /* Distance scale for scoring props. At least 50 world units. */
 	bool has_seen_enemy;
 	byte unknown31[3];

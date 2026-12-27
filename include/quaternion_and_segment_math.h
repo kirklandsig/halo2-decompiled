@@ -1,4 +1,5 @@
-/* Rotation blends and transforms, distances and intersections for lines, triangles and boxes. */
+/* Blends rotations, combines and inverts transforms, and finds distances between points and segments.
+   Also tests a ray against a sphere and a point against a triangle, and lists the corners of a box. */
 
 #ifndef QUATERNION_AND_SEGMENT_MATH_H
 #define QUATERNION_AND_SEGMENT_MATH_H

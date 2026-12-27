@@ -2,7 +2,7 @@
    The leader chooses the map and rules or a playlist for matchmaking, which the code calls a hopper.
    The lobby also searches for sessions and joins them, moves between the menus as the session changes and
    tells friends what the players do. Start with session_lobby_update_screen, which chooses the screen,
-   and session_lobby_get_status, which gives the lobby's message. */
+   and session_lobby_get_status, which gives the status code the screen uses to choose its message. */
 
 #ifndef SESSION_LOBBY_H
 #define SESSION_LOBBY_H
@@ -45,7 +45,8 @@ enum e_session_menu_state
 	_session_menu_joining
 };
 
-/* The menus have texts for these codes even though the lobby never selects them. */
+/* The menus have text for the unused status codes even though the lobby never selects them.
+   The playlist refusal codes below account for the gap from status 13 through 15. */
 enum
 {
 	_lobby_status_unused_2 = 2,
@@ -199,7 +200,8 @@ bool __fastcall session_match_has_player(long player_index);
 /* Returns the party's player index for a controller of this machine, or NONE if the controller has no player. */
 long __fastcall session_party_find_controller_player(long controller);
 
-/* Return the s_player_properties that the host assigned to a player, or a null pointer for an empty slot. */
+/* Return the s_player_properties that the host assigned to a player, or a null pointer for an empty slot.
+   The low 16 bits of player_index must select a slot from 0 through 15. Neither getter checks the range. */
 byte *__fastcall session_party_get_player_properties(long player_index);
 byte *__fastcall session_match_get_player_properties(long player_index);
 
@@ -265,8 +267,9 @@ bool __fastcall session_lobby_set_names(const word *machine_name, const word *se
    is marked to end early without statistics. */
 void __fastcall session_search_menu_join(long index);
 
-/* Starts an attempt to join a friend with all local users. An invitation allows a private session. An active
-   online round is marked to end early without statistics. Without a signed-in player the failure dialog appears
+/* Starts an attempt to join a friend with all local users. friend_record points to an XONLINE_FRIEND
+   that supplies the friend's session ID. An invitation allows a private session. An active online round
+   is marked to end early without statistics. Without a signed-in player the failure dialog appears
    on the shared window, where only the requesting controller can answer it. */
 void __fastcall session_lobby_join_target(const void *friend_record, long controller, bool is_invited);
 
@@ -325,7 +328,9 @@ long __fastcall session_join_get_result(void);
 long __fastcall session_lobby_status_string(long status);
 
 /* Returns an e_lobby_status. Matchmaking checks playlist eligibility. Other games check the map and roster.
-   Optional progress starts at zero. It reports the slowest copy from 0 to 1, or 1 when all maps are ready. */
+   Optional progress starts at zero and stays there in matchmaking or on a map failure.
+   Otherwise it reports the slowest copy from 0 to 1. A machine that has yet to report its map status
+   does not count, so progress can reach 1 before every machine is ready. */
 long __fastcall session_lobby_get_status(real *progress);
 
 /* Returns true if a local user requests a start or a shorter countdown.
@@ -338,7 +343,8 @@ bool __fastcall session_lobby_advance_countdown(long controller, long countdown,
    while the lobby shows the countdown. */
 bool __fastcall session_lobby_interrupt_countdown(long controller, long seconds);
 
-/* Returns the seconds left on the countdown, or zero both when it ends and when it is inactive. */
+/* Returns the seconds left while the lobby shows the countdown.
+   Returns zero when the timer ends, is inactive or another lobby status hides it. */
 long __fastcall session_lobby_countdown_seconds(void);
 
 /* True during the lobby countdown or while a party game starts or runs. Match start and play do not count. */

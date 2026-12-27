@@ -22,8 +22,9 @@ void __fastcall sound_voice_release(long voice_index);
 
 /* Take a reference to a matching voice or create one. Sharing requires the same ambient flag
    and callback table. Different classes must have equal base reverb gains and obstruction scales
-   differing by less than 0.0001. With callbacks, the object must match and compare must accept
-   the markers. Without callbacks, cluster and leaf must match and each position and velocity
+   differing by less than 0.0001. With callbacks, object_index must match and compare must accept
+   the markers. A looping sound stores its loop index in object_index.
+   Without callbacks, cluster and leaf must match and each position and velocity
    component must differ by less than 0.0001. Return NONE if a new voice or buffer is needed
    but unavailable. */
 long __fastcall sound_voice_find_or_create(s_voice_playing_sound const *sound);

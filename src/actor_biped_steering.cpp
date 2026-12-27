@@ -1073,8 +1073,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			pathfinding_get_sector_up(&up, (short)node->flags);
 			if (path_probe_ground_along_axis(&up, &entry_point, NULL, &collision) != NONE)
 			{
-				// The byte address is written this way to match the original's code. Store the ground normal in the
-				// same frame as the perch position.
+				// Store the ground normal in the same coordinate frame as the perch position.
+				// The byte calculation gives &collision.plane.n and matches the original's code.
 				vector3f const *normal =
 					(vector3f const *)((byte const *)&collision + (long)offsetof(s_collision_test_result, plane.n));
 				vector3f perch_normal;

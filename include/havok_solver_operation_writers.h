@@ -20,7 +20,8 @@ struct s_havok_joint_solver_pair
 	long body_b;
 };
 
-/* Contact modifiers write into the same buffers one operation word at a time. */
+/* Contact modifiers use the same row and operation buffers. term points to the next row.
+   ops points to the first word of the next operation. */
 struct s_havok_contact_operation_cursors
 {
 	void *term;

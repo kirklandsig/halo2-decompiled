@@ -155,7 +155,9 @@ public:
 	s_havok_pool_in_use_count in_use_counts[k_havok_page_class_count];
 	long unknown32c;
 
-	/* The initial scratch stack occupies the first 16 KiB. The pool takes pages after it. */
+	/* The pages array spans the allocator from offset 0x330 up to page_count at 0xf0340.
+	   The initial scratch stack uses 16 KiB. The first pool page starts 0x4010 bytes
+	   into the array, leaving 16 extra bytes for alignment before the pool pages. */
 	byte pages[k_havok_page_storage_bytes];
 	long page_count;
 	long total_block_counts[k_havok_page_class_count];

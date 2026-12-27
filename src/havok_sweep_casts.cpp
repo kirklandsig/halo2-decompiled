@@ -157,7 +157,8 @@ __forceinline long havok_sweep_cast_box_count(s_havok_sweep_box_array const &lis
 	return list.size;
 }
 
-// Finds the boxes containing the shared origin once, then follows each ray to its stopping fraction.
+// Reports the boxes each ray meets to its collector, up to that ray's stopping fraction.
+// Finds the boxes containing the shared origin once and reports them to every collector first.
 // The collector stride is in bytes.
 // @retail 0x2e3d40
 void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride)

@@ -1,5 +1,6 @@
-/* On the PC a mouse can turn the view without aim assist. A tracking weapon can still send its lock
-   to the other machines with both aim strengths set to zero. */
+/* On the PC a mouse can turn the view without aim assist. A tracking weapon can still send
+   its aim target to other machines. Two zero aim strengths tell them to use the target
+   for tracking alone. A stored weapon lock travels separately. */
 
 #ifndef MOUSE_AIM_H
 #define MOUSE_AIM_H

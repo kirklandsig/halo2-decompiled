@@ -93,9 +93,9 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 	result->z = vector->k * distance + point->z;
 }
 
-// Tries to start a move toward walkable ground that the path search did not reach. True means the move started.
-// The ground is divided into sectors, and only one outside the search qualifies. With a null path, any walkable
-// sector does.
+// Returns true if the actor starts a move toward walkable ground in this direction.
+// The ground is divided into sectors. Only a sector outside the path search qualifies.
+// With a null path, any walkable sector qualifies.
 // A later firing position search tests whether the actor is still isolated.
 // @retail 0x1c19b0
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
@@ -153,7 +153,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		{
 			break;
 		}
-		// The probe writes the ground point to location and returns the sector index or NONE.
+		// The probe returns the sector index or NONE. It writes the ground point to location
+		// on a hit and copies end there on a miss.
 		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, &location, &collision.result);
 		// Measure rise from the actor's height or the last probe, and drop from the fixed origin.
 		if (!(height + k_maximum_probe_rise > collision.result.point.z) ||
@@ -226,7 +227,8 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	return result;
 }
 
-// Tries up to eight headings from front to back until one starts a move. Always returns true.
+// Tries up to eight headings from front to back and always returns true, even if no move starts.
+// The scan stops at the first heading that starts a move.
 // @retail 0x1c1e70
 bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 {

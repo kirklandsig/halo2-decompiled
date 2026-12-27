@@ -535,6 +535,8 @@ static __forceinline void havok_contact_advance_operation_cursor(unsigned long *
 
 // Writes the rows and operations for all contact points of two bodies.
 // The caller supplies at least one point, with properties in the same order.
+// A point with nonzero flags must immediately follow an unpaired point with zero flags.
+// The builder replaces the preceding operation with one that solves both normals together.
 // Each contact contributes a normal row, which keeps the bodies apart, and has its stored distance updated.
 // A positive friction limit adds two shared friction axes at the mean contact position.
 // Multiple contacts can also resist rotation about the normal.

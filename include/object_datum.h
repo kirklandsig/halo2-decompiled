@@ -126,7 +126,7 @@ struct s_object_common_datum
 	short name_index;  /* scenario object name, or NONE */
 	byte bsp_index;  /* departure BSP for the next map transition, 0xff if unspecified */
 	char map_item_index;  /* NONE until assigned a map item */
-	byte bsp_policy;
+	byte bsp_policy;  /* 0 allows transitions, 1 requires the origin BSP, 2 uses the scenario BSP mask */
 	char variant_index;  /* index in the model, or NONE */
 	byte ai_flags;
 	byte awake_ticks;  /* initial countdown for animated objects */

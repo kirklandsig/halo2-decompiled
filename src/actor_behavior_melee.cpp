@@ -371,7 +371,7 @@ void __stdcall actor_behavior_leap_melee_control(long actor_index, s_slot *slot)
 	}
 }
 
-// Returns true if the actor can start a melee attack with the timing of the leap animation.
+// Initializes a melee attack with the timing of the leap animation and returns true on success.
 // @retail 0x1ab380
 bool __stdcall actor_behavior_leap_melee_start(long actor_index, s_slot *slot)
 {
@@ -577,7 +577,9 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 				memset(&request, 0, sizeof(request));
 				request.melee_animation.animation_variant = state->strike_type;
 				request.type = _unit_request_melee;
-				// Copy only the horizontal heading. Keep byte addressing for the local request's stack layout.
+				// Copy only the horizontal heading into request.melee_animation.facing.xy.
+				// Both addresses below are &request.melee_animation.facing.xy.
+				// Keep byte addressing for the local request's stack layout.
 				*(point2f *)((byte *)&request + (long)offsetof(s_unit_request, melee_animation.facing.xy)) =
 					strike_direction.xy;
 				request.melee_animation.has_melee_facing = true;
@@ -798,7 +800,8 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					memset(&request, 0, sizeof(request));
 					request.melee_animation.animation_variant = _actor_strike_normal;
 					request.type = _unit_request_melee;
-					// As in the running strike, keep the byte offset to the local request's horizontal heading.
+					// request_facing points to request.melee_animation.facing.xy.
+					// As in the running strike, keep the byte offset for the local request's stack layout.
 					point2f *request_facing = (point2f *)((byte *)&request +
 						(long)offsetof(s_unit_request, melee_animation.facing.xy));
 					*request_facing = strike_direction.xy;

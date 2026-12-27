@@ -19,6 +19,9 @@ struct s_havok_hull_vertex_layout;
 struct s_havok_first_shape_vertex;
 struct s_havok_hull_coordinate_rows;
 
+/* Reads vertex zero from the first coordinate block of c_shape_array_members.
+   source occupies the same place as blocks.data. get clears the fourth component,
+   while gather puts the encoded vertex index there even for vertex zero. */
 class c_havok_hull_first_vertex
 {
 public:

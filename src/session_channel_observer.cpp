@@ -774,8 +774,10 @@ bool network_observer_channel_has_voice(long channel_index, bool target, long *v
 	return result;
 }
 
-// Tells whether the channel is due for a packet that keeps the link to or from a host alive. It is due after a
-// gap in reliable sends if, for any owner, this machine or the one at the other end is the host.
+// Returns true when the channel needs a reliable packet to keep the connection open.
+// The connection must have reached the establishing state, the gap in reliable sends must be long enough
+// and at least one owner must accept the channel. A live session accepts links to or from its host.
+// The simulation watcher accepts every channel it owns.
 // @retail 0x77940
 bool network_observer_channel_needs_host_keepalive(s_network_observer *observer, long channel_index)
 {
@@ -2149,9 +2151,10 @@ void network_observer_finish_bandwidth_cycle(s_network_observer *observer)
 	observer->cycle_start_time = now;
 }
 
-// Takes in one acknowledgement: updates the average delay and the interval between replies and can end a
-// backoff. It gives the old limits back once the wait has reached the configured multiple of the larger of
-// the current delay and the delay when backoff began. Without an acknowledgement the limits stay low.
+// Counts the acknowledged bytes, updates the average delay and interval between replies and checks
+// whether backoff can end. The wait is the configured multiple of the larger of the current delay and
+// the delay when backoff began. Once the wait ends, an acknowledgment restores the saved limits.
+// A budget cut during backoff can lower those saved limits. Without an acknowledgment the limits stay low.
 // @retail 0x79660
 void network_observer_channel_receive_sample(s_network_observer *observer, long index, long bytes, long delay, long stream_delay)
 {
@@ -2356,7 +2359,8 @@ static inline bool observer_party_get(c_network_game_session **session)
 	return result;
 }
 
-// Returns the live match session under the same conditions as the party lookup.
+// Returns true and writes the match session if the manager is initialized and the session has a nonzero
+// state. Otherwise it returns false and leaves the output untouched.
 static inline bool observer_match_get(c_network_game_session **session)
 {
 	bool result = false;
@@ -2967,7 +2971,7 @@ invalid_request:
 			goto send_refusal;
 		}
 
-		// Match the full machine address to a channel still in use by a session.
+		// Match the full machine address to a channel that still has at least one owner.
 		long key_index;
 		XNKEY key;
 		XNADDR remote;
@@ -3082,8 +3086,9 @@ void network_observer_update(s_network_observer *observer)
 	network_observer_set_voice_restriction(observer);
 }
 
-// Gives each surviving channel a new link connection once the connection pool is available again. The channel then
-// resumes its attempts to reach the same machine.
+// Tries to give each surviving channel a new link connection once the connection pool is available again.
+// A channel that gets a connection resumes its attempts to reach the same machine.
+// If allocation fails, the channel closes and cannot retry until it has a connection slot.
 // @retail 0x78900
 void network_observer_recreate_connections(s_network_observer *observer)
 {

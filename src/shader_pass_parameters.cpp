@@ -601,8 +601,9 @@ void shader_inputs_set_context(void *context)
 	}
 }
 
-// Evaluates a shader animation curve using an input from the context or frame time divided by the period.
-// The two names are string handles. With input_name zero, frame time replaces the sampled input.
+// Returns the animation curve's fraction from 0 to 1. The caller maps it to a scalar range or selects a color.
+// The two names are string handles. input_name selects an input from the context.
+// With input_name zero, frame time divided by the period replaces the sampled input.
 // range_name selects the blend between the two ranges of a curve that has both.
 // Time inputs need a curve header. Only periodic curves keep the whole cycles of the time input.
 // @retail 0x1b230
@@ -1566,8 +1567,10 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 	}
 	else
 	{
-		// The program was put together from parts: only the chosen form of a part takes its colors, and its stages
-		// follow the ones before it.
+		// The program consists of parts. Skip colors for blocks that the part's switch does not select.
+		// Each part follows the preceding parts. remapping gives its first stage in the program.
+		// Add that first stage to the target's stage within the part. The final stage has its own
+		// constants and needs no adjustment.
 		s_shader_combiner_part const *parts = TABLE_ENTRY(s_shader_combiner_part, definition->combiner_parts, SHADER_RANGE_FIRST(part_range));
 		for (long i = 0; i < SHADER_RANGE_COUNT(*range); ++i)
 		{
@@ -1618,7 +1621,8 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 	}
 }
 
-/* The render states that hold the pixel constants of the eight regular stages, one state for each */
+/* Each of the eight regular stages has two pixel constants. The first eight render states
+   hold constant 0 for all stages. The next eight hold constant 1. */
 enum
 {
 	k_render_state_pixel_constant0 = 10,

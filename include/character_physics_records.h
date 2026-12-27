@@ -290,7 +290,11 @@ enum
 };
 
 /* The move returned by character_physics_compute_move. The low bits report slipping (0),
-   clearance to stand (1), a request to end the mode (2) and motion with a platform (3). */
+   clearance to stand (1), a request to end the mode (2) and a successful platform velocity sample (3).
+   The last bit stays set even when conveyor motion replaces the sampled velocity.
+   Walking writes rotation when it samples a platform or uses a supporting body's motion.
+   A platform supplies the identity rotation. A supporting body supplies its change in orientation.
+   The move initializer leaves rotation untouched. */
 struct s_biped_physics_move
 {
 	union

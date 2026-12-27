@@ -3132,7 +3132,7 @@ const dword g_render_device_default_capabilities[53] = {
 };
 dword g_render_device_capabilities[53];
 
-// Creates a device with the default 640 by 480 settings; false if that fails.
+// Creates a device with the default 640 by 480 settings and returns true if the device exists.
 // @retail 0x12490
 bool render_device_create_basic()
 {
@@ -3174,6 +3174,7 @@ bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap)
 	D3DSURFACE_DESC description;
 	D3DSurface_GetDesc(surface, &description);
 	// The first fields are written by offset to match the original's code.
+	// The first word is s_bitmap_element::signature, the bitmap tag code.
 	memset(bitmap, 0, sizeof(s_bitmap_element));
 	*(dword *)bitmap = 'bitm';
 	*(short *)(bitmap + offsetof(s_bitmap_element, width)) = (short)description.Width;
@@ -3496,6 +3497,8 @@ void render_projection_set_constants(bool scaled, real const *projection, real *
 
 // Gets both back buffers and the depth buffer and returns true if all required surfaces and textures exist.
 // The textures read the back buffers as colors and the depth buffer as either colors or depths.
+// The depth setup still reads the first back buffer and the depth surface if the initial check fails.
+// Both must exist for those reads.
 // @retail 0x14600
 bool frame_buffers_create()
 {
@@ -5170,8 +5173,11 @@ void shader_update_render_textures(long tag, long stage)
 	}
 }
 
-// Applies the shader pass at the part's screen scale. Shadow casters get a depth offset, which keeps a lit
-// surface from shadowing itself. source is the s_geometry_part_range.
+// Applies the shader pass at the part's screen scale.
+// The queue stores a quarter of the projected diameter in pixels as screen_size_weight.
+// Multiplying by four restores the scale before rounding and clamping losses.
+// Shadow casters get a depth offset to keep a lit surface from shadowing itself.
+// source is the s_geometry_part_range.
 // @retail 0x4d9c0
 void visible_part_apply_shader(byte const *source, long stage, byte screen_size_weight, short entry_index,
 	long shader_tag, long group, long pass, long variant)
@@ -5507,8 +5513,9 @@ struct s_shader_variant_lookup
 	long program;
 };
 
-// Applies one pass of a material and loads its vertex program. Without a tag the pass is that of the default
-// material, but the program is still looked up with the missing tag.
+// Applies one pass of a material and loads its vertex program.
+// The pass uses a fixed texture detail scale of 640.
+// Without a tag the pass uses the default material. The program lookup still uses the missing tag.
 // @retail 0x4b2d0
 void material_pass_select(long tag, long group, long variant, long stage, long pass_index)
 {
@@ -6099,6 +6106,7 @@ enum { k_model_without_object_detail_level = 4 };
 
 // Draws a whole model without an object from given node transforms, if its sections are loaded.
 // It uses the passes of the transparent stage and only parts that take no light from a lightmap.
+// Each pass uses a fixed texture detail scale of 1024.
 // When it sets the shader input context, it leaves that context pointing to a local variable
 // that is no longer valid after the call.
 // @retail 0x4c690
@@ -6671,7 +6679,8 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
 {
 	point2f rotations[k_sprite_strip_limit];
 	s_sprite_strip_point midpoints[k_sprite_strip_limit];
-	// The states, and the bitmap or the round spot
+	// A missing tag selects the round spot. For a supplied tag, the fallback is
+	// bitmap 1 of the default flat bitmap tag.
 	if (filtered)
 	{
 		if (!g_sprite_render_state_dirty)
@@ -7362,7 +7371,11 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 		g_render_pixel_shader_definition.PSCombinerCount =
 			4 | k_combiner_constants_per_stage | k_combiner_choose_by_high_bit;
 		g_render_pixel_shader_definition.PSConstant0[0] = record->colors[0];
-		// Only the first stage changes the second color's opacity.
+		// Stage 0 uses the bitmap's blue channel and a scaled copy of the second color's
+		// opacity to set the weight for mixing the first two colors in stage 1.
+		// Only stage 0 changes the second color's opacity.
+		// Stage 2 adds or subtracts a share of the fourth color and sets a new alpha.
+		// Its high bit selects the third color or the mixed result in stage 3.
 		real scaled = record->alpha_scale * 8.0f;
 		real denominator = scaled > 1.0f ? scaled : 1.0f;
 		g_render_pixel_shader_definition.PSConstant1[0] = (record->colors[1] & k_pixel32_rgb_mask) | pack_alpha(1.0f / denominator);
@@ -7724,7 +7737,8 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
 	}
 	g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 	// Stage 0 copies the second vertex color's alpha into the first color register.
-	// The next stage uses that alpha to fade the ribbon according to the blend mode.
+	// Unless k_contrail_keeps_strength_flag is set, the fade uses that alpha according
+	// to the blend mode. It runs in stage 3 for a bright core and stage 1 otherwise.
 	if (!(flags & k_contrail_keeps_strength_flag))
 	{
 		switch (((s_contrail_shader *)shader)->blend_mode)
@@ -8092,9 +8106,12 @@ void view_stack_pop()
 // code.
 #pragma inline_depth(0)
 
-// Draws the scene in one pass, or in two depth layers for a full-screen depth blur that has a positive split
-// distance and a target for the near layer. The two layers then get blur strengths of their own.
-// _view_mode_small and views that skip screen effects always use one pass.
+// Draws the scene in one pass or in two depth layers with separate blur strengths.
+// Two layers require a full-screen view, active depth blur, a positive split distance,
+// a target for the near layer and a frame mode that allows screen effects.
+// _view_mode_small and skip_effects always give one pass.
+// skip_effects suppresses bloom, lens flares and depth blur. Scenario screen effects
+// still have their own checks in scenario_screen_effects_draw.
 // @retail 0x13680
 void render_view_draw_scene(bool skip_effects)
 {

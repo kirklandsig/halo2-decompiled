@@ -85,9 +85,10 @@ void __fastcall material_effects_play(
 	c_surface_material_index hit_material_index, point3f const *point, vector3f const *surface_normal,
 	long impact_direction, s_location const *location, real sound_scale);
 
-/* Finds the global material that decides how an object takes damage and returns material_index, where it writes it.
-   A biped has one for its living and one for its dead body. Otherwise the first damage record of the model supplies
-   it, or g_surface_material_none if there is none. */
+/* Writes the object's global damage material index to material_index and returns that pointer.
+   For a biped, first try the material for its living or dead body. If that material is NONE,
+   or the object is not a biped, use the default material from the model's first damage record.
+   If there is no such record, write g_surface_material_none. */
 short *__fastcall object_resolve_damage_material(long object_index, short *material_index);
 
 #endif

@@ -25,8 +25,8 @@ public:
 	virtual void initialize();
 	/* Drops the pending deletion when the list closes. */
 	virtual void dispose();
-	/* Refreshes the cache for the visible rows, or rebuilds the list after an edit or deletion. Waits until
-	   no saved game request is outstanding. */
+	/* Refreshes the cache for the visible rows. Rebuilds the list first when an edit ends or
+	   a pending deletion clears. Both steps wait until no saved game request is outstanding. */
 	virtual void update_tree();
 	/* Returns the row widgets. get_item_count gives their capacity, including unused rows. */
 	virtual void *get_item_data() = 0;
@@ -45,8 +45,9 @@ public:
 	   adds the gamertag if present. */
 	virtual word const *profile_list_get_display_name(long file_index, bool append_gamertag);
 	/* Opens the keyboard with the first free name and returns true, or shows a storage error
-	   and returns false. In the sign-in list, a new profile signs in if nobody is signed in yet.
-	   Otherwise it opens for editing. */
+	   and returns false. In the sign-in list, a new profile starts sign-in if nobody is signed
+	   in yet. The player may need to choose an online account. Otherwise, if someone is
+	   already signed in, the new profile opens for editing. */
 	bool profile_list_prompt_new_name(long controller);
 	/* Creates, edits or signs in with the selected profile. Offers to delete an unreadable file. */
 	void profile_list_on_selection(s_controller_reference **controller, long *item);

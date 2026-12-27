@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* The kinds of source that a sound can have. Each is a table of callbacks that a playing sound calls to find its
-   position, to move its unit's animation and to clean up when it stops. The tables are at the end. The callbacks that
-   find the position and move the animation are in sound_source_updates.cpp. */
+/* Defines the callbacks for object, weapon, impulse and directional sounds. The tables are at the end.
+   The callbacks here compare sources for voice sharing and voice limits, adjust the mix and clean up
+   when a sound stops. The callbacks that find the sound's position and move its unit's animation
+   are in sound_source_updates.cpp. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"

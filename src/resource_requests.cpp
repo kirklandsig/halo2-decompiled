@@ -555,9 +555,9 @@ bool lightmap_request_instance_bitmap(long instance_index)
 	return result;
 }
 
-// Requests a render model's geometry and reports whether all the requested sections were already linked to cache
-// blocks. With bitmaps disabled, requests only the first detail level of each permutation. Otherwise requests all
-// sections.
+// Requests a render model's geometry and returns true if all requested sections already have cache blocks.
+// A permutation is one version of a model region. With bitmaps disabled, the game requests only the first
+// detail level of each permutation. Otherwise it requests all sections.
 // @retail 0x16e950
 bool render_model_request_geometry(long tag_index, short mode)
 {
@@ -602,8 +602,8 @@ bool render_model_request_geometry(long tag_index, short mode)
 // This bit sets none of the cache's load, wait or lock flags.
 enum { k_sound_chunk_touch_only = 0x8 };
 
-// Checks whether the first chunk of every sound permutation is loaded. The call only touches the chunks in the
-// cache, without starting reads for missing ones.
+// Returns true if the first chunk of every variation of the sound is loaded.
+// Each variation is called a permutation. The check marks cached chunks as used and starts no reads.
 // @retail 0x16ea60
 bool sound_first_chunks_are_loaded(long sound_index)
 {
@@ -1283,7 +1283,8 @@ void camera_observer_apply_effects(long user_index)
 	up = matrix.up;
 	point3f point = matrix.position;
 
-	// If normalizing the axes fails, the camera uses the default orientation.
+	// Normalize both axes if needed. Use the default orientation if they still lack unit length
+	// or are not perpendicular to each other.
 	if (!vectors_are_orthonormal(&forward, &up))
 	{
 		vector3f_normalize_or_default(&forward, g_real_math_forward3d);

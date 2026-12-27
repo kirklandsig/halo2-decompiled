@@ -42,7 +42,7 @@ extern s_slot_joint_action_handler_unpadded g_actor_behavior_vehicle_enter;
 long __fastcall vehicle_get_outermost(long object_index);
 
 /* Returns the index of the first steering seat in the combined list for the outermost vehicle
-   and its attached variant units. Pass a vehicle as object_index.
+   and the units its model variant attaches to it. Pass a vehicle as object_index.
    The combined index can differ from the seat's index on its owner.
    If supplied, seat_object_index receives the owner. Both indices are NONE if no steering seat is found. */
 short __fastcall vehicle_find_driver_seat(long object_index, long *seat_object_index);

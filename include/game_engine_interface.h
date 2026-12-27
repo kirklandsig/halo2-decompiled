@@ -56,7 +56,8 @@ public:
 	virtual void update_player(long player_index) {}
 	virtual bool can_pick_up_objective(long player_index, long object_index) { return true; }
 	virtual void on_player_at_objective(long player_index, long object_index) {}
-	/* Runs once per tick after all player updates. */
+	/* Updates the game mode for the whole match, including its objectives and scoring.
+	   Runs once per tick after all player updates. */
 	virtual void update() {}
 	/* Returns the player's target movement speed as a multiple of normal speed.
 	   A multiplier of 1 gives normal movement speed. */

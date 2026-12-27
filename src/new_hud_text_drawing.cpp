@@ -23,7 +23,8 @@
 /* The width and height in pixels of the space in which a text is measured, before it is placed. */
 enum { k_text_measure_size = 1000 };
 
-// Draws a text widget at its anchor, moved by the offset for the layout size and by the widget's functions.
+// Draws a text widget at its anchor after applying the layout offset and the widget's transform.
+// The transform moves the text along the widget's rotated axes. The letters stay upright at their original size.
 // Skips the draw while characters are still loading, but leaves the widget's font set.
 // @retail 0x22aa16 standard
 void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data,

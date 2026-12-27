@@ -1003,7 +1003,7 @@ bool session_state_text_is_pulsing(long status)
 	return result;
 }
 
-/* This warning explains why a player with guests still signed in cannot sign out. */
+/* Warn the player on this controller that they cannot sign out while their guests are still signed in. */
 // @retail 0x2512d3
 void session_lobby_warn_guests_signed_in(long controller)
 {
@@ -2081,8 +2081,8 @@ void c_session_lobby_screen::update_countdown(bool leads_party)
 	}
 }
 
-/* Starts the countdown. Each further press cuts off one second until three remain. Only a failed start plays the
-   error sound. */
+/* Request a countdown start or a shorter countdown. While more than three seconds remain,
+   each further press requests one second less. Only a failed start plays the error sound. */
 // @retail 0x25106c
 void session_lobby_start_countdown(long controller)
 {
@@ -3115,7 +3115,8 @@ void c_network_squad_browser_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// The lobby shows the variant's game type icon and up to five settings.
+// Show the variant's game type icon and up to five settings, and update the last game's results label.
+// Even without a variant, show the label if the last game has players and hide it otherwise.
 // @retail 0x2501c0
 void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_game_variant *variant)
 {

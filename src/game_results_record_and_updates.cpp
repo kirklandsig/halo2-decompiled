@@ -989,7 +989,8 @@ CHECK_LAYOUT(offsetof(s_game_results_player, configuration.rating_points) ==
 	offsetof(s_game_results_player, configuration) + offsetof(s_player_settings_block, rating_points));
 
 // g_game_results.players[index] begins at the active flag, four bytes into the entry.
-// The four bytes after the entry hold the standing, a spare byte and the score.
+// Its standing, spare byte and score occupy the first four bytes of the next entry.
+// For the last player they occupy the four bytes after the last entry.
 // s_game_results_player names the team and rating fields.
 // This lookup must start at the whole results object even when the console names the player records separately.
 #define RESULT_PLAYER_AT(index) \

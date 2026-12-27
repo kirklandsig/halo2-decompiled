@@ -1838,7 +1838,8 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	dword effect_flags = 0;
 
 	/* Only a missed downward probe gives an airburst. A shot with no probe length, a parent or
-	   resting physics keeps its previous material. Material effects play at most once. */
+	   resting physics keeps its previous material. If the impact response calls for detonation,
+	   the impact handles the material effects and the explosion skips them. */
 	if (probe_length == 0.0f || projectile->parent_object_index != NONE ||
 		(projectile->motion_state_flags & k_motion_at_rest))
 	{
@@ -2354,7 +2355,8 @@ PRIVATE inline long projectile_sound_start(s_sound_position const *position, rea
    next bounce. It adds only the change to velocity, so it does not reflect the motion that guidance
    and gravity add during the tick.
    A client can use the shield material without applying damage. For network copies that stick
-   or detonate, the client waits for the host's impact event. */
+   or detonate, the client skips local impact effects and sounds. It plays them only if the host
+   sends an impact event. The host skips the event when the speed into the surface is too low. */
 // @retail 0xfaa60
 void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_collision_test_result const *collision,
 	point3f *end_point, vector3f *bounce_velocity, long collision_count)

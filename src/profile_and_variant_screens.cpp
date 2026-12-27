@@ -935,8 +935,9 @@ void c_xbox_live_message_display_screen::update_details()
 	}
 }
 
-// Takes the parts of the message once the service has sent them. Text and voice mail are only for a user who may
-// use voice. A recording that is too large to come with the message starts a download of its own.
+// Reads the message details when the service finishes sending them. Only a user who may use voice gets
+// text and voice mail. If the service reports that the buffer is too small, the screen requests a separate
+// download. Only that download supplies the byte count needed for playback.
 __forceinline void c_xbox_live_message_display_screen::read_details()
 {
 	if (details_task_index != NONE)
@@ -1887,7 +1888,7 @@ c_ui_screen *__stdcall emblem_background_screen_load(s_screen_parameters *parame
 	return screen;
 }
 
-/* the screen id of each kind of emblem */
+/* Returns the screen ID for choosing the foreground or background of the emblem. */
 static __forceinline long emblem_screen_id(long mode)
 {
 	long screen_id;
@@ -2179,7 +2180,8 @@ void c_player_model_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// Focuses the profile's model if it is a valid choice.
+// Tries to focus the profile's model. The validity check accepts NONE and models 0 through 3.
+// Only models 0 and 1 have rows in this list.
 // @retail 0x2c8b05
 void c_player_model_screen::on_loaded()
 {
@@ -3511,7 +3513,8 @@ c_choose_model_list::c_choose_model_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-// Sets the profile's model, the first one if the row is unknown, and requests a return to the previous menu.
+// Sets the profile's model and requests a return to the previous menu.
+// An invalid model code selects the first model. The check accepts NONE and models 0 through 3.
 // @retail 0x2cb4a2
 void c_choose_model_list::handle_item(s_controller_reference **controller, long *item)
 {

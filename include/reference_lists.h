@@ -1,4 +1,5 @@
-/* Lists of references in a pool, each with a key and data of its own. */
+/* Lists of references in a pool. Each reference has a key and a link to the next reference.
+   It can also hold data of its own. */
 
 #ifndef REFERENCE_LISTS_H
 #define REFERENCE_LISTS_H

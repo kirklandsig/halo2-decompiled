@@ -162,8 +162,9 @@ static inline s_object_common_datum *relocation_object(long index)
 }
 
 // Hides and detaches a unit after a failed move. The next spawn can reuse it.
-// Until the player has a unit again, the last known cluster comes from the target's root,
-// or from the hidden unit's root if there is no target.
+// Until the player has a unit again, the game uses previous_unit_index to find the player's
+// last known cluster, the region of the level the player occupied. It takes the cluster from
+// the target's root or from the hidden unit's root if there is no target.
 // @retail 0x14ee20
 void player_reserve_unit_for_respawn(long player_index, long target_index)
 {

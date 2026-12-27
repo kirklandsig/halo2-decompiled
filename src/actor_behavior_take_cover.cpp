@@ -202,9 +202,10 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	return result;
 }
 
-// Ends the peek by asking the unit to leave its pose and releasing its dynamic firing points.
-// An accepted return to cover after a hit preserves both. A unit waiting for its squad
-// keeps its firing points even when it leaves the pose.
+// Ends the peek by asking the unit to leave its pose and giving up its claim to the object's firing positions.
+// These positions move with the object and are called dynamic firing points.
+// An accepted return to cover after a hit preserves both the pose and the claim.
+// A unit waiting for its squad keeps its firing points even when it leaves the pose.
 // @retail 0x1ac270
 void __stdcall actor_behavior_peek_stop(long actor_index, s_slot *slot)
 {
@@ -713,8 +714,9 @@ s_slot_action_handler g_actor_behavior_vehicle_reposition =
 static c_slot_mask_initializer actor_vehicle_reposition_initialize_mask(g_actor_behavior_vehicle_reposition.head.mask,
 	g_actor_behavior_vehicle_reposition_mask);
 
-// Keeps the current route or seeks a firing position beyond the preferred range.
-// Returns true if no new route is needed yet or the actor adopts a position.
+// Returns true if the actor cannot update its path yet, is still following its route
+// or adopts a new firing position.
+// The search favors positions beyond the preferred range from the target.
 // A new search fails without vehicle settings or if the actor cannot adopt a position.
 // In forward flight the vehicle can roll toward its first destination while facing a flying target.
 // @retail 0x1ad6a0

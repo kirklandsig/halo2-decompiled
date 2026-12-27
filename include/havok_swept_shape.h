@@ -138,7 +138,8 @@ public:
 		return dot + radius;
 	}
 
-	/* Tests the child directly, ignoring the sweep offset. */
+	/* Returns the child's ray result unchanged as four floats.
+	   The ray tests the child directly and ignores the sweep offset. */
 	virtual s_havok_swept_ray_result cast_ray(long ray, long hit);
 
 	/* Casts the ray and reports a hit to the collector, with the shape key and the normal in world space.

@@ -521,10 +521,10 @@ bool texture_cache_format_can_use_shared_pixels(long cache_format)
 	return result;
 }
 
-/* Requests a bitmap ahead of use and returns true only if its full-size level is already loaded.
-   Marks an existing full-size block as used even while the read runs. Without a block, adds the bitmap
-   to the requests unless it is there already or the pool is full. A closed pool does nothing and returns
-   false. */
+/* Requests a bitmap ahead of use and returns true if the request pool is open and the full-size read
+   has finished. Even a short read counts. Marks an existing full-size block as used while the read runs
+   or after it finishes. Without a block, adds the bitmap to the requests unless it is there already or
+   the pool is full. A closed pool does nothing and returns false. */
 // @retail 0x12cc10
 bool texture_cache_bitmap_request(s_bitmap_data *bitmap)
 {
@@ -1200,8 +1200,9 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level,
 }
 
 // Loads and pins the bitmap's eligible levels and returns true if every one has a cache block.
-// Waits for the reads and keeps the levels pinned until the map closes. Skips reduced levels of
-// 1 KB or less. If any allocation fails, returns false and leaves successful allocations pinned.
+// A level needs a file location and a nonzero size. Reduced levels must exceed 1 KB.
+// Waits for the reads and keeps the levels pinned until the map closes.
+// If any allocation fails, returns false and leaves successful allocations pinned.
 // @retail 0x12cb80
 bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 {
@@ -1295,9 +1296,10 @@ static inline s_physical_block *texture_cache_block_try_get(s_page_cache_allocat
 	return block;
 }
 
-// Returns the texture of a bitmap, loading it if the flags (k_bitmap_fetch_*_flag) ask for that. Unless they
-// ask for the full size only, a miss uses the last resident level found, then shared pixels, then a default
-// texture if still waiting or NULL.
+// Returns the texture of a bitmap, loading it if the flags (k_bitmap_fetch_*_flag) ask for that.
+// A full-size-only miss returns NULL. Otherwise a miss uses the smallest resident level, then shared
+// pixels, then a default texture if still waiting or NULL. The search runs from full to quarter size
+// and keeps the last resident level it finds.
 // @retail 0x12ce00
 D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias)
 {

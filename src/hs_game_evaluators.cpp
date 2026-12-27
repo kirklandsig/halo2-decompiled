@@ -2884,7 +2884,8 @@ extern s_hs_builtin_signature const g_hs_set_region_state_signature =
 	{ _hs_type_object, _hs_type_string_id, _hs_type_model_state }
 };
 
-/* [112, 113] These tests use an angle in degrees and succeed if any listed unit faces the object or flag. */
+/* [112, 113] Report true if any listed unit faces the object or flag within the given angle.
+   The angle is in degrees. Both tests ignore obstacles. */
 // @retail 0x2a2760
 void __stdcall hs_units_can_see_object(short function_index, long thread_index, bool initialize)
 {
@@ -7930,7 +7931,9 @@ extern s_hs_builtin_signature const g_hs_command_move_heading_signature =
 	{ _hs_type_real, _hs_type_real, _hs_type_real }
 };
 
-/* [402] Converts the wait in seconds to game ticks before suspending the thread. */
+/* [402] Makes the current actor's command script wait for the given number of seconds.
+   The command rounds the duration to game ticks before suspending the thread.
+   A negative tick count never expires. */
 // @retail 0x2a7690
 void __stdcall hs_command_wait(short function_index, long thread_index, bool initialize)
 {
@@ -8032,7 +8035,9 @@ extern s_hs_builtin_signature const g_hs_command_set_speed_signature =
 	{ _hs_type_real }
 };
 
-/* [407] The actor receives a grenade before trying to throw it toward the script point. */
+/* [407] Orders the actor to throw a grenade toward a script point.
+   The actor receives a grenade before trying the throw.
+   The second argument selects a throw setting from 0 through 2. Other values select 0. */
 // @retail 0x2a7850
 void __stdcall hs_command_throw_grenade(short function_index, long thread_index, bool initialize)
 {
@@ -10199,7 +10204,8 @@ extern s_hs_builtin_signature const g_hs_load_named_core_signature =
 	{ _hs_type_string }
 };
 
-/* [585] Runs the full checkpoint safety check, including the cooldown and player state. */
+/* [585] Reports true if it is safe to save a checkpoint.
+   The full safety check includes the cooldown and player state. */
 // @retail 0x2a9bb0
 void __stdcall hs_checkpoint_can_save(short function_index, long thread_index, bool initialize)
 {
@@ -12157,7 +12163,8 @@ extern s_hs_builtin_signature const g_hs_object_list_children_signature =
 	{ _hs_type_object, _hs_type_object_definition }
 };
 
-/* Setting a value also activates the interpolator. A missing name gives NONE. */
+/* Sets the named interpolator's value, activates it and returns its index.
+   A missing name gives NONE. */
 inline long interpolator_set(long name, real value)
 {
 	long index = NONE;
@@ -12819,7 +12826,9 @@ extern s_hs_builtin_signature const g_hs_sound_reload_effects_signature =
 	_hs_type_void, 0, hs_sound_reload_effects, NULL, 0
 };
 
-// [880] Saves during a cutscene without restoring player vitality. Outside a cutscene it forces a save with healing.
+// [880] Requests a checkpoint that can proceed during a cutscene.
+// During a cutscene the save leaves player vitality unchanged.
+// Outside a cutscene the request forces a save with healing. A revert cancels the request.
 // @retail 0x2ac3a0
 void __stdcall hs_checkpoint_request_during_cutscene(short function_index, long thread_index, bool initialize)
 {
@@ -13298,8 +13307,8 @@ extern s_hs_builtin_signature const g_hs_local_player_damage_signature =
 	{ _hs_type_damage }
 };
 
-/* [242] Searches all four weapon slots for the definition,
-   including weapons the unit is carrying in reserve. */
+/* [242] Reports true if the unit carries a weapon of the given definition.
+   The search covers all four weapon slots, including weapons held in reserve. */
 // @retail 0x2a4380
 void __stdcall hs_unit_has_weapon_in_inventory(short function_index, long thread_index, bool initialize)
 {

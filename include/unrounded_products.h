@@ -1,6 +1,7 @@
-/* The squared length of a vector as the original's float unit holds it before a root is taken of it. length_sq3f gives a
-   real, and another compiler rounds the sum to one. So the PC version has the sum itself in the expression, where the
-   port's rounding rules find it (port/compat/docs/float_rounding.md). The matching build has the plain functions. */
+/* Keep the squared length of a vector at the original floating-point unit's precision until the square root.
+   length_sq3f returns a real. Another compiler rounds the sum to that type, a float, before taking the root.
+   The PC version puts the sum directly in the expression so the port's rounding rules can find it
+   (port/compat/docs/float_rounding.md). The matching build uses the ordinary functions. */
 
 #ifndef UNROUNDED_PRODUCTS_H
 #define UNROUNDED_PRODUCTS_H
@@ -10,7 +11,8 @@
 #if GAME_BUILD
 #define length_sq3f_unrounded(vector) \
 	((vector)->i * (vector)->i + (vector)->j * (vector)->j + (vector)->k * (vector)->k)
-/* The same with the first square added last, as the original does. Those rules see to it on an x86. */
+/* Add the squares in the original order, j, k, then i, when PORT_X86_IN_C_H is defined.
+   Otherwise use the ordinary expression. The port's rounding rules handle the order on x86. */
 #ifdef PORT_X86_IN_C_H
 #define length_sq3f_unrounded_jki(vector) \
 	((vector)->j * (vector)->j + (vector)->k * (vector)->k + (vector)->i * (vector)->i)

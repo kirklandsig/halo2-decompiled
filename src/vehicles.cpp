@@ -3320,9 +3320,9 @@ real vehicle_get_parking_brake_strength(long vehicle_index)
 	return result;
 }
 
-/* Counts how many ticks the vehicle has been idle, for the parking brake. It stops at 126 ticks. An idle vehicle has
-   no driver or a speed of at most 1.75 units per second. At least one contact must grip, except at 16 contacts where
-   the signed mask cannot equal 65535.
+/* Counts idle ticks for the parking brake, up to 126. An idle vehicle has no driver or a speed of at most
+   1.75 units per second. At least one contact must touch the ground without sliding. With 16 contacts
+   this test always passes because the signed mask cannot equal 65535.
    Braking counts as idle. Otherwise input must be at most 0.001 in magnitude, measured by throttle alone for wheel
    drive and by all three inputs for differential drive. */
 // @retail 0xf5ee0
@@ -3540,8 +3540,9 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 /* Measures suspension compression and returns true if it requests the suspension sound.
    A change in compression alone does not give a true result. Rays run along the vehicle's down axis
    from markers on node zero. With stagger_and_smooth set, each ray runs every fourth tick and
-   compression moves halfway to the latest sample each tick. At rest the caller clears this option,
-   so all rays run at once and compression takes the full sample without playing a sound. */
+   compression moves halfway to the latest sample each tick. The caller clears this option when
+   the vehicle is at rest with idle controls. All rays then run at once and compression takes the
+   full sample without playing a sound. */
 // @retail 0xf6670
 bool __stdcall vehicle_update_suspension(long vehicle_index, bool stagger_and_smooth)
 {
@@ -4172,9 +4173,10 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 	return false;
 }
 
-/* Scales the change in velocity from gravity by the definition's lift while the vehicle has driver power. If most
-   contacts grip on differential or wheel drive and gravity pulls against the vehicle's up axis, only 45 percent of
-   the component perpendicular to that axis remains.
+/* Scales the change in velocity from gravity by the definition's lift while the vehicle has driver power.
+   On differential or wheel drive, the vehicle counts contacts that touch the ground without sliding.
+   If they form a majority and gravity pulls against the vehicle's up axis, only 45 percent of the
+   component perpendicular to that axis remains.
    While boosting in flight, gravity also scales by one minus the absolute throttle. */
 // @retail 0xf7ed0
 void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
@@ -4201,7 +4203,7 @@ void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
 				long gripping = 0;
 				long i;
 
-				// Each clear bit counts a contact that grips.
+				// A clear bit means the contact touches the ground without sliding.
 				for (i = 0; i < contact_count; i++)
 				{
 					if (!(vehicle->contact_flags & (1 << i)))
@@ -4473,7 +4475,8 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	vector3d_from_points3d(&vehicle->angular_velocity.xyz, &spin.xyz, &spin);
 	vector3f_scale(&spin, 1.0f / component_time_step(), &spin);
 
-	// Convert angular acceleration to torque in world axes.
+	// Convert angular acceleration to torque in world axes. Despite its name, world_inertia_tensor
+	// holds the inertia in the body's own axes. Rotate it into world axes first.
 	matrix3x3 inertia;
 	matrix3x3 orientation = state->matrix.rotation;
 	matrix3x3_concatenate(&orientation, &state->world_inertia_tensor, &inertia);

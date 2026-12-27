@@ -500,6 +500,8 @@ struct s_physics_object
 };
 
 // This view separates the phantom, build and replacement bits grouped in outside_world_flags.
+// A phantom is a volume that tracks overlapping objects and can push them.
+// A component can use a replacement body when the game turns off its phantoms.
 struct s_havok_component_flags
 {
 	short identifier;
@@ -616,8 +618,8 @@ void __stdcall havok_object_attach(long object_index)
 	}
 }
 
-// The walk attaches missing components to each object and its children. It stops following
-// a child list if the list leads back to the starting parent.
+// Attaches missing physics components to object_index and its descendants.
+// Stops following a child list if it leads back to starting_parent_index.
 // @retail 0x1c36f0
 void __stdcall havok_object_attach_recursive(long starting_parent_index, long object_index)
 {

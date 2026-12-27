@@ -27,8 +27,9 @@ inline bool breakable_surface_has_place(long instance_index, long breakable_inde
 		(k_structure_instance_limit - instance_index) * s_breakable_surface_slot_tables::k_instance_breakable_surface_limit;
 }
 
-/* Tells whether a breakable surface can have the next slot of the ones that a match keeps in step. There are slot_limit,
-   and at most 8 for one instance. */
+/* Returns true if the surface can take the next network slot. The slot number must be below slot_limit.
+   An instance can use only its own eight bits, even when breakable_surface_has_place accepts a bit
+   in a later instance. */
 inline bool breakable_surface_can_have_slot(long instance_index, long breakable_index, long slot_index, long slot_limit)
 {
 	if (slot_index < slot_limit && breakable_surface_has_place(instance_index, breakable_index) &&

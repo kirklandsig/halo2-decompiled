@@ -8,7 +8,8 @@
 #include "havok_wrapped_shape_queries.h"
 
 // Allocates the requested bytes from the allocator's stack.
-// If the stack has too little space, the allocator supplies overflow storage through slot 9.
+// If the current page has too little space, allocate_stack_overflow saves the stack
+// state and returns the first allocation on a new page.
 inline void *havok_welder_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -64,8 +65,9 @@ void c_havok_tree_penetration_query::havok_reversed_convex_welder_penetrations(
 }
 
 // Finds the closest points between the wrapped tree and the convex body.
-// The cached agents take the unwrapped tree second. The collector restores the caller's
-// body order, moves the contact point to the other body and reverses the normal.
+// The tree agent takes the unwrapped tree second. Each cached agent tests the convex
+// body against one tree part. The collector restores the caller's body order, moves
+// the contact point to the convex body and reverses the normal.
 // @retail 0x2f9dc0
 void c_havok_tree_closest_points::havok_reversed_convex_welder_proximity(
 	void const *wrapper_body, void const *convex_body, void const *input, void *collector)

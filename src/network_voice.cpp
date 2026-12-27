@@ -2,7 +2,8 @@
 /* Voice chat and voice mail share the voice engine. Chat routes packets between machines in a session
    and plays each talker through headsets or speakers. Nearby voices can sound as if they come from
    the talker's position. A member is one machine, possibly with several players. A relay forwards
-   speech to members the talker cannot reach directly.
+   speech to members the talker cannot reach directly or has no room to send to directly.
+   A routing restriction can also send all speech through the relay.
    voice_run_frame updates chat and voice_receive_packet handles incoming speech. The entry points
    for recorded messages are voice_play_voice_mail and voice_record_voice_mail. */
 
@@ -985,7 +986,7 @@ void voice_free(void *pointer, long attributes)
 	}
 }
 
-// Tries to start the engine when voice is enabled for chat, or for voice mail in the campaign.
+// Tries to start the engine with the chat pool, or with the voice mail pool during the campaign.
 // @retail 0x53510
 void voice_start_engine(void)
 {
@@ -1838,8 +1839,9 @@ void voice_recipient_masks_update(s_voice_player_masks *table)
 	}
 }
 
-// Clears the masks and times of the players and sets the volumes for a talker's distance and direction, in
-// hundredths of a decibel.
+// Initializes the player settings for voice chat. Clears the recipient masks, speaker and headset
+// masks and talk timers. Leaves routed_talker_mask unchanged. Sets the volume losses for distance
+// and direction in hundredths of a decibel.
 // @retail 0x56ae0
 void voice_player_settings_initialize(s_voice_player_settings *settings)
 {
@@ -2574,7 +2576,9 @@ enum e_voice_playback
 	_voice_playback_at_position     /* on the speakers, from where the talker is */
 };
 
-// Chooses how a player hears another in a game (e_voice_route). talks_by_radio comes with the packet.
+// Chooses how a player hears another in a game (e_voice_route).
+// The sender sets talks_by_radio when the talker has radio recipients. The same packet can
+// reach nearby opponents. They hear nearby speech if they are in range.
 // @retail 0x57c20
 long voice_player_settings_choose_route(s_voice_player_settings *settings, long listener, long talker, long talks_by_radio)
 {

@@ -45,8 +45,9 @@
 #include "vector_magnitudes.h"
 #include "collision_queries.h"
 
-// Lists the instances of the level's geometry whose bounding spheres touch a sphere, leaving out one given
-// instance (or none, for NONE). It only looks in the clusters that the sphere reaches from the given one.
+// Lists the instances whose bounding spheres touch the search sphere and returns the number written
+// to output, up to maximum_count. Skips the instance named by excluded, or none for NONE.
+// Searches only the clusters that the sphere reaches from the starting cluster.
 // Each instance places a shared mesh in the level. Clusters are regions connected by portals.
 // @retail 0x17e490
 long decal_find_nearby_instances(long excluded, short cluster_index, point3f const *point, real radius, long maximum_count, s_structure_geometry_instance **output)
@@ -1038,6 +1039,8 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 	// Temporary decals need a texture now. A cache miss starts a fetch.
 	if (!is_permanent)
 	{
+		// This view reads the bitmap element's flags, texture and last_valid_frame.
+		// Its three block indices are block_indices[0] through block_indices[2] in s_bitmap_element.
 		// This form stands to match the original's code.
 		s_bitmap_predict_view *data = (s_bitmap_predict_view *)&preparation->bitmap->bitmaps[preparation->bitmap_index];
 		D3DTexture *texture = NULL;

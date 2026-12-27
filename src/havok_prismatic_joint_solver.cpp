@@ -23,7 +23,7 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 	c_query_transform const *second_frame = havok_constraint_get_body_transform(second);
 	{
 		s_havok_rotation_matrix frame;
-		// Rotate the stored relative frame into world space to get the desired orientation of B.
+
 		frame.havok_rotation_multiply((hkRotation const *)havok_constraint_get_body_transform(first),
 			(hkRotation const *)relative_rotation);
 		s_havok_angular_alignment_input angular;

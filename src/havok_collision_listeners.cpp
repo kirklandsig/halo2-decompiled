@@ -176,6 +176,7 @@ void c_havok_component_listener::on_entity_deactivated(hkEntity *entity)
 	if (active)
 	{
 		// The queue retains and releases bodies through the signed reference count.
+		// hkEntity names the same field reference_count but declares it unsigned.
 		((c_havok_reference_counted *)entity)->reference_count++;
 		buffer.append((long)entity);
 	}
@@ -429,9 +430,10 @@ struct s_havok_triangle_vertices
 	__m128 points[k_havok_triangle_corner_count];
 };
 
-// Tests whether a contact is face-on to the first surface in the pair. A contact without a surface passes.
+// Returns true if neither shape is a surface or the contact faces the first surface in the pair.
 // The point transform adds its translation to the cross product of the surface edges before normalization.
-// The test accepts either sign of the dot product with the contact normal.
+// The contact passes unless the absolute dot product of the resulting normal and the contact normal
+// is below 0.577.
 // @retail 0x2792c0
 bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 {
@@ -505,7 +507,8 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 				*(char *)&((c_havok_rigid_body *)second_body)->material_kind]->create(first, second, dispatch);
 			dispatch = island->context->collision_input;
 			s_havok_collision_dispatch_table *table = dispatch->table;
-			// The overlap view leaves the shape pointer unnamed. It comes first on each contact side.
+			// The overlap body stores the shape address in its first field, shape.
+			// The contact view gives that address a type so the dispatcher can ask for the shape type.
 			long first_shape = ((s_havok_contact_shape *)first)->shape->type();
 			long second_shape = ((s_havok_contact_shape *)second)->shape->type();
 			t_havok_collision_agent_factory create = table->callbacks[first_shape * k_dispatch_shape_count + second_shape];

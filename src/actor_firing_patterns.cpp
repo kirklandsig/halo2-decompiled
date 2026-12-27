@@ -66,7 +66,8 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 
 // Returns true if the actor meets the conditions for a chance roll for this kind of special attack.
 // The conditions depend on the firing target, the tracked threat and, for a gunner attack, the actor's role.
-// A prop is an object or swarm the actor knows about. Its reference holds the actor's observations.
+// A prop is an object or swarm the actor knows about. Its reference links to the group's shared
+// observation and, when available, the actor's own tracking record.
 // @retail 0x1fdbf0
 bool actor_can_attempt_special_fire(long actor_index, short special_type)
 {
@@ -120,10 +121,10 @@ s_weapon_definition *actor_lookup_equipped_weapon_tag(long actor_index)
 	return result;
 }
 
-// Sets the wait before the first burst and returns true if the actor enters the delay.
+// Sets the wait before the first burst and returns true if the caller should keep the initial delay.
 // The wait is random and scales with difficulty. Forced fire and target prop states at or above
-// the remembered threshold skip the delay and return false. Otherwise missing settings give
-// zero ticks but still return true.
+// the remembered threshold clear the timer and return false. The caller can then start a burst
+// immediately if the aim is close enough. Otherwise missing settings give zero ticks but still return true.
 // @retail 0x1fee20
 bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *weapon_settings)
 {
@@ -377,9 +378,10 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
 	return result;
 }
 
-// Picks a point 1.5 units higher and a random horizontal direction for the given distance. If the rise
-// is blocked, the trace starts at the original height but still aims at the raised destination. A hit
-// shortens horizontal travel by 0.1 units from the hit and keeps the trace's starting height.
+// Moves the aim point by the given distance in a random horizontal direction and raises it 1.5 units.
+// If the rise is blocked, the trace starts at the original height but still aims at the raised destination.
+// A hit leaves the point at the trace's starting height and stops horizontal travel 0.1 units short
+// of the hit, without moving backward.
 // @retail 0x1fe410
 void actor_scatter_aim_point(point3f *point, real distance)
 {

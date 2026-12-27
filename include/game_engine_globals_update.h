@@ -26,7 +26,8 @@ enum
 
 class c_game_engine_entity_definition;
 
-/* The bitstream reads signed round values and encodes a clock of NONE as zero.
+/* The packet carries unsigned round values. The reader stores them in signed fields.
+   It subtracts one from the clock, so zero in the packet means NONE.
    The enclosing mode update supplies the two bytes after this record.
    The host assigns map bases to teams. Only teams in play can be selectable, only selectable teams
    can have participated and only participating teams can still have players. */

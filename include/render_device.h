@@ -103,7 +103,9 @@ __declspec(noinline) bool render_device_show_blank_frame();
 void render_device_dispose();
 
 /* Gets both back buffers and the depth buffer and returns true if all required surfaces and textures exist.
-   It makes textures that read from the buffers. A missing surface or texture returns false. */
+   It makes textures that read from the buffers. Allocation failures set the result to false.
+   The first back buffer and the depth surface must exist. The depth setup still reads them
+   after a failed surface check. */
 bool __fastcall frame_buffers_create();
 
 /* Releases the back buffers and the depth buffer and frees the textures made on them. */
@@ -145,8 +147,11 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame);
 /* Finishes the view, clearing alpha for split screen, and restores the previous view if there is one. */
 void __fastcall view_stack_pop();
 
-/* Draws the scene once, or far then near for full-screen depth blur with a positive split distance
-   and a screen copy target. Small views and skip_effects use a single pass. */
+/* Draws the scene once or draws the far layer followed by the near layer.
+   Two layers require full-screen depth blur, a positive split distance, a screen copy target
+   and a frame mode that allows screen effects. Small views and skip_effects use a single pass.
+   skip_effects suppresses bloom, lens flares and depth blur. Scenario screen effects
+   have separate checks. */
 void __fastcall render_view_draw_scene(bool skip_effects);
 
 /* Uploads the projection, camera axes and position, and the scale and offset to pixels.
@@ -162,11 +167,13 @@ void __fastcall render_projection_set_constants(bool scaled, real const *project
    e_render_target. element selects a level of _render_target_shader_texture. */
 void __fastcall surface_select_with_viewport(short index, short element, bool use_depth);
 
-/* Clears the color of the whole 640 by 480 screen to black, whatever the viewport is. */
+/* Clears a 640 by 480 area of the current target to black, whatever the viewport is.
+   The area starts at the upper left corner. The previous viewport is restored afterward. */
 void __fastcall render_target_clear_full_screen(void);
 
-/* Clears the channels, depth and stencil selected by flags. On a scaled frame buffer any such
-   clear first paints the whole screen black. */
+/* Clears the channels, depth and stencil selected by flags.
+   If the frame is scaled and its main target is the frame buffer, the renderer first
+   clears a 640 by 480 area of the current target to black. */
 void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
 
 /* Sets the device's depth clip planes to the current near and far values, ignoring its arguments. */
@@ -187,8 +194,10 @@ D3DTexture *__fastcall fetch_bitmap_texture(s_bitmap_view *bitmap, dword flags, 
    The cache can return a substitute. */
 D3DTexture *__fastcall bitmap_get_texture_wait(s_bitmap_view *bitmap, real level_bias);
 
-/* Requests the texture without asking to wait. While it loads, returns another resident level
-   or a shared texture if available, otherwise null. */
+/* Requests the texture without asking to wait. The cache can force a wait.
+   While the texture loads, the cache can supply another resident level or a shared texture.
+   If a wait is still required and neither is available, it tries a placeholder.
+   Returns null if no texture is available. */
 D3DTexture *__fastcall bitmap_request_texture(s_bitmap_view *bitmap, real level_bias);
 
 /* Gets the bitmap's texture in its full size, waiting for it to load. */
@@ -206,7 +215,8 @@ bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap);
 /* Sets the addressing and filters of a texture stage. mode is an e_texture_sampling_mode. */
 void __fastcall texture_stage_set_sampling_mode(long stage, long mode);
 
-/* Waits for the bitmap, records its texture and dimensions and always returns true.
+/* Requests the bitmap's texture, records the result and the bitmap's dimensions and always returns true.
+   It asks the cache to wait. The cache can supply a substitute or return null.
    A null bitmap leaves the stage alone. */
 bool __fastcall texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real level_bias);
 

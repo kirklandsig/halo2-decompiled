@@ -136,8 +136,8 @@ void __fastcall teleporter_display_blocked_message(long player_index);
    and resets both timers. */
 void __fastcall teleporters_initialize();
 
-/* Runs one tick of all teleporters. Marks the players at all ready entrances before it moves anyone. A tick
-   without a mark allows a player another trip.
+/* Runs one tick of all teleporters. Marks the players at all ready entrances before it moves anyone.
+   A player can travel again after a tick with a unit but no entrance mark.
    Each entrance then tries only the nearest player on foot less than half a world unit away,
    even if that player cannot travel again yet. A successful trip starts the recharge timer.
    A blocked exit warns the waiting player, then skips four seconds of blocked ticks before

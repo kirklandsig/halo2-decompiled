@@ -69,7 +69,7 @@ struct s_player_profile
 			dword hint_progress[k_hint_progress_word_count];
 			byte voice_settings[0x150 - 0x148];  /* Voice mask followed by voice_output. */
 			bool appear_offline;
-			byte subtitles;           /* 0 to 2. A larger value becomes 0 on load. */
+			byte subtitles;           /* 0 uses the default, 1 turns subtitles on and 2 turns them off. A larger value becomes 0 on load. */
 			byte unknown152[k_saved_profile_size - 0x152];
 		};
 	};

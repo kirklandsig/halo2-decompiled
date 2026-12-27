@@ -520,9 +520,11 @@ void camera_effects_request_flash(s_screen_flash_request *request, s_player_came
 
 #define k_camera_kick_length_squared_tolerance 0.0001f
 
-// Starts a kick, a short push of a local player's view by a hit. A new kick wins with a higher priority, or with a
-// longer duration at equal priority. The first test, which also lets it through once the last kick has ended, compares
-// a duration in seconds with a count of ticks, as in the original.
+// Starts a kick, a short push of a local player's view by a hit. A higher priority wins. At equal priority,
+// a new kick wins if it lasts longer than the time left on the old one.
+// The first test compares the new duration in seconds with the remaining tick count, as in the original.
+// If the duration exceeds that count, even a lower priority wins. This also admits a kick of positive
+// duration once the old one ends.
 // The push goes along the horizontal angle from the player's facing to the hit direction, with a random offset
 // perpendicular to it. Nothing happens if the facing or the hit direction has no horizontal part.
 // @retail 0x154df0
@@ -594,6 +596,7 @@ void camera_effects_request_shake(s_camera_shake_settings *settings, s_player_ca
 	}
 }
 
+// Returns the local player's last view, or NULL if the index is NONE or no level part is loaded.
 // The original makes a separate call to look up the player's view here.
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 
@@ -977,8 +980,9 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 			real distance = raw_distance > 0.0f ? raw_distance : 0.0f;
 			real raw_angle = slot->shake.angle * scale;
 			real angle = raw_angle > 0.0f ? raw_angle : 0.0f;
-			/* An extra shake that fades out while its motors keep their levels. Nothing in the game starts one:
-			   shake_fade_ticks is only ever cleared. */
+			/* An extra shake fades out while its motors keep their levels. Nothing in the game starts one.
+			   camera_effects_update counts down any positive shake_fade_ticks and clears the motor levels
+			   and motion when the count reaches zero. */
 			if (slot->shake_fade_ticks > 0)
 			{
 				real fade = (real)slot->shake_fade_ticks * time->seconds_per_tick * k_extra_shake_share_per_second;

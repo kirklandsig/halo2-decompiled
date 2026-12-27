@@ -54,8 +54,9 @@ enum
 	_hint_grace_period = 3
 };
 
-// Draws the hint panel in the local player's heads-up display (HUD) style. Returns true to draw the text.
-// An unset shader or bitmap allows text alone. If a configured texture is unavailable, the caller skips the text too.
+// Draws the hint panel when available and returns true if the caller should draw the text.
+// The panel uses the local player's heads-up display (HUD) style. An unset shader or bitmap
+// allows text alone. If a configured texture is unavailable, the caller skips the text too.
 // @retail 0x1e9140
 bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 {

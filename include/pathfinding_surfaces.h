@@ -74,9 +74,11 @@ enum e_pathfinding_surface_type
 
 /* A sector's surface records form a chain. Type 0 leads across an edge to another sector.
    Types 1, 2, 5 and 6 describe a jump, vertical move, climb or jump onto a perch respectively.
-   Type 7 names the breakable surface under the sector. linked_edge_or_instance_index is the edge that a
-   type 0 portal leads to and the structure instance for type 7 (NONE for the structure itself). For the move types,
-   see s_path_surface_link_view in path_transitions.h for the vertex indices and flags in these same bytes. */
+   Type 7 names the breakable surface under the sector. A type 0 record can act as a portal
+   that lets the corner walk continue on another edge. linked_edge_or_instance_index names
+   that edge for type 0 and the structure instance for type 7 (NONE for the structure itself).
+   For the move types, see s_path_surface_link_view in path_transitions.h for the vertex
+   indices and flags in these same bytes. */
 struct s_pathfinding_surface
 {
 	short type;

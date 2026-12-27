@@ -715,6 +715,7 @@ void sky_model_build_nodes(void)
 	}
 }
 
+// Returns the current sky model's scale, or 1 without a model.
 // This declaration keeps the scale lookup out of line.
 __declspec(noinline) real sky_get_scale(void);
 
@@ -2087,7 +2088,7 @@ void __stdcall placement_octree_find_visible(s_placement_table_view const *tree,
 	g_placement_visible_node_count = 0;
 	if (tree->node_count > 0)
 	{
-		// Half the width of the whole tree
+		// Compute the full width of the tree, then halve it for the root cube's radius.
 		real tree_width = (real)tree->cell_span * k_placement_cell_width;
 		// The width passes through its 32-bit representation as in the original.
 		dword scaled_bits = *(dword const *)&tree_width;
@@ -2437,8 +2438,10 @@ static void fade_list_swap_entries(s_fade_list_entry *a, s_fade_list_entry *b)
 // Each first-person entry with priority before the last slot swaps with slot zero and reserves one more
 // place at the front. The reserved places need not all hold priority entries. If none qualify, one
 // first-person entry gets the first place if available. The remaining candidates rank by size on screen.
-// The first limit entries grow to full strength. The others fade to zero unless they are exempt. Each frame
-// changes strength_delta by step, so a fade speeds up. Cutscenes skip ranking and fading.
+// The first limit entries aim for full strength. The others aim for zero unless they are exempt.
+// Each frame adds step to strength_delta for a fade in or subtracts it for a fade out.
+// A change in rank can leave the strength moving the old way until the delta changes sign.
+// Cutscenes skip ranking and fading.
 // The repeated tests stand to match the original's code.
 // @retail 0x4ac30
 long __stdcall fade_list_rank_and_fade(s_fade_list *state, s_fade_list_input *output, long limit, real step)

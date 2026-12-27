@@ -260,7 +260,8 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 			constraint->island = island;
 		}
 
-		// Keep the larger peak term size and add the running totals.
+		// A term is a vector in a solver row. Keep the larger of the two islands'
+		// maximum storage requirements for a single constraint. Add the running totals.
 		island->maximum_term_bytes = island->maximum_term_bytes > other->maximum_term_bytes
 			? island->maximum_term_bytes : other->maximum_term_bytes;
 		island->term_bytes += other->term_bytes;

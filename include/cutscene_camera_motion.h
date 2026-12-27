@@ -47,9 +47,9 @@ void __fastcall camera_scripting_frame_request_resources(
    A pan uses its destination. Animation and first-person modes use the current view. */
 long __fastcall camera_scripting_cluster_get(void);
 
-/* Builds the scripted view. While the game is paused the blend is held, except in first person. A missing point
-   object, first-person unit or named animation leaves the view unset. Only a playing cutscene can override the
-   field of view. */
+/* Builds the scripted view. A pause holds the blend unless first-person mode finds its unit.
+   A missing point object, first-person unit or named animation leaves the view unset.
+   Only a playing cutscene can override the field of view. */
 void __stdcall camera_scripting_on_director_update(long unused_camera_state, long unused, s_observer_command *command);
 
 #endif

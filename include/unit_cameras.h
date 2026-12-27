@@ -28,7 +28,8 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 /* Give the point and direction of the following view. The camera track in the unit's or vehicle's definition is
    a curve of offsets from the eye. Aim pitch selects a point on it and aim yaw turns the offset around the
    eye. The direction is the unit's aim. Bit 17 of s_unit_record::state_flags
-   (_unit_alternate_camera_bit in unit_cameras.cpp) selects the alternate track. */
+   (_unit_alternate_camera_bit in unit_cameras.cpp) selects the alternate track.
+   The track used must have at least four keys. The search assumes that pitch increases along it. */
 void __fastcall camera_get_follow_view(long unit_index, point3f *position, vector3f *aim_direction);
 
 /* The following camera remembers the previous unit, seat and track choice. It adds the accumulated
@@ -56,7 +57,8 @@ CHECK_SIZE(s_camera_follow_mode_state, 0x1c);
 
 /* Build the following camera command in output from the local player's view angles and the camera track.
    Update s_camera_follow_mode_state from s_camera_update_input (camera_command.h). Blend the target,
-   offset and orientation separately as the camera follows the unit. */
+   offset and orientation separately as the camera follows the unit.
+   The track used must have at least four keys. The search assumes that pitch increases along it. */
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output);
 
 #endif

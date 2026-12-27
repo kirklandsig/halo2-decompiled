@@ -26,7 +26,7 @@ public:
 	virtual ~c_collision_instance_query()
 	{
 	}
-	dword flags;       // Full query flags, including whether any hit ends the search.
+	dword flags;       // Full query flags, including whether a hit sets the tree's cutoff to zero.
 	dword test_flags;  // The six bits packed for the instance's collision tree.
 	point3f const *origin;
 	vector3f const *direction;

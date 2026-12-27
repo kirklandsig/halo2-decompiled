@@ -103,7 +103,8 @@ PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor
 	return result;
 }
 
-// Retreat at the character's smoothed threat threshold if the group can run.
+// Requests retreat from the current target if the smoothed threat reaches or exceeds the
+// character's threshold and the retreat group can run. Otherwise returns NONE.
 // @retail 0x1b50e0
 short __stdcall actor_behavior_retreat_pressure_trigger(long actor_index, s_slot *slot)
 {

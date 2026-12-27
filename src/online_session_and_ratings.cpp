@@ -97,8 +97,8 @@ long c_session_listing::get_update_interval()
 	return k_listing_update_interval;
 }
 
-// Tells whether the party should be listed: this machine is signed in and hosts a session that is not only for
-// itself. The unused copy of the state matches the original's code.
+// Returns true when this machine is signed in, the session manager has a session and this machine hosts
+// a party whose network type is not offline. The unused copy of the state matches the original's code.
 // @retail 0x73820
 bool c_session_listing::should_advertise()
 {
@@ -437,7 +437,7 @@ struct s_match_player_rating_entry
 {
 	bool active;
 	byte machine_index;
-	byte xuid[8];                        /* an XUID that is not aligned: its user id and its flags */
+	byte xuid[8];                        /* The unaligned XUID consists of these eight user ID bytes and the four flag bytes below. */
 	byte xuid_flags[4];
 	byte unknown0e[2];
 	/* The level and the rating belong to the hopper of matchmaking_list_index. adjusted_level counts for the
@@ -641,8 +641,9 @@ long __stdcall online_round_get_status(long game_round_id_low, long game_round_i
 long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLONG const *round_key, long seconds);
 
 // Ends any earlier online round and starts registration of a new one for the session.
+// round_key is the Xbox Live round ID. game_round_id is the game's own ID.
+// Results belong to this round when they carry the same game_round_id.
 // An earlier extension task is forgotten without being closed.
-// A game's results belong to the round when they carry the same game_round_id.
 // @retail 0x73bc0
 void online_round_begin(const s_session_id *session_id, const s_session_id *round_key,
 	__int64 game_round_id, bool teams_enabled)
@@ -677,9 +678,9 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 	}
 }
 
-// Sends the session's present properties to its online listing if they have changed. The first update and changes to
-// the party size mask or level bounds go out immediately. Other changes wait for the update interval. Even a failed
-// start counts as an update.
+// Sends the session's properties to its online listing. The first update goes out immediately even if
+// the properties are unchanged. Changes to the party size mask or level bounds also go out immediately.
+// Other changes wait for the update interval. Even a failed start counts as an update.
 // @retail 0x73100
 void session_listing_update_properties(c_session_listing *listing)
 {
@@ -1966,8 +1967,9 @@ long online_round_report(XNKID const *session_id, ULONGLONG const *round_key,
 	long count, XONLINE_STAT_PROC const *procedures, bool is_local_host, bool skip_statistics);
 
 // Starts reporting this machine's results for the online round. Sends an empty report if results are missing,
-// the hopper is unknown, the round ID differs or this machine is absent from the results. Failure to start
-// the report ends the round. Skipping statistics still allows local rating changes.
+// the hopper is unknown, the game's ID differs from results_round_id or this machine is absent from the results.
+// Incomplete results can still supply statistics, but this machine never reports itself as host for them.
+// Failure to start the report ends the round. Skipping statistics still allows local rating changes.
 // @retail 0x73ca0
 void online_round_report_results(s_match_player_rating_collection *results)
 {

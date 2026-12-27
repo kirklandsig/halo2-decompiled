@@ -140,7 +140,7 @@ struct s_session_search
 	long result_buffer_size;
 	s_search_result *results;
 	void *previous_results;         /* a copy of results as they were when last sorted */
-	long seen_count;                /* of the sessions that later queries leave out */
+	long seen_count;                /* number of saved session IDs that later queries exclude from consideration */
 	long seen_capacity;
 	long seen_buffer_size;
 	XNKID *seen;

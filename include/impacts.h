@@ -109,6 +109,8 @@ struct s_impact
 	long component_b;
 	c_surface_material_index material_a;
 	c_surface_material_index material_b;
+	// For sounds and effects, a holds the primary response and b holds the
+	// response from the material that was hit. Either component can supply that material.
 	long looping_sound_a;
 	long looping_sound_b;
 	long effect_a;

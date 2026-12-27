@@ -23,10 +23,11 @@ union vector3f;
    Rebuilds the body on a change into or out of ragdoll or either animation mode. */
 void __fastcall character_physics_set_mode(void *state, long mode);
 
-/* Finds support for walkers and ragdolls. The carrier is the object that the character stands on. A matching
-   contact settles it.
-   Losing the carrier clears the settled index. Animation tracking saves the body
-   position. All modes except walking and ragdoll report no ground or contact. */
+/* Finds support for walkers and ragdolls. The carrier is the object that the character stands on.
+   When no carrier is settled, a matching walking contact confirms the current carrier.
+   A change to another carrier leaves the settled index in place. Losing the carrier clears it.
+   Animation tracking saves the body position. All modes except walking and ragdoll report no ground
+   or contact. */
 void __fastcall character_physics_update_contacts(
 	void *physics, s_biped_physics_result *result, s_biped_physics_input const *input);
 

@@ -97,7 +97,8 @@ class c_havok_motion_parameter_base : public c_havok_reference_base
 public:
 	c_havok_motion_parameter_base() : c_havok_reference_base(count_untouched), solver_body_offset(0) {}
 
-	long solver_body_offset; /* Byte offset of this motion in the island solver buffer. */
+	long solver_body_offset; /* Byte offset of this body's record in the solver buffer for its island,
+	                            the group of bodies simulated together. */
 	float sweep_radius; /* Distance from the centre used to estimate travel due to rotation. */
 	union
 	{
@@ -235,7 +236,9 @@ public:
 	virtual void const *read_state(
 		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result) = 0;
 
-	/* Size in bytes of one solver record. */
+	/* Return the size of one solver record in bytes.
+	   The next query, kind(), returns the motion type from havok_motion_kinds.h.
+	   All motion types write the same body kind to the solver record. */
 	virtual long output_size() = 0;
 	virtual long kind() = 0;
 

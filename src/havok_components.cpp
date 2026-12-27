@@ -512,7 +512,9 @@ void havok_component_expire_last_impact(s_havok_component *component)
 	component->last_impact_time = game_time - recent_window_ticks + 1;
 }
 
-// Makes the component of an object, still without bodies, and returns its index.
+// Creates an empty physics component for the object and returns its index.
+// Store the index in the object's havok_component_index before calling havok_component_build_for_object.
+// Each new body gets its component index from the object.
 // The object counts toward g_havok_object_count even before it has bodies.
 // @retail 0x1cf0b0
 long havok_component_new(long object_index)
@@ -1086,7 +1088,8 @@ PRIVATE inline void component_matrix_frame(transform4x3f const *matrix, hkTransf
 }
 
 // Moves a rigid body to the given world transform matrix, ignoring its scale.
-// Moving a fixed body in the world clears component contacts.
+// Moving a fixed body in the world removes and reinserts the component.
+// Removal clears contacts and impacts if the component tracks contacts.
 // @retail 0x1d0c20
 void havok_component_rigid_body_matrix_set(long rigid_body_index, s_havok_component *component, transform4x3f const *matrix)
 {
@@ -1312,9 +1315,11 @@ struct s_component_collision_header
 	s_component_collision_object *object;
 };
 
-// Checks whether the phantom material's rule accepts the other component's object. Level 0 skips the body level
-// range. Rule flags can exclude player-controlled units, all other objects, depleted bipeds, or specific
-// object types.
+// Returns true if the phantom material's rule accepts the other component's object.
+// Each body in the physics model has a level. The rule tests the highest level among the
+// model bodies the other object uses. A level of zero skips the range test.
+// Rule flags can exclude player-controlled units, all other objects, depleted bipeds,
+// or specific object types.
 // @retail 0x1d1d00
 bool havok_phantom_can_accept_object(long other_component_index, long material_index, long component_index)
 {
@@ -2847,8 +2852,10 @@ struct s_havok_collision_damage_flags
 };
 
 // Refreshes the contact point, normal, separation and impulse per unit mass (with a divisor of at least 1).
-// The second body reverses the normal; the first supplies friction and restitution. Flags the object for a
-// collision damage check on strong, breakable or recent-impact contacts, and pushes supported moving contacts.
+// The stored contact calls this component's body A. is_second_body tells whether Havok lists it
+// second in the pair. If so, reverse the normal. Otherwise supply friction and restitution to Havok.
+// Flags the object for a collision damage check on strong, breakable or recent-impact contacts.
+// Applies a conveyor push to existing moving contacts when the body also has support and pushes are enabled.
 // @retail 0x1cf520
 void havok_component_update_contact(s_havok_component_contact *contact, c_havok_contact_manager_view *contact_manager, bool is_new_contact, bool is_second_body, long component_index, long rigid_body_index)
 {

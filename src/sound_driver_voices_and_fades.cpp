@@ -663,8 +663,8 @@ PRIVATE inline real sound_decibels_to_fraction(s_decibels decibels)
 }
 
 // Sends the direct and reverb levels, the obstruction, the occlusion and the filter of a voice to its buffer.
-// reverb_gain, in decibels, lowers the reverb level. Obstruction and occlusion, from 0 to 1, take away high
-// frequencies.
+// Obstruction measures how much of the sound path is blocked. Occlusion measures the loss through doors.
+// Both run from 0 to 1 and reduce high frequencies. reverb_gain, in decibels, lowers the reverb level.
 // @retail 0x2211e0
 void sound_driver_voice_environment_set(
 	long voice_index,

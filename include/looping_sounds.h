@@ -31,7 +31,7 @@ enum e_looping_sound_request_flag
 enum e_looping_sound_definition_flag
 {
 	_looping_sound_hard_to_see_flag = 0x1,	/* poor visibility in clusters with this background sound */
-	_looping_sound_plays_once_flag = 0x2,	/* one permutation (variation of a sound), and then the end */
+	_looping_sound_plays_once_flag = 0x2,	/* end after the current permutation (variation of a sound) unless the track advances to another phase */
 	_looping_sound_fades_others_flag = 0x4,	/* starting by tag calls looping_sound_fade_detached_sources */
 	_looping_sound_stays_positioned_flag = 0x8,	/* also on the local player's own unit */
 	_looping_sound_object_controller_flag = 0x10,	/* the loops of an object share a controller */

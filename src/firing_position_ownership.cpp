@@ -88,7 +88,8 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 // Records a firing position in the actor's history of four. A new position replaces the oldest entry.
 // When the actor switches to a different position, actor_adopt_firing_position asks to mark the old one.
 // A new entry gets the requested mark. A repeat keeps its place and can only lose its mark.
-// Giving up a claim without taking another skips history. The history test counts both kinds of entry.
+// An empty reference passed to actor_adopt_firing_position skips history. A switch records the old
+// position even if the new movement goal fails. The history test counts both kinds of entry.
 // @retail 0x262800
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked)
 {

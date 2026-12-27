@@ -181,7 +181,7 @@ struct s_damage_info
 	long region_count;
 	s_damage_info_region *regions;
 	long node_count;
-	byte *nodes;
+	byte *nodes;  /* Each s_damage_node in damage.cpp selects a reaction animation for a hit on that node. */
 	c_surface_material_index shield_material_index;  /* what a hit strikes while the shield holds */
 	short default_material_index;  /* what a hit strikes on no particular material */
 	real shield_recharge_rate;  /* fraction per second, as the next */

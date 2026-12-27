@@ -313,7 +313,9 @@ s_havok_bool_result c_havok_prismatic::valid() const
 	return true;
 }
 
-// Both sleep tests read the orientation quaternion (four rotation components) and the body origin from the motion.
+// Both sleep tests read the orientation quaternion (four rotation components) and the body origin.
+// These records show just the fields they need. In havok_components.h, frame is hkRigidBody::m_motion.
+// Its m_rotation and m_transform.m_translation supply rotation and position.
 struct s_havok_deactivation_pose
 {
 	byte unknown00[0x30];

@@ -681,7 +681,7 @@ static __forceinline void player_configuration_cache_mark_updated_met(long index
 }
 #pragma inline_depth(8)
 
-// Adds or updates the player and queues changed local properties for a statistics write.
+// Adds or updates the player and marks changed local properties for a later statistics write.
 // Every update moves the player to the front of the meeting list. A true recent flag marks
 // the player as recently met, and false leaves that mark unchanged.
 // A new player, changed player data, a new meeting mark or a changed refresh time marks the cache for

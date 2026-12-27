@@ -113,8 +113,9 @@ enum
 	k_map_path_length = 0x104  /* includes the terminator */
 };
 
-/* One s_session_player in the starting roster. game_results_start copies the machine address, key and
-   settings as bytes. See game_option_records.h for the full settings and the two campaign loadouts. */
+/* One s_session_player in the starting roster. game_results_start copies the player's key and settings
+   as bytes. It finds or adds the machine address in the results table and stores its index with the player.
+   See game_option_records.h for the full settings and the two campaign loadouts. */
 struct s_game_options_player
 {
 	bool active;

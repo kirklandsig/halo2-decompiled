@@ -364,10 +364,11 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 	}
 }
 
-// Stores a player's action for this tick and, on a client, queues it for the host.
-// In the modes _control_local_client and _control_send_only the action is kept as it is and queued as controls.
-// Preparing controls clears reported dry-fire flags even without a view of the host. Only a local client also
-// queues motion. Other modes encode and decode the action to give it the precision of a received one.
+// Stores a player's action for this tick and prepares controls for the host in the two sending modes.
+// _control_local_client and _control_send_only keep the full action. They queue controls only if there is
+// a view of the host. Preparing controls clears reported dry-fire flags even without that view.
+// Only _control_local_client also queues motion, if available. Other modes encode and decode the action
+// to give it the precision of a received one.
 // @retail 0x847d0
 void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input)
 {

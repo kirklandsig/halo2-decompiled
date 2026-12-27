@@ -156,8 +156,10 @@ public:
 	c_havok_box_overlap_result havok_box_pair_is_overlapping();
 };
 
-// The second box's axes and centre are in the first box's frame.
-// Each cross product of a first and second axis gives a direction to test for separation.
+// Projects the offset between centers onto the cross products of one axis of the first
+// box with all three axes of the second. The second box's axes and center are in the
+// first box's frame. other_axis_0 and other_axis_1 name the two remaining axes of the
+// first box. The three results are absolute values before normalization.
 class c_havok_edge_axis_projection
 {
 public:

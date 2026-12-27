@@ -50,7 +50,7 @@ bool c_replication_event_channel::has_pending_work()
 	return pending > 0;
 }
 
-// Returns how long an event has been in the queue, in milliseconds of the network clock.
+// Returns the network milliseconds since replication_node_start gave the event to its recipients.
 static __forceinline long replication_node_get_age(s_replication_event_node const *node)
 {
 	bool fixed_time = g_network_time_is_fixed;

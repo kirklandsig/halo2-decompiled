@@ -268,7 +268,8 @@ void c_widget::screen_get_string(long string_handle, word *buffer)
 	}
 }
 
-// Checks whether a lower channel uses the same window slot, starting with the next lower channel.
+// Returns true if a channel in front of this screen has a current or queued screen in the same window slot.
+// The search starts at the next lower channel number and works down to the priority dialog.
 // @retail 0x230265
 bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 {

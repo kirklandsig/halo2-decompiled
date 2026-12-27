@@ -126,9 +126,9 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 	}
 }
 
-// Returns true if it fills result with the motion and received entity of the player's unit or the vehicle it drives.
-// Other riders send no motion. Returns false and leaves result untouched if there is no eligible unit or received
-// entity.
+// Returns true if it writes the motion and entity identifier of the player's unit or the vehicle it drives.
+// Another machine must own the entity. Other riders send no motion.
+// Returns false and leaves result untouched if there is no eligible unit or no such entity.
 // @retail 0x828b0
 bool simulation_player_get_motion(long player_index, s_player_object_motion *result)
 {
@@ -260,8 +260,9 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 }
 
 // Packs the player's action and the unit's weapon activity into a simulation control packet.
-// The unit supplies the weapon slots and zoom unless the player requests a change. A weapon choice must
-// match the unit's weapon set. If both hands select the same weapon slot, the secondary choice is cleared.
+// The unit supplies the weapon slots and zoom unless the player requests a change.
+// The requested slots take effect only if the request names the current version of the unit's inventory.
+// If both hands select the same weapon slot, the secondary choice is cleared.
 // Reading the weapons clears their pending dry fire flags.
 // @retail 0x823d0
 void simulation_control_from_player_action(s_simulation_control_packet *output, const byte *input_data, long object_index)

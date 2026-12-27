@@ -377,7 +377,9 @@ bool simulation_world_has_authority(c_simulation_world_state *world)
 	return world->state != _world_synchronous_client && world->state != _world_distributed_client;
 }
 
-// Tells whether a game is in progress and its world is connected, so that ticks may run.
+// Returns true if the normal tick loop may run. The game must have an active level section,
+// the connection must be running and the simulation must be initialized and not halted.
+// A synchronous client can still run catch-up ticks while joining.
 // @retail 0x68250
 bool simulation_is_running(void)
 {
@@ -457,9 +459,10 @@ void simulation_world_unconfirm_players(c_simulation_world_state *world)
 	}
 }
 
-// Tells whether the player in this slot is confirmed, which means that every machine knows the player. An empty slot
-// returns false. On the authority simulation_world_confirm_players sets the flag, after checking the watcher and the
-// client views. Clients count players as confirmed from the start.
+// Returns true if the slot is occupied and the player is marked as confirmed.
+// On the authority simulation_world_confirm_players checks the watcher and the client views.
+// A distributed view counts once transfer starts. A synchronous view counts once the host
+// marks it synchronized. Clients count players as confirmed from the start.
 // @retail 0x696d0
 bool simulation_world_player_is_confirmed(c_simulation_world_state *world, long player_index)
 {
@@ -740,8 +743,9 @@ c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_s
 	return result;
 }
 
-// Tells whether a machine has joined the running game. An active world counts its own machine as ready and
-// requires a synchronized client view for any other machine. Without a simulation every machine is ready.
+// Returns true if the game counts this machine as connected. An active world counts its own machine
+// as connected even while joining. Other machines need a synchronized client view.
+// Without a simulation every machine is ready.
 // @retail 0x686e0
 bool simulation_machine_is_ready(const s_machine_address *address)
 {
@@ -1390,7 +1394,7 @@ void simulation_world_advance_view_handshake(c_simulation_world_state *world, c_
 	}
 }
 
-// Returns true if the world and its watcher have the same player key in this slot
+// Returns true if the world and its watcher both have the supplied player key in this slot
 // and the watcher has not marked the player as having left.
 // @retail 0x69640
 bool simulation_world_player_valid(long player_index, c_simulation_world_state *world, const t_player_key *key)
@@ -1511,7 +1515,7 @@ done:
 }
 
 // Empties the player records of the world and adds every player that has not left the game.
-// Also resets the views of local players.
+// Also resets local players' cameras if players control the cameras.
 // @retail 0x6a770
 void __stdcall simulation_world_rebuild_players(void *world_address)
 {

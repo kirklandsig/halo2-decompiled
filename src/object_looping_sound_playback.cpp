@@ -245,8 +245,10 @@ long __stdcall sound_path_is_farther(long first_path, long second_path, real con
 	return 0;
 }
 
-// Creates a silent looping sound at an object attachment, controlled by a named object function.
-// With no object the sound is ambient.
+// Creates a silent loop and returns its index, or NONE if the tag is NONE or the pool is full.
+// On an object, a named function controls playback and scale at the attachment.
+// With no object the loop is ambient. The caller must set explicit control and the scale
+// before the first update.
 // @retail 0x188f90
 long looping_sound_new_attached(long tag_index, long object_index, short attachment_index, long function_name)
 {
@@ -526,8 +528,9 @@ void __stdcall object_looping_sound_update(long datum_index)
 	real scale = sound->scale;
 	bool was_audible = TEST_FIELD_BIT(sound->was_audible);
 
-	// This lookup decides whether to play. object_looping_sound_get_location reads the function
-	// again for the scale sent to the sound system.
+	// The loop plays while the named object function is on. The lookup returns false if the
+	// function is off or missing. object_looping_sound_get_location reads the function again
+	// for the scale sent to the sound system.
 	if (!TEST_FIELD_BIT(sound->uses_explicit_control))
 		active = object_find_named_value(loop_update_owner(sound), sound->function_name, &scale);
 	else

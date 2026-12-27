@@ -92,7 +92,8 @@ struct s_friction_point_definition
 	c_surface_material_index material;
 	short damage_state_threshold;
 	long damage_region_name;
-	long region_index;  /* NONE if damage cannot disable this point. */
+	long region_index;  /* NONE prevents damage from disabling this point. A valid region also requires can_be_destroyed
+	                    for damage at or above damage_state_threshold to disable the point. */
 };
 
 CHECK_SIZE(s_hover_point_definition, 0x4c);

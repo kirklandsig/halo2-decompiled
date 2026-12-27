@@ -132,7 +132,9 @@ enum string_handle
 	_animation_revival_release = 0xf00003a,
 	_animation_revival_end_alternate = 0xe00003b,
 
-	/* Weapon and grenade actions in unit_action_play_weapon_animation and first_person_weapon_state_animation. */
+	/* Weapon and grenade actions in unit_action_play_weapon_animation and first_person_weapon_state_animation.
+	   The suffix 0 or 1 selects a barrel for firing or a failed shot, a magazine for reloading or
+	   chambering, and a trigger for charging. The same numbering applies to the offhand weapon. */
 	_animation_draw = 0x5000024,
 	_animation_draw_alternate = 0x1000006e,
 	_animation_put_away = 0x8000025,

@@ -33,8 +33,10 @@ struct s_havok_event_listener_array
 	int capacity_and_flags; /* Capacity in pointers. The high bit marks storage the list does not own. */
 };
 
-/* The final list holds constraint listeners on the world and contact listeners on an entity.
-   The first three lists exist only on the world. Its contact listeners are separate, at offset 0xb4. */
+/* The world's constraint list and an entity's contact list start at the same offset.
+   Only the final list in this view is valid for an entity. The preceding bytes hold other
+   entity fields where the world has its action, entity and volume lists.
+   The world's own contact listeners are separate, at offset 0xb4. */
 struct s_havok_event_listener_groups
 {
 	char unknown0[0x3c];

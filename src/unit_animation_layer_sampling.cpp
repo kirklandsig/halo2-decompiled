@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Records a playing sound's animation curves and adds two animation layers to a copy of the unit's
+/* Samples a playing sound's animation curves and adds two animation layers to a copy of the unit's
    pose for drawing. The game keeps the original pose. Both layers belong to s_unit_animation_control
    in unit_animation_access.h. unit_animation_apply_sound_curves updates the stored weights of the
    sound layer (periodic_layer), which moves the lips. The other layer, channel_blend, fades between

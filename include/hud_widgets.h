@@ -65,8 +65,8 @@ enum e_hud_widget_input
 
 	_hud_input_score_fraction = 64,
 	_hud_input_rival_score_fraction,
-	_hud_input_shown_lead,
-	_hud_input_charge_fraction,
+	_hud_input_shown_lead, /* Moves toward one while the player leads and zero otherwise. */
+	_hud_input_charge_fraction, /* Bomb charge in Assault or the player's capture progress in Territories. */
 
 	k_hud_widget_input_count = 4
 };
@@ -101,6 +101,9 @@ enum e_hud_unit_conditions
 	k_hud_unit_alternate_style_flag = 1 << 13
 };
 
+/* These conditions come from the player's target flags. At full primary aim strength, the HUD
+   copies the first and second marks from the selected model target's lock_on_flags.
+   The target check leaves the unset flag clear. */
 enum e_hud_target_conditions
 {
 	k_hud_aims_at_not_hostile_flag = 1 << 0,

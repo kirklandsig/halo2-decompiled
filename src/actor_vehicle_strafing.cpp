@@ -141,8 +141,9 @@ __forceinline real actor_vehicle_normalize_heading(vector3f *heading)
 	return normalize3d(heading);
 }
 
-// Drives forward unless a separate aim or nearby goal requires a different facing, or the turn scores
-// below 0.9 for clearance. In those cases the vehicle can strafe toward the waypoint while turning.
+// Choose between driving forward and strafing toward the waypoint while turning.
+// Strafe if the driver keeps a separate aim or comes within the distance set for a goal facing override.
+// A forward turn with a clearance score below 0.9 also switches the driver to strafing.
 // Both flag arguments can retain their incoming values.
 // @retail 0x29cbb0
 void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,

@@ -47,7 +47,8 @@ enum
 	k_texture_address_mask = 0x0fffffff
 };
 
-// Allocates a movie frame, fills in its texture header and returns the header. The header assumes 32-bit pixels.
+// Allocates a movie frame, fills in its texture header and returns the header.
+// Supply 32-bit pixels and a width divisible by 16. The header counts whole 64-byte units per row.
 // Writes the allocation size rounded up to a multiple of 128 bytes to *size and the buffer address to *data.
 // Without memory or a header, sets *data to NULL and returns NULL. It still requests memory without a header
 // and writes the rounded size to *size in all cases.

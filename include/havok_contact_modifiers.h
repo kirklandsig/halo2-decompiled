@@ -69,7 +69,9 @@ extern void *g_havok_velocity_bias_contact_table;
 /* Adds the projection of the surface velocity along each friction direction to its row. */
 void __cdecl havok_contact_apply_velocity_bias(void *, s_havok_contact_velocity_bias *record);
 
-/* Scale both bodies for this contact and restore the saved terms before the next one. */
+/* havok_scale_masses multiplies each body's inverse mass and three inverse inertia terms
+   by its scale for this contact. havok_restore_masses restores the saved terms before
+   the next contact. */
 void __cdecl havok_scale_masses(void *, s_havok_mass_restore *record);
 void __cdecl havok_restore_masses(void *, s_havok_mass_restore *record);
 

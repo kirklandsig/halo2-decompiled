@@ -1,6 +1,7 @@
 /* The physics world tests the type of an object and of its parents to decide how to add it. This header has
    that test, two of the base types it looks for (query volumes and collision filters) and the methods that
-   add query volumes and constraints. Installing a filter also rechecks existing pairs and overlaps. */
+   add query volumes and constraints. Adding a filter through add_referenced_object also rechecks existing
+   pairs and overlaps. */
 
 #ifndef HAVOK_WORLD_OBJECT_DISPATCH_H
 #define HAVOK_WORLD_OBJECT_DISPATCH_H

@@ -97,8 +97,10 @@ real __fastcall actor_get_jump_speed(long actor_index);
    creatures. */
 void __fastcall actor_refresh_movement_state(long actor_index);
 
-/* Update the attacker's prop, the record of what the AI knows about it, if found. Its tracking record counts one fifth
-   of damage from players and all damage from others. The direction is a vector address or zero. */
+/* Handle damage to the actor, request spoken reactions and check whether to flee from attached projectiles.
+   If the attacker's prop exists, update this record of what the AI knows about the attacker.
+   Its tracking record counts one fifth of damage from players and all damage from others.
+   The direction is a vector address or zero. */
 void __stdcall actor_on_damage(
 	long actor_index, word damage_type, long attacker_index, real amount, long damage_direction_address);
 

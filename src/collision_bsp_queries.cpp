@@ -364,7 +364,8 @@ struct s_bsp_sphere_query
 	point2f projected_center;
 };
 
-// The three hit lists below each store an index only once and drop new entries when full.
+// Record a vertex, edge or surface in its hit list. Each list stores an index only once
+// and drops new entries when full.
 PRIVATE inline void collision_bsp_record_vertex(s_bsp_sphere_hits *hits, long vertex_index)
 {
 	for (short i = 0; i < hits->vertices.count; ++i)

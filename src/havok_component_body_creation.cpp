@@ -28,7 +28,8 @@
 
 /* s_physics_rigid_body::flags_word. Only the first body of the group is tested here. */
 #define k_rigid_body_unknown_flag_0 1
-/* Bit 1 forces the group into collision layer 2. */
+/* Bit 1 forces the group into the override layer (2). The world filter disables
+   collisions between this layer and bipeds, vehicles, crates and machines. */
 #define k_rigid_body_override_layer_bit 1
 
 /* s_biped_movement::flags. */

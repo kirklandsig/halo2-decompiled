@@ -1,9 +1,11 @@
 // @flags /O2 /Ob1 /Gr
 /* The session client is the match host's queue of requests to join. The host builds the game roster here.
    The session manager (session_states.h) sets up matchmaking, handles lost connections and moves players
-   to another session, alone or with their party. To follow a join, start at session_state_joining_update_lookup
-   for a friend's session, session_state_joining_update_alone for a machine without a party or
-   session_state_joining_update_with_party, at the end, for a whole party. */
+   to another session, alone or with their party.
+   To follow a join, start at c_session_state_joining::update in session_states.cpp.
+   For a friend's session it first calls session_state_joining_update_lookup here to find the target.
+   Once the destination is known, it calls session_state_joining_update_alone for a machine without
+   a party or session_state_joining_update_with_party for a whole party. Both are near the end. */
 
 #include "network_session_description.h"
 #include "base_definitions.h"
@@ -639,10 +641,10 @@ static inline bool session_set_machine_limit(c_network_game_session *session, lo
 	return result;
 }
 
-// Prepares the list of machines and players for the game and returns true if this machine is hosting.
-// The host keeps an existing game roster or builds one from member addresses and players with
-// assigned controllers. If a difficulty is selected, a new roster limits play to two players
-// on one machine.
+// Prepares the game roster and returns true only in the _network_session_state_hosting state.
+// A host that is disbanding or changing hosts returns false. The host keeps an existing roster
+// or builds one from member addresses and players with assigned controllers. If a difficulty
+// is selected, a new roster limits play to two players on one machine.
 // @retail 0x6e720
 bool network_session_build_game_roster(c_network_game_session *session)
 {
@@ -912,8 +914,10 @@ finish_lookup_update:
 }
 
 // Starts a connection to the target session for the entire party or the saved local players and
-// returns true if it started. The manager closes any previous joining session first. If the connection
-// cannot start, this machine returns the party to the lobby only if it hosts a live party.
+// returns true if it started. The manager closes any previous joining session first.
+// With reserve set, the request asks the target to hold places for the listed players.
+// The party host reserves places for everyone. Other machines join using those reservations.
+// If the connection cannot start, this machine returns the party to the lobby only if it hosts a live party.
 // @retail 0x6fe90 standard
 bool __stdcall session_state_joining_connect(c_session_state_joining *state, bool all_players, bool reserve)
 {

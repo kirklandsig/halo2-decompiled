@@ -1,5 +1,6 @@
-/* The object pool can move blocks together to make room. Voice and user interface pools
-   reuse the gaps between blocks and keep their addresses fixed. */
+/* A loop allocator manages a pool of memory blocks in address order.
+   The object pool can move blocks together to make room. Voice and user interface pools
+   reuse gaps and disable compaction. Resizing a block can still move it. */
 
 #ifndef LOOP_ALLOCATOR_H
 #define LOOP_ALLOCATOR_H

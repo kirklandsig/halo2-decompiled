@@ -75,7 +75,9 @@ plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 s_cluster_marks_storage g_cluster_marks_storage;
 
 /* Returns true if the sphere crosses the portal plane and passes the tests against the portal's
-   bounding sphere and projected edges. Mere contact with the plane or bounding sphere fails.
+   bounding sphere and projected edges. Supply the loaded BSP. The distance test reads the plane
+   from bsp, and the projection reads it from g_structure_bsp3d.
+   Mere contact with the plane or bounding sphere fails.
    The projected edge test uses the radius of the sphere's cross section at the portal plane as
    a margin and can accept near misses at corners.
    The number of vertices is not checked against the limit. */

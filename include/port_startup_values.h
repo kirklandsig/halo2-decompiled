@@ -68,8 +68,9 @@ enum
 #define k_detail_middle_distance 16.0f
 #define k_detail_far_distance 24.0f
 
-/* A batch stays in the draw list while the near edge of its bounding sphere is within the far distance.
-   The fade scale is 1 / (far - near) and the bias is far / (far - near). */
+/* A batch stays in the draw list while the near edge of its bounding sphere is within its class's draw distance.
+   For each class, the fade starts at two thirds of that distance and ends at the full distance.
+   The scale is 1 / (end - start) and the bias is end / (end - start). */
 extern real g_placement_draw_distance_table[k_detail_distance_class_count];
 extern real g_placement_fade_scale_table[k_detail_distance_class_count];
 extern real g_placement_fade_bias_table[k_detail_distance_class_count];

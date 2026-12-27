@@ -106,7 +106,8 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *node = prop_node_get(prop_ref_index);
-	// The node lookup returns the prefix of the tracking record. Reusing the node avoids a second lookup.
+	// prop_node_view returns the first part of the tracking record. Use the full record for
+	// search_direction. Reusing the node avoids a second lookup.
 	s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view(node);
 	if (view)
 	{
@@ -176,8 +177,9 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 	return result;
 }
 
-// Waits for the next movement update to pick a new search point and finishes after one attempt. It also
-// finishes when the target is gone or seen again.
+// Wait for the next movement update to choose a search point and finish after one attempt.
+// Keep waiting while the actor remembers the target or is still recognizing it again.
+// Finish if the target or its tracking record is gone, or the target leaves those two states.
 // @retail 0x1b6c90
 short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -433,10 +435,10 @@ short __stdcall actor_behavior_priority_zero(long actor_index)
 	return k_actor_priority_none;
 }
 
-// Decide whether to continue cover, request regroup or end cover.
-// Losing the target or pursuing aggressively ends cover. Until ready to regroup,
-// the group requires an enemy target. Once ready, any target suffices.
-// Return the regroup behavior if allowed, or NONE to end cover.
+// Return continue while the actor has an enemy target and is not yet ready to regroup.
+// Losing the target or pursuing aggressively ends cover. Once ready to regroup,
+// the actor can have any target. Return the regroup behavior if allowed.
+// Return NONE in all other cases to end cover.
 // The actor still has to join or form a group before regroup can start.
 // @retail 0x1b75b0
 short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool candidate_slot)

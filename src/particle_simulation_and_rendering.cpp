@@ -993,7 +993,8 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 								if (!TEST_FIELD_BIT(definition->ignores_cluster_visibility))
 								{
 									bool contained = false;
-									// The original sign-extends the one-byte frustum index.
+									// The original sign-extends the one-byte position of the cluster in the visible
+									// cluster list.
 									long frustum = ((signed char *)g_visibility_camera_query.indices)[cluster];
 									draw = frustum_set_test_sphere(g_visibility_camera_query.context,
 										frustum,

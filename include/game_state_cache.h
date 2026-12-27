@@ -40,14 +40,16 @@ void __fastcall game_state_cache_files_close(void);
    cache. Uses g_game_state_cache.lock and ignores both callback arguments. Does nothing without a lock. */
 void __stdcall game_state_cache_lock_release(void *address, long user_data);
 
-/* Writes a checkpoint to the selected slot. Waits for any previous write first and marks the
-   destination invalid until the whole copy is written. If the texture cache cannot lend space,
-   writes directly from game memory and waits for completion. */
+/* Writes a checkpoint to the selected slot. Pass slot 0 or 1.
+   Waits for any previous write first and marks the destination invalid until the whole copy
+   is written. If the texture cache cannot lend space, writes directly from game memory
+   and waits for completion. */
 void __fastcall game_state_cache_write(short slot);
 
 /* Reads the selected checkpoint and returns true if the slot is marked valid and the byte count
-   equals the full state size. Waits for any pending write first. It reads into the live game state, so the
-   PC version does not call it (game_state_read_back.h). An invalid slot or a short read gives false. */
+   equals the full state size. Pass slot 0 or 1. Waits for any pending write first.
+   A slot marked invalid or a short read gives false. This reads into the live game state,
+   so the PC version does not call it (game_state_read_back.h). */
 bool __fastcall game_state_cache_read(short slot);
 
 #endif

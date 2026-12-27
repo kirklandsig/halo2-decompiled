@@ -218,7 +218,8 @@ struct c_havok_tree_shape : c_shape_reference
 	   The cast writes the closest hit and its key to output. */
 	s_havok_tree_cast_answer havok_tree_shape_cast_ray(void const *ray, void *output);
 
-	/* The callback receives each hit as the walk visits leaves and may shorten the search. */
+	/* Casts the ray against the tree's children and reports each hit to the callback.
+	   The callback receives hits as the walk visits leaves and may shorten the search. */
 	void havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body,
 		c_query_callback *callback);
 

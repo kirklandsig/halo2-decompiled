@@ -128,8 +128,9 @@ struct s_flat_instance_definition
 };
 CHECK_SIZE(s_flat_instance_definition, sizeof(s_structure_instance_definition));
 
-/* Copies a vertex position from the first stream and returns true if the array exists and the index is in range.
-   On a failure the result is that of the vertices before (see below). */
+/* Copies a vertex position from the first stream if the array exists and the index is in range.
+   A true result means this read or an earlier one succeeded, even on another triangle.
+   A failed read leaves the point untouched. See below for how the original keeps the result. */
 static inline bool structure_section_get_vertex(s_draw_geometry const *section, long index, point3f *point
 	PORT_ALSO(bool *any_vertex))
 {

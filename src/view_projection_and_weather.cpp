@@ -122,7 +122,8 @@ enum
 typedef void (__stdcall *masked_list_proc)(long light_index, short mask);
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
 
-// Adds the lens flares of the visible lights and of the sky to the view, if lens flares are on.
+// Queues the visible lights' lens flares and beams and the sky's lens flares when enabled.
+// A light can have a beam even if it has no lens flare.
 // @retail 0x2c340
 void lens_flares_submit_for_view(bool enabled)
 {
@@ -249,8 +250,9 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 	view->has_crop = false;
 }
 
-/* The terms of a projection. scale and offset map a direction to the clip rectangle, and left, right, bottom
-   and top are the edges of the frustum at a depth of 1. */
+/* These values describe how the camera projects the world onto the screen.
+   The frustum is the region of space the camera can see. left, right, bottom and top give its edges
+   one unit ahead of the camera. scale and offset map a direction to the clip rectangle. */
 struct s_projection_scalars
 {
 	box2f clip;
@@ -955,7 +957,7 @@ void layered_fog_update(void)
 	if (state->phase < 0.0f || state->phase >= 1.0f)
 		return;
 
-	// Staggered start times give the four sheets different frames.
+	// The four sheets start at different fractions of the animation cycle.
 	long i = 0;
 	real offsets[k_layered_fog_sheet_count] = { 0.0f, 0.7135f, 0.3422f, 0.5798f };
 	for (; i < k_layered_fog_sheet_count; ++i)

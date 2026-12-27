@@ -9,7 +9,8 @@
    inclusive size range party_team_minimum to party_team_maximum can swap only with others in that range.
    Assigns the largest parties first to the smallest teams. Matchmaking uses each player's playlist
    level as the weight. optimize tries swaps to balance player counts first, then team totals and
-   weights at each rank. Writes team indices in player order on success.
+   the weights of players at the same position on each team. It ranks players from greatest to
+   least weight. Writes team indices in player order on success.
    If the initial assignment exceeds maximum_team_size, returns false and leaves team_indices alone. */
 bool __fastcall balance_teams(
 	long team_count, long maximum_team_size, bool has_party_teams, long party_team_minimum, long party_team_maximum,

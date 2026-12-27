@@ -235,8 +235,9 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	long unused_effect_flag, s_screen_fade_result const *screen_fade);
 extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_render_last_leaf_indices[4];
 
-// Finds the cluster, sky and fog for a player view and evaluates the local player's screen fade.
-// Fog can shorten the far distance. The world is drawn only if the vertical field of view exceeds 0.0001.
+// Draws the world for a player or an object camera if the vertical field of view exceeds 0.0001 radians.
+// Finds the cluster, sky and fog and evaluates the local player's screen fade.
+// Fog can shorten the far distance.
 // @retail 0x2b790
 void render_player_view(s_render_player_view *view, bool is_object_camera)
 {
@@ -986,8 +987,9 @@ struct s_light_transfer_level
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 // Sets the shared vertex stream's offsets for a lit object's model section and returns the stream, or null.
-// The offset counts values. Each vertex has a group index and four weights, occupying
-// 10 bytes as packed shorts or 20 bytes as floats (s_sample_point).
+// first_value_offset counts values. Both offsets in the stream count bytes.
+// Each vertex has a group index and four weights, occupying 10 bytes as packed shorts
+// or 20 bytes as floats (s_sample_point).
 // @retail 0x24490
 void *light_transfer_get_vertex_stream(long object_index, s_light_transfer_definition *definition, long section_index)
 {
@@ -2481,7 +2483,8 @@ void __stdcall render_target_copy(long texture, long target)
 	screen_quad_draw_textures(target, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 }
 
-// Copies the camera rectangle of the current screen target to another and leaves stipple opacity at full strength.
+// Copies the camera rectangle of the current screen target to another.
+// Sets stipple opacity to 1 unless it differs from 1 by less than 0.0001.
 // With multiple set, the shader averages the first two samples and the last two, then averages those
 // results for both color and alpha. Otherwise it copies one sample.
 // @retail 0x352e0
@@ -3370,7 +3373,11 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		while (slope > (real)(1 << exponent))
 			exponent++;
 
-		/* Configure stages 4 through 7 and the final combiner for the selected pass mode. */
+		/* Configure stages 4 through 7 and the final combiner for the selected pass mode.
+		   For sprites, stages 4 through 6 multiply by powers of two. Stage 7 applies
+		   the remaining factor and the first doubling, if needed. The gain adjusts
+		   the offset for a ramp that starts below zero before the later multiplications.
+		   The final stage takes alpha from the extra texture or uses 1. */
 		if (mode == _depth_ramp_sprites)
 		{
 			bool extra_texture = configuration == (byte const *)NONE;

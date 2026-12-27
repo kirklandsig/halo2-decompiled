@@ -62,7 +62,9 @@ inline float havok_triangle_distance_first_lane(__m128 v)
 	return result;
 }
 
-// Prepares the terms for the projected point's barycentric weights, one weight per corner.
+// Prepares four terms for locating a projected point on the triangle and computing the unit normal.
+// The point has three barycentric weights, one per corner. They sum to one.
+// A negative weight puts the point beyond the edge opposite that corner.
 // The two edges from corner 1 form the basis for the projection. The triangle must have nonzero area.
 // The first three terms are the squared edge lengths and dot product divided by the determinant.
 // The fourth is the reciprocal of twice the area, used to turn the cross product into a unit normal.
@@ -316,7 +318,8 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 		return 0;
 	}
 
-	// A negative entry encodes a single edge. Adding 8 gives the index into the corner table.
+	// A negative entry selects two endpoints. Adding 8 gives the index into the corner table.
+	// They form one edge unless the entry is -1, which selects corner 0 twice.
 	int index = g_triangle_corner_tables.choices[inside];
 	if (index < 0)
 	{

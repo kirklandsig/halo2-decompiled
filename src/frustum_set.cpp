@@ -8,8 +8,9 @@
 #include "visible_clusters.h"
 #include "layout_checks.h"
 
-// Returns true if any frustum for this visible cluster passes the sphere test. contained means the sphere
-// lies strictly inside the sides and far plane of a passing frustum. It may cross the near plane.
+// Returns true if the bounds and planes of at least one frustum for this visible cluster
+// cannot rule out contact with the sphere. contained means the sphere lies strictly inside
+// the sides and far plane of such a frustum. It may cross the near plane.
 // @retail 0x165010
 bool frustum_set_test_sphere(
 	s_visible_cluster_collection const *set, long cluster_position, point3f const *center, real radius, bool *contained)

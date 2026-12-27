@@ -1,5 +1,7 @@
-/* Lights placed by the level, attached to objects or created by effects. The renderer finds them
-   by cluster (region of the level), fades them with distance and draws their beams and lens flares. */
+/* Manages lights placed by the level, attached to objects or created by effects.
+   The light partition lists the lights that reach each cluster, a region of the level.
+   The renderer uses these lists to find lights, fades them with distance and draws their
+   beams and lens flares. */
 
 #ifndef DYNAMIC_LIGHTS_H
 #define DYNAMIC_LIGHTS_H
@@ -54,10 +56,10 @@ long __fastcall lights_collect_first_person(long player_index, long *indices, lo
 void __fastcall lights_update_distance_fades();
 
 /* Fills in the drawing part of a shape from the light's frame. A sphere has both radii scaled by
-   frame->radius_scale and is drawn with the larger one. The other kinds get their direction, slopes, near
-   and far distances and the sizes at both ends, and a bitmap multiplies their height-to-width ratio by its
-   own. The origin lies at the light. For a light that widens from a width of its own, the origin
-   moves behind the light if the horizontal slope exceeds 0.0001. */
+   frame->radius_scale and is drawn with the larger one. Other shapes get their direction, slopes,
+   near and far distances and the sizes at the light and at the far distance. A bitmap multiplies
+   their height-to-width ratio by its own. The origin lies at the light. For a light that widens
+   from a width of its own, the origin moves behind the light if the horizontal slope exceeds 0.0001. */
 void __fastcall light_shape_compute_extents(
 	s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition);
 
@@ -66,12 +68,14 @@ void __fastcall light_shape_compute_extents(
    or more players also suppresses lights unless marked always enabled. */
 bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);
 
-/* Queues the lens flare of a lit light allowed in this view, at the first matching marker for an
-   attachment or at the light itself otherwise. Also queues its beam if defined. */
+/* Queues the lens flare and beam of a lit light allowed in this view, if defined.
+   An attachment gets a flare at its first matching marker. Other lights get it at the light
+   itself. The callback ignores the requested visibility flags. */
 void __stdcall light_submit_lens_flare(long light_index, long unused);
 
-/* Builds the projections of a light, each a camera of the visibility search: six for a sphere, one for each
-   face of a cube round it, and one along its direction for the other kinds. */
+/* Builds cameras to find the clusters visible from the light and writes their number to count.
+   Provide space in entries for six cameras for a sphere, one for each face of a cube around it.
+   Other shapes need one camera looking along the light. */
 void __stdcall light_shape_build_projections(
 	s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *entries,
 	short *count);

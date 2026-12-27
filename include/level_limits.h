@@ -33,7 +33,8 @@ inline bool structure_bsp_has_room(s_structure_bsp_tag const *structure)
 	return result;
 }
 
-/* Tells whether the table of the moving parts that characters walk on has a place for the number that a level gives one. */
+/* Returns true if the level supplies a valid index into the table that ties path points to moving parts
+   of objects. The table has slots 0 through 99. */
 inline bool path_node_binding_has_place(long index)
 {
 	if (index >= 0 && index < k_path_node_binding_count)

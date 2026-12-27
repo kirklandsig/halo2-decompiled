@@ -73,7 +73,8 @@ void light_build_projection_constants(
 	}
 
 	// Use the negative reciprocal of the distance from the light or near plane to the far plane.
-	// In near-plane mode, a shape without a cone keeps the initial depth scale of -1.
+	// A sphere must use depth from the light. Near-plane mode leaves its depth scale at -1
+	// and later reads the near distance through a null cone pointer.
 	switch (LIGHT_DEPTH_MODE(light_definition->projection_mode))
 	{
 	case _light_depth_from_near_plane:

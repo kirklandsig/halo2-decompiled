@@ -34,6 +34,8 @@ struct s_havok_solver_step
 struct s_havok_solver_velocity_accumulator
 {
 	signed char kind;
+	/* The motion writes 11 bytes of metadata, then axes_already_local and three more bytes.
+	   The row builders use the flag to decide whether to rotate a constraint axis. */
 	unsigned char unknown01[15];
 	__m128 linear; /* The velocity of the centre, in the world's coordinates. */
 	__m128 angular; /* The turning, in the coordinates that the rows are in. */

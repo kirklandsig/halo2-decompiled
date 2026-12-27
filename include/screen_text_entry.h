@@ -40,9 +40,10 @@ enum e_virtual_keyboard_type
 };
 
 /* Opens the shared keyboard for one controller. type is an e_virtual_keyboard_type.
-   For both calls the caller must keep name alive until the keyboard closes. The keyboard edits
-   the text in place. Clan entries switch to fields in the keyboard's own clan record when
-   the screen builds its prompt. A new clan can supply NULL to use its own name field from the start.
+   For both calls the caller must keep the text buffer alive until the keyboard closes.
+   The keyboard edits the text in place. For a clan name, description, motto or URL, it switches
+   to the corresponding field in its own clan record when it builds the prompt.
+   A new clan can supply NULL to use its own name field from the start.
    For both calls maximum_count includes the terminating zero. Insertion stops at 16 characters
    for short names and 149 otherwise, or sooner for a smaller buffer. The keyboard's own clan name
    field holds 16 words including the terminating zero.

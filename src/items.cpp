@@ -592,9 +592,11 @@ void item_start_detonation(long item_index)
 	}
 }
 
-// Taking out a stowed item requests its resources and restores its links to clusters and lights.
-// A cluster is a region of the level. Rejoining an inactive one can mark the item for deletion.
-// The callbacks in object_attachment.cpp set structure_loaded when items can enter clusters.
+// Takes the item out of inventory and makes it visible. Requests its resources except bitmaps.
+// The item rejoins clusters if the structure is loaded. A cluster is a region of the level.
+// Rejoining an inactive one can mark the item for deletion. A hidden item regains its lights
+// if its root is in a cluster. The callbacks in object_attachment.cpp set structure_loaded
+// when items can enter clusters.
 // @retail 0x10cdf0
 void item_take_out_of_inventory(long object_index)
 {

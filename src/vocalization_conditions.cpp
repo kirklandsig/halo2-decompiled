@@ -251,6 +251,8 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			break;
 
 		// Some lines depend on player appearance, team or character strength.
+		// The two player tests accept model 0 with the standard HUD or model 1 with the
+		// alternate HUD. The multiplayer models 2 and 3 share those HUD styles but fail both tests.
 		case _dialogue_player_representation_0:
 			if (unit)
 			{

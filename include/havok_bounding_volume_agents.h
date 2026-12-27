@@ -60,7 +60,7 @@ public:
 	s_havok_point_contact hit;
 };
 
-/* The agent of a pair whose first shape is the one inside a bounding volume. */
+/* Handles a pair whose first body carries a bounding volume and the shape inside it. */
 class c_havok_bounding_volume_agent : public c_wrapper_pair_base
 {
 	typedef c_wrapper_pair_base c_havok_agent_base;

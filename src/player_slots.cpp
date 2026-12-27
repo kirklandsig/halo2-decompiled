@@ -3,7 +3,8 @@
    Signing in links a controller's profile to a network session user. The slot tracks profile
    changes so they can be saved after play.
    Start at player_slot_set_profile for sign-in and player_slot_change_profile for changes during play.
-   See player_slot_find_signed_in and player_slot_find_online_user for the two ways to find a player. */
+   Use player_slot_find_signed_in to find the first signed-in player, player_slot_find_session_user
+   to find a player by session user index and player_slot_find_online_user to search the logon users. */
 
 #include "player_slots.h"
 #include "saved_game_storage.h"
@@ -21,7 +22,7 @@
 // This file also uses the storage that follows the four slots.
 #undef g_player_slots
 
-// The full slot view exposes the profile and account behind the controller flags.
+// Returns the start of the four-slot array. Each record includes the controller flags, profile and account.
 static inline s_player_slot_view *player_slots(void)
 {
 	return (s_player_slot_view *)g_player_slots.slots;

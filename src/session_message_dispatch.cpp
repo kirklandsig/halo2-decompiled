@@ -359,8 +359,9 @@ void c_session_message_dispatcher::handle_membership_update(const s_session_id *
 		network_session_handle_membership_update(session, message);
 }
 
-// These handlers forward a machine's settings and requests to change the leader, remove a machine
-// or add a player to the host's session. The connection identifies the sender.
+// Passes a machine's settings to the host's session. The next three handlers pass on requests
+// to change the leader, remove a machine or add a player. In all four cases the connection
+// identifies the sender.
 // @retail 0x94640
 void c_session_message_dispatcher::handle_peer_properties(const s_network_message_peer_properties *message, long connection_index)
 {

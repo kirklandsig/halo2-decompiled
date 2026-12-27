@@ -62,8 +62,8 @@ struct s_game_state_globals
 	short unknown6;
 	s_arena_header saved_headers[k_checkpoint_slot_count];
 	dword last_save_tick;
-	/* With both slots available, the fifth countdown begun less than eight game seconds after the save
-	   selects the older checkpoint. */
+	/* Once both slots have been selected, the fifth countdown that starts less than eight game
+	   seconds after the save selects the older checkpoint. A failed write still counts as a selection. */
 	short quick_revert_count;
 	byte *base_address;
 	long cpu_allocation_size; /* bytes reserved from the start */

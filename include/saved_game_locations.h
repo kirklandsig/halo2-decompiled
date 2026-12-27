@@ -9,7 +9,8 @@ struct s_saved_game_file_location;
 /* Returns the current file index of a profile, or NONE if the old index cannot be matched to the current cache.
    The new cache must exist. A built-in profile keeps its slot. With retained locations, a disk profile matches
    by type and directory. It must have a retained entry or the search follows a null pointer. A match replaces
-   the old index in the list. A miss drops the entry. Without retained locations the generation must match. */
+   the old index in the list. A miss drops the entry. Each new cache gets a generation number.
+   Without retained locations the generation in the old index must match that of the current cache. */
 long __fastcall saved_game_refresh_profile_index(long file_index);
 
 /* Marks save memory active at every stage. Only the shared stage allocates a cache. */

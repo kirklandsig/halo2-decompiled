@@ -397,7 +397,7 @@ void character_physics_compute_support_normal(byte const *request, bool platform
 	vector3f_normalize_or_default(out, g_real_math_up3d);
 }
 
-/* Whether the character turns its up vector to the surface it stands on. */
+/* Returns 1 if the character can turn its up vector toward the surface it stands on, otherwise 0. */
 PRIVATE __forceinline byte character_physics_can_follow_surfaces(dword movement_flags)
 {
 	return (movement_flags >> k_character_physics_follows_surfaces_bit) & 1;
@@ -405,8 +405,9 @@ PRIVATE __forceinline byte character_physics_can_follow_surfaces(dword movement_
 
 PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 
-/* Gets the axis of the turn from the old up vector to the normal; false if the two already agree. For
-   opposite vectors the axis is the old up vector itself. */
+/* Copies the normal into up and returns true if a turn is needed. Writes the turn axis in axis.
+   Returns false if the two directions already agree. For opposite directions the axis is the old up
+   vector itself. */
 PRIVATE __forceinline bool contact_prepare_turn(vector3f const *old_up, vector3f const *normal,
 	vector3f *up, vector3f *axis)
 {
@@ -489,7 +490,7 @@ void character_physics_orient_walker(s_walker_state const *ground, vector3f *up_
 /* Added to the per-tick relative velocity change limit without player movement settings. */
 real g_character_walking_accel_margin = 0.5f;
 
-/* The dot product; the parentheses are written this way to match the original's code. */
+/* Returns the dot product of the two vectors. The parentheses are written this way to match the original's code. */
 PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b)
 {
 	return (a.k * b.k + a.j * b.j) + a.i * b.i;
@@ -790,7 +791,7 @@ PRIVATE __forceinline real projection_sum(real i, real j, real k)
 	return (j + i) + k;
 }
 
-/* How fast the velocity moves against the contact's normal. */
+/* Returns the speed toward the contact surface along its normal. Motion away gives a negative speed. */
 PRIVATE __forceinline real approach_speed(s_havok_component_contact const *contact, vector3f const *velocity)
 {
 	return 0.0f - shape_dot(contact->normal, *velocity);

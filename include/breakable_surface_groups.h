@@ -1,4 +1,6 @@
-/* The game keeps a bit for each intact surface. Each network group sends a bit for each broken surface. */
+/* Tracks which breakable surfaces are intact and maps them to network slots in groups of 32.
+   The level structure and each placed copy of geometry have their own surface numbers.
+   A set bit in the game state means intact. A set bit in a network group means broken. */
 
 #ifndef BREAKABLE_SURFACE_GROUPS_H
 #define BREAKABLE_SURFACE_GROUPS_H

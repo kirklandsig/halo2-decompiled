@@ -40,7 +40,8 @@ enum
 
 struct s_physics_model_owner;
 
-/* The model stores its node hierarchy as bytes. Each node can override all_keyframed. */
+/* Each node stores the indices of its parent, sibling and child. A flag lets the node's
+   bodies keep their own motion when all_keyframed is set. */
 struct s_physics_model_node
 {
 	byte unknown00[4];

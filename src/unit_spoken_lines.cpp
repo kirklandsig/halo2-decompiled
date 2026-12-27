@@ -183,7 +183,8 @@ void unit_dialogue_stop(long unit_index)
 }
 
 // Replace the current line without comparing priorities. A dead unit accepts only priority 15.
-// The next update starts any pending sound and counts down the delays.
+// The next update starts any pending sound. The notification delay runs during playback.
+// The pause after playback starts when the sound timer runs out.
 // @retail 0x114680
 void unit_dialogue_start(long unit_index, s_unit_dialogue_request const *request)
 {

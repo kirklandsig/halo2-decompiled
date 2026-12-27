@@ -1588,8 +1588,9 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 	}
 }
 
-// Attaches an object to a parent so that its marker meets the marker of the parent. Without a name for the
-// object's own marker, its origin goes there. Even a rejected attachment moves and deactivates the child.
+// Attaches an object to a parent so that their markers meet. Without a name for the child's marker,
+// the child's origin goes to the parent marker. The function deactivates the child and tries to move it
+// before checking whether it can attach. Rejection of the link does not undo these steps.
 // @retail 0xb8ee0
 void __stdcall object_attach_by_markers(long parent_index, long parent_marker_name, long child_index, long child_marker_name)
 {

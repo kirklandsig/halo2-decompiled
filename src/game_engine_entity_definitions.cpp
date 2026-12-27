@@ -1138,7 +1138,7 @@ bool c_game_engine_statborg_entity_definition::create_in_game(s_entity_slot *ent
 	return true;
 }
 
-// Applies the selected score rows and returns true when the statistics update succeeds.
+// Applies the selected score rows and always returns true.
 // Reports each new local betrayal or betrayal assist.
 // @retail 0x9bbb0
 bool c_game_engine_statborg_entity_definition::apply_update(s_entity_slot *entity, long flags,

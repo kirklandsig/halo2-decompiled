@@ -139,7 +139,9 @@ struct s_firing_position_search_context
 		struct
 		{
 			byte unknown04_[4];
-			/* The travel bonus peaks at twice the minimum and fades to zero at travel_score_range. */
+			/* The travel bonus rises from the minimum to twice that distance.
+			   If travel_score_range extends farther, the bonus reaches 8 and fades to zero
+			   at travel_score_range. Otherwise it drops to zero at twice the minimum. */
 			real minimum_travel_distance;
 			real minimum_target_distance;
 			real preferred_target_distance;

@@ -85,7 +85,9 @@ s_particle_datum *particle_find_nearest_neighbor(s_particle_datum *particle, lon
 	return result;
 }
 
-// Steers the particle toward its neighbor's heading, regardless of where the neighbor is.
+// Adds the difference between the neighbor's heading and the particle's heading to result,
+// multiplied by strength. Positive strength steers toward the neighbor's heading.
+// The neighbor's position does not matter.
 // @retail 0x2b98b0
 void particle_add_alignment_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real strength, vector3f *result)
@@ -112,9 +114,10 @@ PRIVATE __forceinline real particle_estimate_distance(real squared)
 #define k_particle_spacing_strength_threshold 0.0001f
 
 // Adds a force to result that adjusts the distance between the particle and its neighbor.
-// Positive strength pulls them together at or beyond the spacing radius and pushes them apart inside.
-// Negative strength reverses both directions. The radius is at least 0.1. Inside it, the force weakens
-// as the gap closes.
+// A strength smaller than 0.0001 in magnitude has no effect. The radius is at least 0.1.
+// Positive strength pulls the particles together when their estimated distance reaches or exceeds
+// the radius. Inside it, the force pushes them apart and weakens as the gap closes.
+// Negative strength reverses both directions.
 // @retail 0x2b9750
 void particle_add_spacing_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real radius, real strength, vector3f *result)
@@ -341,8 +344,9 @@ void particle_add_obstacle_avoidance(s_particle_datum const *particle, real dist
 	}
 }
 
-/* Both helpers normalize nonzero velocities with an approximate reciprocal square root.
-   The separate forms match the original's code. */
+/* Normalize a nonzero velocity in place with an approximate reciprocal square root.
+   Both helpers leave a zero velocity unchanged. particle_velocity_normalize also returns
+   the address of the vector. The separate forms match the original's code. */
 PRIVATE __forceinline vector3f *particle_velocity_normalize(vector3f *v)
 {
 	real squared = v->i * v->i + v->j * v->j + v->k * v->k;

@@ -203,8 +203,10 @@ CHECK_SIZE(s_sound_source_location, 0x44);
 CHECK_OFFSET(s_sound_source_location, spatial, 0xc);
 CHECK_OFFSET(s_sound_source_location, spatial_overrides, 0x30);
 
-/* Each source kind supplies a table of callbacks. A loop passes its own index in object_index
-   and uses the marker storage for track links or a detail offset. Unused callbacks are NULL. */
+/* Each source kind supplies a table of callbacks. A voice streams sound data to the device.
+   Several playing sounds can share a voice. The comparison callbacks below help decide which ones.
+   A loop passes its own index in object_index and uses the marker storage for track links or a
+   detail offset. Unused callbacks are NULL. */
 struct s_sound_source_callbacks
 {
 	/* Update the location and return true if playback can use it. A successful update can leave it unchanged.

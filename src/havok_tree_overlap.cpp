@@ -141,6 +141,7 @@ void c_havok_tree_penetration_query::havok_tree_agent_penetrations(
 	s_havok_overlap_query_side part;
 	part.parent = (s_havok_overlap_query_side const *)tree_body;
 	part.placement = ((s_havok_overlap_query_side const *)tree_body)->placement;
+	// The shared getter reads c_shape_reference::child here.
 	s_node const *tree = (s_node const *)((s_havok_overlap_query_side const *)tree_body)->shape;
 	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)tree->get_link(); // the child collection
 	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
@@ -247,6 +248,7 @@ void __cdecl havok_tree_query_penetrations(void const *other_body, void const *t
 	s_havok_overlap_query_side part;
 	part.parent = (s_havok_overlap_query_side const *)tree_body;
 	part.placement = ((s_havok_overlap_query_side const *)tree_body)->placement;
+	// The shared getter reads c_shape_reference::child here.
 	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)((s_node const *)tree)->get_link(); // the child collection
 	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
 	while (key != end)

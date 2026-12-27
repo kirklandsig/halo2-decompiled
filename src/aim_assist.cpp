@@ -116,8 +116,8 @@ bool aim_assist_object_can_be_target(long object_index)
 
 void capsule_find_point_nearest_line(vector3f const *capsule_axis, vector3f const *line_direction, point3f *out, point3f const *line_origin, point3f const *capsule_origin, real radius);
 
-/* Finds the point in the biped's aim capsule nearest the line from origin along direction.
-   Returns false if the radius is at most 0.0001. */
+/* Returns true when it writes to out the point in the biped's aim capsule nearest the line
+   from origin along direction. Returns false if the radius is at most 0.0001. */
 // @retail 0x1a62e0
 bool aim_assist_get_biped_point(long object_index, point3f const *origin, vector3f const *direction, point3f *out)
 {
@@ -1082,7 +1082,9 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *wei
 	return found;
 }
 
-// Builds a candidate anew from a stored aim target with its strengths; false when it is no longer valid.
+// Returns true if it rebuilds a valid, visible candidate from a stored target with at least
+// one positive shot strength. A hostile target keeps its stored shot strengths. A nonhostile
+// target gets zero for both. The turn strength is always zero.
 // @retail 0x1a6a80
 bool aim_assist_evaluate_target(s_unit_aim_target const *target, point3f const *origin, vector3f const *direction,
 	long excluded_index, short team, s_sort_candidate_view *candidate)
@@ -1209,7 +1211,8 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 
 				vector3d_from_points3d(&own_velocity.xyz, &target_velocity.xyz, &relative_velocity);
 
-				// Turn assistance stops when the target is overhead or underfoot.
+				// A target directly above or below gives zero yaw and pitch rates.
+				// The strength in k can still slow the player's turn.
 				real planar_distance_squared = offset->i * offset->i + offset->j * offset->j;
 
 				if (planar_distance_squared > k_minimum_aim_planar_distance_squared)

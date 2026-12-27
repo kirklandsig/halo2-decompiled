@@ -116,7 +116,9 @@ public:
 	   the observer marks that channel as limited by its budget. */
 	virtual void packet_sent(long connection_index, long size, bool client_deferred_data) {}
 
-	/* Reports the arrival of an in-band packet to the observer, even if the clients reject it. */
+	/* Reports the arrival of an in-band packet to the observer, even if the clients reject it.
+	   In-band packets travel through a connection. Out-of-band packets go through the
+	   message gateway without a connection. */
 	virtual void packet_arrived(long connection_index, long size) {}
 
 	/* Reports that the other machine has acknowledged a packet of this size.
@@ -128,8 +130,10 @@ public:
 	virtual void unused_slot(long connection_index) {}
 
 	/* Decides whether to send a packet for the clients and returns true to send it now.
-	   False defers transmission. On success, choose reliability and padding, write up to
-	   voice_capacity bytes of voice and report the voice size and space left for the stream. */
+	   False defers transmission. The reliable argument says whether a client requests a
+	   sequence number to track delivery. On success, set send_reliable to say whether
+	   the packet gets one. Choose whether to pad the packet, write up to voice_capacity
+	   bytes of voice and report the voice size and space left for the stream. */
 	virtual bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
 		bool *send_reliable, bool *pad, long *capacity, long *voice_size, long voice_capacity, void *voice_data)
 	{

@@ -84,9 +84,9 @@ long g_window_manager_last_missing_screen = NONE;
 
 void __stdcall player_slot_store_profile(long player, s_player_profile_settings *settings, long profile_index);
 
-// Sets the loaded screen as the next one in its window or frees it if no window fits the request. The opening
-// sound is left out for the press start screen and for a return to an earlier screen.
-// A different screen already queued is freed.
+// Queues the screen for its window to load on update, or frees it if no window fits the request.
+// Frees a different screen already queued. Skips the opening sound for Press Start and for a return
+// to an earlier screen.
 // @retail 0x147f6d
 void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 {

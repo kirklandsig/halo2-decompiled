@@ -194,8 +194,8 @@ enum
 #define k_team_text_saturation 0.20833333f
 #define k_team_text_brightness 0.7916667f
 
-/* The rows in use of g_postgame_players and of g_postgame_teams. Joining a player outside the session sets
-   both to 0. */
+/* Counts the rows in use in g_postgame_players and g_postgame_teams. Outside a game, joining a player
+   outside the current session sets both counts to 0. */
 long g_postgame_player_count;
 long g_postgame_team_count;
 

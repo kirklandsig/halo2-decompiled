@@ -14,8 +14,9 @@ void __cdecl havok_stream_free_block(void *object)
 		((c_havok_reference_base *)object)->size_and_flags, k_havok_stream_memory_class);
 }
 
-// The seven slots at 0x411d3c follow the stream writer interface. Writes go straight
-// to both outputs, so flushing does nothing and the stream has no seek position.
+// The debug writer sends each write straight to both outputs, so flushing does nothing.
+// It has no seek position. A seek returns 1 for failure and tell returns -1.
+// The seven slots at 0x411d3c follow the stream writer interface.
 class c_havok_debug_writer : public c_havok_reference_base
 {
 public:

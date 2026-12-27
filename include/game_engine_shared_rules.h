@@ -334,7 +334,8 @@ void __fastcall player_extend_timed_effect(long player_index, short effect);
 /* Lowers the active camouflage of a player to one half at most, as for the carrier of an objective. */
 void __fastcall player_weaken_camouflage(long player_index);
 
-/* Starts the countdown to the end of the game unless it runs already or this is a client. */
+/* Starts the countdown to the end of the game. Does nothing if the countdown is already running
+   or this machine is a distributed client. */
 void __fastcall game_engine_finish_game(void);
 
 /* Writes the score as a time in games that count seconds and as a number in other games. */

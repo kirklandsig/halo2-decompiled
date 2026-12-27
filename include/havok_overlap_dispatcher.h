@@ -25,14 +25,16 @@ class c_havok_referenced_pair_filter : public c_havok_referenced_object, public 
 {
 };
 
-/* The dispatcher forwards pairs to the current callback. */
+/* The dispatcher calls this listener when two bodies start or stop overlapping. */
 struct s_havok_pair_callback_interface
 {
 	void const *table;
 };
 
-/* The world's pair listener table. Entity insertion may temporarily replace one listener
-   to collect pairs for a fixed body. */
+/* The dispatcher selects a listener by the kinds of the two objects.
+   handler is the entry for two bodies in the table shown in havok_pair_dispatch.h.
+   Inserting or removing a fixed body temporarily replaces that entry to collect its pairs.
+   The other entries keep their listeners. */
 class c_havok_overlap_dispatcher
 {
 public:

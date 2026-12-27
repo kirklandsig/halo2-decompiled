@@ -50,7 +50,8 @@ public:
 		k_no_contact_exclusion = 0xff
 	};
 
-	/* Only the shape kind is called through this view. */
+	/* Only type() is called through this view. The five preceding slots stand for the destructor,
+	   copy_name, set_name, get_type_descriptor and add_referenced_object in c_havok_object_base. */
 	virtual void slot0() = 0;
 	virtual void slot1() = 0;
 	virtual void slot2() = 0;

@@ -172,7 +172,7 @@ struct s_controller_input_globals
 {
 	s_menu_direction last_direction[k_player_slot_count];
 	dword last_time[k_player_slot_count];  /* Milliseconds at the last direction event, or 0 after a return to neutral. */
-	bool active[k_player_slot_count];  /* The stick or pad has not returned to neutral yet. */
+	bool active[k_player_slot_count];  /* The last direction sent to controller_send_direction_event was nonzero. */
 };
 
 s_controller_input_globals g_controller_menu_directions;
@@ -739,9 +739,10 @@ void player_slot_open_profile_screen(long controller, bool online)
 	}
 }
 
-/* Loads the saved profile and opens the account picker if already logged on or if the network
-   is running and no slot is signed in. Otherwise it tries to sign in locally. Local sign-in
-   requires a successful profile load and a file index. */
+/* Starts sign-in with the chosen profile. The first load supplies the name for global preferences.
+   set_profile_index loads the profile again for sign-in. The account picker opens if the console
+   is already logged on or if the network is running and no slot is signed in. Otherwise the slot
+   tries to sign in locally. Local sign-in requires the second load to succeed and a file index. */
 // @retail 0x19060a
 void player_slot_sign_in_profile(long controller, long profile_index)
 {
@@ -991,7 +992,8 @@ void controller_send_button_event(long controller, byte button)
 #define DIGITAL_BUTTON(button) ((long)(button) - (long)k_gamepad_analog_button_count)
 
 // Sends button presses and directions from connected controllers to the menus.
-// The first new button press ends the scan. Earlier controllers may already have sent directions.
+// The first new button press outside the directional pad ends the scan.
+// Earlier controllers may already have sent directions. Directions do not end the scan.
 // The stick takes priority over the directional pad.
 // @retail 0x1907d6
 void controllers_update_menu_input(dword time)
@@ -1433,9 +1435,10 @@ bool controller_reconnect_dialog_is_shown(void)
 	return false;
 }
 
-/* Opens the dialog that asks a player to plug a required controller back in. Only the first one flagged by
-   controller_flag_for_reconnect can open it. Requesting the dialog pauses the campaign and its sound unless
-   game time is already paused. */
+/* Opens the dialog that asks a player to plug a required controller back in.
+   Of the controllers flagged by controller_flag_for_reconnect, only the one with the lowest index
+   can open it. Requesting the dialog pauses the campaign and its sound unless game time is already
+   paused. */
 // @retail 0x18f9be
 void controller_reconnect_dialog_update(void)
 {

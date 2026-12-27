@@ -1,8 +1,9 @@
-/* The window manager sorts screens into channels (e_window_channel), such as menus, submenus and dialogs. A channel
-   has one or more windows, and each c_window_channel is one of them: it holds the screen on show, those entering
-   and leaving, and the widget with focus. Start with c_window_manager, whose members show which channels have a
-   window for each controller beside the shared one. s_ui_globals_definition holds the animations, sounds, dialog
-   text and drawing settings that the screens share. */
+/* The window manager sorts screens into channels (e_window_channel), such as menus, submenus and dialogs.
+   Each channel has one or more windows. Each c_window_channel holds the current screen, the screens entering
+   and leaving, and the widget with focus. Start with c_window_manager to see which channels have a window
+   for each controller as well as a shared window. The manager also keeps the selected online player,
+   profile and variant edits, and menu music settings across screens. s_ui_globals_definition holds the
+   animations, sounds, dialog text and drawing settings that the screens share. */
 
 #ifndef WINDOW_CHANNELS_H
 #define WINDOW_CHANNELS_H
@@ -123,7 +124,9 @@ public:
 	/* Returns true if the focused widget accepts input from this controller.
 	   A mask of NONE accepts everyone. */
 	bool window_channel_has_user(long controller_index);
-	/* True if the widget names this controller explicitly. A mask of NONE requires no controller. */
+	/* Returns true if the focused widget requires this controller.
+	   A mask of NONE requires no controller. The window manager's 0xff mask requires all four.
+	   Both masks accept input from everyone. */
 	bool window_channel_is_controller_required(long controller);
 
 	/* A personal slot (0 through 3) or k_window_channel_shared_window. */
@@ -636,11 +639,12 @@ extern c_window_manager g_window_manager;
    still closing counts as empty. */
 bool window_channel_has_screen(c_window_channel *window);
 
-/* Passes an event to the focused widget or its nearest ancestor that takes the user's input, and tells
-   whether it was handled. While the window cannot accept input, every event counts as handled. */
+/* Returns true if the window cannot accept input or a widget handles the event.
+   When the window accepts input, it sends the event to the focused widget or the nearest ancestor
+   that accepts this user's input. If neither accepts it, the function returns false. */
 bool __fastcall window_channel_dispatch_event(c_window_channel *channel, s_widget_event *event);
 
-/* Checks that the focus is in the current screen and that this screen is neither opening nor closing. */
+/* Returns true if the focus is in the current screen and that screen is neither opening nor closing. */
 bool __fastcall window_channel_can_accept_input(c_window_channel *channel);
 
 /* Frees the previous screen without waiting for its closing animation. */

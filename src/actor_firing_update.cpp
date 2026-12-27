@@ -387,8 +387,9 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 						allow_fire = true;
 						actor->has_valid_fire_target = true;
-						/* To start a burst, aim must be within about 14 degrees of the target.
-						   The limit widens to 45 degrees as the distance falls from 1.5 to zero. */
+						/* To start a burst, the actor must aim within about 14 degrees of the
+						   firing direction calculated for the first barrel. The limit widens
+						   to 45 degrees as the distance falls from 1.5 to zero. */
 						if (k_close_aim_distance > actor->target_distance)
 							tolerance = actor->target_distance * k_close_aim_cosine_slope + k_close_aim_cosine;
 						else

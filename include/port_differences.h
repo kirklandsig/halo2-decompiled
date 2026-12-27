@@ -1,8 +1,8 @@
 /* The small differences between the PC version and the console's code, each in one line of the source.
 
-   Most stand where the console trusts a number too far: it reads or writes past its data, takes what a variable happened
-   to hold, or never leaves a loop. PORT_ lines are nothing at all in the matching build, and CONSOLE_ONLY is nothing in
-   the PC version. */
+   Most guard against cases where the console reads or writes past its data, uses an unset variable or never leaves
+   a loop. PORT_OR_CONSOLE selects the PC or console form. The other PORT_ macros expand to nothing in the matching
+   build. CONSOLE_ONLY expands to nothing in the PC version. */
 
 #ifndef PORT_DIFFERENCES_H
 #define PORT_DIFFERENCES_H
@@ -16,8 +16,9 @@
 #define PORT_OR_CONSOLE(port_form, console_form) port_form
 #define PORT_ALSO(parameter) , parameter
 
-/* Leaves the function, with a result or without one. A note goes to the log once and says what the player will miss
-   (port_game_note). */
+/* Leaves the function when the condition is true, with a result or without one.
+   PORT_RETURN_WITH_NOTE_IF also calls port_game_note to report what the player will miss.
+   When logging is enabled, the message appears once per run. */
 #define PORT_RETURN_IF(condition, result) if (condition) return result
 #define PORT_RETURN_WITH_NOTE_IF(condition, result, note) if (condition) { port_game_note(note); return result; }
 #define PORT_LEAVE_IF(condition) if (condition) return

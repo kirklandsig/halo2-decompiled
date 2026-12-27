@@ -204,8 +204,9 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 		particle->velocity.k = (real)cos(azimuth) * radial;
 		break;
 	}
-	// From a disc about forward, straight up. In world space particle_emitter_spawn_from_shape then looks for a surface
-	// there and puts the particle on it.
+	// From a disc about the forward axis, straight up. In world space particle_emitter_spawn_from_shape
+	// looks for a surface up to one unit above the point. It places the particle just off the surface
+	// on a hit and marks it dead on a miss.
 	case _particle_emitter_shape_disc:
 	{
 		real azimuth;

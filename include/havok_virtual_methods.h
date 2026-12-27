@@ -30,8 +30,9 @@
 	virtual void get_first_vertex(__m128 *out) const; \
 	virtual long vertex_limit() const;
 
-/* What stands in front of them in every table: the destructor, the object's name and its type. A name longer than the
-   buffer is copied without an end, and the name's whole length comes back. The destructor takes the name off the list. */
+/* These methods precede the shape queries in each table. They handle destruction, names, type information and
+   references. copy_name returns the full name length. If the name fills or exceeds the buffer, the copy has no
+   terminator. The destructor removes the name from the registry. */
 #define HAVOK_NAMED_OBJECT_METHODS(own_class) \
 	virtual ~own_class(); \
 	virtual unsigned int copy_name(char *buffer, unsigned int size); \
@@ -59,7 +60,8 @@
 			k_havok_shape_memory_tag); \
 	}
 
-/* A shape that places another one: it moves bounds and rays into the frame of its child. */
+/* A transform shape places a child shape. For bounds, it combines the child's placement with the caller's
+   transform and asks the child for its bounds. For ray tests, it moves the ray into the child's frame. */
 #define HAVOK_TRANSFORM_SHAPE_METHODS(own_class) \
 	HAVOK_NAMED_OBJECT_METHODS(own_class) \
 	virtual long shape_kind() const; \
@@ -81,7 +83,8 @@
    lower and the upper corner. add_body puts a body on the list if the overlap listeners take it. With duplicate checks on,
    one that is there already still reaches the listeners. remove_body tells the listeners whether the body was on the list
    and takes it off once: a box the first of several entries, a placed shape the last. A placed shape passes over bodies
-   without a shape. What the world means by the last call is unknown. */
+   without a shape. When the world rechecks overlaps after a filter change, it can call empty_overlap_callback
+   between removals and additions. The purpose of this empty callback is unknown. */
 #define HAVOK_QUERY_VOLUME_METHODS \
 	virtual long kind() = 0; \
 	virtual void get_bounds(__m128 *out) const = 0; \

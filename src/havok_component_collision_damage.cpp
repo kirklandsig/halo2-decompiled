@@ -69,8 +69,9 @@ PRIVATE inline real contact_effective_impulse(s_havok_component const *component
 
 // Damages the component's object for its collisions, then breaks the surfaces and damages the fixed or
 // keyframed objects that it hit. The damage follows from the strongest impulse of the world and of a
-// movable object. A recent impact adds its speed to the speed and impulse values. Skips inactive
-// components, recent physics rebuilds and bipeds with stable support.
+// movable object. Recent impacts add their highest recorded speed to the speed and impulse values.
+// Each impact restarts the timer, even if it is slower. Skips inactive components, recent physics
+// rebuilds and bipeds with stable support.
 // @retail 0x1d96d0
 void havok_component_apply_collision_damage(long component_index)
 {

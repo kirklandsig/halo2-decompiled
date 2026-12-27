@@ -1,5 +1,6 @@
-/* Whether what a message of another machine names is there. The console trusts the numbers. The PC version asks these
-   before it looks anything up by them. */
+/* The PC version checks object indices, node numbers and event groups from other machines
+   before using them. The object index check accepts NONE or a slot within the table.
+   It does not check whether the slot holds an object. The console trusts the numbers. */
 
 #ifndef MESSAGE_CHECKS_H
 #define MESSAGE_CHECKS_H
@@ -12,7 +13,8 @@
 #include "game_engine_events.h"
 #include "object_nodes_access.h"
 
-/* Tells whether an object has a node of this number. */
+/* Returns true if the node number is in range for this object.
+   The caller must supply an existing object. */
 inline bool object_has_node(long object_index, long node_index)
 {
 	long node_count = 0;
@@ -28,8 +30,9 @@ inline bool object_index_has_place(long object_index)
 		(g_object_headers && (object_index & k_record_pool_index_mask) < g_object_headers->maximum_count);
 }
 
-/* Tells whether the game has texts and sounds for a group of events. The four bits of a message reach 15, and
-   game_engine_event_find_response knows no table for 5, 7 and the numbers after the last group. */
+/* Returns true if game_engine_event_find_response has a response table for this event group.
+   A message can carry any four-bit value up to 15. Groups 5 and 7 and numbers after the
+   last group have no table. */
 inline bool event_group_has_responses(long group)
 {
 	switch (group)

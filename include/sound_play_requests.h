@@ -97,8 +97,9 @@ long __fastcall sound_play_at_marker_position(
 /* Returns true if it requests a projectile flyby sound for a local player's camera, even if playback fails.
    local_player_slot selects the camera. firing_player_datum_index includes the firing player's
    slot and the identifier that distinguishes successive players in it.
-   displacement is the projectile's movement this tick. The nearest approach must lie on that segment
-   (end excluded) and strictly inside the audible radius.
+   displacement is the projectile's movement from origin along one segment of its path this tick.
+   The nearest approach must lie on that segment, including its start but excluding its end,
+   and strictly inside the audible radius.
    Skips inactive cameras and the shooter's own first-person or follow view.
    The unnormalized offset places the sound at the square of the nearest distance from the camera. */
 bool __fastcall sound_play_projectile_flyby(

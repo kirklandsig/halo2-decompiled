@@ -93,13 +93,14 @@ enum
 
 enum
 {
-	// s_squad_placement_definition::flags
+	
 	k_squad_start_blind_flag = 0x100,
 	k_squad_start_deaf_flag = 0x200,
 	k_squad_spawn_at_start_bit = 12,
 	k_squad_set_vehicle_state_flag = 0x2000,
 
 	// s_vehicle_record::state_flags
+	// The squad flag above sets _unit_block_player_entry_bit on the vehicle.
 	k_vehicle_state_from_squad_flag = 0x1000,
 
 	// s_squad_starting_location::flags
@@ -513,7 +514,8 @@ void squad_update_group_totals(void)
 // Counts the shots of an actor that hit something short of their target, so that actor_has_obstructed_fire can tell
 // that something stands in the way. A shot counts if it belongs to the actor's current burst at a prop, something the
 // actor knows about, the actor has stood still since, and the shot ends at least half a unit short of the burst
-// distance. Hits on the target or on something it is attached to and shots that get far enough reduce the count.
+// distance. Shots that get far enough reduce the count. So do hits on any object that shares the target's
+// root, the topmost object in the chain of attachments.
 // Shots that fall under gravity neither add nor reduce.
 // The distance is the one traveled before the step in which the shot hit.
 // @retail 0x200240
@@ -788,7 +790,8 @@ static inline bool squad_is_placement_marked(dword const *bits, long index)
 	return (bits[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask))) != 0;
 }
 
-/* Return 100 for a preferred starting location and its seat mode otherwise.
+/* Return the priority used to choose a starting location for a spawn.
+   Preferred locations get 100. Other locations get their seat mode.
    This repeats placement_priority in another form to match the original's code. */
 static inline short squad_get_placement_priority(s_squad_starting_location *location)
 {
@@ -2144,8 +2147,9 @@ void squad_update_activation(void)
 			squad_suspend_members(squad_index);
 	}
 
-	// Unassigned actors wake in visible clusters. For less than 15 seconds after being unassigned
-	// or last seen in such a cluster, an active actor can stay awake if headed into one.
+	// Unassigned actors wake in visible clusters. An awake actor following a valid path can also
+	// stay awake if the point just above its destination is in a visible cluster. This lasts for
+	// less than 15 seconds after the actor becomes unassigned or is last in a visible cluster.
 	long actor_index = g_ai_shared_state->first_unassigned_actor_index;
 	long current_time = g_game_time_globals->game_time;
 	while (actor_index != NONE)
@@ -2682,9 +2686,11 @@ void squad_advance_order_timers(void)
 	}
 }
 
-// Updates the squads each tick. Activity is worked out once a second, and the totals of the groups and the
-// orders every two seconds, 10 ticks after the full two. The statistics of an active squad are updated every
-// half second, on a tick that depends on its index, and those of a squad whose actors have changed at once.
+// Updates the squads each AI tick. ai_run_tick calls this while the AI is active and enabled,
+// except on a distributed client.
+// Checks activity once a second and updates group totals and orders every two seconds at tick offset 10.
+// Updates each active squad's statistics every half second on a tick that depends on its index.
+// Squads whose actors have changed get new statistics at once.
 // @retail 0x201c80
 void squad_update_all(void)
 {

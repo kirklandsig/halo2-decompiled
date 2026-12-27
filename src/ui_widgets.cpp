@@ -106,7 +106,8 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 
 #include "camera_storage.h"
 
-// A new widget is visible and white, has no bounds, parent or children, and stands still.
+// Initializes a widget of the given type for the controllers selected by user_flags.
+// It starts visible and white, with zero bounds, no parent or children and no animation.
 // @retail 0x22e27b abstract
 c_ui_widget::c_ui_widget(long type, word user_flags)
 {
@@ -579,7 +580,7 @@ bool c_ui_widget::type_can_take_focus()
 	return false;
 }
 
-/* The widget's depth, which only its animation sets; a larger one is farther away. */
+/* Returns the widget's depth. Only its animation sets the depth. Larger values place it farther away. */
 // @retail 0x22e9aa
 real c_ui_widget::get_depth()
 {
@@ -1076,7 +1077,8 @@ void delegate_register(s_list_head *list, c_list_item_delegate *delegate)
 	list_append(list, delegate);
 }
 
-// A new text is white and empty and has no cursor.
+// Initializes the drawing and cursor settings for empty white text with no cursor.
+// Each subclass supplies the buffer that holds the characters.
 // @retail 0x22cc8e
 c_ui_text_base::c_ui_text_base()
 {
@@ -1241,8 +1243,8 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 // @retail 0x2c883c deleting c_ui_screen
 // @retail 0x1473d0 destructor c_ui_screen
 
-// A new list has no records. It frees the pool that it gets, unless a class that shares its records clears
-// owns_record_pool.
+// Creates an empty list for the controllers selected by user_flags.
+// The list frees its record pool unless a class that shares the records clears owns_record_pool.
 // @retail 0x24bb00 abstract
 c_ui_item_list::c_ui_item_list(word user_flags) :
 	c_ui_widget(_ui_widget_list, user_flags),
@@ -1268,7 +1270,8 @@ c_container_widget::c_container_widget(long type, word user_flags) :
 {
 }
 
-// A new list item shows no record, so it is not drawn.
+// Creates a list item without a record. Although is_drawable starts true,
+// can_render returns false until the item has a record.
 // @retail 0x24abae
 c_ui_list_entry::c_ui_list_entry() :
 	c_container_widget(_ui_widget_list_row, 0),
@@ -1691,8 +1694,9 @@ void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
 	}
 }
 
-// Draws the text in the text's color times the widget's, moved by the split screen offset. While
-// the window manager displays the numbers of widgets it draws the widget's number and a green outline instead.
+// Draws the text in the text's color times the widget's, moved by the split screen offset.
+// When the window manager shows widget numbers, it draws the widget's definition index
+// and a green outline instead.
 // @retail 0x2538f5
 void c_label_widget_base::render(long screen_rect_address)
 {

@@ -84,7 +84,9 @@ struct s_actor_combat_view
 	byte unknown715[3];
 	long burst_start_time; /* Start tick of the latest burst. NONE initially and during timed primary fire. */
 	real burst_distance; /* Head to initial aim point in world units, including scatter. */
-	word short_impact_count; /* Shots that fell short since the actor last moved or the count was reset. */
+	/* A short miss adds one. A hit on the target or a shot that travels far enough
+	   subtracts two, down to zero. Movement resets the count. */
+	word short_impact_count;
 	short target_type; /* No target, a prop reference or a point. */
 	union
 	{

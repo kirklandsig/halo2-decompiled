@@ -531,7 +531,8 @@ struct s_text_line_measurement
 // After the first glyph, a move to or past the right edge adds no width. With wrapping off, the
 // search continues. With wrapping on, the line ends at the last usable break. If there is none,
 // the glyph stays in the span to draw and the next line begins just after it.
-// Drawing clips only the part of the glyph image that falls outside the bounds.
+// Drawing clips the glyph at its unscaled width and height. Scaling the clipped image can
+// carry it past the bounds.
 // @retail 0x13ef40
 s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f const *position, box2f const *bounds,
 	real scale)

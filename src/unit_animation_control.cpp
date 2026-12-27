@@ -77,7 +77,7 @@ enum
 {
 	_damage_category_single_incident_outside_combat = 3,
 	_damage_category_triple_incident_outside_combat = 4,
-	_damage_category_surprise_death_cry = 6, /* a cry of its own if the victim was neither alert nor hurt */
+	_damage_category_surprise_death_cry = 6, /* a separate cry for a low alert state, or little prior body damage without an actor */
 	_damage_category_special_death_cry = 7, /* the same cry as _special_death_cry_bit in the damage tag */
 	_damage_category_driver_credit = 9
 };
@@ -702,9 +702,10 @@ bool unit_animation_is_playing_name(long unit_index, long name)
 	return result;
 }
 
-// Tells whether a unit's base animation leaves control to its gunner. While an unfinished opening
-// animation plays that is only before its primary event, and while an unfinished closing animation
-// plays, from that event on.
+// Returns true if the unit's base animation allows gunner control. Opening allows control only
+// before the primary event. Closing allows it from that event on. Without the event both deny
+// control. These restrictions end when the clip is about to finish or has finished.
+// A unit index of NONE allows control.
 // @retail 0x1143d0
 bool unit_animation_allows_gunner(long unit_index)
 {
@@ -1079,10 +1080,11 @@ void unit_animation_restore_model_graph(long unit_index)
 	}
 }
 
-// Requests a base animation and returns true if the request succeeds. The flags can allow the names
-// alone to count as success. A new mode or set updates the overlays. Without a transition, the same
-// set keeps its progress and a mirrored set starts at one minus that fraction.
-// Passing _string_id_current for both mode and set succeeds without starting a clip or changing weapons.
+// Requests a base animation and returns true if a clip starts or the request accepts names alone.
+// Passing _string_id_current for both mode and set always succeeds without starting a clip or
+// changing weapons. Otherwise k_animation_set_accepts_names_flag allows success even on a failed
+// lookup. A new mode or set updates the overlays. Without a transition, the same set keeps its
+// progress and a mirrored set starts at one minus that fraction.
 // @retail 0x10f430
 bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend,
 	bool force, long flags)
@@ -1940,9 +1942,10 @@ PRIVATE __forceinline void vector_to_unit_space(transform4x3f const *matrix, vec
 	result->k += x * matrix->up.i;
 }
 
-// Adds both action channels, a flinch or default overlay, dual weapon poses, sound, ride acceleration,
-// aim, look and grips to the base pose, in that order. A positive seat weight scales flinches.
-// The look angles are relative to the aim angles.
+// Adds the unit's overlays to the base pose. Both action channels come first, followed by a flinch
+// or default overlay, dual weapon poses, a fallback overlay driven by sound, ride acceleration,
+// aim, look and grips. The sound fallback applies only without a periodic animation.
+// A positive seat weight scales flinches. The look angles are relative to the aim angles.
 // @retail 0x112070
 void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -2260,8 +2263,8 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 		use_special_death_cry = (definition->hit_rules >> _special_death_cry_bit) & 1;
 	}
 	short selection;
-	// For the surprise death cry, check the actor's alertness. Without an actor, check whether
-	// lingering body damage exceeds the recent damage by more than the margin.
+	// The surprise death cry requires an actor below the alert threshold. Without an actor,
+	// it requires lingering body damage no greater than the recent body damage plus the margin.
 	if (was_killed)
 	{
 		long actor_index = ((s_unit_record *)unit)->actor_index;
@@ -2532,7 +2535,7 @@ PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const 
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
-/* whether the state's animations stay where they are */
+/* Returns true if the animation state has its frozen flag set. */
 static inline bool animation_state_frozen(s_animation_state const *state)
 {
 	return (bool)(state->flags & k_animation_state_is_frozen_flag);
@@ -2544,7 +2547,10 @@ static inline bool animation_channel_running(c_animation_channel const *channel)
 	return (channel->flags & k_channel_plays_flag) && !(channel->status_flags & (k_channel_is_paused_flag | k_channel_has_ended_flag));
 }
 
-// Advances the unit's animations one tick and returns true if a channel, fade or layer reports activity.
+// Advances the unit's animations one tick and returns true for an advancing fade, a running
+// multi-frame base clip, an unfinished base after a change attempt, a running overlay or activity
+// in the sound layer or channel blend. Fades and the last two layers can count even when the
+// animation state is frozen.
 // Advances the fades and reads the request, then advances the base animation and handles its events.
 // The action that ends can choose what plays next. After trying the change, advances the overlays,
 // sound layer and channel blend. The header describes animation_request at k_animation_request_words.

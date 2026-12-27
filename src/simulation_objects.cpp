@@ -93,8 +93,9 @@ enum
 	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit
 };
 
-// Each tick a smoothed pose keeps the saved weight of where it was and takes the current weight of the object's own pose.
-// Within the snap distance (world units) or angle (radians) it takes the object's own.
+// Each tick blends the saved pose with the object's current pose using the weights below.
+// Position smoothing ends within the snap distance in world units. Rotation smoothing continues only when
+// the current angle from the world axes exceeds the saved angle by more than the snap angle in radians.
 #define k_position_snap_distance 0.05f
 #define k_saved_position_weight 0.55f
 #define k_current_position_weight 0.45f
@@ -388,8 +389,8 @@ void simulation_object_smooth_from_orientation(long object_index, vector3f const
 	}
 }
 
-// Gets the position to show an object at while it is smoothed; false when its own position is to be used, as
-// for every object with a parent.
+// Returns true if it supplies the smoothed position to use when displaying the object.
+// On false use the object's own position. Objects with a parent always use their own position.
 // @retail 0xa98b0
 bool simulation_object_get_smoothed_position(long object_index, vector3f *position)
 {

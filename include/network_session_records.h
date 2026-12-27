@@ -716,8 +716,9 @@ public:
 	   A departing peer cannot retry even with force set. */
 	bool channel_may_retry_connection(long channel_index, bool force);
 
-	/* Announce a connection to the host. On loss, the host clears the peer's saved versions
-	   and a peer losing the host resets refusals and clock requests. Ignores local_sequence. */
+	/* Handle a channel opening or closing. A peer announces itself when its channel to the host opens.
+	   On loss, the host clears the peer's saved versions. A peer losing the host resets refusals
+	   and clock requests. The function ignores local_sequence. */
 	void channel_connection_changed(long channel_index, long local_sequence, bool connected);
 
 	/* Return the index of the member that uses this channel, or NONE if no member does.
@@ -857,7 +858,7 @@ public:
 		byte awaiting_mode_acks_byte;
 	};
 	byte unknown765d[3];
-	long previous_mode;             /* session mode before the change awaiting acknowledgement */
+	long previous_mode;             /* mode before a change, or the current mode when a new host asks for confirmation */
 	long mode_ack_start_time;       /* network time in milliseconds when the host began waiting */
 	s_network_session_reservation reservations[MAXIMUM_PLAYERS_PER_SESSION];
 
@@ -888,8 +889,8 @@ public:
 	/* Return the game ID for a live session or NONE otherwise. */
 	__int64 get_game_id();
 
-	/* These functions change the host's game settings and return true on success, except for
-	   set_voice_relay_index, which always returns false. Only a live host can make these changes.
+	/* These four functions change game settings and return true if this machine hosts a live session.
+	   Otherwise they return false and leave the settings alone.
 	   Each change advances update_count. The player limit includes split-screen players. */
 	bool set_max_player_count(long player_limit);
 	bool set_game_id(long low, long high);
@@ -906,8 +907,8 @@ public:
 	   NULL clears has_listing_id but leaves the stored ID intact. */
 	bool set_listing_id(const s_session_id *new_listing_id);
 
-	/* Choose the member that relays voice for the others. NONE removes the relay.
-	   Always return false, even when the host changes the relay. */
+	/* Set the voice relay on a live host and always return false.
+	   NONE removes the relay. Each change advances update_count. */
 	bool set_voice_relay_index(long member_index);
 
 	/* Return true if this machine hosts the session.
@@ -931,8 +932,9 @@ CHECK_OFFSET(c_network_game_session, state_data, 0x7420);
 CHECK_OFFSET(c_network_game_session, membership_change_count, 0x7618);
 CHECK_OFFSET(c_network_game_session, awaiting_mode_acks_byte, 0x765c);
 
-/* Clear the shared state block before copying size bytes of the new link state. A smaller
-   record leaves the rest zero. The caller supplies at most SESSION_STATE_DATA_SIZE bytes. */
+/* Switch the session to the new link state and store its data.
+   Clear the shared state block before copying size bytes. A smaller record leaves the rest zero.
+   The caller supplies at most SESSION_STATE_DATA_SIZE bytes. */
 static inline void network_session_enter_state_with_data(
 	c_network_game_session *session, long state, void const *data, long size)
 {
@@ -982,7 +984,8 @@ bool network_session_parameters_set_campaign_difficulty(c_network_game_session *
 /* Set who can join (e_network_session_privacy). */
 bool network_session_parameters_set_privacy(c_network_game_session *session, long privacy);
 
-/* Stops the countdown. Returns true on a live host, even if it had already stopped. */
+/* Stops the countdown and returns true if this machine hosts a live session,
+   even if the countdown has already stopped. */
 bool network_session_stop_countdown(c_network_game_session *session);
 
 /* Request a change to the countdown before a game and return true if the session is live.

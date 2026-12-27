@@ -79,7 +79,8 @@ void __fastcall game_allegiance_set(
 	short team_a, short team_b, bool team_b_provokes, bool team_a_provokes, short incident_threshold,
 	short incident_decay_ticks);
 
-/* Ends a campaign alliance, so that the teams are enemies again. Returns false if they had none. */
+/* Ends a campaign alliance and returns true if it removes one. The teams become enemies again.
+   Returns false if they had no alliance. */
 bool __fastcall game_allegiance_disband_team_alliance(short team_a, short team_b);
 
 /* Adjusts the incident count and returns true only if this act counts and meets an enabled threshold.

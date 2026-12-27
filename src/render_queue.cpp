@@ -910,7 +910,8 @@ void render_queue_add_surface(short group, long tag, long kind, real screen_size
 	material_choose_detail_pass(material_shader_get_detail_level(definition), tag, screen_size, &pass);
 	s_shader_pass_tables *tables = material_get_pass_tables(tag);
 	dword flags = pass_tables_get_stage_mask(tables, pass);
-	// The all-ones AND mask and zero OR mask preserve every pass of the chosen group.
+	// The all-ones AND mask and zero OR mask keep every stage of the chosen group.
+// render_queue_add_material selects the first shader pass in each stage.
 	if (flags & k_render_modes_of_queued_surface)
 		render_queue_add_material(group, tag, screen_size, material_shader_get_detail_level(definition), kind,
 			0xffffffff, 0, fill, draw, context);
@@ -1409,7 +1410,8 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			tag = render_globals_get()->default_material.tag_index;
 			pass = 0;
 			s_shader_input_context *object = VISIBLE_ENTRY_OBJECT(source);
-			// Full camouflage rules out this fallback for late fog sheets.
+			// The default material is already selected. For late fog sheets, an object below
+// full camouflage selects variant 0. Otherwise the earlier variant stays in effect.
 			if (object && g_render_view_storage.view_context.sheets_tag_index != NONE &&
 				!g_render_view_storage.view_context.draws_sheets_early &&
 				(g_render_view_storage.view_context.minimum_sheet_amount >
@@ -1703,7 +1705,8 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 		{
 			s_light_transfer_definition *resource = model->light_transfer;
 			long key = VISIBLE_ENTRY_OBJECT(entry)->object_index;
-			// The saved pointer also gives model->coefficients without reading the union twice.
+			// resource holds model->light_transfer. The cast reads it as model->coefficients,
+// the other member of the union, without reading the union twice.
 			light_transfer_set_shader_constants(key, (s_coefficient_layout const *)resource, VISIBLE_ENTRY_REGION(entry->flags));
 			light_transfer = light_transfer_get_vertex_stream(key, resource, VISIBLE_ENTRY_SECTION(entry->flags));
 		}

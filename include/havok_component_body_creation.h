@@ -30,8 +30,9 @@ struct s_havok_model_body_result
 /* Returns true when it builds one rigid body for a group of model bodies and fills result.
    The group starts at node_index and follows links that still hold bodies together after damage.
    Marks the visited nodes in the visited_nodes bit vector. NONE selects bodies without a node.
-   motion_kinds is indexed by model body. The first body sets the motion unless a world link fixes
-   the group. Writes the group's highest body level to highest_level, which helps select the collision
+   motion_kinds is indexed by model body. The first body supplies the requested motion unless
+   a world link fixes the group. The object's fixed-motion flag can also force fixed motion.
+   Writes the group's highest body level to highest_level, which helps select the collision
    layer for crates. Returns false without filling result for an empty group. */
 bool __fastcall havok_component_build_model_body(
 	s_havok_component *component, s_physics_model_owner *owner, char const *motion_kinds, bool uses_sweep,

@@ -92,12 +92,13 @@ long __fastcall async_count_pending_tasks(void);
    Returns false if the task is gone. */
 bool __fastcall async_task_set_priority(long task_id, long priority);
 
-/* Return true to put task before other_task. Higher priority wins, then positioned reads.
-   Between two reads the one that comes sooner after the last read examined wins. That compares
-   unsigned differences from it, first by handle, then by offset.
-   Start with state cleared. Each queued read examined is saved there for the next comparison, whatever
-   its priority. The first one examined has none before it and wins a tie. The insertion loop skips the
-   head of the list. */
+/* Return true to put task before other_task. Higher priority wins. At equal priority, reads queued
+   by async_read_queue_task come first. Whole-file loads get no such preference.
+   Between two such reads, the smaller unsigned difference from the last read examined wins.
+   Compare file handles first, then offsets.
+   Start with state cleared. Save each such queued read examined for the next comparison, whatever
+   its priority. The first one examined has none before it and wins a tie. The insertion loop skips
+   the head of the list. */
 bool async_task_should_run_before(
 	s_async_insert_state *state,
 	async_work_callback callback,

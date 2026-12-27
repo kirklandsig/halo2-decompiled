@@ -47,14 +47,16 @@ struct s_physics_rigid_body
 	byte unknown06[0x18 - 6];
 	union
 	{
-		/* On the first body, bit 1 forces collision layer 2 and bit 3 requests no level collision
-		   for vehicles and movable machines. Bit 2 suppresses impact recording, bit 4 marks the
-		   body to track for carrier motion and bit 5 enables replacement. */
+		/* On the first body, bit 1 forces collision layer 2. Bit 3 lets vehicles and movable
+		   machines pass through objects on the fixed collision layer, including level geometry.
+		   Bit 2 suppresses impact recording. Bit 4 marks the body to track for carrier motion.
+		   Bit 5 enables replacement. */
 		byte flags;
 		word flags_word;
 	};
-	/* Modes 0 through 3 are movable, 4 keyframed and 5 fixed. Adding 2 gives the motion kind
-	   before the object's overrides. */
+	/* Modes 0 through 3 let the body move freely. Mode 4 is keyframed, so the body follows
+	   prescribed motion. Mode 5 keeps it fixed. Adding 2 gives the motion kind before the
+	   object's overrides. */
 	short simulation_mode;
 	short replacement; /* Body index to substitute when phantoms are inactive. */
 	short level; /* Highest level in a crate group selects its collision layer. */

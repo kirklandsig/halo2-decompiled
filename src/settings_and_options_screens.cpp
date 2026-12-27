@@ -530,7 +530,8 @@ long y_menu_friends_list_is_current(c_online_y_menu_screen *screen)
 	return tab && tab == screen->tab_bar.focused;
 }
 
-/* The original keeps this function out of line though it is inline. */
+/* Returns 1 if the recent players tab has focus, otherwise 0.
+   The original keeps this function out of line though it is inline. */
 inline __declspec(noinline) long y_menu_recent_players_list_is_current(c_online_y_menu_screen *screen);
 
 // Tells whether the tab with the recent players is showing.
@@ -755,8 +756,8 @@ long player_slot_get_single_signed_in_slot(void);
 long player_slot_get_single_profile_index(void);
 long __stdcall campaign_options_read_progress(void *context, long *description, real *fraction, long *error);
 
-/* The rows of the campaign options. A player without a saved campaign or a recorded level gets the last two,
-   which do the same as the two before them under other texts. */
+/* The rows of the campaign menu. A player with neither a saved campaign nor a recorded level
+   gets the last two choices. They open the same screens as the preceding two under different labels. */
 enum e_campaign_option
 {
 	_campaign_option_resume = 0,
@@ -939,8 +940,9 @@ void c_campaign_options_list::update_tree()
 	}
 }
 
-/* Tells the progress dialog how far the read of the saved header is, as a fraction, and returns whether it has ended.
-   The error code is set only then. */
+/* Reports the fraction read and returns true if the first check finds the read complete.
+   A second check decides whether to write the error code. If the read finishes between checks,
+   the dialog gets the error code even though the function returns false. */
 // @retail 0x2b186e
 long __stdcall campaign_options_read_progress(void *context, long *description, real *fraction, long *error)
 {
@@ -2180,7 +2182,8 @@ public:
 	long mode;
 };
 
-// Gives the online ID (XUID) of the player that the feedback is about, or null if none is selected.
+// Returns the online ID (XUID) of the user or friend selected for feedback.
+// A typed gamertag or an empty selection gives null.
 static __forceinline XUID const *feedback_target_xuid(s_target_player_selection *target)
 {
 	XUID const *xuid = 0;
@@ -3370,7 +3373,7 @@ s_playlist_data *c_playlist_saved_game_file_list::find_playlist(byte type, long 
 		if (playlists[i].type == type && playlists[i].index == index)
 		{
 			dword const offset = i * sizeof(s_playlist_entry);
-			/* The original adds the offset of the entry last. */
+			/* The result is &playlists[i].playlist. The original adds the offset of the entry last. */
 			dword const &entry_offset = offset;
 
 			result = (s_playlist_data *)((byte *)&playlists[0].playlist + entry_offset);
@@ -5302,7 +5305,8 @@ void c_potential_squad_leader_player_list::bind_item_row(c_ui_widget *widget, lo
 	}
 }
 
-// Gives the online ID of the selected player, or null if none is selected.
+// Returns the online ID of the selected user or friend.
+// A typed gamertag or an empty selection gives null.
 static inline _XUID const *player_selection_get_xuid(s_target_player_selection *selection)
 {
 	_XUID const *result = 0;
@@ -5343,6 +5347,7 @@ bool __stdcall dialog_callback_remove_clan_member(long controller_index)
 	return true;
 }
 
+// Requests a join with the selected player and always returns true to close the confirmation dialog.
 // @retail 0x2b5eeb
 bool __stdcall dialog_callback_join_selected_player(long controller_index)
 {

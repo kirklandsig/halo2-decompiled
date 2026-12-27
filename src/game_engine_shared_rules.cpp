@@ -1771,8 +1771,9 @@ void game_results_add_player_counter(long player_index, bool by_team, long count
 
 short g_game_engine_next_shot_id = 42;
 
-// Counts a shot of a player and logs it under a new identifier, so that a hit can be credited later. The log
-// holds eight shots; a new one takes a free entry, one older than a minute, or else the oldest.
+// Counts and logs a player's shot and returns its new identifier so a hit can be credited later.
+// Returns NONE without a multiplayer engine or a player. The log holds eight shots.
+// A new shot takes a free entry, one older than a minute, or else the oldest.
 // @retail 0x15cca0
 short player_shot_log_add(long player_index, byte damage_type)
 {
@@ -3108,9 +3109,11 @@ void game_engine_on_vehicle_boarded(long unit_index, long vehicle_index)
 	}
 }
 
-// Returns true when fewer than two sides remain in play, or none if the game has at most one side.
-// A side is a team or, without teams, a player. Writes the sole survivor to winner if the round ends.
-// With no survivors, winner stays unchanged. The same test on sides that still have players sets few_teams.
+// Returns true when the round has too few surviving sides to continue.
+// If several sides took part, one survivor or none ends the round. If at most one side took part,
+// the round ends only when none survive. A side is a team or, without teams, a player.
+// Writes the sole survivor to winner if the round ends. With no survivors, winner stays unchanged.
+// Applies the same test to sides that still have players and writes the result to few_teams if supplied.
 // In single-defender flag and bomb games the last defender gets no win while another team has players.
 // @retail 0x158d20
 bool game_engine_find_last_side_in_play(long *winner, bool *few_teams)
@@ -3438,10 +3441,11 @@ struct s_engine_unit_fade
 	real camouflage_strength;
 };
 
-// Returns the opacity, from 0 to 1, of the name over the target player's head in the view of another player.
-// It fades in while that player aims at the target, and every name fades in once that player is dead. While both units
-// share a vehicle, the viewer's seat timer overrides aim, showing the name fully for one second and fading it out over
-// the next. The target's camouflage reduces the opacity.
+// Returns the opacity, from 0 to 1, of the name over the target player's head in another player's view.
+// A target without a unit has no visible name. The name fades in while the viewer aims at the target.
+// When the viewer loses the unit, the names of players with units fade in over one second.
+// While both units share a vehicle, the viewer's seat timer overrides aim. It shows the name fully
+// for one second and fades it out over the next. The target's camouflage reduces the opacity.
 // @retail 0x159690
 real player_name_get_opacity(long player_index, long target_index)
 {

@@ -24,9 +24,10 @@
 #pragma inline_depth(0)
 // Steers a strafing vehicle away from a hazard. Compares the driver's predicted position half a second
 // ahead with the hazard's current position.
-// Steers away from slow hazards and across the path of fast ones, aims along the escape direction,
-// requests boost once facing that way and requests fire if the current target is tracked at threat level
-// _threat_perceived or higher.
+// Steers away from slow hazards. For a fast hazard, the driver steers sideways toward the side of
+// the hazard's path where the driver expects to be. A failed sector trace reverses that choice.
+// Aims along the escape direction and requests boost once facing that way. Requests fire if the
+// current target is tracked at threat level _threat_perceived or higher.
 // @retail 0x1a9760
 void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *slot)
 {

@@ -44,8 +44,9 @@ struct s_player_slot_profile
 	/* Signs in locally or starts an online logon. A missing file index fails immediately. */
 	void sign_in(player_sign_in_callback callback);
 
-	/* Stops voice and tries to start the online logon. If no task starts, calls sign_in_failed.
-	   While a dialog is open nothing starts and the request stays pending. */
+	/* Tries to start the online logon. While a dialog is open nothing starts and the request stays pending.
+	   Otherwise it stops voice and asks to add the user. If that request returns no task,
+	   it calls sign_in_failed. */
 	void sign_in_live();
 
 	/* Restarts voice, clears the task and reports false. */

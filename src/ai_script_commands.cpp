@@ -1741,8 +1741,8 @@ struct s_ai_actor_prop_iterator
 };
 
 /* Starts a walk through the actor's prop references. Each reference links the actor to its
-   group's record of an object or swarm. The original inlines actor_prop_iterator_begin
-   and actor_advance_contact_walk here. */
+   group's record of an object or swarm. The original inlines actor_prop_iterator_begin here
+   and actor_advance_contact_walk in actor_prop_iterator_next. */
 static inline void actor_prop_iterator_new(long actor_index, s_ai_actor_prop_iterator *iterator)
 {
 	s_actor_view *actor = &((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask];
@@ -2398,9 +2398,10 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 	}
 }
 
-// Approach a target within the acquisition radius. Once the actor arrives,
-// measure the follow radius from that position. NONE selects the nearest player.
-// The volatile writes match the original's code.
+// Order the actor to approach the target until it is within stop_distance.
+// Acquire the target within acquisition_radius. NONE selects the nearest player in range.
+// The script waits for arrival or loss of the target. Measure follow_radius from the
+// actor's position when it first arrives. The volatile writes match the original's code.
 // @retail 0x276b40
 void command_script_approach_object(long object_index, real stop_distance, real acquisition_radius, real follow_radius)
 {
@@ -2663,7 +2664,8 @@ PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 
 // Assigns seats in the selected squads' vehicles and returns the number of successful entry orders.
 // Each round picks the best remaining seat and offers it to the nearest eligible actor on foot.
-// Gunners and passengers need a driver seat that is occupied, blocked or reserved.
+// A seat that cannot steer gets a score only if the driver's seat is occupied, blocked or reserved.
+// A seat that both steers and controls a weapon counts as a driver's seat.
 // @retail 0x274470
 short __stdcall ai_board_squad_vehicles(long ai_index)
 {

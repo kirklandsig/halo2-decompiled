@@ -1715,7 +1715,8 @@ extern char const g_hs_usage_expressions[] = "<expression(s)>";
 long hs_thread_allocate(long script_index, byte type);
 long hs_cast_primitive_value(long thread_index, short value_type, short type, long value);
 
-// Thread and expression indices carry a generation number above the pool slot number.
+// The next two functions find a thread or expression node by its index.
+// They use the pool slot number and ignore the generation number in the upper bits.
 inline s_hs_thread *hs_thread_get(long thread_index)
 {
 	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
@@ -1882,7 +1883,7 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 			break;
 		}
 		}
-		PORT_SET(result.bits, 0); // the original sets only the low byte and leaves three of the stack's
+		PORT_SET(result.bits, 0); // The original writes only the low byte. The port also clears the other three bytes.
 
 		result.byte_value = comparison;
 		hs_thread_return_value(thread_index, result.bits);
@@ -2494,7 +2495,8 @@ extern s_hs_builtin_signature const g_hs_random_sequence_signature =
 	_hs_type_passthrough, k_hs_signature_with_usage, hs_evaluate_random_sequence, g_hs_usage_expressions, 0, { 0 }
 };
 
-// Evaluates its arguments in order and returns the last result, or zero without arguments.
+// Evaluates its arguments in order and passes the last result to the calling script.
+// Without arguments it gives the script zero.
 // @retail 0x207c20
 void __stdcall hs_evaluate_sequence(short function_index, long thread_index, bool initialize)
 {
@@ -2873,8 +2875,9 @@ extern t_script_value_formatter const g_hs_value_formatters_table[k_hs_type_coun
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
-// Evaluates its argument and returns zero, whatever the argument gives. The argument runs even when
-// verbose output is off. A verbose thread formats supported values in a local buffer and discards the text.
+// Evaluates its argument and gives the calling script zero regardless of the argument's value.
+// The argument runs even when verbose output is off. A verbose thread formats supported values
+// in a local buffer and discards the text.
 // @retail 0x208e10
 void __stdcall hs_evaluate_verbose_expression(short function_index, long thread_index, bool initialize)
 {

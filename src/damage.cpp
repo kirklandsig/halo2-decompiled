@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Applies hits and blasts to objects, from armor and shields through body vitality and damage to riders.
-   A region is a part of a model that can take damage in stages. A stage can change which version
-   of the region is visible (its permutation). Breaking a constraint (a physics joint) can detach
-   whole groups of regions.
+   A damage region takes damage in stages. A model region is a visible part of the object.
+   A stage can change which version of a model region is visible (its permutation).
+   Breaking a constraint (a physics joint) can detach whole groups of model regions.
    Hits enter at damage_apply_to_object and blasts at damage_apply_in_radius. object_advance_timers
    handles recharge, delayed destruction and pending deaths. object_heal and object_start_shield_overcharge
    restore health and charge shields. object_get_damage_owner finds who gets credit for a hit. */
@@ -1653,7 +1653,7 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 	state->damage_level = k_full_damage_level;
 }
 
-/* Returns true if the stage advances its model region to a later damage state or has no valid model region.
+/* Returns true if the stage can advance its model region to a later damage state or has no valid model region.
    A valid region at or beyond the requested state blocks the stage. */
 // @retail 0xd9f70
 bool damage_permutation_can_advance_state(long region_index, long permutation_index, s_damage_info *info, long object_index)
@@ -2301,7 +2301,8 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			damage_source);
 	}
 
-	// Copy the combat restrictions. A stage with k_damage_stage_select sets a flag in the accumulator.
+	// Copy the combat restrictions. Stage flag 0x8 sets bit 2 of ai_combat_flags.
+	// Its effect is unknown. A stage with k_damage_stage_select sets a flag in the accumulator.
 	// Later stages can require that flag or be excluded by it.
 	if (permutation->flags & k_damage_stage_restrict_melee)
 		byte_flags_set(&object->ai_combat_flags, _unit_restrict_melee_bit, true);
@@ -2359,7 +2360,8 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			projectile_trigger_explosion(object_index, false, 0.0f);
 	}
 
-	// Copy the vehicle restrictions into their own word.
+	// Copy stage flags 0x400 through 0x2000 into bits 0 through 3 of the vehicle's damage flags.
+	// Their effects are unknown. Bits 4 and 5 reduce acceleration.
 	if (DAMAGE_OBJECT_TYPE_FLAG(object_index) & k_object_vehicle_flag)
 	{
 		s_damage_vehicle *vehicle = (s_damage_vehicle *)DAMAGE_OBJECT(object_index);
@@ -3078,7 +3080,10 @@ enum
    Direct hits start at the outermost carrier and pass the remaining damage down to the target.
    Blasts, explicit kill requests and hits passed to riders skip carriers.
    The node, region and material indices refer to the original target and may be NONE.
-   The impact normal is optional. The hit updates the event and can consume its shot identifier. */
+   The impact normal is optional. The hit material selects the damage region.
+   Without a hit material, the model supplies the default region. The supplied region index
+   and impact normal are stored in the accumulator but do not select the damage region.
+   The hit updates the event and can consume its shot identifier. */
 // @retail 0xd7b80
 void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, short node_index, short hit_region_index,
 	short model_material_index,

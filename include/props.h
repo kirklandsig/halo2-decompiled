@@ -502,8 +502,10 @@ CHECK_SIZE(s_actor_prop_view, sizeof(s_actor_view));
 
 extern s_prop_type_entry g_ai_prop_types_table[_prop_kind_immediate_notice + 1];
 
-/* These four lookups assume a live index. They skip the salt and range checks of record_pool_lookup. */
-/* A macro and not a function, to match the original's code in actor_find_known_prop,
+/* These four lookups return a pointer to a shared prop, an actor's reference to it,
+   a tracking record or the part of an actor record used by the prop code.
+   Each requires a live index. They skip the salt and range checks of record_pool_lookup.
+   prop_get is a macro rather than a function to match the original's code in actor_find_known_prop,
    actor_resolve_object_prop and clump_on_object_deleted. */
 #define prop_get(prop_index) \
 	((s_ai_prop *)(g_props->data + ((prop_index) & k_record_pool_index_mask) * sizeof(s_ai_prop)))

@@ -217,7 +217,7 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 	if (actor_can_fire(actor_index) && actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
-		// The two bounds use separate short reads of the target's state to match the original's code.
+		// Both bounds test prop->state. Keep the two separate short reads to match the original's code.
 		if (*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) >= _prop_perceived &&
 			*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) <= _prop_just_lost &&
 			prop->visual_detection_level >= _detection_faint)

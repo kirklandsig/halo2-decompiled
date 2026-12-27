@@ -1,5 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Scripts control one active instance of a looping sound by tag. */
+/* Scripts select and stop one active instance of a looping sound by tag.
+   Starting a loop can also request fades for other tags found on ambient or detached
+   loops with music tracks. The sound mix sets the duration of a timed fade.
+   Without a sound mix the fade lasts four seconds. */
 
 #include "base_definitions.h"
 #include "globals.h"

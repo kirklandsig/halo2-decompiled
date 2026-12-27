@@ -790,8 +790,8 @@ short sound_voice_buffer_allocate(void)
 	return result;
 }
 
-/* Tests the state of a stream, the low three bits of its second byte. Written this way to match the original's
-   code. */
+/* Returns true if the stream is stopped. Its state occupies the low three bits of its second byte.
+   Written this way to match the original's code. */
 #define SOUND_CHANNEL_IS_STOPPED(channel_index) (!(*(byte *)((byte *)g_sound_driver_globals + \
 	(channel_index) * (long)sizeof(s_sound_stream) + (offsetof(s_sound_driver_globals, channels) + \
 		k_stream_state_byte)) & k_stream_state_mask))
@@ -1470,8 +1470,9 @@ bool sound_playback_outranks(long other_index, long sound_index, real distance)
 				(s_sound_location_source const *)&sound->location) > distance);
 }
 
-/* Finds a voice for a playing sound: a free one of its definition's type, or the one whose sound should give
-   way to it the most. Check for an occupant before using *reason, which can survive a free choice. */
+/* Returns a free voice of the sound's channel type or the lowest-ranking voice of that type that the
+   sound outranks. Returns NONE if neither exists. Check for an occupant before using *reason.
+   The search can set it for an occupied voice before finding a free one. */
 // @retail 0x128920
 short sound_voice_find(long sound_index, long *reason)
 {
@@ -3213,8 +3214,9 @@ void sound_system_update_while_waiting(void)
 	}
 }
 
-/* Requests a 0.3-second fade out and waits 300 milliseconds, then stops all sounds and disables the sound
-   system until sound_system_reset_for_map. Only a running game advances the fade. A paused system skips it. */
+/* Stops all sounds and disables the sound system until sound_system_reset_for_map.
+   If playback is available and unpaused and at least one sound exists, first requests a 0.3-second
+   fade out and waits 300 milliseconds. Only a running game advances the fade during the wait. */
 // @retail 0x1257b0
 void sound_system_fade_out_and_stop_all(void)
 {
@@ -3720,7 +3722,8 @@ void sound_system_update(void)
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 		if (sound_system->enabled)
 		{
-			// Paused streams restart together. The sound clock excludes the pause.
+			// Paused streams restart together. Reset the timestamp so this frame does not count
+			// the time since the last clock update. The clock can advance while the game waits.
 			if (sound_system->is_paused && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
 			{
 				sound_system->blocks_waiting_update = true;

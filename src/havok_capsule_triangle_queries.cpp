@@ -461,10 +461,13 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 						}
 						end = 1;
 					}
-					// Interior points use the cross product. A clamped point uses the offset unless its
-					// length is at most 2^-23. In that case the outward edge normal replaces the offset
-					// in the distance and sign tests. It also supplies the normal if the cross product
-					// is that small.
+					// Choose the contact normal and turn it toward the capsule. The offset runs
+					// from the closest point on the edge to the closest point on the capsule axis.
+					// If both points are interior, cross the capsule direction with the edge direction.
+					// A clamped point uses the offset unless its length is at most 2^-23.
+					// In that case use the cross product and replace the offset with the outward
+					// edge normal for the distance and sign tests. Use the edge normal itself
+					// if the cross product is also that small.
 					__m128 across;
 					if (clamped == 0)
 					{
@@ -620,7 +623,8 @@ __forceinline bool havok_capsule_triangle_get_closest(void const *capsule_body, 
 	return false;
 }
 
-// Tests for negative separation. The turn through a double is written this way to match the original's code.
+// Returns true if the separation is negative, which means the shapes overlap.
+// The conversion through double is written this way to match the original's code.
 inline bool havok_capsule_triangle_is_below_zero(float value)
 {
 	double const wide = value;

@@ -172,8 +172,8 @@ bool __stdcall unit_animation_play_name(
    accepts the request. That function also defines the meaning of blend and flags. */
 bool __fastcall unit_animation_set_mode(long unit_index, real blend, long flags, long mode, long set);
 
-/* Returns the set that was requested for the unit's base animation, also where the graph supplied idle in its
-   place. NONE while the unit plays nothing. */
+/* Returns the requested base set even when the graph supplies idle instead.
+   Returns NONE without a base clip, even if an action overlay is playing. */
 long __fastcall unit_animation_get_name(long unit_index);
 
 /* Requests animations for the new weapon and normally returns true if the base animation accepts
@@ -195,8 +195,9 @@ bool __fastcall unit_animation_play_from_graph(
    a primary weapon in hand once no time is left on the state timer of either weapon. */
 bool __stdcall unit_animation_blocks_new_action(long unit_index);
 
-/* Adds both action channels, a flinch or default overlay, dual weapon poses, sound, ride acceleration,
-   aim, look and grips to the base pose, in that order. */
+/* Adds both action channels, a flinch or default overlay, dual weapon poses, a fallback overlay
+   driven by sound, ride acceleration, aim, look and grips to the base pose, in that order.
+   The sound fallback applies only without a periodic animation. */
 void __stdcall unit_adjust_node_orientations(
 	long unit_index, dword const *node_mask, long node_count, real_quaternion_transform *transforms);
 
@@ -204,10 +205,10 @@ void __stdcall unit_adjust_node_orientations(
    over a quarter of that. A unit with two weapons does not reach for one with its other hand. */
 void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes);
 
-/* Makes the unit say an entry of its dialogue and returns whether it may. The fallback is an index in the
-   global dialogue table. It comes first in the list of arguments but counts only when entry_index is NONE.
-   Returns false if the line is missing or cannot interrupt the current one. context can point to an
-   s_vocalization_context or be NULL. */
+/* Requests a spoken line and returns true if the unit accepts it for playback.
+   The fallback is an index in the global dialogue table. It comes first in the list of arguments
+   but counts only when entry_index is NONE. Returns false if the line is missing or cannot
+   interrupt the current one. context can point to an s_vocalization_context or be NULL. */
 bool __fastcall unit_dialogue_submit_fallback_then_entry(
 	short fallback_index, short entry_index, long unit_index, long priority, void const *context);
 

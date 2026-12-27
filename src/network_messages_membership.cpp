@@ -161,10 +161,10 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		stream_write_checked(stream, message->leader_index, k_session_index_bits);
 }
 
-/* Read a full roster or its changes and return true if the stream and the update pass the checks.
-   An early end or an out-of-range value fails the read. Each member change needs an old or new
-   index. A base version must precede the new version. The peer needs that base version to apply
-   the changes. network_session_handle_membership_update checks that later. */
+/* Read a full roster or its changes and return true if the stream has enough data,
+   the values pass their range checks, each member change has an old or new index
+   and any base version precedes the new version. The peer needs that base version
+   to apply the changes. network_session_handle_membership_update checks that later. */
 // @retail 0xae7f0
 bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, s_membership_update *message)
 {
@@ -207,7 +207,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			}
 			else
 				member_change->new_member_index = NONE;
-			// One without both would neither add, move nor remove anybody.
+			// A change with neither index cannot add, move or remove a member.
 			if (valid && (member_change->previous_member_index != NONE || member_change->new_member_index != NONE))
 				valid = true;
 			else
@@ -329,7 +329,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 		}
 	}
 
-	// The leader's index, if the roster is full or the index changes.
+	// A complete roster update includes the leader's index. A partial update
+	// includes it only when the index changes.
 	bool has_leader = stream_read_bit(stream);
 	/* The original reads the pointer back from its stack here. */
 	message = *(s_membership_update *volatile *)&message;

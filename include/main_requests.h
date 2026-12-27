@@ -24,7 +24,8 @@ bool __fastcall main_has_pending_request(void);
 void __fastcall main_perform_level_restart(void);
 
 /* Checks the player's request and returns true if it schedules a revert.
-   The cutscene must allow the revert and any required wait for the next map must be over.
+   The cutscene must allow the revert. If it requires a check of the next campaign map,
+   a pending map copy prevents the revert.
    The player request is always cleared. An accepted request keeps ordinary music and looping sounds
    whose class uses separate front and rear effect levels. It drops cinematic music. */
 bool __fastcall main_start_player_revert(void);

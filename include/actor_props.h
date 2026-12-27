@@ -34,8 +34,10 @@ extern s_actor_kind_definition *g_actor_types_table[];
    distance. */
 void __fastcall prop_announce_allegiance_change(long prop_ref_index, long actor_index);
 
-/* Handle surprise, close approach and the actor's look toward an attacker.
-   A hostile hit ends close approach. An unidentified hit can still surprise the actor.
+/* Handle the actor's surprise, movement and gaze after a hit.
+   A hostile hit ends close approach, the behavior that closes in on a target
+   and adjusts the distance between them at close range.
+   An unidentified hit can still surprise the actor.
    Without a tracking direction, reverse a damage vector longer than half a unit to locate the source.
    A known attacker gets a two-second look unless a higher priority override is active. */
 void __fastcall actor_react_to_attacker(
@@ -79,8 +81,9 @@ void __fastcall actor_forget_prop(long prop_ref_index, long actor_index);
 /* Returns detection level 3 for a recent scripted event (type 3) and zero for any other event. */
 short __fastcall prop_ref_get_event_priority(long prop_ref_index);
 
-/* Finish a tracked search silently for reason 0. Reasons 1, 2 and 3 can prompt callouts for a timeout, no more
-   places to search or an unreachable position. Only the last marks failure. */
+/* Mark the search complete if the prop has a tracking record.
+   Reason 0 ends the search silently. Reasons 1, 2 and 3 can prompt callouts for a timeout,
+   no more places to search or an unreachable position. Only the last marks failure. */
 void __fastcall prop_search_finish(long prop_ref_index, short reason, long actor_index);
 
 /* Marks the search complete for each remembered prop with a tracking view. */

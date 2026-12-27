@@ -493,7 +493,8 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 			location->spatial.location.cluster_index = cluster;
 			location->spatial.location.leaf_index = NONE;
 			long bsp_index = sound->type == _object_looping_sound_ambient ? sound->bsp_index : NONE;
-			// Doors dampen the sound. Set only the high byte of the location flags.
+			// Set location->attenuates_across_portals so doors can dampen the sound.
+			// Write only the high byte of the location flags.
 			((byte *)&location->flags)[1] |= (long)(1 << (_sound_location_attenuates_across_portals_bit - 8));
 			location->spatial.location.bsp_index = bsp_index;
 		}

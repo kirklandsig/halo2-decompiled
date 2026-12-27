@@ -86,7 +86,10 @@ inline void actor_request_unit_vocalization(long actor_index, short callout_type
 		vocalization_request(callout_type, unit_index, NONE, NONE, NONE, NULL);
 }
 
-// Count down the approach timeout until arrival, then the wait. Losing the body reference ends either phase.
+// Returns whether the body visit continues or ends. Losing the body reference ends either phase.
+// Count down the approach timeout until the route ends in arrival or the visit marks arrival.
+// Then count down the wait. An ally visit can mark arrival while the actor is still moving.
+// The visit ends when either timer expires.
 // @retail 0x1b3590
 short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

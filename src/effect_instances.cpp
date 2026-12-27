@@ -872,7 +872,8 @@ long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force
 				effect->color_a = k_default_effect_color;
 				effect->color_b = k_default_effect_color;
 				effect->previous_event_index = NONE;
-				// Keep both clears relative to the width so the compiler uses the same stores.
+				// Clear spawn_half_width and spawn_half_height. Keep both clears relative to the width
+			// so the compiler uses the same stores.
 				real *first_spawn_extent = &effect->spawn_half_width;
 				first_spawn_extent[0] = 0.0f;
 				first_spawn_extent[1] = 0.0f;
@@ -2916,7 +2917,8 @@ done:
 	return result;
 }
 
-/* the part of the current event's duration that is left, from 0 to 1 */
+/* Returns the fraction of the current event's duration left, from 0 to 1.
+   The caller must check that the duration is nonzero. */
 PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect)
 {
 	real result = 1.0f - effect->event_elapsed_time / effect->event_phase_duration;

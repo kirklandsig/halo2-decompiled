@@ -89,7 +89,9 @@ public:
 	/* Releases the agent of each child, then destroys this agent. */
 	void havok_tree_agent_cleanup();
 
-	/* Keeps the child keys and creates, refreshes or releases their agents when the collision filter changes. */
+	/* Keeps the child keys and creates, refreshes or releases their agents when the collision filter changes.
+	   Here and in the two calls below, other points to the first field of the other body.
+	   That field holds the shape pointer. */
 	void havok_tree_agent_update_filter(
 		s_havok_tree_type_view **other, s_havok_tree_body_view const *tree_body,
 		s_havok_tree_filter_context const *context);

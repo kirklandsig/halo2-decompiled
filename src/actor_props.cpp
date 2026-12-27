@@ -313,10 +313,11 @@ void actor_raise_surprise_level(short level, long actor_index, long prop_ref_ind
 	}
 }
 
-// Handle the actor's surprise, approach and gaze after a hit.
+// Handle the actor's surprise, movement and gaze after a hit.
 // Below the alert activity level (4), a hostile or unidentified hit can raise surprise to level 5.
 // The actor uses the tracked direction or reverses a damage vector longer than 0.5.
-// A hostile hit ends close approach.
+// A hostile hit ends close approach, the behavior that closes in on a target
+// and adjusts the distance between them at close range.
 // A known attacker gets a two-second look unless a higher priority override is active.
 // @retail 0x25b9f0
 void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f const *damage_direction)
@@ -1304,10 +1305,13 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 	return result;
 }
 
-// Rates how well the actor sees a prop, from 0 (not at all) to 3. An actor of a blind squad, in activity
-// mode 1 (low) or with suppressed perception sees nothing. Camouflage above a strength of 0.05 for a player and
-// 0.8 for others hides an enemy at any distance and a friendly player beyond 4 units. Where the actor faces
-// matters only for an enemy or a projectile that it does not perceive already.
+// Rates how well the actor sees a prop, from 0 (not at all) to 3.
+// An actor in a blind squad, in activity mode 1 (low) or with suppressed perception sees nothing.
+// Camouflage above 0.05 for a player or 0.8 for others hides an enemy at any distance
+// and a friendly player beyond 4 units.
+// Only enemies and projectiles can require a facing test. Skip it for a prop the actor
+// perceives or has just lost. Also skip it during forward flight or close approach
+// and for an actor that controls a mounted weapon.
 // @retail 0x25c9d0
 short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player, short perception_mode,
 	s_actor_perception_origin const *observer_sample, byte *prop_motion_bytes, long out_of_range)

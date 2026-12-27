@@ -81,6 +81,8 @@ public:
 	}
 };
 
+// Holds pointers to bodies that pass or fail the filter. Separate arrays let the volume finish
+// all filter tests before it removes or adds any bodies.
 // The high bit of the capacity marks storage the array does not own.
 // The first append allocates a block with tag 0x12.
 struct s_havok_overlap_candidate_array

@@ -1283,7 +1283,8 @@ struct s_shape_counts
 #include <xmmintrin.h>
 #include <string.h>
 
-// Advance through a cluster's object links, prefetching the next one. Return NONE at the end.
+// Returns the object index from the current cluster link, or NONE at the end.
+// Stores the following link in next and prefetches it if it exists.
 PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 {
 	long result;
@@ -1582,9 +1583,10 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 
 s_object_search_marks g_object_search_marks;
 
-// Returns true if the sphere touches a surface, edge or vertex in any selected BSP of the object's
-// collision model, even if the collection is full. Tests the sphere in each BSP's node coordinates
-// and adds shapes for the features it touches to the collection.
+// Returns true if the sphere query records a surface, edge or vertex in any selected BSP of the
+// object's collision model, even if the collection is full. The sphere must cross a splitting
+// plane for the query to test its surfaces. Tangency alone does not count.
+// Tests the sphere in each BSP's node coordinates and adds shapes for the recorded features.
 // @retail 0x1f0230
 bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *lookup, point3f const *point, real radius,
 	real height, real thickness, s_collision_shape_collection *collection)

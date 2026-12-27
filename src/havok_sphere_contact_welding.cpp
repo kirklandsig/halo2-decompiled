@@ -90,7 +90,7 @@ struct s_havok_sphere_weld_body
 
 	s_havok_sphere_weld_body() {}
 
-	// The child inherits the wrapper's placement and key.
+	// Build a body for the wrapper's child shape using the supplied placement and the parent's key.
 	s_havok_sphere_weld_body(s_havok_sphere_weld_body const *parent_, void const *placement_, c_havok_sphere_weld_shape const *wrapper)
 	{
 		placement = placement_;

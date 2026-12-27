@@ -143,7 +143,8 @@ void c_motion_dispatch::set_rotation(__m128 const *orientation)
 // @retail 0x319840
 void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 const *orientation)
 {
-	// This view covers transform_rotation and transform_translation together.
+	// This query view covers the same storage as this->transform, which contains
+	// transform_rotation and transform_translation together.
 	// This form stands to match the original's code.
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	angular_sweep_distance += k_havok_direct_sweep_increment;
@@ -152,7 +153,8 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 	// This form stands to match the original's code.
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
 	transform->translation = *position;
-	// world_centre_and_fraction is the vector shared with point_in_world.
+	// This writes point_in_world.value through its other name, world_centre_and_fraction.
+	// The c_transformed_point cast calls the same operation as the inline wrapper described above.
 	((c_transformed_point *)&world_centre_and_fraction)->transform(transform, &local_centre_inverse_mass);
 	sweep_fraction = 0.0f;
 }

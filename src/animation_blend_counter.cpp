@@ -31,9 +31,11 @@ PRIVATE __forceinline real animation_blend_tick_fraction(real progress_ticks, re
 }
 #pragma optimize("", on)
 
-// Sets the duration and direction of a blend, counting up if counts_up is set.
-// A new blend starts one tick along. A change in duration or direction rescales the old progress.
-// One tick or less disables blending. The same stored duration and direction leave the counter alone.
+// Sets the blend duration in seconds and counts up if counts_up is set, down otherwise.
+// The counter rounds the duration to game ticks, limits it to 1 through 127 ticks and
+// stores one tick less. One tick or less disables blending. A new blend starts one tick
+// along. A change in duration or direction rescales the old progress. The same stored
+// duration and direction leave the counter alone.
 // @retail 0x1d9240
 void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration)
 {
@@ -67,7 +69,9 @@ void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real 
 
 		if (counter->duration_ticks)
 		{
-			// Scale the old fraction by the new tick count minus one, truncating to a whole tick.
+			// Multiply the old fraction by one less than the new stored duration.
+			// This subtracts a second tick from the rounded, limited duration.
+			// Drop the fractional part of the result.
 			real denominator = (real)counter->duration_ticks;
 
 			if (!(denominator > 1.0f))

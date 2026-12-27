@@ -757,9 +757,10 @@ enum
 	(*(type *)(screen_base + offsetof(c_y_menu_player_selected_screen, friend_game_details.field) + \
 		(index) * sizeof(friend_game_details.field[0])))
 
-/* Shows a single status for a player in the user's party or session. For others, fills the detail rows from the
-   session description, or from the presence alone when the description or its state is missing. A lookup can
-   start when the friend has a session and the last refresh is over a minute old. */
+/* Fills the detail rows for a friend playing this game. A friend in the user's party or session
+   gets a single status. For other friends, the rows show the session description or just the
+   friend's presence if the description or its state is missing. A lookup can start when the
+   friend has a session and the last refresh is over a minute old. */
 // @retail 0x2b65b8
 void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const *friend_,
 	s_friend_presence_status *presence)

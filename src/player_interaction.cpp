@@ -922,7 +922,8 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 	}
 
 	// At the limit, a primary weapon that counts must replace one that also counts.
-	// The offhand can still take a weapon if empty or holding an exempt weapon.
+	// The offhand can add a weapon only if it is empty or holds an exempt weapon.
+	// The limit leaves the offhand's swap option unchanged.
 	if (weapons_toward_limit >= k_player_weapon_limit)
 	{
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -1036,7 +1037,8 @@ void players_add_visible_clusters(dword *bits, bool local_only)
 	}
 }
 
-// Returns true if the unit puts the weapon away or a client tries to ask the host to do so.
+// Returns true if the unit accepts the request to put the weapon away or a distributed client
+// tries to send the request to the host. The weapon can still be in the hand when the call returns.
 // The client returns true even if the unit is not under local control and no request goes out.
 // The pickup options must allow this hand to add the weapon to the inventory without
 // giving up another. If they do not, player_perform_action_requests tries to drop
@@ -1857,8 +1859,9 @@ PRIVATE inline s_unit_record *trading_unit_get(long object_index)
 		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
 	} while (0)
 
-// Tests whether a player can trade primary weapons with a nonhostile AI unit. The player must be close,
-// stand in front of the unit and aim toward its head. Each must be able to take the other's weapon.
+// Returns true if the player and an AI unit can trade primary weapons. The caller rules out enemies.
+// The player must be close, stand in front of the unit and aim toward its head.
+// Each must be able to take the other's weapon.
 // Even a failed trade check can request weapon animations.
 // @retail 0xe5470
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index)

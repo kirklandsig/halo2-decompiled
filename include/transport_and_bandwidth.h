@@ -1,4 +1,5 @@
-/* The transport layer stores its addresses, quality of service probes and bandwidth estimate here. */
+/* The transport layer stores the console's addresses, the session key registry, quality of service
+   probes and the upload bandwidth estimate here. */
 
 #ifndef TRANSPORT_AND_BANDWIDTH_H
 #define TRANSPORT_AND_BANDWIDTH_H

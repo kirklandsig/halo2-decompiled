@@ -473,9 +473,13 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 /* Clips a nonempty polygon to the side the normal points to and returns the number of points left.
    Overflow restores the input points and returns NONE. The output must hold the original points.
    In place, the input limit is 512 points.
+   Edges cross at zero distance. If no vertex lies more than epsilon on the retained side, the result
+   is zero. Otherwise, if no vertex lies more than epsilon on the discarded side, the original points
+   and count are restored. A split leaving fewer than three points gives zero.
    Retained vertices carry their point_mask bits forward. Intersections set their bits and set clipped
    even if the duplicate check drops them. The mask has room for only 32 vertex bits.
-   Each new point is dropped if it matches the first or previous output point within epsilon. */
+   Each new point is dropped if it matches the first or previous output point within epsilon.
+   Restoring the original points does not restore the mask. */
 // @retail 0x23a6f0
 short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

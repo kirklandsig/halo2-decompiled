@@ -8,8 +8,9 @@
 
 #include "base_definitions.h"
 
-/* Bits of the definition's biped.physics.flags. A centered shape uses the lower sphere center as its origin.
-   At spawn, a nonflying biped with this shape moves one radius along the placement's up axis. */
+/* k_biped_centered_shape is a mask for biped.physics.flags. _biped_align_to_surface_bit is a bit number.
+   A centered shape uses the lower sphere center as its origin. At spawn, a nonflying biped with this
+   shape moves one radius along the placement's up axis. */
 enum
 {
 	k_biped_centered_shape = 1,
@@ -80,14 +81,16 @@ void __stdcall biped_get_aim_origin(
 	point3f *point, long biped_object_index, short mode, point3f const *origin, vector3f const *forward,
 	real const *offsets);
 
-/* Writes the capsule that aim assistance aims at: its bottom point, the vector to its top and its radius, the
-   tag's autoaim width. It runs from the pelvis to the head, or is their midpoint with a zero axis for a
-   sphere. Without both nodes it is the upper half of the collision capsule. */
+/* Writes the bottom point, axis and radius of the capsule used for aim assistance.
+   The axis runs from the pelvis to the head. For a sphere, the bottom point is their midpoint
+   and the axis is zero. If either node is missing, the axis covers the upper half of the collision
+   capsule's axis. The radius is always the tag's autoaim width. */
 void __stdcall biped_get_autoaim_capsule(
 	point3f *bottom, vector3f *axis, long biped_object_index, real *radius);
 
-/* Writes the last ground point and any requested indices or key (NONE when absent). A flyer clears the
-   indices and needs a point buffer even though the last contact replaces its world position. */
+/* Writes the last ground point and any requested indices or key (NONE when absent).
+   A flyer clears the indices and needs a point buffer. The final write replaces the flyer's
+   world position in that buffer with last_ground_position. */
 void __fastcall biped_get_ground_location(
 	long biped_object_index, long *surface, long *sector_index, point3f *point, long *ground_object_index,
 	long *bsp_key);

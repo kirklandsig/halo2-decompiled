@@ -32,7 +32,8 @@ bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination,
 		// The callbacks take the address of the pool pointer.
 		s_loop_allocator *allocator = pool;
 		*decompressed_size = zlib_block_get_unpacked_size(buffer, size);
-		// Data that breaks off must not be read on past its end.
+		// The PC version subtracts the header so the decoder cannot read past truncated input.
+		// The matching build passes the full block size to match the original's code.
 		if (zlib_unpack_buffer(destination, decompressed_size, buffer + k_zlib_block_header_size,
 			PORT_OR_CONSOLE(size > k_zlib_block_header_size ? size - k_zlib_block_header_size : 0, size),
 			loop_allocator_zalloc, loop_allocator_zfree, &allocator) == _zlib_ok)

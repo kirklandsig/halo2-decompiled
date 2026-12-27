@@ -36,25 +36,34 @@ long __fastcall campaign_find_unit_to_start_beside(long player_index);
    On failure reserves the unit for respawn and returns false. */
 bool __fastcall campaign_start_beside_teammate(long player_index);
 
-/* The spawn of a unit in its three steps. The first tells whether a player who comes in for the first time was kept back
-   and has a teammate to start beside. The second gives a player without a starting place of the level the first one, and
-   tells whether the unit goes from there to a teammate. The third ends the wait for a ride and takes the unit there. It
-   returns false if there is no room beside any teammate. */
+/* Returns true if the player still awaits the first spawn, has a unit kept for it
+   and has a teammate to start beside. */
 bool __fastcall campaign_first_unit_was_kept(long player_index);
+
+/* Supplies the level's first starting place and returns true if the unit must move from there
+   to a teammate on its initial spawn. Requires a missing location, a starting place in the level
+   and a teammate to start beside. On later spawns it can supply the location and return false. */
 bool __fastcall campaign_share_starting_place(long player_index, short *location_index);
+
+/* Ends the wait for a ride and returns true if no move is needed or the unit reaches a teammate.
+   Returns false if a move is needed and there is no room beside any teammate. */
 bool __fastcall campaign_finish_spawn(long player_index, bool starts_beside_teammate);
 
-/* What a respawn of several players goes by. It is asked for once, before a respawn can change who is riding. */
+/* The conditions shared by all players in one pass through the respawn list. */
 struct s_campaign_respawn
 {
 	bool all_ride;
 	bool is_retry;
 };
+
+/* Returns whether everyone rides and whether this pass retries placement without the usual checks.
+   Call once before respawning anyone, since a spawn can change who is riding. */
 s_campaign_respawn __fastcall campaign_respawn_begin();
 
-/* Returns true if this player does not come back in this respawn: one who starts beside a teammate, one who fell and has
-   to wait for the next countdown, and one who waits for a ride while everybody rides. The last starts the countdown anew
-   and sets failed. */
+/* Returns true if the countdown must skip this player on this pass.
+   Skip an initial spawn beside a teammate. On a placement retry, also skip a fallen player
+   who must wait for the next countdown. If the player waits for a ride and everyone still rides,
+   restart the countdown and set *failed. The other cases leave *failed unchanged. */
 bool __fastcall campaign_respawn_must_wait(s_campaign_respawn const *respawn, long player_index, bool *failed);
 
 /* Keeps the unit of a player for a respawn and returns true if the campaign has extra players: two of them can need their
@@ -92,9 +101,10 @@ void __fastcall campaign_release_kept_unit(long player_index);
 /* Requests respawn without the usual delay or danger checks. Still waits for a cutscene to end. */
 void __fastcall campaign_retry_placement();
 
-/* A script has put rider_count units of a list into a vehicle. Reserves the units outside the script pair when the list
-   is headed by either script player's unit. The respawn countdown then brings nobody back until a teammate is on foot,
-   not even players who had no unit before. An initial spawn can still go ahead. */
+/* Reserves the units outside the script pair when either script player's unit heads the list
+   and at least one request to enter a vehicle succeeds. Pass the number of accepted entry requests.
+   The respawn countdown then brings nobody back until a teammate is on foot, including players
+   who had no unit before. An initial spawn can still go ahead. */
 void __fastcall campaign_players_wait_for_riders(long rider_count, long list_index);
 
 /* True when no player has an unattached unit, even if nobody has a unit. */

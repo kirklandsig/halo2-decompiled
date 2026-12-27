@@ -25,10 +25,11 @@ void __stdcall hs_enum_format(short type, short value, char *buffer, long maximu
 
 /* Wakes a thread by restoring its previous wait or clearing its sleep timer.
    Finished threads ignore wake requests. When another thread first imposes a delay,
-   it saves the original wake tick or sleep state. Restoring it can leave the thread asleep.
-   Without such a delay, the function also pops through the first condition wait in the
-   top two frames, including any pending argument evaluation. The index test also matches
-   a call to scenario script 21. */
+   it saves the original wake tick or sleep state. A wake restores that value even after
+   the delay expires. This can leave the thread asleep.
+   If there is no saved wait, the function also pops through the first condition wait
+   in the top two frames, including any pending argument evaluation. The index test
+   also matches a call to scenario script 21. */
 void __stdcall hs_thread_wake(long thread_index);
 
 #endif

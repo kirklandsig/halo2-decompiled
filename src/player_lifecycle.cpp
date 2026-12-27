@@ -758,7 +758,7 @@ static inline s_object_common_datum *object_get_unchecked(long object_index)
 	return OBJECT_DATUM_AT(object_index);
 }
 
-// Returns true and writes the first player unit's index if it finds a player unit with a depleted shield.
+// Returns true if a player unit has a depleted shield and writes the index of the first such unit.
 // A depleted shield holds back a checkpoint. A false result leaves unit_index untouched.
 // @retail 0x14deb0
 bool __stdcall players_find_shield_depleted_unit(long *unit_index)
@@ -1222,7 +1222,8 @@ bool __stdcall player_spawn_unit(long player_index)
 
 			player_get_representation(player_index, &tag_index, &model_variant);
 			short location_index = (short)player_choose_spawn_location(player_index, tag_index, true, false);
-			// A level has two starting places: a third and a fourth player begin beside a teammate.
+			// Campaign levels are made for two players. If no starting location is available,
+// the port can use the first location and move a new player beside a teammate.
 			PORT_ONLY(starts_beside_teammate |= campaign_share_starting_place(player_index, &location_index);)
 			if (location_index != NONE && tag_index != NONE)
 			{
@@ -1325,7 +1326,8 @@ bool __stdcall player_spawn_unit(long player_index)
 	PORT_ONLY(result = result && campaign_finish_spawn(player_index, starts_beside_teammate);)
 	if (result)
 	{
-		// Spawn protection lasts one second. Effects and input from the last life are cleared.
+		// Set the spawn protection timer to one second. Clear the effect timers,
+// the boot request flags and the sprint counters from the last life.
 		memset(&player->effect_timers, 0, sizeof(player->effect_timers));
 		player->has_requested_boot = false;
 		player->can_request_boot = false;
@@ -1668,7 +1670,7 @@ void players_swap_slots(long first_slot_index, long second_slot_index)
 	}
 
 	// Move the scores with the players except on distributed clients and repair references to their old indices.
-	// The swap takes the score table (statborg) as columns indexed by player.
+	// The swap treats the score table (statborg) as one row of statistics per player.
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 		game_engine_swap_player_statistics(*first_reference,
 			(s_statborg_columns *)&g_multiplayer_match_state->score_view, *second_reference);
@@ -2744,7 +2746,9 @@ void players_late_update(void)
 	}
 }
 
-// The betrayal check stays out of line here to match the original's code.
+// Returns true if the player has a local controller and the shared count of earlier
+// boot requests is within the configured limit. The check stays out of line here
+// to match the original's code.
 __declspec(noinline) bool player_can_boot_betrayer(long player_index);
 
 // Updates connections and spawns, rechecking multiplayer respawns in random order. Applies valid input

@@ -109,6 +109,7 @@ public:
 	/* Returns the Havok kind. The physics model uses a separate numbering for constraint_type. */
 	virtual long kind() const = 0;
 	/* Asks the owning island to remove this constraint when either body leaves the world.
+	   An island groups bodies that the solver handles together and owns their constraints.
 	   Does nothing without an owner. Contacts override this handler to ignore the event. */
 	virtual void on_entity_removed(hkEntity *entity);
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) = 0;

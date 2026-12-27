@@ -53,7 +53,9 @@ enum
 #define k_damage_collision_modifier_bits 0xc0
 
 /* Kinds of damage in a damage report (k_damage_reporting_mask). Projectiles, weapons and melee strikes take theirs
-   from their tags. These are the ones that lead to an announcement, a medal or a statistic of their own. */
+   from their tags. These are the ones that lead to an announcement, a medal or a statistic of their own.
+   The game counts codes 0x17, 0x18 and 0x1a as melee for medals. It records their statistics
+   separately in categories 25, 26 and 27, respectively. */
 enum e_damage_reporting_kind
 {
 	_damage_fatal_fall = 1,  /* a fall to the death or a kill volume */
@@ -98,8 +100,11 @@ enum
 	_damage_category_ignore_difficulty = 1
 };
 
-/* The state of one damage region of an object (8 bytes, from the region damage block). damage_level goes from
-   0 to 255 on the way to the next stage. pending holds a delayed stage and the ticks until it comes. */
+/* Stores the state of one damage region of an object (8 bytes, from the region damage block).
+   A damage region takes damage in stages. A stage can change the visible version (permutation)
+   of a model region. The two regions have separate indices.
+   damage_level goes from 0 to 255 on the way to the next stage.
+   pending holds a delayed stage and the ticks until it comes. */
 struct s_object_region_state
 {
 	word destroyed_permutations; /* one bit per stage already destroyed, skipped or blocked */
@@ -349,6 +354,8 @@ void __fastcall damage_apply_aftermath(s_damage_report const *report, long objec
    Direct hits start at the outermost carrier and pass the remaining damage down to the target.
    Blasts, explicit kills and hits passed to riders skip carriers.
    Node, region and material refer to the target and can be NONE. The impact normal is optional.
+   The hit material selects the damage region. Without a hit material, the model supplies
+   the default region. The supplied region index does not select the damage region.
    The hit updates the event and can consume its shot identifier. */
 void __stdcall damage_apply_to_object(
 	s_damage_event *event, long object_index, short node_index, short hit_region_index,
@@ -365,11 +372,12 @@ void __fastcall damage_apply_to_named_region(long object_index, long region_name
    death animation suppresses a new reaction. */
 void __fastcall damage_force_object_death(long object_index);
 
-/* Tests the broken bit of the first matching constraint by type and index within that type.
-   Both queries return false without a match. */
+/* Returns true if the first constraint matching the type and index within that type is broken.
+   Returns false without a match. */
 bool __fastcall damage_constraint_is_broken(long object_index, long constraint_type, long constraint_index);
 
-/* Tests the loosened bit. The joined parts no longer act as a single rigid body. */
+/* Returns true if the first constraint matching the type and index within that type is loosened.
+   The joined parts no longer act as a single rigid body. Returns false without a match. */
 bool __fastcall damage_constraint_is_loosened(long object_index, long constraint_type, long constraint_index);
 
 /* Clears the object's damage flags and the destroyed stages of restorable regions. Restores their model

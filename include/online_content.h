@@ -8,7 +8,7 @@
 /* Cleared when a check starts and set when the service reports new content. */
 extern bool g_online_offering_has_unseen_downloads;
 
-/* Returns the task checking for new content, or NONE if the check could not start. */
+/* Starts a check for new content and returns its task index, or NONE if the check cannot start. */
 long __fastcall online_offering_check_new_content(void);
 
 #endif

@@ -155,8 +155,9 @@ public:
 	/* Queue a valid request with its reply address. Ignore repeats and refuse conflicting reservations. */
 	virtual void session_client_receive_join_request(long address, s_session_join_request *request);
 
-	/* Release a departing party's reservations while the host admits parties in the lobby.
-	   Keep our own party's reservations. */
+	/* Remove a departing machine's party from the match while the host admits parties in the lobby.
+	   Release its reservations and remove its roster entry. Remove its other machines unless
+	   the session is disbanding or changing hosts. Leave our own party alone. */
 	virtual void session_client_member_left(const s_session_id *id);
 
 	/* Refuse all waiting requests. */
@@ -341,8 +342,11 @@ public:
 	long successful_search_time;
 };
 
-/* The start of c_session_state_matchmaking, including the setup. matchmaking_setup_search saves the roster and
-   matchmaking_update_player_levels adds levels and ratings in its order, with NONE for guests. */
+/* This record starts at the same address as c_session_state_matchmaking.
+   The first 0x18 bytes cover the base state, was_host_on_enter and the first word of setup_words,
+   which holds is_setup_done. The playlist index follows that word.
+   matchmaking_setup_search saves the roster. matchmaking_update_player_levels adds levels and
+   ratings in roster order, with NONE for guests. */
 struct s_matchmaking_setup
 {
 	byte unknown00[0x18];
@@ -422,8 +426,9 @@ public:
 	/* Record a failure if the manager is busy or this machine cannot lead the party. */
 	void session_state_joining_check_allowed();
 
-	/* Copy the XONLINE_FRIEND at target and look up its sessionID. can_join_private allows private slots.
-	   Both ways to join take up to four local XUIDs in users. */
+	/* Request a join by copying the XONLINE_FRIEND at target and saving the local users.
+	   The joining state looks up the friend's sessionID on a later update.
+	   can_join_private allows private slots. Both ways to join take up to four local XUIDs in users. */
 	void session_state_joining_begin_by_id(bool can_join_private, const void *target,
 		long user_count, const void *users);
 

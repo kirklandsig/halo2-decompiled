@@ -1,4 +1,6 @@
-/* Tests potential visibility between clusters in the loaded structure BSP. */
+/* Checks whether the level's visibility table allows a view from one cluster to another.
+   A cluster is a region of the level. A set bit means a view is possible. The lookup
+   does not test the line of sight between two points. */
 
 #ifndef STRUCTURE_CLUSTER_VISIBILITY_H
 #define STRUCTURE_CLUSTER_VISIBILITY_H

@@ -33,6 +33,7 @@ enum
 	k_maximum_hold_frames = 0x7f,
 	k_online_session_type_plus_one = 3,
 	k_raise_weapon_on_melee_or_fire = (1 << _input_melee_bit) | (1 << _input_fire_bit),
+	// Both bits cancel the lowered weapon pose. Bit 9 has no known action name.
 	// Bit 22 is secondary fire for the offhand weapon. The gamepad sets neither bit here.
 	k_raise_weapon_bits_9_and_22 = (1 << 9) | (1 << _unit_input_offhand_secondary_bit),
 	k_other_raise_weapon_buttons = k_raise_weapon_bits_9_and_22 |

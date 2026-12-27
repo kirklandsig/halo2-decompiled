@@ -114,7 +114,9 @@ struct s_location_view
 	long sector_index;
 };
 
-/* One entry in the actor's circular history of firing positions. An empty entry holds g_firing_position_none. */
+/* One entry in the actor's circular history of firing positions. An empty entry holds g_firing_position_none.
+   When the actor switches positions, it asks to mark the old one. Recording a position again can
+   clear its mark but cannot add one. Both marked and unmarked positions count in the history test. */
 struct s_reference_entry
 {
 	bool is_marked;

@@ -55,7 +55,8 @@ void c_havok_reversed_bounded_agent::update_filter(
 // This flag selects in-place updates. With the flag clear, the agent builds a temporary list.
 bool g_havok_tree_update_in_place;
 
-// The agent sorts unsigned keys. Direct queries use signed keys in s_havok_key_array_with_buffer.
+// The agent stores unsigned child keys. Direct queries use signed keys in s_havok_key_array_with_buffer.
+// An ordinary overlap update sorts the keys only for a merge. A cast sorts them for either update.
 struct s_havok_overlapping_child_keys
 {
 	unsigned long *data;
@@ -541,7 +542,8 @@ void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 
 // @retail 0x2ebae0 destructor c_havok_reversed_bounded_agent
 
-// The table of the agent above, in the order of the original's at 0x412a98. The tree is the second body.
+// Defines the methods of the ordinary tree agent in the order of the original's table at 0x412a98.
+// The tree is the second body.
 DEFINE_HAVOK_AGENT_METHODS(c_havok_bounded_pair_agent,
 	((c_havok_tree_penetration_query *)this)->havok_tree_agent_penetrations(a, b, input, collector),
 	((c_havok_tree_closest_points *)this)->havok_tree_agent_closest_points(a, b, input, collector),

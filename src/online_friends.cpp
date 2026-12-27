@@ -35,8 +35,8 @@ enum
 	k_session_ten_minute_bias = k_presence_first_session_time + k_presence_ten_minute_bias
 };
 
-// Starts the online task that the friends list needs, or starts it again if it has finished or
-// failed. Returns the task or NONE.
+// Gets the index of the shared friends task or returns NONE on failure. Starts the task if it
+// does not exist and restarts it if it has finished or failed. Leaves a running task alone.
 // @retail 0x8cc40
 long online_friends_startup(void)
 {

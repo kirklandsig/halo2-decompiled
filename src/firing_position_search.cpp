@@ -782,8 +782,8 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 				root = node->object_index;
 			parameters->target_root_index = object_get_root(root);
 			// For an unseen biped or vehicle, cover searches can test visibility at its last known location.
-			// The search point itself stays at the observed position. The tracking view stores
-			// the last sighting as bytes. Its search direction lies beyond s_prop_view_fields.
+			// The search point itself stays at the observed position. Both tracking views name
+			// last_seen_position. The search direction lies beyond s_prop_view_fields.
 			if (parameters->type == _firing_position_search_cover && ((1 << object->type) & k_object_unit_mask) &&
 				node->visual_detection_level < _detection_faint && tracking && tracking->last_seen_time >= 0)
 			{

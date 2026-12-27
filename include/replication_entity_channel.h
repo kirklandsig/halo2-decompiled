@@ -130,7 +130,8 @@ struct s_replication_sent_packet
 };
 
 /* The channel calls the simulation database through these slots. The observers argument points to the
-   other machine's s_replication_observer_set. Field masks select parts of the state. */
+   other machine's s_replication_observer_set. It gives the positions and aims of that machine's players
+   so the database can rate changes for them. Field masks select parts of the state. */
 class c_replication_entity_owner
 {
 public:
@@ -159,7 +160,8 @@ public:
 	virtual bool write_update(long handle, dword mask, long observers, s_bitstream *stream,
 		long reserved_bits, long *written_fields) = 0;
 
-	/* Decodes a separate copy of the state and appends it at *produced. Returns a read status. */
+	/* Decodes a separate copy of the state and returns a read status. On success it appends one
+	   state block at *produced. The caller must leave room for it. The reader ignores max_items. */
 	virtual long read_update(long handle, void *update_mask, long max_items, long *produced,
 		void *items, s_bitstream *stream) = 0;
 

@@ -142,7 +142,9 @@ struct s_visibility_query
 	real plane_offset;  /* added to the first camera's near plane distance */
 	plane3f plane;
 	s_volume_overlap_records overlaps;
-	/* the camera's query, for a light or a shadow that only matters where the camera sees it, or NULL */
+	/* The camera query used to filter a light or shadow query, or NULL.
+	   A missing cluster can exclude its geometry. An object or instance missing from the
+	   camera's list can still enter the results with its lighting and shadow flags clear. */
 	s_visibility_query *filter;
 	s_visibility_query_sizes sizes;
 

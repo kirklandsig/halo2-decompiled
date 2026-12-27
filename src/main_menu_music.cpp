@@ -182,8 +182,9 @@ void main_menu_music_check_screen(s_main_menu_music *music)
 	music->enabled = _menu_music_off;
 }
 
-/* Starts or stops the menu music each frame as the focused screen asks. Before the attract movie
-   the idle timer asks for silence instead, which leaves the screen's preference unchanged. */
+/* Updates the menu music request each frame and applies it when the delay between changes allows.
+   Before the attract movie the idle timer asks for silence instead. This leaves the screen's
+   preference unchanged. */
 // @retail 0x235bdb
 void main_menu_music_update(s_main_menu_music *music)
 {
@@ -198,7 +199,8 @@ void main_menu_music_update(s_main_menu_music *music)
 	main_menu_music_update_playing(music);
 }
 
-/* Returns true once the screen has disabled music and the silence interval has passed. The campaign waits for it.
+/* Returns true when the screen has disabled music, the loop's sound index is NONE and more than
+   the silence interval has passed since the stop request. The campaign waits for this result.
    Stopping the loop for the attract movie alone leaves the screen's music enabled. */
 // @retail 0x235cbf
 bool main_menu_music_silence_done(s_main_menu_music *music)

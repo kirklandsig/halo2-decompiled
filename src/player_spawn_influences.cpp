@@ -673,6 +673,7 @@ bool spawn_point_has_room(long tag_index, point3f const *position)
 		matrix.position = *position;
 		matrix.position.z += k_spawn_shape_lift;
 		void *shape;
+		// Use the first capsule's capsule member or the first transformed sphere's placement member.
 		// Byte offsets let the compiler select the block and shape together.
 		if (definition->biped.physics.pill_shapes.count)
 			shape = (byte *)definition->biped.physics.pill_shapes.address + k_capsule_shape_offset;

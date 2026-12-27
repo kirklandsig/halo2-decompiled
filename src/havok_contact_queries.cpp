@@ -238,7 +238,8 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 	return collector.found;
 }
 
-// The distance query only calls shape_kind after the five inherited reference object methods.
+// The distance query calls only shape_kind. Its virtual table entry follows the five
+// methods inherited from the reference object.
 class c_distance_query_shape
 {
 public:
@@ -385,7 +386,7 @@ class c_material_shape;
 struct s_batch_contact
 {
 	point3f position;
-	real distance;
+	real distance; // Signed separation between the sphere surface and the hit surface
 	vector3f normal;
 	real normal_w; // Fourth component of the normal. Nothing reads it.
 	s_contact_body_view const *query_body;
@@ -518,7 +519,9 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	long hit_component_index = NONE;
 	long hit_rigid_body_index = NONE;
 
-	// For collision surfaces with a nonzero surface key, verify the sphere center lies in front of the surface plane.
+	// Check that the sphere center lies in front of the plane for a collision surface with a nonzero key.
+	// An instance stores its plane in local coordinates. Transform it to world space for the test.
+	// A structure plane is already in world space.
 	if (hit_body->shape->type() == _havok_shape_type_surface)
 	{
 		c_contact_shape_view *shape = hit_body->shape;

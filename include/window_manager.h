@@ -72,9 +72,9 @@ c_ui_widget *__fastcall window_manager_get_focused_widget(long channel, long ind
    The submenu and keyboard channels require a current screen. Plays the back sound even on other channels. */
 void __fastcall window_manager_go_back(long channel, long index);
 
-/* Goes back to screen_id if the menu history contains it. Only then does it return true and play the back
-   sound. A submenu or keyboard requires a current screen. It starts closing that screen and returns false
-   regardless of the ID. */
+/* Returns true if the menu finds screen_id in its history and goes back to it. Only then does it play
+   the back sound. A submenu or keyboard requires a current screen. It starts closing that screen and
+   returns false regardless of the ID. */
 bool __fastcall window_manager_return_to_screen(long channel, long index, long screen_id);
 
 /* Tells whether the current interface has a definition for a screen ID. */
@@ -179,8 +179,9 @@ void __fastcall window_manager_release_previous_screens(void);
 /* Clears focus for null or sets it to a screen or a widget in the current or queued screen. */
 void __fastcall window_manager_set_focused_widget(long channel, long index, c_ui_widget *widget);
 
-/* Tells whether the menus accept this controller's input now. Checks the frontmost window ready for input
-   in the controller's own slot and, if that does not accept it, in the shared slot. */
+/* Tells whether the menus accept this controller's input now. A window is ready when its current
+   screen has focus and is neither opening nor closing. Checks the frontmost ready window in the
+   controller's own slot and, if that does not accept the input, in the shared slot. */
 bool __stdcall window_manager_can_accept_input(long controller_index);
 
 /* Tells whether a focused widget requires this controller to stay connected. Uses the same search as

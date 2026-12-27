@@ -556,8 +556,9 @@ void __stdcall unit_on_creation_finished(long unit_index)
 	vehicle_update_driver_and_gunner(unit_index);
 }
 
-/* Tells whether the limits that the animation sets hold back an aim that snaps to its goal. They do not for
-   players on foot or in seats with a transition camera. Gradual turns use the animation's own limit flag. */
+/* Returns true if aim that snaps to its goal should be checked against the animation's limits.
+   Players on foot or in seats with a transition camera skip this check. The animation's own limit
+   flag determines whether the check can change the aim. Gradual turns use that flag directly. */
 // @retail 0xc4970
 bool unit_aim_limits_apply(long unit_index)
 {
@@ -1903,7 +1904,7 @@ bool __stdcall unit_eject_boarded_occupant(long unit_index, bool request_death, 
 }
 
 /* Requests that the unit put away the weapon in hand 0 or 1 and returns true if it accepts the request.
-   Even a refused request clears the hand's selection. */
+   The request clears the desired slot before dispatch. If dispatch fails, the current slot stays selected. */
 // @retail 0xcd4e0
 bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool finish_immediately)
 {
@@ -3147,7 +3148,8 @@ long __stdcall unit_choose_seat_entry_animation(long unit_index, short seat_inde
 	return result;
 }
 
-/* Empties the unit's grenade inventory. Distributed clients skip creation. Drops marked for deletion vanish. */
+/* Drops the unit's grenades and clears the count for each type that has a definition.
+   Distributed clients reduce the counts without creating pickups. Drops marked for deletion vanish. */
 // @retail 0xceb30
 void __stdcall unit_scatter_grenades(long unit_index)
 {
@@ -3514,9 +3516,12 @@ void unit_push_off_parent(long unit_index)
 	}
 }
 
-/* Predicts the firing point if the unit moves to origin. A living biped on foot uses biped_get_aim_origin.
-   Others shift the eyes, head marker (modes 1 and 2) or barrel (mode 3, falling back to the head) by the
-   change in position. A biped riding a vehicle uses its ground location as the reference when available. */
+/* Predicts the unit's firing point for the requested mode. A living biped on foot uses
+   biped_get_aim_origin. Mode 0 uses its current position. Modes 1 and 2 use standing and crouching
+   eye height at origin. Mode 3 applies offsets at origin.
+   Other units shift the eyes, head marker (modes 1 and 2) or barrel (mode 3, falling back to the head)
+   by the change in position. A biped riding a vehicle uses the vehicle's ground location as the
+   reference when available. */
 // @retail 0xcb500
 void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f const *origin, vector3f const *forward,
 	real const *offsets, point3f *point)

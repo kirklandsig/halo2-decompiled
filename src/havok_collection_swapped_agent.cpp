@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok, the physics library, uses this collision agent when the second shape is a collection.
+// Havok, the physics library, uses this collision agent when only the second shape is a collection.
+// Two collections use the collection-first agent.
 // An agent tests one pair for contacts. A collection groups several child shapes in one body.
 // Start with havok_collection_agent_register at the end of the file. It selects the agent factory
 // and the three query functions for each order of the pair. Both factories are here.

@@ -15,7 +15,8 @@
 
 static dword g_state_read_back[k_game_state_size / sizeof(dword)];
 
-/* game_state_cache_read, but into g_state_read_back. A read that never begins counts as no bytes. */
+/* Reads the checkpoint in slot into g_state_read_back and returns true if the slot is valid
+   and the read supplies the full game state. A read that never begins counts as no bytes. */
 static bool game_state_cache_read_beside(short slot)
 {
 	dword bytes_read = 0;
@@ -38,8 +39,10 @@ static void game_state_take_read_back()
 	memcpy(g_game_state_globals.base_address, g_state_read_back, k_game_state_size);
 }
 
-/* Reads the selected checkpoint. Returns true if one of five attempts gives a whole one with a matching header. Otherwise
-   the game goes back to the main menu, where the console would try forever. */
+/* Reads the selected checkpoint and returns true if one of five attempts reads the whole state
+   with a matching header. Otherwise the game requests the main menu and returns false.
+   The console retries as long as the header in memory differs. A failed read can leave a matching
+   header in place and end the retries. */
 static bool game_state_checkpoint_read_back(s_arena_header const *saved_header)
 {
 	enum { k_checkpoint_read_attempts = 5 };
@@ -55,7 +58,9 @@ static bool game_state_checkpoint_read_back(s_arena_header const *saved_header)
 	return false;
 }
 
-/* Reads the saved campaign of a profile and gives its header. Returns false if a part of the file is missing. */
+/* Reads the profile's saved campaign and returns true if the full read and signature check succeed.
+   A missing part of the file makes the read fail. The function copies the header even on failure.
+   Use it only when the function returns true. */
 static bool game_state_profile_read_back(long profile_index, s_arena_header *header)
 {
 	s_saved_game_file_task_view task;
@@ -72,7 +77,8 @@ static bool game_state_profile_read_back(long profile_index, s_arena_header *hea
 	return is_read;
 }
 
-/* Reads a core file. If it ends early, the game goes back to the main menu. */
+/* Reads a core file into g_state_read_back and returns true if it reads the whole game state.
+   A short read or any other read failure requests the main menu and returns false. */
 static bool core_file_read_or_leave(char const *name)
 {
 	if (game_state_core_read(name, g_state_read_back, k_game_state_size))

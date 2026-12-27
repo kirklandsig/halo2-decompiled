@@ -955,7 +955,8 @@ void first_person_users_tick_all(void)
 void first_person_weapon_set_animation(long user_index, long equipped_slot_index, long animation_name, bool fade_previous_sound);
 
 // Plays the weapon state's animation in the local user's slot or on the weapon for other player-controlled holders.
-// For a local user, primary fire adds recoil. The standard draw and immediate removal rebuild both slots.
+// For a local user, firing barrel 0 adds recoil to the selected hand.
+// The standard draw and immediate removal rebuild both slots.
 // Later reload stages let the previous sound continue.
 // @retail 0x168896
 void first_person_weapon_play_state(long user_index, long weapon_index, long equipped_slot_index, long state)
@@ -1448,7 +1449,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 			}
 		}
 
-		// Follow the throttle and the previous tick's turn with separate springs.
+		// Move the sway weights toward the throttle and the previous tick's turn rates.
+// Movement and turning have separate speed and acceleration limits.
 		real_approach_with_acceleration(&user->sway.forward, &user->sway.forward_velocity, unit->throttle.i,
 			g_game_time_globals->seconds_per_tick, movement_speed, movement_acceleration, false, -1.0f, 1.0f);
 		real_approach_with_acceleration(&user->sway.left, &user->sway.left_velocity, unit->throttle.j,
@@ -1952,8 +1954,9 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 
 CHECK_OFFSET(s_unit_record, animation_control_offset, 0x33e);
 
-/* Pulls the first person arms to the markers of a single weapon, by the weight of the same fade that does so
-   for the unit's own limbs (unit_animation_hold_weapon). The graph names the pairs of markers. */
+/* Moves the first person arms to grip a single weapon. The graph pairs each arm marker with a weapon marker.
+   The same fade that unit_animation_hold_weapon uses for the unit's own limbs controls how far the arm moves.
+   The target rotation applies in full. */
 // @retail 0x168644
 void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *arms, s_first_person_model *weapon_model)
 {

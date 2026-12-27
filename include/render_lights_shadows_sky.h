@@ -93,7 +93,8 @@ void __stdcall camera_tumbling_axes_update(real step);
 /* Resets every weather definition the map uses and sets the weather to full strength. */
 void __fastcall weather_initialize(void);
 
-/* Caches the default pose of the sky model if this view uses a sky. */
+/* Caches the default pose of the sky model if this view uses a sky.
+   The model must have at most 32 nodes. The renderer does not check this limit. */
 void __fastcall sky_model_build_nodes(void);
 
 /* Draws the current sky's model, with its node matrices moved into the sky's space. When the kept matrices
@@ -159,7 +160,8 @@ void __fastcall object_get_distance_fades(long object_index, real distance, byte
 /* Chooses the detail level of an object from 0 (farthest) to 5 (nearest) by the settings in its model tag.
    Missing or invalid distances use defaults. The fraction runs from the far end of the distance band
    toward the near end, clamped to [0, 0.9999]. For level 0 it stays at 0.9999 if the far end is
-   missing or no farther than the near end. Keeping the previous level leaves the fraction unchanged. */
+   missing or no farther than the near end. If the previous level wins to prevent flicker, the function
+   still writes the fraction for the band selected by distance. */
 long __fastcall object_choose_detail_level(
 	long object_index, real distance, s_model_distance_settings const *settings, real *fraction);
 
@@ -181,7 +183,8 @@ void __stdcall transparent_objects_render(void *payload);
 /* Collects the octree's cells that are near the camera and in view, for drawing the placed models. */
 void __stdcall placement_octree_find_visible(s_placement_table_view const *tree, point3f const *center);
 
-/* Queues placed models in visible octree cells with loaded geometry and a visible cluster and sphere. */
+/* Queues placed models, flat shapes and quads in visible octree cells.
+   Each batch needs loaded geometry, a visible cluster and a visible bounding sphere within its draw distance. */
 void __fastcall placement_submit_visible(void);
 
 /* Unpacks an instance's light and color. Tints the color between the two settings colors

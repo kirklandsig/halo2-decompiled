@@ -583,7 +583,8 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *st
 			goto reached;
 		case _havok_tree_command_leaf_dword:
 		{
-			// The original builds this key in place from two 16-bit halves.
+			// The original builds this leaf offset in place from two 16-bit halves.
+			// The walk adds the key base at reached to get the full key.
 			long &sum = key;
 			sum = HAVOK_SURFACE_RAY_READ_TWO_BYTES(commands + 1) << 16;
 			sum += HAVOK_SURFACE_RAY_READ_TWO_BYTES(commands + 3);

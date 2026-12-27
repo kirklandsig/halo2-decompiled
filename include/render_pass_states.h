@@ -105,7 +105,8 @@ enum
 	k_shadow_row_width = 4,
 };
 
-/* The size of a light of type 0, which shines in all directions. */
+/* The size of a spherical light (_light_kind_sphere, type 0), which shines in all directions.
+   radius_a is the scaled radius of the primary color and radius_b that of the secondary color. */
 struct s_light_sphere_shape
 {
 	byte unused[4];
@@ -312,9 +313,10 @@ void __fastcall shadow_compare_states_end(void);
    _material_detail_always_best skips the comparison and _material_detail_cutscene doubles the fraction during a cutscene. */
 void __fastcall material_detail_update_scales(void);
 
-/* Sets how a texture stage samples its bitmap. Without k_sampler_border_flag the bitmap repeats, and without
-   k_sampler_point_filter_flag its pixels are blended. Resets the stage's mipmap bias, anisotropy, color sign
-   and alpha kill. */
+/* Sets how a texture stage samples its bitmap. Without k_sampler_border_flag the bitmap repeats.
+   Without k_sampler_point_filter_flag the sampler blends neighboring pixels and blends between
+   mipmaps, the smaller copies of the bitmap. Resets mipmap bias, maximum mipmap level, anisotropy
+   and color sign. Turns off alpha kill, which discards pixels whose texture has zero alpha. */
 void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
 
 /* Requests a flat (two-dimensional) bitmap for a texture stage and returns true if the request yields no

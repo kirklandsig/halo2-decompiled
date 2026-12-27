@@ -1,6 +1,8 @@
-/* The records of Havok's services, linked into the list that havok_registered_services_create walks. In the original one
-   small function for each record links it in before the game starts. The PC version has the records and their links here,
-   in the same order. havok_service_registration.cpp includes this header, once in the program. */
+/* Registers the Havok services that havok_registered_services_create creates at startup.
+   In the original, a small function for each record links it into the list before the game starts.
+   The PC version declares the records and their links here in the same order.
+   Each link puts its record at the head, so the last record declared is the first one visited.
+   Include this header only once in the program. */
 
 #ifndef HAVOK_SERVICE_RECORDS_H
 #define HAVOK_SERVICE_RECORDS_H
@@ -64,7 +66,8 @@ HAVOK_REGISTER_SERVICE(g_havok_processor_clock_registration, havok_processor_clo
 HAVOK_REGISTER_SERVICE(g_havok_array_service_registration, havok_array_service_make,
 	g_havok_array_service);
 
-/* the solver's working memory */
+/* Registers the solver's working memory. g_466dd8 holds the registration.
+   g_466dd8_link adds it to the list. g_484b38 holds the workspace after creation. */
 s_havok_registration g_466dd8 = { havok_solver_workspace_create, 0, (c_sized_reference_base **)&g_484b38 };
 static s_havok_registration_link g_466dd8_link(&g_466dd8);
 

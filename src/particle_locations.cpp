@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The places where a particle system emits (g_particle_location_pool) and the emitters chained to each of
-   them (g_particle_emitter_pool): creating, linking, counting and deleting them, where their particles are
-   drawn, and how they fade with distance. */
+/* Creates and deletes the locations where a particle system emits (g_particle_location_pool).
+   Links locations to systems and emitters (g_particle_emitter_pool) to locations.
+   Counts and releases particles, finds their drawing transform and computes their fade with distance.
+   particle_location_emission.cpp creates the emitters. */
 
 #include "data_array.h"
 #include "frame_storage.h"

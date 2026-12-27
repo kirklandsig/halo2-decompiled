@@ -102,8 +102,10 @@ static inline long mixbin_from_address(dword address, dword first, dword last)
 	return result;
 }
 
-// Adds a driver voice that reads the input mix bin of _image_effect_extra_voice. The other effects in the table get
-// none. The input addresses are valid only for the expected effects image.
+// Adds a driver voice that reads the input mix bin of _image_effect_extra_voice.
+// The other effects in the table get none. The function discards the returned voice index.
+// It leaves the image's requested buffer indices unchanged.
+// The input addresses are valid only for the expected effects image.
 // @retail 0x191420
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
 {

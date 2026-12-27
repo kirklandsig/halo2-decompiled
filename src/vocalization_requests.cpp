@@ -150,7 +150,8 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 	while (line_type != NONE)
 	{
 		s_vocalization_definition *definition = &table->entries[line_type];
-		// Byte addressing in this loop matches the original's code.
+			// Byte addressing in this loop matches the original's code.
+			// The reply lookup below finds &definition->replies[reply_index].
 		if (VOCALIZATION_FIELD(definition, long, reply_count) > 0)
 		{
 			for (short reply_index = 0; reply_index < definition->reply_count; reply_index++)

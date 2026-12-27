@@ -178,8 +178,9 @@ static inline real contact_normalize_direction(vector3f *vector)
 // Adds up lift, support and friction, pushes loose bodies and returns whether the parking brake can hold.
 // For that more than half of the intact contacts have to grip, none may report a surface velocity, and the
 // vehicle's up axis needs a vertical component above slope_none. A contact grips if it is compressed, its forward
-// axis has a direction along the ground and its speed stays within the sliding threshold. That speed is the slip,
-// or all motion along the ground for a contact that brakes or is locked.
+// axis has a direction along the ground and its speed stays within the sliding threshold.
+// Normally the test uses slip, the speed left along the surface after subtracting rolling motion.
+// For a contact that brakes or is locked, the test uses all motion along the surface.
 // @retail 0x206090
 bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular)
 {

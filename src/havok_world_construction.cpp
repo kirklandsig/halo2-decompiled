@@ -77,6 +77,8 @@ typedef c_havok_volume_pair_notifier c_havok_world_volume_listener;
 enum { k_havok_initial_cast_iterations = 20 };
 
 // Collision queries and simulation steps use the same tolerances for contacts and casts.
+// collision_step_flag defaults to true. The world copies it from the description and
+// exports it again. Its effect on collision processing is unknown.
 struct s_havok_collision_step_settings
 {
 	HAVOK_BLOCK_NEW(k_havok_world_query_tag)

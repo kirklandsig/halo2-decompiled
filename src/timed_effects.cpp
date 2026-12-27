@@ -105,7 +105,9 @@ void timed_effect_finish_screen_capture(void)
 		g_timed_effect_globals->is_capture_requested = 0;
 }
 
-// Sets the bitmap of the effect and turns it on. Ignores a tag of another kind or without images.
+// Selects and enables a bitmap tag of k_timed_effect_bitmap_kind that contains at least one image.
+// The kind belongs to the whole tag. Each image has its own type.
+// NONE or an unsuitable tag leaves the previous selection and enable flag unchanged.
 // @retail 0x204b0
 void timed_effect_set_bitmap(long tag_index)
 {

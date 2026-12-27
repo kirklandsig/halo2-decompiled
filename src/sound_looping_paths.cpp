@@ -62,9 +62,10 @@ struct s_loop_path_choice
 	bool use_alternate_tracks;
 };
 
-/* What a loop fades toward. step limits changes to scale and linear gain in this update. allow_details enables its detail
-   sounds, and use_alternate_tracks selects its alternate tracks, as object_looping_sound_set_alternate does. priority is
-   never read. */
+/* What a loop fades toward. step limits changes to scale and linear gain in this update.
+   allow_details lets the loop play its own occasional sounds. The listener's separate detail loop
+   comes from the background sound's detail_tag. use_alternate_tracks selects alternate tracks,
+   as object_looping_sound_set_alternate does. priority records the selection order and is never read. */
 struct s_loop_path_target
 {
 	long tag;
@@ -247,7 +248,10 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real scale)
 }
 
 // Fades the nearest two distinct ambient loops toward distance-based gains and fades the rest out.
-// Switches the listener's detail loop. An override with its own loop leaves target fields unset. elapsed is in seconds.
+// A cluster is a region of the level. A portal joins two clusters. The path length includes travel
+// between clusters and the distance to the portal. The playback scale uses the distance to the portal alone.
+// Also switches the listener's separate detail loop. An override with its own loop leaves target fields unset.
+// elapsed is in seconds.
 // @retail 0x18ae80
 void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
@@ -325,6 +329,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		// If the first path belongs to the listener's cluster, both choices blend from their portal gains
 		// toward their inside gains. Otherwise both blend toward their outside gains.
 		// A later path with the first choice's tag can supply its portal distance and replacement gains.
+		// The original reads clusters[0] even when count is zero and the path search leaves that slot unset.
 		bool inside = cluster == clusters[0];
 		if (count > 1 && choices.count && inside)
 		{

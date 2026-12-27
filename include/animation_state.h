@@ -1,7 +1,9 @@
 /* s_animation_state controls playback for an object or a first person weapon. Start with animation_set
    to select an action, update to advance one tick and sample to apply the pose. Three channels play
    the base animation, a slower stride blended with it and a transition between actions.
-   The state also keeps the names used to find each action. */
+   The state keeps the mode, weapon class and weapon type used to find an action. The set names
+   the action within that group. The state also finds overlays (clips played over a pose),
+   selects hit reactions, measures movement and builds the skeleton's node matrices. */
 
 #ifndef ANIMATION_STATE_H
 #define ANIMATION_STATE_H
@@ -177,7 +179,8 @@ struct s_animation_state
 	void secondary_channels_clear();
 	/* Prefer the transition, then a nearly full slow stride, then the base clip. NONE if empty. */
 	c_animation_in_graph current_animation_get();
-	/* Bias movement_blend slightly toward the slow stride and clamp to [0, 1]. */
+	/* Return movement_blend biased slightly toward the slow stride and clamped to [0, 1].
+	   Leave the stored weight unchanged. */
 	real blend_fraction_get();
 	/* Request the clip and its linked variants. Does nothing without a graph or an active animation cache. */
 	void animation_touch(c_animation_in_graph animation_id);
@@ -274,9 +277,10 @@ struct s_animation_state
 		return overlay_play_for_class(channel, channel_flags, weapon_class, weapon_type, set);
 	}
 
-	/* Repeat the saved lookup and return true if the channel keeps its clip or starts a replacement.
-	   After a mode or weapon change, keep the frame for the same clip. Clear the channel and return
-	   false if the lookup or the replacement start fails. */
+	/* Look up the clip after a mode or weapon change and return true if the channel keeps its clip
+	   or starts a replacement. Use a named clip's name as a set. Keep the frame for the same clip.
+	   Clear the channel and return false if the lookup or the replacement start fails.
+	   Indexed clips, transitions and clips without a source kind also clear and return false. */
 	bool channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type);
 	/* Update the active channels and return true if the state has a graph or no channels are active.
 	   Synchronize the strides. When the transition ends or has one tick left, release the base clip
@@ -291,7 +295,8 @@ struct s_animation_state
 	{
 		return overlay_find_for_class(weapon_class, weapon_type, set);
 	}
-	/* Fall back to the base clip when the set has no overlay. */
+	/* Return the set's overlay or, if it has none, its base clip.
+	   The returned index is NONE if neither exists. */
 	c_animation_in_graph overlay_or_animation_get(long weapon_class, long set, long weapon_type);
 
 	/* Find a hit reaction and return true if it starts on the channel. Try hit variants (0 to 10)

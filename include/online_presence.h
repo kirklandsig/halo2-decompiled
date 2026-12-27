@@ -22,8 +22,10 @@ enum
 	k_presence_first_session_time = 127
 };
 
-/* The time byte uses one-minute steps until code 60 and ten-minute steps from three hours.
-   The first five-minute code equals the elapsed minutes at that boundary. */
+/* Activity and session times use the same scale. Session codes add 127 to the activity code.
+   The scale uses one-minute steps up to one hour, five-minute steps from one hour and
+   ten-minute steps from three hours. The first five-minute code equals the elapsed minutes
+   at that boundary. */
 #define k_presence_five_minute_start 60
 #define k_presence_ten_minute_start 84
 #define k_presence_time_saturated 126

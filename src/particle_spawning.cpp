@@ -134,7 +134,7 @@ void particle_location_emit_particle(s_particle_location_datum *location, s_part
 			system, position, velocity, system->color, inputs);
 }
 
-// Where the moving emitter was at the birth of a particle, and the age that the particle's system had then
+// Holds the emitter's position at birth and the normalized system age shared by all births in this step.
 struct s_particle_blend_sample
 {
 	point3f emitter_position;

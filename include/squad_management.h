@@ -167,8 +167,9 @@ void __fastcall squad_add_actor(long actor_index, short squad_index, bool keep_t
    The regular update runs once a second. Squad initialization also calls this function.
    A squad has a five-second grace period after its last reason to stay awake.
    Unassigned actors wake in visible clusters, the rooms of the level that a player can see.
-   An awake actor following a path into one can stay awake for less than 15 seconds after
-   becoming unassigned or last being in a visible cluster. */
+   An awake actor following a valid path can stay awake if the point just above its destination
+   is in a visible cluster. This lasts for less than 15 seconds after the actor becomes
+   unassigned or is last in a visible cluster. */
 void __fastcall squad_update_activation(void);
 
 /* Updates the statistics of the squads whose actors have changed. */
@@ -178,9 +179,10 @@ void __fastcall squad_update_pending_statistics(void);
    nearby. If there is none it tries again in three seconds. */
 void __fastcall actor_update_squad_reassignment(long actor_index);
 
-/* Give the squad an order of its own (is_own_order nonzero) or one inherited from its group, or clear it with
-   NONE. Even a repeated order restarts the timer, cancels delayed changes and restores the primary area
-   list. Only changes of order or ownership update members, scripts and behavior styles. */
+/* Give the squad an order of its own or one inherited from its group, or clear it with NONE.
+   Pass 1 for the squad's own order and 0 for an inherited order. Only the low byte of is_own_order
+   is read. Even a repeated order restarts the timer, cancels delayed changes and restores the primary
+   area list. Only changes of order or ownership update members, scripts and behavior styles. */
 void __stdcall squad_set_orders(long squad_index, short order_index, long is_own_order);
 
 /* Spawns the squads that are there from the start of the map. */
@@ -198,16 +200,18 @@ void __stdcall squad_group_initialize_orders(long group_index, dword *handled_gr
    protected orders. */
 void __stdcall squad_group_propagate_orders(long group_index, short order_index, long is_own_order);
 
-/* Runs the squads. Called every tick. Changed squads get new statistics at once, active ones every half
-   second, spread over the ticks. Activity is checked once a second, group totals and orders every two seconds
-   at tick offset 10. */
+/* Updates the squads each AI tick. ai_run_tick calls this while the AI is active and enabled,
+   except on a distributed client. Changed squads get new statistics at once. Active squads get
+   them every half second, spread over the ticks. Activity is checked once a second, group totals
+   and orders every two seconds at tick offset 10. */
 void __fastcall squad_update_all(void);
 
 /* Spawn squad members and the vehicles specified by their starting locations.
    Do nothing while the AI is inactive. Attempt actor_count spawns, or use the difficulty for NONE.
    A specific location allows at most one attempt. Once a placed vehicle accepts a spawn request,
    this call skips all remaining direct spawns and squad initialization. The vehicle calls back
-   with from_vehicle set when it lets the actor out, unless it was destroyed before that.
+   with from_vehicle set only when a positive spawn countdown reaches zero and the vehicle
+   is still intact. If the spawn animation fails to start, the request ends without a callback.
    collect_garbage requests cleanup before each actor is created. */
 void __fastcall squad_spawn(
 	short actor_count, long squad_index, short location_index, bool from_vehicle, bool collect_garbage);

@@ -75,7 +75,8 @@ public:
 	virtual void initialize();
 	virtual void update_tree();
 	virtual void bind_item_row(c_ui_widget *item, long unused);
-	/* Both lists share these three accessors in the original. */
+	/* Return the row widgets, their count and the menu's pending messages, respectively.
+	   The friends and clan lists share these three accessors in the original. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void *get_items(long *count);
@@ -100,9 +101,10 @@ public:
 	/* Show cached appearance and current session and voice status only while this tab is open. */
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	/* the original shares the code of c_actions_list here */
+	/* Return the reusable row widgets. The original shares this code with c_actions_list. */
 	virtual void *get_item_data() { return items; }
-	/* the original shares the code of c_y_menu_friends_list here */
+	/* Return the number of row widgets, including empty rows.
+	   The original shares this code with c_y_menu_friends_list. */
 	virtual long get_item_count() { return NUMBEROF(items); }
 
 	/* Open a pending game invitation or, if none exists, the player's actions.
@@ -160,7 +162,7 @@ public:
 	   X opens clan options if the user's clan record is cached and otherwise plays the error sound.
 	   B, Y and Back close the menu. Pass other events to the base screen. */
 	virtual bool handle_event(s_widget_event *event);
-	/* the original shares the code of the friends tab here */
+	/* Initialize the tab and its child widgets. The original shares this code with the friends tab. */
 	virtual void load(void *parameters) { c_ui_widget::initialize(); }
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
@@ -175,7 +177,7 @@ public:
 	c_y_menu_recent_players_screen(long channel, long window_slot, word user_flags);
 
 	virtual bool handle_event(s_widget_event *event);
-	/* the original shares the code of the friends tab here */
+	/* Initialize the tab and its child widgets. The original shares this code with the friends tab. */
 	virtual void load(void *parameters) { c_ui_widget::initialize(); }
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 

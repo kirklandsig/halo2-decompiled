@@ -436,10 +436,11 @@ void __stdcall firing_position_apply_common_scores(
 	}
 }
 
-// Checks a dynamic cover marker and returns its point, normal and cover side on success.
-// The marker's up axis supplies the normal. It must point less than 45 degrees away from
-// the direction from the target to the position. A failed angle test clears the position's
-// cover side. The point and normal are in the path node's frame.
+// Returns true if the dynamic cover marker passes the angle test and both its point and
+// normal convert to the path node's frame. The marker's up axis supplies the normal.
+// It must point less than 45 degrees away from the direction from the target to the position.
+// A failed angle test clears the position's cover side. On success, the caller gets the
+// converted point and normal and the position's existing cover side, which can be zero.
 static __forceinline bool firing_position_cover_side(s_firing_position_search_context *context,
 	s_firing_position_candidate *position,
 	point3f *point, vector3f *normal, char *side)
@@ -820,7 +821,9 @@ void __stdcall firing_position_weight_alignment(
 }
 
 // Scores the length of the approach. The bonus rises linearly from zero at the minimum
-// to 8 at twice that distance, then falls linearly to zero at the travel limit.
+// toward 8 at twice that distance. If the travel score range extends farther, the bonus
+// reaches 8 and falls linearly to zero at the end of that range. Otherwise it drops to
+// zero at twice the minimum.
 static inline real firing_position_travel_bonus(
 	s_firing_position_search_context const *context, s_firing_position_candidate const *position)
 {

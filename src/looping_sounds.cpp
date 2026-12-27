@@ -682,7 +682,9 @@ long looping_sound_index_of_owner(long definition_index, long identifier)
 }
 
 // Copies the loop's source to the track and returns true if the loop exists and its controller allows playback.
-// Returns false while the controller waits for the group. Shared loops use speaker gains in place of a position.
+// Returns false if the loop is gone or its controller has cleared synch_playback.
+// Adding sounds to the waiting count leaves the flag alone. Queuing a first chunk or stopping a
+// waiting sound clears it. Shared loops use speaker gains in place of a position.
 // @retail 0x21bf00
 bool __stdcall looping_sound_track_get_source(long looping_sound_index, long definition_index,
 	s_sound_marker const *marker, s_sound_source_location *source)
@@ -788,7 +790,9 @@ bool __stdcall looping_sound_positions_equal(point3f const *first_offset, point3
 		fabs(first_offset->z - second_offset->z) < k_real_epsilon;
 }
 
-// Keep a separate view of the flag word. Using the full location changes the generated code.
+// These are the first eight flag bits of s_sound_source_location. The overrides_* fields here
+// correspond to its override_* fields. Keep this separate view of the flag word.
+// Using the full location changes the generated code.
 struct s_looping_source_flags
 {
 	word is_ambient : 1;
@@ -1448,7 +1452,7 @@ void looping_sounds_update(bool sources_updated)
 				if (sound->state == _looping_sound_request_end)
 					continue;
 
-				// Limit how quickly the gain can follow a change in source scale.
+				// Limit how quickly the scale used to calculate pitch follows the source scale.
 				if (track->sound_index != NONE)
 				{
 					s_looping_track_sound *playing = track_sound_get(g_sound_sources, track->sound_index);
@@ -1466,7 +1470,7 @@ void looping_sounds_update(bool sources_updated)
 						track->gain = sound->source.scale;
 				}
 
-				// A change in gain can move the pitch into another range.
+				// A change in the track's scale can move the pitch into another range.
 				if (sources_updated && track->sound_index != NONE)
 				{
 					s_looping_track_sound *playing = track_sound_get(g_sound_sources, track->sound_index);
@@ -1655,6 +1659,7 @@ CHECK_OFFSET(s_looping_channel_properties, voice_gain, 0x28);
 CHECK_OFFSET(s_looping_channel_properties, effects, 0x30);
 CHECK_OFFSET(s_looping_channel_effects, speaker_gains, 8);
 CHECK_OFFSET(s_looping_channel_effects, playback_effects, 0x18);
+// These routing bits and send_mode have the same names in s_sound_class_settings.
 // Keep the routing bits separate. Using the full sound class changes the generated code.
 struct s_sound_class_routing_view
 {

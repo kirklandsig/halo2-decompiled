@@ -257,8 +257,9 @@ class hkRigidBody
 public:
 	/* Returns true if the body's island is awake. A body without an island counts as asleep. */
 	hkBool body_is_simulating(void) const;
-	/* Cancels pending sleep and wakes the body's island if the body is in a world and the
-	   island is not fixed. */
+	/* Cancels pending sleep requests for a body in a world and wakes its island if asleep.
+	   A fixed island stays asleep, but the body still cancels pending sleep requests.
+	   A body outside a world does nothing. */
 	void activate(void);
 	/* Wakes the body and sets its pose unless it is fixed in a world. */
 	inline void motion_transform_set(hkTransform const &transform);
@@ -460,8 +461,10 @@ struct s_havok_component_constraint
 	s_havok_constraint_entities *constraint;
 };
 
-/* A contact of a body of the component with another body, its impact (src/impacts.cpp) and the rigid bodies
-   on both sides. Bit 0x20 of surface_flags marks a surface that moves what lies on it. */
+/* A contact between two rigid bodies and its impact (src/impacts.cpp).
+   A is the body of the component that receives the contact. B is the other body.
+   Havok can list either body first. The stored normal reverses when Havok lists A second.
+   Bit 0x20 of surface_flags marks a surface that moves what lies on it. */
 struct s_havok_component_contact
 {
 	union
@@ -839,7 +842,9 @@ long __cdecl havok_entity_surface_velocity_pointer_get(hkEntity const *entity);
    tick. */
 void __fastcall havok_component_expire_last_impact(s_havok_component *component);
 
-/* Returns the new component index. The object counts toward g_havok_object_count even before it has bodies. */
+/* Creates an empty component and returns its index. Store the index in the object's
+   havok_component_index before calling havok_component_build_for_object.
+   The object counts toward g_havok_object_count even before it has bodies. */
 long __fastcall havok_component_new(long object_index);
 
 /* Destroys all allocated components and invalidates the pool. */
@@ -918,9 +923,11 @@ void __fastcall havok_component_rigid_body_add(
 void __fastcall havok_component_keyframe_body(
 	long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
 
-/* Returns one tick's velocity change, bounded by the acceleration step. The exponent applies to the full
-   distance or angle before subtracting the desired value. scale_by_mass divides acceleration by mass
-   when mass exceeds 0.001. force_acceleration bypasses the stopping test. When allow_reverse is false,
+/* Returns one tick's velocity change, bounded by the magnitude of the acceleration step.
+   An exponent above 0.001 scales acceleration by a power of the absolute distance or angle.
+   This uses the full distance or angle before subtracting the desired value.
+   scale_by_mass divides acceleration by mass when mass exceeds 0.001.
+   force_acceleration bypasses the stopping test. When allow_reverse is false,
    the current velocity is the lower bound for a step above 0.001 and the upper bound otherwise.
    Writes the magnitude of velocity / limit to ratio, or zero when the magnitude of limit is at most 0.001. */
 real __fastcall havok_phantom_compute_velocity_change(

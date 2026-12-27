@@ -201,7 +201,9 @@ public:
 	s_havok_island_state_flag dirty; /* Removing a body, action, constraint or overlap requests a split check. */
 	s_havok_island_state_flag is_awake;
 	char unknown2a[2];
-	/* The sixth unanimous strict vote permits sleep and resets the count. A failed vote leaves it intact. */
+	/* Each body's deactivator votes on whether the body can sleep. The island needs six unanimous
+	   votes in the strict test or one in the relaxed test. The sixth unanimous strict vote resets
+	   the count. A failed vote leaves it intact. */
 	char successful_strict_check_count;
 	char unknown2d[3];
 	/* While this flag is false, other islands put new overlaps in this island's deferred_pairs.
@@ -227,7 +229,7 @@ public:
 	char pair_dispatch_state[0x10];
 	long cluster_change_time; /* Game tick of the last cluster change, initially NONE. */
 	short cluster_change_flags; /* Changes in cluster_change_time's tick. Bit 0 for entering, bit 1 for leaving. */
-	char needs_overflow_recovery; /* Set when overflow use changes during collision detection or a merge. */
+	char needs_overflow_recovery; /* Set when the amount of extra memory borrowed by physics changes during collision detection or a merge. */
 };
 
 CHECK_OFFSET(c_havok_simulation_island, maximum_term_bytes, 0x8);

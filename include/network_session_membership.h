@@ -29,8 +29,8 @@ void __fastcall network_session_remove_player_and_update(c_network_game_session 
 /* Expire active reservations older than their timeout in milliseconds. NONE keeps a place indefinitely. */
 void __fastcall network_session_expire_reservations(c_network_game_session *session);
 
-/* Returns how many more players can join. Joined players already count against the limit, so only unfilled
-   reservations cost extra slots. */
+/* Returns the number of places open to players without reservations.
+   Joined players already count against the limit, so only unfilled reservations cost extra slots. */
 long __fastcall network_session_get_open_slot_count(c_network_game_session *session);
 
 /* Prepares the session for a new host. Keeps the roster but discards reservations and pending acknowledgements.
@@ -55,8 +55,9 @@ void __fastcall network_session_remove_host_candidate(c_network_game_session *se
 /* Forgets the host's refusals of local players and lets the next clock request go out at once. */
 void __fastcall network_session_reset_refusals_and_clock(c_network_game_session *session);
 
-/* Makes this machine the host. A peer taking over starts with fresh limits and waits for every
-   member with a channel to confirm the current mode. */
+/* Makes this machine the host. A peer that enters hosting directly starts with fresh limits
+   and waits for every member with a channel to confirm the current mode.
+   A host finishing a transition skips both steps here. */
 void __fastcall network_session_enter_state_hosting(c_network_game_session *session);
 
 /* Starts an election by proposing this machine as host. Initially only this machine is pending and only the

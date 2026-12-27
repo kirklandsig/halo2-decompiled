@@ -482,7 +482,9 @@ done:
 /* The cosine of a quarter turn. It is a named constant to match the original's code. */
 static real const k_quarter_turn_cosine = 0.0f;
 
-/* Returns the noticed object's index or NONE and writes launch velocity.
+/* Write the grenade's launch velocity and return the target object's index.
+   Lost and remembered targets still count. Return NONE if there is no target reference
+   or the actor has not noticed the prop.
    A tracking throw tries to aim slightly above the prop's path point. On foot, a backward throw turns
    sideways without losing horizontal speed. Normalization cancels the rotation's scale factor. */
 // @retail 0x1ff360

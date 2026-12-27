@@ -175,8 +175,9 @@ CHECK_LAYOUT(offsetof(s_object_ai_data, wander_current) - offsetof(s_object_ai_d
 CHECK_LAYOUT(offsetof(s_object_ai_data, wander_previous) - offsetof(s_object_ai_data, wander_duration) ==
 	offsetof(s_ai_wander_state, previous));
 
-// Adds wandering to the creature's movement. While gathering, the creature turns to follow the
-// wander direction. Other orders add it to the current throttle.
+// Adds wandering to the creature's movement. On the gather order, a nonzero wander direction
+// replaces the facing and sets forward throttle to wander_strength, even when the creature
+// is returning to the gathering point. Other orders add the scaled direction to the current throttle.
 // @retail 0x28f3b0
 void swarm_creature_apply_wander(long actor_index, long object_index)
 {

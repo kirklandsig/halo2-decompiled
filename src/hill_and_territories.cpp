@@ -969,7 +969,7 @@ static inline void territory_drop_flag(long territory)
 	}
 }
 
-/* Release all held territories and remove their flags for the new round. Always return true. */
+/* Release all held territories, remove their flags for the new round and always return true. */
 // @retail 0x2bf3d0
 bool c_territories_game_engine::prepare_round()
 {
@@ -1091,7 +1091,8 @@ void c_territories_game_engine::add_spawn_influences(long player_index, long lis
 
 #undef TERRITORY_SPAWN_SETTINGS
 
-// Expands the capture cylinder to include the marker and the space above it.
+// Extend the capture cylinder's limits using the marker's distance and height.
+// Allow extra space above the marker. The capture test excludes the cylinder's boundary.
 PRIVATE __forceinline void territory_marker_extents_include(s_territories_state *state, long index,
 	point3f const *origin, point3f const *point)
 {

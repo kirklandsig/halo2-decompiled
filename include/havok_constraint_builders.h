@@ -1,4 +1,5 @@
 /* Joints and contacts write rows for the physics solver, one per direction of force or torque.
+   s_havok_rotation_matrix multiplies rotations and expresses an inertia tensor in a new frame.
    The joint frames, starting at s_havok_hinge_frames, give the pivots and axes in each body.
    A joint header identifies the two bodies, the first row and the space for the results.
    Contact modifiers can also schedule callbacks. */

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* How the camera observer moves a local player's view between commands, keeps commands within their limits
-   and holds the follow camera clear of walls. Start at camera_observer_build_view, at the end.
-   camera_observer_is_near_point tests how close any local view comes to a point.
+/* The camera observer moves a local player's view between commands, keeps commands within their limits
+   and holds the follow camera clear of walls. For the steps of a blend, start at camera_observer_advance
+   in resource_requests.cpp. For the view built from the blended values, start at camera_observer_build_view
+   at the end of this file. camera_observer_is_near_point tests how close any local view comes to a point.
    The file also finds the clusters (regions of the level) that a camera sees through portals (the flat openings
    between two clusters). For that search, start at visibility_find_clusters_through_portals. */
 #include "collision_flags.h"
@@ -298,7 +299,7 @@ void axes_rotate_by_vector(vector3f const *rotation, vector3f *forward, vector3f
 	}
 }
 
-/* A real is finite unless all its exponent bits are set. */
+/* Returns true if the value is finite. A finite value has at least one clear exponent bit. */
 static inline bool real_is_finite(real value)
 {
 	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;
@@ -673,7 +674,8 @@ struct s_visibility_window_pool
 	s_visibility_point_pool storage;
 };
 
-// Adds the first window of a camera: its whole screen, for the starting cluster of the search.
+// Adds the camera's first window and returns its index in the pool.
+// The window covers the whole screen for the starting cluster of the search.
 // @retail 0x172bb0
 short visibility_window_add_full_view(s_visibility_window_pool *pool, s_planar_camera const *camera,
 	short cluster_index, long camera_index)
@@ -1028,8 +1030,10 @@ struct s_portal_view_context
 	s_planar_camera const *camera;
 };
 
-// Tells whether the view's origin, moved straight onto a portal's plane, lies inside the portal. The test
-// leaves out the dominant axis of the plane normal. Its sign selects the coordinate order that preserves winding.
+// Tells whether the view's origin, moved straight onto a portal's plane, lies inside the portal.
+// The test drops the coordinate with the largest absolute component of the plane normal.
+// The sign of that component determines which coordinate comes first so the corners run
+// in the same direction around the outline.
 // The side is computed this way to match the original's code.
 // @retail 0x173910
 bool portal_contains_view_origin(s_portal_view_context const *context, s_structure_portal const *portal)

@@ -90,8 +90,9 @@ static inline c_network_game_session *session_interface_get_live_party(void)
 	return result;
 }
 
-/* Tells whether two online IDs (XUIDs) belong to the same account. Guests share an account ID. Comparing
-   the guest numbers too distinguishes the players on one account. */
+/* Returns true if both online IDs (XUIDs) have the same account ID and, when requested, the same guest number.
+   Guests share an account ID. Their guest numbers distinguish them from the other players on that account.
+   A null pointer never matches. */
 // @retail 0x63d00
 inline bool xuid_equal(XUID const *left, XUID const *right, bool compare_guest_number)
 {
@@ -441,8 +442,9 @@ static inline bool session_interface_find_active_session(c_network_game_session 
 	return network_session_manager_get_active((s_network_session_state_view **)session);
 }
 
-// Gets the campaign ID, map ID and scenario path of the active session's map. Without a valid map
-// it returns false and changes none of them.
+// Returns true if the active session is live and has a map ID and a nonempty scenario path.
+// On success it supplies the campaign ID, map ID and a pointer to the session's scenario path.
+// Otherwise it returns false and leaves all three outputs untouched.
 // @retail 0x64970
 bool network_session_interface_get_map_selection(long *campaign_id, long *map_id, byte **scenario_path)
 {
@@ -953,8 +955,8 @@ bool network_session_interface_set_map_selection(long campaign_id, long map_id,
 	return result;
 }
 
-// Requests a change to the party's purpose as the lobby leader. True means the local host applies
-// the change or this machine asks the remote host to apply it.
+// Returns true if the lobby leader changes the party's purpose or asks the remote host to change it.
+// A leader that hosts the party applies the change itself.
 // @retail 0x63fb0
 bool network_session_interface_set_lobby_mode(long lobby_mode)
 {
@@ -964,7 +966,8 @@ bool network_session_interface_set_lobby_mode(long lobby_mode)
 	return result;
 }
 
-// Requests a map change as the lobby leader and, if that request could be made, a stop to the countdown.
+// Returns true if the lobby leader requests both a map change and a stop to the countdown.
+// The leader asks to stop the countdown only if the map request succeeds.
 // With a remote host, success means only that both requests were made.
 // @retail 0x63ff0
 bool network_session_interface_set_map_selection_and_stop_countdown(long campaign_id, long map_id,
@@ -1012,8 +1015,8 @@ bool network_session_interface_set_hopper(long hopper_index)
 	return result;
 }
 
-// Requests a change to the party's privacy as its leader. True means the local host applies
-// the change or this machine asks the remote host to apply it.
+// Returns true if the party leader changes the party's privacy or asks the remote host to change it.
+// A leader that hosts the party applies the change itself.
 // @retail 0x64230
 bool network_session_interface_set_privacy(long privacy)
 {

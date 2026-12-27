@@ -248,7 +248,8 @@ void s_player_slot_profile::signed_out()
 	}
 }
 
-/* Starts sign-out when the player confirms the dialog opened by show_dialog. Returns true to close the dialog. */
+/* Requests sign-out when the player confirms the dialog opened by show_dialog and returns true to close it.
+   The dialog closes even if another open dialog blocks online sign-out. */
 // @retail 0x24ba7d
 bool __stdcall dialog_callback_sign_out_player(long controller_index)
 {

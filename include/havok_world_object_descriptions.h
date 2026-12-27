@@ -38,8 +38,8 @@ struct s_havok_description_property_array
 /* Settings shared by entity and query volume descriptions. The object retains the shape on construction. */
 struct s_havok_world_object_description
 {
-	/* A new description has the broad phase type of an entity (1), no shape, a zero filter and an empty
-	   property list. The broad phase searches for objects whose bounding boxes overlap. */
+	/* Initialize the description with the broad phase type of an entity (1), no shape, a zero filter
+	   and an empty property list. The broad phase searches for objects whose bounding boxes overlap. */
 	s_havok_world_object_description();
 
 	long collision_filter;

@@ -149,8 +149,9 @@ byte *breakable_surface_intact_mask(long instance_index)
 	return bsp_bit_vector(instance_index);
 }
 
-// Tells whether a surface is still whole. A bit of NONE (-1) always counts as intact. The number 255 of a face that
-// cannot break is not NONE here: it is looked up like any other.
+// Tells whether a surface is still whole. A bit of NONE (-1) always counts as intact.
+// A face that cannot break has bit number 255. The console looks it up like any other number.
+// For an instance this can read a later instance's bit. The PC counts a bit beyond the table as intact.
 // @retail 0x184000
 long breakable_surface_is_intact(long instance_index, long bit)
 {

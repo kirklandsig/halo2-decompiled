@@ -403,7 +403,8 @@ PRIVATE inline real trace_normalize_direction(vector3f *vector)
 
 // Traces between two path points along the ground plane and returns true if the trace
 // is blocked, including when it misses the target sector at the distance limit.
-// Ignores the points' heights and the object nodes they may be relative to.
+// Uses the stored x and y coordinates without converting them to world space.
+// The result point keeps the start point's height.
 // @retail 0x26c4e0
 bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
 	s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace)

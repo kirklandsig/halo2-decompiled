@@ -145,7 +145,8 @@ struct s_message_parameters_update_player
 CHECK_SIZE(s_message_parameters_update_player, 0xe4);
 
 /* The host sends only groups marked present. For optional values such as a listing ID,
-   the first flag says to change the value and the second says whether to keep a value or clear it.
+   a clear first flag leaves the old value alone. If the first flag is set, the second tells
+   the receiver to install the supplied value when set or clear the old value when clear.
    The codec reads bool flags. The session compares and copies the same flags as bytes. */
 struct s_message_parameters_update
 {

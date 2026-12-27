@@ -53,7 +53,8 @@ struct s_network_session_player;
    Without a party it is zero. */
 long __fastcall network_session_interface_player_limit(void);
 
-/* Compares account IDs and, if requested, guest numbers. A null pointer never matches. */
+/* Returns true if the account IDs match and, when requested, the guest numbers also match.
+   A null pointer never matches. */
 bool __fastcall xuid_equal(XUID const *left, XUID const *right, bool compare_guest_number);
 
 /* Clears local users and settings, keeps the list of session pointers and returns true. */
@@ -66,8 +67,9 @@ bool __fastcall network_session_interface_local_is_lobby_leader(void);
 /* Returns the party's e_party_purpose, or _party_purpose_none without a live party. */
 long __fastcall network_session_interface_get_lobby_mode(void);
 
-/* Requests the game rules, simulation mode and a stop to the countdown as the lobby leader.
-   A null or inactive variant clears the rules. Returns false if any step fails.
+/* Returns true if the lobby leader requests the game rules, the simulation mode and a stop to the countdown.
+   A null or inactive variant clears the rules. Each step depends on the previous one succeeding.
+   If any step fails, the function returns false.
    With a remote host, true means only that all three requests were made. */
 bool __stdcall network_session_interface_set_variant(s_game_variant *variant);
 
@@ -88,8 +90,8 @@ void __fastcall network_session_interface_set_local_name(
 /* Frees the local slot. Roster updates can then request removal of the player. */
 void __fastcall network_session_interface_clear_user(long user_index);
 
-/* Returns the first free local slot (0 to 3). The caller must have room. A null XUID selects an ID
-   made from the machine address and slot. */
+/* Takes the first free local slot for a user and returns its index (0 to 3).
+   The caller must have room. A null XUID selects an ID made from the machine address and slot. */
 long __stdcall network_session_interface_allocate_user(dword *xuid);
 
 /* Copies the user's XUID and returns true if the local slot is in use.
@@ -192,11 +194,12 @@ bool __fastcall network_session_interface_boot_player_machine(long player_index)
    A leader that hosts the party applies the selection. A leader with a remote host only requests the change. */
 bool __fastcall network_session_interface_set_map_selection(long campaign_id, long map_id, const char *scenario_path);
 
-/* Requests a change to the party's purpose (e_party_purpose). Only the lobby leader can.
-   With a remote host, true means only that the request was made. */
+/* Returns true if the lobby leader changes the party's purpose (e_party_purpose) or asks the host to change it.
+   Only the lobby leader can make the change. With a remote host, true means only that the request was made. */
 bool __fastcall network_session_interface_set_lobby_mode(long lobby_mode);
 
-/* Requests a map change as the lobby leader and, if that request could be made, a stop to the countdown.
+/* Returns true if the lobby leader requests both a map change and a stop to the countdown.
+   The leader asks to stop the countdown only if the map request succeeds.
    With a remote host, true means only that both requests were made. */
 bool __fastcall network_session_interface_set_map_selection_and_stop_countdown(
 	long campaign_id, long map_id, const char *scenario_path);
@@ -211,8 +214,8 @@ bool __fastcall network_session_interface_set_campaign_difficulty(short difficul
    Other machines return false without either refresh. */
 bool __fastcall network_session_interface_set_hopper(long hopper_index);
 
-/* Requests a change to the party's privacy (e_network_session_privacy). Only the leader of a live
-   party can. With a remote host, true means only that the request was made. */
+/* Returns true if the leader of a live party sets its privacy (e_network_session_privacy) or asks the host to set it.
+   Only the leader can make the change. With a remote host, true means only that the request was made. */
 bool __fastcall network_session_interface_set_privacy(long privacy);
 
 /* Returns true if the party leader records the supplied editing flag or asks the host to record it.
@@ -247,8 +250,9 @@ void __fastcall voice_update_local_properties(long controller_index);
    A missing ranked level ends the scan and leaves the highest level unknown. */
 void __stdcall network_session_interface_update_ratings(long user_index);
 
-/* Returns an e_hopper_eligibility. A clan game also requires a common clan ID and enough host bandwidth for a
-   full match. */
+/* Returns the first reason the playlist cannot take the party, or _hopper_party_eligible if it can.
+   The result is an e_hopper_eligibility. A clan game also requires a common clan ID and enough host
+   bandwidth for a full match. */
 long __fastcall network_session_check_hopper_eligibility(c_network_game_session *session, long selected_hopper_index);
 
 /* Returns the party's e_hopper_eligibility, or _hopper_refusal_no_party if there is no party. */

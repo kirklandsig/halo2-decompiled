@@ -240,8 +240,9 @@ model_kind:
 	return result;
 }
 
-// Queues an event for the other machines except, on the host, the one of the given player. A client has only the
-// host to send to. If player_index is NONE or the player's machine is not found, every established view gets it.
+// Queues an event for the other machines. The host excludes the given player's machine.
+// A client sends only to the host. If player_index is NONE or the player's machine is not found,
+// every established view is eligible.
 // object_indices is the address of an array of up to two objects. The host names them by the entities it owns, a
 // client by those it received. If the first object has no entity, nothing is sent.
 // @retail 0xb5a70

@@ -44,7 +44,8 @@ public:
 	virtual void on_player_at_objective(long player_index, long object_index) {}
 	virtual void update() {}
 
-	/* The default speed multiplier is 1. A mode can slow an objective carrier. */
+	/* Return the player's target movement speed as a multiple of normal speed.
+	   The default is 1. A mode can slow down or speed up an objective carrier. */
 	virtual real get_player_speed_multiplier(long player_index);
 	virtual long get_objective_top_scorer(long object_index);
 	virtual void on_objective_registered(long object_index) {}

@@ -125,7 +125,8 @@ short __fastcall collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long sur
 bool __stdcall collision_bsp_trace_node(
 	s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction);
 
-/* Returns true if the segment hits an accepted surface and records the first such hit in result.
+/* Returns true if the segment hits an accepted surface before maximum_fraction.
+   Records the first such hit in result. A crossing exactly at the limit does not count.
    The result identifies the leaf, surface, plane and material. The hit point is segment_start
    plus result->fraction times segment_offset. The trace lists leaves even on a miss.
    test_flags uses the low bits described in s_bsp_trace_context.

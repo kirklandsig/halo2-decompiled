@@ -23,8 +23,9 @@ bool __fastcall unit_dialogue_find_sound(long unit_index, short entry_index, lon
 void __fastcall unit_dialogue_choose_definition(long unit_index, long variant_name);
 
 /* Return true if the unit can start the requested line and interrupt any current line.
-   A higher priority can interrupt. Priorities 13 and 14 win ties. Priority 12 must wait
-   until listeners hear a line of priority 10 or 11. Only priority 15 can speak after death.
+   A higher priority can interrupt. Priorities 13 and 14 win ties. Priority 12 can interrupt
+   a line of priority 10 or 11 only after the game marks its listeners as notified.
+   Only priority 15 can speak after death.
    Both pointers are optional. A sound tag other than NONE skips lookup. Otherwise entry_index
    NONE permits a silent line. Any other entry needs a sound, even one on cooldown.
    Even on refusal, sound_tag_index receives the sound or NONE and previous_output receives

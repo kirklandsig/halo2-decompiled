@@ -1346,7 +1346,8 @@ void session_record_connection_probe(const byte *probe, long nat_type)
 	network_session_interface_set_connection_probe(probe, nat_type);
 }
 
-/* The last known lobby mode determines where the player returns after leaving the session. */
+/* The lobby remembers the last mode it recognizes, even if the map or variant disappears.
+   That mode and the focused screen determine where the player returns after leaving the session. */
 long g_session_lobby_pending_mode = NONE;
 
 /* Opens the right menu or disconnect dialog when the session ends. While a session is active, the lobby only
@@ -1987,8 +1988,9 @@ long session_lobby_hopper_status(long eligibility);
 
 /* Returns an e_lobby_status that tells whether the party is ready, is counting down or has to wait and why.
    Matchmaking checks whether the playlist admits the party. Other games check reported map status and the
-   number of players or teams. If asked for, progress gives the slowest reported copy from 0 to 1.
-   Machines without a map status do not count. */
+   number of players or teams. Optional progress starts at zero and stays there in matchmaking or on a map
+   failure. Otherwise it gives the slowest reported copy from 0 to 1, or 1 when no machine reports a copy
+   in progress. Machines without a map status do not count. */
 // @retail 0x19a2ce
 long session_lobby_get_status(real *progress)
 {
@@ -2143,7 +2145,8 @@ long session_lobby_get_status(real *progress)
 	if (result == _lobby_status_ready || result == _lobby_status_loading_map)
 	{
 		// The leader can start the countdown while maps are still copying.
-		// The host checks that every machine is ready when the timer reaches zero.
+		// At zero the host checks every machine's map for the party's own game.
+		// For matchmaking it checks the party's eligibility for the playlist again.
 		if (network_session_interface_get_countdown_seconds() >= 0)
 		{
 			result = _lobby_status_counting_down;

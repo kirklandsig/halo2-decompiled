@@ -153,7 +153,8 @@ void __stdcall session_client_update_requests(void *session_client)
 				reason = _join_refusal_unavailable;
 			else if (!(ratings.add_mask & (1 << (request->remote.player_count - 1))))
 				reason = _join_refusal_full;
-			/* Where each team must be one party, each party must supply a group ID of its own. */
+			/* When each team must be one party, each party must supply a clan ID.
+			   No two parties on the roster may represent the same clan. */
 			else if (hopper->type == _matchmaking_hopper_type_teams_party_of_team &&
 				!memcmp(request->remote.details.common_group_id, g_network_empty_identifier, sizeof(request->remote.details.common_group_id)))
 				reason = _join_refusal_no_common_group;

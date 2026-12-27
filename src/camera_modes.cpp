@@ -88,7 +88,7 @@ struct s_camera_defaults
 	real follow_transition_time;
 };
 
-/* How long the camera stays with a unit that falls to its death before the spectator goes on. */
+/* Initial time in seconds on the spectator's target timer for a fatal fall. */
 #define k_fall_observer_seconds 2.0f
 
 // Gives a local player's camera a new update routine. With use_defaults the transition lasts as long as the
@@ -318,8 +318,9 @@ void camera_update_player_mode(long local_index, bool reset)
 	}
 }
 
-// Lets the local player watch the unit fall to its death. The spectator tries to switch targets
-// after two seconds, even in multiplayer.
+// Lets the local player watch the unit fall to its death. Sets the spectator's target timer to
+// two seconds, even in multiplayer. The target can change sooner. Pausing stops the automatic
+// switch when the timer runs out.
 // @retail 0x155b60
 void camera_start_fall_observer(long unit_index)
 {

@@ -110,7 +110,8 @@ public:
 	   the party tries to stop the countdown through its first controller in the session. */
 	void update_countdown(bool leads_party);
 
-	/* Close the selectors and fit saved teams to the variant's team limit when team play turns on or off.
+	/* Close the selectors and fit saved teams to the new team count when local team selection becomes
+	   available or unavailable. Only custom games with teams allow local team selection.
 	   A change of limit alone leaves the selectors alone. */
 	void reset_teams_on_game_change(byte *variant);
 

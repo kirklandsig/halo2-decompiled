@@ -257,7 +257,10 @@ void file_path_string_cut_last_part(char *path)
 	path[index] = 0;
 }
 
-// Splits path in place. All four results point into path. Scan backwards without testing path[0].
+// Splits path in place into a file name, extension, directory and directory name.
+// All four results point into path. The backward scan skips path[0].
+// An empty name or extension leaves the scan looking for another separator.
+// For example, a.b. gives the name a and the extension b.
 // For d:\maps\level.map, directory is d:\maps and directory_name is maps.
 // For a directory, name and extension both point to the terminating zero.
 // @retail 0x137400

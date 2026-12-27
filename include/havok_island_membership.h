@@ -20,6 +20,8 @@ HAVOK_GROWABLE_ARRAY(s_havok_indexed_island_array, c_havok_entity_island *);
 HAVOK_GROWABLE_ARRAY(s_havok_pending_entity_cleanup, void *);
 
 /* The world detaches bodies and assigns actions to the first movable body's island.
+   An action with only fixed bodies joins no island. The world still takes a reference
+   and sends the insertion event.
    Removing the last body also removes its island unless the island is fixed. */
 class c_havok_world_island_membership
 {

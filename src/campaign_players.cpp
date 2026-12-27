@@ -2,7 +2,8 @@
 /* The port lets three or four players share a campaign made for two. Extra players start beside teammates,
    share the two roles known to level scripts and can wait offscreen for a place to return.
    Start at campaign_start_beside_teammate for spawning, campaign_script_units for the two roles
-   and campaign_players_wait_for_riders for players who must wait for a ride to end. */
+   and campaign_players_wait_for_riders for players who must wait for a ride to end.
+   For where the AI keeps its records of the extra players, see campaign_reserve_extra_ai_players. */
 
 #if GAME_BUILD
 
@@ -92,6 +93,9 @@ bool campaign_first_unit_was_kept(long player_index)
 		campaign_find_unit_to_start_beside(player_index) != NONE;
 }
 
+// Assigns the first starting place to a player without one and returns true if this is an initial spawn.
+// The level must have a starting place and the player must have a teammate to start beside.
+// On a later spawn the location can change even though the function returns false.
 bool campaign_share_starting_place(long player_index, short *location_index)
 {
 	if (*location_index != NONE || g_scenario->starting_location_count <= 0 ||
@@ -101,7 +105,8 @@ bool campaign_share_starting_place(long player_index, short *location_index)
 	return PLAYER_DATUM_AT(player_index)->is_initial_spawn;
 }
 
-// On later spawns the countdown has already chosen a teammate on foot.
+// Ends the wait for a ride and returns true if no move is needed or the player reaches a teammate.
+// On later spawns the countdown has already chosen a grounded teammate for the move.
 bool campaign_finish_spawn(long player_index, bool starts_beside_teammate)
 {
 	PLAYER_DATUM_AT(player_index)->waits_for_ride = false;
@@ -117,6 +122,10 @@ s_campaign_respawn campaign_respawn_begin()
 	return respawn;
 }
 
+// Returns true if the countdown must skip this player on this pass.
+// An initial spawn beside a teammate takes care of itself. A placement retry skips fallen players.
+// If the player waits for a ride and everyone still rides, restart the countdown and set *failed.
+// The other cases leave *failed unchanged.
 bool campaign_respawn_must_wait(s_campaign_respawn const *respawn, long player_index, bool *failed)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -297,8 +306,8 @@ bool campaign_player_has_fallen(long player_index)
 // Respawn flags and timers follow the local assignments in s_players_globals.
 void campaign_retry_placement()
 {
-	// As after a BSP switch, wait for the scene to end even on difficulties
-	// where a dead player cannot respawn.
+	// As after a change of the loaded section of the level, wait for the cutscene
+	// to end even on difficulties where a dead player cannot respawn.
 	s_players_globals *state = (s_players_globals *)g_local_player_assignments;
 	state->is_respawn_pending = true;
 	state->bypass_respawn_checks = true;

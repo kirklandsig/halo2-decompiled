@@ -408,7 +408,8 @@ void simulation_update_encode(s_bitstream *stream, void *message)
 	stream_write_checked(stream, block->random_seed, k_long_bits);
 }
 
-// Reads a tick update from a bit stream and returns false if the update is invalid or incomplete.
+// Reads a tick update and returns true if the actions and changes are valid, the game time and
+// tick sequence are nonnegative and the stream has no error.
 // After an action, machine list or player update fails to decode, skips the remaining decoder calls
 // but still reads the individual flags, counts and final tick fields.
 // @retail 0x87e90

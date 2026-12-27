@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* These functions set an actor's movement goal and ask for a path to it. Start at actor_set_point_goal.
-   The goal types are 0 none, 1 stay in place, 2 a point in a path sector (walkable ground),
-   3 a point reached directly, 4 a firing position, 5 a firing position reached directly,
-   6 a perch and 7 a prop (an object or swarm known to the actor).
+   The goal types are 0 none, 1 stay in place, 2 a point, 3 a point reached directly,
+   4 a firing position, 5 a firing position reached directly, 6 a perch and 7 a prop
+   (an object or swarm known to the actor).
+   For type 2, a ground actor needs a path sector (a patch of walkable ground). A flyer can omit it.
    Repeating a point or firing position goal only triggers a new path search when one is due.
    actor_estimate_braking_travel estimates how far the actor travels if it brakes now or first
    accelerates to top speed and then brakes. */
@@ -307,7 +308,8 @@ bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *p
 // Return true if the actor accepts a firing position or perch as its goal.
 // Pass the actor's s_path_search_state buffer in search, or NULL for a new route.
 // Repeating the goal succeeds without a search unless a path update is due and the actor
-// has yet to try one this tick. On that update, ignore search while links are excluded.
+// has yet to try one this tick. On that update, ignore search if path_exclusion_mask is positive.
+// Its bits can exclude saved links or change how the route handles destructible obstacles.
 // @retail 0x1f46f0
 bool __stdcall actor_set_firing_position_goal(long actor_index, short goal_type, s_reference reference, byte *search, bool can_pass_through)
 {
@@ -401,7 +403,7 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 }
 
 // Set a prop as the actor's movement goal and return true if path planning succeeds.
-// Mark the prop unreachable on failure and clear that mark on success.
+// If the actor tracks the prop, mark it unreachable on failure and clear that mark on success.
 // Rebuild the goal when the prop moves beyond the goal radius. Flyers measure to the torso.
 // Ground actors also reset on a sector or path node change.
 // A reset clears the requested pass-through flag.

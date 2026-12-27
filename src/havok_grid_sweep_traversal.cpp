@@ -171,7 +171,9 @@ __forceinline void havok_grid_scale_endpoint(__m128 &value, float factor)
 	value = _mm_mul_ps(_mm_shuffle_ps(single, single, k_shuffle_splat_x), value);
 }
 
-// Walks the grid cells along the box's path and dispatches a linear cast against each eligible leaf.
+// Follows the box through the grid and tests the moving shape against each eligible leaf.
+// The box selects the leaves to visit. The linear cast tests the moving shape for contact
+// with the leaf shape along the straight path.
 // The walk clips and rescales a disposable copy of the segment despite the const pointer.
 // On an axis split, a closer hit in the first child can shorten the segment enough to skip the other child.
 // @retail 0x301a60
@@ -465,7 +467,9 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 				float const end_minus_high = end_projection - high;
 				if (start_minus_high * end_minus_high < 0.0f)
 				{
-					// The two adjacent vectors are start and end. flip selects the one at the low limit.
+					// The adjacent vectors are start and end. For increasing coordinates, clip end
+					// at the high limit and start at the low limit. For decreasing coordinates,
+					// flip exchanges those choices. The high limit uses 1 - flip and the low limit uses flip.
 					(&((s_havok_segment *)segment)->start)[1 - flip] =
 						havok_grid_interpolate_endpoints(start, end, start_minus_high / (start_minus_high - end_minus_high));
 				}
@@ -539,9 +543,11 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			commands += 5;
 			continue;
 		}
-		// Commands select one of four slots. In the PC version the state has room for all four. The console's holds only
-		// slot zero, and any other slot writes past the array, as in the original code. record_value
-		// saves slot zero before the first writable-state request can overwrite copy with the parent's state.
+		// These commands store values in the branch state. The sweep never uses them to select or test a leaf.
+		// Commands select one of four slots. The PC version has room for all four. The console has only
+		// slot zero, and any other slot writes past the array, as in the original code.
+		// record_value saves slot zero before the first request for writable state can overwrite copy
+		// with the parent's state.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:

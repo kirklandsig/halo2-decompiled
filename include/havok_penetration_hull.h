@@ -183,8 +183,10 @@ public:
 	int havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found,
 		s_havok_penetration_hull_face *face, __m128 const *point);
 
-	// Adds one triangle per horizon edge and returns zero on success. A failed link
-	// leaves the new vertex and the allocated face slots in the hull.
+	// Adds one triangle per horizon edge and returns zero on success.
+	// The caller must check that the hull has room for one more vertex and one face
+	// per horizon edge. Discarded faces count as available slots.
+	// A failed link leaves the new vertex and the allocated face slots in the hull.
 	int havok_hull_expand_with_vertex(long horizon_edge_count, s_havok_hull_half_edge *horizon,
 		__m128 const *position);
 	int havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused,

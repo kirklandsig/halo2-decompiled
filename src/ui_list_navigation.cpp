@@ -142,7 +142,8 @@ void c_ui_widget::focus_first_child(c_ui_widget *widget)
 	}
 }
 
-/* Moves the focus to the next sibling that can take it, from the last one round to the first. */
+/* Moves focus forward to the next widget that can take it, wrapping from the last sibling to the first.
+   This widget or one of its siblings must be able to take focus. Otherwise the search never ends. */
 // @retail 0x22ebc3
 void c_ui_widget::focus_next_sibling()
 {
@@ -159,7 +160,8 @@ void c_ui_widget::focus_next_sibling()
 	}
 }
 
-/* Moves the focus to the previous sibling that can take it, from the first one round to the last. */
+/* Moves focus backward to the previous widget that can take it, wrapping from the first sibling to the last.
+   This widget or one of its siblings must be able to take focus. Otherwise the search never ends. */
 // @retail 0x22ec1b
 void c_ui_widget::focus_previous_sibling()
 {

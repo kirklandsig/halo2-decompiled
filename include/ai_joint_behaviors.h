@@ -112,8 +112,9 @@ void __stdcall joint_update_controls(long actor_index, s_slot *slot);
    of joint_initiate. Groups use the same joint_leave. */
 bool __stdcall joint_group_initiate(long actor_index, s_slot *slot);
 
-/* Advances the joint of a group and returns the child behavior that the group chooses for this actor, or
-   g_ai_joint_behavior_done when the actor must stop. */
+/* Advances the joint and returns the group's choice for this actor.
+   The group can choose a child behavior, keep the current child or end the group.
+   If participation ends before the group chooses, returns g_ai_joint_behavior_done. */
 short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument candidate_slot);
 
 /* Returns the index of a new joint led by the actor, or NONE if the pool is full

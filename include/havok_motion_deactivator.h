@@ -1,6 +1,8 @@
 /* A deactivator decides when physics can stop advancing a resting body.
-   A body can sleep when its position and rotation stay close to a reference pose. The strict and relaxed
-   tests keep separate poses and update them only on failure. */
+   The body can use a shared deactivator that keeps it awake or its own motion deactivator.
+   The motion tests allow sleep when position and rotation stay close to a reference pose.
+   The strict and relaxed tests keep separate poses and update them only on failure.
+   Game objects can override either test to keep a body awake. */
 
 #ifndef HAVOK_MOTION_DEACTIVATOR_H
 #define HAVOK_MOTION_DEACTIVATOR_H

@@ -23,8 +23,9 @@ struct s_sound_driver_reverb;
 extern real g_sound_driver_reverb_gain;	/* linear, for all reverbs */
 extern const s_sound_driver_reverb g_sound_driver_default_reverb;	/* silent, for a listener without an environment */
 
-/* Dispose of the previous sends and initialize effects with the current mix and room settings.
-   Passing the current effects resets them. */
+/* Replace the driver's effect sends and apply the current mix and room settings.
+   A send routes a copy of the sound to a mix bin at a chosen level. The driver has left, right
+   and reverb sends. It disposes of the previous sends first. Passing the current effects resets them. */
 void __fastcall sound_driver_set_effects(c_sound_driver_effects *effects);
 
 /* Create a stream of the given channel type and return true if the device creates it.
@@ -70,10 +71,12 @@ void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *
 /* Shuts down the driver: releases streams, voices, the sound device and the WMA decoder. */
 void __fastcall sound_driver_dispose(void);
 
-/* Sends blocks of settings to the sound processor and marks their effects as used this frame, even if the
-   settings are unchanged. At frame end sound_effects_restore_unused restores the speaker effects that fell
-   out of use. size counts bytes including the first dword, which counts components. One component can supply
-   four speaker blocks, so size determines where the blocks end. Blocks marked to be skipped are passed over.
+/* Applies the enabled blocks of settings to the sound processor and marks their effects as used this frame.
+   The driver always sends a whole effect description. It sends partial settings only if they fit in the
+   effect's memory and differ from its current settings. Unchanged settings still count as use.
+   At frame end sound_effects_restore_unused restores the speaker effects that fell out of use.
+   size counts bytes including the first dword, which counts components. One component can supply four
+   speaker blocks, so size determines where the blocks end. Blocks marked to be skipped are passed over.
    A NULL buffer or zero size does nothing. */
 void __fastcall sound_driver_apply_effect_blocks(dword size, dword const *buffer);
 

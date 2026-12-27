@@ -22,9 +22,11 @@
    gunner test compares it with a unit type that can only be 0 or 1. */
 enum { k_untargetable_object_type = 15 };
 
-/* Behaviors set the short type in s_firing_position_request. s_firing_position_search_context
-   scores positions using its low byte. The search can reject flagged positions, allow perches
-   and give a bonus to positions with preferred flags. */
+/* Set the rules for choosing a firing position.
+   Behaviors set the short type in s_firing_position_request. s_firing_position_search_context
+   scores positions using its low byte. The search can allow perches and reject candidates
+   flagged for breaking a search rule. Separately, a position can earn a bonus when
+   its usage flags are among the preferred flags. */
 struct s_firing_position_search
 {
 	short type;

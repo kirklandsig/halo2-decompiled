@@ -110,7 +110,7 @@ public:
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 	/* Apply received groups and follow the host's controller and seat assignments. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
-	/* Clear replicated controller and seat references before reuse. Always succeeds. */
+	/* Clear the controller and seat assignments received from the host before reuse and always return true. */
 	virtual bool accept_object(long object_index);
 };
 
@@ -173,7 +173,8 @@ public:
 	virtual void describe_update(long request, dword *update, long buffer_size, char *buffer);
 };
 
-/* Each group sends one mask of up to 32 surfaces. A set bit means broken. */
+/* Each group sends one mask of up to 32 surfaces. A set bit means broken.
+   Bit 0 of the update flags selects this mask. Creation includes it. */
 class c_breakable_surface_group_entity_definition
 {
 public:

@@ -234,7 +234,7 @@ struct s_game_variant
 	long team_respawn_mode;  /* with a teammate, in waves or individually */
 	long betrayal_penalty_time;  /* extra seconds before respawn */
 	long reserved_zero;  /* validation rejects any nonzero value */
-	long team_limit;  /* 1 through 8 teams, or 0 to allow all eight */
+	long team_limit;  /* Limits how many teams the game fills in, from 1 to 8. Zero allows eight. Teams players choose stay in play. */
 	byte unknownb8[0xcc - 0xb8];
 	/* Both vehicle and weapon respawn rates use 0 for normal, 1 for never, 2 for half the
 	   usual delay and 3 for twice the delay. */

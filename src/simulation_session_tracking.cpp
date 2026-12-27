@@ -510,8 +510,10 @@ void simulation_watcher_mark_player(s_simulation_world_owner *watcher, long play
 	}
 }
 
-/* Reports pending machine changes or a new membership change count in a live game session.
-   A synchronous client always returns false because it receives changes in queued ticks. */
+/* Returns true if the watcher has pending machine changes or a live in-game session has a new
+   membership change count. Pending machine changes count even without a session.
+   Returns false without a world. A synchronous client always returns false because it receives
+   changes in queued ticks. */
 // @retail 0x835c0
 bool simulation_watcher_changed(s_simulation_world_owner *watcher)
 {

@@ -20,7 +20,9 @@ enum
 	k_transparent_type_usual = 3,
 };
 
-/* Light transfer sorts by group and subkey first. Other stages compare group after shader and material. */
+/* Light transfer sorts by group and subkey first. Particles use their system index as the subkey.
+   k_no_sort_subkey marks a record with no secondary key. Other stages compare group after shader
+   and material. */
 enum
 {
 	_sort_group_rigid = 1,
@@ -141,7 +143,8 @@ void __fastcall render_queues_dispose(void);
 
 /* Queues a material with the callbacks that build and draw its records. The size on the screen in pixels, given in
    screen_size_or_pass, selects the group of passes by detail, and the number of that group then takes its place there.
-   The material draws in the stages (group's stages & and_mask) | or_mask. Skips group NONE and full queues. Ignores kind. */
+   The material draws in the stages (group's stages & and_mask) | or_mask. Skips group NONE and full queues. Ignores kind.
+   The last argument becomes handle in t_record_fill. The callback gets the queue number in context. */
 void __fastcall render_queue_add_material(
 	short group, long tag, real screen_size_or_pass, long detail_level, long kind,
 	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *context);

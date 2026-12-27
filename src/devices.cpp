@@ -498,7 +498,8 @@ void device_groups_reset(void)
 	}
 }
 
-// Marks a device and the devices attached to it as moved and wakes them.
+// Walks the object and all its descendants. Marks each device as moved and wakes it
+// with its parents. The walk continues through objects that are not devices.
 // @retail 0x107520
 void __stdcall device_mark_moved(long object_index)
 {
@@ -632,7 +633,8 @@ PRIVATE inline real device_tick_length()
 	return g_game_time_globals->seconds_per_tick;
 }
 
-// Apply position first so the power animation can modify the resulting pose.
+// Samples the device's animations into the transforms of the selected nodes.
+// Applies position first so the power animation can modify the resulting pose.
 PRIVATE __forceinline void device_channels_sample(long device_index, s_device *device, void const *render_model,
 	dword const *node_mask, long node_count, real_quaternion_transform *transforms)
 {
@@ -1363,9 +1365,10 @@ bool device_motion_update(long device_index, s_device_motion *motion, s_animatio
 // Direct field access changes the stack layout of the tick update.
 #define DEVICE_FIELD(type, field) (*(type const *)(definition + (long)offsetof(s_device_definition, field)))
 
-// Returns true while the device needs updates. Group motion uses power to set position speed and
-// acceleration and waits out the opening delay at position zero. A position script suspends both group
-// updates. A power script advances its animation without changing the device's power level.
+// Advances power and position by one tick and returns true if the device needs further updates.
+// Group motion uses power to set position speed and acceleration. It waits out the opening delay
+// at position zero. A position script suspends both group updates. A power script advances its
+// animation without changing the device's power level.
 // @retail 0x106790
 bool __stdcall device_advance_tick(long device_index)
 {

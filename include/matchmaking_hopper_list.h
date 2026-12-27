@@ -66,8 +66,8 @@ long __fastcall matchmaking_hopper_get_maximum_imbalance(s_matchmaking_hopper *h
 /* Returns the number of teams, or NONE for games without teams. */
 long __fastcall matchmaking_hopper_get_team_count(s_matchmaking_hopper *hopper);
 
-/* True when the rules restrict the size of a party: in solo games, games with party limits and games where a party
-   forms a team. */
+/* Returns true when the rules restrict party size. Players must join alone, obey explicit party limits
+   or bring a party that forms a team of its own. */
 bool __fastcall matchmaking_hopper_is_party_limited(s_matchmaking_hopper *hopper);
 
 /* True when a party of any size can join, up to one that fills the entire game. */
@@ -84,12 +84,13 @@ bool __fastcall matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper)
    level whose upper limit excludes it. */
 long __fastcall matchmaking_hopper_lowest_matched_level(long level, s_matchmaking_hopper *hopper);
 
-/* Milliseconds to wait for more players since the roster last reached a new high. A full game has zero
-   delay. Counts outside the player limits give k_matchmaking_hopper_no_start. */
+/* Returns the full start delay in milliseconds for the current player count. The host measures the delay
+   from the last time the player count reached a new high. A full game has zero delay.
+   Counts outside the player limits give k_matchmaking_hopper_no_start. */
 long __fastcall matchmaking_hopper_get_start_delay(s_matchmaking_hopper *hopper, long player_count);
 
-/* Largest party allowed to join. Solo games allow one player, unrestricted games allow a full match and other
-   hoppers use the party or team limit. */
+/* Returns the largest party allowed to join. The limit is one when players must join alone.
+   Unrestricted games allow a party that fills the match. Other hoppers use the party or team limit. */
 long __fastcall matchmaking_hopper_maximum_party_size(s_matchmaking_hopper *hopper);
 
 /* Tells whether the slot has a usable hopper: an index from 0 to 15, an available list and valid rules. Any other
@@ -113,7 +114,7 @@ bool __fastcall matchmaking_hopper_is_always_listed(long index);
 /* Reads one hopper's maps and variants from disk and returns true if the read succeeds and the build
    accepts the map count. Only the hopper rules and text stay in memory. The slot must be from 0 to 15.
    Returns false if the list is unavailable, the hopper is invalid or the file cannot be opened,
-   positioned or read. The whole-game build also rejects counts above k_hopper_map_limit.
+   positioned or read. The PC version also rejects counts above k_hopper_map_limit.
    The original accepts any count. */
 bool __fastcall matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_block *block);
 

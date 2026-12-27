@@ -58,7 +58,8 @@ enum e_havok_tree_command
 	_havok_tree_command_split_x_minus_y_plus_z = 0x1b,
 	_havok_tree_command_split_x_minus_y_minus_z = 0x1c,
 
-	/* One limit serves both children. */
+	/* Store one limit for both children. The second child starts at this limit.
+	   The first child ends one grid step farther along the axis. */
 	_havok_tree_command_split_x_plane = 0x20,
 	_havok_tree_command_split_y_plane = 0x21,
 	_havok_tree_command_split_z_plane = 0x22,

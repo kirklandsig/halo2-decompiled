@@ -31,7 +31,9 @@ extern s_scenery_type_definition g_object_type_scenery;
 
 /* Return the pathfinding policy the live scenery object uses after applying the placement override.
    Placement policy zero inherits the tag policy. Overrides 1, 2 and 3 respectively keep the obstacle,
-   skip it or use the BSP's pathfinding owner. The corresponding tag policies are 2, 0 and 1.
+   skip it or use the pathfinding data that the current level section (BSP) keeps for the object.
+   The pathfinding owner index selects the object's node table in that BSP.
+   The corresponding tag policies are 2, 0 and 1.
    A definition index of NONE or an unrecognized override gives the default policy (3). */
 short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement);
 
@@ -52,9 +54,11 @@ void __fastcall scenery_play_default_animation(long scenery_index);
 void __stdcall scenery_unregister(long scenery_index);
 
 /* Return true if the scenery contributes surfaces to the level's collision shape.
-   This requires a cluster and either bound physics transforms or at least one mapped region with
-   permutations. In the latter case every permutation in every mapped region must map to a collision
-   permutation with exactly one BSP tree. */
+   The scenery must be in a cluster. Bound physics transforms suffice.
+   Otherwise, the test checks model parts (regions) and their versions (permutations).
+   At least one region mapped to the collision model must have permutations.
+   Every permutation in every mapped region must map to a collision permutation
+   with exactly one BSP tree. */
 bool __fastcall scenery_has_collision_surfaces(long object_index);
 
 #endif

@@ -470,8 +470,10 @@ bool scenery_has_collision_surfaces(long object_index)
 				s_scenery_collision_model_view *collision_model =
 					TAG_DATA(s_scenery_collision_model_view, model->collision_model_index);
 
-				// At least one mapped region must have permutations. Every permutation in each such
-				// region must map to a collision permutation with exactly one BSP tree.
+				// A region is a model part. A permutation is one version of that part.
+				// At least one region mapped to the collision model must have permutations.
+				// Every permutation in each such region must map to a collision permutation
+				// with exactly one BSP tree.
 				for (long i = 0; i < model->region_count; i++)
 				{
 					s_model_region_mapping *region = &model->region_mappings[i];

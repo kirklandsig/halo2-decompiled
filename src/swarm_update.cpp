@@ -66,8 +66,9 @@ void __stdcall swarm_update(long actor_index)
 
 /* Revives the dead biped that a creature rides and tries to give it an actor in the swarm leader's squad.
    If the creature belongs to a swarm, removes it from the swarm and requests its deletion even if actor creation fails.
-   If the leader belongs to a clump, a group of nearby actors of one team who share what they observe, the new
-   actor joins it and learns of the leader's target if known. With or without a clump, if the leader is eligible
+   If the leader belongs to a clump, a group of nearby actors of one team who share what they observe,
+   the new actor joins it. If the leader has a target, the game then tries to pass the leader's
+   observation of that target to the new actor. With or without a clump, if the leader is eligible
    for cleanup, the game may also remove the new actor when no player is near it or sees it. */
 // @retail 0x28fe50
 void __stdcall swarm_creature_convert_parent_unit(long object_index)

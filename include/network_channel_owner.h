@@ -25,7 +25,8 @@ public:
 	   A peer that has begun leaving still refuses the retry. */
 	virtual bool channel_may_retry_connection(long channel_index, bool force) { return false; }
 
-	/* A peer announces itself when its connection to the host opens. On disconnect the host forgets
+	/* Notify the owner that a channel's connection opens or closes.
+	   A peer announces itself when its connection to the host opens. On disconnect the host forgets
 	   the versions sent to that peer so it can send full updates when the peer returns. */
 	virtual void channel_connection_changed(long channel_index, long local_sequence, bool connected) {}
 	virtual void channel_closed(long channel_index) {}

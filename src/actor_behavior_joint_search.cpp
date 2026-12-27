@@ -51,7 +51,8 @@ CHECK_OFFSET(s_joint_search_slot, search_start_time, 0x1c);
 
 // A prop reference holds one actor's knowledge of an object. The group keeps the reference
 // with the newest observation when a member joins. The node view and full reference share
-// a record. Only s_prop_view_fields gives the last sighting as a path point for copying.
+// a record. Both s_prop_tracking_view and s_prop_view_fields store the last sighting
+// as a path point that the search can copy between actors.
 struct s_joint_search
 {
 	short salt;

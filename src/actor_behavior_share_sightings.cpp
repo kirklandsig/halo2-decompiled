@@ -285,8 +285,9 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 	return result;
 }
 
-// Counts clump members added as candidates for an invitation. They must be able to share sightings
-// and be searching for the same object. Checking candidates can displace existing invitations.
+// Adds clump members as invitation candidates and returns the number added.
+// They must be able to share sightings and be searching for the same object.
+// Checking candidates can displace existing invitations.
 // @retail 0x1b6740
 short __stdcall actor_behavior_share_sightings_gather_candidates(long actor_index, long joint_index, long behavior_address,
 	long invitation_request_address)
@@ -332,7 +333,8 @@ short __stdcall actor_behavior_share_sightings_gather_candidates(long actor_inde
 	return (short)count;
 }
 
-// Has the actor lower its weapon while it waits.
+// Requests that the actor lower its weapon while it waits.
+// A request to fire takes precedence.
 // @retail 0x1b6880
 void __stdcall actor_behavior_share_sightings_control(long actor_index, s_slot *slot, s_slot_target_list *joint)
 {

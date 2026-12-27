@@ -299,8 +299,9 @@ bool ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify)
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Credits damage to the gunner if credit_gunner is set and a gunner is present. Otherwise it credits
-// the driver or, without a driver, the unit itself. Returns NONE if the object is missing or is not a unit.
+// Returns the index of the unit credited with the damage, or NONE if the object is missing or is not a unit.
+// The gunner gets credit if credit_gunner is set and a gunner is present.
+// Otherwise the driver gets credit, or the unit itself if it has no driver.
 // @retail 0x1c9580
 long ai_resolve_damage_source(long object_index, bool credit_gunner)
 {
@@ -332,8 +333,8 @@ long ai_resolve_damage_source(long object_index, bool credit_gunner)
 }
 #pragma function(_ReadWriteBarrier)
 
-/* Marks the clusters (areas of the level) that contain an awake actor. The mask has count bits.
-   Always returns true, even with the AI off. */
+/* Marks the clusters (areas of the level) that contain an awake actor and always returns true.
+   The mask has count bits. It stays empty while the AI is off. */
 // @retail 0x1c9b50
 bool ai_build_actor_cluster_mask(dword *mask, short count)
 {
@@ -505,7 +506,7 @@ void ai_allocate_game_state(void)
 	g_ai_assault_state = game_state_reserve_block("ai 5047f4", NULL, sizeof(s_ai_assault_state));
 }
 
-// Release swarm creatures and invalidate the map pools before switching off the AI.
+// Unlink creatures from their swarms and invalidate the map pools before switching off the AI.
 // @retail 0x1c7b20
 void ai_dispose_from_old_map(void)
 {
@@ -1458,8 +1459,8 @@ bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f con
 	return result;
 }
 
-/* Updates team, hostility and alliance for each prop known to an active actor.
-   Only props with a tracking view get a new target score. */
+/* Updates the team, hostility and alliance of each shared prop known to an awake actor.
+   If the actor has its own tracking record for the prop, update its target score there. */
 // @retail 0x1c9a00
 void ai_refresh_prop_teams(void)
 {

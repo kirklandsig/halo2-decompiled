@@ -92,8 +92,10 @@ void __fastcall actor_remember_transition_object(long actor_index, long object_i
    Actors in vehicles return false. */
 bool __fastcall actor_request_animation(long actor_index, long animation, long const *facing);
 
-/* Return true for a backward probe while climbing or perching, or one toward a live perch target
-   while airborne. Cover and peek animations can set point and a downward direction but still return false. */
+/* Return true when the biped should use direction to look for a supporting surface.
+   Look backward while climbing or perching, or toward an unexpired perch target while airborne.
+   Cover and peek animations can set point and a downward direction but still return false.
+   On false, the biped chooses its own direction and can replace the starting point. */
 bool __fastcall actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction);
 
 /* Return whether the unit accepted a peek from cover. It must be free to act and within squared
@@ -116,8 +118,9 @@ bool __fastcall actor_can_play_animation(long actor_index, long name);
    A stationary enemy of the player team uses the default stance in place of retreat. */
 long __fastcall actor_choose_animation_mode(long actor_index);
 
-/* Writes a one-step perch route beginning at s_actor_view::has_valid_path.
-   Returns false and leaves request untouched when the reference names no position. */
+/* Return true if the reference names a firing position and write a one-step perch route
+   beginning at s_actor_view::has_valid_path. A missing position returns false and leaves
+   request untouched. */
 bool __fastcall actor_build_direct_perch_path(
 	long actor_index, s_reference reference, s_actor_move_request *request);
 
@@ -133,20 +136,21 @@ bool __fastcall actor_has_reached_waypoint(
 	long actor_index, long object_index, point3f const *point, real distance, bool *last_out,
 	bool *direction_valid_out, vector3f *direction_out);
 
-/* Tests whether a jump can reach the target, accepting any distance for unrestricted jumpers. */
+/* Return true if a jump can reach the target. Characters with jump height class 7 or higher
+   count as unrestricted and pass this test at any distance. */
 bool __fastcall actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
-/* Return true if the actor can reach target on a jump arc.
-   A perched unit must also accept the leap request.
+/* Return true if a jump arc reaches target and a perched unit accepts any required leap request.
    Normal movement handles low jumps, so success need not queue a launch.
    The lowest of six height bits in jump_mask selects the initial speed, capped by the
    character's ability. With NULL or force, start with the character's own speed. */
 bool __fastcall actor_try_jump_to_point(
 	long actor_index, signed char const *jump_mask, point3f const *target, bool force);
 
-/* Move up or down according to input until the unit can step off or perch.
+/* Set the facing and vertical movement for a climb and update the waypoint flag.
    has_reached_waypoint must point to the current flag. A true flag stops the climb.
    An exit request sets it to true even if the unit refuses.
+   A perch request leaves the flag unchanged and can still allow movement this tick.
    The facing, axis and movement outputs are optional. */
 void __stdcall actor_update_vertical_movement(
 	long actor_index, vector3f const *input, vector3f *facing_out, short *movement_axis_out, vector3f *movement_out,

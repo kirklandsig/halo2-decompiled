@@ -469,6 +469,7 @@ void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 	spectator->target_seconds = delay;
 }
 
+// Returns the local player's last view, or NULL if the index is NONE or no level part is loaded.
 // The original makes a separate call to look up the player's view here.
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 

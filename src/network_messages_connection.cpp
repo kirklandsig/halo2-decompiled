@@ -153,8 +153,8 @@ void __stdcall message_connect_closed_encode(s_bitstream *stream, long size, s_n
 	stream_write_checked(stream, message->reason, k_close_reason_bits);
 }
 
-// Read both sequence numbers and the close reason. Return true if the stream has enough
-// data and the reason is in the game's range.
+// Read both sequence numbers and the close reason and return true if the stream has
+// enough data and the game recognizes the reason.
 // @retail 0x000acab0
 bool __stdcall message_connect_closed_decode(s_bitstream *stream, long size, s_network_message_connect_closed *message)
 {

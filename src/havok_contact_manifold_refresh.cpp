@@ -88,6 +88,7 @@ inline __m128 havok_manifold_broadcast_distance(float value)
 }
 
 // Appends the weighted world point for each contact strictly inside the separation and slide limits.
+// The fourth lane of local_point_a supplies the weight. Zero selects B's point and one selects A's.
 // The slide test measures the displacement left after removing motion along the normal.
 // @retail 0x302eb0
 void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a, s_havok_manifold_body const *body_b,

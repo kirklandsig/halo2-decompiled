@@ -44,6 +44,8 @@ struct s_firing_position_candidate_view
 	real target_path_distance;
 	real path_clearance;
 	real target_distance_squared;
+	/* Both directions lead from the target toward the candidate. The first follows
+	   the start of the route. The second points straight at the candidate. */
 	vector3f target_path_direction;
 	vector3f direct_target_direction;
 	bool is_valid;
@@ -233,8 +235,10 @@ short __stdcall firing_position_collect_candidates(
 
 /* Finds the best firing position for the actor and returns its reference or g_firing_position_none.
    The search fills in the target and movement limits in the request.
-   On success the optional reports give the candidate and any other claimant, or NONE. path_found says
-   whether scratch holds reusable path data, even if no position won. Swarms leave all outputs untouched. */
+   On success the optional reports give the candidate and any other claimant, or NONE.
+   Supply space for an s_path_search_state in scratch and a valid pointer for path_found.
+   The search sets path_found to tell whether the next move can reuse the data in scratch,
+   even if no position wins. Swarms leave all outputs untouched. */
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request *request,
 	s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *path_found);
 

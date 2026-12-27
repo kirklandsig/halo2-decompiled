@@ -632,8 +632,9 @@ void c_network_acknowledgement_stream::advance_acknowledgements()
 	}
 }
 
-// Advance past received packets and reserve space for the sequence, distance and gap report. The estimate omits
-// the acknowledged sequence and, when there are no gaps, the bit that says the peer's window is empty.
+// Advance past received packets and estimate the bits for the sequence, distance and gap report.
+// The estimate omits the acknowledged sequence. With no gaps, it also omits the bit that tells
+// whether the peer has processed all its sends.
 // A long report adds three format bits but needs one fewer mask bit than the window count.
 // The newest packet has no mask bit.
 // @retail 0x95df0
@@ -1008,8 +1009,10 @@ bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *seq
 	return result;
 }
 
-/* Reports the packets in the order in which they went out. While one is pending, a later delivery can be
-   reported early, and once more on its turn. The scan for early deliveries skips the newest packet. */
+/* Return the next delivery or loss in send order if it is known.
+   While that packet waits, look for a later delivery to report early. Skip the newest packet.
+   A packet reported early gets another event when its turn comes.
+   Return _packet_event_none if there is nothing to report. */
 // @retail 0x965e0
 long c_network_acknowledgement_stream::get_next_event(long *sequence, long *size, long *elapsed_time)
 {
@@ -1445,9 +1448,9 @@ static __forceinline void stream_write_checked_from(s_bitstream *stream, volatil
 	bitstream_write_number(stream, *code, bits);
 }
 
-// Writes the packet sequence header and the acknowledgement of the peer's packets.
-// The acknowledgement names the upper bound of the receive window and reports any gaps before it.
-// The writer always returns false.
+// Write the packet sequence header and receipt information and always return false.
+// The report names the upper bound of the receive window and gives any gaps before it.
+// Until the receive window is valid, write a marker that means there is no report.
 // @retail 0x95e40
 bool c_network_acknowledgement_stream::write_packet(
 	long identifier, s_bitstream *stream, long stream_bits, long reserved_bits)
@@ -1472,7 +1475,7 @@ bool c_network_acknowledgement_stream::write_packet(
 		stream_write_checked(stream, ack_low_bits, k_packet_sequence_bits);
 		last_ack_sent = m_acknowledgement_window.newest;
 
-		// With no gaps, echo whether the peer last reported an empty send window.
+		// With no gaps, echo whether the peer last reported that it had processed all its sends.
 		if (!sequence_window_count(&m_acknowledgement_window))
 		{
 			// No gaps.

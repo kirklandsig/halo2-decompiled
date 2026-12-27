@@ -96,7 +96,8 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
-// Tells whether the actor's unit or its marker source has the two markers this attack needs.
+// Returns true if the lookup for the actor's unit finds both attack markers.
+// Markers are named places on a model. A parent or holder can supply them.
 // @retail 0x1c0290
 bool actor_has_vehicle_melee_markers(long actor_index)
 {

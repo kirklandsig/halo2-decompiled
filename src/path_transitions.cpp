@@ -663,8 +663,9 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 	return result;
 }
 
-// Finds where a jump, climb or vertical move starts and ends. The start point and sector go to entry and
-// start_sector_out, the end to out and end_sector_out. Vertical moves keep the parent sector at the end.
+// Returns true if it writes both endpoints of a jump, climb or vertical move and their sectors.
+// The start goes to entry and start_sector_out, the end to out and end_sector_out.
+// Vertical moves keep the parent sector at the end. Climbs and vertical moves require parent_point.
 // Returns false for unsupported surface types or a jump without a parent point.
 // @retail 0x26f3f0
 bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,

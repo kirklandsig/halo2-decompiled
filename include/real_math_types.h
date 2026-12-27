@@ -307,7 +307,8 @@ static inline void vector3f_assign(vector3f *vector, real i, real j, real k)
 
 real distance3d(point3f const *from, point3f const *to);
 
-/* Signed distance when the plane has a unit normal. Positive on the side the normal points to. */
+/* Returns the point's dot product with the plane normal minus d.
+   With a unit normal this is the signed distance, positive on the side the normal points to. */
 static inline real plane_distance_to_point(plane3f const *plane, point3f const *point)
 {
 	return plane->i * point->x + plane->j * point->y + plane->k * point->z - plane->d;

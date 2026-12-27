@@ -29,7 +29,8 @@ enum e_score_warning_event
 	_score_warning_team_ten = 0x30
 };
 
-// Both iterators take the caller's storage as words. The pool cursor starts just after the player pointer.
+// Both functions take a pointer to the caller's s_player_iterator cast to long *.
+// The pool cursor starts just after the player pointer.
 
 // Returns true if the iterator advances to a player who has not left the game.
 // A player waiting for a unit counts. Returns false when there are no more.

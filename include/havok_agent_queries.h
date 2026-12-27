@@ -173,7 +173,8 @@ public:
 		void const *other_body, void const *transform_body, void const *input, void *collector);
 };
 
-/* The pair agent reuses its triangle measures to test for negative separation. */
+/* Reports the pair to the collector if either contact has negative separation.
+   The agent reuses the triangle's stored inverse edge lengths and area measurements. */
 class c_havok_capsule_triangle_overlap
 {
 public:

@@ -98,7 +98,9 @@ enum
 };
 CHECK_SIZE(s_breakable_surface_slot, 8);
 
-// The sizes of the events and their fields in bits, and the largest values that the fields can carry.
+// These constants give the estimated event sizes, the widths of individual fields in bits
+// and the largest values the fields can carry. An estimate can differ from the number of bits written.
+// For example, the melee damage estimate omits the extra indices for a breakable surface.
 enum
 {
 	k_melee_action_bits = 2,
@@ -240,7 +242,7 @@ static long player_entity_for_engine(c_game_engine_interface *manager, short ind
 	return id;
 }
 
-// A unit entity represents a biped.
+// Returns the entity type for a biped.
 // Every entity type begins with its name and sizes. The estimate methods write a size in bits with which the sender
 // plans its packets, and the describe methods write a line of text for reports.
 

@@ -1627,7 +1627,8 @@ void ctf_return_objective_home(long object_index, bool skips_detonation)
 
 /* Returns a goal marker less than one unit from the carrier where the team can capture a flag or plant
    a bomb, or NONE. Flags go to a friendly goal and bombs to an enemy goal. In single-defender Assault
-   only the defender's goals count. The separate function and the volatile read match the original's code. */
+   only the defender's goals count. The point copy reads the bits of x, y and z as words 0, 1 and 2.
+   The separate function and the volatile read match the original's code. */
 PRIVATE __forceinline long ctf_search_team_goals(s_slot_table *table, s_ctf_goal_query const &query, long team)
 {
 	long result = NONE;
@@ -1707,8 +1708,9 @@ void ctf_warn_action_blocked(long player_index, bool is_score_refused)
 	}
 }
 
-// Notes whether the round may get extra time: the options allow it, and an item is carried, has a player who
-// can take it nearby, or is a planted bomb.
+// Records whether the round qualifies for overtime. The options must allow it.
+// An item qualifies if a player carries it, a player whose team can carry it is within
+// the pickup radius, or the item is a planted bomb.
 // @retail 0x2431a0
 void ctf_update_overtime_eligibility()
 {
@@ -2270,9 +2272,10 @@ void __stdcall ctf_objective_update(long object_index)
 	}
 }
 
-// Updates the game each tick. Puts the items in order, updates them and notes whether extra time is due. The
-// round ends without a winner if the only defending team has no players left. On a client only the warnings
-// on the HUD are updated.
+// Updates the flags and bombs each tick and checks whether the round qualifies for overtime.
+// Repairs the objective slots and marks carried or displaced items as away from home before
+// updating each item. The round ends without a winner if the only defending team has no
+// players left. A distributed client updates only the HUD warnings.
 // @retail 0x240d70
 void c_game_engine_markers::update()
 {

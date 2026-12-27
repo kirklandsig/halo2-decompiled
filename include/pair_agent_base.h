@@ -35,7 +35,9 @@ public:
 	void havok_pair_agent_linear_cast(void const *first_body, void const *second_body,
 		void const *cast_input, void *hit_collector, void *start_collector);
 
-	/* Sweep the rays in the opposite direction and reverse the hits for both collectors. */
+	/* Sweep the convex body against the rays. The multiray agent expects the rays first,
+	   so move them in the opposite direction and restore the original body order in
+	   the hits for both collectors. */
 	void havok_convex_multiray_agent_cast(void const *convex_body, void const *multiray_body,
 		void const *input, void *collector, void *start_collector);
 };

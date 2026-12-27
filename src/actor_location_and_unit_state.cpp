@@ -105,6 +105,7 @@ bool actor_update_bsp_locations(long actor_index)
 			}
 			else
 			{
+				// Start at node zero, the root of the BSP tree.
 				long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, &point);
 				known_prop->location.leaf_index = leaf;
 				known_prop->location.cluster_index = leaf != NONE ? g_loaded_level_section->leaves[leaf].cluster_index : NONE;

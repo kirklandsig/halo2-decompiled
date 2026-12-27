@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Applying a whole description to a rigid body that already exists. havok_body_apply_motion.cpp has the
-// motion part. Box volume descriptions are applied in havok_query_volume_bounds_update.cpp.
+// Applies entity and motion settings to an existing rigid body. The body keeps its shape, broad phase
+// type, position and rotation. havok_body_apply_motion.cpp handles the motion settings.
+// havok_query_volume_bounds_update.cpp applies box volume descriptions.
 // Havok is a third-party physics library.
 #include "havok_motion_description.h"
 

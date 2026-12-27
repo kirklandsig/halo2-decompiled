@@ -297,6 +297,7 @@ void object_attach_simulation_entity(long object_index, long entity_index)
 	object_dispatch_attach_simulation_entity(object_index);
 }
 
+// Detaches the object's network entity and clears its smoothing flags.
 // The separate declaration keeps this call out of line in the original build.
 __declspec(noinline) void object_detach_simulation_entity(long object_index);
 

@@ -37,7 +37,7 @@ PRIVATE __forceinline void direction_face_point(s_direction_face const *face, ve
 // @retail 0x24f6b0
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction)
 {
-	// The 17 bits can name 32 faces. All invalid faces select the last grid point on face 19.
+	// The 17 bits can name 32 faces. On PC, invalid faces select the last grid point on face 19.
 	PORT_SET_IF(index >> k_direction_face_shift >= k_direction_face_count, index,
 		(k_direction_face_count << k_direction_face_shift) - 1);
 	int signed_index = (int)index;

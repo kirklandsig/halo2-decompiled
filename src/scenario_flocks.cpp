@@ -535,9 +535,11 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 
 // The spawn loop builds flock->active_spawn_mask from the active clusters above the spawn points.
 // A cluster is a region of the level that the game can activate as a unit.
-// The loop uses byte offsets to match the original's code. The loop visits definition->source_count sources.
-// Each source starts with definition->sources[spawn_index].position. The loop finds the cluster above
+// The loop uses byte offsets to match the original's code. FLOCK_FIELD reads or writes the named
+// member of the record. The loop visits definition->source_count sources.
+// Each spawn_point is &definition->sources[spawn_index].position. The loop finds the cluster above
 // that point and tests its bit in g_current_game->active_clusters.
+// The cluster lookup can return NONE. The loop uses its result without checking for NONE.
 #define FLOCK_FIELD(type, base, record, field) (*(type *)((byte *)(base) + (long)offsetof(record, field)))
 
 // Returns true if a member is active or spawning is enabled and a spawn point lies in an active cluster.

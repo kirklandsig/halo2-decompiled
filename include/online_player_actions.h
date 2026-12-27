@@ -77,8 +77,9 @@ bool __fastcall online_squad_can_form(long controller_index);
    received from that player. */
 void __fastcall online_friend_prompt_removal(long controller_index);
 
-/* Begins to accept the selected clan invitation. A user who is in a clan is asked first whether to leave it. The only
-   leader of a clan with other members cannot. */
+/* Begins to accept the selected clan invitation. A user without a clan accepts it directly.
+   The only leader of a clan with other members gets a warning and cannot leave.
+   Other clan members are asked whether to leave their current clan. */
 void __fastcall clan_invite_begin_acceptance(long controller_index);
 
 /* Gives the selected member another e_clan_rank. NONE instead removes the member or cancels a pending invitation.

@@ -46,8 +46,11 @@ struct s_projectile_creation_data
 CHECK_SIZE(s_projectile_creation_data, 0x20);
 CHECK_OFFSET(s_projectile_creation_data, projectile, 0x10);
 
-/* The simulation sends an item's motion and rest state separately. Sizes are in bytes. State and
-   stream arguments passed as longs hold addresses. */
+/* The simulation sends an item's motion and rest state separately. Sizes are in bytes.
+   State and stream arguments passed as longs hold addresses. See simulation_object_state.h
+   for the state records. Items and projectiles use s_simulation_item_state. Weapons extend
+   it with s_simulation_weapon_state. Devices use s_simulation_device_state, which has
+   position and group target fields in place of the item's rest flag. */
 class c_item_type : public c_object_type_definition
 {
 public:
@@ -189,8 +192,9 @@ public:
 	   magazine exists and can hold them. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
-	/* Writes a weapon update and returns true if the bits that mark which fields are present fit.
-	   Check written_flags for the fields sent. The two round counts and battery use travel together. */
+	/* Writes a weapon update and returns true if the bits that mark which fields are present
+	   fit with reserved_bits left over. Check written_flags for the fields sent.
+	   The two round counts and battery use travel together. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
@@ -238,8 +242,9 @@ public:
 	/* Applies motion, then any received position and group target. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
-	/* Writes a device update and returns true if the bits that mark which fields are present fit.
-	   Check written_flags for the fields sent. Each position is a separate 14-bit fraction. */
+	/* Writes a device update and returns true if the bits that mark which fields are present
+	   fit with reserved_bits left over. Check written_flags for the fields sent.
+	   Each position is a separate 14-bit fraction. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);

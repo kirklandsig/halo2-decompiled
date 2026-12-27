@@ -1,6 +1,7 @@
-/* Where the original rounds a number and where it does not. Its float unit holds a number exactly until the code stores
-   it. Another compiler rounds in other places, and then bodies, vehicles and players would move a little differently.
-   These names say what the original does. In the matching build each is the plain expression, or nothing at all. */
+/* Marks where the original rounds a result to float precision and where it keeps extra precision.
+   The floating-point unit can keep extra precision until the code stores the result as a float.
+   Another compiler can round at different steps and change how bodies, vehicles and players move.
+   In the matching build these names leave the original expressions and types in place or expand to nothing. */
 
 #ifndef FLOAT_ROUNDING_H
 #define FLOAT_ROUNDING_H
@@ -24,8 +25,10 @@ typedef double unrounded_real;
 
 #else
 
-/* No brackets here: with them the original compiler makes other code of a difference or of a changed sign
-   (havok_contact_build, interpolate_sweep). So give these names no sum that a factor follows. */
+/* Leave the macro arguments without enclosing parentheses to match the original's code.
+   Parentheses change the code the original compiler generates for subtraction or a change of sign
+   (havok_contact_build, interpolate_sweep). Do not pass a sum to these macros and then multiply
+   the result. The multiplication would apply only to the last term. */
 #undef PORT_ROUNDED
 #define PORT_ROUNDED(x) x
 #define PORT_ROUND(variable)

@@ -222,8 +222,8 @@ void network_session_expire_reservations(c_network_game_session *session)
 	}
 }
 
-// Returns how many more players can join. Joined players already count against the limit,
-// so only unfilled reservations cost extra slots.
+// Returns the number of places open to players without reservations.
+// Joined players already count against the limit, so only unfilled reservations cost extra slots.
 // @retail 0x62e30
 long network_session_get_open_slot_count(c_network_game_session *session)
 {
@@ -241,7 +241,8 @@ long network_session_get_open_slot_count(c_network_game_session *session)
 // The noinline declaration matches the original's code.
 __declspec(noinline) long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id);
 
-// The host cancels all reservations under the same party session ID and returns the number released.
+// Cancels the host's active reservations for this party session ID and returns the number canceled.
+// The count includes reservations for players who have already joined.
 // @retail 0x62fa0
 long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id)
 {

@@ -241,8 +241,10 @@ void material_detail_update_scales(void)
 		g_material_detail_scales[_material_detail_cutscene] *= 2.0f;
 }
 
-// Sets how a texture stage samples its bitmap. The flags select a border instead of repeating the bitmap and
-// its nearest pixel instead of a blend. Also resets anisotropy, mipmap settings, color sign and alpha kill.
+// Sets how a texture stage samples its bitmap. The flags select a border instead of repeating the bitmap
+// and the nearest pixel instead of a blend. The same filter choice applies between mipmaps, the smaller
+// copies of the bitmap. Resets anisotropy, mipmap bias, maximum mipmap level and color sign.
+// Turns off alpha kill, which discards pixels whose texture has zero alpha.
 // The flags are read through a pointer to match the original's code.
 // @retail 0x47ea0
 void texture_stage_set_sampler_flags(short stage, byte flags)

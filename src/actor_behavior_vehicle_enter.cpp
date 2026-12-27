@@ -205,7 +205,7 @@ long vehicle_get_outermost(long object_index)
 	return result;
 }
 
-// Finds the first seat that can steer among the seats of the outermost vehicle and its variant children.
+// Finds the first steering seat on the outermost vehicle or a unit attached by its model variant.
 // Returns the index in the combined list and gives the owning object. Both are NONE on failure.
 // @retail 0x1b8cc0
 short vehicle_find_driver_seat(long object_index, long *seat_object_index)
@@ -304,9 +304,10 @@ bool actor_can_take_seat(long actor_index, long object_index, short seat_index, 
 	return result;
 }
 
-/* Tells whether one of the vehicle's seats is free for the actor. Boarding seats do not count. False if an
-   actor has reserved any seat, or if an enemy occupies a nonboarding seat. Checking the fit can request
-   animation resources. */
+/* Returns true if the actor can take an ordinary seat and no reservation or enemy blocks the vehicle.
+   Boarding seats let an actor attack a rider. They do not count as ordinary seats.
+   Any actor reservation or an enemy in an ordinary seat rules out the whole vehicle.
+   Checking the fit can request animation resources. */
 // @retail 0x1b8f30
 bool actor_vehicle_has_free_seat(long actor_index, long object_index)
 {

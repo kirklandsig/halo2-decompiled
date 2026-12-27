@@ -19,8 +19,10 @@
 // Advances the search and returns true to request another update after a selection, a reported error
 // or a return to the choice of hosting or searching. A selection counts even if joining fails.
 // The party host asks the first qualifying session to reserve places.
-// Every machine leaves the previous match before joining another. A timeout or a search that ends
-// normally with no selection sends the party back to the choice of hosting or searching.
+// Every machine leaves the previous match before joining another. The host can search while
+// that match closes. It waits to select a result until the match state is zero
+// (_network_session_state_none). A timeout or a search that ends normally with no selection
+// sends the party back to the choice of hosting or searching.
 // @retail 0x70ea0
 bool matchmaking_update_search(c_session_state_matchmaking *state)
 {
