@@ -7,6 +7,7 @@
 #include "data_array.h"
 #include "layout_checks.h"
 #include "equipment.h"
+#include "object_datum.h"
 #include "object_attachment.h"
 #include "sound_play_requests.h"
 #include "object_base_type.h"
@@ -41,12 +42,6 @@ struct s_equipment_object_view
 CHECK_SIZE(s_equipment_object_view, 0x184);
 CHECK_OFFSET(s_equipment_object_view, item_flags, 0x12c);
 
-struct s_equipment_header_view
-{
-	byte unknown00[8];
-	s_equipment_object_view *object;
-};
-
 struct s_scenario_equipment_view
 {
 	byte unknown00[0x34];
@@ -59,8 +54,9 @@ struct s_scenario_equipment_view
 	} flags;
 };
 
-#define EQUIPMENT_GET(index) (((s_equipment_header_view *)g_object_headers->data)[(index) & 0xffff].object)
-#define EQUIPMENT_DEFINITION_GET(index) ((s_pickup_equipment_tag *)g_tag_instances[(index) & 0xffff].bytes)
+/* The object includes the item flags. Its tag supplies the pickup sound. */
+#define EQUIPMENT_GET(index) ((s_equipment_object_view *)OBJECT_DATUM_AT(index))
+#define EQUIPMENT_DEFINITION_GET(index) ((s_pickup_equipment_tag *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 // Applies the scenario's placement flags to equipment. Placed equipment casts no shadow and is exempt
 // from garbage collection. Unless does_accelerate is set, it ignores impulses until pickup.

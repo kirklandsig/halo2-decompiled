@@ -2585,7 +2585,7 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *def
 		vector3f *jitter = &layers->views[view_index].motion.jitter[i];
 		point3f center;
 		real_point3d_set(&center, 0.0f, 0.0f, 0.0f - distance);
-		transform_point(&g_frame_storage.transform, &center, position);
+		transform_point(&g_frame_storage.camera_to_world, &center, position);
 		// The wind moves it, with random variation.
 		real jitter_step = definition->wind.step;
 		jitter_value(&jitter->k, jitter_step);

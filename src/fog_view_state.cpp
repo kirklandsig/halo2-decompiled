@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Combines nearby fog and plane fog, then chooses the background and far clip for the view. */
+/* Combines nearby fog and plane fog, then chooses the background and far clip for the view.
+   The far clip sets the distance beyond which the renderer can omit hidden geometry. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -11,6 +12,7 @@
 #include "fog_state.h"
 #include "render_device.h"
 #include "fog_records.h"
+#include "tag_links.h"
 
 /* Each view clears these three flags. Nothing reads them. */
 bool g_4e64b8;
@@ -18,6 +20,7 @@ bool g_4e64b9;
 bool g_4e64ba;
 point3f g_fog_view_position;
 
+// Limits one channel of the blended background color to the range from zero to one.
 static __forceinline real fog_color_channel_pin(real channel)
 {
 	if (channel < 0.0f)
@@ -108,11 +111,12 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 		if (mode == _fog_mode_plane && fog->plane_tag_index != NONE &&
 			fog->plane_viewer_depth == 0.0f && fog->layers_fraction == 0.0f)
 		{
-			if ((bool)((s_fog_tag_flags *)g_tag_instances[fog->plane_tag_index & 0xffff].bytes)->draws_layers_with_plane)
+			if ((bool)((s_fog_tag_flags *)g_tag_instances[fog->plane_tag_index & k_tag_index_mask].bytes)->draws_layers_with_plane)
 				fog->draws_layers_with_plane = true;
 		}
 		if (fog->sheets_tag_index != NONE)
-			fog->draws_sheets_early = (bool)((s_fog_tag_flags *)g_tag_instances[fog->sheets_tag_index & 0xffff].bytes)->draws_sheets_early;
+			fog->draws_sheets_early =
+				(bool)((s_fog_tag_flags *)g_tag_instances[fog->sheets_tag_index & k_tag_index_mask].bytes)->draws_sheets_early;
 		g_fog_gamma_weight = fog->gamma_weight;
 		g_fog_gamma = fog->target_gamma;
 	}

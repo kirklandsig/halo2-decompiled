@@ -30,6 +30,7 @@
 #include "camera_effects.h"
 #include "player_control_view.h"
 #include "first_person_user_unit.h"
+#include "first_person_users.h"
 #include "marker_accessors.h"
 #include "object_transforms.h"
 #include "object_attachment.h"
@@ -102,11 +103,7 @@ enum
 	k_emblem_flag_0 = 1,
 	k_emblem_flag_1 = 2,
 	k_emblem_flag_2 = 4,
-	k_all_appearance_colors = 0xf,
-	_first_person_character_0 = 0,
-	_first_person_character_1 = 1,
-	_multiplayer_representation_0 = 2,
-	_multiplayer_representation_1 = 3
+	k_all_appearance_colors = 0xf
 };
 
 #define k_emblem_foreground_scale 0.015625f
@@ -1044,13 +1041,13 @@ void player_get_representation(long player_index, long *unit_tag_index, long *mo
 
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{
-		if (index == _first_person_character_0)
+		if (index == _first_person_character_standard_hud)
 		{
-			index = _multiplayer_representation_0;
+			index = _multiplayer_representation_standard_hud;
 		}
-		else if (index == _first_person_character_1)
+		else if (index == _first_person_character_alternate_hud)
 		{
-			index = _multiplayer_representation_1;
+			index = _multiplayer_representation_alternate_hud;
 		}
 	}
 
@@ -1101,13 +1098,13 @@ void __stdcall player_set_local_user(long player_index, long user_index)
 
 			if (g_current_game->game_type == _game_state_multiplayer)
 			{
-				if (representation_index == _first_person_character_0)
+				if (representation_index == _first_person_character_standard_hud)
 				{
-					representation_index = _multiplayer_representation_0;
+					representation_index = _multiplayer_representation_standard_hud;
 				}
-				else if (representation_index == _first_person_character_1)
+				else if (representation_index == _first_person_character_alternate_hud)
 				{
-					representation_index = _multiplayer_representation_1;
+					representation_index = _multiplayer_representation_alternate_hud;
 				}
 			}
 			first_person_user_set_unit(player->unit_index, player->user_index, representation_index);
@@ -1520,13 +1517,13 @@ void player_set_unit(long player_index, long unit_index)
 				long representation = player->settings.representation_index;
 				if (g_current_game->game_type == _game_state_multiplayer)
 				{
-					if (representation == _first_person_character_0)
+					if (representation == _first_person_character_standard_hud)
 					{
-						representation = _multiplayer_representation_0;
+						representation = _multiplayer_representation_standard_hud;
 					}
-					else if (representation == _first_person_character_1)
+					else if (representation == _first_person_character_alternate_hud)
 					{
-						representation = _multiplayer_representation_1;
+						representation = _multiplayer_representation_alternate_hud;
 					}
 				}
 				first_person_user_set_unit(unit_index, player->user_index, representation);

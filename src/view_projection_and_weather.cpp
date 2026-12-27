@@ -1248,7 +1248,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 					}
 					else
 					{
-						transform_point(&g_frame_storage.transform, &local, &vertex->position);
+						transform_point(&g_frame_storage.camera_to_world, &local, &vertex->position);
 					}
 				}
 

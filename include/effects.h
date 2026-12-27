@@ -236,7 +236,7 @@ struct s_effect_part
 	word faces_down : 1;
 	word seeks_free_space : 1;
 	word is_detached : 1;
-	word flag3 : 1;
+	word : 1;
 	word always_places_decal : 1;
 	word : 11;
 	dword base_group_tag;
@@ -419,13 +419,13 @@ struct s_particle_system_datum
 		struct
 		{
 			word is_emitting : 1;
-			word flag1 : 1;
-			word flag2 : 1;
+			word : 1;
+			word : 1;
 			word simulates_particles : 1;
 			word stops_on_first_expiry : 1;
 			word persists_offscreen : 1;
 			word recycles_particles : 1;
-			word flag7 : 1;
+			word : 1;
 			word has_current_emission : 1;
 			word has_previous_emission : 1; /* Read separately by s_particle_system_flags_view in particle_emitter_placement.cpp. */
 			word is_in_sky : 1;
@@ -527,7 +527,8 @@ extern s_record_pool *g_particle_location_pool;
 /* The group code of a tag. The low 16 bits of the index are signed here, unlike in TAG_GET. */
 #define TAG_GROUP(index) (g_tag_instances[(short)(index)].group_tag)
 
-/* Returns the live record if the high 16 bits match its salt, or null for NONE or a stale index. */
+/* Returns the live record or null for NONE or a stale index. The high 16 bits must match
+   the salt, which distinguishes successive occupants of the slot. A free slot has salt zero. */
 static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_index)
 {
 	byte *result = 0;
@@ -540,7 +541,8 @@ static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_i
 		{
 			byte *datum = data->data + data->size * index;
 
-			if (*(short *)datum != 0 && *(short *)datum == (datum_index >> k_record_pool_salt_shift))
+			if (((s_record_pool_slot *)datum)->salt != 0 &&
+				((s_record_pool_slot *)datum)->salt == (datum_index >> k_record_pool_salt_shift))
 				result = datum;
 		}
 	}
@@ -577,6 +579,7 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 {
 	c_particle_tag_interface *result = 0;
 
+	/* Only the common view of the virtual methods is defined here. */
 	switch (TAG_GROUP(tag_index))
 	{
 	case _tag_code_particle:
