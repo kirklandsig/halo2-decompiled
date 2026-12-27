@@ -2,10 +2,17 @@
 // The three-axis sweep tracks overlaps as boxes enter and leave the scene.
 // Start with havok_sweep_add_box or havok_sweep_remove_box. Both call
 // havok_sweep_mark_x_overlaps to find candidates before testing y and z.
+// Each ordinary box stores its owner's address. A grid box stores a byte offset into cells with its low bit set.
 // The sweep reports pairs of owners for ordinary boxes and keeps a separate list of boxes in each grid cell.
 #include "havok_sweep_search.h"
-
 #include "sweep_index_updater.h"
+
+// An empty byte lets the overlap scan skip eight boxes at once.
+enum
+{
+	k_havok_sweep_boxes_per_byte = 1 << k_havok_sweep_byte_shift,
+	k_havok_sweep_byte_mask = (1 << k_havok_sweep_boxes_per_byte) - 1
+};
 
 inline long havok_sweep_get_box_count(c_havok_axis_sweep const &sweep)
 {
@@ -13,12 +20,12 @@ inline long havok_sweep_get_box_count(c_havok_axis_sweep const &sweep)
 }
 
 // Returns the position of the box in the cell, or -1 if the box is absent.
-__forceinline long havok_sweep_find_cell_member(s_havok_sweep_grid_cell const *cell, unsigned short value)
+__forceinline long havok_sweep_find_cell_member(s_havok_sweep_grid_cell const *cell, unsigned short box_index)
 {
 	long const count = cell->boxes.size;
 	for (long index = 0; index < count; index++)
 	{
-		if (cell->boxes.data[index] == value)
+		if (cell->boxes.data[index] == box_index)
 		{
 			return index;
 		}
@@ -30,7 +37,8 @@ __forceinline long havok_sweep_find_cell_member(s_havok_sweep_grid_cell const *c
 // the lower endpoint, then adds boxes that start before the upper endpoint.
 __forceinline void havok_sweep_mark_x_overlaps(c_havok_axis_sweep *sweep, int count, int low_value, int low_slot, int high_slot, long *bits)
 {
-	havok_sweep_clear_flag_blocks(bits, count >> 3);
+	// Both callers reserve an extra block because the clear always writes a full final block.
+	havok_sweep_clear_flag_blocks(bits, count >> k_havok_sweep_byte_shift);
 	s_havok_sweep_endpoint *data = sweep->axes[0].data;
 	s_havok_sweep_endpoint *endpoint = data + 1;
 	if (sweep->boundary_count)
@@ -57,7 +65,7 @@ __forceinline void havok_sweep_mark_x_overlaps(c_havok_axis_sweep *sweep, int co
 				s_havok_sweep_endpoint *end = sweep->axes[0].data + cell_box.slots[_havok_sweep_slot_upper_x];
 				while (endpoint < end)
 				{
-					if ((endpoint->value & 1) == 0)
+					if ((endpoint->value & k_havok_sweep_upper_flag) == 0)
 					{
 						havok_sweep_clear_box_bit(bits, endpoint->id);
 					}
@@ -68,6 +76,8 @@ __forceinline void havok_sweep_mark_x_overlaps(c_havok_axis_sweep *sweep, int co
 			endpoint = data + cell_box.slots[_havok_sweep_slot_lower_x] + 1;
 		}
 	}
+
+	// Crossing both ends of a box cancels its bit. Boxes spanning low_slot keep theirs.
 	s_havok_sweep_endpoint *end = data + low_slot;
 	while (endpoint < end)
 	{
@@ -80,7 +90,7 @@ __forceinline void havok_sweep_mark_x_overlaps(c_havok_axis_sweep *sweep, int co
 		end = sweep->axes[0].data + high_slot;
 		while (endpoint < end)
 		{
-			if ((endpoint->value & 1) == 0)
+			if ((endpoint->value & k_havok_sweep_upper_flag) == 0)
 			{
 				havok_sweep_toggle_box_bit(bits, endpoint->id);
 			}
@@ -98,17 +108,17 @@ __forceinline void havok_sweep_report_new_overlaps(c_havok_axis_sweep *sweep, lo
 	pair.first = owner;
 	long *word = bits;
 	s_havok_sweep_box *group = sweep->elements.data;
-	long *end = bits + (sweep->elements.size >> 5) + 1;
-	for (; word < end; group += 32, word++)
+	long *end = bits + (sweep->elements.size >> k_havok_sweep_word_shift) + 1;
+	for (; word < end; group += k_havok_sweep_boxes_per_word, word++)
 	{
 		s_havok_sweep_box *other = group;
 		unsigned long found = *word;
 		while (found)
 		{
-			if ((found & 0xff) == 0)
+			if ((found & k_havok_sweep_byte_mask) == 0)
 			{
-				other += 8;
-				found >>= 8;
+				other += k_havok_sweep_boxes_per_byte;
+				found >>= (long)k_havok_sweep_boxes_per_byte;
 				continue;
 			}
 			if (found & 1)
@@ -117,14 +127,14 @@ __forceinline void havok_sweep_report_new_overlaps(c_havok_axis_sweep *sweep, lo
 				havok_sweep_has_yz_gap(box, *other, apart);
 				if (!apart)
 				{
-					if ((other->owner & 1) == 0)
+					if ((other->owner & k_havok_sweep_cell_flag) == 0)
 					{
 						pair.second = other->owner;
 						pairs->append(pair);
 					}
 					else
 					{
-						((s_havok_sweep_grid_cell *)((char *)sweep->cells + (other->owner & ~1)))
+						((s_havok_sweep_grid_cell *)((char *)sweep->cells + (other->owner & ~k_havok_sweep_cell_flag)))
 							->boxes.append((unsigned short)index);
 					}
 				}
@@ -144,17 +154,17 @@ __forceinline void havok_sweep_report_ended_overlaps(c_havok_axis_sweep *sweep, 
 	pair.first = owner;
 	s_havok_sweep_box *group = sweep->elements.data;
 	long *word = bits;
-	long *end = bits + (havok_sweep_get_box_count(*sweep) >> 5) + 1;
-	for (; word < end; group += 32, word++)
+	long *end = bits + (havok_sweep_get_box_count(*sweep) >> k_havok_sweep_word_shift) + 1;
+	for (; word < end; group += k_havok_sweep_boxes_per_word, word++)
 	{
 		s_havok_sweep_box *other = group;
 		unsigned long found = *word;
 		while (found)
 		{
-			if ((found & 0xff) == 0)
+			if ((found & k_havok_sweep_byte_mask) == 0)
 			{
-				other += 8;
-				found >>= 8;
+				other += k_havok_sweep_boxes_per_byte;
+				found >>= (long)k_havok_sweep_boxes_per_byte;
 				continue;
 			}
 			if (found & 1)
@@ -163,14 +173,14 @@ __forceinline void havok_sweep_report_ended_overlaps(c_havok_axis_sweep *sweep, 
 				havok_sweep_has_yz_gap(box, *other, apart);
 				if (!apart)
 				{
-					if ((other->owner & 1) == 0)
+					if ((other->owner & k_havok_sweep_cell_flag) == 0)
 					{
 						pair.second = other->owner;
 						pairs->append(pair);
 					}
 					else
 					{
-						s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)sweep->cells + (other->owner & ~1));
+						s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)sweep->cells + (other->owner & ~k_havok_sweep_cell_flag));
 						cell->boxes.remove_at(havok_sweep_find_cell_member(cell, (unsigned short)index));
 					}
 				}
@@ -197,12 +207,13 @@ void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_bounds const *
 		&element.slots[_havok_sweep_slot_lower_y], &element.slots[_havok_sweep_slot_upper_y]);
 	axes[2].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[2], (unsigned short)box.high[2],
 		&element.slots[_havok_sweep_slot_lower_z], &element.slots[_havok_sweep_slot_upper_z]);
+	// The updater treats the six slots and the owner as two groups of four 16-bit lanes.
 	((c_havok_sweep_index_updater *)this)->havok_sweep_shift_slots_up((s_havok_sweep_box_slots *)data, index, element.slots);
 	element.owner = (long)owner;
 	*owner = index;
 	{
 		int const count = elements.size;
-		s_havok_stack_long_array overlaps((count >> 5) + 4);
+		s_havok_stack_long_array overlaps((count >> k_havok_sweep_word_shift) + k_havok_sweep_words_per_block);
 		long *bits = overlaps.data;
 		havok_sweep_mark_x_overlaps(this, count, box.low[0],
 			element.slots[_havok_sweep_slot_lower_x], element.slots[_havok_sweep_slot_upper_x], bits);
@@ -213,6 +224,7 @@ void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_bounds const *
 // Closes both gaps on each axis and adjusts the stored indices of the remaining endpoints.
 __forceinline void havok_sweep_remove_box_endpoints(c_havok_axis_sweep *sweep, s_havok_sweep_box *data, unsigned long count, s_havok_sweep_box &box)
 {
+	// Removal moves each coordinate and box index together as a single word.
 	((c_havok_endpoint_array_view *)&sweep->axes[0])->remove_two(
 		box.slots[_havok_sweep_slot_lower_x], box.slots[_havok_sweep_slot_upper_x]);
 	((c_havok_endpoint_array_view *)&sweep->axes[1])->remove_two(
@@ -232,7 +244,7 @@ void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_sweep_pair_
 	unsigned long const index = *owner;
 	s_havok_sweep_box &box = elements.data[index];
 	{
-		s_havok_stack_long_array overlaps(((int)count >> 5) + 4);
+		s_havok_stack_long_array overlaps(((int)count >> k_havok_sweep_word_shift) + k_havok_sweep_words_per_block);
 		long *bits = overlaps.data;
 		havok_sweep_mark_x_overlaps(this, (int)count, axes[0].data[box.slots[_havok_sweep_slot_lower_x]].value,
 			box.slots[_havok_sweep_slot_lower_x], box.slots[_havok_sweep_slot_upper_x], bits);
@@ -247,7 +259,7 @@ void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_sweep_pair_
 		axes[0].data[box.slots[_havok_sweep_slot_lower_x]].id = (unsigned short)index;
 		axes[0].data[box.slots[_havok_sweep_slot_upper_x]].id = (unsigned short)index;
 		// A cell has endpoints of its own only on x. Its y and z slots refer to the sentinels.
-		if ((box.owner & 1) == 0)
+		if ((box.owner & k_havok_sweep_cell_flag) == 0)
 		{
 			axes[1].data[box.slots[_havok_sweep_slot_lower_y]].id = (unsigned short)index;
 			axes[1].data[box.slots[_havok_sweep_slot_upper_y]].id = (unsigned short)index;
@@ -257,9 +269,10 @@ void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_sweep_pair_
 		}
 		else
 		{
-			((s_havok_sweep_grid_cell *)((char *)cells + (box.owner & ~1)))->box = (unsigned short)index;
+			((s_havok_sweep_grid_cell *)((char *)cells + (box.owner & ~k_havok_sweep_cell_flag)))->box = (unsigned short)index;
 		}
-		if (boundary_count && (box.owner & 1) == 0)
+
+		if (boundary_count && (box.owner & k_havok_sweep_cell_flag) == 0)
 		{
 			// Cell k marks boundary k + 1 along x. Include the preceding cell only if its
 			// upper endpoint follows the moved box's lower endpoint.

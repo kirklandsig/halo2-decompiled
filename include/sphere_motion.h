@@ -99,8 +99,8 @@ protected:
 		havok_motion_step_with_quaternion(&step->delta_time);
 	}
 
-	/* Replay the saved velocities for duration times fraction seconds. Negative times rewind. */
-	void havok_sphere_motion_replay_velocities(float duration, float fraction);
+	/* Replay the saved velocities for the product of the two time factors in seconds. Negative times rewind. */
+	void havok_sphere_motion_replay_velocities(float first_time_factor, float second_time_factor);
 
 	/* Add the torque of a force that acts at a point (push_at). */
 	void add_point_torque(__m128 const &added_torque);

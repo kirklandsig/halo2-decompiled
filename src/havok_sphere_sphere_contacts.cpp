@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The sphere pair agent keeps one contact ID while the gap stays below the tolerance.
 // It returns the ID to the owner as soon as the gap reaches that limit.
+#include "havok_shuffle_orders.h"
 #include "havok_shape_type_names.h"
 #include "sphere_pair_agent.h"
 #include "havok_timer_marks.h"
@@ -45,8 +46,9 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body con
 	__m128 offset = _mm_sub_ps(a_position, b_position);
 	__m128 squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_y), squares)));
+
 	// A small gap can still count as contact.
 	float const reach = input->tolerance + b_shape->radius + a_shape->radius;
 	if (distance_squared < reach * reach)
@@ -58,7 +60,7 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body con
 		{
 			float inverse = 1.0f / (float)sqrt(distance_squared);
 			__m128 scale = _mm_set_ss(inverse);
-			contact.normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), offset);
+			contact.normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_splat_x), offset);
 			gap = distance_squared * inverse - (a_shape->radius + b_shape->radius);
 		}
 		else
@@ -67,8 +69,9 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body con
 			gap = -(a_shape->radius + b_shape->radius);
 		}
 		__m128 along = _mm_set_ss(gap * 0.5f + b_shape->radius);
-		contact.position = _mm_add_ps(b_position, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), contact.normal));
+		contact.position = _mm_add_ps(b_position, _mm_mul_ps(_mm_shuffle_ps(along, along, k_shuffle_splat_x), contact.normal));
 		contact.position_and_distance[3] = gap;
+
 		// The same ID follows the contact as the spheres move.
 		if (unsigned_contact_id == k_havok_contact_id_none)
 		{

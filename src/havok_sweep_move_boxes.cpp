@@ -5,6 +5,8 @@
 // and which grid cells contain each box.
 #include "havok_sweep_quantization.h"
 
+enum { k_havok_sweep_slot_sign_bit = 0x8000 };
+
 // Returns zero if the boxes overlap on both x and z, or the sign bit if either axis has a gap.
 // A negative difference between an upper slot and the opposite lower slot signals a gap.
 // The sign bit combines the tests in both directions on both axes.
@@ -14,7 +16,7 @@ __forceinline unsigned long havok_sweep_has_xz_gap(s_havok_sweep_box const &box,
 	short const b = box.slots[_havok_sweep_slot_upper_z] - other.slots[_havok_sweep_slot_lower_z];
 	short const c = other.slots[_havok_sweep_slot_upper_x] - box.slots[_havok_sweep_slot_lower_x];
 	short const d = other.slots[_havok_sweep_slot_upper_z] - box.slots[_havok_sweep_slot_lower_z];
-	return ((a | b) | (c | d)) & 0x8000;
+	return ((a | b) | (c | d)) & k_havok_sweep_slot_sign_bit;
 }
 
 // Returns zero if the boxes overlap on both x and y, or the sign bit if either axis has a gap.
@@ -24,7 +26,7 @@ __forceinline unsigned long havok_sweep_has_xy_gap(s_havok_sweep_box const &box,
 	short const b = box.slots[_havok_sweep_slot_upper_x] - other.slots[_havok_sweep_slot_lower_x];
 	short const c = other.slots[_havok_sweep_slot_upper_y] - box.slots[_havok_sweep_slot_lower_y];
 	short const d = other.slots[_havok_sweep_slot_upper_x] - box.slots[_havok_sweep_slot_lower_x];
-	return ((a | b) | (c | d)) & 0x8000;
+	return ((a | b) | (c | d)) & k_havok_sweep_slot_sign_bit;
 }
 
 // Returns true if the boxes have a gap on either of the two axes other than the given one.
@@ -35,11 +37,11 @@ __forceinline bool havok_sweep_is_separated_elsewhere(int axis, s_havok_sweep_bo
 }
 
 // Returns the position of the box in the cell, or -1 if the box is absent.
-__forceinline long havok_sweep_cell_find_box(s_havok_sweep_grid_cell const *cell, unsigned short value)
+__forceinline long havok_sweep_cell_find_box(s_havok_sweep_grid_cell const *cell, unsigned short box_index)
 {
 	for (long position = 0; position < cell->boxes.size; position++)
 	{
-		if (cell->boxes.data[position] == value)
+		if (cell->boxes.data[position] == box_index)
 		{
 			return position;
 		}
@@ -105,6 +107,7 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 	int const low_slot = axis == 0 ? _havok_sweep_slot_lower_x : axis == 1 ? _havok_sweep_slot_lower_y : _havok_sweep_slot_lower_z;
 	int const high_slot = axis == 0 ? _havok_sweep_slot_upper_x : axis == 1 ? _havok_sweep_slot_upper_y : _havok_sweep_slot_upper_z;
 	s_havok_sweep_axis &endpoints = sweep->axes[axis];
+
 	// Move the ends outward before moving either inward so they never cross each other.
 	{
 		int position = box.slots[low_slot];
@@ -135,6 +138,8 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 		}
 		endpoint->value = (unsigned short)new_low;
 	}
+
+	// The upper end can also open overlaps as it moves right.
 	{
 		s_havok_sweep_endpoint *endpoint = endpoints.data + box.slots[high_slot];
 		int value;
@@ -159,10 +164,11 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 			}
 		}
 	}
+
+	// The inward passes can end overlaps opened by the outward passes above.
 	{
 		s_havok_sweep_endpoint *endpoint = endpoints.data + box.slots[high_slot];
 		int value;
-		// The inward passes can end overlaps opened by the outward passes above.
 		while (new_high < (value = endpoint[-1].value))
 		{
 			endpoint--;
@@ -185,6 +191,8 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 		}
 		endpoint->value = (unsigned short)new_high;
 	}
+
+	// The lower end leaves intervals behind as it moves right.
 	{
 		s_havok_sweep_endpoint *endpoint = endpoints.data + box.slots[low_slot];
 		int value;

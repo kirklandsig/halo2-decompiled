@@ -3,6 +3,7 @@
 // query for the closest points of two spheres, once for a pair with an agent and once without.
 // The query reports a point on the second sphere when the gap between
 // the surfaces is less than the tolerance. The normal points towards the first sphere.
+#include "havok_shuffle_orders.h"
 #include "havok_referenced_objects.h"
 #include "havok_timer_marks.h"
 #include <math.h>
@@ -23,7 +24,7 @@ extern __declspec(align(16)) const float g_havok_identity_transform[16];
 inline __m128 havok_sphere_pair_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
 // The point's fourth component holds the signed gap. Negative values indicate overlap.
@@ -56,8 +57,8 @@ static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere
 	__m128 const offset = _mm_sub_ps(position_a, position_b);
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_y), squares)));
 	float const reach = input->tolerance + sphere_b->radius + sphere_a->radius;
 	if (distance_squared < reach * reach)
 	{

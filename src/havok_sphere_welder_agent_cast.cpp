@@ -12,20 +12,21 @@
 void c_havok_tree_linear_cast::havok_reversed_sphere_welder_cast(
 	void const *wrapper_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {
+	// The generic cast supplies a path and a body whose shape wraps the tree.
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector first(query->direction, collector);
+	c_havok_reversed_cast_collector hit_collector(query->direction, collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapper_body;
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, start_collector);
+		c_havok_reversed_cast_collector start_contact_collector(query->direction, start_collector);
 		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-		havok_tree_agent_linear_cast(sphere_body, &child, &swapped, &first, &second);
+		havok_tree_agent_linear_cast(sphere_body, &child, &swapped, &hit_collector, &start_contact_collector);
 	}
 	else
 	{
 		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-		havok_tree_agent_linear_cast(sphere_body, &child, &swapped, &first, 0);
+		havok_tree_agent_linear_cast(sphere_body, &child, &swapped, &hit_collector, 0);
 	}
 }

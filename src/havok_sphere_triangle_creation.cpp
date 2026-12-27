@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The two factories create agents that track a sphere and triangle in either body order.
 // Each agent caches the barycentric terms for projecting the sphere centre onto the triangle.
+// These terms give the weights of the three corners at the projected point.
 // The welder calls havok_sphere_triangle_get_contact separately for each triangle
 // so it can discard edge and corner hits that duplicate a contact at the same or a smaller distance.
 #include <xmmintrin.h>
@@ -9,12 +10,14 @@
 #include "havok_sphere_triangle.h"
 #include "havok_sphere_triangle_creation.h"
 
+// Creates the sphere-first agent with no contact yet.
 // @retail 0x2f0e70
 c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *sphere_body, s_havok_sphere_query_triangle const **triangle_body, s_havok_transform_factory_table **collision_input, long contact_owner)
 {
 	return new c_havok_sphere_triangle_agent(triangle_body, contact_owner);
 }
 
+// Creates the triangle-first agent, which reverses the sphere-first results.
 // @retail 0x2f0ef0
 c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **triangle_body, c_havok_transform_type_view **sphere_body, s_havok_transform_factory_table **collision_input, long contact_owner)
 {
@@ -73,7 +76,7 @@ int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body 
 	if (radii + input->tolerance > closest.distance)
 	{
 		__m128 const single = _mm_set_ss(triangle->radius - closest.distance);
-		__m128 const scale = _mm_shuffle_ps(single, single, 0);
+		__m128 const scale = _mm_shuffle_ps(single, single, _MM_SHUFFLE(0, 0, 0, 0));
 		s_havok_sphere_triangle_test_point point;
 		point = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
 		contact->normal = closest.normal;
