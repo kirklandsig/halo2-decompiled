@@ -15,12 +15,12 @@ public:
 	__forceinline c_havok_pair_ray_body(const s_shape_query_body *body)
 	{
 		parent = body;
-		placement = body->range.placement;
+		placement = body->key_and_placement.placement;
 	}
 
 	__forceinline void set_shape(c_havok_pair_ray_target *ray_target)
 	{
-		key = parent->range.key;
+		key = parent->key_and_placement.key;
 		shape = ray_target;
 	}
 };

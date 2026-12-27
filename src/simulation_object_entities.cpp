@@ -812,7 +812,7 @@ void c_projectile_impact_effect_event::encode(long data_size, void const *payloa
 	write_seven_bit_fraction(stream, event->first_scale);
 	write_seven_bit_fraction(stream, event->second_scale);
 	bitstream_write_direction(stream, &event->direction);
-	simulation_write_position(stream, (real const *)&event->position, k_impact_position_bits, true);
+	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
 	bitstream_write_direction(stream, &event->normal);
 	bitstream_write_buffer(stream, &event->material_index, k_impact_material_bits);
 }
@@ -826,7 +826,7 @@ void c_projectile_object_impact_effect_event::encode(long data_size, void const 
 	write_seven_bit_fraction(stream, event->first_scale);
 	write_seven_bit_fraction(stream, event->second_scale);
 	bitstream_write_direction(stream, &event->direction);
-	simulation_write_position(stream, (real const *)&event->position, k_impact_position_bits, true);
+	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
 	bitstream_write_direction(stream, &event->normal);
 	bitstream_write_buffer(stream, &event->material_index, k_impact_material_bits);
 	stream_write_checked(stream, event->node_index, k_impact_node_bits);
@@ -843,7 +843,7 @@ bool c_projectile_impact_effect_event::decode(long data_size, void *payload, s_b
 	event->second_scale = read_impact_scale(stream);
 	long packed_direction = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_direction, &event->direction);
-	simulation_read_position(stream, (real *)&event->position, k_impact_position_bits);
+	simulation_read_position(stream, event->position.n, k_impact_position_bits);
 	long packed_normal = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_normal, &event->normal);
 	bitstream_read_buffer(stream, &event->material_index, k_impact_material_bits);
@@ -861,7 +861,7 @@ bool c_projectile_object_impact_effect_event::decode(long data_size, void *paylo
 	event->second_scale = read_impact_scale(stream);
 	long packed_direction = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_direction, &event->direction);
-	simulation_read_position(stream, (real *)&event->position, k_impact_position_bits);
+	simulation_read_position(stream, event->position.n, k_impact_position_bits);
 	long packed_normal = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_normal, &event->normal);
 	bitstream_read_buffer(stream, &event->material_index, k_impact_material_bits);
@@ -908,7 +908,7 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 		!(event->first_scale < 0.0f || event->first_scale > 1.0f || event->second_scale < 0.0f || event->second_scale > 1.0f))
 	{
 		projectile_play_impact_effects(event->definition_index, event->first_scale, event->second_scale, &event->direction,
-			(point3f const *)&event->position, &event->normal, event->material_index, false, NONE, NONE, false);
+			&event->position.xyz, &event->normal, event->material_index, false, NONE, NONE, false);
 	}
 	return true;
 }
@@ -920,10 +920,10 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 long c_weapon_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
 	s_simulation_weapon_state *update = (s_simulation_weapon_state *)state;
-	long object_offset = (object_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
+	long header_offset = (object_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
 	s_replicated_weapon *object =
-		(s_replicated_weapon *)((s_simulation_object_header *)(object_offset + g_object_headers->data))->object;
-	long result = ((c_item_type *)this)->c_item_type::collect_object_changes(object_index, requested_flags & k_item_update_mask,
+		(s_replicated_weapon *)((s_simulation_object_header *)(header_offset + g_object_headers->data))->object;
+	long result = c_item_type::collect_object_changes(object_index, requested_flags & k_item_update_mask,
 		sizeof(s_simulation_item_state), state);
 	dword requested_fields = requested_flags;
 	// The weapon tag is read after the item changes.
@@ -1610,13 +1610,13 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 		projectile_index = object_new_from_placement(creation);
 	if (projectile_index != NONE)
 	{
-		long offset = (projectile_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
-		s_object_view *object = ((s_simulation_object_header *)(g_object_headers->data + offset))->object;
+		long header_offset = (projectile_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
+		s_object_view *object = ((s_simulation_object_header *)(g_object_headers->data + header_offset))->object;
 		// This is object->map_item_index. The store through a byte pointer stands to match the original's code.
 		((byte *)object)[offsetof(s_object_view, map_item_index)] = info->map_item_index;
 		if (fields->projectile.has_speed_override)
 		{
-			object = ((s_simulation_object_header *)(g_object_headers->data + offset))->object;
+			object = ((s_simulation_object_header *)(g_object_headers->data + header_offset))->object;
 			dword_flag_set(&((s_projectile *)object)->projectile.flags, _projectile_speed_override_bit, true);
 		}
 		// The target needs a local object. projectile_get_target_point uses the marker index
@@ -1637,7 +1637,7 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 		// Creation can set the tracer bit even when the sender left it clear.
 		if (!fields->projectile.is_tracer)
 		{
-			object = ((s_simulation_object_header *)(g_object_headers->data + offset))->object;
+			object = ((s_simulation_object_header *)(g_object_headers->data + header_offset))->object;
 			dword_flag_set(&((s_projectile *)object)->projectile.flags, _projectile_tracer_bit, false);
 		}
 	}
@@ -1649,6 +1649,6 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 // @retail 0xa2120
 long c_weapon_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
-	return ((c_item_type *)this)->c_item_type::place_object(sizeof(s_item_creation_data),
+	return c_item_type::place_object(sizeof(s_item_creation_data),
 		info, flags, sizeof(s_simulation_item_state), state);
 }

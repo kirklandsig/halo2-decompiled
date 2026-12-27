@@ -358,7 +358,8 @@ struct s_message_parameters_update
 			byte addresses[MAXIMUM_PLAYERS_PER_SESSION][sizeof(s_machine_address)];
 			/* Space for the local machine flag, address and trailing byte in s_game_options.
 			   Each machine supplies its own flag and address when it starts the game. */
-			byte unknown61c[8];
+			byte local_machine_fields[offsetof(s_game_options, players) -
+				offsetof(s_game_options, local_machine_valid)];
 		};
 	};
 	s_message_parameters_update_player entries[MAXIMUM_PLAYERS_PER_SESSION];

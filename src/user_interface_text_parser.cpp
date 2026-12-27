@@ -414,7 +414,7 @@ void __stdcall parse_player_gamertag(long text_token, word *buffer)
 // @retail 0x22d730
 void __stdcall parse_countdown(long text_token, word *buffer)
 {
-	if (session_lobby_is_starting())
+	if (session_lobby_is_counting_down_starting_or_playing())
 	{
 		long seconds = session_lobby_countdown_seconds();
 		long minutes = seconds / k_seconds_per_minute;

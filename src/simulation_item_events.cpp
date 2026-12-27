@@ -188,7 +188,7 @@ void c_item_type::estimate_creation_bits(long entity, long observers, long *bits
 // @retail 0xa3d60
 void c_item_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
-	s_item_creation_data *creation = (s_item_creation_data *)creation_data;
+	s_item_creation_data *creation = creation_data;
 	item_creation_data_clear(creation);
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	creation->definition_index = object->definition_index;
@@ -256,6 +256,7 @@ void c_projectile_type::on_identifier_changed(s_simulation_entity *entity)
 // @retail 0xa0b00
 void c_projectile_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
+	// The projectile record starts with the item fields and adds the firing player and target.
 	s_projectile_creation_data *creation = (s_projectile_creation_data *)creation_data;
 	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(object_index);
 	memset(creation, 0, sizeof(s_projectile_creation_data));
@@ -318,7 +319,7 @@ long c_weapon_type::get_creation_update_mask()
 // @retail 0xa1eb0
 void c_weapon_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
-	s_item_creation_data *creation = (s_item_creation_data *)creation_data;
+	s_item_creation_data *creation = creation_data;
 	item_creation_data_clear(creation);
 	item_creation_data_clear(creation);
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
@@ -917,6 +918,7 @@ bool c_projectile_attached_event::decode(long data_size, void *payload, s_bitstr
 
 // Rates from 0 to 1 how much an event matters to the players on the receiving machine, by the entities that it refers to.
 // context is the address of the s_replication_observer_set with the viewpoints of those players.
+// The event methods receive the bits of the maximum distance in a long and rate it as a real.
 // @retail 0xa44b0
 real c_event_definition::relevance(long queued_event, long context, long maximum_distance_bits)
 {

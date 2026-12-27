@@ -342,7 +342,7 @@ bool __fastcall session_lobby_interrupt_countdown(long controller, long seconds)
 long __fastcall session_lobby_countdown_seconds(void);
 
 /* True during the lobby countdown or while a party game starts or runs. Match start and play do not count. */
-bool __fastcall session_lobby_is_starting(void);
+bool __fastcall session_lobby_is_counting_down_starting_or_playing(void);
 
 /* Returns true if the leader sets its editing flag or asks the host to set it.
    Other players see a different waiting message while the leader edits the game settings. */

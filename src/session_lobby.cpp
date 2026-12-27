@@ -515,6 +515,7 @@ void session_refresh_recent_players(void)
 	}
 }
 
+// Counts the controllers with a signed-in player.
 // @retail 0x19b3e3
 long session_count_signed_in_controllers(void)
 {
@@ -802,6 +803,7 @@ byte *session_match_get_player_properties(long player_index)
 	return result;
 }
 
+// Returns true if the occupied party slot belongs to this machine.
 // @retail 0x19ab77
 bool session_party_player_is_local(long player_index)
 {
@@ -1093,6 +1095,7 @@ long session_search_menu_next(long start)
 	return result;
 }
 
+// Returns true if the open search has a result at this index.
 // @retail 0x199ba5
 bool session_search_menu_has_result(long index)
 {
@@ -1283,6 +1286,7 @@ void session_lobby_begin_leave(long controller)
 	online_task_screen_open(controller, NONE, (long)session_leave_task_screen_update, 0, 0);
 }
 
+// Returns true if the party qualifies for the selected playlist.
 // @retail 0x199e6d
 bool session_lobby_can_enter_hopper(long hopper_index)
 {
@@ -2252,7 +2256,7 @@ long session_lobby_countdown_seconds(void)
 // Tells whether the party's game is about to start or runs. A countdown shown in the lobby counts, as do
 // the start and play states of a party game.
 // @retail 0x19a902
-bool session_lobby_is_starting(void)
+bool session_lobby_is_counting_down_starting_or_playing(void)
 {
 	long state = _session_manager_state_none;
 	long status = session_lobby_get_status(NULL);
@@ -2382,7 +2386,7 @@ bool session_lobby_set_map(long campaign_id, long map_id)
 }
 
 // Tells whether the party has the player with this XUID, the online ID. Its guest number distinguishes players
-// who share the same account.
+// who share the same account. Both searches below read user_id and the following user_flags as one XUID.
 // @retail 0x19acc6
 bool session_party_has_xuid(XUID const *xuid)
 {
@@ -2447,6 +2451,7 @@ long session_active_find_xuid(XUID const *xuid)
 	return result;
 }
 
+// Finds a party slot by Xbox Live ID, or returns NONE if there is no match.
 // @retail 0x19adca
 long session_party_find_xuid(XUID const *xuid)
 {

@@ -110,20 +110,20 @@ void shader_external_vector_get(long selector, vector3f *out)
 		default:
 			__assume(0);
 		}
-		s_shader_input_context *view = g_shader_input_context;
-		if (view && index >= 0 && index < view->tint_count)
-			unpack_color3f(view->tints[index], (color3f *)out);
+		s_shader_input_context *context = g_shader_input_context;
+		if (context && index >= 0 && index < context->tint_count)
+			unpack_color3f(context->tints[index], (color3f *)out);
 		else
 			out->xyz = *g_color_rgb_white;
 		break;
 	}
 
-	// The projected light supplies two RGB triples to the shader.
+	// The projected light's three consecutive color components form one vector per color.
 	case _shader_vector_projected_primary_color:
-		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_shader_input_state.projection_constants)->primary_red);
+		copy_vector(out, (vector3f *)&g_shader_input_state.projection.primary_red);
 		break;
 	case _shader_vector_projected_secondary_color:
-		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_shader_input_state.projection_constants)->secondary_red);
+		copy_vector(out, (vector3f *)&g_shader_input_state.projection.secondary_red);
 		break;
 
 	// Objects without a lighting context contribute no light.

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Apply a network correction immediately or steer toward it through physics.
+// Applies network corrections to an object's motion. Steering adjusts velocities through physics.
+// An immediate move can smooth the visible change by saving the old pose before the move.
 
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -106,15 +107,14 @@ void simulation_object_move_at_once(long object_index, point3f const *position, 
 	s_object_common_datum *object = (s_object_common_datum *)OBJECT_BYTES(object_index);
 	if (position)
 	{
-		bool is_biped = g_object_headers->data[(object_index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum) +
-			(long)offsetof(s_object_header_datum, type)] == _object_kind_biped;
+		// The byte offset used for the pose reads also locates the header. Array indexing changes the code.
+		bool is_biped = ((s_object_header_datum *)OBJECT_HEADER_BYTES(object_index))->type == _object_kind_biped;
 		vector3f delta;
 		vector3d_from_points3d(&object->position, position, &delta);
 		bool beyond_smoothing_distance = (real)(delta.j * delta.j) + (real)(delta.k * delta.k) +
 			(real)(delta.i * delta.i) > k_smoothing_distance_squared;
 		bool has_parent = object->parent_index != NONE;
-		// The second argument selects the fallback seat. Zero means the driver.
-		bool locally_controlled = simulation_unit_is_local_on_client(object_index, false);
+		bool locally_controlled = simulation_unit_is_local_on_client(object_index, _control_fallback_driver);
 		smooth = !beyond_smoothing_distance && !has_parent && !locally_controlled && is_biped;
 	}
 

@@ -77,9 +77,9 @@ void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
 		return;
 	bool is_leader = network_session_manager_is_leader();
 	bool enabled = network_session_manager_is_leader() && !(byte)session_lobby_screen_any_team_valid(screen) &&
-		!session_lobby_is_starting() && network_session_interface_local_is_lobby_leader();
+		!session_lobby_is_counting_down_starting_or_playing() && network_session_interface_local_is_lobby_leader();
 	c_ui_widget *wait_text = 0;
-	switch (screen->mode)
+	switch (screen->current_pane)
 	{
 	case _lobby_pane_custom_game:
 	case _lobby_pane_matchmaking:
@@ -196,7 +196,7 @@ void c_session_lobby_screen::update_privacy_text()
 {
 	long index;
 
-	switch (mode)
+	switch (current_pane)
 	{
 	case _lobby_pane_custom_game:
 		index = _lobby_label_privacy;
@@ -1863,7 +1863,7 @@ void game_variant_show_type_icon(byte *variant, c_ui_widget *bitmap)
 // @retail 0x250eb7
 void c_session_lobby_screen::close_settings_screens()
 {
-	if (session_lobby_is_starting() &&
+	if (session_lobby_is_counting_down_starting_or_playing() &&
 		((byte)window_manager_is_current_screen(_window_channel_submenu, k_window_channel_shared_window,
 			_screen_profile_mode) ||
 		(byte)window_manager_is_current_screen(_window_channel_submenu, k_window_channel_shared_window,
@@ -2046,7 +2046,7 @@ void c_session_lobby_screen::show_session_state()
 // @retail 0x250a8b
 void c_session_lobby_screen::update_countdown(bool leads_party)
 {
-	if (session_lobby_is_starting())
+	if (session_lobby_is_counting_down_starting_or_playing())
 	{
 		long previous_stage = countdown_stage;
 
@@ -2089,7 +2089,7 @@ void c_session_lobby_screen::update_countdown(bool leads_party)
 // @retail 0x25106c
 void session_lobby_start_countdown(long controller)
 {
-	if (session_lobby_is_starting())
+	if (session_lobby_is_counting_down_starting_or_playing())
 	{
 		session_party_machine_count();
 		session_lobby_advance_countdown(controller, k_countdown_restart_seconds, k_countdown_least_seconds);
@@ -2199,7 +2199,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 						set_team_choice_open(controller, false);
 						result = true;
 					}
-					else if (session_lobby_is_starting())
+					else if (session_lobby_is_counting_down_starting_or_playing())
 					{
 						session_lobby_start_countdown(event->controller_index);
 					}
@@ -2211,7 +2211,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 						teams[event->controller_index].valid = false;
 						teams[event->controller_index].team = NONE;
 					}
-					else if (network_session_manager_is_leader() && session_lobby_is_starting())
+					else if (network_session_manager_is_leader() && session_lobby_is_counting_down_starting_or_playing())
 					{
 						session_lobby_stop_or_restart_countdown(event->controller_index);
 					}
@@ -2231,7 +2231,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 					}
 					else
 					{
-						if (session_lobby_is_starting())
+						if (session_lobby_is_counting_down_starting_or_playing())
 						{
 							session_party_machine_count();
 							if (session_lobby_interrupt_countdown(event->controller_index, k_countdown_restart_seconds))
@@ -2257,7 +2257,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 			if (event->type == _widget_event_button && (event->param == _gamepad_button_a ||
 				event->param == _gamepad_button_start))
 			{
-				if (session_party_free_slots() > 0 && !session_lobby_is_starting() &&
+				if (session_party_free_slots() > 0 && !session_lobby_is_counting_down_starting_or_playing() &&
 					session_lobby_get_menu_state() == _session_menu_lobby)
 				{
 					bool online = online_is_logged_on();
@@ -2385,7 +2385,7 @@ void c_session_lobby_screen::update_alone_hint_text()
 {
 	long index;
 
-	switch (mode)
+	switch (current_pane)
 	{
 	case _lobby_pane_custom_game:
 		index = _lobby_label_alone_in_custom_game;
@@ -2628,7 +2628,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 		c_ui_widget *widget;
 
 		local = local_player_find(local_list, players[i]);
-		lobby_slot_widget_indices(screen->mode, i, &team_label, &name_label, &image, &voice_image);
+		lobby_slot_widget_indices(screen->current_pane, i, &team_label, &name_label, &image, &voice_image);
 		if (!is_campaign && variant && TEST_FIELD_BIT(variant->teams_enabled))
 		{
 			char team = player->team;
@@ -2681,7 +2681,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 		short name_label;
 		short image;
 
-		lobby_slot_widget_indices(screen->mode, j, &team_label, &name_label, &image, &voice_image);
+		lobby_slot_widget_indices(screen->current_pane, j, &team_label, &name_label, &image, &voice_image);
 		screen->set_child_visible(_ui_widget_label, team_label, false);
 		screen->set_child_visible(_ui_widget_label, name_label, false);
 		screen->set_child_visible(_ui_widget_image, image, false);
@@ -3126,7 +3126,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
 	long results_index;
 	long i;
 	// Campaign has its own results label and no variant settings.
-	switch (screen->mode)
+	switch (screen->current_pane)
 	{
 	case _lobby_pane_custom_game:
 		for (i = 0; i < k_lobby_setting_count; ++i)

@@ -197,7 +197,7 @@ bool __stdcall network_session_interface_set_variant(s_game_variant *variant)
 		else if (!variant)
 			simulation_kind = _session_simulation_synchronous;
 		else
-			simulation_kind = game_variant_get_simulation_kind((const s_game_variant_type_view *)variant);
+			simulation_kind = game_variant_get_simulation_kind(variant);
 		result = network_session_parameters_set_game_variant(session, (const s_session_game_variant *)variant) &&
 			network_session_parameters_set_simulation_kind(session, simulation_kind) &&
 			session_interface_stop_countdown(session);
@@ -719,7 +719,7 @@ long network_session_interface_get_map_load_status(long *percent)
 
 // The loop reads two fields of s_session_member through this pointer. status is properties.map_load_status
 // and percent is properties.map_load_percent. The pointer advances by sizeof(s_session_member)
-// to reach the same fields in the next member.
+// to reach the same fields in the next member, to match the original's code.
 struct s_member_map_progress
 {
 	long status;
@@ -1241,11 +1241,13 @@ void network_session_get_member_latency(c_network_game_session *session, s_sessi
 static inline long session_round_get_status(s_session_id key)
 {
 	long result = _online_round_status_none;
+	// Each key stores its low and high words side by side for one 64-bit comparison.
 	if (*(__int64 *)&ONLINE_ROUND->round_key == *(__int64 *)&key)
 		result = online_round_get_status(ONLINE_ROUND->results_round_id.low, ONLINE_ROUND->results_round_id.high);
 	return result;
 }
 
+// Returns the registered round's status, or none if the session is inactive or has no round ID.
 static inline long session_get_online_round_status(c_network_game_session *session)
 {
 	long result = _online_round_status_none;

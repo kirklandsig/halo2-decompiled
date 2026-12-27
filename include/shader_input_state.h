@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
+#include "render_pass_states.h"
 
 enum
 {
@@ -28,8 +29,6 @@ struct s_light_color_pair
 	/* Black skips passes that require a second color. */
 	vector3f second;
 };
-
-struct s_light_projection_definition;
 
 /* light_begin_rendering fills the light fields. The shader passes share the state in data. */
 struct s_shader_input_state
@@ -55,8 +54,13 @@ struct s_shader_input_state
 	real unused_light_value;
 	/* Left, right, top and bottom in pixels, then the far and near limits in camera z. */
 	real light_screen_bounds[k_light_screen_bound_count];
-	/* Holds the light's origin, texture projection, falloff and colors as nine vertex shader constants */
-	real projection_constants[k_light_projection_reals];
+	/* The device takes the light's origin, texture projection, falloff and colors as nine rows
+	   of four numbers. The named fields end at the second color's blue. */
+	union
+	{
+		real projection_constants[k_light_projection_reals];
+		s_light_projection_constants projection;
+	};
 	/* During light_begin_rendering, light_build_projection_constants saves two projection rows
 	   before the texture offset is added. */
 	real unshifted_projection_rows[k_unshifted_projection_reals];
@@ -90,8 +94,8 @@ struct s_shader_input_state
 		{
 			byte pass_selection_and_scale[0x30];  /* index to scale_bias in s_render_reset_state */
 			/* A set bit means the next pass that uses the input must read it again.
-		   Words 0 and 1 cover scalars, 2 and 3 cover vectors, and 4 covers switches. */
-		dword input_masks[k_changed_input_mask_words];
+			   Words 0 and 1 cover scalars, 2 and 3 cover vectors, and 4 covers switches. */
+			dword input_masks[k_changed_input_mask_words];
 			/* scalar_mask to changed_constants there, and eight bytes more */
 			byte inputs_and_program_state[0x1740 - 0x44];
 			/* Stipple patterns from empty to fully opaque. Each word holds one row of pixels. */
@@ -105,6 +109,7 @@ CHECK_LAYOUT(offsetof(s_shader_input_state, unshifted_projection_rows) == 0x485a
 	offsetof(s_shader_input_state, casts_shadow) == 0x485a44 - 0x4858c4 &&
 	offsetof(s_shader_input_state, attached_object_index) == 0x4858cc - 0x4858c4 &&
 	offsetof(s_shader_input_state, projection_constants) == 0x48597c - 0x4858c4);
+CHECK_OFFSET(s_shader_input_state, projection, offsetof(s_shader_input_state, projection_constants));
 CHECK_OFFSET(s_shader_input_state, last_view_forward, 0x485b14 - 0x4858c4);
 CHECK_LAYOUT(offsetof(s_shader_input_state, input_masks) == 0x284 + 0x30);
 CHECK_LAYOUT(offsetof(s_shader_input_state, texture_masks) == 0x284 + 0x1740);

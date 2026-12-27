@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* The event queue tracks which machines still need each event in a distributed game. It starts at
-   simulation_event_send_to_machines. The rest of the file is about controls. simulation_controller_set_action
+/* The event queue tracks which machines still need each event in a distributed game,
+   where the host sends changes to the clients. The queue starts at simulation_event_send_to_machines.
+   The rest of the file is about controls. simulation_controller_set_action
    stores a player's action for the tick, and the two simulation_world_distribute functions send the controls
    of players and actors from the host to the clients. A view tracks what one other machine receives. */
 

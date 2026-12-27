@@ -18,12 +18,12 @@ public:
 	__forceinline c_havok_wrapper_ray_body(const s_shape_query_body *body)
 	{
 		parent = body;
-		placement = body->range.placement;
+		placement = body->key_and_placement.placement;
 	}
 
 	__forceinline void set_shape(c_havok_wrapped_ray_target *child_shape)
 	{
-		key = parent->range.key;
+		key = parent->key_and_placement.key;
 		shape = child_shape;
 	}
 };

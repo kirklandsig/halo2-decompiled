@@ -24,6 +24,7 @@
 #include "screen_ids.h"
 #include "network_session_records.h"
 
+// Starts with the team selector closed and no team chosen.
 // @retail 0x24fa12
 c_session_lobby_local_team::c_session_lobby_local_team()
 {
@@ -74,6 +75,7 @@ long session_lobby_screen_any_team_valid(c_session_lobby_screen const *screen)
 		screen->teams[2].valid || screen->teams[3].valid;
 }
 
+// Returns the callback that opens this lobby again.
 // @retail 0x24fa1d
 screen_load_proc c_session_lobby_screen::get_load_proc()
 {
@@ -91,6 +93,7 @@ c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters
 	return screen;
 }
 
+// Sets up both buttons and starts on the custom game pane with no countdown.
 // @retail 0x24fa88
 c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_lobby, channel, window_slot, user_flags),
@@ -102,7 +105,7 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 	closed_settings_screens(false),
 	countdown_stage(NONE),
 	countdown_time(0),
-	mode(_lobby_pane_custom_game),
+	current_pane(_lobby_pane_custom_game),
 	settings_invalid(false),
 	start_handler(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
 	settings_handler(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
@@ -152,41 +155,42 @@ void session_lobby_screen_enter(c_session_lobby_screen *screen)
 // @retail 0x24ff0a
 void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 {
-	short mode = _lobby_pane_custom_game;
+	short selected_pane = _lobby_pane_custom_game;
 
 	switch (session_lobby_get_mode())
 	{
 	case _lobby_mode_local_campaign:
-		mode = _lobby_pane_campaign;
+		selected_pane = _lobby_pane_campaign;
 		break;
 	case _lobby_mode_local_custom_game:
-		mode = _lobby_pane_custom_game;
+		selected_pane = _lobby_pane_custom_game;
 		break;
 	case _lobby_mode_system_link_campaign:
-		mode = _lobby_pane_campaign;
+		selected_pane = _lobby_pane_campaign;
 		break;
 	case _lobby_mode_system_link_custom_game:
-		mode = _lobby_pane_custom_game;
+		selected_pane = _lobby_pane_custom_game;
 		break;
 	case _lobby_mode_online_campaign:
-		mode = _lobby_pane_campaign;
+		selected_pane = _lobby_pane_campaign;
 		break;
 	case _lobby_mode_online_custom_game:
-		mode = _lobby_pane_custom_game;
+		selected_pane = _lobby_pane_custom_game;
 		break;
 	case _lobby_mode_matchmaking:
-		mode = _lobby_pane_matchmaking;
+		selected_pane = _lobby_pane_matchmaking;
 		break;
 	default:
-		mode = screen->mode;
+		selected_pane = screen->current_pane;
 		break;
 	}
-	if (mode != screen->mode)
+	if (selected_pane != screen->current_pane)
 	{
-		long pane = mode;
+		long pane = selected_pane;
 
+		// select_pane reads the low half of the original's 32-bit pane index.
 		screen->select_pane((short *)&pane);
-		screen->mode = mode;
+		screen->current_pane = selected_pane;
 	}
 }
 
@@ -201,7 +205,7 @@ void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party
 	{
 		long string_handle;
 
-		if (session_lobby_is_starting())
+		if (session_lobby_is_counting_down_starting_or_playing())
 		{
 			string_handle = leads_party ? _text_lobby_help_leader_starting : _text_lobby_help_member_starting;
 		}
@@ -286,7 +290,8 @@ int __cdecl session_lobby_player_compare_team(void const *left, void const *righ
 	return left_team > right_team ? 1 : left_team < right_team ? -1 : 0;
 }
 
-/* Shows what the lobby waits for. The campaign needs two players on this machine, and a map has a limit of teams.
+/* Shows what the lobby waits for. The console needs two local players for campaign co-op. The port can
+   allow more. A multiplayer map limits the number of teams.
    During the countdown the text tells a player's delay from a wait for all machines to be ready. */
 // @retail 0x24ffc9
 void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, bool leads_party)
@@ -296,7 +301,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 	c_session_lobby_screen *const *screen_reference = &screen;
 	short text_index;
 
-	switch ((*screen_reference)->mode)
+	switch ((*screen_reference)->current_pane)
 	{
 	case _lobby_pane_custom_game:
 		text_index = _lobby_label_status;

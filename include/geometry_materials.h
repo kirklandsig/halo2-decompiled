@@ -92,8 +92,8 @@ CHECK_OFFSET(s_shader_animated_value_ranges, vertex_value_range, 8);
    Only periodic curves keep the whole cycles. Other curves take the fractional part. */
 struct s_shader_animated_parameter
 {
-	long input_index;
-	long range_index;  /* Object input that blends the two ranges of a curve that has both. */
+	long input_name;
+	long range_name;  /* Object input that blends the two ranges of a curve that has both. */
 	real period;  /* Seconds per cycle for a time input. */
 	s_function_data function;
 };
