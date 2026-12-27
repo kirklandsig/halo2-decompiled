@@ -2,7 +2,7 @@
 // Two steps of taking a body out of its simulation island, a group of bodies that the physics solves together.
 // havok_world_detach_entity takes out any entity, for a later reinsertion. In a locked world it queues the removal
 // and keeps the entity alive until then. havok_entity_transfer_fixed_connections is for a body that becomes fixed.
-// It first hands the constraints (joints) and actions (objects that act on bodies in every step) that connect
+// It first hands the non-contact constraints (joints) and actions (objects that act on bodies every step) that connect
 // no other movable body to the fixed island, then detaches the body. Both functions stand below the views of
 // the objects that they touch.
 #include "havok_constraint_entities.h"
@@ -22,18 +22,18 @@ enum
 class c_havok_constraint_transfer_owner;
 
 // This view of c_havok_constraint in havok_constraint_types.h needs only kind and get_info, which is info there.
-// The empty slots stand for the methods before them and keep them in their places in the virtual table.
+// The first five slots belong to c_havok_named_reference. The next three describe solver results and validity.
 class c_havok_transferable_constraint
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void runtime_slot() {}
+	virtual void result_count_slot() {}
+	virtual void valid_slot() {}
 	virtual long kind() { return 0; }
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) {}
 	virtual void get_info(s_havok_constraint_info *info) {}
@@ -55,7 +55,7 @@ HAVOK_GROWABLE_ARRAY(s_havok_transferable_constraints, c_havok_transferable_cons
 class c_havok_constraint_transfer_owner
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void remove_constraint(c_havok_transferable_constraint *constraint) {}
 	virtual void add_constraint_usage(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
 	virtual void subtract_constraint_usage(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
@@ -65,15 +65,17 @@ public:
 };
 
 // An action lists the entities that it acts on through its seventh virtual function.
+// The first five slots handle destruction, names, the type descriptor and referenced objects.
+// The sixth applies the action at each simulation step.
 class c_havok_transferable_action
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void apply_action_slot() {}
 	virtual void entities(action_member_array *out) {}
 
 	char unknown4[0x10 - 4];
@@ -105,7 +107,7 @@ class c_havok_entity_transfer_view
 {
 public:
 	char unknown0[0x24];
-	int pending_count;
+	int pending_merge_count;
 	char unknown28[0x2c - 0x28];
 	c_havok_constraint_transfer_owner *fixed_island;
 	char unknown30[0xf0 - 0x30];
@@ -120,6 +122,7 @@ public:
 #undef c_havok_entity_transfer_view
 
 // Returns true if the world detaches the entity from the broad phase and its island immediately for reinsertion.
+// The broad phase tracks possible collisions by box overlap.
 // Immediate detachment finishes pending island merges, keeps the world's reference and skips removal notifications.
 // A locked world queues removal and returns false. The queue later runs the usual removal only if the entity
 // still belongs to an island. The queue releases its reference either way.
@@ -129,10 +132,11 @@ s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(
 	if (locked == 1)
 	{
 		removals.append(entity);
+		// The queue holds a reference in the entity's common object header.
 		((c_havok_referenced_object *)entity)->reference_count++;
 		return s_havok_entity_removal_result(false);
 	}
-	if (pending_count > 0)
+	if (pending_merge_count > 0)
 	{
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
 	}
@@ -176,12 +180,14 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 			}
 		}
 	}
+	// An action can move only if every other body it lists is fixed.
 	s_havok_stack_word_array action_members(k_havok_action_entity_stack_capacity);
 	for (int k = 0; k < entity->action_count; k++)
 	{
 		entity->actions[k]->entities(&action_members);
 		for (int m = 0; m < action_members.size; m++)
 		{
+			// The stack array stores entity addresses as words.
 			c_havok_indexed_island_entity const *other = (c_havok_indexed_island_entity const *)action_members.data[m];
 			if (!other->fixed && other != entity)
 			{

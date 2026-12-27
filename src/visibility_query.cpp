@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Finds the clusters a camera, light or shadow reaches and collects their geometry instances,
 // objects and lights. The file also submits clusters and instances for drawing.
-// Start at visibility_query_run, at the end.
+// A cluster is a region of the level. A portal is an opening between two regions.
+// visibility_query_run at the end chooses the search and gathers the results.
 // Two other helpers decode packed color components for bitmaps and smooth transitions between scenario values.
 
 #include "object_search_marks.h"
@@ -16,6 +17,7 @@
 
 #include "base_definitions.h"
 #include "fog_state.h"
+#include "fog_records.h"
 #include "visibility_query_record.h"
 #include "visibility_object_lists.h"
 #include "real_math_types.h"
@@ -48,11 +50,9 @@
 #include "cluster_reference_lists.h"
 #include "array_sort.h"
 #include "ai.h"
+#include "port_differences.h"
 #include <stddef.h>
 #include <xmmintrin.h>
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
 
 #define k_pi 3.1415927f
 
@@ -170,8 +170,10 @@ CHECK_OFFSET(s_volume_overlap, camera_index, 0x98);
 // so that the compiler keeps the signed shift.
 #define QUERY_KEEPS_ALL(query) (((char)(query)->query_flags >> (long)_visibility_query_keeps_all_bit) != 0)
 
-// Adds a light to the query results at most once if it is bright enough and in reach.
-// A known visible light skips the sphere test. The query marks the light only after it fits in the list.
+// Adds a bright enough light to the query results at most once.
+// A light already known to be visible skips the sphere test. Otherwise the light must pass
+// the test unless the query keeps all items. The frustum test reuses visible to report
+// containment. The query marks the light only after it fits in the list.
 // @retail 0x132a30
 void visibility_add_light(s_visibility_query *query, long light_index, long cluster_slot, bool visible)
 {
@@ -210,9 +212,11 @@ PRIVATE __forceinline real point_get_distance_in_doubles(point3f const *first_po
 	return sqrt(delta_z * delta_z + delta_y * delta_y + delta_x * delta_x);
 }
 
-// Returns whether the sphere is in reach. A portal search for the camera treats a passing sphere of radius
-// 2.5 or less as contained, so its parts need no further tests. A filter miss clears both the lighting and
-// shadow flags without rejecting the sphere.
+// Returns true if the sphere passes the query's distance or view test.
+// A search by level visibility bits always passes. A portal search also passes when
+// skip_frustum_test is set. A camera portal search treats a passing sphere of radius
+// 2.5 or less as contained, so its parts need no further tests.
+// A filter miss clears both the lighting and shadow flags without rejecting the sphere.
 // @retail 0x132e60
 bool visibility_sphere_check_against_query(s_visibility_query *query, point3f const *center, real radius,
 	c_entry_list *filter_list, long item_index, short cluster_slot, bool skip_frustum_test,
@@ -311,7 +315,7 @@ long visibility_query_begin(s_visibility_query *query, long mode, s_planar_camer
 
 // Allocates a bit vector from the query's pool. Returns NULL for a nonpositive bit count.
 // A request that would fill or exceed the pool returns its start without advancing pool_used and can overlap earlier
-// allocations. With GAME_BUILD a vector larger than the whole pool gets NULL instead.
+// allocations. In the PC version a vector larger than the whole pool gets NULL instead.
 // @retail 0x1332b0
 dword *visibility_allocate_bit_vector(long bit_count, s_visibility_query *query)
 {
@@ -319,13 +323,8 @@ dword *visibility_allocate_bit_vector(long bit_count, s_visibility_query *query)
 	if (bit_count > 0)
 	{
 		long word_count = (bit_count + k_visibility_bit_mask) >> k_visibility_word_shift;
-#if GAME_BUILD /* The console's code gives out the whole pool, and the bits then go past its end. NULL shows all parts. */
-		if (word_count > k_visibility_query_pool_words)
-		{
-			port_game_note("a piece of this level has more than 16,384 parts: all of them are drawn");
-			return NULL;
-		}
-#endif
+		PORT_RETURN_WITH_NOTE_IF(word_count > k_visibility_query_pool_words, NULL, // NULL shows all parts
+			"a piece of this level has more than 16,384 parts: all of them are drawn");
 		result = query->pool;
 		if (query->pool_used + word_count < k_visibility_query_pool_words)
 		{
@@ -402,7 +401,8 @@ enum
 	k_half_to_real_mantissa_shift = 13
 };
 
-// Converts a packed 16-bit number to a real.
+// Converts a packed 16-bit number to a real. All exponents take the same bias adjustment,
+// so even an all-zero bit pattern gives a positive value.
 // @retail 0x135880
 inline real real_from_half_float(word packed)
 {
@@ -646,8 +646,8 @@ dword visibility_get_geometry_flags(s_visibility_query const *query, word flags)
 		if (g_render_view_storage.view_context.plane_tag_index != NONE &&
 			g_render_view_storage.view_context.plane_viewer_depth == 0.0f &&
 			!(flags & k_visible_item_is_in_planar_fog_flag) &&
-			!(*g_tag_instances[g_render_view_storage.view_context.plane_tag_index & k_tag_index_mask].bytes &
-				k_plane_fog_skips_outside_mark_flag))
+			!(g_tag_instances[g_render_view_storage.view_context.plane_tag_index & k_tag_index_mask].bytes[
+				(long)offsetof(s_plane_fog_definition, flags)] & k_plane_fog_skips_outside_mark_flag))
 		{
 			result |= VISIBLE_ENTRY_FLAG(_visible_entry_is_outside_planar_fog_bit);
 		}
@@ -855,7 +855,7 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 			visible_geometry_add(0, geometry_flags | VISIBLE_ENTRY_FLAG(_visible_entry_is_instance_bit) |
 				VISIBLE_ENTRY_FLAG(_visible_entry_has_cluster_mask_bit),
 				NONE, k_no_transform_table, 0, instance_index,
-				0, NULL, cluster_mask_index, opacity_byte, instance, NONE, screen_size, NONE, NONE,
+				0, NULL, cluster_mask_index, opacity_byte, &instance->transform, NONE, screen_size, NONE, NONE,
 				false, false, false, 0.0f, 0.0f, 0.0f, 0, bounds_center, instance->radius);
 		}
 		else
@@ -975,7 +975,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 					bool contained, is_lit, casts_shadow;
 					if (visibility_sphere_check_against_query(query, &instance->center, instance->radius,
 						filter, instance_index, (short)i, false, &contained, &is_lit, &casts_shadow) ||
-					QUERY_KEEPS_ALL(query))
+						QUERY_KEEPS_ALL(query))
 					{
 						long mask_index = NONE;
 						bool behind;
@@ -1038,9 +1038,10 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 	return result;
 }
 
-// Collects objects from both cluster partitions. Only the camera collects lights. While in a cluster,
-// it also collects first-person lights outside all clusters. Once a cluster is found, the view's sky index can supply
-// another cluster whose objects skip the frustum test.
+// Collects objects from each cluster's separate lists of colliding and noncolliding objects.
+// Only the camera collects lights. When the camera is in a cluster, it also collects
+// first-person lights outside all clusters. Once the search finds a cluster, the view's
+// sky index can supply another cluster whose objects skip the frustum test.
 // @retail 0x132220
 void __stdcall visibility_gather_objects_and_lights(s_visibility_query *query)
 {
@@ -1167,6 +1168,7 @@ bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filt
 			if (overlaps->record_count >= maximum_count)
 				return false;
 			s_volume_overlap *overlap = TABLE_ENTRY(s_volume_overlap, overlaps->records, overlaps->record_count);
+			// Projection reads the filter volume as a frustum and the query volume as clip bounds.
 			if (frustum_project_onto_view((s_view_frustum const *)filter_volume,
 				(s_planar_camera_view *)TABLE_ENTRY(s_planar_camera const, query_context->cameras, query_volume->camera_index),
 				(s_projection_clip_bounds const *)query_volume, &overlap->projected_frustum, false))
@@ -1210,6 +1212,7 @@ void visibility_intersect_queries(s_visibility_query *query,
 			{
 				for (long query_camera = 0; query_camera < query_context->camera_count; query_camera++)
 				{
+					// Indexing counts through a short pointer preserves the code here and in visibility_query_run.
 					if (((short const *)query_cluster->counts)[query_camera] > 0)
 						visibility_volumes_clip_in_cluster(filter_context, query_context, query_order, 0,
 							query->sizes.record_count, filter_order, query_camera, &query->overlaps);

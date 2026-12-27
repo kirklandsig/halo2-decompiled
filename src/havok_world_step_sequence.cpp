@@ -1,10 +1,12 @@
 // @flags /O2 /GL-
-// The physics world finds contacts before it advances the bodies in each active island.
-// Collision detection and integration cover the same time interval.
+// The physics world finds contacts before it advances the bodies in each active island, a group
+// of bodies that it simulates together. Collision detection and integration cover the same time
+// interval.
 #include "havok_world.h"
 #include "havok_world_step.h"
 
-// The deleting destructor returns the world's storage to the allocator with tag 0x2a.
+// Destroys a c_havok_world and, when deleting, returns its storage to the allocator with
+// k_havok_world_allocation_tag (0x2a).
 // @retail 0x3110d0 deleting c_havok_world
 
 // Advances the physics world by detecting collisions and then integrating the islands.

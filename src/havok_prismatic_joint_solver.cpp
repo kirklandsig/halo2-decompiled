@@ -4,9 +4,11 @@
 #include "havok_constraint_builders.h"
 #include "havok_joint_solver.h"
 
-// Builds the solver rows for a slider. Each of the three angular rows pairs a desired axis
-// of B with a different current axis of B. Their dot product measures the error because
-// those axes are perpendicular when the frames align.
+// Builds the solver rows for a slider. Each row describes one direction in which
+// the joint controls the relative motion of the two bodies.
+// Each of the three angular rows pairs a desired axis of B with a different current
+// axis of B. Their dot product measures the error because those axes are perpendicular
+// when the frames align.
 // Two linear rows correct only the offset across the slide axis. Travel limits and optional
 // friction act along the axis.
 // @retail 0x314fc0
@@ -65,13 +67,13 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 			(s_havok_solver_output_cursors *)output);
 
 		// The slide axis crossed with the first transverse axis gives the second transverse axis.
-		__m128 a = linear.axis, b = axis.value;
-		__m128 ac = _mm_shuffle_ps(a, a, k_joint_shuffle_yzx);
-		__m128 bd = _mm_shuffle_ps(b, b, k_joint_shuffle_zxy);
-		__m128 first_product = _mm_mul_ps(bd, ac);
-		__m128 ad = _mm_shuffle_ps(a, a, k_joint_shuffle_zxy);
-		__m128 bc = _mm_shuffle_ps(b, b, k_joint_shuffle_yzx);
-		linear.axis = _mm_sub_ps(_mm_mul_ps(bc, ad), first_product);
+		__m128 transverse = linear.axis, slide = axis.value;
+		__m128 transverse_yzx = _mm_shuffle_ps(transverse, transverse, k_joint_shuffle_yzx);
+		__m128 slide_zxy = _mm_shuffle_ps(slide, slide, k_joint_shuffle_zxy);
+		__m128 first_product = _mm_mul_ps(slide_zxy, transverse_yzx);
+		__m128 transverse_zxy = _mm_shuffle_ps(transverse, transverse, k_joint_shuffle_zxy);
+		__m128 slide_yzx = _mm_shuffle_ps(slide, slide, k_joint_shuffle_yzx);
+		linear.axis = _mm_sub_ps(_mm_mul_ps(slide_yzx, transverse_zxy), first_product);
 		havok_solver_add_linear_correction(&linear, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}

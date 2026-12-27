@@ -16,14 +16,15 @@ real c_game_engine::get_player_speed_multiplier(long player_index)
 }
 
 // Copies the score column label from the multiplayer globals into the buffer.
+// The game mode interface passes the wide character buffer as a long.
 // A missing string list leaves the label alone. A missing entry in a loaded list clears it.
 // @retail 0x24ddf0
 void c_game_engine::format_score_column_label(long buffer)
 {
 	s_tag_header_globals *globals = g_globals_tag;
-	if (globals && globals->index != NONE)
+	if (globals && globals->multiplayer_globals_tag_index != NONE)
 	{
-		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[globals->index & 0xffff].bytes;
+		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[globals->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 		long string_list_index = tag->universal->string_list_tag_index;
 		if (string_list_index != NONE)
 			localized_text_copy(string_list_index, k_scoreboard_score_label, (word *)buffer);

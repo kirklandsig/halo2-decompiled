@@ -1,8 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* The path search explores sectors in order of estimated cost and turns the route into a few
-   steps an actor follows. An optional repeller, a point to keep away from, raises the cost of nearby segments.
+/* The path search explores sectors (patches of navigable surface) in order of estimated cost.
+   It turns the route into a few steps an actor follows. An optional repeller, a point to keep away
+   from, raises the cost of nearby segments.
    Start at path_search_run for the search and path_finalize_actor_route for the steps.
-   A finished search also answers questions about distances (path_estimate_distance). */
+   A finished search also answers questions about distances (path_estimate_distance).
+   A sector can have several search nodes when the entry point matters. A point's binding_index
+   selects a binding to the object node it follows, or NONE for world coordinates. */
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "path.h"
@@ -35,8 +38,9 @@ enum e_path_surface_type
 
 enum
 {
-	// This view includes the spare entry before the hash table.
-	k_path_search_heap_capacity = 1025,
+	// The heap starts at 1. This view includes the spare entry before the hash table.
+	// path_heap_push admits indices below k_path_search_maximum_nodes.
+	k_path_lookup_heap_entry_count = k_path_search_maximum_nodes + 1,
 	k_path_hash_table_size = 4096,
 	k_path_reconstructed_maximum_steps = 40,
 	k_path_maximum_collected_links = 10,
@@ -76,15 +80,16 @@ enum
 #define k_search_cutoff_scale 10.0f
 #define k_link_projection_minimum_length_squared 16.0f
 
-// This view reads the broken-surface and avoidance bytes of s_path_source as bools.
+// The search tests can_cross_broken_surfaces and sets avoids_repeller as bools.
+// Both are bytes in the source supplied by the caller.
 struct s_path_input_view
 {
 	real radius;
 	bool can_cross_broken_surfaces;
 	byte unknown05[0xb];
-	bool start_valid;
-	s_path_node_position start;
-	long start_node_index;
+	bool has_point;
+	s_path_node_position point;
+	long start_sector_index;
 	bool repeller_valid;
 	point3f repeller_point;
 	long repeller_object_index;
@@ -98,7 +103,7 @@ struct s_path_input_view
 };
 
 CHECK_SIZE(s_path_input_view, sizeof(s_path_source));
-CHECK_OFFSET(s_path_input_view, start, offsetof(s_path_source, point));
+CHECK_OFFSET(s_path_input_view, point, offsetof(s_path_source, point));
 CHECK_OFFSET(s_path_input_view, repeller_point, offsetof(s_path_source, repeller_point));
 
 // The goal of the search as path_set_destination writes it into s_path_search_state. Without one the search only
@@ -108,18 +113,19 @@ struct s_path_destination_view
 	byte unknown00[0x54];
 	bool destination_valid;
 	s_path_node_position destination;
-	long destination_node_index;
+	long destination_sector_index;
 	real destination_radius;
 };
 
 /* A node of the search: a sector, the point where the path enters it and the costs so far. The table is
-   hashed by node_index, the sector. s_path_node_heap_view in path.h begins at heap_index instead. */
+   hashed by sector. The parent and child indices refer to search nodes.
+   s_path_node_heap_view in path.h begins at heap_index instead. */
 struct s_path_node_key_view
 {
 	short child;
 	short parent;
 	long previous_sector_index;
-	long node_index;
+	long sector_index;
 	bool blocks_same_kind;
 	bool is_wall_sector;
 	bool uses_entry_position;
@@ -146,7 +152,7 @@ struct s_path_lookup_view
 	byte unknown00[0xb0];
 	s_path_node_key_view nodes[k_path_search_maximum_nodes];
 	short heap_count;
-	path_heap_entry heap[k_path_search_heap_capacity];
+	path_heap_entry heap[k_path_lookup_heap_entry_count];
 	short hash_table[k_path_hash_table_size];
 };
 
@@ -157,7 +163,7 @@ CHECK_OFFSET(s_path_lookup_view, hash_table, 0x120b6);
 /* A link gives the next sector and the segment along which the search can enter it. */
 struct s_path_link_view
 {
-	long node_index;
+	long sector_index;
 	short sector_flags;
 	short unknown06;
 	s_path_link_target target;
@@ -191,11 +197,11 @@ CHECK_OFFSET(s_path_closest_view, point, 0x9c);
 // its width against the actor's diameter.
 struct s_path_edge_view
 {
-	word vertices[2];
+	word vertices[k_pathfinding_edge_vertex_count];
 	signed char flags;
 	byte unknown05[3];
-	word next_edges[2];
-	word nodes[2];
+	word next_edges[k_pathfinding_edge_side_count];
+	word nodes[k_pathfinding_edge_side_count];
 };
 
 /* This view of s_pathfinding_data uses the edge above and the surface in path_transitions.h. */
@@ -243,18 +249,18 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 
 PRIVATE void path_heap_sift_up(s_path_search_state *state, short index);
 PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost);
+// Picks the point on a segment where the search measures distance to the repeller.
 // Sampling stays out of line in path_estimate_distance to match the original's code.
 PRIVATE __declspec(noinline) void path_repeller_sample_segment(point3f const *repeller,
 	point3f const *start, point3f const *end, point3f *out);
 
 // Sets the point where the search starts and the sector that contains it.
 // @retail 0x270590
-void path_source_assign_origin(s_path_source *source, s_path_node_position const *point, long node_index)
+void path_source_assign_origin(s_path_source *source, s_path_node_position const *point, long sector_index)
 {
-	s_path_input_view *input = (s_path_input_view *)source;
-	input->start_valid = true;
-	input->start = *point;
-	input->start_node_index = node_index;
+	source->has_point = true;
+	source->point = *point;
+	source->start_sector_index = sector_index;
 }
 
 // Sets the repeller, a point that routes keep away from. Inside its radius a segment costs up to 1 + weight
@@ -277,6 +283,7 @@ void path_source_configure_influence(s_path_source *source, point3f const *point
 // @retail 0x270600
 PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location const *location)
 {
+	// The original keeps a separate pointer to the saved links during this scan.
 	s_path_location const *view = location;
 	bool result = false;
 	for (short i = 0; i < view->entry_count; i++)
@@ -297,9 +304,9 @@ PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location con
 // An unreached sector gives false and leaves both outputs unchanged.
 // @retail 0x270640
 PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_position const *point,
-	long node_index, bool *is_path_start, s_path_node_position *out)
+	long sector_index, bool *is_path_start, s_path_node_position *out)
 {
-	short index = path_find_search_node(state, node_index);
+	short index = path_find_search_node(state, sector_index);
 	bool result = false;
 	if (index != NONE)
 	{
@@ -308,13 +315,13 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 		while (node->parent != NONE)
 		{
 			s_path_node_key_view *parent = &lookup->nodes[node->parent];
-			if (point->output_index != parent->entry_point.output_index)
+			if (point->binding_index != parent->entry_point.binding_index)
 			{
 				break;
 			}
 			s_path_trace_result trace;
-			if (path_trace_horizontal_segment((s_pathfinding_data *)state->pathfinding, point, node_index,
-				&parent->entry_point, parent->node_index, 0, &trace))
+			if (path_trace_horizontal_segment((s_pathfinding_data *)state->pathfinding, point, sector_index,
+				&parent->entry_point, parent->sector_index, 0, &trace))
 			{
 				break;
 			}
@@ -323,7 +330,7 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 		if (node->parent == NONE)
 		{
 			*is_path_start = true;
-			*out = ((s_path_input_view *)&state->source)->start;
+			*out = state->source.point;
 		}
 		else
 		{
@@ -340,16 +347,16 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 // its radius or on the final segment (zero without a repeller) and the direction in which the route sets out.
 // A missing sector gives false, FLT_MAX for both distances and a zero direction.
 // @retail 0x270750
-bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
+bool path_estimate_distance(byte *buffer, long sector_index, s_actor_point_target const *target,
 	real *distance, long repeller_distance_out, long direction_out)
 {
 	s_path_search_state *state = (s_path_search_state *)buffer;
-	s_path_input_view *input = (s_path_input_view *)&state->source;
+	s_path_source *input = &state->source;
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	real *repeller_distance = (real *)repeller_distance_out;
 	vector3f *direction = (vector3f *)direction_out;
 	bool result = false;
-	short index = path_find_search_node(state, node_index);
+	short index = path_find_search_node(state, sector_index);
 	if (index != NONE)
 	{
 		// Include the final segment in the route length and minimum repeller distance.
@@ -405,7 +412,7 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 				lookahead_distance += node->entry_distance;
 			}
 			s_path_node_position const *end = current == NONE ? target : &node->entry_point;
-			path_point_vector_between(&input->start, end, direction);
+			path_point_vector_between(&input->point, end, direction);
 			vector3f_normalize_get_length(direction);
 		}
 	}
@@ -435,7 +442,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 	s_path_link_target *links, short maximum_links)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
-	s_path_input_view const *input = (s_path_input_view *)&state->source;
+	s_path_source const *input = &state->source;
 	long edge_indices[k_path_reconstructed_maximum_steps];
 	short previous_index = NONE;
 	s_path_node_key_view *previous = NULL;
@@ -480,7 +487,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			bool needs_transition = false;
 			if (count == 0)
 				count = node->depth + 1;
-			steps[node->depth].node_index = node->node_index;
+			steps[node->depth].sector_index = node->sector_index;
 			if (previous_index == NONE)
 				steps[node->depth].point = result->path_destination;
 			else
@@ -504,8 +511,8 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 				// The end goes into the reserved step. The start replaces this node's entry point
 				// so the next pass through the loop copies it into the parent's step.
 				path_build_transition_endpoints(actor_index, &node->entry_point, state, (s_pathfinding_data *)state->pathfinding,
-					node->target.index, &parent->entry_point, parent->node_index, &parent->node_index,
-					&steps[node->depth - 1].point, &steps[node->depth - 1].node_index);
+					node->target.index, &parent->entry_point, parent->sector_index, &parent->sector_index,
+					&steps[node->depth - 1].point, &steps[node->depth - 1].sector_index);
 			}
 			else if (node->target.type == _path_surface_vertical)
 			{
@@ -527,7 +534,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 		if (edge_index >= 0 && edge_index < ((s_path_links_data_view const *)state->pathfinding)->edge_count &&
 			edge_index != (word)NONE)
 		{
-			s_path_node_position const *previous_point = index > 0 ? &steps[index - 1].point : &input->start;
+			s_path_node_position const *previous_point = index > 0 ? &steps[index - 1].point : &input->point;
 			s_path_edge_view const *edge = &((s_path_links_data_view const *)state->pathfinding)->edges[edge_index];
 			s_path_node_position *point = &steps[index].point;
 			/* The words are unsigned, so this test is always true. Kept as the original has it. */
@@ -547,14 +554,15 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 						projection = margin;
 					else if (projection > length - margin)
 						projection = length - margin;
+					// The vector helper adds the offset along the edge to the vertex coordinates.
 					vector3f_add_scaled((vector3f const *)first_vertex, &edge_vector, projection, (vector3f *)&point->point);
 				}
 			}
 
 			// Truncate the route after the first edge crossing beyond 40 units from the start.
 			real distance_squared;
-			s_path_node_position const *origin = &input->start;
-			if (origin->output_index == point->output_index)
+			s_path_node_position const *origin = &input->point;
+			if (origin->binding_index == point->binding_index)
 			{
 				vector3f delta;
 				vector3d_from_points3d(&origin->point, &point->point, &delta);
@@ -563,18 +571,18 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			else
 			{
 				point3f start, end;
-				if (origin->output_index != NONE)
+				if (origin->binding_index != NONE)
 				{
-					if (!path_node_point_to_world(origin->output_index, &origin->point, &start))
+					if (!path_node_point_to_world(origin->binding_index, &origin->point, &start))
 						start = origin->point;
 				}
 				else
 				{
 					start = origin->point;
 				}
-				if (point->output_index != NONE)
+				if (point->binding_index != NONE)
 				{
-					if (!path_node_point_to_world(point->output_index, &point->point, &end))
+					if (!path_node_point_to_world(point->binding_index, &point->point, &end))
 						end = point->point;
 				}
 				else
@@ -602,14 +610,15 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 // Builds the actor's steps and returns true for a usable route, even a partial one.
 // The route aims for the goal or the closest point strictly inside its radius.
 // Smooths the route, leads it around obstacles unless the actor ignores them and keeps up to four steps.
-// When the way around the obstacles fails, the exclusion mask advances so the next attempt leaves out other links.
+// If avoidance fails, the exclusion mask advances by one and wraps to zero after 32.
+// Its low bits select saved links to leave out. The next bit changes how avoidance handles destructible obstacles.
 // @retail 0x270930
 bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_path_result_view *result)
 {
 	s_actor_view *actor = NULL;
 	if (actor_index != NONE)
 		actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view));
-	s_path_input_view const *input = (s_path_input_view *)&state->source;
+	s_path_source const *input = &state->source;
 	s_path_destination_view const *destination = (s_path_destination_view *)state;
 	s_path_closest_view const *closest = (s_path_closest_view *)state;
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
@@ -620,19 +629,20 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 	// The search prefers the goal sector to a fallback point inside the goal radius.
 	if (destination->destination_valid)
 	{
-		short index = path_find_search_node(state, destination->destination_node_index);
+		short index = path_find_search_node(state, destination->destination_sector_index);
 		if (index != NONE)
 		{
 			// The point, its sector and a distance follow each other in both records.
 			memcpy(&result->path_destination, &destination->destination,
-				sizeof(destination->destination) + sizeof(destination->destination_node_index) + sizeof(destination->destination_radius));
+				sizeof(destination->destination) + sizeof(destination->destination_sector_index) +
+				sizeof(destination->destination_radius));
 			result->path_destination_gap = 0.0f;
 		}
 		else if (destination->destination_radius > closest->distance)
 		{
 			index = closest->node_index;
 			result->path_destination = closest->point;
-			result->path_destination_sector_index = lookup->nodes[index].node_index;
+			result->path_destination_sector_index = lookup->nodes[index].sector_index;
 			result->path_destination_gap = closest->distance;
 		}
 		if (index != NONE)
@@ -660,6 +670,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 				bool force_avoidance = state->forces_obstacle_avoidance;
 				if (!force_avoidance && result->location.exclusion_mask > 0)
 					force_avoidance = (result->location.exclusion_mask / (1 << (byte)result->location.entry_count)) % 2 == 1;
+				// The helper writes only the low 16 bits of obstacle_action.
 				success = avoidance_build_path_steps(actor_index, state, smoothed_count, simplified_route, force_avoidance,
 					&final_count, final_steps, &complete, &object_index, (short *)&obstacle_action, &result->is_goal_obstructed);
 				if (success)
@@ -708,19 +719,19 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 				result->path_count = (signed char)final_count;
 				result->has_valid_path = true;
 				result->path_index = 0;
-				result->path_start = input->start;
+				result->path_start = input->point;
 				memcpy(result->path_entries, final_steps, final_count * sizeof(*final_steps));
 				if (result->is_path_complete)
 				{
 					if (result->path_count > 0)
 					{
 						result->path_destination = result->path_entries[result->path_count - 1].point;
-						result->path_destination_sector_index = result->path_entries[result->path_count - 1].node_index;
+						result->path_destination_sector_index = result->path_entries[result->path_count - 1].sector_index;
 					}
 					else
 					{
-						result->path_destination = input->start;
-						result->path_destination_sector_index = input->start_node_index;
+						result->path_destination = input->point;
+						result->path_destination_sector_index = input->start_sector_index;
 					}
 					result->path_destination_gap = path_point_distance(&result->path_destination, &destination->destination);
 					return result->has_valid_path;
@@ -738,12 +749,12 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 // path_finalize_actor_route requires that fallback point to be strictly inside.
 // @retail 0x2713c0
 void path_set_destination(s_path_search_state *state, s_path_node_position const *point,
-	long node_index, real radius)
+	long sector_index, real radius)
 {
 	s_path_destination_view *destination = (s_path_destination_view *)state;
 	destination->destination_valid = true;
 	destination->destination = *point;
-	destination->destination_node_index = node_index;
+	destination->destination_sector_index = sector_index;
 	destination->destination_radius = radius;
 }
 
@@ -753,7 +764,7 @@ void path_set_destination(s_path_search_state *state, s_path_node_position const
 // @retail 0x2713f0
 PRIVATE bool path_search_seed(s_path_search_state *state)
 {
-	s_path_input_view *input = (s_path_input_view *)&state->source;
+	s_path_source *input = &state->source;
 	s_path_destination_view *destination = (s_path_destination_view *)state;
 	bool result = false;
 	if (!state->pathfinding)
@@ -762,14 +773,14 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 	}
 	// Reject an invalid starting sector before indexing the sector table.
 	long node_count = ((s_pathfinding_data *)state->pathfinding)->node_count;
-	if (input->start_node_index >= 0 && input->start_node_index < node_count &&
-		input->start.point.z > k_path_minimum_start_height)
+	if (input->start_sector_index >= 0 && input->start_sector_index < node_count &&
+		input->point.point.z > k_path_minimum_start_height)
 	{
 		real distance;
 		long quantized;
 		if (destination->destination_valid)
 		{
-			distance = path_point_distance(&input->start, &destination->destination);
+			distance = path_point_distance(&input->point, &destination->destination);
 			quantized = (long)(distance * k_path_cost_quantization_scale);
 		}
 		else
@@ -781,14 +792,14 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 		// The first node has no incoming link or travel cost.
 		if (quantized < k_path_maximum_quantized_cost)
 		{
-			s_pathfinding_node *sector = &((s_pathfinding_data *)state->pathfinding)->nodes[input->start_node_index];
+			s_pathfinding_node *sector = &((s_pathfinding_data *)state->pathfinding)->nodes[input->start_sector_index];
 			short index = state->node_count++;
 			s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 			s_path_node_key_view *node = &lookup->nodes[index];
 			node->parent = NONE;
 			node->previous_sector_index = NONE;
-			node->node_index = input->start_node_index;
-			node->entry_point = input->start;
+			node->sector_index = input->start_sector_index;
+			node->entry_point = input->point;
 			node->entry_distance = 0.0f;
 			node->path_distance = 0.0f;
 			node->repeller_distance = FLT_MAX;
@@ -807,10 +818,10 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 			{
 				state->closest_node_index = index;
 				((s_path_closest_view *)state)->distance = distance;
-				((s_path_closest_view *)state)->point = input->start;
+				((s_path_closest_view *)state)->point = input->point;
 				((s_path_closest_view *)state)->estimated_cost = distance;
 			}
-			lookup->hash_table[(node->node_index & k_path_hash_bucket_mask) * k_path_hash_bucket_stride] = index;
+			lookup->hash_table[(node->sector_index & k_path_hash_bucket_mask) * k_path_hash_bucket_stride] = index;
 			path_heap_push(state, index, (short)quantized);
 			result = true;
 		}
@@ -865,6 +876,7 @@ static __forceinline short path_heap_pop(s_path_search_state *state)
 		return NONE;
 	}
 	short index = state->heap[k_path_heap_root].node;
+	// The full node array includes node 1023. The shifted array in state ends one node earlier.
 	lookup->nodes[index].heap_index = NONE;
 	if (--state->heap_count > k_path_heap_root)
 	{
@@ -879,7 +891,7 @@ static __forceinline short path_heap_pop(s_path_search_state *state)
    segment. */
 static __forceinline bool path_node_matches_link(s_path_node_key_view const *candidate, s_path_link_view const *link)
 {
-	if (candidate->node_index != link->node_index)
+	if (candidate->sector_index != link->sector_index)
 	{
 		return false;
 	}
@@ -907,7 +919,7 @@ static __forceinline short path_link_child_node(s_path_search_state *state, s_pa
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	short result = NONE;
-	short hash = (short)((link->node_index & k_path_hash_bucket_mask) * k_path_hash_bucket_stride);
+	short hash = (short)((link->sector_index & k_path_hash_bucket_mask) * k_path_hash_bucket_stride);
 	short next = lookup->hash_table[hash];
 	while (next != NONE)
 	{
@@ -956,7 +968,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 		// Stop on reaching the goal sector or when the cheapest open node exceeds the cost cutoff.
 		if (destination->destination_valid)
 		{
-			if (node->node_index == destination->destination_node_index)
+			if (node->sector_index == destination->destination_sector_index)
 			{
 				closest->node_index = index;
 				closest->distance = 0.0f;
@@ -976,7 +988,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 		for (short i = 0; i < count; ++i)
 		{
 			s_path_link_view *link = &links[i];
-			if (link->node_index == node->previous_sector_index && !link->uses_entry_position && !node->uses_entry_position)
+			if (link->sector_index == node->previous_sector_index && !link->uses_entry_position && !node->uses_entry_position)
 			{
 				continue;
 			}
@@ -1003,7 +1015,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			}
 			if (blocked || (!input->can_cross_broken_surfaces && (link->sector_flags & k_pathfinding_sector_breakable_flag) &&
 				pathfinding_sector_has_broken_surface((s_pathfinding_data *)state->pathfinding,
-					&((s_pathfinding_data *)state->pathfinding)->nodes[link->node_index])))
+					&((s_pathfinding_data *)state->pathfinding)->nodes[link->sector_index])))
 			{
 				continue;
 			}
@@ -1016,8 +1028,9 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				continue;
 			}
 			s_path_node_position point;
+			// Both the midpoint and the projection below use the point coordinates as vectors.
 			vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, 0.5f, (vector3f *)&point.point);
-			point.output_index = link->point.output_index;
+			point.binding_index = link->point.binding_index;
 
 			// With a goal and a link longer than both four units and the diameter, project the world
 			// direction to the goal onto the stored link vector, leaving a radius at each end.
@@ -1095,8 +1108,8 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			}
 			s_path_node_key_view *child = &lookup->nodes[next];
 			child->parent = index;
-			child->previous_sector_index = node->node_index;
-			child->node_index = link->node_index;
+			child->previous_sector_index = node->sector_index;
+			child->sector_index = link->sector_index;
 			child->entry_point = point;
 			child->entry_distance = entry_distance;
 			child->repeller_distance = repeller_distance;
@@ -1195,11 +1208,11 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 {
 	short count = 0;
 	s_pathfinding_node const *nodes = pathfinding->nodes;
-	long node_index = node->node_index;
-	short output_index = node->entry_point.output_index;
+	long sector_index = node->sector_index;
+	short binding_index = node->entry_point.binding_index;
 
 	// Special exits come first. The settings select allowed surface types by bit.
-	short surface_index = nodes[node_index].first_surface;
+	short surface_index = nodes[sector_index].first_surface;
 	if (pathfinding->surface_count > 0 && surface_index != NONE)
 	{
 		do
@@ -1218,18 +1231,18 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 				{
 					long edge_index = surface->edge_index;
 					s_path_edge_view const *edge = (s_path_edge_view const *)&pathfinding->edges[edge_index];
-					word next_node = edge->nodes[node_index != edge->nodes[1]];
-					if ((long)next_node != NONE && next_node != (word)NONE)
+					word next_sector_index = edge->nodes[sector_index != edge->nodes[1]];
+					if ((long)next_sector_index != NONE && next_sector_index != (word)NONE)
 					{
 						s_path_link_view *link = &links[count];
-						link->node_index = next_node;
+						link->sector_index = next_sector_index;
 						link->target.index = edge_index;
 						link->target.type = NONE;
-						link->sector_flags = nodes[next_node].flags;
+						link->sector_flags = nodes[next_sector_index].flags;
 						point3f const *first_vertex = &pathfinding->vertices[edge->vertices[0]];
 						point3f const *second_vertex = &pathfinding->vertices[edge->vertices[1]];
 						link->point.point = *first_vertex;
-						link->point.output_index = output_index;
+						link->point.binding_index = binding_index;
 						vector3d_from_points3d(first_vertex, second_vertex, &link->vector);
 						link->requires_clearance = ((dword)edge->flags >> k_pathfinding_edge_requires_clearance_bit) & 1;
 						link->is_surface_link = true;
@@ -1253,12 +1266,12 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					{
 						break;
 					}
-					word next_node = surface->destination_node_index;
-					if ((long)next_node == NONE || next_node == (word)NONE)
+					word next_sector_index = surface->jump_destination_sector;
+					if ((long)next_sector_index == NONE || next_sector_index == (word)NONE)
 					{
 						break;
 					}
-					short sector_flags = nodes[next_node].flags;
+					short sector_flags = nodes[next_sector_index].flags;
 
 					// On a wall the entry must already be near the takeoff point.
 					if (node->is_wall_sector)
@@ -1274,13 +1287,13 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 
 					// For a jump between different frames, test the endpoints in world space unless the surface skips the test.
 					if (!(surface->transition_flags & k_skip_jump_feasibility_flag) &&
-						surface->source_output_index != surface->destination_output_index)
+						surface->source_binding_index != surface->destination_binding_index)
 					{
 						point3f const *from_vertex = &pathfinding->vertices[surface->takeoff_start_vertex_index];
 						point3f const *end_vertex = &pathfinding->vertices[surface->landing_start_vertex_index];
 						point3f start, end;
-						path_node_point_to_world(surface->source_output_index, from_vertex, &start);
-						path_node_point_to_world(surface->destination_output_index, end_vertex, &end);
+						path_node_point_to_world(surface->source_binding_index, from_vertex, &start);
+						path_node_point_to_world(surface->destination_binding_index, end_vertex, &end);
 						bool traversable = false;
 						for (short jump_type = 0; jump_type < k_jump_height_count; ++jump_type)
 						{
@@ -1307,12 +1320,12 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					s_path_link_view *link = &links[count];
 					link->target.type = surface->type;
 					link->target.index = surface_index;
-					link->node_index = surface->destination_node_index;
+					link->sector_index = surface->jump_destination_sector;
 					link->requires_clearance = true;
 					link->is_surface_link = true;
 					link->sector_flags = sector_flags | k_pathfinding_sector_walkable_flag;
 					link->point.point = *link_point;
-					link->point.output_index = surface->destination_output_index;
+					link->point.binding_index = surface->destination_binding_index;
 					link->uses_entry_position = surface->type == _path_surface_perch_jump;
 					vector3d_from_points3d(link_point, link_end, &link->vector);
 					++count;
@@ -1324,8 +1337,8 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					{
 						break;
 					}
-					word next_node = surface->destination_sector;
-					if ((long)next_node == NONE || next_node == (word)NONE)
+					word next_sector_index = surface->destination_sector;
+					if ((long)next_sector_index == NONE || next_sector_index == (word)NONE)
 					{
 						break;
 					}
@@ -1343,10 +1356,10 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					s_path_link_view *link = &links[count];
 					link->target.index = surface_index;
 					link->target.type = _path_surface_vertical;
-					link->node_index = surface->destination_sector;
-					link->sector_flags = nodes[link->node_index].flags | k_pathfinding_sector_walkable_flag;
+					link->sector_index = surface->destination_sector;
+					link->sector_flags = nodes[link->sector_index].flags | k_pathfinding_sector_walkable_flag;
 					link->point.point = *point;
-					link->point.output_index = output_index;
+					link->point.binding_index = binding_index;
 					link->vector = *g_real_math_zero_vector3d;
 					link->requires_clearance = true;
 					link->is_surface_link = true;
@@ -1361,8 +1374,8 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					{
 						break;
 					}
-					word next_node = surface->destination_sector;
-					if ((long)next_node == NONE || next_node == (word)NONE)
+					word next_sector_index = surface->destination_sector;
+					if ((long)next_sector_index == NONE || next_sector_index == (word)NONE)
 					{
 						break;
 					}
@@ -1378,10 +1391,10 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					s_path_link_view *link = &links[count];
 					link->target.index = surface_index;
 					link->target.type = _path_surface_climb;
-					link->node_index = surface->destination_sector;
-					link->sector_flags = nodes[link->node_index].flags;
+					link->sector_index = surface->destination_sector;
+					link->sector_flags = nodes[link->sector_index].flags;
 					link->point.point = *point;
-					link->point.output_index = output_index;
+					link->point.binding_index = binding_index;
 					link->vector = *g_real_math_zero_vector3d;
 					link->requires_clearance = true;
 					link->is_surface_link = true;
@@ -1397,28 +1410,28 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	}
 	/* A walkable sector still enters the ring with 64 links. The equality test after each edge
 	   can miss the limit if the first edge adds another link. The original does the same. */
-	if ((nodes[node_index].flags & k_pathfinding_sector_walkable_flag) || (count == 0 && node->parent == NONE))
+	if ((nodes[sector_index].flags & k_pathfinding_sector_walkable_flag) || (count == 0 && node->parent == NONE))
 	{
-		long edge_index = nodes[node_index].first_edge;
+		long edge_index = nodes[sector_index].first_edge;
 		do
 		{
 			s_path_edge_view const *edge = (s_path_edge_view const *)&pathfinding->edges[edge_index];
-			bool reverse = node_index == edge->nodes[1];
-			long next_node = edge->nodes[!reverse];
-			if (next_node != NONE && next_node != k_pathfinding_invalid_index)
+			bool reverse = sector_index == edge->nodes[1];
+			long next_sector_index = edge->nodes[!reverse];
+			if (next_sector_index != NONE && next_sector_index != k_pathfinding_invalid_index)
 			{
 				s_path_link_view *link = &links[count];
 				link->target.index = edge_index;
-				link->node_index = next_node;
+				link->sector_index = next_sector_index;
 				link->target.type = NONE;
-				link->sector_flags = nodes[next_node].flags;
+				link->sector_flags = nodes[next_sector_index].flags;
 				link->requires_clearance = ((dword)edge->flags >> k_pathfinding_edge_requires_clearance_bit) & 1;
 				link->is_surface_link = false;
 				link->uses_entry_position = false;
 				point3f const *first_vertex = &pathfinding->vertices[edge->vertices[0]];
 				point3f const *second_vertex = &pathfinding->vertices[edge->vertices[1]];
 				link->point.point = *first_vertex;
-				link->point.output_index = output_index;
+				link->point.binding_index = binding_index;
 				vector3d_from_points3d(first_vertex, second_vertex, &link->vector);
 				++count;
 			}
@@ -1428,7 +1441,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 			}
 			edge_index = edge->next_edges[reverse];
 		}
-		while (edge_index != nodes[node_index].first_edge);
+		while (edge_index != nodes[sector_index].first_edge);
 	}
 	return count;
 }
@@ -1436,20 +1449,21 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 // Finds the search node of a sector. Returns the first one, or NONE. Several nodes can have the same sector
 // when the search distinguishes their entry points. This lookup ignores the entry point.
 // @retail 0x272700
-short path_find_search_node(s_path_search_state *state, long node_index)
+short path_find_search_node(s_path_search_state *state, long sector_index)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
-	short hash_index = (node_index & k_path_hash_bucket_mask) * k_path_hash_bucket_stride;
+	short hash_index = (sector_index & k_path_hash_bucket_mask) * k_path_hash_bucket_stride;
 	short result;
 	do
 	{
 		result = lookup->hash_table[hash_index];
 		hash_index = (hash_index + 1) & k_path_hash_table_mask;
 	}
-	while (result != NONE && lookup->nodes[result].node_index != node_index);
+	while (result != NONE && lookup->nodes[result].sector_index != sector_index);
 	return result;
 }
 
+// Returns the squared length of a vector.
 // The sums of squares use i, j, k order for sampling and k, i, j order for cost to match the original's code.
 static inline real squared_length_ijk(vector3f const *vector)
 {
@@ -1506,13 +1520,13 @@ static inline real squared_length_kij(vector3f const *vector)
 PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path_node_position const *start,
 	point3f const *end, real *distance_out)
 {
-	s_path_input_view const *input = (s_path_input_view const *)&state->source;
+	s_path_source const *input = &state->source;
 	real weight = 0.0f;
 	real distance = FLT_MAX;
 	point3f local_end;
 	point3f local_repeller;
-	path_node_point_from_world(start->output_index, end, &local_end);
-	path_node_point_from_world(start->output_index, &input->repeller_point, &local_repeller);
+	path_node_point_from_world(start->binding_index, end, &local_end);
+	path_node_point_from_world(start->binding_index, &input->repeller_point, &local_repeller);
 	vector3f delta;
 	vector3d_from_points3d(&start->point, &local_end, &delta);
 	real length_squared = squared_length_kij(&delta);

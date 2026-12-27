@@ -29,6 +29,9 @@
 #include "map_types.h"
 #include "network_session_records.h"
 #include "loading.h"
+#include "gamepad_change_grace.h"
+#include "map_copy_pace.h"
+#include "port_differences.h"
 
 /* The map to copy next. */
 struct s_map_load_request
@@ -38,23 +41,12 @@ struct s_map_load_request
 	bool only_if_missing;                 /* leave a copy that is already asked for as it is */
 };
 
-#if GAME_BUILD
-// The interval between progress pictures gives the disk thread time to copy map data.
-enum { k_loading_copy_milliseconds = 12 };
-#endif
-
 char const *g_map_shared_path = g_map_shared_path_literal;
 char const *g_map_campaign_shared_path = g_map_campaign_shared_path_literal;
 char const *g_map_main_menu_path = "scenarios\\ui\\mainmenu\\mainmenu";
 char const *g_map_introduction_path = g_map_introduction_path_literal;
 
 char const *g_loading_awaited_map_name;
-
-#if !GAME_BUILD
-// The PC version stores this timer in the gamepad record so input_gamepad_state_initialize
-// clears both together.
-extern dword g_input_gamepad_change_grace_start_time;
-#endif
 
 // Chooses the map for the next background copy and returns whether there is one. map_load_request_update decides
 // whether to ask for the copy. A queued introduction keeps its priority until the menu no longer needs it, when it
@@ -185,31 +177,6 @@ void map_load_request_update(void)
 	}
 }
 
-#if GAME_BUILD
-/* Returns whether the copy is in one of the two steps of cache_copy_advance that copy a map's data, a piece at a
-   time. */
-static bool map_copy_is_in_data(void)
-{
-	return g_cache_copy_globals.state == _cache_copy_state_copy_piece ||
-		g_cache_copy_globals.state == _cache_copy_state_piece_copied;
-}
-
-// Advances the map copy for this frame. In the main menu or before a scenario loads, a second step can
-// request the next piece as soon as the last one finishes. Waiting for another frame would leave the disk idle.
-void map_copy_advance_for_picture(void)
-{
-	s_loaded_scenario *scenario = g_scenario;
-	bool in_menus = !scenario || scenario->type == _map_type_main_menu;
-	bool finished_piece = g_cache_copy_globals.state == _cache_copy_state_piece_copied;
-
-	cache_copy_advance();
-	if (in_menus && finished_piece && map_copy_is_in_data())
-	{
-		cache_copy_advance();
-	}
-}
-#endif
-
 // Returns whether the copier has nothing to do. A queued map keeps it busy even between transfers.
 // @retail 0x163870
 bool map_copy_is_idle(void)
@@ -247,29 +214,6 @@ static __forceinline void loading_screen_idle(void)
 	main_time_wait_for_vblank();
 	back_buffer_swap(0, 0);
 }
-
-#if GAME_BUILD
-/* Draws the progress screen if a picture is due. Between progress frames, the disk thread copies several pieces of
-   map data.
-   Other steps, including retries after a read error, still advance once per frame. */
-static void loading_progress_frame_draw_when_due(real progress, bool asked_for_piece)
-{
-	dword const milliseconds_for_data = k_loading_copy_milliseconds;
-	static dword last_picture_time;
-	dword const elapsed = GetTickCount() - last_picture_time;
-
-	// With no buffer there is no disk work to wake us. Try again after the picture.
-	if (!map_copy_is_in_data() || (asked_for_piece && !g_cache_copy_globals.buffer) || elapsed >= milliseconds_for_data)
-	{
-		loading_progress_frame_draw(progress);
-		last_picture_time = GetTickCount();
-	}
-	else if (!g_cache_copy_globals.done)
-	{
-		port_copy_wait(&g_cache_copy_globals.done, milliseconds_for_data - elapsed);
-	}
-}
-#endif
 
 /* Returns the priority of the map's copy, in progress or queued, or NONE if there is none. Inlining
    cache_copy_priority only in map_request_and_wait matches the original's code. */
@@ -370,9 +314,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 
 				// Advance the copy between frames and give the disk thread a turn.
-#if GAME_BUILD
-				bool const asked_for_piece = g_cache_copy_globals.state == _cache_copy_state_copy_piece;
-#endif
+				PORT_ONLY(bool const was_in_copy_piece_state = g_cache_copy_globals.state == _cache_copy_state_copy_piece;)
 				if (g_cache_copy_globals.done)
 				{
 					cache_copy_advance();
@@ -384,11 +326,9 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 				else
 				{
-#if GAME_BUILD
-					loading_progress_frame_draw_when_due(progress, asked_for_piece);
-#else
-					loading_progress_frame_draw(progress);
-#endif
+					PORT_OR_CONSOLE(
+						loading_progress_draw_when_due(progress, was_in_copy_piece_state, loading_progress_frame_draw),
+						loading_progress_frame_draw(progress));
 				}
 				location = map_location_get(map_name);
 			}

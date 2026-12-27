@@ -176,9 +176,9 @@ static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_be
 // fails, copies the stored coordinates instead. Keep the conversion inline.
 PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_position const *source_point, point3f *world_point)
 {
-	if (source_point->output_index != NONE)
+	if (source_point->binding_index != NONE)
 	{
-		if (!path_node_point_to_world(source_point->output_index, &source_point->point, world_point))
+		if (!path_node_point_to_world(source_point->binding_index, &source_point->point, world_point))
 			*world_point = source_point->point;
 	}
 	else

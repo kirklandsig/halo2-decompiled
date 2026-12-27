@@ -12,7 +12,8 @@
 dword __fastcall zlib_block_get_unpacked_size(void *block, dword size);
 
 /* Returns true if it packs all source_size bytes at the requested compression level.
-   Uploads use level 3 and a joining machine uses level 9. On success compressed_size gives the total
+   Uploads use level 3. The sender uses level 9 for game state sent to a joining machine.
+   On success compressed_size gives the total
    bytes including the prefix. If capacity is too small for the prefix or the texture cache cannot lend
    the workspace, returns false without writing. If packing stops before the stream ends, returns false
    with the prefix in place and compressed_size still set to the available bytes after it. */

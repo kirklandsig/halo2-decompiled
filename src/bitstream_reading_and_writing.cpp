@@ -353,18 +353,14 @@ void bitstream_write_number(s_bitstream *stream, dword value, long count)
 }
 
 // Reads one bit as true or false and moves on by one. Bits past the end of the data are false, except for the
-// first one on the console: its test lets that one through and takes it from the next byte. With GAME_BUILD it
+// first one on the console: its test lets that one through and takes it from the next byte. In the PC version it
 // is false like the others.
 // @retail 0x1957d0
 bool bitstream_read_flag(s_bitstream *stream)
 {
 	long position = stream->bit_position;
 	bool bit = false;
-#if GAME_BUILD /* The first bit after the end of the data is not read here and stays false. */
-	if (position < (stream->size_in_bytes << k_bits_per_byte_shift))
-#else
-	if (position <= (stream->size_in_bytes << k_bits_per_byte_shift))
-#endif
+	if (STREAM_HOLDS_BIT(position, (stream->size_in_bytes << k_bits_per_byte_shift)))
 		bit = (stream->data[position / k_stream_bits_per_byte] & (1 << (position % k_stream_bits_per_byte))) != 0;
 	stream->bit_position = position + 1;
 	return bit;

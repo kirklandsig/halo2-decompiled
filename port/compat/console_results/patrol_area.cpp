@@ -36,7 +36,7 @@ static void port_test(void)
 
 	areas[0].center.point = { 5.0f, 0.0f, 0.0f };
 	areas[1].center.point = { 1.0f, 0.2f, 0.0f };
-	areas[0].center.output_index = areas[1].center.output_index = NONE;
+	areas[0].center.binding_index = areas[1].center.binding_index = NONE;
 	zone.areas = areas;
 	scenario.candidate_zones = &zone;
 	g_scenario = &scenario;

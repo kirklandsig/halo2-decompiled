@@ -7,6 +7,7 @@
 #include "font_loading_storage.h"
 #include "base_definitions.h"
 #include "font_loading.h"
+#include "files.h"
 #include "async.h"
 #include "main_globals.h"
 #include "party_and_match_sessions.h"
@@ -16,9 +17,7 @@
 #include "main_requests.h"
 #include "string_append.h"
 #include "font_character_loading.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
 
 struct s_font_directories
 {
@@ -84,13 +83,13 @@ void fonts_initialize(void)
 				network_session_manager_reset();
 		}
 		// Try the cached table even if the copy failed.
-		char path[256];
-		char table_name[256];
+		char path[k_file_path_capacity];
+		char table_name[k_file_path_capacity];
 		char text[k_font_table_text_size];
 		path[0] = 0;
 		font_table_get_name(table_name, sizeof(table_name));
 		strncpy(path, g_font_cache_directory, sizeof(path));
-		path[255] = 0;
+		path[sizeof(path) - 1] = 0;
 		string_append_suffix(path, table_name);
 		bool done;
 		bool is_loaded;
@@ -122,15 +121,11 @@ void fonts_initialize(void)
 							break;
 						}
 					}
+					// The console loads an eleventh file past the end of the entries.
+					PORT_SET_WITH_NOTE_IF(matching_slot == NONE && file_count >= k_maximum_font_count, matching_slot, 0,
+						"the list of fonts names more than 10 files: the first font stands in for the last");
 					if (matching_slot != NONE)
 						g_font_index_table[slot_count] = g_font_index_table[matching_slot];
-#if GAME_BUILD /* The console's code loads an eleventh file past the end of the entries. */
-					else if (file_count >= k_maximum_font_count)
-					{
-						port_game_note("the list of fonts names more than 10 files: the first font stands in for the last");
-						g_font_index_table[slot_count] = 0;
-					}
-#endif
 					else
 					{
 						g_font_index_table[slot_count] = file_count;

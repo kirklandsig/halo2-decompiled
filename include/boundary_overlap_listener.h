@@ -1,12 +1,14 @@
 /* Six volumes surround the physics world. A body entering one marks its component (the record that links an object
-   to its bodies) outside and requests deletion of the owning object. On a distributed client, objects linked to
-   simulation entities are only marked. */
+   to its bodies) outside and requests deletion of the owning object. On a distributed client (a client in a
+   networked game whose host runs the simulation), objects linked to simulation entities (records that the host
+   keeps alike on all machines) are only marked. */
 
 #ifndef BOUNDARY_OVERLAP_LISTENER_H
 #define BOUNDARY_OVERLAP_LISTENER_H
 
 #include "globals.h"
 #include "havok_reference.h"
+#include "havok_volume_notifications.h"
 #include "layout_checks.h"
 
 class hkEntity;
@@ -14,15 +16,18 @@ class hkEntity;
 enum { _havok_collidable_kind_rigid_body = 1 };
 #define k_havok_component_outside_world_flag 1
 
-// What a physics body or a query volume shows to collision detection. It starts with the shape. An island, a group
-// of bodies that are simulated together, points 0x10 bytes into this record from each of its pairs.
-struct s_havok_overlap_body
+// Describes a physics body or query volume for collision detection. The first 0x10 bytes hold the shape,
+// key, placement and parent. The sweep box index and object ID follow. See s_havok_overlap_body_header
+// and s_havok_overlap_pair_endpoint in havok_volume_notifications.h.
+// An island is a group of bodies simulated together. Each of its pairs points to the sweep box index
+// at offset 0x10 in this record. The filter decides which other bodies this one can meet.
+struct s_havok_overlap_body : s_havok_overlap_body_header, s_havok_overlap_pair_endpoint
 {
-	byte unknown00[0x18];
-	long type;
-	long filter; /* Decides which other bodies this one can meet. */
 	hkEntity *entity; /* The body itself if type is _havok_collidable_kind_rigid_body. */
 };
+CHECK_OFFSET(s_havok_overlap_body, sweep_box_index, 0x10);
+CHECK_OFFSET(s_havok_overlap_body, type, 0x18);
+CHECK_OFFSET(s_havok_overlap_body, entity, 0x20);
 
 struct s_havok_boundary_overlap_event;
 struct s_havok_overlap_removal_event;

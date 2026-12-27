@@ -6,19 +6,24 @@
 #include "havok_reversed_cast.h"
 #include "havok_agent_queries.h"
 
+// Casts the child along the reversed path and returns hits to the collectors in the original body order.
 // @retail 0x2ed4e0
-void c_havok_transform_agent_swapped_view::havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *start_collector)
+void c_havok_transform_agent_swapped_view::havok_transform_agent_linear_cast_swapped(
+	c_havok_typed_shape_view **other, s_havok_transform_query_side const *description,
+	s_havok_swapped_cast_query const *query, void *collector, void *start_collector)
 {
+	// The child query takes body, query and collector addresses as words.
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector first(query->direction, collector);
+	c_havok_reversed_cast_collector sweep_collector(query->direction, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, start_collector);
-		havok_transform_agent_linear_cast(description, (long)other, (long)&swapped, (long)&first, (long)&second);
+		c_havok_reversed_cast_collector initial_contact_collector(query->direction, start_collector);
+		havok_transform_agent_linear_cast(description, (long)other, (long)&swapped,
+			(long)&sweep_collector, (long)&initial_contact_collector);
 	}
 	else
 	{
-		havok_transform_agent_linear_cast(description, (long)other, (long)&swapped, (long)&first, 0);
+		havok_transform_agent_linear_cast(description, (long)other, (long)&swapped, (long)&sweep_collector, 0);
 	}
 }

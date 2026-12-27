@@ -9,9 +9,10 @@ union vector3f;
 
 /* Sets the view's plane fog and returns true for a valid whole-cluster fog entry.
    The result is true even if that entry has no tag or its flags suppress the fog.
-   If the cluster names a BSP plane, uses that plane and returns false. Only a cluster without
-   one can supply whole-cluster fog, with normal set to the view direction. Nearby fog can
-   tint the result even without a tag. */
+   If the cluster names a plane in the level geometry (BSP), the function returns false.
+   It uses that plane only if it finds the corresponding scenario entry.
+   Only a cluster without a BSP plane can supply whole-cluster fog, with normal set to
+   the view direction. Nearby fog can tint the result even without a tag. */
 bool __fastcall fog_state_find_plane(
 	s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal);
 

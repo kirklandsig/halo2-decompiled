@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Finds detours for an actor's open-ground path steps. Start at avoidance_build_path_steps, at the end.
    The search treats obstacles as circles on the ground plane and keeps candidate points in a binary
-   heap ordered by estimated total path length. */
+   heap ordered by estimated total path length. Each node is a possible turn in a sector,
+   a walkable region of the level. The planar traces use just x and y of the 3D points. */
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -222,7 +223,7 @@ static __forceinline real avoidance_cross2d(point2f const *direction, real other
 	return other_x * direction->y - other_y * direction->x;
 }
 
-/* Adds a detour node with its path length and original blocker.
+/* Adds a detour node with its path length and original blocker and returns its index.
    Returns NONE at 64 nodes or for a change of side around the same group. Around the goal's group,
    also rejects moves away from the goal or across the approach from the opposite side. */
 // @retail 0x2c3680
@@ -259,6 +260,7 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 					{
 						s_avoidance_node *other = &search->nodes[sibling];
 
+						// The product helpers take vectors. Nodes store the same components as points.
 						if (dot_product2d((vector2f const *)&other->direction, (vector2f const *)&direction) > 0.0f)
 						{
 							s_avoidance_node *from = &search->nodes[parent];
@@ -374,6 +376,7 @@ static inline void avoidance_bit_set(dword *bits, long index)
 	bits[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
+// Writes the displacement along the trace and returns its address.
 static __forceinline point2f *avoidance_scale2d(point2f const *direction, real distance, point2f *scaled)
 {
 	scaled->x = distance * direction->x;
@@ -381,6 +384,7 @@ static __forceinline point2f *avoidance_scale2d(point2f const *direction, real d
 	return scaled;
 }
 
+// Writes the point reached from the origin at this distance and returns its address.
 static __forceinline point2f *avoidance_point_along2d(point2f const *origin, point2f const *direction,
 	real distance, point2f *point)
 {
@@ -389,6 +393,7 @@ static __forceinline point2f *avoidance_point_along2d(point2f const *origin, poi
 	return point;
 }
 
+// Returns the horizontal length of a displacement stored as a point.
 static __forceinline real avoidance_length2d(point2f const *direction)
 {
 	real square = direction->x * direction->x;
@@ -459,8 +464,10 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 				direction.j = directions[side].y;
 				direction.k = 0.0f;
 				path_trace_sectors(pathfinding, &origin, node->sector_index, NONE, &direction, distance, NULL, &sector_trace);
+				// The new turn belongs to the sector where the trace ends.
+				// The pointer into the local trace matches the original's code.
 				if (avoidance_add_node(search, (point2f const *)&sector_trace.point, side > 0,
-					((s_sector_trace_result *)&sector_trace)->sector_index, group, obstacle_index,
+					(&sector_trace)->sector_index, group, obstacle_index,
 					node->cost - node->distance + distance, node_index) != NONE)
 				{
 					added++;
@@ -651,6 +658,7 @@ struct s_avoidance_cache
 /* Builds a route with detours for open-ground steps and returns true unless a detour search fails.
    Copies link steps unchanged. The output holds four steps in all. Truncation clears complete
    but still returns true. The route can also identify the first blocker and an action to handle it.
+   The caller initializes the action to NONE in case no move applies.
    Only a failed search on the last input step signals a blocked goal. The goal must lie strictly
    inside an obstacle expanded by the actor's radius. A goal on the rim does not count. */
 // @retail 0x2c41b0
@@ -660,6 +668,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 {
 	bool result = true;
 	s_actor_view *actor = NULL;
+	// The search state stores the level's sector data as a void pointer.
 	s_pathfinding_data const *pathfinding = (s_pathfinding_data const *)state->pathfinding;
 	real radius = state->source.radius > k_avoidance_minimum_radius ? state->source.radius : k_avoidance_minimum_radius;
 	real search_radius = k_avoidance_foot_search_radius;
@@ -757,15 +766,15 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			else
 			{
 				start = &state->source.point.point;
-				start_node = state->source.start_node_index;
+				start_node = state->source.start_sector_index;
 			}
 			point3f const *goal = &steps[step_index].point.point;
-			long goal_node = steps[step_index].node_index;
+			long goal_node = steps[step_index].sector_index;
 
 			// The search for nearby obstacles starts in world coordinates.
 			if (steps[step_index].type == NONE)
 			{
-				short node_binding_index = steps[step_index].point.output_index;
+				short node_binding_index = steps[step_index].point.binding_index;
 				vector3f direction;
 				vector3f actor_forward;
 				point3f position;
@@ -828,7 +837,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					obstacle->center.y = point.y;
 				}
 
-				// A repeller marked for avoidance joins the circles the first search must skirt.
+				// A repeller is a point the actor should stay away from. When avoidance is enabled,
+				// its radius sets the circle the first search must skirt.
 				if (state->source.repeller_valid && state->source.avoids_repeller)
 				{
 					point3f point;
@@ -885,7 +895,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						if (step_index > 0)
 						{
 							start = &steps[step_index - 1].point.point;
-							start_node = steps[step_index - 1].node_index;
+							start_node = steps[step_index - 1].sector_index;
 						}
 						found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
 							radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, true);
@@ -919,14 +929,14 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						s_actor_point_entry *step = &path_steps[path_count++];
 						s_avoidance_node *node = &search->nodes[node_index];
 
-						step->node_index = node->sector_index;
+						step->sector_index = node->sector_index;
 						step->point.point.x = node->position.x;
 						step->point.point.y = node->position.y;
 						step->point.point.z = goal->z;
 						step->type = NONE;
 						step->surface_index = NONE;
 						step->unused_step_value = 0;
-						step->point.output_index = steps[step_index].point.output_index;
+						step->point.binding_index = steps[step_index].point.binding_index;
 						node_index = node->parent;
 						if (path_count >= k_maximum_avoidance_nodes)
 						{
@@ -978,7 +988,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				*step = steps[step_index];
 				(*step_count_out)++;
 				previous_point = step->point.point;
-				previous_node = step->node_index;
+				previous_node = step->sector_index;
 			}
 
 			// The blocking list takes as much of the retry group as fits, including objects the retry ignored.
@@ -1017,16 +1027,16 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						if (j == 0)
 						{
 							from = &state->source.point.point;
-							sector = state->source.start_node_index;
+							sector = state->source.start_sector_index;
 						}
 						else
 						{
 							from = &steps_out[j - 1].point.point;
-							sector = steps_out[j - 1].node_index;
+							sector = steps_out[j - 1].sector_index;
 						}
 						delta.i = steps_out[j].point.point.x - from->x;
 						delta.j = steps_out[j].point.point.y - from->y;
-						real magnitude = avoidance_length2d((point2f const *)&delta);
+						real magnitude = avoidance_length2d(&delta.xy);
 
 						if (!(fabs(magnitude) < k_avoidance_direction_epsilon))
 						{
@@ -1052,7 +1062,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 							s_avoidance_trace trace;
 
 							avoidance_trace_clearance(pathfinding, &blocking, NONE, (point2f const *)from, sector, NONE,
-								(point2f const *)&delta, radius,
+								&delta.xy, radius,
 								distance, true, false, false, NULL, &trace);
 							if (trace.obstacle >= 0 && trace.obstacle < blocking.count)
 							{

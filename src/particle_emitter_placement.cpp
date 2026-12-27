@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Places a particle emitter by the transform of its source and reads the settings that decide where new particles
-   start. Start at particle_emitter_set_transform. */
+   start. particle_emitter_set_transform places the emitter. The two tests above it tell whether
+   births can spread along its path from the last update. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -33,8 +34,9 @@ long particle_definition_can_interpolate(s_effect_particle_system_definition con
 	return definition->spreads_births;
 }
 
-/* The flags of a particle system on their own, to match the original's code. Bit 9 at offset 0xc:
-   particle_system_advance_tree copies the previous step's has_current_emission here before clearing it. */
+/* The flags of a particle system on their own, to match the original's code. Bit 9 at offset 0xc
+   is s_particle_system_datum::has_previous_emission. particle_system_advance_tree copies the previous
+   step's has_current_emission here before clearing it. */
 struct s_particle_system_flags_view
 {
 	byte unknown00[0xc];

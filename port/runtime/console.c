@@ -144,7 +144,7 @@ long PORT_HOST_CALL port_campaign_players(void)
 }
 
 /* whether every window of a split screen has one player's detail
-   (include/split_screen_detail.h). The game asks once */
+   (include/split_screen_detail.h). Two of the game's files ask, each once */
 long PORT_HOST_CALL port_split_screen_full_detail(void)
 {
 	return port_setting_on("HALO2_PORT_SPLIT_SCREEN_DETAIL");

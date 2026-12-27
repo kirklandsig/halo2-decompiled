@@ -55,7 +55,8 @@ public:
 	}
 
 protected:
-	/* The reversed pair calls these directly to avoid dispatching back to itself. */
+	/* Call the sphere-first closest-point and contact-update methods directly. The reversed pair uses these to avoid
+	   dispatching back to itself. */
 	void havok_sphere_box_agent_closest(void const *sphere_body, void const *box_body, void const *input,
 		void *collector)
 	{

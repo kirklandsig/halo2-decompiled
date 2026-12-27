@@ -8,6 +8,7 @@
 #include "languages.h"
 #include <xtl.h>
 #include <string.h>
+#include <new.h>
 #include "camera_storage.h"
 #include "map_tags_and_load_progress.h"
 #include "disc_error_overlay.h"
@@ -22,6 +23,7 @@
 #include "layout_checks.h"
 #include "cache_file_record.h"
 #include "render_targets.h"
+#include "port_differences.h"
 
 enum
 {
@@ -120,17 +122,8 @@ s_cache_initial_state::s_cache_initial_state()
 {
 }
 
-#if GAME_BUILD
-#include <new.h>
-// The original constructs g_cache_file_table in a static initializer. The PC version does the same here.
-static struct s_cache_initial_state_init
-{
-	s_cache_initial_state_init()
-	{
-		new (&g_cache_file_table) s_cache_initial_state();
-	}
-} g_cache_initial_state_init;
-#endif
+// The original's start-up code calls it for the table.
+PORT_ONLY(static s_cache_initial_state *const g_cache_file_table_in_place = new (&g_cache_file_table) s_cache_initial_state();)
 
 /* The unpacked image, in memory borrowed from the texture cache, or 0, and the language it is in. */
 long g_disc_error_image_buffer;
@@ -1078,7 +1071,8 @@ struct s_disc_error_image
 };
 
 #pragma optimize("s", on)
-// Gets the packed image for a language. Returns 0 and leaves image as it is if there is no such language.
+// Fills image with the packed image for the language and returns 1 on success.
+// Returns 0 and leaves image unchanged if there is no such language.
 // The test is written twice to match the original's code. A valid language index is unchanged by clamping.
 // @retail 0x21350e
 long disc_error_get_image(long language, s_disc_error_image *image)

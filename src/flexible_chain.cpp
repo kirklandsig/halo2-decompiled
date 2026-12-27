@@ -1,8 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 // Antennas are chains of nodes that hang from an object's marker and swing as it moves.
 // They are one of the widget types in g_object_widget_type_table.
-// Each frame, antennas_chains_advance_all calls antenna_simulate for each swinging chain
-// until its idle count reaches five. Only antenna_catch_up resets the count after creation.
+// On each frame with positive elapsed game time, antennas_chains_advance_all calls
+// antenna_simulate for each swinging chain until its idle count reaches five.
+// Only antenna_catch_up resets the count after creation.
 // The widget table holds that callback, but the widget code never calls it.
 // For drawing, antenna_queue_draw submits the attachment point to the transparent queue.
 // The draw callback is empty, so it draws no antenna.
@@ -81,6 +82,7 @@ struct s_chain_segment
 };
 CHECK_SIZE(s_chain_segment, 0x80);
 
+// The antenna tag supplies the marker and segment list for every chain made from it.
 struct s_chain_definition
 {
 	long marker_name;
@@ -104,6 +106,7 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 void antenna_follow_marker(s_chain_record *record, s_chain_definition *definition,
 	s_location *location, point3f *origin, vector3f *direction);
 
+// Allocates the pool of antenna chains in game state memory.
 // @retail 0x115d10
 void __stdcall antennas_pool_create()
 {
@@ -136,7 +139,7 @@ void __stdcall antennas_pool_forget()
 
 // Creates an antenna on an object, with its nodes in the rest shape of its definition. It starts at the
 // origin of the world. Swinging chains follow the object's marker on their first simulation step.
-// Returns NONE if the pool is full.
+// Returns the chain index or NONE if either index is NONE or the pool is full.
 // @retail 0x115da0
 long __stdcall antenna_chain_create(long tag_index, long object_index)
 {
@@ -171,7 +174,7 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 				// Fit the first sprite of this segment's sequence between the two nodes.
 				if (definition->bitmap.tag_index != NONE)
 				{
-					s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[definition->bitmap.tag_index & k_tag_index_mask].bytes;
+					s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap.tag_index & k_tag_index_mask].bitmap;
 					if (segment->sequence >= 0 && segment->sequence < bitmap->sequence_count)
 					{
 						s_bitmap_sequence *sequence = &bitmap->sequences[segment->sequence];
@@ -199,6 +202,7 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 	return result;
 }
 
+// Releases the chain and all its nodes together.
 // @retail 0x115ff0
 void __stdcall antenna_chain_release(long antenna_index)
 {
@@ -262,6 +266,7 @@ void __stdcall antennas_chains_advance_all(real dt)
 				antenna_simulate(record, definition, dt > k_antenna_maximum_step_seconds ? k_antenna_maximum_step_seconds : dt);
 			}
 		}
+		// The loop excludes NONE. The unreachable restart at slot zero matches the original code.
 		index = data_datum_index(g_antennas, data_find_index(g_antennas, index == NONE ? 0 : slot + 1));
 	}
 }

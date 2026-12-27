@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Capture the Flag and Assault share rules for carrying, dropping and returning flags and bombs.
-   The engine tracks scores, builds objective updates for clients and draws HUD markers and bomb site rings.
+   The engine checks spawn zones, awards carrier bonuses and medals, tracks scores and decides overtime.
+   It sends objective updates to clients and draws HUD markers and bomb site rings.
+   A team designator identifies a base on the map. Each team has a slot for its flag or bomb,
+   with one extra slot for a neutral item.
    Start at c_game_engine_markers::update for the rules that run each tick. ctf_objective_update looks after one
    item. Two parts of the engine have files of their own: what a carrier does at a goal (ctf_carrier_scoring.cpp) and
    the touch of a dropped item (ctf_touch_return.cpp).
@@ -120,6 +123,7 @@ enum e_objective_marker_mode
 	_objective_marker_none = 3
 };
 
+#define k_ctf_initial_most_kills 0x80000000 /* Minimum signed 32-bit value, below every recorded kill count. */
 #define k_status_message_flag_carrier 0xb
 #define k_status_message_assault_offset 8
 #define k_marker_icon_flag 1
@@ -179,7 +183,8 @@ enum e_objective_marker_mode
    and two goals. The item timers and bomb planters are indexed by team or neutral slot. */
 s_slot_table *g_ctf_objective_table;
 
-/* Each goal marker color stores alpha, red, green and blue in that order. */
+/* Each goal marker color stores alpha, red, green and blue in that order.
+   The HUD copies the three RGB components together as s_color_bits, leaving alpha separate. */
 color4f g_hud_marker_style_colors[k_hud_marker_style_limit] =
 {
 	{ 1.0f, 0.45882353f, 0.7294118f, 1.0f },
@@ -224,10 +229,12 @@ struct s_player_view
 	byte unknownc1[0x21c - 0xc1];
 };
 
-/* The settings of a flag or bomb game. This is g_current_game (s_current_game in globals.h, with the same names)
-   as these rules read it. engine_flags has the bits of e_variant_engine_bit. reset_time is the time of a dropped
-   item in seconds. team_mode is 0 when each team has an item, 1 when only one team defends, 2 for one
-   neutral item. Bomb arming and fuse times are in seconds. */
+/* These are the settings that the flag and bomb rules read from g_current_game.
+   This view reads ball_carrier_speed and ball_marker_mode in s_current_game (globals.h) as one carrier_speed.
+   engine_flags has the bits of e_variant_engine_bit. reset_time gives the return time of a dropped item
+   in seconds. The drop uses its low 16 bits. The countdown uses the full unsigned value.
+   team_mode is 0 when each team has an item, 1 when only one team defends and 2 for one neutral item.
+   Bomb arming and fuse times are in seconds. */
 struct s_ctf_options
 {
 	byte unknown00[0xc];
@@ -287,7 +294,7 @@ static inline void ctf_globals_changed(dword mask)
 long player_find_unit_item_of_type(long, long);
 bool player_iterator_next(long *iterator);
 
-bool object_change_color_store(long object_index, long index, point3f const *point);
+bool object_change_color_store(long object_index, long tint_index, point3f const *color);
 bool game_decides_own_outcomes();
 bool game_is_distributed_client();
 
@@ -512,7 +519,7 @@ long ctf_find_scenario_markers(long team_designator, bool for_spawn, long *secon
 	return result;
 }
 
-// The forward declaration lets the compiler inline the marker lookup here.
+// Copies a marker's position into result. The forward declaration lets the compiler inline the lookup here.
 PRIVATE __forceinline void ctf_marker_get_position(s_marker_entry const *entries, long marker_index, point3f *result);
 
 // Computes the size of the two goals of a base from the markers around them: the radius (x, at least 0.5) and
@@ -613,7 +620,7 @@ void ctf_compute_goal_bounds(long base_index)
    calls it. ctf_get_marker_color below makes the same choice. */
 PRIVATE s_color_bits *marker_color()
 {
-	color4f *color = &g_hud_marker_style_colors[0];
+	color4f *color = &g_hud_marker_style_colors[_hud_marker_style_default];
 
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
@@ -624,18 +631,18 @@ PRIVATE s_color_bits *marker_color()
 			s_player_view *player = (s_player_view *)(g_player_records->data + (player_index & k_record_pool_index_mask) * (long)sizeof(s_player_view));
 
 			if (player->model == k_first_alternate_style_model || player->model == k_second_alternate_style_model)
-				color = &g_hud_marker_style_colors[1];
+				color = &g_hud_marker_style_colors[_hud_marker_style_alternate];
 		}
 	}
 
-	return (s_color_bits *)&color->red;
+	return (s_color_bits *)&color->rgb;
 }
 
 /* The color of a goal marker for the player of the view, as in marker_color. Written out here and forced inline
    to match the original's code. */
 PRIVATE __forceinline s_color_bits *ctf_get_marker_color()
 {
-	s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[0].red;
+	s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_default].rgb;
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
 		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
@@ -643,7 +650,7 @@ PRIVATE __forceinline s_color_bits *ctf_get_marker_color()
 		{
 			s_player_view *player = (s_player_view *)(g_player_records->data + (player_index & k_record_pool_index_mask) * (long)sizeof(s_player_view));
 			if (player->model == k_first_alternate_style_model || player->model == k_second_alternate_style_model)
-				color = (s_color_bits *)&g_hud_marker_style_colors[1].red;
+				color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
 		}
 	}
 	return color;
@@ -675,7 +682,8 @@ bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 	return true;
 }
 
-// Adds a flag or bomb icon in the given color. Returns true even if nothing is added.
+// Tries to add a flag or bomb icon in the given color and always returns true.
+// A full list or an item without a slot leaves the list unchanged.
 // The fill shows the fraction of the return time or fuse left. A zero fuse setting gives
 // the icon 5 seconds and the planted bomb 10 seconds.
 // @retail 0x2440a0
@@ -785,6 +793,7 @@ long c_game_engine_markers::get_type()
 // @retail 0x240160
 bool c_game_engine_markers::initialize_for_map()
 {
+	// Both game types use the start of the mode-specific storage for the objective table.
 	s_slot_table *table = (s_slot_table *)&g_multiplayer_match_state->game_type_state;
 	long i;
 
@@ -844,12 +853,14 @@ void c_game_engine_markers::on_game_started()
 	}
 }
 
-// Welcomes a player who joined, and names the sole defending team if any. Distributed clients do nothing.
+// Welcomes a player who has a team and names the sole defending team if there is one.
+// Distributed clients do nothing.
 // @retail 0x240300
 void c_game_engine_markers::on_player_ready(long player_index)
 {
 	s_player_view *player = ctf_player_get(player_index);
 
+	// The volatile read keeps the original load of the team byte.
 	if (ctf_options()->simulation_mode != _simulation_distributed_client && *(volatile char const *)&player->team != NONE)
 	{
 		s_event event;
@@ -1139,9 +1150,11 @@ long c_game_engine_markers::get_first_team()
 	return g_ctf_objective_table->defending_team;
 }
 
-// Tests whether the flag or bomb is home or away as a spawn zone requires.
-// Checks the player's team item or the sole defender's item. A missing item passes the test.
-// An away condition selects its test in either game. Flag conditions take precedence.
+// Returns true if the spawn zone's flag or bomb conditions allow the player to spawn.
+// Checks the player's team slot or, with one defender, the defender's slot.
+// A missing item passes the test. In single-defender Assault the defender has no bomb,
+// so the bomb conditions pass. An away condition selects its test in either game.
+// Flag conditions take precedence.
 // @retail 0x2413f0
 bool c_game_engine_markers::meets_objective_conditions(long player_index, long query_address)
 {
@@ -1235,7 +1248,8 @@ void c_game_engine_markers::on_round_state_changed(long round_state)
 	}
 }
 
-// Accepts only selector zero.
+// Returns true only for selector 0. Slayer and Juggernaut accept 1.
+// What the selector represents is unknown.
 // @retail 0x242000
 bool c_game_engine_markers::accepts_selector(long selector)
 {
@@ -1359,6 +1373,7 @@ bool ctf_reconcile_objective_slots()
 
 	memset(slot_objects, NONE, sizeof(slot_objects));
 
+	// The rules view names the count and entries in the network view's objective_items bytes.
 	for (i = 0; i < ((s_game_engine_globals *)g_multiplayer_match_state)->object_count; i++)
 	{
 		long object_index = ((s_game_engine_globals *)g_multiplayer_match_state)->objects[i].object_index;
@@ -1765,7 +1780,9 @@ void ctf_set_defending_team(long team)
 	g_ctf_objective_table->overtime_ticks = 0;
 }
 
-// Puts the items in order when this machine takes over the game from another.
+// Checks and repairs the flags and bombs when this machine takes over as host.
+// Removes duplicate and inactive items, creates missing ones and marks carried
+// or displaced items as away from home.
 // @retail 0x243380
 void c_game_engine_markers::on_authority_transfer()
 {
@@ -1776,16 +1793,17 @@ void c_game_engine_markers::on_authority_transfer()
 // @retail 0x243390
 void c_game_engine_markers::initialize_mode_state(long state_size, s_engine_settings *update_address)
 {
+	// The shared settings are the prefix of the full flag or bomb update.
 	s_ctf_globals_update *update = (s_ctf_globals_update *)update_address;
 
 	memset(update, 0, sizeof(s_ctf_globals_update));
 	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)update_address);
 	update->defensive_team = game_engine_next_playing_team(NONE);
 	update->flag_swap_timer = 0;
-	// Bytes of 0xff make every timer and planter NONE.
+	// Bytes of 0xff make the return and fuse timers and planters NONE. Charge ticks start at zero.
 	memset(update->seconds_left, 0xff, sizeof(update->seconds_left));
 	memset(update->triples, 0xff, sizeof(update->triples));
-	update->unknown80 = 0;
+	update->unused_byte_80 = 0;
 }
 
 // Gives a flag or bomb the color of its team.
@@ -1799,6 +1817,7 @@ void ctf_apply_team_color(long object_index)
 		long team = object->slot;
 		color3f color = team_get_color((short)team);
 
+		// The color setter takes red, green and blue as the three coordinates of a point.
 		object_change_color_store(object_index, 0, (point3f const *)&color);
 	}
 }
@@ -1838,8 +1857,9 @@ bool ctf_slot_is_active(long slot)
 	return result;
 }
 
-/* The team that the item of a slot belongs to, or NONE for the neutral slot. ctf_drop_event_team does the same in
-   another form. Each form matches the original's code where it is used. */
+/* Returns the team that owns the item, or NONE for the neutral slot.
+   The two forms of this calculation match the original's code. The other form,
+   ctf_drop_event_team, has no callers. */
 PRIVATE __forceinline short ctf_get_objective_team(short slot)
 {
 	return slot == _objective_slot_neutral ? NONE : slot;
@@ -1922,7 +1942,8 @@ bool assault_is_in_arming_zone(long team, long unit_index)
 	table = g_ctf_objective_table;
 	for (long base_index = 0; base_index < s_game_engine_globals::k_team_designator_count; base_index++)
 	{
-		short slot_team = ((s_game_engine_globals *)g_multiplayer_match_state)->team_designators[base_index];
+		// An unassigned base stores NONE in an unsigned word.
+		short slot_team = (short)g_multiplayer_match_state->base_teams.team_indices[base_index];
 
 		if (base_index != own_base_index && slot_team != NONE && game_engine_team_has_players(slot_team))
 		{
@@ -2006,6 +2027,8 @@ bool ctf_validate_objective_state()
 	return result;
 }
 
+/* Returns the full score table (statborg) or NULL without a game engine.
+   The network view exposes only part of the table. */
 static inline s_statborg *ctf_player_scores()
 {
 	s_statborg *result = NULL;
@@ -2018,6 +2041,7 @@ static inline s_statborg *ctf_player_scores()
 
 long object_get_root(long object_index);
 
+/* Returns the player's kills from the full table, or zero without a game engine. */
 PRIVATE __forceinline long ctf_engine_player_kills(long player_index, s_multiplayer_match_state const *globals)
 {
 	long kills = 0;
@@ -2036,7 +2060,7 @@ void ctf_slot_select_top_scorer(long object_index)
 {
 	long slot = slot_object_get(object_index)->slot;
 	long best_player_index = NONE;
-	long most_kills = 0x80000000;
+	long most_kills = k_ctf_initial_most_kills;
 	s_ctf_player_iterator iterator;
 
 	iterator.data = g_player_records;
@@ -2080,8 +2104,8 @@ PRIVATE __forceinline long players_next_occupied_local_slot(long start_slot)
 
 // Updates a flag or bomb each tick, tracking its carrier, nearby players, return timer or fuse and HUD warnings.
 // Nearby eligible players pause the timer except on armed bombs. A planted bomb can detonate on return.
-// Falling below the kill plane, the height under which nothing survives, also triggers a return. On a distributed
-// client only the HUD warnings are updated.
+// The kill plane marks the height below which the level treats an item as lost.
+// An item below that plane also returns home. On a distributed client only the HUD warnings are updated.
 // @retail 0x240820
 void __stdcall ctf_objective_update(long object_index)
 {
@@ -2169,6 +2193,7 @@ void __stdcall ctf_objective_update(long object_index)
 
 				if (g_ctf_objective_table->seconds_left[slot_index] == 0)
 				{
+					// The location flag tells whether the item is still in the level's spatial divisions (clusters).
 					if (!is_carried && TEST_FIELD_BIT(((s_object_location_view const *)object)->is_in_clusters))
 					{
 						// A planted bomb skips the automatic return announcement.
@@ -2378,7 +2403,8 @@ bool ctf_build_objective_marker(s_marker_list *list, long object_index, s_color_
 	return true;
 }
 
-/* Returns the record in a slot of the pool, or null if the slot is free. This and the next function are
+/* Returns the record in a slot of the pool, or null if the slot is free.
+   The first short is its salt. Zero marks a free slot. This and the next function are
    datum_get_absolute and index_to_datum_index, written out here to match the original's code. */
 static inline byte *ctf_datum_get_absolute(s_record_pool *data, long index)
 {
@@ -2388,20 +2414,20 @@ static inline byte *ctf_datum_get_absolute(s_record_pool *data, long index)
 	{
 		byte *datum = data->data + data->size * index;
 
-		if (*(short *)datum != 0)
+		if (((s_record_pool_slot *)datum)->salt != 0)
 			result = datum;
 	}
 
 	return result;
 }
 
-/* Returns the full index of the record in a slot: the slot with the record's salt above it. */
+/* Returns the full index of a live record. The high word holds the salt that distinguishes successive occupants. */
 static inline long ctf_index_to_datum_index(s_record_pool *data, long index)
 {
 	long result = NONE;
 
 	if (index != NONE)
-		result = (*(short *)(data->data + data->size * index) << k_record_pool_salt_shift) | index;
+		result = (((s_record_pool_slot *)(data->data + data->size * index))->salt << k_record_pool_salt_shift) | index;
 
 	return result;
 }
@@ -2484,6 +2510,7 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 
 		if (ctf_options()->engine_index == _match_engine_assault)
 		{
+			// Assault credits a plant before testing whether there is a goal marker.
 			long absolute_index = player_index & k_record_pool_index_mask;
 
 			game_results_add_statistic(absolute_index, ctf_player_get(player_index)->team, _statistic_assault_bomb_plants, 1);
@@ -2537,7 +2564,7 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
-	dword value, void (__stdcall *callback)(void *), void *context, point3f const *position);
+	dword draw, void (__stdcall *callback)(void *), void *context, point3f const *position);
 
 /* Draws the ring around a goal for one pass of its material: 32 points, eight in each quadrant, at the radius
    of the goal. A base below 0 means the second goal of the base -1 - base_index. */
@@ -2599,7 +2626,7 @@ void __stdcall assault_on_site_ring_draw(void *submission)
 // @retail 0x244630
 void assault_queue_site_ring(long base_index, point3f const *position)
 {
-	s_multiplayer_globals *multiplayer_globals = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+	s_multiplayer_globals *multiplayer_globals = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 	s_multiplayer_globals_data *globals_block = multiplayer_globals->data;
 	s_map_item_constants *constants = globals_block->constants;
 	render_queue_add_surface(0, constants->ring_material_index, NONE, k_site_ring_screen_size,
@@ -2635,7 +2662,7 @@ void c_game_engine_markers::draw_objective_markers(long player_index)
 		}
 		for (long base_index = 0; base_index < s_game_engine_globals::k_team_designator_count; ++base_index)
 		{
-			short base_team = ((s_game_engine_globals *)g_multiplayer_match_state)->team_designators[base_index];
+			short base_team = (short)g_multiplayer_match_state->base_teams.team_indices[base_index];
 			if (base_team != NONE && base_team != player->team && game_engine_team_has_players(base_team))
 			{
 				short marker_index = g_ctf_objective_table->first_goal_markers[base_index];
@@ -2665,11 +2692,11 @@ PRIVATE inline bool ctf_team_is_enemy(short team, short other_team)
 // Carriers and teammates in their vehicle see scoring goals. Friendly carriers show the item on their marker.
 // Other teams' flags and the local team's bomb otherwise get markers regardless of the objective marker mode.
 // @retail 0x2419c0
-void c_game_engine_markers::draw_player_hud(long local_player_index)
+void c_game_engine_markers::draw_player_hud(long local_user_index)
 {
 	s_marker_list marker_list;
 	s_marker_list item_marker_list;
-	long player_index = player_get_index(local_player_index);
+	long player_index = player_get_index(local_user_index);
 	s_player_view *own_player = ctf_player_get(player_index);
 	bool shows_own_goals = false;
 	bool shows_enemy_goals = false;

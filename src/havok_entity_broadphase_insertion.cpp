@@ -6,36 +6,20 @@
 
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"
+#include "havok_query_transform.h"
 
 // This view of c_shape_query_base in shape_query_base.h needs only get_bounds. The empty slots
 // stand for the methods of the base class and keep the others in their places in the virtual table.
 class c_havok_broadphase_insertion_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual long shape_kind() { return 0; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_query_volume_bounds *bounds) {}
-};
-
-struct s_havok_insertion_motion
-{
-	char unknown0[0x20];
-	char transform[0x40];
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_added_pair_array, s_havok_overlap_pair);
-
-// The insertion pass reads the links in s_havok_island_pair_queue as pairs of longs.
-struct s_havok_island_pending_additions
-{
-	char unknown0[0x80];
-	s_havok_added_pair_array pending;
-
-	long pending_count() const { return pending.size; }
 };
 
 // This view of s_havok_collidable_body in havok_collidable_body.h has the broad phase's handle behind it.
@@ -43,7 +27,7 @@ struct s_havok_broadphase_insertion_body
 {
 	c_havok_broadphase_insertion_shape *shape;
 	long key;
-	s_havok_insertion_motion const *motion;
+	s_havok_query_placement const *placement; // Starts at the previous centre in the body's motion.
 	long parent;
 	s_havok_volume_broadphase_entry handle;
 
@@ -76,6 +60,7 @@ public:
 };
 #undef c_havok_broadphase_insertion_view
 
+// Selects the listener that receives overlap changes from the dispatcher.
 static inline void havok_broadphase_set_pair_callback(c_havok_overlap_dispatcher *dispatcher, s_havok_pair_callback_interface *handler)
 {
 	dispatcher->handler = handler;
@@ -97,24 +82,27 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 	s_havok_query_volume_bounds bounds;
 	c_havok_broadphase_insertion_shape *const shape = collidable->get_shape();
 	float const tolerance_value = tolerance->value;
-	shape->get_bounds(collidable->motion->transform, tolerance_value * 0.5f, &bounds);
+	shape->get_bounds(&collidable->placement->transform, tolerance_value * 0.5f, &bounds);
 	pair_finder->havok_sweep_add_box(&collidable->handle, &bounds, &added);
 	if (added.size > 0)
 	{
 		if (member->immovable())
 		{
+			// The dispatcher sees just the callback table at the start of the recorder.
 			c_havok_pair_island_recorder recorder(collidable);
 			havok_broadphase_set_pair_callback(dispatcher, (s_havok_pair_callback_interface *)&recorder);
 			dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_filter);
 			havok_broadphase_set_pair_callback(dispatcher, &dispatcher->own_handler);
 
 			// The recorder lists each affected island once, even if it received several pairs.
+			// The island's update takes the same two link addresses per pair as words.
 			for (int i = 0; i < recorder.values.size; i++)
 			{
-				s_havok_island_pending_additions *island = (s_havok_island_pending_additions *)recorder.values.data[i];
+				s_havok_island_pair_queue *island = recorder.values.data[i];
+				long const pair_count = island->pairs.size;
 				((c_havok_island_pair_collector *)island)->havok_island_update_pairs(
-					(s_havok_overlap_pair *)island->pending.data, island->pending_count(), 0, 0);
-				island->pending.resize(0);
+					(s_havok_overlap_pair *)island->pairs.data, pair_count, 0, 0);
+				island->pairs.resize(0);
 			}
 		}
 		else

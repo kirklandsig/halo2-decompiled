@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Applying a whole description to a rigid body that already exists. havok_body_apply_motion.cpp has the
-// motion part. Havok is a third-party physics library.
+// motion part. Box volume descriptions are applied in havok_query_volume_bounds_update.cpp.
+// Havok is a third-party physics library.
 #include "havok_motion_description.h"
 
 // Applies the filter, properties, material and contact delay before the motion settings.

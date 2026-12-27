@@ -15,7 +15,8 @@ enum
 	_slayer_opening_announcement = 0
 };
 
-// Slayer clears the first four longs of the match state reserved for the current game type.
+// Slayer clears s_game_type_state_prefix::values[0] through values[3] in the match state.
+// With four separate fields the port compiler clears them together. Array access splits the store.
 struct s_slayer_state
 {
 	// Slayer never reads these four words after map setup.

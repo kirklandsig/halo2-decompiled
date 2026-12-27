@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 // What happens to an object whose body reaches one of the volumes around the physics world.
-// Havok is a third-party physics library.
+// A component links the object to its physics bodies. Havok is a third-party physics library.
 #include "havok_components.h"
 #include "boundary_overlap_listener.h"
 #include "simulation_objects.h"
@@ -8,14 +8,14 @@
 
 struct s_havok_boundary_overlap_event
 {
-	long unknown00;
+	long source_volume; // Address of the volume that sent the event.
 	s_havok_overlap_body *body;
 };
 
 // Marks a rigid body's component as outside the world and requests deletion of its object. On a distributed
 // client, an object linked to a simulation entity is only marked. Other kinds of overlap are ignored, as are
 // bodies without an entity or a component.
-// The boundary removal callback clears the mark when the body comes back inside.
+// The boundary removal callback clears the mark when the body leaves the boundary volume.
 // @retail 0x2789f0
 void c_havok_overlap_listener::havok_boundary_on_overlap(s_havok_boundary_overlap_event *event)
 {

@@ -23,6 +23,7 @@
 #include "weapon_holder.h"
 #include "actor_behavior_vehicle_enter.h"
 #include "game_loop.h"
+#include "port_differences.h"
 
 enum
 {
@@ -46,8 +47,9 @@ PRIVATE inline bool event_mode_sends(long mode)
 #define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
 #define EVENT_UNIT(index) ((s_unit_record *)EVENT_OBJECT(index))
 
-/* Returns the player whose machine the host leaves out when it sends the event. That is the unit's controlling
-   player or, if it has none, the player of its gunner. Returns NONE if no machine is left out. */
+/* Returns the player whose machine the host tries to leave out when it sends the event.
+   This is the unit's controlling player or, if it has none, the player of its gunner.
+   Returns NONE if neither supplies a player. The sender still has to find that player's machine. */
 PRIVATE __forceinline long event_player(s_object_header_datum const *headers, long index, long mode)
 {
 	long player = NONE;
@@ -191,15 +193,10 @@ void simulation_event_send_weapon_fire(
 					// Carried weapons take their aim target and direction from the gunner, or else the owner.
 					if (aim_unit_index != NONE)
 					{
-#if GAME_BUILD
-						s_unit_record *unit = EVENT_UNIT(aim_unit_index);
-						s_object_aim_target *aim = (s_object_aim_target *)&unit->aim_target;
-						if (shot_target_is_sent(unit->controlling_player, barrel, aim))
-							send_shot_target(unit->controlling_player, aim, &shot.aim_target);
-#else
-						simulation_aim_target_to_entity((s_object_aim_target *)&EVENT_UNIT(aim_unit_index)->aim_target,
-							&shot.aim_target);
-#endif
+						PORT_IF(shot_target_is_sent(EVENT_UNIT(aim_unit_index)->controlling_player, barrel,
+							(s_object_aim_target *)&EVENT_UNIT(aim_unit_index)->aim_target))
+						SEND_SHOT_TARGET(EVENT_UNIT(aim_unit_index)->controlling_player,
+							(s_object_aim_target *)&EVENT_UNIT(aim_unit_index)->aim_target, &shot.aim_target);
 						unit_get_aim_direction(aim_unit_index, &shot.direction);
 					}
 

@@ -70,7 +70,8 @@ void fog_state_validate_sheets(s_fog_state *fog)
 
 	if (fog->maximum_sheet_amount == 0.0f)
 	{
-		color3f const *black = (color3f const *)((byte const *)g_color_argb_black + offsetof(color4f, red));
+		// The vector holds the three channels of g_color_opaque_black.rgb after alpha.
+		color3f const *black = (color3f const *)&g_color_argb_black->vector;
 
 		fog->sheet_color = *black;
 		fog->secondary_sheet_color = *black;
@@ -150,9 +151,11 @@ long fog_state_choose_mode(s_fog_state *fog)
 	return result;
 }
 
+// Returns a pointer to the three channels of g_color_opaque_black.rgb.
+// The shader reads the same channels as a vector.
 static __forceinline color3f const *fog_black(void)
 {
-	return (color3f const *)((byte const *)g_color_argb_black + offsetof(color4f, red));
+	return (color3f const *)&g_color_argb_black->vector;
 }
 
 /* Limits a layer's color, keeps its end beyond its start and clears a layer that is too faint. */

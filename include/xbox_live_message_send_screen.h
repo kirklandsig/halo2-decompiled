@@ -60,10 +60,11 @@ public:
 	   NONE does nothing. Offline or after a send attempt it only plays the error sound. */
 	void handle_item(s_controller_reference **controller, long *item);
 
-	/* Tries to send the draft to the chosen recipients. A plain draft needs text or a recording with a WAVE
-	   header and a nonzero duration. Without either the list keeps the draft, the editor stays open and the
-	   error sound plays. Once called, the send routine owns the draft. A missing draft or a failure to start
-	   a task still counts as a send attempt. */
+	/* Tries to send the draft to the chosen recipients. If the draft block exists, a plain message needs
+	   text or a recording with a WAVE header and a nonzero duration. Without either the list keeps the
+	   draft, the editor stays open and the error sound plays. Calling online_message_send_to_users or
+	   online_message_send_to_gamertag transfers ownership of the block even if no task starts.
+	   A missing block or a failure to start a task still counts as a send attempt. */
 	void send(s_controller_reference **controller);
 
 	/* Opens the keyboard with the current text or, if empty, the default for this message type. */

@@ -8,9 +8,7 @@
 #include "havok_shape_collection.h"
 #include "havok_query_transform.h"
 #include "havok_dot_products.h"
-#if GAME_BUILD
 #include "float_rounding.h"
-#endif
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
@@ -76,12 +74,7 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 		{
 			continue;
 		}
-#if GAME_BUILD
-		// The original has stored scaled_entry by now, and so rounded it.
-		float const fraction = PORT_ROUNDED(scaled_entry) / length_squared;
-#else
-		float const fraction = scaled_entry / length_squared;
-#endif
+		float const fraction = PORT_ROUNDED(scaled_entry) / length_squared; // stored by now, and so rounded
 
 		// Only a closer entry replaces the saved sphere and its normal.
 		if (fraction < hit->fraction)

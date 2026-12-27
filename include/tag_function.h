@@ -29,9 +29,9 @@ real __fastcall tag_function_evaluate(s_tag_data const *function, real input, re
    colors. For a scalar constant this reads the bits of the first scalar endpoint as a color.
    Otherwise clamp to [0, 1] and interpolate evenly spaced colors or give opaque gray for a scalar.
    Empty data gives opaque white. */
-dword __fastcall tag_function_get_packed_color(s_tag_data const *function, real input);
+dword __fastcall tag_function_get_packed_color(s_tag_data const *function, real fraction);
 
 /* Map the fraction as in tag_function_get_packed_color and write red, green and blue in [0, 1], dropping alpha. */
-void __fastcall tag_function_get_color(s_tag_data const *function, real input, color3f *color);
+void __fastcall tag_function_get_color(s_tag_data const *function, real fraction, color3f *color);
 
 #endif

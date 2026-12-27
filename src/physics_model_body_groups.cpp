@@ -15,7 +15,6 @@
 
 enum
 {
-	k_region_permutation_none = 0xff,
 	k_havok_component_index_mask = 0xffff
 };
 

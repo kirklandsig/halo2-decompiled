@@ -3,7 +3,7 @@
    inside those blocks get blocks of their own (learn.h).
    Part of test.c. */
 
-enum { BLOCKS = 40, NUMBERS = 256 };
+enum { BLOCKS = 60, NUMBERS = 256 };
 enum { PAGE_BYTES = 4096, PAGE_OFFSET_MASK = PAGE_BYTES - 1 };
 enum { BOOL_BYTE_MASK = 0x01010101 };  /* low bit of each byte */
 enum { NUMBER, WHOLE, POINTER }; /* what a word of a block is; WHOLE: a small whole number */
@@ -21,6 +21,7 @@ struct function
 	char result;
 	char convention;       /* the port's: I fastcall, G stdcall, E thiscall, A cdecl */
 	int on_stack;          /* how many the console's function takes off the stack */
+	unsigned registers;    /* those that it reads before it writes them (registers.py) */
 	struct global const *globals; /* the game's variables that it or what it calls uses */
 	int global_count;
 };
@@ -94,6 +95,13 @@ static void make_numbers(unsigned *block, float scale, int directions)
 	memcpy(block, number, sizeof(number));
 }
 
+/* Return the small whole number that takes the place of this word. It depends on nothing else,
+   so making one word small leaves the others as they were. */
+static unsigned small(unsigned word)
+{
+	return (word * 2654435761u >> 16) % 6;
+}
+
 /* Fill t with the numbered input. Its pointers refer to the working copy that run
    fills before each call. The same number gives the same input for the same
    function, shape and only_truths setting.
@@ -125,7 +133,7 @@ static void make_input(struct function const *f, unsigned number, struct trial *
 		make_numbers(&t->words[i * NUMBERS], scale, directions);
 	for (i = 0; i < shape.blocks * NUMBERS; i++)
 		if (shape.kind[i] == WHOLE)
-			t->words[i] = next() % 6;
+			t->words[i] = small(t->words[i]);
 		else if (shape.kind[i] == POINTER)
 			t->words[i] = (unsigned)block_at(shape.to[i]);
 		else if (only_truths)
@@ -182,9 +190,9 @@ static unsigned result_of(struct function const *f, struct call const *call, int
 }
 
 /* A calling convention assigns each argument a location in where[].
-   'S' means the stack, 'X' through 'X' + 3 mean xmm0 through xmm3, and the other
-   values are the integer register numbers from call.h. */
-enum { STACK_ARGUMENT = 'S', FIRST_VECTOR_REGISTER = 'X' };
+   'S' means the stack and 'N' nowhere, as the console's linker leaves out what a function does not use.
+   'X' through 'X' + 7 mean xmm0 through xmm7, and the other values are the integer register numbers from call.h. */
+enum { STACK_ARGUMENT = 'S', LEFT_OUT = 'N', FIRST_VECTOR_REGISTER = 'X' };
 
 struct way
 {
@@ -223,8 +231,12 @@ static int run(struct function const *f, struct way const *console, struct trial
 	call.count = 0;
 	for (i = 0; i < REGISTERS; i++)
 		call.registers[i] = (unsigned)room_end; /* dereferencing an unused register should fault */
+	for (i = 0; i < VECTOR_REGISTERS; i++)
+		call.vectors[i] = NAN; /* a number of an earlier call should not stand in for a missing one */
 	for (i = 0; f->arguments[i]; i++)
 	{
+		if (way->where[i] == LEFT_OUT)
+			continue;
 		if (way->where[i] == STACK_ARGUMENT)
 			call.stack[call.count++] = input->arguments[i];
 		else if (way->where[i] >= FIRST_VECTOR_REGISTER)

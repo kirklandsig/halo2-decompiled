@@ -17,7 +17,8 @@ void __cdecl havok_ball_socket_export(c_havok_ball_socket *object, s_havok_ball_
 void __cdecl havok_ball_socket_import(
 	c_havok_ball_socket *object, s_havok_ball_socket_description const *description);
 
-/* Copy both sets of limits and the squared radius. Import leaves both reference poses alone. */
+/* Copy the strict and relaxed sleep limits and the squared shape radius between a deactivator and its settings.
+   Import leaves the strict and relaxed reference poses alone. */
 void __cdecl havok_deactivator_export_settings(
 	c_havok_motion_deactivator *object, s_havok_deactivation_settings *description);
 void __cdecl havok_deactivator_import_settings(
@@ -30,7 +31,8 @@ void __cdecl havok_spring_import_description(
 void __cdecl havok_prismatic_export_description(
 	c_havok_prismatic *object, s_havok_prismatic_description *description);
 
-/* Import keeps the slider settings even when the axes or travel limits fail validation. */
+/* Restores priority and slider settings from description, keeping the current bodies.
+   Keeps the slider settings even when the axes or travel limits fail validation. */
 void __cdecl havok_prismatic_import_description(
 	c_havok_prismatic *object, s_havok_prismatic_description const *description);
 

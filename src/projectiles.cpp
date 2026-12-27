@@ -6,6 +6,7 @@
 // Flight can cross several surfaces in a tick, using the time left after each hit for the next trace.
 
 #include "tag_groups.h"
+#include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -79,6 +80,8 @@
 #include "damage_report.h"
 #include "structure_geometry.h"
 #include "value_limits.h"
+#include "port_differences.h"
+#include "float_rounding.h"
 
 enum e_projectile_action
 {
@@ -135,7 +138,6 @@ enum
 	_ai_projectile_impact = 2,
 	_ai_projectile_detonation = 3,
 	_projectile_speed_difficulty_row = 10,
-	_projectile_default_difficulty = 1,
 	_player_target_guidance_modifier = 19,
 
 	k_aim_marker_capacity = 2,
@@ -148,14 +150,12 @@ enum
 	k_material_effect_layers = 3,
 	k_maximum_hits_per_tick = 10,
 	k_flyby_listener_count = 4,
-	k_projectile_wander_curve = 10,
 	k_pitch_phase_ticks = 3,
 	k_yaw_phase_ticks = 7
 };
 
 #define k_player_projectile_speed_scale 1.5f
 #define k_shortest_arc_time 0.001f
-#define k_projectile_right_angle 1.5707964f
 #define k_inverse_right_angle 0.63661975f
 #define k_maximum_lead_time 2.0f
 #define k_maximum_lead_distance 2.0f
@@ -166,7 +166,8 @@ enum
 #define k_no_wander_distance 2.0f
 #define k_maximum_wander 0.8f
 #define k_wander_per_unit 0.1f
-#define k_wander_period 3.0f
+// The smooth noise table repeats after 28 curve units.
+#define k_wander_seconds_per_curve_unit 3.0f
 #define k_floor_normal_threshold 0.3f
 #define k_stop_speed_squared 0.09f
 #define k_fog_plane_clearance 0.001f
@@ -191,7 +192,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 PRIVATE inline real projectile_difficulty_scale()
 {
 	return game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty :
-		_projectile_default_difficulty, _projectile_speed_difficulty_row);
+		_game_difficulty_normal, _projectile_speed_difficulty_row);
 }
 
 // Scales the vector to length one and returns its old length. A vector shorter than 0.0001 stays as it is and gives
@@ -260,7 +261,8 @@ static inline void projectile_update_range_for_medium(long projectile_index)
 		definition->air_damage_range;
 }
 
-/* Returns the index of a projectile's contrail, or NONE when it has none. */
+/* Returns the index of the contrail, the visible trail behind the shot, or NONE when it has none.
+   The attachment slots follow the fixed record at a byte offset stored in each projectile. */
 // @retail 0xfd410
 long projectile_get_contrail(long projectile_index)
 {
@@ -337,7 +339,7 @@ real projectile_get_flight_duration(long definition_index, real distance)
 bool __stdcall projectile_on_parent_destroyed(long projectile_index)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
-	dword *flags = (dword *)&projectile->flags;
+	dword *flags = &projectile->projectile.flags;
 
 	projectile->arming_fraction = 1.0f;
 	projectile->lifetime_fraction = 1.0f;
@@ -368,9 +370,9 @@ bool __stdcall projectile_find_first(long *first_projectile_index)
 	return false;
 }
 
-/* Aims straight at the target: gives the unit direction and, if wanted, the distance, the speed and the flight
-   time. A target less than 0.0001 units away gives zero distance and an upward direction. Speeds at or below
-   0.0001 give zero flight time. Always returns true. */
+/* Aims straight at the target and always returns true. Writes the unit direction and, if requested,
+   the distance, the speed and the flight time. A target less than 0.0001 units away gives zero distance
+   and an upward direction. Speeds at or below 0.0001 give zero flight time. */
 // @retail 0xfa580
 bool projectile_aim_straight(real speed, point3f const *origin, point3f const *target, vector3f *direction,
 	real *distance, real *speed_out, real *time)
@@ -403,7 +405,7 @@ bool projectile_aim_straight(real speed, point3f const *origin, point3f const *t
 void projectile_update_spin(long projectile_index)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
-	dword *flags = (dword *)&projectile->flags;
+	dword *flags = &projectile->projectile.flags;
 	vector3f axis = projectile->angular_velocity;
 	real speed = projectile_normalize(&axis);
 
@@ -424,8 +426,9 @@ void projectile_update_spin(long projectile_index)
 	}
 }
 
-// Reports lifetime, tracer status, range fraction, acceleration progress or attachment status.
-// A positive value means the function is active. Returns false for an unknown name.
+// Returns true if the name identifies a projectile function and writes its value and active status.
+// The value gives lifetime, tracer status, range fraction, acceleration progress or attachment status.
+// A positive value means the function is active. An unknown name returns false and leaves both outputs untouched.
 // @retail 0xfbe70
 bool __stdcall projectile_get_function_value(long projectile_index, long name, real *value, bool *active)
 {
@@ -478,7 +481,7 @@ bool __stdcall projectile_get_function_value(long projectile_index, long name, r
 void projectile_get_target_point(s_projectile_target const *target, point3f *point)
 {
 	long object_index = target->object_index;
-	s_projectile *object = PROJECTILE_GET(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_marker marker;
 
 	if (target->marker_index == NONE)
@@ -490,14 +493,11 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 
 	s_model_tag_view *model =
 		(s_model_tag_view *)g_tag_instances[
-			((s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes)->model_tag_index &
+			((s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->model_tag_index &
 				k_tag_index_mask].bytes;
-#if GAME_BUILD /* Another machine can send an index for which the model has no target. */
-	long marker_name = target->marker_index >= 0 && target->marker_index < model->target_count ?
-		model->targets[target->marker_index].marker_name : (long)_marker_unit_body;
-#else
-	long marker_name = model->targets[target->marker_index].marker_name;
-#endif
+	// Another machine can send an index for which the model has no target.
+	long marker_name = PORT_ONLY(target->marker_index < 0 || target->marker_index >= model->target_count ?
+		(long)_marker_unit_body :) model->targets[target->marker_index].marker_name;
 	s_object_marker markers[k_aim_marker_capacity];
 
 	if (object_find_markers(object_index, marker_name, markers, NUMBEROF(markers), false) > 0)
@@ -677,7 +677,7 @@ void projectile_apply_impulse(long projectile_index, vector3f const *impulse)
 		spin *= (real)sqrt(length_sq3f(impulse));
 
 		vector3f rotation;
-		vector3f_scale(&axis, spin * k_projectile_right_angle, &rotation);
+		vector3f_scale(&axis, spin * k_half_pi, &rotation);
 		vector3f *angular_velocity = &projectile->angular_velocity;
 		angular_velocity->i = projectile->angular_velocity.i + rotation.i;
 		angular_velocity->j = projectile->angular_velocity.j + rotation.j;
@@ -816,13 +816,13 @@ void projectile_select_collision_effects(long object_index, long *effect0, long 
 
 		if (object_index != NONE)
 		{
-			s_projectile *object = PROJECTILE_GET(object_index);
+			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 			// The reference keeps the object lookup ahead of the game mode tests.
-			s_projectile *const &source_object = object;
+			s_object_common_datum *const &source_object = object;
 
 			if (g_current_game->game_type == _game_state_multiplayer &&
 				g_current_game->simulation_mode != _simulation_distributed_client &&
-				source_object->simulation_index != NONE)
+				source_object->replication_entity_index != NONE)
 				ignore_distance = true;
 		}
 		material_effects_select_tags(effect_index, ignore_distance, point,
@@ -877,11 +877,13 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 				projectile->projectile.flags |= k_projectile_attachment_limit_reached;
 				break;
 			}
+			// The sibling link belongs to the common object record, even for a different kind of child.
 			child_index = ((s_object_common_datum *)child)->next_sibling_index;
 		}
 	}
 
 	// The projectile stops at contact before it moves with its parent.
+	// The attachment event and object placement use different views of the same eight location bytes.
 	object_set_position_and_axes(projectile_index, point, NULL, NULL, (s_location const *)location, false);
 	object_change_velocities_and_wake(projectile_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 	projectile->projectile.flags |= k_projectile_attached;
@@ -1377,7 +1379,7 @@ PRIVATE inline long projectile_object_root(long object_index)
 	while (object_index != NONE)
 	{
 		root = object_index;
-		object_index = PROJECTILE_GET(object_index)->parent_object_index;
+		object_index = OBJECT_DATUM_AT(object_index)->parent_index;
 	}
 	return root;
 }
@@ -1386,12 +1388,12 @@ PRIVATE inline long projectile_object_root(long object_index)
 // Sets the target, timers, contrail slot, velocity, spin and underwater state.
 // Adds the launch speed along the forward axis to the velocity inherited from the shooter.
 // @retail 0xf8200
-bool __stdcall projectile_initialize(long projectile_index, byte const *placement, long unused)
+bool __stdcall projectile_initialize(long projectile_index, byte const *placement, long out_of_memory_address)
 {
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)->tag_index);
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 
-	bit_vector_set((dword *)&projectile->flags, _projectile_tracer_bit, true);
+	bit_vector_set(&projectile->projectile.flags, _projectile_tracer_bit, true);
 	projectile->target.object_index = NONE;
 	projectile->target.marker_index = NONE;
 	projectile->action = _projectile_continue;
@@ -1451,7 +1453,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 
 	vector3f_add_scaled(&projectile->linear_velocity, forward, speed, &projectile->linear_velocity);
 	projectile->curve_speed = projectile->speed_scale * definition->launch_speed;
-	bit_vector_set((dword *)&projectile->flags, _projectile_speed_override_bit, false);
+	bit_vector_set(&projectile->projectile.flags, _projectile_speed_override_bit, false);
 
 	// The medium at the bounds center determines the initial damage range.
 	bool under_water = false;
@@ -1476,12 +1478,12 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 			}
 		}
 	}
-	bit_vector_set((dword *)&projectile->object_flags, _object_underwater_bit, under_water);
+	bit_vector_set(&projectile->object.flags, _object_underwater_bit, under_water);
 
 	projectile_update_spin(projectile_index);
 	projectile_update_range_for_medium(projectile_index);
-	bit_vector_set((dword *)&projectile->object_flags, _object_shadow_disabled_bit, true);
-	bit_vector_set((dword *)&projectile->object_flags, _object_delete_on_deactivation_bit, true);
+	bit_vector_set(&projectile->object.flags, _object_shadow_disabled_bit, true);
+	bit_vector_set(&projectile->object.flags, _object_delete_on_deactivation_bit, true);
 	projectile->initial_position = PROJECTILE_PLACEMENT(point3f, placement, position);
 	PROJECTILE_FIELD(long, projectile, weapon_definition_index) = NONE;
 
@@ -1503,12 +1505,12 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 				(TEST_FIELD_BIT(unit->was_carried_by_platform) || TEST_FIELD_BIT(unit->carried_by_platform) ||
 					settled_carrier_index == ((s_biped_record *)unit)->carrier_object_index))
 			{
-				bit_vector_set((dword *)&projectile->flags, _projectile_rotates_with_platform_bit, true);
+				bit_vector_set(&projectile->projectile.flags, _projectile_rotates_with_platform_bit, true);
 				word_flags_set(&projectile->rigid_body_flags, _carried_by_platform_bit,
 					TEST_FIELD_BIT(header->object->carried_by_platform));
 				word_flags_set(&projectile->rigid_body_flags, _was_carried_by_platform_bit,
 					TEST_FIELD_BIT(header->object->was_carried_by_platform));
-				((s_object_common_datum *)projectile)->platform_index = header->object->platform_index;
+				projectile->object.platform_index = header->object->platform_index;
 			}
 		}
 	}
@@ -1521,18 +1523,12 @@ struct s_projectile_aim_angles
 	real pitch;
 };
 
+// Converts the guidance yaw and pitch to a direction for the wandering aim point.
 static __forceinline void projectile_aim_direction_from_angles(vector3f *out, s_projectile_aim_angles const *angles)
 {
-#if GAME_BUILD
-	// On the PC, round the products to real after multiplying in double precision.
-	double cosine_pitch = cos(angles->pitch);
-	out->i = (real)(cos(angles->yaw) * cosine_pitch);
-	out->j = (real)(sin(angles->yaw) * cosine_pitch);
-#else
-	real cosine_pitch = (real)cos(angles->pitch);
-	out->i = (real)cos(angles->yaw) * cosine_pitch;
-	out->j = (real)sin(angles->yaw) * cosine_pitch;
-#endif
+	unrounded_real cosine_pitch = (unrounded_real)cos(angles->pitch);
+	out->i = (unrounded_real)cos(angles->yaw) * cosine_pitch;
+	out->j = (unrounded_real)sin(angles->yaw) * cosine_pitch;
 	out->k = (real)sin(angles->pitch);
 }
 
@@ -1543,10 +1539,11 @@ static inline real projectile_pin_real(real value, real minimum, real maximum)
 	return value < minimum ? minimum : (value > maximum ? maximum : value);
 }
 
-/* Gives the point that a guided shot steers for in this step. It leads the target along its velocity by at
-   most 2 seconds and 2 units.
-   The aim point spirals around that point or, if allowed, wanders by up to 0.8 units. Wander decreases
-   within 10 units of the predicted point and stops within 2 units. */
+/* Gives the point that a guided shot steers toward in this step. To predict the target's motion,
+   it limits the estimated flight time to 2 seconds. It multiplies the distance the target travels
+   in that time by target_lead_factor and limits the lead to 2 units.
+   The aim point spirals around the predicted point or, if allowed, wanders by up to 0.8 units.
+   Wander decreases within 10 units of the predicted point and stops within 2 units. */
 // @retail 0xf87f0
 void projectile_compute_guidance_point(long projectile_index, point3f *aim_point)
 {
@@ -1627,12 +1624,12 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 		long ticks = g_game_time_globals->game_time;
 		real pitch_time = (real)((ticks + (projectile_index >> (long)k_record_pool_salt_shift) * k_pitch_phase_ticks) &
 			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick;
-		real yaw = curve_evaluate_periodic(k_projectile_wander_curve,
+		real yaw = curve_evaluate_periodic(_periodic_curve_noise_smooth,
 			(real)((ticks + (projectile_index >> (long)k_record_pool_salt_shift) * k_yaw_phase_ticks) &
-			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick * (1.0f / k_wander_period)) * k_unit_full_turn;
+			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick * (1.0f / k_wander_seconds_per_curve_unit)) * k_unit_full_turn;
 		s_projectile_aim_angles angles;
-		angles.pitch = k_unit_half_turn - curve_evaluate_periodic(k_projectile_wander_curve,
-			pitch_time * (1.0f / k_wander_period)) * k_projectile_right_angle;
+		angles.pitch = k_unit_half_turn - curve_evaluate_periodic(_periodic_curve_noise_smooth,
+			pitch_time * (1.0f / k_wander_seconds_per_curve_unit)) * k_half_pi;
 		angles.yaw = yaw;
 		vector3f wander;
 		projectile_aim_direction_from_angles(&wander, &angles);
@@ -1694,7 +1691,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	bool airburst = true;
 	real damage_scale = projectile->damage_scale;
 
-	bit_vector_set((dword *)&projectile->flags, _projectile_detonated_bit, true);
+	bit_vector_set(&projectile->projectile.flags, _projectile_detonated_bit, true);
 	if (TEST_FIELD_BIT(definition->flag_bits.combines_attached_projectiles) &&
 		!(TEST_FIELD_BIT(projectile->flags.was_combined)) &&
 		projectile->parent_object_index != NONE)
@@ -1739,8 +1736,8 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 						point3f child_position;
 
 						// Shots in the group cannot detonate again on their own.
-						bit_vector_set((dword *)&child->flags, _projectile_combined_bit, true);
-						bit_vector_set((dword *)&child->flags, _projectile_detonated_bit, true);
+						bit_vector_set(&child->projectile.flags, _projectile_combined_bit, true);
+						bit_vector_set(&child->projectile.flags, _projectile_detonated_bit, true);
 						child->lifetime_fraction = 0.0f;
 						child->arming_fraction = 0.0f;
 						object_get_world_position(child_index, &child_position);
@@ -1888,7 +1885,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	if (!(material_index == c_surface_material_index(NONE)) &&
 		!(TEST_FIELD_BIT(projectile->flags.skips_material_effects)))
 	{
-		bit_vector_set((dword *)&projectile->flags, _projectile_skips_material_effects_bit, true);
+		bit_vector_set(&projectile->projectile.flags, _projectile_skips_material_effects_bit, true);
 		effect_flags = k_material_effect_flag;
 		projectile_play_material_effects(projectile->tag_index, &position, &forward, &owner, material_index.m_index,
 			&projectile->surface_normal);
@@ -1970,7 +1967,7 @@ PRIVATE inline bool projectile_is_replicated_on_client(long object_index)
 	bool result = false;
 
 	if (g_current_game->simulation_mode == _simulation_distributed_client)
-		result = PROJECTILE_GET(object_index)->simulation_index != NONE;
+		result = OBJECT_DATUM_AT(object_index)->replication_entity_index != NONE;
 	return result;
 }
 
@@ -1987,7 +1984,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 	short collision_count = 0;
 
 	// Only tracers keep their first contrail.
-	if (!bit_vector_test((dword const *)&projectile->flags, _projectile_tracer_bit))
+	if (!bit_vector_test(&projectile->projectile.flags, _projectile_tracer_bit))
 	{
 		long contrail_index = projectile_get_contrail(projectile_index);
 
@@ -2010,23 +2007,23 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 		switch (definition->timer_start_condition)
 		{
 		case _timer_on_floor_hit:
-			start_timer = bit_vector_test((dword const *)&projectile->flags, _projectile_hit_floor_bit);
+			start_timer = bit_vector_test(&projectile->projectile.flags, _projectile_hit_floor_bit);
 			break;
 		case _timer_near_rest:
-			start_timer = bit_vector_test((dword const *)&projectile->flags, _projectile_near_rest_bit);
+			start_timer = bit_vector_test(&projectile->projectile.flags, _projectile_near_rest_bit);
 			break;
 		case _timer_on_any_hit:
-			start_timer = bit_vector_test((dword const *)&projectile->flags, _projectile_hit_bit);
+			start_timer = bit_vector_test(&projectile->projectile.flags, _projectile_hit_bit);
 			break;
 		default:
 			start_timer = true;
 			break;
 		}
-		if (bit_vector_test((dword const *)&projectile->flags, _projectile_timer_started_bit) ||
-			bit_vector_test((dword const *)&projectile->flags, _projectile_attached_bit) || start_timer)
+		if (bit_vector_test(&projectile->projectile.flags, _projectile_timer_started_bit) ||
+			bit_vector_test(&projectile->projectile.flags, _projectile_attached_bit) || start_timer)
 		{
-			if (!bit_vector_test((dword const *)&projectile->flags, _projectile_timer_started_bit))
-				bit_vector_set((dword *)&projectile->flags, _projectile_timer_started_bit, true);
+			if (!bit_vector_test(&projectile->projectile.flags, _projectile_timer_started_bit))
+				bit_vector_set(&projectile->projectile.flags, _projectile_timer_started_bit, true);
 
 			real lifetime_step = projectile->lifetime_step;
 
@@ -2040,9 +2037,9 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 			(projectile->action == _projectile_continue ||
 				(projectile->action == _projectile_go_off && projectile->arming_step != 0.0f &&
 					projectile->arming_fraction < 1.0f)) &&
-			!bit_vector_test((dword const *)&projectile->flags, _projectile_attached_bit) &&
+			!bit_vector_test(&projectile->projectile.flags, _projectile_attached_bit) &&
 				!field_bit_test(projectile->motion_state_flags, _object_motion_at_rest_bit) &&
-			!bit_vector_test((dword const *)&projectile->flags, _projectile_resting_on_platform_bit) &&
+			!bit_vector_test(&projectile->projectile.flags, _projectile_resting_on_platform_bit) &&
 				projectile->parent_object_index == NONE)
 		{
 			real step_start = remaining;
@@ -2060,7 +2057,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 				real rate = projectile->guidance_angular_speed;
 				s_projectile_target const *aim_target = &projectile->target;
 
-				if (TEST_FIELD_BIT((1 << PROJECTILE_GET(aim_target->object_index)->object_type) & k_object_unit_mask) &&
+				if (TEST_FIELD_BIT((1 << OBJECT_DATUM_AT(aim_target->object_index)->object_type) & k_object_unit_mask) &&
 					UNIT_RECORD_AT(aim_target->object_index)->controlling_player != NONE)
 				{
 					rate *= game_get_campaign_modifier(_player_target_guidance_modifier);
@@ -2073,14 +2070,14 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 				projectile_compute_guidance_point(projectile_index, &aim_point);
 				vector3d_from_points3d(&projectile->position, &aim_point, &to_aim);
 				cross3f_staged(&projectile->linear_velocity, &to_aim, &axis);
-				if ((bit_vector_test((dword const *)&definition->flag_bits, _projectile_guide_behind_bit) ||
+				if ((bit_vector_test(&definition->flags, _projectile_guide_behind_bit) ||
 					dot3f(&to_aim, &projectile->linear_velocity) > 0.0f) &&
 					vector3f_normalize_get_length(&axis) > 0.0f)
 				{
 					real angle = rate * remaining;
 
 					vector3d_rotate_about_axis(&velocity, &axis, (real)sin(angle), (real)cos(angle));
-					if (bit_vector_test((dword const *)&definition->flag_bits, _projectile_face_aim_point_bit))
+					if (bit_vector_test(&definition->flags, _projectile_face_aim_point_bit))
 					{
 						vector3f guided_forward = to_aim;
 						vector3f guided_up = projectile->up;
@@ -2096,7 +2093,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 			}
 
 			// Apply the change in curve speed along the forward axis, preserving inherited motion.
-			if (!bit_vector_test((dword const *)&projectile->flags, _projectile_speed_override_bit))
+			if (!bit_vector_test(&projectile->projectile.flags, _projectile_speed_override_bit))
 			{
 				if (definition->launch_speed != 0.0f && definition->terminal_speed != 0.0f)
 				{
@@ -2132,7 +2129,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 			}
 
 			// Use the average vertical speed for travel and the final speed for the next step.
-			real gravity = bit_vector_test((dword const *)&projectile->object_flags, _object_underwater_bit) ?
+			real gravity = bit_vector_test(&projectile->object.flags, _object_underwater_bit) ?
 				definition->underwater_gravity_scale * physics_gravity_get() :
 					definition->gravity_scale * physics_gravity_get();
 			real drop = gravity * remaining;
@@ -2178,13 +2175,14 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 						vector3f change;
 
 						// Interpolate velocity at contact and save the unused time for a possible bounce.
+						// Subtracting the two velocity triples as points gives the change over the step.
 						remaining = (1.0f - collision.t) * remaining;
 						vector3d_from_points3d((point3f const *)&projectile->linear_velocity, (point3f const *)&velocity,
 							&change);
 						vector3f_add_scaled(&projectile->linear_velocity, &change, collision.t, &velocity);
-						bit_vector_set((dword *)&projectile->flags, _projectile_hit_bit, true);
+						bit_vector_set(&projectile->projectile.flags, _projectile_hit_bit, true);
 						if (collision.normal.k > k_floor_normal_threshold)
-							bit_vector_set((dword *)&projectile->flags, _projectile_hit_floor_bit, true);
+							bit_vector_set(&projectile->projectile.flags, _projectile_hit_floor_bit, true);
 						ai_on_projectile_impact(projectile_index, collision.struck_object_index);
 						projectile->ignore_object_index = NONE;
 						collision_count += 1;
@@ -2202,7 +2200,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 			if (!hit)
 				remaining = 0.0f;
 
-			if (!bit_vector_test((dword const *)&projectile->flags, _projectile_attached_bit) && moved)
+			if (!bit_vector_test(&projectile->projectile.flags, _projectile_attached_bit) && moved)
 			{
 				vector3f movement;
 				vector3f forward = projectile->forward;
@@ -2228,7 +2226,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 				}
 
 				// Face the direction of travel or spin about the stored axis.
-				if (bit_vector_test((dword const *)&definition->flag_bits, _projectile_align_to_velocity_bit) &&
+				if (bit_vector_test(&definition->flags, _projectile_align_to_velocity_bit) &&
 					(velocity.i != 0.0f || velocity.j != 0.0f || velocity.k != 0.0f))
 				{
 					forward = velocity;
@@ -2308,11 +2306,11 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 		{
 			s_projectile *current = PROJECTILE_GET(projectile_index);
 
-			if (!bit_vector_test((dword const *)&current->object_flags, _object_hidden_bit))
+			if (!bit_vector_test(&current->object.flags, _object_hidden_bit))
 			{
 				if (object_root_is_in_clusters(projectile_index))
 					object_relink_attached_lights(projectile_index, k_remove_attached_lights, 0, 0, false);
-				bit_vector_set((dword *)&current->object_flags, _object_hidden_bit, true);
+				bit_vector_set(&current->object.flags, _object_hidden_bit, true);
 				object_refresh_cluster_record(projectile_index);
 			}
 		}
@@ -2350,9 +2348,11 @@ PRIVATE inline long projectile_sound_start(s_sound_position const *position, rea
 }
 
 /* Applies impact damage and uses s_projectile_material_response to choose motion, effects and sounds.
-   velocity is the velocity at contact and becomes the velocity after it. bounce_velocity starts as the velocity
-   saved at the start of the tick. A bounce reflects bounce_velocity and adds only the change to velocity, so what
-   guidance and gravity added during the tick is not reflected.
+   velocity is the velocity at contact and becomes the velocity after it. bounce_velocity starts with
+   the velocity at the start of the tick. If a platform turns the shot, it supplies the rotated velocity
+   relative to the platform instead. Each bounce reflects bounce_velocity and saves the result for the
+   next bounce. It adds only the change to velocity, so it does not reflect the motion that guidance
+   and gravity add during the tick.
    A client can use the shield material without applying damage. For network copies that stick
    or detonate, the client waits for the host's impact event. */
 // @retail 0xfaa60
@@ -2399,7 +2399,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		collision->type == _collision_hit_object &&
 		field_bit_test(definition->projectile.flags, _projectile_drifts_bit) &&
 			!field_bit_test(projectile->projectile.flags, _projectile_saved_hit_target_bit) &&
-		collision->struck_object_index != NONE && PROJECTILE_GET(collision->struck_object_index)->simulation_index != NONE)
+		collision->struck_object_index != NONE &&
+		OBJECT_DATUM_AT(collision->struck_object_index)->replication_entity_index != NONE)
 	{
 		projectile->projectile.saved_hit_target.object_index = collision->struck_object_index;
 		projectile->projectile.saved_hit_target.node_index = collision->node_index;
@@ -2414,6 +2415,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			if (collision->struck_object_index != NONE)
 			{
 				long object_index = collision->struck_object_index;
+				// Read through s_projectile to match the original's code.
 				s_projectile *object = PROJECTILE_GET(object_index);
 
 				if (object->object.shield_vitality > 0.0f &&
@@ -2427,13 +2429,13 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 					if (model_index != NONE)
 					{
 						s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
-						long material_count = model->damage_info_count;
+						long damage_info_count = model->damage_info_count;
 
-						if (material_count > 0)
+						if (damage_info_count > 0)
 						{
-							s_damage_info *materials = model->damage_info;
+							s_damage_info *damage_info = model->damage_info;
 
-							material_index.m_index = materials->shield_material_index.m_index;
+							material_index.m_index = damage_info->shield_material_index.m_index;
 							second_effect_scale = object->object.shield_vitality;
 						}
 					}
@@ -2475,7 +2477,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		normal_speed -= random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, 0.0f,
 			response->effects.velocity_noise);
 
-	real angle = vector3f_angle_between(&direction, &collision->plane.n) - k_projectile_right_angle;
+	real angle = vector3f_angle_between(&direction, &collision->plane.n) - k_half_pi;
 
 	if (response->effects.angular_noise > 0.0f)
 		angle += random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, -response->effects.angular_noise,
@@ -2548,6 +2550,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		damage.direction = *velocity;
 		vector3f_normalize_get_length(&damage.direction);
 		damage.attack_category = definition->projectile.damage_reporting_type & k_damage_reporting_mask;
+		// The cast uses the material number in place to match the original's code.
 		damage.material_index = *(c_surface_material_index const *)&collision->material_type;
 		s_projectile_material_response *damage_response = projectile_get_material_response(definition,
 			*(c_surface_material_index const *)&collision->material_type);
@@ -2687,6 +2690,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		parameters.scale_a = first_effect_scale;
 		parameters.scale_b = second_effect_scale;
 		parameters.marker_count = NUMBEROF(markers);
+		// The collision record supplies the source data for all effects from this hit.
 		parameters.source = (s_effect_source *)collision;
 
 		if (!(g_current_game->simulation_mode == _simulation_distributed_client &&
@@ -2808,6 +2812,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		projectile_request_end_action(projectile_index, _projectile_go_off);
 		break;
 	case _response_attach:
+		// The attachment event uses the same leaf, cluster and level section as the collision.
 		if (!projectile_is_replicated_on_client(projectile_index))
 			projectile_attach_at_impact(projectile_index, collision->type == _collision_hit_object ? collision->struck_object_index :
 				NONE, collision->node_index, end_point,

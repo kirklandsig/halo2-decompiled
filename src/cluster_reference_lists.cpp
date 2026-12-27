@@ -55,7 +55,9 @@ void cluster_partition_remove(s_cluster_partition *partition, long data_index, l
 	*first_cluster_reference = NONE;
 }
 
-// Follow the item's list to update the payload held by each cluster.
+// Updates the item's payload in each cluster on its list, starting at reference_index.
+// Copies payload_size bytes to the first link for data_index in each cluster that has one.
+// A starting reference_index of NONE does nothing.
 // @retail 0x1cadf0
 void cluster_partition_update_payload(s_cluster_partition *partition, long reference_index, long data_index,
 	long payload_size, void const *payload)
@@ -79,7 +81,9 @@ PRIVATE __forceinline s_record_pool *cluster_reference_pool_create(long payload_
 		payload_size, maximum_count);
 }
 
-// Reserves the heads of the lists of 512 clusters, and a pool of 2048 links for each direction.
+// Sets up the lists from clusters to items and from items to clusters.
+// Reserves list heads for 512 clusters and a pool of 2048 links for each direction.
+// Only links from clusters to items have room for payload_size bytes of extra data.
 // @retail 0x1cabc0
 void cluster_partition_initialize(s_cluster_partition *partition, char const *name, long payload_size)
 {

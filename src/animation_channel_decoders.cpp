@@ -2,8 +2,10 @@
 /* These decoders read one rotation, translation or scale channel from g_sampling_settings.codec_data
    into *g_animation_decode_output. Start at g_animation_codec_table in animation_node_sampling.cpp
    to see which functions each format uses for a single frame and for interpolation.
-   Each channel index counts preceding nodes that store that component, including nodes skipped
-   by the destination mask. The format determines how to read the arrays at the table's byte offsets.
+   A channel holds one component of a skeleton node. Quantized rotations store four signed
+   16-bit components. Each channel index counts preceding nodes that store that component,
+   including nodes skipped by the destination mask. The format determines how to read the
+   arrays at the table's byte offsets.
    Static channels ignore the frame. Other channels use frame_index and may blend toward
    next_frame_index by frame_fraction. Byte keyframe decoders blend between surrounding keys
    instead. The other keyframe decoders are in animation_keyframe_decoders.cpp. */
@@ -12,6 +14,7 @@
 #include "globals.h"
 #include "animation_node_decoders.h"
 #include "animation_channel_decoders.h"
+#include "estimate_instructions.h"
 
 /* Read and normalize the node's single quantized quaternion. All frames share this rotation. */
 // @retail 0x28c470
@@ -24,6 +27,7 @@ void animation_codec_static_rotation_sample()
 	QUANTIZED_ROTATION_LOAD(source, result);
 }
 
+// Copies a single translation per channel from the array at the table's byte offset.
 PRIVATE __forceinline void animation_static_translation_copy(long channel_index, s_animation_frame_table *table,
 	s_animation_output *output)
 {
@@ -83,11 +87,7 @@ void animation_codec_blend_screen_rotation_interpolate()
 		movaps xmm6, xmm0
 		shufps xmm6, xmm6, 0x11
 		addps xmm0, xmm6
-#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the PC version's own routine for this instruction */
-		PORT_RSQRTPS_XMM0
-#else
-		rsqrtps xmm0, xmm0
-#endif
+		ESTIMATE_INVERSE_ROOTS_XMM0
 		mov edx, result
 		mulps xmm2, xmm0
 		movaps [edx], xmm2
@@ -268,6 +268,7 @@ void animation_codec_byte_keyframe_rotation_interpolate()
 	}
 }
 
+// Blends the translation already in result toward the next key in place.
 PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *next, real fraction, vector3f *result)
 {
 	vector3f target = *next;

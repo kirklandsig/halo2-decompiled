@@ -26,6 +26,35 @@ enum
 	k_device_format_own_color_linear = 0x36,
 };
 
+/* The device's formats for the other colors of bitmaps, with separate codes for linear and swizzled images. The two
+   palette formats share a code, as do the two formats with two color channels. */
+enum
+{
+	k_device_format_alpha_8 = 0x19,
+	k_device_format_gray_8 = 0,
+	k_device_format_alpha_gray_8 = 1,
+	k_device_format_alpha_8_gray_8 = 0x1a,
+	k_device_format_red_5_green_6_blue_5 = 5,
+	k_device_format_alpha_1_color_5 = 2,
+	k_device_format_alpha_4_color_4 = 4,
+	k_device_format_color_no_alpha = 7,
+	k_device_format_dxt1 = 0xc,
+	k_device_format_dxt3 = 0xe,
+	k_device_format_dxt5 = 0xf,
+	k_device_format_palette = 0xb,
+	k_device_format_two_channels = 0x28,
+
+	k_device_format_alpha_8_linear = 0x1f,
+	k_device_format_gray_8_linear = 0x13,
+	k_device_format_alpha_gray_8_linear = 0x1b,
+	k_device_format_alpha_8_gray_8_linear = 0x20,
+	k_device_format_red_5_green_6_blue_5_linear = 0x11,
+	k_device_format_alpha_1_color_5_linear = 0x10,
+	k_device_format_alpha_4_color_4_linear = 0x1d,
+	k_device_format_color_no_alpha_linear = 0x1e,
+	k_device_format_two_channels_linear = 0x17
+};
+
 /* Packs a flat texture's format word. Here mipmap_count includes the full image. For nonlinear textures
    the dimension exponents round up and start at one. */
 dword __fastcall texture_pack_format(bool linear, bool is_depth, dword mipmap_count, long width, long height);

@@ -48,7 +48,8 @@ c_havok_game_filter_view *c_havok_game_filter_view::havok_game_filter_destroy(dw
 	return this;
 }
 
-// The primary table at 0x4555ec and both secondary tables use these entries.
+// Destroy c_havok_bsp_collision_filter and adjust pointers at offsets 0xc and 0x10 back to the start of the filter.
+// The primary virtual table at 0x4555ec and both secondary virtual tables use these entries.
 // @retail 0x1c3410 deleting c_havok_bsp_collision_filter
 // @retail 0x1c58d0 adjustor c_havok_bsp_collision_filter 0xc
 // @retail 0x1c58e0 adjustor c_havok_bsp_collision_filter 0x10

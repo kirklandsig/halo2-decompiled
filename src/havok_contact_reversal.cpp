@@ -41,7 +41,7 @@ void c_havok_flip_cast_collector::add(s_havok_collision_point const *hit)
 	s_havok_collision_point flipped;
 	flipped.body_a = hit->body_b;
 	flipped.body_b = hit->body_a;
-	flipped.position = _mm_add_ps(hit->position, _mm_mul_ps(havok_flip_broadcast_distance(hit->position.m128_f32[3]), direction));
+	flipped.position = _mm_add_ps(hit->position, _mm_mul_ps(havok_flip_broadcast_distance(hit->position.m128_f32[3]), displacement));
 	flipped.position.m128_f32[3] = hit->position.m128_f32[3];
 	flipped.normal = _mm_xor_ps(hit->normal, *(const __m128 *)g_havok_vector_sign_mask);
 	collector->add(&flipped);

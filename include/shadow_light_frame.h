@@ -26,7 +26,7 @@ struct s_light_frame_defaults
 	real forward[k_shadow_light_components];
 	real up[k_shadow_light_components];
 	/* light_shape_compute_extents scales the near and far distances by this factor. */
-	real radius;
+	real radius_scale;
 	/* light_submit_lens_flare uses one minus camouflage_fade and the factor in fraction for flares and beams.
 	   Newly placed and attached lights start with scale and fraction both set to one. */
 	real camouflage_fade;
@@ -57,7 +57,7 @@ struct s_light_source_frame
 	point3f map_entry_point;
 	vector3f forward;
 	vector3f up;
-	real radius;
+	real radius_scale;
 	real camouflage_fade;
 	real scale;
 	real fraction;
@@ -86,7 +86,7 @@ struct s_shadow_light_frame_data
 };
 
 CHECK_LAYOUT(offsetof(s_light_frame_defaults, forward) == 0x28 &&
-	offsetof(s_light_frame_defaults, radius) == 0x40 &&
+	offsetof(s_light_frame_defaults, radius_scale) == 0x40 &&
 	offsetof(s_light_frame_defaults, primary_color) == 0x50 &&
 	offsetof(s_light_frame_defaults, shadow_opacity) == 0x74 &&
 	sizeof(s_light_frame_defaults) == 0x88);

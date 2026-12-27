@@ -27,6 +27,7 @@ enum
 #define k_spawn_interval_minimum_seconds 0.1f
 #define k_spawn_interval_maximum_seconds 0.5f
 
+// Draws a spawn interval between the two limits in seconds.
 static __forceinline real random_real_range(dword *seed, real lower, real upper)
 {
 	real random = random_next_real(seed, NULL, 0);
@@ -62,7 +63,7 @@ void __stdcall swarm_initialize_spawn_slot(long character_index, long event_dura
 		if (swarm_handle != NONE)
 		{
 			// The indexed pool access lets the compiler inline slot setup to match the original's code.
-			s_swarm *swarm = &((s_swarm *)g_swarms->data)[swarm_handle & 0xffff];
+			s_swarm *swarm = &((s_swarm *)g_swarms->data)[swarm_handle & k_swarm_datum_index_mask];
 			swarm->spawn_slot_reference = true;
 			slot->transform = *matrix;
 			slot->node_index = (short)node_index;

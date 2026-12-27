@@ -1,4 +1,6 @@
-/* Convex shapes answer collision queries about bounds, support vertices and ray hits. */
+/* Convex shapes answer collision queries about bounds, support vertices and ray hits.
+   A support vertex is the vertex farthest along a given direction. A lane is one of the four
+   components of a vector. */
 
 #ifndef CONVEX_SHAPE_QUERIES_H
 #define CONVEX_SHAPE_QUERIES_H
@@ -80,7 +82,7 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 	virtual void get_support(__m128 const *direction, __m128 *out) const = 0;
 	/* Retrieves vertices by ID. The base implementation uses byte offsets from the end of the header.
 	   Boxes override it to read three-bit corner tags. */
-	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
+	virtual void gather(unsigned short const *vertex_ids, int count, __m128 *out) const;
 	virtual void get_first_vertex(__m128 *out) const;
 	/* Limits how many vertices the closest-point search can add. NONE means no limit, as for a box. */
 	virtual long vertex_limit() const = 0;

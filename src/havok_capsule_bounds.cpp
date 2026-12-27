@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the bounding box of a capsule placed by a transform.
+// Havok (third-party physics library): the bounding box of a transformed capsule, a line segment with a radius.
 #include "physics_part_tables.h"
+#include "havok_shuffle_orders.h"
 
 struct s_havok_shape_transform
 {
@@ -37,9 +38,9 @@ void c_physics_capsule_shape::get_bounds(s_havok_shape_transform const &transfor
 	{
 		__m128 const p = *end;
 		*point = _mm_add_ps(_mm_add_ps(
-			_mm_mul_ps(transform.axes[0], _mm_shuffle_ps(p, p, 0x00)),
-			_mm_mul_ps(transform.axes[1], _mm_shuffle_ps(p, p, 0x55))),
-			_mm_add_ps(_mm_mul_ps(transform.axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform.position));
+			_mm_mul_ps(transform.axes[0], _mm_shuffle_ps(p, p, k_shuffle_splat_x)),
+			_mm_mul_ps(transform.axes[1], _mm_shuffle_ps(p, p, k_shuffle_splat_y))),
+			_mm_add_ps(_mm_mul_ps(transform.axes[2], _mm_shuffle_ps(p, p, k_shuffle_splat_z)), transform.position));
 		end++;
 		point++;
 	}

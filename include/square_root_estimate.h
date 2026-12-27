@@ -1,3 +1,5 @@
+/* Constant for a bit-level square root estimate on a positive real. */
+
 #ifndef SQUARE_ROOT_ESTIMATE_H
 #define SQUARE_ROOT_ESTIMATE_H
 

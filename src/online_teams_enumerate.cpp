@@ -7,9 +7,9 @@
 #include "online_tasks.h"
 #include "online_teams_enumerate.h"
 
-// The signed-in controller requests the teams of the user named by xuid, who may be another player.
-// Returns the task index or NONE. Read the teams with online_teams_enumerate_get_results and
-// their details with online_team_get_details.
+// Starts an online task for the signed-in controller to list the teams of the user named by xuid, who may
+// be another player. Returns the task index or NONE. Read the teams with online_teams_enumerate_get_results
+// and their details with online_team_get_details.
 // @retail 0xabc70
 long online_teams_enumerate(long controller_index, XUID const *xuid)
 {

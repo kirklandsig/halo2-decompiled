@@ -1,4 +1,6 @@
-/* The AI probes above a position when choosing where to stand. */
+/* Finds the level cluster just above a point in a structure BSP. A cluster is a region of the level joined
+   to its neighbors by portals. The AI probes above a position when choosing where to stand, and flocks check
+   whether their spawn points lie in active clusters. */
 
 #ifndef STRUCTURE_POINT_CLUSTER_H
 #define STRUCTURE_POINT_CLUSTER_H

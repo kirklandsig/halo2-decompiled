@@ -8,6 +8,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+struct s_unit_definition_camera;
+
 /* The unit a player looks from, its seat, the camera definition it looks through and the point it looks from.
    In a seat the unit is the vehicle. The view starts at the eye or the vehicle center. */
 struct s_player_control_camera
@@ -15,7 +17,7 @@ struct s_player_control_camera
 	long unit_index;
 	short seat_index;
 	byte unknown06[2];
-	void *camera;
+	s_unit_definition_camera *camera;
 	point3f position;
 };
 
@@ -65,14 +67,15 @@ void __fastcall player_control_on_object_deleted(long datum_index);
    the scripts' restrictions to the sample. Suppressing use leaves its down bit intact.
    When suppression ends, a lock keeps a button that is still held from counting. All local players
    share the locks. The confirm or cancel lock ends with the first sample of any of them in which that
-   button is up. The use lock tests the press bit, which the gamepad has yet to set, so it ends with
-   the first sample. */
+   button is up. The use lock tests the press bit and ends with the first sample.
+   The gamepad reports only whether Use is down and held. player_action_update_latches
+   determines whether the player pressed Use later, on the simulation tick. */
 void __fastcall player_control_update_action_flags(
 	s_player_input_sample_view *action, s_player_menu_buttons const *menu_buttons);
 
-/* Turns a local player's view by the given angles in radians. A seat limits yaw relative to its marker.
-   Each pitch limit moves by at most 1/512 turn per call. Movement can pull pitch toward the camera's
-   resting pitch or back to level. */
+/* Turns a local player's view by the given angles in radians. A seat limits yaw relative to its marker,
+   a named position and orientation on the vehicle. Each pitch limit moves by at most 1/512 turn
+   per call. Movement can pull pitch toward the camera's resting pitch or back to level. */
 void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, real pitch_delta);
 
 /* Returns pitch in radians above the horizontal, or zero if the first local player or their unit is absent. */

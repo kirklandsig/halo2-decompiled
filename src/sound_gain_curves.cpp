@@ -42,12 +42,7 @@ real sound_decibels_to_gain(real decibels)
 {
 	long pinned = decibels_pin(*(long *)&decibels);
 
-#if GAME_BUILD
-	/* The original rounds neither product. */
-	double scaled = (double)*(real *)&pinned * k_decades_per_decibel;
-#else
 	real scaled = *(real *)&pinned * k_decades_per_decibel;
-#endif
 
 	return (real)exp(scaled * k_natural_log_of_ten);
 }
@@ -75,53 +70,53 @@ long sound_gain_to_decibels(real gain)
 // The lower bound is on the left of the first comparison to match the original's code.
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-// Blends from lower to upper, both in decibels, as progress goes from 0 to 1.
+// Blends from the start level to the end level as progress goes from 0 to 1. Returns the bits of the level in dB.
 // Only the decibel curve blends them directly, without clamping. The other curves blend linear gains.
 // An unrecognized curve returns the end level.
 // @retail 0x219650
-long sound_interpolate_gain(long curve, real lower, real upper, real progress)
+long sound_interpolate_gain(long curve, real start_db, real end_db, real progress)
 {
-	long result = *(long *)&upper;
+	long result = *(long *)&end_db;
 
 	switch (curve)
 	{
 	case _sound_gain_curve_decibels:
 	{
-		real decibels = (upper - lower) * progress + lower;
+		real decibels = (end_db - start_db) * progress + start_db;
 
 		result = *(long *)&decibels;
 		break;
 	}
 	case _sound_gain_curve_square_root:
 	{
-		real lower_gain = sound_decibels_to_gain(lower);
-		real upper_gain = sound_decibels_to_gain(upper);
+		real start_gain = sound_decibels_to_gain(start_db);
+		real end_gain = sound_decibels_to_gain(end_db);
 		real fraction;
 
 		// A fade-out reverses the curve so the gain changes fastest at the quieter end.
-		if (upper_gain > lower_gain)
+		if (end_gain > start_gain)
 			fraction = (real)sqrt(progress);
 		else
 			fraction = 1.0f - (real)sqrt(1.0f - progress);
-		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
+		result = sound_gain_to_decibels((end_gain - start_gain) * fraction + start_gain);
 		break;
 	}
 	case _sound_gain_curve_linear:
 	{
-		real lower_gain = sound_decibels_to_gain(lower);
-		real upper_gain = sound_decibels_to_gain(upper);
+		real start_gain = sound_decibels_to_gain(start_db);
+		real end_gain = sound_decibels_to_gain(end_db);
 
-		result = sound_gain_to_decibels((upper_gain - lower_gain) * progress + lower_gain);
+		result = sound_gain_to_decibels((end_gain - start_gain) * progress + start_gain);
 		break;
 	}
 	case _sound_gain_curve_smooth_step:
 	{
-		real lower_gain = sound_decibels_to_gain(lower);
-		real upper_gain = sound_decibels_to_gain(upper);
+		real start_gain = sound_decibels_to_gain(start_db);
+		real end_gain = sound_decibels_to_gain(end_db);
 		real fraction = progress * progress * 3.0f - progress * progress * progress * 2.0f;
 
 		fraction = PIN(fraction, 0.0f, 1.0f);
-		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
+		result = sound_gain_to_decibels((end_gain - start_gain) * fraction + start_gain);
 		break;
 	}
 	}

@@ -70,7 +70,8 @@ s_sound_effect_parameters g_sound_driver_effect_parameters =
 	0.0f, 0, 0.0f, 0, k_occlusion_low_frequency_ratio, k_default_filter_cutoff_hz, 0.0f
 };
 
-/* a gain from 0 to 1 as a volume in hundredths of decibels, from k_silent_volume to 0 */
+/* Converts a linear gain from 0 to 1 to a volume in hundredths of a decibel.
+   Limits the result to k_silent_volume through 0. */
 PRIVATE inline long sound_gain_to_volume(real gain)
 {
 	long volume;
@@ -654,7 +655,8 @@ void sound_driver_set_volumes(s_sound_driver_volumes const *volumes)
 	g_sound_driver_effect_parameters.dirty = true;
 }
 
-/* where a level lies between -64 decibels (0) and 0 decibels (1) */
+/* Returns the fraction of the range from -64 to 0 decibels that the level covers.
+   Levels at or below -64 give 0. Levels at or above 0 give 1. */
 PRIVATE inline real sound_decibels_to_fraction(s_decibels decibels)
 {
 	return real_inverse_lerp_clamped(k_sound_silence_db, 0.0f, decibels.value, true);
@@ -701,7 +703,8 @@ void sound_driver_voice_environment_set(
 }
 
 // Where a voice is and what muffles it. Playback scales each rate by elapsed time. Its view in sound_playback.cpp
-// writes reverb_gain as a real. The driver passes the same bits to the buffer as s_decibels.
+// writes reverb_gain as a real. The driver reads the same bits as s_decibels and uses the gain to lower
+// the room level it sends to the buffer.
 struct s_sound_driver_voice_parameters
 {
 	byte flags;	/* e_sound_driver_voice_flag */

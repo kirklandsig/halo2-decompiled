@@ -3,6 +3,8 @@
    four endpoints, each a socket with its own port. The message gateway uses a separate one for out-of-band packets,
    which belong to no connection.
    The link tracks payload bytes and estimates wire traffic in both directions.
+   The network observer uses network_samples_reset and network_samples_add to keep a history of packet
+   loss and congestion.
    Start at network_link_receive, at the end. */
 
 #include "base_definitions.h"

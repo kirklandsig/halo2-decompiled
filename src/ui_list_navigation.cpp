@@ -1,11 +1,14 @@
 // @flags /O1 /arch:SSE /Gr
 /* How a menu list sets up, updates and draws itself and answers the player's input, and how any widget passes
-   the focus to a child or a sibling. Moving the selection through a list's records is in
+   the focus to a child or a sibling. Widgets can also pass an animation down to all their children.
+   A list reuses its rows to show different records. Its skin supplies the scroll arrows.
+   Moving the selection through a list's records is in
    list_widget_navigation.cpp. Some functions there take the same list as a c_widget (ui_widget_base.h).
    Start at c_ui_item_list::handle_event. */
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "bitmap_pixels.h"
 #include "ui_widget_base.h"
 #include "window_channels.h"
 #include "window_manager_events.h"
@@ -14,23 +17,20 @@
 #include "x87_round.h"
 #include "ui_widgets.h"
 #include "render_pass_states.h"
+#include "port_differences.h"
 
 enum
 {
 	_list_step_up = -1,
 	_list_step_down = 1,
-	k_arrow_alpha_shift = 24,
-	k_arrow_rgb_white = 0xffffff,
 	k_arrow_unclamped = 0
 };
 
 #define k_idle_arrow_opacity 0.5f
 #define k_arrow_alpha_scale 255.0f
 
-// On PC, globals.h reads the clock directly from the window manager.
-#if !GAME_BUILD
-dword g_window_manager_time_ms;
-#endif
+// In the PC version the clock is a field of the window manager (window_manager_variables.h).
+CONSOLE_ONLY(dword g_window_manager_time_ms;)
 
 /* Gives the list's items the user flags of the list and makes them its children. */
 // @retail 0x24bb60
@@ -105,14 +105,14 @@ void c_ui_item_list::update_tree()
 	c_ui_widget::update_tree();
 }
 
-/* Sets the same animation on the widget and everything in it. The event is an s_ui_transition_state. */
+/* Sets the same animation on the widget and everything in it. The caller passes an s_ui_transition_state as an event. */
 // @retail 0x22e930
-void c_ui_widget::set_subtree_animation(s_widget_event *event)
+void c_ui_widget::set_subtree_animation(s_widget_event *transition)
 {
-	set_animation((s_ui_transition_state *)event);
+	set_animation((s_ui_transition_state *)transition);
 	for (c_ui_widget *widget = child; widget; widget = widget->next)
 	{
-		widget->set_subtree_animation(event);
+		widget->set_subtree_animation(transition);
 	}
 }
 
@@ -133,7 +133,7 @@ void c_ui_widget::focus_first_child(c_ui_widget *widget)
 		widget->set_focus(true);
 		for (c_ui_widget *item = widget->child; item; item = item->next)
 		{
-			if (item->has_valid_type())
+			if (item->type_can_take_focus())
 			{
 				widget->focus_first_child(item);
 				break;
@@ -149,7 +149,7 @@ void c_ui_widget::focus_next_sibling()
 	c_ui_widget *widget = next_wrapped();
 	while (widget)
 	{
-		if (widget->has_valid_type())
+		if (widget->type_can_take_focus())
 		{
 			set_focus(false);
 			widget->set_focus(true);
@@ -166,7 +166,7 @@ void c_ui_widget::focus_previous_sibling()
 	c_ui_widget *widget = previous_wrapped();
 	while (widget)
 	{
-		if (widget->has_valid_type())
+		if (widget->type_can_take_focus())
 		{
 			set_focus(false);
 			widget->set_focus(true);
@@ -256,7 +256,7 @@ bool c_ui_item_list::handle_event(s_widget_event *event)
 					/* key is volatile and set twice to match the original's code. Only the record's index is used. */
 					volatile long key = item_type;
 					key = record_index;
-					delegate_broadcast_widget_activation(&item_handlers, (s_widget_event **)&event, (long *)&key);
+					delegate_broadcast_widget_activation(&item_handlers, &event, (long *)&key);
 				}
 				handled = true;
 			}
@@ -318,7 +318,7 @@ static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *elemen
 	ui_project_rectangle(&to, depth, screen);
 	opacity *= k_arrow_alpha_scale;
 	long alpha = real_to_long(opacity);
-	ui_draw_sprite(element, &from, &to, (alpha << k_arrow_alpha_shift) | k_arrow_rgb_white,
+	ui_draw_sprite(element, &from, &to, (alpha << k_ui_alpha_shift) | k_pixel32_rgb_mask,
 		k_arrow_unclamped, _blend_mode_alpha);
 }
 
@@ -344,7 +344,7 @@ void c_ui_item_list::render(long screen_rect_address)
 	}
 	long tag_index = placement->tag_index;
 	// The tag lookup precedes the check for NONE, as in the original.
-	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
+	s_bitmap_tag *bitmap = g_tag_instances[tag_index & k_tag_index_mask].bitmap;
 	real depth = get_depth();
 	// The address of the first field preserves the stack layout to match the original's code.
 	get_bounds((s_widget_bounds *)&bounds.top);
@@ -353,7 +353,7 @@ void c_ui_item_list::render(long screen_rect_address)
 		return;
 	}
 
-	// The first sprite points up. The second points down.
+	// The first bitmap points up and the second points down. Drawing uses their sprite prefixes.
 	if (list_has_items_above((c_widget *)(void *)this))
 	{
 		real opacity = 1.0f;
@@ -361,8 +361,8 @@ void c_ui_item_list::render(long screen_rect_address)
 		{
 			opacity = k_idle_arrow_opacity;
 		}
-		s_sprite_element *element = &tag->sprite->main;
-		if (tag->sprite)
+		s_sprite_element *element = (s_sprite_element *)&bitmap->bitmaps[0];
+		if (bitmap->bitmaps)
 		{
 			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.left, placement->main_y + bounds.bottom,
 				window_x, window_y, depth, opacity,
@@ -376,9 +376,9 @@ void c_ui_item_list::render(long screen_rect_address)
 		{
 			opacity = k_idle_arrow_opacity;
 		}
-		/* second lies 0x74 bytes into the image array. Testing its address here does not guard
-		   against a null tag->sprite, unlike the up-arrow test above. */
-		s_sprite_element *element = &tag->sprite->second;
+		/* The second element is one bitmap past the base. Its address can be nonzero
+		   even when the array pointer is null. */
+		s_sprite_element *element = (s_sprite_element *)&bitmap->bitmaps[1];
 		if (element)
 		{
 			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.left,

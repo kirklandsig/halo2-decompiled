@@ -153,8 +153,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		{
 			break;
 		}
-		// The probe writes a path point through its long pointer.
-		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, (long *)&location, &collision.result);
+		// The probe writes the ground point to location and returns the sector index or NONE.
+		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, &location, &collision.result);
 		// Measure rise from the actor's height or the last probe, and drop from the fixed origin.
 		if (!(height + k_maximum_probe_rise > collision.result.point.z) ||
 			!(k_maximum_probe_drop > origin.z - collision.result.point.z))
@@ -199,6 +199,7 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	s_prop_node_view *node;
 
 	actor_prop_iterator_begin(actor_index, &iterator);
+	// The contact iterator supplies full prop references. Only the node fields matter here.
 	while ((node = (s_prop_node_view *)actor_advance_contact_walk(&iterator)) != NULL)
 	{
 		if (node->tracking_index != NONE && node->visual_detection_level >= _detection_clear && closest_distance > node->distance)
@@ -209,11 +210,11 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	}
 	if (closest_prop_ref_index != NONE)
 	{
-		s_prop_state_view *prop = (s_prop_state_view *)prop_node_state(prop_node_get(closest_prop_ref_index));
+		s_prop_state_view *prop = prop_node_state(prop_node_get(closest_prop_ref_index));
 		vector3f direction;
 
 		// Use only the horizontal displacement toward the prop.
-		vector2d_from_points2d((point2f const *)&actor->position, (point2f const *)&prop->position, (point2f *)&direction);
+		vector2d_from_points2d((point2f const *)&actor->position, (point2f const *)&prop->position, &direction.xy);
 		direction.k = 0.0f;
 		if (vector3f_normalize_get_length(&direction) == 0.0f)
 		{
@@ -304,7 +305,7 @@ short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Clears the flags that track which escape moves the actor has tried.
+// Starts recovery and always returns true. Clears the flags that track which escape moves the actor has tried.
 // @retail 0x1c2120
 bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot)
 {

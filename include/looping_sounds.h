@@ -37,7 +37,7 @@ enum e_looping_sound_definition_flag
 	_looping_sound_object_controller_flag = 0x10,	/* the loops of an object share a controller */
 	_looping_sound_synchronized_flag = 0x20,	/* its tracks start together */
 	_looping_sound_not_positional_flag = 0x40,
-	_looping_sound_shared_flag = 0x80,	/* all sources in the world play a single loop */
+	_looping_sound_shared_flag = 0x80,	/* sources positioned in the world or relative to a listener share one loop */
 	k_looping_sound_needs_controller_flags =
 		_looping_sound_object_controller_flag | _looping_sound_synchronized_flag
 };
@@ -208,6 +208,8 @@ void __fastcall looping_sound_feed_voice(
 
 /* Starts, continues or ends a loop and returns true when the source can stop updating it.
    A definition index of NONE always returns true. The definition and source identifier select the loop.
+   For a shared definition, sources positioned in the world or relative to a listener use the marked
+   definition index in place of the source identifier.
    controller_owner_key groups tracks for synchronization. state is an e_looping_sound_request,
    flags are e_looping_sound_request_flag bits and sound_flags are e_sound_flag bits.
    A nonzero fade_duration in seconds replaces the normal ending. */
@@ -215,12 +217,11 @@ bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);
 
-struct s_sound_source_location;
-
 /* Loops with the same owner share a controller, which lets their sounds start together.
    last_source_update_phase holds the low bit of the source update count from the last Doppler update.
-   synch_count counts sounds still waiting to queue their first chunk or stop. When the count reaches
-   zero, synch_playback distinguishes a group already started from one ready for a new start. */
+   synch_count counts sounds still waiting to queue their first chunk or stop. Queuing or stopping one
+   clears synch_playback. At zero the group starts together at frame end and sets the flag again.
+   On resuming after a pause only groups with the flag set and no sounds waiting restart. */
 class c_synchronized_sound_group
 {
 public:

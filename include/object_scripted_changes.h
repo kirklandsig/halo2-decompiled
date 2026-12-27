@@ -18,7 +18,7 @@ void __fastcall object_attach_at_markers(
 void __fastcall scripted_vector_scale(vector3f const *vector, real scale, vector3f *result);
 
 /* Sets linear velocity in world units per second along the three local axes. Ignores NONE.
-   A combined speed above 0.01 wakes the object and its parents and requests a late update. */
+   A combined speed above 0.01 wakes the object and its parents and requests a post-physics update. */
 void __fastcall object_set_velocity_along_axes(
 	long object_index, real forward_speed, real left_speed, real up_speed);
 

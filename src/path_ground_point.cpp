@@ -6,15 +6,16 @@
 #include "path_ground_point.h"
 #include "path_node_bindings.h"
 
-/* Makes a path point from a ground contact, relative to the object's node if possible, otherwise in
-   world space. The low byte of the BSP key selects the node unless the key is NONE. Always returns true. */
+/* Makes a path point from a ground contact and always returns true.
+   The point is relative to the object's node if possible. Otherwise it stays in world space.
+   The low byte of the BSP key selects the node unless the key is NONE. */
 // @retail 0x210420
 bool path_point_from_ground_contact(point3f const *point, long object_index, long bsp_key, s_path_node_position *node_point)
 {
 	if (object_index == NONE)
 	{
 		node_point->point = *point;
-		node_point->output_index = NONE;
+		node_point->binding_index = NONE;
 		return true;
 	}
 
@@ -23,15 +24,15 @@ bool path_point_from_ground_contact(point3f const *point, long object_index, lon
 	if (binding_index == NONE)
 	{
 		node_point->point = *point;
-		node_point->output_index = binding_index;
+		node_point->binding_index = binding_index;
 		return true;
 	}
 	if (path_node_point_from_world(binding_index, point, &node_point->point))
 	{
-		node_point->output_index = binding_index;
+		node_point->binding_index = binding_index;
 		return true;
 	}
 	node_point->point = *point;
-	node_point->output_index = NONE;
+	node_point->binding_index = NONE;
 	return true;
 }

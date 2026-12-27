@@ -66,7 +66,7 @@ struct c_marker_collection : c_marker_base
 	virtual long child_collision_filter_key(long unused) { return 0; }
 };
 
-/* The tree uses this marker to tell the callback which instance to test. */
+/* A placeholder child shape that forwards each candidate node from the instance tree to the callback. */
 struct c_marker_collection::c_marker_object : c_marker_base
 {
 	dword instance_index;
@@ -82,8 +82,8 @@ struct c_marker_collection::c_marker_object : c_marker_base
 	virtual void reach() { unsupported_query(); }
 	virtual void cast_ray() { unsupported_query(); }
 
-	/* Passes context to the callback with a hit fraction of 1. The callback reads the instance
-	   index from that node and tests the actual geometry. query goes unused. */
+	/* Passes the query node (context) to the callback with a hit fraction of 1. The callback reads the
+	   instance index from that node and tests the actual geometry. query goes unused. */
 	virtual void collision_marker_report_hit(
 		void const *query, void const *context, c_collision_marker_callback *callback);
 };

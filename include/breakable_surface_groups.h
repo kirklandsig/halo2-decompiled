@@ -32,13 +32,6 @@ void breakable_surface_dispose_from_bsp(void);
    instance, or NONE for the structure itself. */
 bool __fastcall breakable_surface_matches_index(long instance_index, long surface_index, long breakable_index);
 
-#if GAME_BUILD
-/* Tells whether the instance tables have a place for a surface. The structure itself (NONE) always passes. A number
-   above 7 can pass too and then names a bit of a later instance. A surface without a place counts as whole and never
-   breaks. */
-bool breakable_surface_has_place(long instance_index, long breakable_index);
-#endif
-
 /* Returns the intact bits in the loaded structure's game state. NONE selects the structure's
    256 bits. An instance has eight bits of its own. */
 byte *__fastcall breakable_surface_intact_mask(long instance_index);
@@ -51,7 +44,8 @@ long __fastcall breakable_surface_is_intact(long instance_index, long bit);
 long __fastcall breakable_surface_get_group_entity(long breakable_index, long instance_index);
 
 /* Assigns network slots to the breakable surfaces of the loaded structure BSP.
-   Numbers the surfaces of the structure first, then those of its instances by cluster.
+   Numbers the surfaces of the structure first, then visits its instances one cluster at a time.
+   A cluster is a region of the level. An instance can belong to several clusters.
    The host requests one entity for each group of up to 32 surfaces. A group can have slots even if
    creation fails. A client waits for the host to supply entity identifiers. */
 void __fastcall breakable_surface_build_groups();

@@ -1,12 +1,13 @@
 // @flags /O2 /GL-
-// A simulation island removes collision pairs as it merges its sorted agent records.
+// A simulation island (a group of interacting bodies) removes collision pairs as it merges its sorted agent records.
 // A pair may still be waiting for an agent on either body's island.
+// havok_island_remove_pair below checks the sorted records first, then the queues on a miss.
 
 #include "havok_simulation_island.h"
 
 class c_havok_collision_cache_island;
 
-// The pair list points to the broad phase entry inside each collidable object.
+// The pair list points to the bounding box index and ID inside each collidable object.
 class c_havok_pair_endpoint
 {
 public:
@@ -38,10 +39,10 @@ public:
 class c_havok_cached_pair_contact_manager
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
+	virtual void destructor_slot() {}
+	virtual void add_slot() {}
+	virtual void remove_slot() {}
+	virtual void processed_slot() {}
 	virtual void cleanup() {}
 };
 
@@ -49,11 +50,11 @@ public:
 class c_havok_cached_pair_agent
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void get_penetrations_slot() {}
+	virtual void get_closest_points_slot() {}
+	virtual void cast_pair_slot() {}
+	virtual void process_contacts_slot() {}
 	virtual void cleanup() {}
 
 	unsigned short size_and_flags;
@@ -78,7 +79,7 @@ struct s_havok_pair_agent_record
 class c_havok_pair_island_prefix
 {
 public:
-	char unknown0[0x1c];
+	char solver_usage[sizeof(c_havok_island_solver_usage)];
 };
 
 class c_havok_collision_cache_island : public c_havok_pair_island_prefix, public c_havok_island_pair_cache
@@ -100,9 +101,10 @@ inline bool havok_cached_pair_is_earlier(s_havok_pair_agent_record const *record
 	return record->second->id < pair->second->id;
 }
 
-inline c_havok_collision_cache_island *havok_collidable_get_island(c_havok_pair_endpoint *collidable)
+// Finds the island through the object that contains this endpoint.
+inline c_havok_collision_cache_island *havok_collidable_get_island(c_havok_pair_endpoint *endpoint)
 {
-	return static_cast<c_havok_pair_collidable_view *>(collidable)->owner->island;
+	return static_cast<c_havok_pair_collidable_view *>(endpoint)->owner->island;
 }
 
 // Cleans up the agent and then its contact manager if the agent exists.
@@ -119,7 +121,8 @@ inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 
 // Forgets a pair whose bodies no longer overlap and ends its collision agent.
 // Records before the pair are copied to the output and the matching record is left out.
-// If the unread records lack the pair, both pending lists are checked before the selected island's agents.
+// If the unread records lack the pair, search the first body's pending list, then the second body's.
+// Stop at the first match. If neither list has the pair, search the selected island's agent records.
 // @retail 0x316110
 void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key const *pair)
 {
@@ -181,6 +184,7 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 			}
 		}
 	}
+
 	{
 		// Search the other island's records, or this island's if both bodies belong to it. Preserve their order.
 		c_havok_collision_cache_island *island = havok_collidable_get_island(first);

@@ -4,8 +4,8 @@ What the shipped game does wrong, system by system, each entry read from the cod
 the reason for some odd things here. Whoever forks the game finds a list of what to mend.
 
 The source keeps every one of these faults, because it compiles to the console's own bytes.
-[The port](../../port/README.md) mends a few of them, each in a branch under `#if GAME_BUILD` in the
-file that the entry names. Most of these can stop the game or come out differently with another
+[The port](../../port/README.md) mends a few of them, most in one line of the file that the entry
+names, by a name of `include/port_differences.h`. Most of these can stop the game or come out differently with another
 compiler. Such an entry says "mended in the port". The port keeps the others, because it should play
 as the game did.
 

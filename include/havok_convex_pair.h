@@ -1,5 +1,6 @@
-/* A pair of convex shapes keeps its closest features, a separating plane and up to four contacts.
-   havok_convex_query_cached_contact uses the motion of both bodies to decide when to search again.
+/* A pair of convex shapes keeps its closest features (vertices, edges or faces), a separating plane and up to four contacts.
+   The pair agent stores this state between queries. Near the end, havok_convex_query_cached_contact
+   uses the motion of both bodies to decide when to search again.
    A swept pair also updates each shape's sweep offset and discards the gap while either shape
    sweeps and when the last sweep stops. */
 
@@ -15,6 +16,8 @@
 
 #define k_havok_separation_tolerance_scale 1.1f
 
+/* A splat repeats one coordinate. The pair orders take two coordinates from each input.
+   Selecting even and odd lanes from these pairs puts one coordinate of each vector together. */
 enum
 {
 	k_pair_shuffle_splat_x = 0x00,
@@ -58,7 +61,7 @@ struct s_havok_convex_query_body
 class c_havok_convex_penetration_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void unused_deleting_destructor() {}
 	virtual void add_pair(s_havok_convex_query_body const *first_body,
 		s_havok_convex_query_body const *second_body) {}
 };
@@ -118,8 +121,8 @@ public:
 
 	/* Sweeps the first body past the second. The first collector gets the fraction of the sweep
 	   at impact. The optional second collector gets starting contacts with their signed separations. */
-	virtual void cast_pair(void const *first_body, void const *second_body, void const *input, void *collector,
-		void *second_collector);
+	virtual void cast_pair(void const *first_body, void const *second_body, void const *input, void *hit_collector,
+		void *start_collector);
 
 	/* Offers the candidate to the contact manager, then reports surviving contacts in world space.
 	   Drops points at least 0.001 world units deeper than the candidate. A miss releases all saved IDs. */
@@ -129,10 +132,11 @@ public:
 	/* Returns the contact IDs to the owner and frees this agent. */
 	virtual void release_contacts();
 
-	virtual void query(bool *result) { *result = false; }
+	/* Reports that this agent uses the original body order. */
+	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_body, void const *second_body, void const *input)
 	{
-		callback_ignore_three_arguments(first_body, second_body, input);
+		ignore_filter_change(first_body, second_body, input);
 	}
 
 	/* Fills in out and returns true if the search finds a surface gap below tolerance.
@@ -208,7 +212,8 @@ struct s_havok_convex_contact
 	float weight; // First shape's share of the world point. A lone vertex on the first shape wins ties.
 };
 
-/* Reads the closest features from the search workspace. */
+/* Reads the closest features from the search workspace. first_point and second_vertex_in_first_frame
+   are a[0] and b[0] in s_havok_convex_search_features. Both use the first shape's coordinates. */
 class c_havok_convex_contact_builder
 {
 public:
@@ -217,7 +222,7 @@ public:
 	char pad_8[0x18];
 	__m128 first_point;
 	char pad_30[0x70];
-	__m128 second_origin;
+	__m128 second_vertex_in_first_frame;
 	char pad_b0[0x80];
 	__m128 closest_point_on_first_edge;
 
@@ -226,7 +231,7 @@ public:
 };
 
 CHECK_OFFSET(c_havok_convex_contact_builder, first_point, 0x20);
-CHECK_OFFSET(c_havok_convex_contact_builder, second_origin, 0xa0);
+CHECK_OFFSET(c_havok_convex_contact_builder, second_vertex_in_first_frame, 0xa0);
 CHECK_OFFSET(c_havok_convex_contact_builder, closest_point_on_first_edge, 0x130);
 CHECK_SIZE(c_havok_convex_contact_builder, 0x140);
 
@@ -243,7 +248,7 @@ struct s_havok_convex_closest_contact
 class c_havok_convex_contact_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void unused_deleting_destructor() {}
 	virtual void add_contact(s_havok_convex_closest_contact const *contact) {}
 };
 
@@ -255,6 +260,7 @@ struct s_havok_convex_query_input
 	float tolerance; // World units
 };
 
+/* Copies the scalar to all four lanes for vector arithmetic. */
 inline __m128 havok_convex_pair_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
@@ -286,6 +292,7 @@ struct s_havok_local_contact_point
 	}
 };
 
+/* Rotates and translates a local point into the destination frame. */
 __forceinline __m128 havok_convex_transform_point(c_query_transform const *matrix, __m128 const &point)
 {
 	__m128 z = _mm_add_ps(_mm_mul_ps(matrix->axes[2], _mm_shuffle_ps(point, point, k_pair_shuffle_splat_z)),
@@ -295,6 +302,7 @@ __forceinline __m128 havok_convex_transform_point(c_query_transform const *matri
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
+/* Moves the point by the signed distance along the given direction. */
 inline void havok_convex_offset_contact_point(__m128 *value, float distance, __m128 const *direction)
 {
 	*value = _mm_add_ps(*value, _mm_mul_ps(havok_convex_pair_splat(distance), *direction));
@@ -331,6 +339,8 @@ __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_
 	s_havok_convex_motion_input const *input = (s_havok_convex_motion_input const *)input_;
 	c_havok_pair_support_shape const *first = first_body->shape;
 	c_havok_pair_support_shape const *second = second_body->shape;
+	// This first test reads separation_distance through the vector. Using the scalar member
+	// here changes the generated code in all three callers.
 	if (pair->separation.m128_f32[3] > 0.0f)
 	{
 		havok_timer_try_append("StTim");
@@ -342,13 +352,15 @@ __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_
 		_mm_store_ss(&along, _mm_add_ss(
 			_mm_shuffle_ps(moved, moved, k_pair_shuffle_splat_z),
 			_mm_add_ss(_mm_shuffle_ps(moved, moved, k_pair_shuffle_splat_y), moved)));
-		pair->separation.m128_f32[3] -= second_body->placement->previous_position.m128_f32[3]
+		pair->separation_distance -= second_body->placement->previous_position.m128_f32[3]
 			+ first_body->placement->previous_position.m128_f32[3] + along;
-		if (pair->separation.m128_f32[3] > 0.0f)
+		if (pair->separation_distance > 0.0f)
 		{
 			return s_havok_convex_contact_result(false);
 		}
 	}
+
+	// A fresh search measures the distance between features before the two radii are subtracted.
 	havok_timer_try_append("StGsk");
 	{
 		c_query_transform transform;
@@ -358,10 +370,11 @@ __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_
 			search.skips_penetration_search = false;
 			s_havok_convex_search_result closest;
 			if (search.havok_convex_find_closest_features(first, second, &transform, &pair->state,
-				&closest) != 0)
+				&closest) != _convex_search_result_ok)
 			{
 				return s_havok_convex_contact_result(false);
 			}
+			// The builder reads the workspace directly and treats the result vector as a plane.
 			((c_havok_convex_contact_builder const *)&search)->havok_convex_extract_contact(
 				&pair->state, (s_havok_separating_plane *)&closest, &out->found);
 		}
@@ -382,7 +395,7 @@ __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_
 		if (pair->contact_count == 0 && *input->keep_separation)
 		{
 			pair->separation = normal->value;
-			pair->separation.m128_f32[3] = distance - input->tolerance * k_havok_separation_tolerance_scale;
+			pair->separation_distance = distance - input->tolerance * k_havok_separation_tolerance_scale;
 		}
 		return s_havok_convex_contact_result(false);
 	}

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the state and the position of a buffered reader, and its mark.
 #include "havok_buffered_reader.h"
 
-// True while there are bytes in the buffer or the source can still be read.
+// Returns true while the buffer has unread bytes or the source can still be read.
 // @retail 0x2d9a20
 s_havok_stream_status c_havok_buffered_reader::status()
 {
@@ -43,8 +43,9 @@ s_havok_stream_status c_havok_buffered_reader::seek_supported()
 	return s_havok_stream_status(source && source->seek_supported().value);
 }
 
-// Clears the buffer and mark even if the seek fails. A relative seek starts at the source position,
-// which is ahead of the reader by the number of unread bytes in the buffer.
+// Seeks the source to offset from origin and returns its result. Clears the buffer and mark even if the
+// seek fails. A relative seek starts at the source position, which is ahead of the reader by the number
+// of unread bytes in the buffer.
 // @retail 0x2d9b00
 long c_havok_buffered_reader::seek(long offset, long origin)
 {

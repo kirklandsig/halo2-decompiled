@@ -16,7 +16,8 @@ enum
 enum e_background_sound_flag
 {
 	_background_sound_has_gains_flag = 0x1,	/* else inside, portal and outside are all 1 */
-	/* these take the inside gain of the next background sound with the same loop */
+	/* When the nearest path is local, these flags let the first chosen sound take its portal
+	   or outside gain from the inside gain of the next path with the same loop, in distance order. */
 	_background_sound_portal_like_next_flag = 0x2,
 	_background_sound_outside_like_next_flag = 0x4,
 	_background_sound_follows_weather_flag = 0x8

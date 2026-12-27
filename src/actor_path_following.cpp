@@ -34,7 +34,8 @@ enum
 	_impulse_blend_long = 2
 };
 
-/* This call is inline in actor_transform_movement_input to match the original. */
+/* Write the object's forward vector in world space, using the parent node if attached.
+   This call is inline in actor_transform_movement_input to match the original. */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
 // Store the full world-space offset to the current waypoint. Steering also uses its length.
@@ -61,7 +62,7 @@ void actor_path_update_direction(long actor_index)
 	}
 
 	point = &actor->path[actor->path_index];
-	if (point->node.output_index == NONE)
+	if (point->node.binding_index == NONE)
 	{
 		vector3d_from_points3d(&position, &point->node.point, &actor->path_direction);
 	}
@@ -147,7 +148,7 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	real distance_squared;
 
 	// A destination on a moving object travels with it.
-	if (target->output_index == NONE)
+	if (target->binding_index == NONE)
 	{
 		vector3d_from_points3d(&target->point, position, &delta);
 		distance_squared = length_sq3f(&delta);
@@ -244,7 +245,9 @@ bool actor_start_directional_move(long actor_index, point3f const *point, vector
 	return true;
 }
 
-// Gives the direction of the directional move and counts down its ticks, or ends the move and returns false.
+// Return true and write the direction if the actor can continue the move this tick.
+// Count down the remaining ticks if the move has a time limit.
+// Return false if there is no move or if the move ends. Leave normal unchanged in either case.
 // @retail 0x1f3540
 bool actor_get_movement_override(long actor_index, vector3f *normal)
 {

@@ -4,6 +4,8 @@
 #include "havok_collision_output.h"
 #include "havok_shape_type_names.h"
 #include <xmmintrin.h>
+#include "havok_shuffle_orders.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"
 #include "havok_triangle_distance.h"
@@ -13,7 +15,7 @@
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_triangle_kept_contacts, s_havok_agent_contact_point);
 
-// Unlike the read-only array prefix in havok_collision_output.h, insertion needs the capacity too.
+// Insertion needs the capacity as well as the pointer and count in havok_collision_output.h.
 struct s_havok_sphere_triangle_results
 {
 	s_havok_sphere_triangle_kept_contacts *points;
@@ -23,12 +25,13 @@ struct s_havok_sphere_triangle_update_point
 {
 	__m128 value;
 
+	// Places a triangle corner in world space. Each splat repeats one coordinate to scale its axis.
 	void set_transformed(c_query_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
-		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, _MM_SHUFFLE(2, 2, 2, 2))), transform->position);
-		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, _MM_SHUFFLE(1, 1, 1, 1)));
-		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, _MM_SHUFFLE(0, 0, 0, 0)));
+		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, k_shuffle_splat_z)), transform->position);
+		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, k_shuffle_splat_y));
+		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, k_shuffle_splat_x));
 		value = _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
@@ -37,14 +40,14 @@ struct s_havok_sphere_triangle_update_point
 // A miss removes the slot and releases any ID held from the previous update.
 // If the owner returns 0xffff instead of a new ID, the agent removes the slot too.
 // @retail 0x2f1080
-void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, void const *triangle_body, void const *query, s_havok_collision_output *collector)
+void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, void const *triangle_body, void const *query, s_havok_collision_output *output)
 {
 	havok_timer_try_append("TtSphereTriangle");
 	// The dispatcher passes both bodies through the generic pair interface.
 	s_havok_sphere_triangle_test_body const *sphere_side = (s_havok_sphere_triangle_test_body const *)sphere_body;
 	s_havok_sphere_triangle_test_body const *triangle_side = (s_havok_sphere_triangle_test_body const *)triangle_body;
 	s_havok_contact_query_input const *input = (s_havok_contact_query_input const *)query;
-	s_havok_sphere_triangle_results *results = (s_havok_sphere_triangle_results *)collector;
+	s_havok_sphere_triangle_results *results = (s_havok_sphere_triangle_results *)output;
 	s_havok_agent_contact_point *contact = &results->points->next_slot();
 	int contact_kind;
 	{
@@ -52,6 +55,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 		s_havok_sphere_triangle_test_shape const *triangle = triangle_side->shape;
 		__m128 const *centre = &sphere_side->placement->transform.position;
 		c_query_transform const *frame = &triangle_side->placement->transform;
+
 		// The distance test needs all three corners in world space.
 		s_havok_sphere_triangle_update_point corners[k_havok_triangle_corner_count];
 		__m128 const *vertex = triangle->corners;
@@ -69,10 +73,10 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 		{
 			// The triangle radius shifts the contact along the normal.
 			__m128 const single = _mm_set_ss(triangle->radius - closest.distance);
-			__m128 const scale = _mm_shuffle_ps(single, single, 0);
+			__m128 const scale = _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 			contact->position = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
 			_mm_store_ps(contact->normal.m128_f32, closest.normal);
-			contact->position_and_distance[3] = closest.distance - radii;
+			contact->position_and_distance[s_havok_closest_hit::k_havok_hit_distance_lane] = closest.distance - radii;
 			if (edge_or_vertex == 0)
 				contact_kind = _havok_sphere_triangle_face;
 			else
@@ -83,6 +87,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 			contact_kind = _havok_sphere_triangle_miss;
 		}
 	}
+
 	// The pair keeps its ID as the contact moves between the face, edges and corners.
 	if (contact_kind != _havok_sphere_triangle_miss)
 	{

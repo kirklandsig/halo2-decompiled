@@ -38,7 +38,9 @@ void delegate_broadcast_argument(s_list_head *list, long argument)
 	}
 }
 
-// Passes the input event and selected list item or button key to each registered delegate.
+// Passes the input event and the selected entry's index to each registered delegate.
+// For a list, key points to a temporary copy of the selected record index.
+// For a button, it points to the button's short index in the screen's first pane.
 // @retail 0x24c7e4
 void delegate_broadcast_widget_activation(void *list_pointer, s_widget_event **event, long *key)
 {

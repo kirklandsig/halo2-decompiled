@@ -45,6 +45,7 @@
 #include "character_tag_accessors.h"
 #include "random_fraction.h"
 #include "actor_threat_assessment.h"
+#include "actor_shared_records.h"
 #include "location_queries.h"
 #include "vehicles.h"
 #include "ai_path_locations.h"
@@ -91,7 +92,6 @@ enum
 
 enum
 {
-	_dialogue_allegiance_change = 0xc2,
 	_dialogue_surprise = 0x27,
 	_dialogue_reacquired_in_cover = 0x1a,
 	_dialogue_reacquired_retreating = 0x1b,
@@ -134,8 +134,8 @@ enum
 
 // Each row gives the sight priority increment, sharing policy, observation mode and tracking mode.
 // Only enemies compete for private tracking records by priority.
-// With perception settings, actor_get_prop_notice_increment uses the body timing table
-// for type 5 and gives type 8 a full notice increment in one tick.
+// No object gets type 5 or 8. With perception settings, actor_get_prop_notice_increment
+// uses body timing for type 5 and gives type 8 a full notice increment in one tick.
 enum
 {
 	_prop_individual_notice = 2,
@@ -226,7 +226,8 @@ inline void prop_view_reset(s_prop_tracking_view *view)
 	view->last_position_detection = _detection_none;
 }
 
-// Announce a nearby change of allegiance. A recent attacker who turned hostile counts at any distance.
+// Request a line about a nearby change of allegiance.
+// A recent attacker who turned hostile counts at any distance.
 // Even a failed request clears the clump's pending announcement.
 // @retail 0x25ac00
 void prop_announce_allegiance_change(long prop_ref_index, long actor_index)
@@ -534,7 +535,7 @@ void prop_state_initialize(s_actor_object_observation *state)
 	state->vehicle_index = NONE;
 	state->has_target_priority_bonus = false;
 	state->path_point = *g_real_math_origin3d;
-	state->output_index = NONE;
+	state->binding_index = NONE;
 	state->sector_index = NONE;
 	state->is_path_location_valid = false;
 }
@@ -690,6 +691,7 @@ void prop_search_finish(long prop_ref_index, short reason, long actor_index)
 
 #pragma inline_depth(255)
 
+// Returns the next reference for this actor, or NULL at the end.
 static __forceinline s_prop_datum *actor_prop_iterator_advance(s_iterator *iterator)
 {
 	s_prop_datum *datum = NULL;
@@ -813,6 +815,7 @@ bool prop_has_unchecked_position(s_prop_datum *datum)
 	return false;
 }
 
+// Return true if the tracking record still marks the target as unreachable.
 // Keep this lookup out of line in its callers.
 __declspec(noinline) bool prop_is_marked_unreachable(long prop_ref_index);
 
@@ -904,10 +907,10 @@ short actor_forget_tracked_props(long actor_index)
 	return count;
 }
 
-/* Frees tracking records by making sleeping actors forget the props they track.
+/* Make sleeping actors forget the props they track and return true if this frees at least one record.
    First try actors asleep for over 15 seconds and outside the loaded part of the level.
-   If fewer than five records have been freed after a full pass, the next pass accepts either condition,
-   then any inactive actor. Returns true if at least one record was freed. */
+   If a full pass frees fewer than five records, accept either condition on the next pass.
+   If the total is still below five, try all sleeping actors. */
 // @retail 0x25db60
 bool prop_tracking_reclaim_inactive()
 {
@@ -1132,7 +1135,7 @@ long actor_find_known_prop(long actor_index, long object_index)
 	s_prop_datum *datum;
 
 	actor_prop_iterator_begin(actor_index, &iterator);
-	while ((datum = (s_prop_datum *)actor_advance_contact_walk(&iterator)) != NULL)
+	while ((datum = actor_advance_contact_walk(&iterator)) != NULL)
 	{
 		s_ai_prop *prop = prop_get(datum->prop_index);
 
@@ -1170,7 +1173,7 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 			s_prop_datum *datum;
 
 			actor_prop_iterator_begin(actor_index, &iterator);
-			while ((datum = (s_prop_datum *)actor_advance_contact_walk(&iterator)) != NULL)
+			while ((datum = actor_advance_contact_walk(&iterator)) != NULL)
 			{
 				s_ai_prop *prop = prop_get(datum->prop_index);
 
@@ -1355,7 +1358,7 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 // @retail 0x25b910
 void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 {
-	// Hazard and unit fields belong to the full actor record.
+	// Both lookups use the prop view for inlining. The full actor record supplies the hazard and unit.
 	s_actor_view *actor = (s_actor_view *)actor_prop_view_get(actor_index);
 	long object_index = prop_ref_get(prop_ref_index)->object_index;
 	long current_index = actor->hazard_prop_ref_index;
@@ -1399,13 +1402,14 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 	else
 	{
 		s_slot_object_view *object = object_get(object_index);
-		long unit = 0;
+		// The separate unit pointer preserves the loads across the motion sample.
+		s_unit_record *unit = NULL;
 		long controlling_actor_index = NONE;
 		if ((1 << object->type) & k_object_unit_mask)
 		{
 			// The actor index is read separately to match the original's code.
 			long unused_actor_index = object->actor_index;
-			unit = (long)object;
+			unit = (s_unit_record *)object;
 			if (object->actor_index != NONE)
 				controlling_actor_index = object->actor_index;
 		}
@@ -1431,7 +1435,7 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 		{
 			object_find_markers(object_index, _marker_unit_body, &sample.unit_marker, 1, false);
 			state->torso_marker_point = sample.unit_marker.matrix.position;
-			state->has_target_priority_bonus = ((((s_unit_record *)unit)->state_flags >> _unit_target_priority_bonus_bit) & 1) != 0;
+			state->has_target_priority_bonus = ((unit->state_flags >> _unit_target_priority_bonus_bit) & 1) != 0;
 		}
 		else
 		{
@@ -1450,9 +1454,10 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 			s_slot_object_view *parent = object_get(object->parent_index);
 			if (unit && parent->type == _object_kind_vehicle)
 			{
-				state->vehicle_index = ai_resolve_vehicle_parent(((s_slot_object_view *)unit)->parent_index);
+				state->vehicle_index = ai_resolve_vehicle_parent(unit->parent_index);
 				// As in the original, the unit mask above admits only types 0 and 1, so type 15 cannot match.
-				state->is_vehicle_gunner = ((s_unit_record *)parent)->gunner_index == object_index || ((s_slot_object_view *)unit)->type == 15;
+				state->is_vehicle_gunner = ((s_unit_record *)parent)->gunner_index == object_index ||
+					unit->object_type == k_untargetable_object_type;
 				state->drives_collision_hazard = ((s_unit_record *)parent)->driver_index == object_index && vehicle_is_ai_collision_hazard(state->vehicle_index);
 			}
 			else if ((1 << parent->type) & k_object_unit_mask)
@@ -1513,10 +1518,10 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 
 void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new);
 
-// Marks the prop as perceived and uses the highest of the old, shared and supplied tracking priorities.
-// Tries to track enemies. The actor samples the prop and reacts on first notice or on finding
-// a remembered prop again. Regaining sight during the brief just-lost state skips both steps.
-// Always returns true.
+// Mark the prop as perceived and return true even if the actor cannot allocate a tracking record.
+// Use the highest of the old, shared and supplied tracking priorities. Try to track enemies.
+// The actor samples the prop and reacts on first notice or on finding a remembered prop again.
+// Regaining sight during the brief just-lost state skips both steps.
 // @retail 0x25c230
 bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short priority)
 {
@@ -1597,8 +1602,9 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 				enemy_state->cluster_and_bsp = body_state->cluster_and_bsp;
 				enemy_state->sector_index = body_state->sector_index;
 				enemy_state->path_position = body_state->path_position;
-				long combat_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * k_body_visit_request_seconds);
-				actor_behavior_queue_request(actor_index, _behavior_ally_body, (short)combat_request_ticks,
+				// The request goes just after vehicle combat in the combat group.
+				long body_visit_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * k_body_visit_request_seconds);
+				actor_behavior_queue_request(actor_index, _behavior_ally_body, (short)body_visit_request_ticks,
 					k_reaction_priority, _behavior_combat, _behavior_vehicle_combat, _insertion_after);
 				return;
 			}
@@ -1611,6 +1617,7 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 		k_reaction_priority, _behavior_default, NONE, _insertion_first);
 }
 
+// Scales the projectile velocity. A scale of -1 points the search back toward the shooter.
 PRIVATE inline void actor_projectile_scale_velocity(vector3f const *vector, real scale, vector3f *out)
 {
 	out->i = vector->i * scale;

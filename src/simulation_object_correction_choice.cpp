@@ -30,9 +30,10 @@ enum
 	k_reference_size_mask = 0x7fff
 };
 
-// Distances in world units between where an object is here and where it is said to be. An error up to the small limit is
-// left to the physics. Beyond the large limit, a unit that is controlled here takes the host's position, and the host
-// refuses the position that a player's machine reports.
+// These limits measure the difference between the current and reported positions in world units.
+// An error up to the small limit can select steering for a biped, vehicle or crate.
+// A locally controlled unit accepts the host's position only beyond its large limit.
+// The host rejects a player's reported position beyond the large limit for that object.
 #define k_small_error 0.2f
 #define k_nonsteering_biped_small_error 0.8f
 #define k_lethal_hit_small_error 1.5f
@@ -182,7 +183,8 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		if (((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type == _object_kind_biped &&
 			selection == _correction_move_at_once)
 		{
-			s_object_view *biped = ((s_simulation_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
+			// The contact test looks up the biped again to match the original's code.
+			s_object_common_datum *biped = OBJECT_DATUM_AT(object_index);
 			s_biped_shapes_definition_view *definition =
 				(s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & k_tag_index_mask].bytes;
 			c_shape_query_base *shape = (c_shape_query_base *)definition->part_table.get_shape(0);
@@ -198,7 +200,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 					object_compute_world_transform(object_index, &matrix);
 					matrix.position = *position;
 					hit = havok_shape_has_contact(&matrix, &capsule,
-						((s_object_common_datum *)biped)->havok_component_index, _collision_layer_biped);
+						biped->havok_component_index, _collision_layer_biped);
 				}
 				if (hit)
 				{

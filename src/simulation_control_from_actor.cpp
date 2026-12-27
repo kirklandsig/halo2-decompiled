@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// The simulation sends an actor's controls in the same format as a player's. The actor supplies
-// its aim, movement and zoom. The unit supplies trigger states and the fallback weapon slots.
+// The simulation sends an actor's controls in the same format as a player's. An actor is a character
+// run by the AI. The actor supplies its aim, movement and zoom. The unit supplies trigger states
+// and the fallback weapon slots.
 
 #include "simulation_control.h"
 #include "unit_control_input.h"
@@ -16,7 +17,7 @@
 
 // Packs the actor's controls and the unit's weapon activity into a simulation control packet.
 // The target direction becomes yaw and pitch in radians. Only horizontal throttle goes into the packet.
-// Reading the weapons clears their pending dry fire flags.
+// Reading the weapons clears their pending dry fire flags, the marks left by a pull on an empty weapon.
 // @retail 0x824d0
 void simulation_control_from_actor_state(const byte *input_data, s_simulation_control_packet *output, long object_index)
 {

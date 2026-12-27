@@ -48,17 +48,17 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 	if (g_session_lifecycle_state.initialized)
 	{
 		c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.party_session;
-		long link_state = current->state;
-		if (link_state)
+		long session_state = current->state;
+		if (session_state)
 		{
 			// The second read of party_session matches the original code.
 			c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 			const long *type = &current->network_type;
 			if (*type)
 			{
-				if (link_state > _network_session_state_leaving_join)
+				if (session_state > _network_session_state_leaving_join)
 				{
-					if (link_state <= _network_session_state_host_transition)
+					if (session_state <= _network_session_state_host_transition)
 					{
 						long campaign_id = NONE;
 						long map_id = NONE;
@@ -165,7 +165,7 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 							{
 								const s_network_session_player *source = &membership->players[i];
 								s_summary_player *player = &entries[count].player;
-								// The first two fields of a session player, user_id and user_flags, form the XUID.
+								// The online player ID (XUID) combines the first two fields, user_id and user_flags.
 								memcpy(player->xuid, source, sizeof(player->xuid));
 								memcpy(&player->properties, source->assigned_properties, sizeof(player->properties));
 								entries[count].sort.player_index = i;

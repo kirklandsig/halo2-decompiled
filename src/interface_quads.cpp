@@ -4,6 +4,9 @@
 
 #include "interface_rectangle.h"
 #include "camera_storage.h"
+#include "render_frame_views.h"
+#include "bitmap_pixels.h"
+#include "packed_shader_alpha.h"
 #include "interface_bitmap_quad.h"
 #include "bitmap_sequences.h"
 #include "base_definitions.h"
@@ -21,18 +24,19 @@ enum
 {
 	k_screen_middle_x = k_screen_width / 2,
 	k_screen_middle_y = k_screen_height / 2,
-	k_divider_half_width = 1
+	k_divider_half_width = 1,
+	k_vertex_alpha_shift = 24
 };
 
 // Draws the black lines between player views. With three players, the second divider splits
-// the bottom row in layout 1 or the right column in layout 2.
+// the bottom row in a horizontal split or the right column in a vertical split.
 // @retail 0x13e635
 void split_screen_draw_dividers(void)
 {
 	if (g_render_player_view_count > 1)
 	{
 		short_rectangle2d divider;
-		if (g_render_split_screen_layout == 1)
+		if (g_render_split_screen_layout == _split_screen_rows)
 		{
 			// A horizontal divider separates the rows across the full screen.
 			divider.top = k_screen_middle_y - k_divider_half_width;
@@ -104,7 +108,8 @@ void bitmap_draw_about_origin(byte const *bitmap, short_point2d const *screen_po
 	real cosine = (real)cos(angle);
 	if (!bounds)
 		bounds = &full_bounds;
-	dword vertex_color = ((dword)(alpha * 255.0f) << 24) | 0xffffff;
+	// The three color bytes stay white. Only the high byte sets opacity.
+	dword vertex_color = ((dword)(alpha * k_shader_alpha_scale) << k_vertex_alpha_shift) | k_pixel32_rgb_mask;
 	s_interface_quad_vertex vertices[k_quad_corner_count];
 	// Visit the bitmap corners clockwise from the top left before rotating them about the registration point.
 	// Bit 1 of corner + 1 selects the right edge for corners 1 and 2. Corners 2 and 3 use the bottom edge.
@@ -112,6 +117,7 @@ void bitmap_draw_about_origin(byte const *bitmap, short_point2d const *screen_po
 	{
 		real u = ((corner + 1) & 2) ? bounds->x1 : bounds->x0;
 		real v = corner > 1 ? bounds->y1 : bounds->y0;
+		// The caller passes the bitmap element as bytes.
 		real width = ((s_bitmap_element const *)bitmap)->width;
 		real registration_x = ((s_bitmap_element const *)bitmap)->registration_point[0];
 		real height = ((s_bitmap_element const *)bitmap)->height;

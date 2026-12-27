@@ -67,8 +67,8 @@ extern s_saved_lens_flare_list g_lens_flare_glow_list;
 extern s_octree_output g_placement_visible_cells[k_placement_visible_cell_limit];
 
 /* Sets rendering detail and enables or disables passes according to the number of views.
-   Two to four views reduce object detail and disable shadows, glow, placements and the two extra
-   passes around the lights. */
+   Two to four views reduce object detail and disable shadows, the bloom mask, placements and the
+   two extra passes around the lights. */
 void __fastcall render_set_split_screen_detail(long view_count);
 
 /* Draws the passes selected by e_view_passes. queue_layer_mode selects the geometry and layer_mode
@@ -157,8 +157,9 @@ real __fastcall object_get_biped_transparency(long index);
 void __fastcall object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity);
 
 /* Chooses the detail level of an object from 0 (farthest) to 5 (nearest) by the settings in its model tag.
-   Missing or invalid distances use defaults. Writes the fraction from the far end of the distance band
-   toward the near end, clamped to [0, 0.9999], before allowing the previous level to persist. */
+   Missing or invalid distances use defaults. The fraction runs from the far end of the distance band
+   toward the near end, clamped to [0, 0.9999]. For level 0 it stays at 0.9999 if the far end is
+   missing or no farther than the near end. Keeping the previous level leaves the fraction unchanged. */
 long __fastcall object_choose_detail_level(
 	long object_index, real distance, s_model_distance_settings const *settings, real *fraction);
 
@@ -198,8 +199,10 @@ vector3f *__fastcall placement_unpack_direction(vector3f *out, dword packed);
    divided by the period, using 1 for a zero period. Missing curves give zero speed. */
 bool __fastcall shader_get_scroll_speeds(long tag, long bitmap_index, real *speed_u, real *speed_v);
 
-/* Selects a scalar for the shader from constants, fog layers and sheets, lighting, fades, screen effects
-   or the local player's interface. */
+/* Returns a shader input by its index in s_render_reset_state.scalars. Inputs come from constants,
+   fog layers and sheets, lighting, fades, screen effects or the local player's interface.
+   Input 37 needs g_shader_input_context to read the object's camouflage.
+   Input 23 gives the brightness of the ambient and primary light, or 1 without a context. */
 real __fastcall shader_input_get_scalar(long selector);
 
 /* Translates the pass setting stored in a shader into the number of a render mode (_render_mode_*). */
@@ -235,7 +238,8 @@ void __fastcall beam_get_facing_stretch(
 	byte const *group_data, byte const *request, bool is_first_sprite, real position, real cosine, real *strength,
 	real *horizontal, real *vertical, real *scales);
 
-/* Moves the red, green and blue of a packed color toward the target, each by at most step. */
+/* Moves each red, green and blue component toward the target by at most step on a scale from 0 to 1.
+   Packing rounds the resulting components to bytes and clears the alpha byte. */
 void __fastcall packed_color_approach(dword *current, dword const *target, real step);
 
 /* Turns current toward target and adjusts its length. Divides each vector by its length clamped to

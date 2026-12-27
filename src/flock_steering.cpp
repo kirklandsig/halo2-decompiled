@@ -30,7 +30,9 @@
 // Adds axis times scale to direction. scenario_flocks.cpp has the body.
 inline void flock_add_direction(vector3f const *axis, real scale, vector3f *direction);
 
-// Clear either end of the wander blend that opposes the correction. This tick's wander is already in the heading.
+// Clears each stored wander direction that opposes the correction.
+// The creature gradually turns from its previous random direction toward its current one.
+// Clearing either direction affects later ticks. This tick's wander is already in the heading.
 PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member *member, vector3f const *direction)
 {
 	vector3f *current = &member->wander_state.current;
@@ -80,12 +82,13 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	bool is_ground_creature = !TEST_FIELD_BIT((((s_creature_definition const *)
 		g_tag_instances[creature->tag_index & k_tag_index_mask].bytes)->physics.flags >> k_creature_physics_flying_bit) & 1);
 	real half_neighbor_radius = definition->neighbor_radius * 0.5f;
+	// Vector addition and scaling treat these points as offsets from the world origin.
 	point3f neighbor_position_sum = *g_real_math_origin3d;
 	short neighbor_count = 0;
 	vector3f alignment_direction = *g_real_math_zero_vector3d;
 	vector3f separation_direction = *g_real_math_zero_vector3d;
-	real nearest_distance = k_real_max;
-	point3f nearest_position;
+	real nearest_non_neighbor_distance = k_real_max;
+	point3f nearest_non_neighbor_position;
 	real speed = definition->minimum_speed;
 	real alignment_strength = 0.0f;
 	real separation_strength = 0.0f;
@@ -98,6 +101,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	movement.k = 0.0f;
 
 	// Only members within the viewing angle and radius count as neighbors.
+	// The nearest other member in view gives an isolated creature a direction to follow.
 	if (definition->neighbor_radius > 0.0f)
 	{
 		s_flock_member_iterator neighbor_iterator;
@@ -134,10 +138,10 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 						vector3f_add((vector3f *)&neighbor_position_sum, (vector3f *)&neighbor_position, (vector3f *)&neighbor_position_sum);
 						neighbor_count++;
 					}
-					else if (nearest_distance > neighbor_distance)
+					else if (nearest_non_neighbor_distance > neighbor_distance)
 					{
-						nearest_distance = neighbor_distance;
-						nearest_position = neighbor_position;
+						nearest_non_neighbor_distance = neighbor_distance;
+						nearest_non_neighbor_position = neighbor_position;
 					}
 				}
 			}
@@ -227,12 +231,12 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 			}
 		}
 	}
-	else if (k_real_max > nearest_distance)
+	else if (k_real_max > nearest_non_neighbor_distance)
 	{
 		// With no neighbors, aim for the nearest member in view. The movement test below can still stop us.
 		// This force bypasses the strength limit and does not count toward the movement threshold.
 		vector3f nearest_offset;
-		vector3d_from_points3d(&member_position, &nearest_position, &nearest_offset);
+		vector3d_from_points3d(&member_position, &nearest_non_neighbor_position, &nearest_offset);
 		vector3f_normalize_get_length(&nearest_offset);
 		flock_add_direction(&nearest_offset, definition->cohesion_weight, &heading);
 		speed = definition->maximum_speed;

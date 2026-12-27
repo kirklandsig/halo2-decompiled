@@ -4,6 +4,8 @@
 #define NORMALIZE3D_H
 
 #include "real_math_types.h"
+#include "port_differences.h"
+#include "unrounded_products.h"
 #include <math.h>
 
 #define k_minimum_normalizable_length 0.0001f
@@ -22,12 +24,7 @@ static __inline vector3f *vector3f_scale(vector3f const *vector, real scale, vec
    k_minimum_normalizable_length, leaves the vector unchanged and returns 0. */
 static __inline real normalize3d(vector3f *vector)
 {
-#if GAME_BUILD
-	/* On the PC, dot3f would round the sum before the square root. */
-	real m = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
-#else
-	real m = (real)sqrt(dot3f(vector, vector));
-#endif
+	real m = (real)sqrt(PORT_OR_CONSOLE(length_sq3f_unrounded(vector), dot3f(vector, vector)));
 	if (!(fabs(m) < k_minimum_normalizable_length))
 		vector3f_scale(vector, 1.f / m, vector);
 	else

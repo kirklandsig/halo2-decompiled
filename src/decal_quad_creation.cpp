@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The last step of placing a decal: it gets a record for its color, lifetime and fade time, and the vertex cache holds
-   its polygons as quads. */
+/* Finishes placing a decal. decal_create_from_polygons records its color, lifetime and fade time,
+   puts its polygons in the vertex cache as quads and links the decal to the regions of the level it covers. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -34,6 +34,7 @@ union s_decal_vertex_attributes
 	vector3f uv_and_luminance;
 };
 
+#define k_decal_maximum_normal_component_span 0.5f
 #define k_decal_random_fraction_scale 1.5259021893143654e-05f
 
 // Advances the shared seed and divides its upper 16 bits by 65535. Both 0 and 1 are possible.
@@ -71,9 +72,9 @@ __forceinline void decal_transform_point(transform4x3f const *transform, point3f
 }
 
 #pragma inline_depth(1)
-// Makes the decal of the polygons, each of which becomes a fan of quads, and spreads it to the clusters it reaches. The
-// transform, or null, takes the vertices from the space of an instance into the world. Returns the tag of the next decal
-// in the chain, or NONE if there is none or if the decal could not be made.
+// Builds a decal from polygon fans and returns the next decal tag, or NONE on failure or at the end of the chain.
+// Each fan becomes a set of quads. The decal links to each region of the level (cluster) it reaches.
+// An optional transform takes vertices from an instance's local coordinates into the world.
 // Running out of records for cluster copies stops the spread but leaves the next tag intact.
 // @retail 0x180d80
 long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation, transform4x3f const *transform, long tag_index,
@@ -89,9 +90,12 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 		long quad_total = 0;
 		// If the rectangle normals are close enough, offset every vertex along their common direction.
 		// Clipping has already offset the surviving corners of the original rectangle.
-		if (preparation->projection.orientation_bounds[0].hi - preparation->projection.orientation_bounds[0].lo <= 0.5f &&
-			preparation->projection.orientation_bounds[1].hi - preparation->projection.orientation_bounds[1].lo <= 0.5f &&
-			preparation->projection.orientation_bounds[2].hi - preparation->projection.orientation_bounds[2].lo <= 0.5f)
+		if (preparation->projection.orientation_bounds[0].hi - preparation->projection.orientation_bounds[0].lo <=
+				k_decal_maximum_normal_component_span &&
+			preparation->projection.orientation_bounds[1].hi - preparation->projection.orientation_bounds[1].lo <=
+				k_decal_maximum_normal_component_span &&
+			preparation->projection.orientation_bounds[2].hi - preparation->projection.orientation_bounds[2].lo <=
+				k_decal_maximum_normal_component_span)
 		{
 			for (long axis = 0; axis < k_decal_normal_component_count; ++axis)
 				surface_offset.n[axis] = preparation->projection.orientation_bounds[axis].hi + preparation->projection.orientation_bounds[axis].lo;

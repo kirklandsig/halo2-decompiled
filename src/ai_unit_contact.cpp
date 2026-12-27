@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+// Reports contact between a biped and another unit to their actors.
 
 #include "object_kinds.h"
 #include "base_definitions.h"

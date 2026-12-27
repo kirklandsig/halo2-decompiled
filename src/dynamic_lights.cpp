@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The dynamic lights: how they are made for the scenario, for object attachments and for effects, how their
    place, color and radius follow their object, which clusters (regions) of the level they reach, and the shape
-   and the projections from which they are drawn. Start at lights_advance_tick, near the end. */
+   and the projections from which they are drawn. The partition lists the lights that reach each cluster.
+   Start at lights_advance_tick, near the end. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -34,6 +35,8 @@
 
 #include "hs_game_evaluators.h"
 #include "curve_tables.h"
+#include "game_time_conversion.h"
+#include "layout_checks.h"
 #include "record_pool.h"
 #include "dynamic_lights.h"
 #include "visible_clusters.h"
@@ -67,6 +70,17 @@ s_record_pool *g_lights;
 #include "light_marks_storage.h"
 s_light_marks_storage g_light_marks_storage;
 
+#define k_light_minimum_distance_fade 0.0001f
+#define k_light_minimum_slope 0.0001f
+#define k_light_minimum_fade_range 0.1f
+#define k_light_minimum_color_squared 0.05f
+#define k_light_distance_fade_range 10.0f
+#define k_light_shadow_fade_range 5.0f
+#define k_light_initial_map_step 0.001f
+#define k_light_maximum_map_step 0.1f
+#define k_light_placement_offset 0.001f
+#define k_light_maximum_intensity 4.0f
+
 // Returns a fade that falls from 1 to 0 while the near side of a sphere gets farther from the camera than the
 // start distance at index in the table. range is the length of the fade, at least 0.1.
 // @retail 0xc0a50
@@ -75,14 +89,15 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 	real x = point->x - g_render_view_storage.camera.position.x;
 	real y = point->y - g_render_view_storage.camera.position.y;
 	real z = point->z - g_render_view_storage.camera.position.z;
-	radius = (real)sqrt((z * z + x * x) + y * y) - radius - start_distances[index];
-#define LIGHT_FADE_RATIO (radius / (range > 0.1f ? range : 0.1f))
+	real distance_past_start = (real)sqrt((z * z + x * x) + y * y) - radius - start_distances[index];
+#define LIGHT_FADE_RATIO (distance_past_start / (range > k_light_minimum_fade_range ? range : k_light_minimum_fade_range))
 	return 1.0f - (LIGHT_FADE_RATIO < 0.0f ? 0.0f : LIGHT_FADE_RATIO > 1.0f ? 1.0f : LIGHT_FADE_RATIO);
 #undef LIGHT_FADE_RATIO
 }
 
 enum { k_light_limit = 350, k_light_cluster_limit = 512 };
 
+// Empties the light pool and the cluster partition and resets the light globals.
 // Declared noinline to match the original's code: the caller keeps a separate call.
 __declspec(noinline) void lights_reset();
 
@@ -93,8 +108,8 @@ void lights_reset()
 	data_make_valid_inlined(g_lights);
 	g_light_globals->is_rendering_enabled = true;
 	memset(g_light_visibility_clusters.cluster_first_data_references, 0xff, k_light_cluster_limit * sizeof(long));
-	data_make_valid_inlined((s_record_pool *)g_light_visibility_clusters.cluster_references);
-	data_make_valid_inlined((s_record_pool *)g_light_visibility_clusters.data_references);
+	data_make_valid_inlined(g_light_visibility_clusters.cluster_references);
+	data_make_valid_inlined(g_light_visibility_clusters.data_references);
 	g_light_globals->is_switched_on = false;
 	g_light_globals->switch_start_time = 0;
 }
@@ -131,25 +146,16 @@ void lights_delete_except_attachments()
 	}
 }
 
-/* An object of whose flags only one matters here */
-struct s_light_object
-{
-	long tag_index;
-	dword : 6;
-	dword has_effect_lights : 1;
-	dword : 25;
-};
-#define OBJECT_WITH_LIGHTS_AT(object_index) ((s_light_object *)OBJECT_DATUM_AT(object_index))
 enum { k_object_has_effect_lights_flag = 0x40 };
 
 // Deletes the lights that effects put on the nodes of an object that is being deleted.
 // @retail 0xc1670
 void __stdcall lights_on_object_deleted(long object_index)
 {
-	s_light_object *object = OBJECT_WITH_LIGHTS_AT(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	// Kept in memory to match the original's code.
-	s_light_object *volatile saved_object = object;
-	if (TEST_FIELD_BIT(object->has_effect_lights))
+	s_object_common_datum *volatile saved_object = object;
+	if (TEST_FIELD_BIT(object->has_node_lights))
 	{
 		s_record_pool_iterator iterator;
 		iterator.data = g_lights;
@@ -162,7 +168,7 @@ void __stdcall lights_on_object_deleted(long object_index)
 				light_disconnect_and_release(iterator.datum_index, false);
 		}
 	}
-	saved_object->has_effect_lights = false;
+	saved_object->has_node_lights = false;
 }
 
 /* A light of the scenario. cone replaces the sizes of the definition if the flag for it is set. */
@@ -255,12 +261,13 @@ real light_switch_get_fraction()
 	real time = (g_game_time_globals->game_time - globals->switch_start_time) * g_game_time_globals->seconds_per_tick;
 	if (!(1.0f > time))
 		time = 1.0f;
-	real result = curve_evaluate_transition(time, 5);
+	real result = curve_evaluate_transition(time, _transition_curve_cosine);
 	if (!globals->is_switched_on)
 		result = 1.0f - result;
 	return result;
 }
 
+// Marks the light as visited and returns true on its first visit in the current visibility pass.
 // Declared noinline to match the original's code: the visibility query keeps a separate call.
 __declspec(noinline) bool light_mark_visited(long index);
 
@@ -277,9 +284,10 @@ bool light_mark_visited(long index)
 	return false;
 }
 
-static inline real light_color_magnitude_squared(vector3f const *color)
+// Returns the sum of the squares of the red, green and blue components.
+static inline real light_color_magnitude_squared(color3f const *color)
 {
-	return color->i * color->i + color->j * color->j + color->k * color->k;
+	return color->red * color->red + color->green * color->green + color->blue * color->blue;
 }
 
 // Tells whether a light is lit, has a size, is not faded out and has a color bright enough to draw.
@@ -290,9 +298,9 @@ bool light_is_bright_enough(long index)
 	bool result = false;
 	if (light->flags & k_light_datum_lit_flag)
 	{
-		result = light->radius > 0.0001f && light->distance_fade > 0.0001f;
-		result &= light_color_magnitude_squared((vector3f *)&light->primary_color) > 0.05f ||
-			light_color_magnitude_squared((vector3f *)&light->secondary_color) > 0.05f;
+		result = light->radius > k_real_math_minimum_length && light->distance_fade > k_light_minimum_distance_fade;
+		result &= light_color_magnitude_squared(&light->primary_color) > k_light_minimum_color_squared ||
+			light_color_magnitude_squared(&light->secondary_color) > k_light_minimum_color_squared;
 	}
 	return result;
 }
@@ -356,6 +364,7 @@ extern real const g_light_shadow_resolution_fade_start_table[k_light_fade_settin
 extern real const g_light_secondary_color_fade_start_table[k_light_fade_setting_count] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
 extern real const g_light_half_radius_fade_table[k_light_fade_setting_count] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
+// Returns the fade for the near side of this light's fade sphere.
 static __forceinline real light_distance_fade(s_light_datum *light, long index, real range, real const *table)
 {
 	return light_fade_by_camera_distance(&light->fade_centre, index, range, light->fade_radius, table);
@@ -367,9 +376,12 @@ static __forceinline real light_distance_fade(s_light_datum *light, long index, 
 void light_update_distance_fades(long light_index)
 {
 	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
+	// Separate reads of the fade settings match the original code.
 	s_light_settings volatile *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
-	light->distance_fade = light_distance_fade(light, definition->fade_distance, 10.0f, g_light_distance_fade_start_table);
-	light->shadow_opacity = light_distance_fade(light, definition->fade_shadow, 5.0f, g_light_shadow_opacity_fade_start_table);
+	light->distance_fade = light_distance_fade(light, definition->fade_distance, k_light_distance_fade_range,
+		g_light_distance_fade_start_table);
+	light->shadow_opacity = light_distance_fade(light, definition->fade_shadow, k_light_shadow_fade_range,
+		g_light_shadow_opacity_fade_start_table);
 	light->shadow_resolution_scale = light_distance_fade(light, definition->fade_shadow, light->fade_radius,
 		g_light_shadow_resolution_fade_start_table);
 	light->secondary_color_fade = light_distance_fade(light, definition->fade_secondary_color, 1.0f, g_light_secondary_color_fade_start_table);
@@ -380,7 +392,8 @@ void light_update_distance_fades(long light_index)
 		light->secondary_color_fade = light->shadow_opacity;
 }
 
-// Lists first-person lights that follow the current camera. player_index only determines whether to search.
+// Lists first-person lights that follow the current camera and returns their count.
+// player_index only determines whether to search.
 // The visibility query uses this list to find lights outside all clusters.
 // @retail 0xc3950
 long lights_collect_first_person(long player_index, long *indices, long maximum)
@@ -408,6 +421,7 @@ long lights_collect_first_person(long player_index, long *indices, long maximum)
 	return count;
 }
 
+// Moves a point by a scaled vector. The result can replace the input.
 static __forceinline void light_offset_point(point3f const *point, vector3f const *vector, real scale, point3f *result)
 {
 	result->x = point->x + vector->i * scale;
@@ -419,7 +433,7 @@ static __forceinline void light_offset_point(point3f const *point, vector3f cons
 static inline real light_segment_normalize_direction(vector3f *v)
 {
 	real m = (real)sqrt(v->k * v->k + v->j * v->j + v->i * v->i);
-	if (!(fabs(m) < 0.0001f))
+	if (!(fabs(m) < k_real_math_minimum_length))
 	{
 		real inverse = 1.0f / m;
 		v->i = inverse * v->i;
@@ -438,7 +452,7 @@ bool segment_find_first_point_in_map(point3f const *start, point3f const *end, p
 {
 	bool result = false;
 	real travelled = 0.0f;
-	real step = 0.001f;
+	real step = k_light_initial_map_step;
 	vector3f direction;
 	scaled_difference3f(start->n, end->n, 1.0f, direction.n);
 	real length = light_segment_normalize_direction(&direction);
@@ -463,11 +477,21 @@ bool segment_find_first_point_in_map(point3f const *start, point3f const *end, p
 			}
 			travelled += step;
 			real next = step * 2.0f;
-			step = next > 0.1f ? 0.1f : next;
+			step = next > k_light_maximum_map_step ? k_light_maximum_map_step : next;
 		}
 	}
 	return result;
 }
+
+enum
+{
+	k_light_animation_seed_multiplier = 0x1387,
+	k_light_animation_time_mask = 0x7fffffff, // Clears the sign before taking the remainder.
+	k_light_color_byte_mask = 0xff,
+	k_light_red_shift = 16,
+	k_light_green_shift = 8
+};
+#define k_light_color_byte_scale (1.0f / 255.0f)
 
 // The inline depth matches the original's code.
 #pragma inline_depth(0)
@@ -480,7 +504,9 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 	if (animation->flags & k_light_animation_is_synchronized_flag)
 		time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 	else
-		time = (((seed * 0x1387) & 0x7fffffff) % (60 * g_game_time_globals->ticks_per_second) + g_game_time_globals->game_time) * g_game_time_globals->seconds_per_tick;
+		time = (((seed * k_light_animation_seed_multiplier) & k_light_animation_time_mask) %
+			(k_seconds_per_minute * g_game_time_globals->ticks_per_second) +
+			g_game_time_globals->game_time) * g_game_time_globals->seconds_per_tick;
 	if (animation->intensity_count > 0)
 	{
 		byte *function = animation->intensity;
@@ -503,9 +529,9 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 	{
 		s_tag_data *function = (s_tag_data *)animation->color;
 		dword value = tag_function_get_packed_color(function, tag_function_evaluate_fraction(function, time, range));
-		color->i = (real)(((value >> 16) & 0xff) * color->i * (1.0f / 255.0f));
-		color->j = (real)(((value >> 8) & 0xff) * color->j * (1.0f / 255.0f));
-		color->k = (real)((value & 0xff) * color->k * (1.0f / 255.0f));
+		color->i = (real)(((value >> k_light_red_shift) & k_light_color_byte_mask) * color->i * k_light_color_byte_scale);
+		color->j = (real)(((value >> k_light_green_shift) & k_light_color_byte_mask) * color->j * k_light_color_byte_scale);
+		color->k = (real)((value & k_light_color_byte_mask) * color->k * k_light_color_byte_scale);
 	}
 	if (animation->texture_offset_count > 0)
 	{
@@ -531,6 +557,7 @@ void lights_update_distance_fades()
 	}
 }
 
+// Returns the dot product in the component order used for light shapes.
 static inline real light_direction_dot_product(vector3f const *a, vector3f const *b)
 {
 	return a->k * b->k + a->j * b->j + a->i * b->i;
@@ -547,12 +574,14 @@ static inline void light_shape_compute_right(vector3f const *second, vector3f co
 	result->k = k;
 }
 
+// Adds the spread along each axis to the size at the light.
 static inline void light_cone_compute_far_size(point2f const *point, vector2f const *vector, real scale, point2f *result)
 {
 	result->x = vector->i * scale + point->x;
 	result->y = vector->j * scale + point->y;
 }
 
+// Scales one color's radius by the current animation scale.
 static inline void light_scale_sphere_radius(real value, s_light_frame const *frame, real *result)
 {
 	*result = value * frame->radius_scale;
@@ -577,7 +606,7 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 		vector3f *direction = &cone->direction;
 		vector3d_from_points3d(&frame->position, &frame->endpoint, &cone->direction);
 		cone->distance = light_direction_dot_product(&frame->forward, &cone->direction);
-		if (fabs(cone->distance) < 0.0001f || cone->distance < 0.0f)
+		if (fabs(cone->distance) < k_real_math_minimum_length || cone->distance < 0.0f)
 		{
 			*direction = frame->forward;
 			cone->distance = 1.0f;
@@ -590,7 +619,7 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 		cone->aspect = shape->cone.aspect;
 		if (definition->bitmap_index != NONE)
 		{
-			s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[definition->bitmap_index & k_tag_index_mask].bytes;
+			s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap_index & k_tag_index_mask].bitmap;
 			s_bitmap_element *image = bitmap->bitmaps;
 			cone->aspect = (real)image->height / (real)image->width * cone->aspect;
 		}
@@ -616,7 +645,7 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 	point3f *origin = &shape->origin;
 	shape->origin_offset = 0.0f;
 	*origin = frame->position;
-	if (shape->kind == _light_kind_widening && cone->slope.i > 0.0001f)
+	if (shape->kind == _light_kind_widening && cone->slope.i > k_light_minimum_slope)
 	{
 		shape->origin_offset = shape->cone.width / cone->slope.i * 0.5f;
 		real distance = 0.0f - shape->origin_offset;
@@ -648,10 +677,11 @@ bool lights_engine_enabled(bool respect_engine)
 static __forceinline bool light_shape_has_extent(s_light_shape const *shape)
 {
 	if ((short)shape->kind == _light_kind_sphere)
-		return shape->sphere_render.radius > 0.0001f;
-	if (shape->cone_render.far_distance > 0.0001f &&
+		return shape->sphere_render.radius > k_real_math_minimum_length;
+	if (shape->cone_render.far_distance > k_real_math_minimum_length &&
 		shape->cone_render.far_width * shape->cone_render.far_width +
-		shape->cone_render.far_height * shape->cone_render.far_height > 0.0001f * 0.0001f)
+		shape->cone_render.far_height * shape->cone_render.far_height >
+			k_real_math_minimum_length * k_real_math_minimum_length)
 		return true;
 	return false;
 }
@@ -676,6 +706,17 @@ bool light_prepare_for_render(long light_index, s_light_shape *shape, bool respe
 	return result;
 }
 
+enum
+{
+	_light_face_positive_x = 1,
+	_light_face_negative_x = 3,
+	k_light_cube_face_count = 6,
+	k_light_face_corner_count = 4,
+	k_light_volume_corner_count = 8,
+	k_light_corner_right = 1,
+	k_light_corner_up = 2
+};
+
 // The far distance of a shape that is a local, by its offset to match the original's code
 #define LIGHT_SHAPE_FAR_DISTANCE(shape) (*(real const *)((byte const *)&(shape) + (long)offsetof(s_light_shape, cone.far_distance)))
 
@@ -691,11 +732,12 @@ bool light_get_volume_corners(long light_index, point3f *corners)
 	bool result = false;
 	if (light_prepare_for_render(light_index, &shape, true))
 	{
-		long order[4];
+		long order[k_light_face_corner_count];
 		real far_width = (real)(LIGHT_SHAPE_FAR_DISTANCE(shape) * shape.cone_render.slope_x * 2.0f) + shape.cone_render.width;
 		real far_height = shape.cone_render.aspect * far_width;
 		vector3f direction = shape.cone_render.direction;
 		vector3f_normalize_get_length(&direction);
+		// The low two bits select right and up. The order walks the perimeter.
 		order[0] = 0;
 		order[1] = 1;
 		order[2] = 3;
@@ -708,13 +750,13 @@ bool light_get_volume_corners(long light_index, point3f *corners)
 		far_x_value = frame->position.x + direction.i * LIGHT_SHAPE_FAR_DISTANCE(shape);
 		far_y_value = frame->position.y + direction.j * LIGHT_SHAPE_FAR_DISTANCE(shape);
 		far_z_value = frame->position.z + direction.k * LIGHT_SHAPE_FAR_DISTANCE(shape);
-		point3f far_points[4];
-		point3f near_points[4];
+		point3f far_points[k_light_face_corner_count];
+		point3f near_points[k_light_face_corner_count];
 		real height = shape.cone_render.height;
-		for (long i = 0; i < 4; i++)
+		for (long i = 0; i < (long)NUMBEROF(near_points); i++)
 		{
-			real x = ((order[i] & 1) ? 1.0f : -1.0f) * 0.5f;
-			real y = ((order[i] & 2) ? 1.0f : -1.0f) * 0.5f;
+			real x = ((order[i] & k_light_corner_right) ? 1.0f : -1.0f) * 0.5f;
+			real y = ((order[i] & k_light_corner_up) ? 1.0f : -1.0f) * 0.5f;
 			far_points[i].x = far_x_value;
 			far_points[i].y = far_y_value;
 			far_points[i].z = far_z_value;
@@ -728,7 +770,7 @@ bool light_get_volume_corners(long light_index, point3f *corners)
 			light_offset_point(&far_points[i], &frame->up, far_y, &far_points[i]);
 		}
 		memcpy(corners, near_points, sizeof(near_points));
-		memcpy(corners + 4, far_points, sizeof(far_points));
+		memcpy(corners + (long)NUMBEROF(near_points), far_points, sizeof(far_points));
 		result = true;
 	}
 	return result;
@@ -748,9 +790,9 @@ void light_compute_fade_sphere(long light_index)
 	}
 	else
 	{
-		point3f corners[8];
+		point3f corners[k_light_volume_corner_count];
 		if (light_get_volume_corners(light_index, corners))
-			bounding_sphere_from_points(corners, 8, &light->fade_centre, &light->fade_radius);
+			bounding_sphere_from_points(corners, (long)NUMBEROF(corners), &light->fade_centre, &light->fade_radius);
 		else
 		{
 			light->fade_radius = 0.0f;
@@ -901,11 +943,11 @@ void light_compute_bounding_sphere(long light_index)
 struct s_view_frustum;
 
 /* Projects a direction onto the plane at distance 1 in front of a camera matrix. */
-PRIVATE inline void light_project_point(transform4x3f const *matrix, vector3f const *point, point2f *result)
+PRIVATE inline void light_project_direction(transform4x3f const *matrix, vector3f const *direction, point2f *result)
 {
-	real vi = point->i;
-	real vj = point->j;
-	real vk = point->k;
+	real vi = direction->i;
+	real vj = direction->j;
+	real vk = direction->k;
 	if (matrix->scale != 1.0f)
 	{
 		real scale = 1.0f / matrix->scale;
@@ -922,12 +964,13 @@ PRIVATE inline void light_project_point(transform4x3f const *matrix, vector3f co
 	result->y = scale * transformed[1];
 }
 
-// Builds the projections of a light, each a camera of the visibility search: six for a sphere, one for each face of a
-// cube round it, and one along its direction for the other kinds. A zero origin offset gives a division by zero.
+// Builds the cameras used to search for visible clusters from the light.
+// A sphere uses six cameras, one for each face of a cube around it. Other shapes use one camera
+// looking along the light. For these shapes, a zero origin offset gives a division by zero.
 // @retail 0xc1d90
 void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *entries, short *count)
 {
-	*count = (short)shape->kind == _light_kind_sphere ? 6 : 1;
+	*count = (short)shape->kind == _light_kind_sphere ? (long)k_light_cube_face_count : 1;
 	for (long i = 0; i < *count; i++)
 	{
 		s_planar_camera *entry = &entries[i];
@@ -935,10 +978,10 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 		memset(entry, 0, sizeof(*entry));
 		if ((short)shape->kind == _light_kind_sphere)
 		{
-			// The corners of the cube, the four of each face and the way that each face looks
+			// The faces and viewing directions run in the order -Z, +X, +Y, -X, -Y, +Z.
 			real radius = shape->sphere_render.radius;
 			real negative_radius = -radius;
-			vector3f vertices[8];
+			vector3f vertices[k_light_volume_corner_count];
 			vector3f *vertex = vertices;
 			vector3f_assign(vertex, radius, radius, negative_radius);
 			vertex++;
@@ -955,11 +998,11 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			vector3f_assign(vertex, negative_radius, negative_radius, radius);
 			vertex++;
 			vector3f_assign(vertex, radius, negative_radius, radius);
-			long faces[6][4] = {
+			long faces[k_light_cube_face_count][k_light_face_corner_count] = {
 				{ 0, 1, 2, 3 }, { 0, 3, 7, 4 }, { 0, 4, 5, 1 },
 				{ 1, 5, 6, 2 }, { 2, 6, 7, 3 }, { 4, 7, 6, 5 }
 			};
-			vector3f directions[6];
+			vector3f directions[k_light_cube_face_count];
 			vector3f *direction = directions;
 			vector3f_assign(direction, 0.0f, 0.0f, -1.0f);
 			direction++;
@@ -972,7 +1015,8 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			vector3f_assign(direction, 0.0f, -1.0f, 0.0f);
 			direction++;
 			vector3f_assign(direction, 0.0f, 0.0f, 1.0f);
-			// A camera at the light that looks through this face
+			// Put a camera at the light looking through this face. Faces 1 and 3 look along the X axis.
+			// Use the left axis as their reference because the forward axis is parallel to the viewing direction.
 			entry->far_distance = shape->sphere_render.radius;
 			entry->is_orthogonal = false;
 			entry->has_near_plane = false;
@@ -980,13 +1024,13 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			direction = &directions[i];
 			vector3f_negate_inline(direction, &entry->matrix.up);
 			vector3f reference = *g_real_math_forward3d;
-			if (i == 1 || i == 3)
+			if (i == _light_face_positive_x || i == _light_face_negative_x)
 				reference = *g_real_math_left3d;
 			cross3f_staged(&entry->matrix.up, &reference, &entry->matrix.left);
 			vector3f *left = &entry->matrix.left;
 			real z = left->k, y = left->j, x = left->i;
 			real length = (real)sqrt((x * x + z * z) + y * y);
-			if (!(fabs(length) < 0.0001f))
+			if (!(fabs(length) < k_real_math_minimum_length))
 				vector3f_scale(left, 1.0f / length, left);
 			cross3f_staged(&entry->matrix.left, &entry->matrix.up, &entry->matrix.forward);
 			entry->matrix.position = shape->origin;
@@ -995,16 +1039,16 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			s_projection_outline *outline = &entry->outline;
 			vertex = &vertices[faces[i][0]];
 			point2f *point = &outline->points[0];
-			light_project_point(matrix, vertex, point);
+			light_project_direction(matrix, vertex, point);
 			vertex = &vertices[faces[i][1]];
 			point = &outline->points[1];
-			light_project_point(matrix, vertex, point);
+			light_project_direction(matrix, vertex, point);
 			vertex = &vertices[faces[i][2]];
 			point = &outline->points[2];
-			light_project_point(matrix, vertex, point);
+			light_project_direction(matrix, vertex, point);
 			vertex = &vertices[faces[i][3]];
 			point = &outline->points[3];
-			light_project_point(matrix, vertex, point);
+			light_project_direction(matrix, vertex, point);
 			outline->count = k_projection_outline_capacity;
 			box2f_include_points(&bounds, entry->outline.points, outline->count);
 		}
@@ -1028,7 +1072,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			entry->far_distance = shape->cone_render.far_distance + shape->origin_offset;
 			// The lit rectangle around the direction
 			point2f center;
-			light_project_point(&entry->matrix, &shape->cone_render.direction, &center);
+			light_project_direction(&entry->matrix, &shape->cone_render.direction, &center);
 			box2f *rectangle = &bounds;
 			rectangle->x0 = center.x - shape->cone_render.width / shape->origin_offset * 0.5f;
 			rectangle->y0 = center.y - shape->cone_render.height / shape->origin_offset * 0.5f;
@@ -1045,6 +1089,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 	}
 }
 
+// Removes a lit light from the cluster partition.
 // Declared noinline to match the original's code. Most of this file expands light_partition_clear instead.
 void __declspec(noinline) light_remove_from_cluster_partition(long light_index);
 
@@ -1093,7 +1138,7 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 	long object_index = light->parent_index;
 	if (object_index != NONE && clear_object_flag)
 	{
-		byte *object = (byte *)OBJECT_WITH_LIGHTS_AT(object_index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		bool remaining = false;
 		s_record_pool_iterator iterator;
 		iterator.data = g_lights;
@@ -1108,7 +1153,7 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 				break;
 			}
 		}
-		dword *flags = &((s_object_common_datum *)object)->object_flags;
+		dword *flags = &object->object_flags;
 		if (remaining)
 			*flags |= k_object_has_effect_lights_flag;
 		else
@@ -1277,7 +1322,7 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 			light_offset_point(position, &direction, distance, &light->frame.endpoint);
 			if (!(definition->flags_low & (k_light_is_only_a_flare_flag | k_light_casts_no_shadow_flag)))
 			{
-				light_offset_point(position, &direction, 0.001f, &light->frame.position);
+				light_offset_point(position, &direction, k_light_placement_offset, &light->frame.position);
 			}
 			light_update_color_and_intensity(result);
 			light->stamp = g_light_marks_storage.stamp - 1;
@@ -1287,13 +1332,20 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 	return result;
 }
 
+enum
+{
+	k_light_game_type_4 = 4,
+	k_light_game_type_5 = 5,
+	k_light_restricted_to_types_4_and_5 = 2
+};
+
 // Creates the lights of the scenario. A light placed for creation on request needs a lens flare unless the game type
 // is 4 or 5. Those two have no name in e_game_loop_state, though session_options_are_valid accepts them.
 // @retail 0xc09c0
 void lights_create_from_scenario(long game_type)
 {
 	s_loaded_scenario *scenario = g_scenario;
-	bool force = game_type == 5 || game_type == 4;
+	bool force = game_type == k_light_game_type_5 || game_type == k_light_game_type_4;
 	long *count = &scenario->light_placement_count;
 	for (long i = 0; i < *count; ++i)
 	{
@@ -1319,16 +1371,16 @@ void __stdcall light_update_color_and_intensity(long light_index)
 	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
 	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 	long object_index = NONE;
-	byte *object = NULL;
+	s_object_common_datum *object = NULL;
 	if (light->owner_index != NONE)
 	{
 		object_index = light->owner_index;
-		object = (byte *)OBJECT_DATUM_AT(object_index);
+		object = OBJECT_DATUM_AT(object_index);
 	}
 	else if (light->parent_index != NONE)
 	{
 		object_index = light->parent_index;
-		object = (byte *)OBJECT_DATUM_AT(object_index);
+		object = OBJECT_DATUM_AT(object_index);
 	}
 	// The blend between the two sets of colors
 	if (light->attachment_index != NONE)
@@ -1409,7 +1461,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 	light->secondary_color.green = PIN(light->secondary_color.green, 0.0f, 1.0f);
 	light->secondary_color.blue = PIN(light->secondary_color.blue, 0.0f, 1.0f);
 	real intensity = light->intensity * 2.0f;
-	light->intensity = PIN(intensity, 0.0f, 4.0f);
+	light->intensity = PIN(intensity, 0.0f, k_light_maximum_intensity);
 	light->frame.radius_scale = (1.0f - light->fraction) * definition->initial_radius_scale +
 		definition->radius_scale * light->fraction;
 	if ((light->flags & k_light_datum_enabled_flag) && light->frame.radius_scale > 0.0f &&
@@ -1474,13 +1526,6 @@ long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_pa
 	return count;
 }
 
-struct s_light_flag_bits
-{
-	word low : 4;
-	word has_lifetime : 1;
-	word high : 11;
-};
-
 // Creates the light of an attachment of an object and returns its index or NONE. The object function named by
 // function_name blends its colors, and color_index chooses an object tint that gets no weight in the blend.
 // A game_type_restriction of 2 allows the light only in games of types 4 and 5, which have no name in
@@ -1492,8 +1537,8 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
 	byte *data = g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_light_settings const *definition = (s_light_settings const *)data;
 	long result = NONE;
-	bool permitted = g_current_game->game_type == 5 || g_current_game->game_type == 4;
-	bool limited = definition->game_type_restriction == 2;
+	bool permitted = g_current_game->game_type == k_light_game_type_5 || g_current_game->game_type == k_light_game_type_4;
+	bool limited = definition->game_type_restriction == k_light_restricted_to_types_4_and_5;
 	if ((data[(long)offsetof(s_light_settings, flags_low)] & k_light_is_only_a_flare_flag) && definition->lens_flare_index == NONE)
 		goto done;
 	if (!permitted && limited)
@@ -1518,7 +1563,7 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
 		// k_light_datum_enabled_flag, unless the light is only a flare
 		byte flag = (byte)((~data[(long)offsetof(s_light_settings, flags_low)]) & k_light_is_only_a_flare_flag);
 		*flags = (word)flag;
-		((s_light_flag_bits *)&light->flags)->has_lifetime = 0;
+		light->flags &= ~(long)k_light_datum_has_lifetime_flag;
 		light->first_cluster_reference = NONE;
 		light_update_color_and_intensity(result);
 		light->stamp = g_light_marks_storage.stamp - 1;
@@ -1530,7 +1575,9 @@ done:
 
 /* The late update flag (_object_header_late_update_bit) requests an update after physics. */
 #define OBJECT_UPDATES_AFTER_PHYSICS(object_index) \
-	((bool)(((dword)((s_object_header_datum *)(g_object_headers->data + ((object_index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum)))->flags >> 2) & 1))
+	((bool)(((dword)((s_object_header_datum *)(g_object_headers->data + \
+		((object_index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum)))->flags >> \
+		(long)_object_header_late_update_bit) & 1))
 
 // Updates every light. One in the cluster partition is taken out and connected again if its object has the late
 // update flag, and one past its lifetime is deleted.

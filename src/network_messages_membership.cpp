@@ -341,7 +341,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 	return false;
 }
 
-/* A peer sends its full set of properties to the host. The next membership update can
+/* Write the peer's full set of properties for the host. The next membership update can
    carry only the groups of properties that changed. */
 // @retail 0xaedb0
 void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_message_peer_properties *message)

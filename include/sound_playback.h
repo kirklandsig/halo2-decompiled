@@ -214,7 +214,7 @@ struct s_sound_playback
 {
 	word identifier;	/* pool slot salt */
 	char state;	/* e_sound_playback_state */
-	char synch_count;	/* one-shot group members waiting when this sound started, or NONE */
+	char synch_count;	/* group members still waiting, including this sound, when it queues its first chunk, or NONE */
 	union
 	{
 		word flags;
@@ -276,11 +276,12 @@ static inline void sound_apply_limited_delta(real *current, real delta, real max
 /* The playing sound (s_sound_playback) at an index. The caller supplies a live one. Its low half selects the slot. */
 #define SOUND_PLAYBACK_GET(index) (&((s_sound_playback *)g_sound_sources->data)[(index) & k_record_pool_index_mask])
 
-/* The distance up to which a sound has full gain, and the one beyond which it is silent.
-   Both distances are in world units. A location override wins, then the class if the sound tag selects it for that
-   distance, and otherwise the tag's playback bounds. */
+/* Returns the distance in world units up to which the sound has full gain.
+   Both distance functions use the location override first, then the class if the sound tag
+   selects it for that distance, and otherwise the tag's playback bounds. */
 real __fastcall sound_get_minimum_distance(s_sound_location_overrides const *location, long definition_index);
 
+/* Returns the distance in world units beyond which the sound is silent. */
 real __fastcall sound_get_maximum_distance(s_sound_location_overrides const *location, long definition_index);
 
 /* Release one user of the sound system. The last release shuts down the driver and clears the pools. */
@@ -417,7 +418,8 @@ void sound_system_reset_for_map(void);
    Clamp the frequency ratio to the range from 1/8 to 4 before converting to cents. */
 real __fastcall sound_listener_get_doppler_pitch(long listener_index, s_sound_position const *position);
 
-/* Pause eligible streams and impulses, resume them or just clear the pause flag after a load
+/* Pauses or resumes streams whose sound class allows a pause and both impulse buffers,
+   which repeat sound effect curves. The forget request just clears the pause flag after a load
    (e_sound_pause_request). A request that leaves the flag unchanged does nothing. */
 void __fastcall sound_system_pause_or_resume(long request);
 
@@ -431,8 +433,9 @@ void __fastcall sound_playbacks_stop_one_shots(void);
    pause change. */
 void __fastcall sound_system_update_while_waiting(void);
 
-/* Stop all sounds and disable playback until the next map reset. If playback is available,
-   unpaused and has sounds, feed the streams through a 300 ms fade first. */
+/* Stops all sounds and disables playback until the next map reset. If playback is available,
+   unpaused and has sounds, requests a fade out and waits 300 ms first.
+   Only a running game advances the fade and feeds the streams during the wait. */
 void sound_system_fade_out_and_stop_all(void);
 
 /* Places the listeners at the local cameras during a running game. A vehicle seat can blend a following view toward

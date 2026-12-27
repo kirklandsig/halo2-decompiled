@@ -2,6 +2,7 @@
 /* The text for a place in the standings of a multiplayer game, as the results after a game show it. */
 
 #include "base_definitions.h"
+#include "tag_links.h"
 #include "game_variant_validation.h"
 #include "game_engine_standing_text.h"
 #include "localized_string_tables.h"
@@ -26,9 +27,10 @@ void game_engine_get_standing_text(long index, word *buffer)
 	{
 		place_handle = place_handles[index];
 	}
-	if (g_globals_tag && g_globals_tag->index != NONE)
+	if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE)
 	{
-		s_multiplayer_globals *labels = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+		s_multiplayer_globals *labels = (s_multiplayer_globals *)g_tag_instances[
+			g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 		long string_list_index = labels->universal->string_list_tag_index;
 
 		if (string_list_index != NONE)

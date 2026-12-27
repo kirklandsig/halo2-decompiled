@@ -6,21 +6,15 @@
 
 #include "havok_reference_base.h"
 #include "havok_event_listeners.h"
+#include "havok_body_motion_entity.h"
 #include <string.h>
-
-/* Two fields of c_havok_rigid_body (havok_body_motion_entity.h), by their offsets in bytes. */
-enum
-{
-	k_havok_contact_motion_offset = 0x3c, /* motion */
-	k_havok_contact_delay_offset = 0x5c /* contact_report_delay */
-};
 
 struct s_havok_contact_point_plane;
 struct s_havok_contact_event_world;
 
 /* The two bodies of a contact. An entity keeps its contact listeners where the world keeps its constraint
    listeners, so the world's record serves for both. The lists before that exist only on the world. An entity
-   has its motion and its contact report delay there, and the code reads those by the offsets above. */
+   has its motion and its contact report delay there, visible through the rigid body view. */
 typedef s_havok_event_listener_groups s_havok_contact_entity;
 
 /* On removal the manager sends the contact ID and its two stored entities. */
@@ -58,7 +52,8 @@ struct s_havok_contact_entity_body
 	s_havok_contact_entity *entity;
 };
 
-/* The world clears receiving_entity. Each entity then sets it for its own listeners. */
+/* Notify listeners when a contact ends or the manager reports contact results.
+   The world clears receiving_entity. Each entity then sets it for its own listeners. */
 void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *world,
 	s_havok_contact_event_header *event);
 void __cdecl havok_entity_notify_contact_removed(s_havok_event_listener_groups *entity,
@@ -73,8 +68,9 @@ void __cdecl havok_entity_notify_contacts_updated(s_havok_event_listener_groups 
    and two default delays give one report every 65536 calls. */
 static __forceinline unsigned short havok_contact_delay(s_havok_contact_entity const *entity)
 {
+	/* Copying the bits into an unsigned short preserves the original load in each caller. */
 	unsigned short value;
-	memcpy(&value, (unsigned char const *)entity + k_havok_contact_delay_offset, sizeof(value));
+	memcpy(&value, &((c_havok_rigid_body const *)entity)->contact_report_delay, sizeof(value));
 	return value;
 }
 

@@ -8,6 +8,7 @@
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
+#include <stddef.h>
 #include "online_match_attributes.h"
 
 /* the types of the seven attributes in a search result, all 64-bit integers */
@@ -23,7 +24,9 @@ const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[k_online_match_
 };
 
 
-/* Shortens the seven 64-bit attributes of a found session to its properties. */
+/* Copies the low 32 bits of each attribute into the seven properties of a found session.
+   The order follows s_property_input in online_attributes.h. The properties are the playlist,
+   average level, available slots, adjusted minimum level, maximum level, session age and party size mask. */
 // @retail 0xb4a40
 void online_match_properties_from_attributes(s_online_match_property_values *properties, const __int64 *attributes)
 {
@@ -38,7 +41,11 @@ void online_match_properties_from_attributes(s_online_match_property_values *pro
 }
 
 /* From this size on all parties share a flag. */
-enum { k_largest_flagged_party_size = 8 };
+enum { k_largest_flagged_party_size = k_online_match_size_flag_count };
+
+// The loop advances from one value field to the next. Its address also identifies the enclosing parameter.
+#define SEARCH_PARAMETER_FROM_VALUE(address) \
+	((s_online_search_parameter *)((byte *)(address) - (long)offsetof(s_online_search_parameter, value)))
 
 /* Writes the parameters of a search and returns their number, k_online_match_parameter_count. They are the playlist,
    the average party level, the optional level bounds and one flag for each of eight party sizes (1 through 7 and 8 or
@@ -78,22 +85,22 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 	}
 	parameters[_online_match_parameter_maximum_level].changed = false;
 	i = 1;
-	/* The loop goes from value to value. data_type and changed are the two longs before each value. */
-	long *value = (long *)&parameters[_online_match_parameter_party_of_1].value;
+	// Sizes one through seven each have their own flag.
+	__int64 *value = &parameters[_online_match_parameter_party_of_1].value;
 	do
 	{
 		if (input->has_party_size && input->party_size == i)
 		{
-			value[-2] = X_ATTRIBUTE_DATATYPE_INTEGER;
-			*(__int64 *)value = 1;
+			SEARCH_PARAMETER_FROM_VALUE(value)->data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
+			*value = 1;
 		}
 		else
 		{
-			value[-2] = X_ATTRIBUTE_DATATYPE_NULL;
-			*(__int64 *)value = 0;
+			SEARCH_PARAMETER_FROM_VALUE(value)->data_type = X_ATTRIBUTE_DATATYPE_NULL;
+			*value = 0;
 		}
-		value[-1] = 0;
-		value += (long)(sizeof(s_online_search_parameter) / sizeof(long));
+		SEARCH_PARAMETER_FROM_VALUE(value)->changed = 0;
+		value += (long)(sizeof(s_online_search_parameter) / sizeof(*value));
 		++i;
 	} while (i < k_largest_flagged_party_size);
 	if (input->has_party_size && input->party_size >= k_largest_flagged_party_size)
@@ -141,6 +148,7 @@ long online_match_session_build_attributes(long count, s_online_session_attribut
 	attributes[6].attribute_id = _online_match_attribute_party_size_mask;
 	attributes[6].changed = true;
 	attributes[6].value = properties->party_size_mask;
+	// Bit n admits a party of n + 1 players. The last flag combines all sizes from eight up.
 	attributes[7].attribute_id = _online_match_attribute_fits_party_of_1;
 	attributes[7].changed = true;
 	attributes[7].value = (long)(properties->party_size_mask & 1);

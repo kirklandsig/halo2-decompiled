@@ -1,35 +1,49 @@
 // @flags /O2 /Ob1 /GL-
-// These setters keep a body's transform and world centre of mass in sync.
-// Keyframed bodies supply velocities to the solver and advance independently of its results.
+// These setters change mass, velocities and pose. A pose change keeps the body transform
+// and world centre of mass in sync. The sweep tracks the centre and angular travel over a step.
+// Keyframed bodies follow prescribed velocities. write_state supplies them to the solver.
+// integrate and read_state advance the pose independently of the solver's results.
 
 #include "havok_motion_accessors.h"
 #include "havok_components.h"
 #include "havok_motion_integration.h"
 #include "havok_query_transform.h"
 #include "havok_quaternions.h"
+#include "float_rounding.h"
 #include <float.h>
 #include <string.h>
+
+// The last three rows of a solver body record are the three axes.
+enum
+{
+	_solver_axis_x_row = 4,
+	_solver_axis_y_row = 5,
+	_solver_axis_z_row = 6
+};
 
 // Copy the scalar in the first lane to all four lanes.
 // No function in this file uses this helper. They use havok_motion_broadcast_scalar instead.
 inline __m128 havok_broadcast(float value)
 {
 	__m128 single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single,single,0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
+// Stores the inverse mass directly.
 // @retail 0x319740
 void c_motion_dispatch::havok_motion_set_inverse_mass(float new_inverse_mass)
 {
 	inverse_mass = new_inverse_mass;
 }
 
+// Stores the linear velocity in world units per second.
 // @retail 0x319890
 void c_motion_dispatch::store_linear_velocity(__m128 const *new_velocity)
 {
 	world_linear_velocity = *new_velocity;
 }
 
+// Stores the angular velocity about the world axes in radians per second.
 // @retail 0x3198a0
 void c_motion_dispatch::store_angular_velocity(__m128 const *new_velocity)
 {
@@ -50,7 +64,7 @@ void c_motion_dispatch::set_mass(float mass)
 
 // Write the keyframed body's solver record and return the address of the next record.
 // Supply the prescribed velocities, center, zero inverse mass and inertia, and identity axes.
-// Keyframed and fixed bodies share the same solver kind.
+// The kind identifies a body record in the solver buffer. All motion types use it.
 // @retail 0x319430
 void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
@@ -64,12 +78,15 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m
 	out->axes.rows[1] = zero;
 	out->axes.rows[2] = zero;
 	// The axes are rows 4 to 6 of the record. Ones on their diagonal make them the identity.
-	out->component(4, 0) = 1.0f;
-	out->component(5, 1) = 1.0f;
-	out->component(6, 2) = 1.0f;
+	out->component(_solver_axis_x_row, 0) = 1.0f;
+	out->component(_solver_axis_y_row, 1) = 1.0f;
+	out->component(_solver_axis_z_row, 2) = 1.0f;
 	out->axes_already_local_byte = 1;
 	return (char *)out + (long)sizeof(s_havok_motion_output);
 }
+
+// These setters call c_transformed_point directly on the world point's single vector.
+// The inline c_motion_point wrapper is defined only in havok_motion_state_copy.cpp.
 
 // Set the local center of mass and recompute its world position.
 // Preserve the inverse mass and the current sweep fraction.
@@ -84,7 +101,7 @@ void c_motion_dispatch::set_local_centre(__m128 const *local_centre)
 	local_centre_inverse_mass = *local_centre;
 	inverse_mass = saved_inverse_mass;
 	float saved_sweep_fraction = sweep_fraction;
-	((c_transformed_point *)&world_centre_and_fraction)->transform(&transform_rotation, &local_centre_inverse_mass);
+	((c_transformed_point *)&point_in_world)->transform(&transform, &local_centre_inverse_mass);
 	sweep_fraction = saved_sweep_fraction;
 }
 
@@ -95,7 +112,7 @@ void c_motion_dispatch::set_local_centre(__m128 const *local_centre)
 void c_motion_dispatch::store_position(__m128 const *new_position)
 {
 	transform_translation = *new_position;
-	((c_transformed_point *)&world_centre_and_fraction)->transform(&transform_rotation, &local_centre_inverse_mass);
+	((c_transformed_point *)&point_in_world)->transform(&transform, &local_centre_inverse_mass);
 	previous_centre_and_sweep = world_centre_and_fraction;
 	// The reference is part of the form that matches the original's code.
 	float &sweep_distance = angular_sweep_distance;
@@ -111,12 +128,12 @@ void c_motion_dispatch::set_rotation(__m128 const *orientation)
 {
 	angular_sweep_distance += k_havok_direct_sweep_increment;
 	rotation = *orientation;
-	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
-	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
+	c_motion_transform *transform = &this->transform;
+	transform_rotation.havok_rotation_from_quaternion(&rotation);
 	// Both names refer to the same translation in the motion's transform.
 	// The translation is stored back in place to match the original's code.
-	_mm_store_ps(transform->translation.m128_f32, transform_translation);
-	((c_transformed_point *)&world_centre_and_fraction)->transform(transform, &local_centre_inverse_mass);
+	_mm_store_ps(transform->position.m128_f32, transform_translation);
+	((c_transformed_point *)&point_in_world)->transform(transform, &local_centre_inverse_mass);
 	sweep_fraction = 0.0f;
 }
 
@@ -126,15 +143,21 @@ void c_motion_dispatch::set_rotation(__m128 const *orientation)
 // @retail 0x319840
 void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 const *orientation)
 {
+	// This view covers transform_rotation and transform_translation together.
+	// This form stands to match the original's code.
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	angular_sweep_distance += k_havok_direct_sweep_increment;
 	rotation = *orientation;
+	// The rotation cast calls transform_rotation's matrix method through the query view.
+	// This form stands to match the original's code.
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
 	transform->translation = *position;
+	// world_centre_and_fraction is the vector shared with point_in_world.
 	((c_transformed_point *)&world_centre_and_fraction)->transform(transform, &local_centre_inverse_mass);
 	sweep_fraction = 0.0f;
 }
 
+// The quaternion operations take different views of the same four rotation components.
 // Both entry points advance the pose from the prescribed velocities. Only read_state
 // advances the solver cursor. The calculation expands in both places to match the original's code.
 // Component 3 is the angular sweep distance in the previous centre and the sweep fraction in the world centre.
@@ -142,7 +165,8 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 	previous_centre_and_sweep = world_centre_and_fraction; \
 	havok_motion_as_vector(world_centre_and_fraction).add_mul( \
 		havok_motion_broadcast_scalar(step->delta_time), world_linear_velocity); \
-	havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED sweep_radius * step->delta_time \
+	/* Write through the vector accessor to match the original's code. */ \
+	havok_motion_as_vector(previous_centre_and_sweep)(3) = PORT_UNROUNDED(sweep_radius) * step->delta_time \
 		* havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 	{ \
 		c_havok_rotation_quaternion omega, product; \
@@ -159,14 +183,18 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 			*(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass); \
 		transform_translation = _mm_sub_ps(world_centre_and_fraction, rotated.v); \
 	} \
+	/* Write through the vector accessor to match the original's code. */ \
 	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
 
+// Advances the body by one step at the prescribed velocities.
 // @retail 0x3195d0
 void c_havok_keyframed_motion::integrate(s_havok_motion_step const *step)
 {
 	HAVOK_KEYFRAMED_INTEGRATE_POSE
 }
 
+// Advances the body at its prescribed velocities and returns the address just past its solver result.
+// The body ignores the solver's velocities and the scale factor.
 // @retail 0x319490
 void const *c_havok_keyframed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {

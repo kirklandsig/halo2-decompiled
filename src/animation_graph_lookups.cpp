@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Animation playback looks up clips (single animations) by name or by mode, weapon and action, including clips from
-// inherited graphs.
+// inherited graphs. A graph associates these clips with a skeleton. It also holds aiming poses
+// and suspension animations. animation_measure_travel_distances measures movement during a clip.
 // These routines also select variants, find frame events and marker pairs, request streamed resources and build
 // skeleton node matrices. Start at s_graph_tag::animation_get near the end for a base animation.
 
@@ -17,6 +18,7 @@
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "layout_checks.h"
+#include "estimate_instructions.h"
 
 enum
 {
@@ -262,8 +264,8 @@ long animation_graph_find_flagged_node(s_graph_tag *graph, long flags)
 	return NONE;
 }
 
-// Finds the graph node of the same name for each node of a render model. A node without one gets NONE in the
-// map, and the result is then false.
+// Maps each render model node to a graph node of the same name and returns true if every node has a match.
+// Writes NONE for each missing node and returns false if any are missing.
 // @retail 0x1dd4c0
 bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map)
 {
@@ -322,6 +324,8 @@ c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_ani
 	return output;
 }
 
+// Writes the chosen animation to result and returns that pointer. A valid choice also
+// triggers animation_graph_request_variants.
 // Selects the first variant if its weight is at least 1. Otherwise the first weight at or above
 // a random value from 0 to 1 wins, with the last variant as fallback.
 // @retail 0x1dd630
@@ -383,6 +387,7 @@ CHECK_OFFSET(s_graph_pair_iterator, step, 0xa);
 
 // Resets the marker pair iterator to just before its first pair. The animation state then supplies the mode
 // and weapon class. The target marker belongs to the target object or weapon.
+// The caller passes the whole iterator through a pointer to its first long.
 // @retail 0x1dd7a0
 void animation_marker_pair_iterator_reset(long *iterator)
 {
@@ -464,6 +469,7 @@ void animation_graph_request_all_resources(s_graph_tag *graph)
 	}
 }
 
+// Sets up the decoder input for a clip whose bytes are available.
 PRIVATE __forceinline void animation_data_fields_set(s_animation_data *output, byte *bytes,
 	s_animation_data_sizes *sizes, long node_count, long frame_info_type, long frame_count)
 {
@@ -862,18 +868,15 @@ PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame c
 		movaps xmm4, xmm0
 		shufps xmm4, xmm4, 0x11
 		addps xmm0, xmm4
-#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the PC version's own routine for this instruction */
-		PORT_RSQRTPS_XMM0
-#else
-		rsqrtps xmm0, xmm0
-#endif
+		ESTIMATE_INVERSE_ROOTS_XMM0
 		mulps xmm1, xmm0
 		movaps [eax], xmm1
 	}
 }
 
-// Gives the root node's transform in the first frame of an animation, which the graph stores apart from the
-// animation's data. An animation without one gives the identity and false. The output needs 16-byte alignment.
+// Writes the root node's first-frame transform and returns true if the graph has saved it.
+// The graph stores it separately from the animation data. Without it, the function writes the identity
+// and returns false. The output needs 16-byte alignment.
 // @retail 0x1dd8f0
 bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_graph animation_id,
 	real_quaternion_transform *transform)
@@ -900,8 +903,12 @@ bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_gr
 	return result;
 }
 
-// Finds the next marker pair for the iterator's mode, then for "any". A missing mode resets the pair
-// index. An exhausted list carries the index into the fallback list, skipping its earlier pairs.
+// Each sorted list below starts with a count followed by a pointer to its entries.
+// The address of the count serves as the s_sorted_array for the search.
+
+// Returns true if the iterator advances to another marker pair for its mode or for "any".
+// A missing mode resets the pair index. An exhausted list carries the index into the fallback list,
+// skipping its earlier pairs.
 // @retail 0x1dcf20
 bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 {
@@ -954,8 +961,12 @@ bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *i
 	return is_found;
 }
 
-// Finds the next marker pair for the iterator's mode and weapon class. The search tries both names
-// first, then "any" for the class, the mode, and finally both. Only a missing entry resets the index.
+// Each sorted list below starts with a count followed by a pointer to its entries.
+// The address of the count serves as the s_sorted_array for the search.
+
+// Returns true if the iterator advances to another marker pair for its mode and weapon class.
+// The search tries both names first, then "any" for the class, the mode, and finally both.
+// Only a missing entry resets the index.
 // @retail 0x1dcfa0
 bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 {
@@ -1518,7 +1529,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 			else
 			{
 				// Skip the exact and wildcard types for a missing class.
-				iterator->step = (iterator->step + 2) & ~k_any_weapon_type_flag;
+				iterator->step = (iterator->step + (long)k_any_weapon_class_flag) & ~k_any_weapon_type_flag;
 				if (!(iterator->step & k_any_weapon_class_flag))
 				{
 					iterator->mode_entry = NULL;
@@ -1528,7 +1539,8 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 		else
 		{
 			// A missing mode rules out every class and type below it.
-			iterator->step = (iterator->step + 4) & ~(k_any_weapon_type_flag | k_any_weapon_class_flag);
+			iterator->step = (iterator->step + (long)k_any_animation_mode_flag) &
+				~(k_any_weapon_type_flag | k_any_weapon_class_flag);
 			iterator->class_entry = NULL;
 		}
 	}

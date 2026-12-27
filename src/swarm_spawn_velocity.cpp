@@ -32,13 +32,14 @@ void swarm_launch_spawned_creature(short slot_index, long object_index)
 {
 	s_swarm_spawn_slot *slot = &g_swarm_spawn_slots[slot_index];
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_object_common_datum *object = headers[object_index & 0xffff].object;
+	s_object_common_datum *object = headers[object_index & k_object_pool_index_mask].object;
 	vector3f velocity;
 	if (object->parent_index == NONE)
 		velocity = object->forward;
 	else
 	{
-		s_object_common_datum *parent = headers[object->parent_index & 0xffff].object;
+		s_object_common_datum *parent = headers[object->parent_index & k_object_pool_index_mask].object;
+		// The node matrices follow the parent object at a variable byte offset.
 		transform4x3f *node_matrix = (transform4x3f *)((byte *)parent + parent->node_matrices_offset) + object->attached_node_index;
 		swarm_rotate_launch_direction(node_matrix, &object->forward, &velocity);
 	}

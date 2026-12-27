@@ -2,7 +2,9 @@
 // Building a rigid body with the motion that its description asks for, and changing the kind of motion
 // later. A motion is the object that holds a body's pose, velocities, mass and damping.
 // The c_havok_rigid_body constructor builds a new body and havok_body_set_motion_type changes an existing one.
-// Both make motions with havok_body_create_motion. Havok is a third-party physics library.
+// Both use havok_body_create_motion for dynamic bodies. A fixed body gets its motion directly.
+// A dynamic body responds to forces. A keyframed body follows prescribed velocities.
+// Havok is a third-party physics library.
 #include "havok_components.h"
 #include <math.h>
 #include "havok_body_mass.h"
@@ -23,16 +25,19 @@ enum
 	k_havok_detached_constraint_stack_capacity = 0x10
 };
 
-// If the diagonal inertia terms differ by less than this share of their sum, a body counts as a sphere.
+// For automatic selection, the sum of all three pairwise differences in absolute value
+// must be below this fraction of the sum of the diagonal inertia terms to choose sphere motion.
 #define k_havok_sphere_inertia_spread 0.1f
 
 // Where a motion's s_havok_query_placement starts, the part that collision queries read: the previous and
 // current centers of mass, then the world transform.
 #define k_havok_motion_placement_offset 0x60
 
-// The methods of a motion, in the order of its table. This file calls those with a comment, to read and change the
-// motion while the body switches between motion kinds. The others only keep their places in the table, without their
-// parameters. c_motion_dispatch in havok_motion_base.h declares them in full.
+// The methods of a motion appear in the order of its virtual table. This file calls the methods with
+// comments to read and change the motion when the body switches kinds. The others only keep their
+// places in the table and omit their parameters. c_motion_dispatch in havok_motion_base.h declares
+// the methods through snapshot_into in full. c_havok_keyframed_motion in havok_motion_accessors.h
+// declares set_source, which fixed motion inherits.
 class c_havok_body_motion
 {
 public:
@@ -91,7 +96,7 @@ public:
 	float rotation[4];
 	char velocities[0x60 - 0x40];
 	// The s_havok_query_placement from here on ends with the position.
-	char centers_and_axes[0xb0 - 0x60];
+	char centers_and_axes[k_havok_motion_sweep_and_rotation_bytes];
 	float position[4];
 };
 CHECK_OFFSET(c_havok_body_motion, centers_and_axes, k_havok_motion_placement_offset);
@@ -181,7 +186,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	{
 		is_immovable = true;
 		motion = (c_havok_body_motion *)new c_havok_fixed_motion(&description->transform_translation, &description->orientation);
-		placement = (char *)motion + k_havok_motion_placement_offset;
+		placement = motion->centers_and_axes;
 	}
 	else
 	{
@@ -194,7 +199,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 		motion->store_angular_velocity(&description->angular_velocity);
 		motion->linear_damping = description->linear_damping;
 		motion->angular_damping = description->angular_damping;
-		placement = (char *)motion + k_havok_motion_placement_offset;
+		placement = motion->centers_and_axes;
 		((c_havok_entity_deactivator_view *)this)->update(description->deactivator_type);
 		if (collision_shape != 0)
 		{
@@ -331,8 +336,8 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 	}
 	// Collision queries now read the placement in the new motion. A body whose fixed status changed goes into
 	// the world anew.
-	char *const placed = (char *)body->motion;
-	body->placement = placed + k_havok_motion_placement_offset;
+	c_havok_body_motion *const placed = body->motion;
+	body->placement = placed->centers_and_axes;
 	body->is_immovable = kind == _havok_motion_kind_fixed;
 	if (world)
 	{

@@ -238,7 +238,7 @@ struct s_unit_animation_object_header
    that, and the type of the second one.
    action_channel plays the overlays of the unit's actions, secondary_action_channel those of the weapon in
    its other hand, and flinch_channel flinches or else the default overlay. raised_aim_animation is the first
-   aiming pose. */
+   aiming pose. The fade slots double as s_blend_counter records, whose tick counts are signed. */
 #define s_unit_animation_control_state_view s_unit_animation_control
 struct s_unit_animation_control_state_view
 {
@@ -502,9 +502,10 @@ void node_matrix_turn_toward_point(transform4x3f *matrix, point3f const *target,
 	transform4x3f frame;
 	matrix4x3_from_position_and_axes(&frame, &matrix->position, &orientation->forward, &orientation->up);
 	vector3f direction;
-	transform_point_to_local_space(&frame, target, (point3f *)&direction);
+	transform_point_to_local_space(&frame, target, &direction.xyz);
 	particle_direction_normalize(&direction);
 	s_view_angles angles;
+	// Yaw and pitch occupy the two components in that order.
 	vector3f_get_yaw_and_pitch((vector2f *)&angles, &direction);
 	if (0.0f - yaw_limit > angles.yaw)
 		angles.yaw = 0.0f - yaw_limit;
@@ -592,14 +593,14 @@ bool unit_animation_allows_layer(long unit_index, long bit)
 	{
 		s_graph_tag *graph = GRAPH_GET(state->channels[_animation_channel_base].graph_tag_index);
 		s_animation *animation = animation_graph_resolve_and_request(graph, state->channels[_animation_channel_base].animation_id);
-		if (animation && ((1 << bit) & *(word *)((byte *)animation + (long)offsetof(s_animation, playback_flags))))
+		if (animation && ((1 << bit) & *(word *)&animation->playback_flags))
 			result = false;
 	}
 	if (control->action_channel.animation_id.index != NONE)
 	{
 		s_graph_tag *graph = GRAPH_GET(control->action_channel.graph_tag_index);
 		s_animation *animation = animation_graph_resolve_and_request(graph, control->action_channel.animation_id);
-		if (animation && ((1 << bit) & *(word *)((byte *)animation + (long)offsetof(s_animation, playback_flags))))
+		if (animation && ((1 << bit) & *(word *)&animation->playback_flags))
 			return false;
 	}
 	return result;
@@ -732,12 +733,13 @@ bool unit_animation_allows_gunner(long unit_index)
 	return result;
 }
 
-// Advances the five layer fades by one tick. Returns true while any of them runs, its last tick included.
+// Advances the five layer fades one tick and returns true if any advances, including on its last tick.
 // @retail 0x113910
 bool unit_animation_layer_weights_advance(long unit_index)
 {
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
+	// The blend functions read the slot ticks and curve as signed bytes.
 	bool result = animation_blend_counter_advance((s_blend_counter *)&control->slots[_fade_weapon_grip]);
 	result |= animation_blend_counter_advance((s_blend_counter *)&control->slots[_fade_parent_hold]);
 	result |= animation_blend_counter_advance((s_blend_counter *)&control->slots[_fade_weapon_lowering]);
@@ -820,8 +822,9 @@ static inline bool name_is_mirrored(long name)
 		name == _animation_move_right;
 }
 
-/* Switches a channel to the clip for other weapon names. Returns false if the channel was empty, no clip fits or
-   the unit has no graph. */
+/* Looks up the channel's clip for the new weapon names and returns true if it keeps the same clip
+   or starts a replacement. Returns false if the channel is empty, no clip fits, the replacement
+   fails to start or the unit has no graph. */
 static inline bool channel_refresh_if_valid(s_animation_state *state, c_animation_channel *channel, long weapon_class,
 	long weapon_type)
 {
@@ -1130,8 +1133,9 @@ bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapo
 	return result;
 }
 
-// Stops the first matching action overlay or requests the default set if the base animation matches.
-// Returns whether a name matched, even if the change to the default set fails.
+// Returns true if the name matches an action overlay or the base animation.
+// Stops the first matching overlay. If only the base matches, requests the default set.
+// A failed request still counts as a match.
 // @retail 0x1140b0
 bool unit_animation_stop_name(long unit_index, long name)
 {
@@ -1163,29 +1167,33 @@ bool unit_animation_stop_name(long unit_index, long name)
 	return result;
 }
 
-/* Written this way to match the original's code. */
+/* Returns true if the unit starts the named overlay or starts or keeps the named base animation.
+   Written this way to match the original's code. */
 __declspec(noinline) bool __stdcall unit_animation_play_name(long unit_index, long name, real blend,
-	c_animation_channel **output, long mode);
+	c_animation_channel **output, long overlay_weapon_choice);
 
-// Plays a set by its name. Tries an overlay first, then keeps or starts the named base animation. On success,
-// output can receive the channel. For an overlay, mode chooses the weapon whose clip plays: 0 the current one,
-// 2 the first of two, and 1 and 3 the other one. Only mode 3 uses the second overlay channel.
+// Returns true if the unit starts the named overlay or starts or keeps the named base animation.
+// Tries the overlay first. On success, output can receive the channel.
+// For an overlay, overlay_weapon_choice selects the current weapon (0), the primary of a pair (2)
+// or the offhand (1 or 3). Only 3 uses the second overlay channel.
 // @retail 0x113e90
-bool __stdcall unit_animation_play_name(long unit_index, long name, real blend, c_animation_channel **output, long mode)
+bool __stdcall unit_animation_play_name(long unit_index, long name, real blend,
+	c_animation_channel **output, long overlay_weapon_choice)
 {
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
-	c_animation_channel *channel = mode == _action_channel_secondary ? &control->secondary_action_channel : &control->action_channel;
+	c_animation_channel *channel = overlay_weapon_choice == _action_channel_secondary ?
+		&control->secondary_action_channel : &control->action_channel;
 	long weapon_type;
 	long weapon_class = _string_id_current;
 	weapon_type = _string_id_current;
-	if (mode == _action_use_offhand_weapon || mode == _action_channel_secondary)
+	if (overlay_weapon_choice == _action_use_offhand_weapon || overlay_weapon_choice == _action_channel_secondary)
 	{
 		weapon_class = _animation_dual_weapon_class;
 		weapon_type = control->weapon_type;
 	}
-	else if (mode == _action_use_primary_weapon && state->current_weapon_class == _animation_dual_weapon_class)
+	else if (overlay_weapon_choice == _action_use_primary_weapon && state->current_weapon_class == _animation_dual_weapon_class)
 	{
 		weapon_class = control->weapon_class;
 		weapon_type = _string_id_current;
@@ -1243,9 +1251,11 @@ long unit_animation_get_name(long unit_index)
 	return result;
 }
 
-// Changes the animation for the primary weapon or adds or drops the offhand weapon's animation.
-// Switching to two weapons saves the original class but returns false. Dropping the offhand weapon
-// restores it. A dead unit reports success without changing weapons.
+// Requests animations for the new weapon and normally returns true if the base animation accepts
+// the weapon names. The request changes the primary weapon or adds or drops the offhand weapon.
+// Switching to two weapons saves the original class and clears the offhand channel. Refreshing
+// that empty channel makes the function return false. Dropping the offhand weapon restores the
+// original class. A dead unit returns true without changing weapons.
 // @retail 0x10fd40
 bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_class, bool primary)
 {
@@ -1260,6 +1270,7 @@ bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_cl
 	if (TEST_FIELD_BIT(unit->body_depleted))
 		return true;
 
+	// A second weapon changes the class while the first weapon keeps its type.
 	long type = weapon_type;
 	if (take_other)
 	{
@@ -1882,6 +1893,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 
 bool unit_is_playing_hit_reaction(long object_index);
 
+// Returns true if the channel has a clip, whether or not it is playing.
 // Declared here so that the compiler inlines the test, which matches the original's code.
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel);
 
@@ -1904,7 +1916,8 @@ PRIVATE __forceinline bool aim_pose_has_effect(real weight, bool centered)
 	return weight < k_full_aim_weight || !centered;
 }
 
-/* the angles that an aiming screen reaches to the right, to the left, down and up, in radians */
+/* Writes the aiming screen's right, left, down and up limits to bounds in radians.
+   Right and down are negative. */
 PRIVATE __forceinline void aim_overlay_get_angle_limits(s_aiming_screen const *screen, real *bounds)
 {
 	bounds[_aim_limit_right] = 0.0f - screen->right_frame_count * screen->right_yaw_per_frame;
@@ -2169,9 +2182,10 @@ void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, trans
 __declspec(noinline) bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_index,
 	long unit_index, long priority, void const *context);
 
-/* Makes the unit say an entry of its dialogue, or the fallback one if entry_index is NONE. context, which may
-   be null, says what the line is about (an s_vocalization_context). Returns false if the unit has no
-   such line or may not say it now. */
+/* Requests a spoken line and returns true if the unit accepts it for playback.
+   Uses the fallback entry only if entry_index is NONE. context can point to an
+   s_vocalization_context that describes the line's subject or be null.
+   Returns false if the unit has no such line or may not say it now. */
 // @retail 0x114b60
 bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_index, long unit_index, long priority,
 	void const *context)
@@ -2208,8 +2222,9 @@ bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_
 	return result;
 }
 
-// Makes the unit say an entry of its dialogue, or the fallback one if entry_index is NONE. Returns whether it
-// may say it now. The same as unit_dialogue_submit_fallback_then_entry with the first two arguments exchanged.
+// Requests a spoken line and returns true if the unit accepts it for playback.
+// Uses the fallback entry only if entry_index is NONE. This exchanges the first two arguments
+// of unit_dialogue_submit_fallback_then_entry.
 bool unit_dialogue_request_entry(short entry_index, short fallback_index, long unit_index, long priority,
 	void const *context)
 {
@@ -2230,7 +2245,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 	long tag_index;
 	bool was_killed = was_lethal;
 	// This byte holds the kill result on death and the body damage test on injury.
-	bool has_body_damage = killed_outright;
+	bool killed_outright_or_has_body_damage = killed_outright;
 	// Written this way to match the original's code.
 	long const *unit_reference = &unit_index;
 	unit_index = *unit_reference;
@@ -2245,7 +2260,8 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 		use_special_death_cry = (definition->hit_rules >> _special_death_cry_bit) & 1;
 	}
 	short selection;
-	// Death uses actor alertness when available and lingering damage otherwise.
+	// For the surprise death cry, check the actor's alertness. Without an actor, check whether
+	// lingering body damage exceeds the recent damage by more than the margin.
 	if (was_killed)
 	{
 		long actor_index = ((s_unit_record *)unit)->actor_index;
@@ -2265,14 +2281,14 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 		else if (!was_alert_or_damaged && category == _damage_category_surprise_death_cry)
 			selection = _cry_surprise_death;
 		else
-			selection = has_body_damage ? _cry_killed_outright : _cry_default_death;
+			selection = killed_outright_or_has_body_damage ? _cry_killed_outright : _cry_default_death;
 	}
 	else
 	{
 		// Only an injury can be suppressed by a recent cry.
 		if (state->severe_cry_ticks)
 			goto finish;
-		has_body_damage = ((s_object_common_datum *)unit)->lingering_body_damage > 0.0f;
+		killed_outright_or_has_body_damage = ((s_object_common_datum *)unit)->lingering_body_damage > 0.0f;
 		long severity;
 		unit_get_flinch_severity(unit_index, &severity, recent_shield_damage, recent_body_damage);
 		is_severe_flinch = severity == _unit_reaction_hard;
@@ -2280,7 +2296,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 			selection = _cry_ignore_difficulty_injury;
 		else if (is_severe_flinch)
 		{
-			if (has_body_damage)
+			if (killed_outright_or_has_body_damage)
 				selection = random_draw_fraction(&g_random_seeds->deterministic_seed) < k_first_severe_cry_chance ?
 					_cry_severe_body_first : _cry_severe_body_second;
 			else
@@ -2293,7 +2309,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 				goto finish;
 			if (state->request.priority && !(random_draw_fraction(&g_random_seeds->deterministic_seed) < k_cry_during_speech_chance))
 				goto finish;
-			selection = has_body_damage ? _cry_body : _cry_shield;
+			selection = killed_outright_or_has_body_damage ? _cry_body : _cry_shield;
 		}
 	}
 	tag_index = NONE;
@@ -2351,7 +2367,7 @@ void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, 
 	{
 		dialogue_state->playing_sound_index = playing_sound_index;
 		dialogue_state->started = 1;
-		vocalization_on_playback_start(NONE, unit_index, NONE, (long const *)&dialogue_state->request.context);
+		vocalization_on_playback_start(NONE, unit_index, NONE, &dialogue_state->request.context);
 	}
 }
 
@@ -2378,7 +2394,7 @@ void unit_eyes_look_at_target(long unit_index, dword const *node_mask, long node
 		} input;
 		input.input_bits = unit->input_bits;
 		if ((input.unit_input_flags[1] & (char)k_unit_eye_target_high) != 0)
-			target_point = (point3f const *)&((s_unit_record *)unit)->eye_target_point;
+			target_point = &((s_unit_record *)unit)->eye_target_point.xyz;
 		else
 		{
 			if (!(unit->eye_tracking_flags & k_unit_watch_player))
@@ -2438,7 +2454,8 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 		dialogue_state->cry_pause_ticks = (short)(cry_pause_ticks - 1);
 	if (dialogue_state->request.priority > 0)
 	{
-		// Start a queued sound once. A recorded request already has its permutation.
+		// Start the sound once. A request from the vocalization queue already specifies which
+		// recording to play. Choose one here for other requests.
 		if (!dialogue_state->started)
 		{
 			long sound_tag_index = dialogue_state->request.sound_tag_index;
@@ -2455,7 +2472,7 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 				dialogue_state->playing_sound_index = sound_play_on_marker(unit_index, _marker_head, &sound);
 			}
 			vocalization_on_playback_start(dialogue_state->request.record_index, unit_index, dialogue_state->request.entry_word,
-				(long const *)&dialogue_state->request.context);
+				&dialogue_state->request.context);
 			dialogue_state->started = true;
 		}
 		// Count down notification and playback together. The pause begins after playback.
@@ -2565,7 +2582,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 		else
 		{
 			s_unit_record *acting_unit = (s_unit_record *)UNIT_ANIMATION_OBJECT(unit_index);
-			if (((s_unit_actions *)((byte *)acting_unit + acting_unit->actions_offset))->pose_mode)
+			if (UNIT_ACTIONS_GET(acting_unit)->pose_mode)
 				next_set = _string_id_current;
 			else
 			{
@@ -2874,10 +2891,12 @@ static inline real channel_position_seconds(c_animation_channel const *channel)
 	return elapsed;
 }
 
-// Returns true if a hit starts an indexed flinch or death clip or changes the base set alone.
-// An indexed animation has clips for the different sides of a hit and their variants. Only an indexed
-// clip reports a side and variant. A light flinch or a death that falls back to the flinch channel
-// returns false if the reaction there has not passed the light flinch interrupt time.
+// Returns true if a hit starts an indexed flinch or death clip or the unit accepts the base set.
+// Accepting the set can suffice even if no clip starts. An indexed animation has clips for
+// different sides of a hit and their variants. The lookup can report the side and variant
+// even if playback fails. Only a successful indexed start sets played_indexed_animation to true.
+// A light flinch or a death that falls back to the flinch channel returns false if the reaction
+// there has not passed the light flinch interrupt time.
 // @retail 0x10ff40
 bool unit_animation_play_hit_reaction(long unit_index, long type, short side, short variant,
 	bool *played_indexed_animation, short *side_out, short *variant_out)

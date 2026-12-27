@@ -69,8 +69,9 @@ struct s_sort_record
 };
 CHECK_SIZE(s_sort_record, 0x18);
 
-/* Builds the draw record of one queued material (tag) for a stage and returns false to omit it. The template of a
-   material has a group of shader passes for each level of detail and, within a group, a list of passes for each stage.
+/* Builds the draw record of one queued material (tag) for a stage and returns true to keep the record.
+   Returns false to omit it. A material's template has a group of shader passes for each level of detail.
+   Within each group it has a list of passes for each stage.
    pass selects the group, stage the list (e_render_mode) and entry the shader pass in it. The callback chooses that
    pass's variant, which is its program for one kind of geometry or light.
    context holds the number of the render mode's queue (e_render_queue) in place of a pointer. handle is what the
@@ -91,7 +92,7 @@ struct s_transparent_material_item
 		long flags;
 		long material_tag;
 	};
-	byte active;  /* sorted by sort_plane instead of position */
+	byte has_sort_plane;  /* sorted by sort_plane instead of position */
 	byte unknown0d[3];
 	plane3f sort_plane;
 	union
@@ -116,14 +117,14 @@ CHECK_OFFSET(s_transparent_material_item, draw_beam, 0x20);
 CHECK_OFFSET(s_transparent_material_item, beam_index, 0x24);
 CHECK_OFFSET(s_transparent_material_item, position, 0x64);
 
-/* What visible_part_get_sort_info finds out about a visible part. With active set, the part is sorted by the
+/* What visible_part_get_sort_info finds out about a visible part. With has_sort_plane set, the part is sorted by the
    plane instead of its position. */
 struct s_visible_part_sort_context
 {
 	long material;
 	point3f position;
 	real sort_depth_bias;
-	byte active;
+	byte has_sort_plane;
 	byte unknown15[3];
 	plane3f plane;
 	real priority;

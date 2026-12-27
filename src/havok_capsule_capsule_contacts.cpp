@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): finds up to three contacts between two capsules. Their agent, the object
-// that handles this one pair, keeps the contact IDs from one step to the next.
+// Havok (third-party physics library): finds up to three contacts between two capsules. Each is a line segment
+// with a radius. The agent for the pair keeps the contact IDs from one step to the next.
 // Start with havok_capsule_segment_find_contacts for the geometry. It also tests a capsule against a segment
 // with a radius, such as the edge of a triangle. havok_capsule_capsule_agent_update keeps the IDs.
 
@@ -15,10 +15,12 @@
 #include "havok_capsule_capsule_contacts.h"
 #include "havok_default_construction.h"
 #include "havok_query_transform.h"
+#include "havok_shuffle_orders.h"
+#include "sphere_box_contact.h"
+#include "havok_virtual_methods.h"
 
 enum
 {
-	_havok_memory_tag_pair_agent = 0x1a,
 	k_capsule_contact_slot_count = 3
 };
 
@@ -28,8 +30,6 @@ enum
 #define k_clamp_mask_starts (k_first_segment_start_flag | k_second_segment_start_flag)
 #define k_clamp_mask_ends (k_first_segment_end_flag | k_second_segment_end_flag)
 
-// Relative determinant cutoff (2^-20) at or below which the two segments are treated as parallel.
-#define k_parallel_determinant_ratio 9.5367431640625e-07f
 // At exactly 2^-23 squared distance the primary contact uses the offset, but an end contact
 // reuses the primary normal.
 #define k_minimum_normal_distance_squared 1.192092896e-07f
@@ -42,32 +42,23 @@ struct s_havok_capsule_capsule_results;
 class c_havok_capsule_capsule_agent : public c_havok_tree_agent_base
 {
 public:
-	HAVOK_REFERENCED_NEW(_havok_memory_tag_pair_agent)
+	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)
 
 	// Contact IDs assigned by the contact manager; unused slots hold k_havok_contact_id_none.
-	unsigned short indices[k_capsule_contact_slot_count];
+	unsigned short contact_ids[k_capsule_contact_slot_count];
 
 	c_havok_capsule_capsule_agent(long contact_manager_) : c_havok_tree_agent_base(contact_manager_)
 	{
-		indices[0] = k_havok_contact_id_none;
-		indices[1] = k_havok_contact_id_none;
-		indices[2] = k_havok_contact_id_none;
+		contact_ids[0] = k_havok_contact_id_none;
+		contact_ids[1] = k_havok_contact_id_none;
+		contact_ids[2] = k_havok_contact_id_none;
 	}
 
-	void havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body, s_havok_contact_query_input const *input, s_havok_capsule_capsule_results *results);
+	void havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *first_body,
+		s_havok_capsule_segment_body const *second_body, s_havok_contact_query_input const *input,
+		s_havok_capsule_capsule_results *results);
 
-#if GAME_BUILD
-	// The PC version calls the agents through their virtual table, so it needs the seven entries that follow
-	// the destructor in the original's table. They are defined at the end of this file.
-	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
-	virtual void process_collision(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_contact_query_input const *input, s_havok_capsule_capsule_results *results);
-	// Releases the active contact IDs and deletes the agent.
-	virtual void cleanup();
-	virtual void is_swapped(bool *result);
-	virtual void update_filter(void const *a, void const *b, void const *input);
-#endif
+	HAVOK_AGENT_METHODS
 };
 
 // Creates a capsule-capsule agent with all three contact slots unused.
@@ -78,16 +69,20 @@ c_havok_capsule_capsule_agent *__cdecl havok_capsule_capsule_agent_create(long f
 	return new c_havok_capsule_capsule_agent(contact_manager);
 }
 
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
+{
+	k_havok_float_sign_mask, k_havok_float_sign_mask,
+	k_havok_float_sign_mask, k_havok_float_sign_mask
+};
 
 // Transforms a point from body space to world space.
 inline __m128 havok_capsule_segment_place_point(c_query_transform const *frame, __m128 const *point)
 {
 	__m128 local_point = *point;
 	__m128 const *axes = frame->axes;
-	__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), frame->position);
-	__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(local_point, local_point, 0x55));
-	__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
+	__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(local_point, local_point, k_shuffle_splat_z)), frame->position);
+	__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(local_point, local_point, k_shuffle_splat_y));
+	__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(local_point, local_point, k_shuffle_splat_x));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -147,7 +142,7 @@ public:
 inline __m128 havok_capsule_segment_sum_xyz(__m128 const &vector)
 {
 	__m128 const *terms = &vector;
-	return _mm_add_ss(_mm_shuffle_ps(*terms, *terms, 0xaa), _mm_add_ss(_mm_shuffle_ps(*terms, *terms, 0x55), *terms));
+	return _mm_add_ss(_mm_shuffle_ps(*terms, *terms, k_shuffle_splat_z), _mm_add_ss(_mm_shuffle_ps(*terms, *terms, k_shuffle_splat_y), *terms));
 }
 
 // The dot product ignores the fourth component.
@@ -158,12 +153,14 @@ inline float havok_capsule_segment_dot(__m128 const &a, __m128 const &b)
 	return result;
 }
 
+// Copies one number into all four lanes.
 inline __m128 havok_capsule_segment_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
+// Multiplies all four components by the same factor.
 inline __m128 havok_capsule_segment_scale(float scale, __m128 const &vector)
 {
 	return _mm_mul_ps(havok_capsule_segment_splat(scale), vector);
@@ -177,12 +174,16 @@ __forceinline void havok_capsule_segment_normalize(__m128 &vector)
 	__m128 const inverse = _mm_rsqrt_ss(sum);
 	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, inverse), inverse));
 	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
-	vector = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), normal);
+	vector = _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_splat_x), normal);
 }
 
-// The closest points on the two segments give the first contact. Nearly parallel segments can give
-// two more contacts near their ends. The normal usually points from the supplied segment toward
-// the capsule, placing the contact on the surface around the supplied segment.
+// Finds contacts between the capsule and the supplied segment with its radius.
+// Each slot starts with a separation limit in the fourth component of its point.
+// A closer contact replaces the slot. Otherwise the slot stays unchanged.
+// The closest points on the two segments give the first contact. Only if it improves slot 0
+// can nearly parallel segments give two more contacts near their ends.
+// The normal usually points from the supplied segment toward the capsule, placing the contact
+// on the surface around the supplied segment.
 __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_body const *body, __m128 const *segment, float radius, s_havok_capsule_segment_contact *points)
 {
 	// Transform the capsule endpoints into world space and align the axis with the supplied segment.
@@ -455,6 +456,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	// The contact test needs the second capsule's endpoints in world space.
 	{
 		__m128 segment[k_capsule_endpoint_count];
+		// The original array construction calls an empty constructor for each endpoint.
 		vector_constructor_iterator(segment, sizeof(__m128), k_capsule_endpoint_count, havok_noop_constructor);
 		{
 			c_query_transform const *frame = &second_body->placement->transform;
@@ -470,7 +472,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 		havok_capsule_segment_find_contacts(first_body, segment, capsule->radius, points);
 	}
 	s_havok_capsule_segment_contact *point = points;
-	unsigned short *id = indices;
+	unsigned short *id = contact_ids;
 	for (int count = k_capsule_contact_slot_count; count != 0; count--)
 	{
 		if (point->point.m128_f32[3] < input->tolerance)
@@ -504,45 +506,16 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	havok_timer_try_append("Et");
 }
 
-#if GAME_BUILD
-// The entries of the virtual table that the class above declares for the PC version. Each passes the call on
-// to the function that the original's table has in that place. is_swapped gives its answer itself.
 #include "pair_agent_base.h"
 #include "havok_capsule_capsule_queries.h"
 #include "havok_capsule_triangle.h"
 
-void c_havok_capsule_capsule_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
-{
-	((c_havok_capsule_capsule_overlap_view *)this)->havok_capsule_capsule_agent_penetrations(a, b, input, collector);
-}
-
-void c_havok_capsule_capsule_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
-{
-	((c_havok_capsule_capsule_closest_view *)this)->havok_capsule_capsule_agent_closest(a, b, input, collector);
-}
-
-void c_havok_capsule_capsule_agent::linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
-{
-	((c_havok_pair_cast_agent *)this)->havok_pair_agent_linear_cast(a, b, input, collector, start);
-}
-
-void c_havok_capsule_capsule_agent::process_collision(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_contact_query_input const *input, s_havok_capsule_capsule_results *results)
-{
-	havok_capsule_capsule_agent_update(a, b, input, results);
-}
-
-void c_havok_capsule_capsule_agent::cleanup()
-{
-	((c_havok_three_contact_view *)this)->havok_three_contact_agent_cleanup();
-}
-
-void c_havok_capsule_capsule_agent::is_swapped(bool *result)
-{
-	*result = false;
-}
-
-void c_havok_capsule_capsule_agent::update_filter(void const *a, void const *b, void const *input)
-{
-	((c_havok_pair_cast_agent *)this)->callback_ignore_three_arguments(a, b, input);
-}
-#endif
+// The agent's table, in the order of the original's.
+DEFINE_HAVOK_AGENT_METHODS(c_havok_capsule_capsule_agent,
+	((c_havok_capsule_capsule_overlap_view *)this)->havok_capsule_capsule_agent_penetrations(a, b, input, collector),
+	((c_havok_capsule_capsule_closest_view *)this)->havok_capsule_capsule_agent_closest(a, b, input, collector),
+	((c_havok_pair_cast_agent *)this)->havok_pair_agent_linear_cast(a, b, input, collector, start_collector),
+	havok_capsule_capsule_agent_update((s_havok_capsule_segment_body const *)a, (s_havok_capsule_segment_body const *)b,
+		(s_havok_contact_query_input const *)input, (s_havok_capsule_capsule_results *)output),
+	((c_havok_three_contact_view *)this)->havok_three_contact_agent_cleanup(),
+	((c_havok_pair_cast_agent *)this)->ignore_filter_change(a, b, context))

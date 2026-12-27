@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* How the simulation moves an emitter's particles after they are spawned. A motion rule tag lists the rules
    for gravity and drag, collisions with the level and its objects, flocking or wind. Start at
-   particle_apply_motion_rules, which runs each rule over the emitter's particle chain. */
+   particle_apply_motion_rules, which runs each rule over the emitter's particle chain.
+   particle_impact_set also records the direction and surface for birth and collision effects. */
 
+#include <stddef.h>
 #include "square_root_estimate.h"
 #include <math.h>
 #include "tag_groups.h"
@@ -94,7 +96,7 @@ void particle_add_alignment_force(s_particle_datum const *particle, s_particle_d
 	particle_direction_normalize(&neighbor_heading);
 	vector3f delta;
 	scaled_difference3f(heading.n, neighbor_heading.n, strength, delta.n);
-	for (long component = 0; component < 3; ++component)
+	for (long component = 0; component < (long)k_real_axis_count; ++component)
 		result->n[component] += delta.n[component];
 }
 
@@ -106,18 +108,23 @@ PRIVATE __forceinline real particle_estimate_distance(real squared)
 	return estimate;
 }
 
-// Adds a force to result that pulls the particle toward its neighbor at or beyond the spacing radius and pushes
-// it away inside. The radius is at least 0.1. The push weakens as the gap closes.
+#define k_particle_minimum_spacing 0.1f
+#define k_particle_spacing_strength_threshold 0.0001f
+
+// Adds a force to result that adjusts the distance between the particle and its neighbor.
+// Positive strength pulls them together at or beyond the spacing radius and pushes them apart inside.
+// Negative strength reverses both directions. The radius is at least 0.1. Inside it, the force weakens
+// as the gap closes.
 // @retail 0x2b9750
 void particle_add_spacing_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real radius, real strength, vector3f *result)
 {
-	if (fabs(strength) < 0.0001f)
+	if (fabs(strength) < k_particle_spacing_strength_threshold)
 		return;
 	vector3f delta;
 	vector3d_from_points3d(&neighbor->position, &particle->position, &delta);
 	real initial_squared = dot3f(&delta, &delta);
-	real bounded_radius = radius > 0.1f ? radius : 0.1f;
+	real bounded_radius = radius > k_particle_minimum_spacing ? radius : k_particle_minimum_spacing;
 	real ratio = particle_estimate_distance(initial_squared) / bounded_radius;
 	vector3d_from_points3d(&particle->position, &neighbor->position, &delta);
 	particle_direction_normalize(&delta);
@@ -227,8 +234,11 @@ void particle_apply_motion_rules(s_particle_motion_rules const *rules, long firs
 
 real device_tick_length(); /* the length of a game tick in seconds, from src/devices.cpp */
 
-/* A field of a particle, by its offset to match the original's code */
+/* Wind and drag read only the low byte of flags. The offset reads for flags and age and
+   the update of rotation_rate match the original's code. */
 #define PARTICLE_FIELD(type, particle, field) (*(type *)((byte *)(particle) + offsetof(s_particle_datum, field)))
+
+enum { k_particle_wind_sample_flags = 8 };
 
 // Lets the wind of the cluster push the particles and change their spin, in gusts to and fro. The spin changes even
 // without wind. Dead and resting particles are skipped.
@@ -289,9 +299,9 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 			if (cluster != NONE)
 				weather_index = g_loaded_level_section->clusters[cluster].weather_index;
 			vector3f wind;
-			// The sampler knows two flags, bits 0 and 1, and the 8 sets neither. So noise takes the place of a part of
-			// the source's direction and there is no damping.
-			level_wind_sample_cell(weather_index, particle->position.n, 8, &wind);
+			// The sampler tests only bits 0 and 1. Both are clear here, so noise replaces part of the
+			// source direction and there is no damping.
+			level_wind_sample_cell(weather_index, particle->position.n, k_particle_wind_sample_flags, &wind);
 			// The same gust drives both spin and drift.
 			real time = (real)game_time_clock_tick_count() * device_tick_length();
 			real phase = curve_evaluate_periodic(_periodic_curve_noise_smooth, time + values[_wind_property_time_offset] * step_seconds);
@@ -359,6 +369,9 @@ PRIVATE __forceinline void particle_speed_normalize(vector3f *v)
 	}
 }
 
+#define k_flocking_previous_velocity_weight 0.75f
+#define k_flocking_new_velocity_weight 0.25f
+
 // Steers every particle, even a dead or resting one, by its nearest neighbor, by the location that emits it and by what
 // is in its way.
 // @retail 0x2b9b10
@@ -392,6 +405,7 @@ void s_particle_motion_rule::particle_apply_flocking(
 		particle_evaluate_inputs(requested & ~cache.mask, cache.system, cache.location, cache.particle, cache.values);
 		cache.mask |= requested;
 		next = particle->next_index;
+		// The nearest neighbor supplies both the spacing and heading corrections.
 		s_particle_datum *nearest = particle_find_nearest_neighbor(particle, first);
 		real minimum_speed = particle_evaluate_scalar_property(
 			&properties[_flocking_property_minimum_speed].property, cache.values);
@@ -446,9 +460,9 @@ void s_particle_motion_rule::particle_apply_flocking(
 		}
 		// A quarter of the new velocity and three quarters of the old one, then the limits of the speed
 		vector3f previous = particle->velocity;
-		particle_vector_scale(0.75f, &previous);
+		particle_vector_scale(k_flocking_previous_velocity_weight, &previous);
 		vector3f_add(&particle->velocity, &change, &particle->velocity);
-		particle_vector_scale(0.25f, &particle->velocity);
+		particle_vector_scale(k_flocking_new_velocity_weight, &particle->velocity);
 		vector3f_add(&particle->velocity, &previous, &particle->velocity);
 		squared = dot3f(&particle->velocity, &particle->velocity);
 		if (squared > maximum_speed * maximum_speed)
@@ -698,7 +712,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 						if (system->find_definition()->location_mode != _effect_location_first_person &&
 							tag_interface->impact_effect_index() != NONE)
 						{
-							long definition_index = system->find_definition()->tag_index;
+							long particle_tag_index = system->find_definition()->tag_index;
 							long tag_index = tag_interface->impact_effect_index();
 							dword group = tag_interface->impact_effect_group();
 							if (tag_index != NONE)
@@ -707,7 +721,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 								{
 								case _tag_code_sound: particle_play_sound(particle, tag_index); break;
 								case _tag_code_material_effects:
-									particle_play_material_effects(particle, &impact, definition_index, tag_index);
+									particle_play_material_effects(particle, &impact, particle_tag_index, tag_index);
 									break;
 								case _tag_code_effect: particle_spawn_effect(particle, &impact, tag_index); break;
 								}

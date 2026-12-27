@@ -1,9 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The control state of the local players (g_player_control_globals), including their units, cameras,
    aim, zoom, stick response and the flags by which scripts see and block their actions.
+   Yaw turns the view left or right. Pitch tilts it up or down.
    Start at player_control_apply_look_delta, at the end, for how the game turns and limits the view. */
 
 #include "data_array.h"
+#include "angles.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "globals.h"
@@ -29,7 +31,6 @@
 #define k_pitch_limit_step 0.012271847f
 #define k_minimum_zoomed_angle 0.03141593f
 #define k_maximum_zoomed_angle 3.1101768f
-#define k_view_right_angle 1.5707964f
 #define k_inverse_right_angle 0.63661975f
 #define k_minimum_vehicle_up_z 0.2f
 #define k_camera_auto_level_rate 0.08f
@@ -102,9 +103,10 @@ static inline void player_control_aim_reset(s_aim_target *aim)
 	aim->flags = 0;
 }
 
+// Clears the interaction alone. The melee target follows it in the same record.
 static inline void player_control_target_reset(s_player_action_target *target)
 {
-	memset(target, 0, sizeof(target->reference));
+	memset(&target->reference, 0, sizeof(target->reference));
 	target->reference.index = NONE;
 }
 
@@ -583,7 +585,8 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	}
 }
 
-// Signed turn from the reference heading to the requested heading, wrapping by at most one turn.
+// Returns the signed turn from the reference heading to the requested heading.
+// Adjusts the difference by at most one full turn.
 PRIVATE inline real control_turn_difference(real heading, real reference)
 {
 	real difference = heading - reference;
@@ -613,10 +616,10 @@ PRIVATE inline void player_control_ease_pitch_limit(real target, real *limit)
 	*limit += control_pitch_pin(target - *limit, -k_pitch_limit_step, k_pitch_limit_step);
 }
 
-// Turns a local player's view by the given angles. A seat limits yaw relative to its marker, and each pitch
-// limit moves by at most 1/512 turn per call. Motion pulls pitch toward the camera's resting pitch
-// (pitch_auto_level) if it has one, or toward level if recentering is enabled. The pull grows with speed
-// and angular error.
+// Turns a local player's view by the given angles. A seat limits yaw relative to its marker,
+// a named position and orientation on the vehicle. Each pitch limit moves by at most 1/512 turn per call.
+// Motion pulls pitch toward the camera's resting pitch (pitch_auto_level) if it has one, or toward
+// level if recentering is enabled. The pull grows with speed and angular error.
 // @retail 0x187510
 void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, real pitch_delta)
 {
@@ -671,7 +674,7 @@ void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, 
 	// A camera can supply tighter pitch limits and a resting angle.
 	if (camera.camera)
 	{
-		s_unit_definition_camera *definition = (s_unit_definition_camera *)camera.camera;
+		s_unit_definition_camera *definition = camera.camera;
 		s_unit_record *unit = UNIT_RECORD_AT(camera.unit_index);
 		real target = definition->pitch_auto_level;
 		if (definition->vertical_aim_bounds.hi != 0.0f || definition->vertical_aim_bounds.lo != 0.0f)
@@ -684,7 +687,7 @@ void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, 
 			{
 				vector3f direction;
 				player_control_angles_to_direction(&direction, entry->facing.yaw, 0.0f);
-				real angle = k_view_right_angle - vector3f_angle_between(&direction, &unit->up);
+				real angle = k_half_pi - vector3f_angle_between(&direction, &unit->up);
 				minimum -= angle;
 				maximum -= angle;
 				target -= angle;
@@ -735,7 +738,7 @@ bool player_control_is_look_inverted(void)
 		if (controller_index != NONE)
 		{
 			s_gamepad_preferences preferences;
-			preferences = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
+			preferences = ((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[controller_index];
 			result = preferences.is_look_inverted;
 		}
 	}
@@ -759,7 +762,7 @@ real player_control_get_look_pitch(void)
 			long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 			if (unit_index != NONE)
 			{
-				vector3f look_vector = ((s_unit_record *)OBJECT_DATUM_AT(unit_index))->look_vector;
+				vector3f look_vector = UNIT_RECORD_AT(unit_index)->look_vector;
 				real const &i = look_vector.i;
 				real const &j = look_vector.j;
 				real const &k = look_vector.k;

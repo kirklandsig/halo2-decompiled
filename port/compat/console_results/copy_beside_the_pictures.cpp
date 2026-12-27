@@ -143,6 +143,6 @@ static void port_test(void)
 	long const before = port_pictures;
 	g_cache_copy_globals.state = _cache_copy_state_copy_piece;
 	g_cache_copy_globals.buffer = 0;
-	loading_progress_frame_draw_when_due(0.0f, true);
+	loading_progress_draw_when_due(0.0f, true, loading_progress_frame_draw);
 	port_check(port_pictures == before + 1, "with no copy buffer the next try waits for the picture");
 }

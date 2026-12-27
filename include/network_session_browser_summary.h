@@ -1,4 +1,5 @@
-/* The browser takes the party name from the leader and the address from the host. Players appear
+/* The party's browser listing describes the session in search and probe replies.
+   The leader supplies the party name and the host supplies the address. Players appear
    in order of decreasing team score, then individual score, with the lower player index first on a tie. */
 
 #ifndef NETWORK_SESSION_BROWSER_SUMMARY_H

@@ -1,13 +1,12 @@
 // @flags /O2 /Gr
-/* Builds the physics shapes of a collision model. map_construct_physics_shapes calls it for each one. */
+/* Builds the physics shapes of a collision model. map_construct_physics_shapes calls it for each one.
+   Each region of the model can have several versions (permutations) with their own collision trees (BSPs). */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "tag_links.h"
 #include "collision_model_shapes.h"
 #include "level_collision_shape.h"
-
-#define k_bsp_shape_storage_size 0x70
 
 // Builds shapes for each BSP tree with surfaces in every region and permutation of a collision model.
 // @retail 0x2122b0
@@ -25,12 +24,12 @@ void collision_model_construct_shapes(long tag_index)
 			for (long bsp_index = 0; bsp_index < permutation->bsp_tree_count; bsp_index++)
 			{
 				// This reads permutation->bsps[bsp_index].data. The address is computed in bytes from the
-			// start of the list to match the original's code.
+				// start of the list to match the original's code.
 				byte *bsp_entries = (byte *)permutation->bsps;
 
 				// The builder takes the address of the matching tree storage as a long.
 				collision_bsp_construct_shapes(
-					(long)(permutation->bsp_trees + bsp_index * k_bsp_shape_storage_size),
+					(long)(permutation->bsp_trees + bsp_index * (long)sizeof(s_bsp_shape_storage)),
 					bsp_entries + bsp_index * k_collision_model_bsp_entry_size + k_collision_model_bsp_data_offset);
 			}
 		}

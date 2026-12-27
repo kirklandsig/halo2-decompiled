@@ -8,7 +8,7 @@
 class c_test_filter : public c_havok_sweep_leaf_filter
 {
 public:
-	virtual s_havok_sweep_filter_result accepts(s_havok_sweep_dispatch *, void const *, s_havok_sweep_target_body const *,
+	virtual s_havok_sweep_filter_result accepts(s_havok_grid_cast_input *, void const *, s_havok_sweep_target_body const *,
 		c_havok_sweep_collection *, long key)
 	{
 		s_havok_sweep_filter_result result;
@@ -23,7 +23,7 @@ static void walk_along_sweep(void)
 {
 	static c_havok_grid_sweep_traversal sweep;
 	static c_test_filter filter;
-	static s_havok_sweep_dispatch dispatch;
+	static s_havok_grid_cast_input dispatch;
 	static s_havok_tree_cast_input input;
 	static s_havok_sweep_target_body body;
 	static s_havok_sweep_tree_shape holder;

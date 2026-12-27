@@ -99,7 +99,8 @@ void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size,
 	}
 }
 
-// Reads which players the client knows. Rejects a message whose valid mask has a player who is not in the player mask.
+// Reads which players the client knows and returns true if the message is complete
+// and every player in the valid mask also appears in the player mask.
 // @retail 0xb2600
 bool __stdcall message_player_acknowledge_decode(s_bitstream *stream, long size, s_player_acknowledge_message *message)
 {
@@ -132,7 +133,7 @@ void __stdcall message_synchronous_update_encode(s_bitstream *stream, long size,
 	simulation_update_encode(stream, message);
 }
 
-// Reads one tick of a synchronous game.
+// Reads one tick of a synchronous game and returns true if the tick decodes and the stream does not overflow.
 // @retail 0xb2730
 bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size, s_synchronous_update_message *message)
 {
@@ -240,8 +241,9 @@ void __stdcall message_synchronous_gamestate_encode(s_bitstream *stream, long si
 		bitstream_write_buffer(stream, payload, message->size * k_stream_bits_per_byte);
 }
 
-// Reads a piece of the compressed saved game. Rejects a payload whose size does not fill the space after the offset and
-// size fields.
+// Reads a piece of the compressed saved game and returns true if the message is complete,
+// the offset and size are in range and the payload fills the space after those two fields.
+// A size of zero ends the transfer. The offset then gives the total compressed size.
 // @retail 0xb2a90
 bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long message_size_bytes, s_synchronous_gamestate_message *message)
 {
@@ -309,7 +311,7 @@ void __stdcall message_test_encode(s_bitstream *stream, long size, s_test_messag
 	stream_write_checked(stream, message->test_number, k_test_number_bits);
 }
 
-// Reads the bit and the number of the test message.
+// Reads the test bit and number and returns true if the stream contains both fields.
 // @retail 0xb2da0
 bool __stdcall message_test_decode(s_bitstream *stream, long size, s_test_message *message)
 {

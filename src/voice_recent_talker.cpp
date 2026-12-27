@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Which player of another machine began to talk last, counted in ticks for each local user. */
+/* Tracks uninterrupted speech from remote players for each local user.
+   Of the players audible for 4 through 32766 ticks in a row, it picks the one who began most recently. */
 
 #include "base_definitions.h"
 #include "player_datum.h"
@@ -30,9 +31,11 @@ long voice_get_recent_talker(long user_index)
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
+	// player_iterator_next takes the iterator storage as an array of longs.
 	while (player_iterator_next((long *)&iterator))
 	{
-		long talking_ticks = g_game_engine_local_state.talking_ticks[user_index][iterator.datum_index & 0xffff];
+		long talking_ticks =
+			g_game_engine_local_state.talking_ticks[user_index][iterator.datum_index & k_record_pool_index_mask];
 
 		if (talking_ticks >= k_minimum_talking_ticks && talking_ticks < shortest_run)
 		{
@@ -43,6 +46,7 @@ long voice_get_recent_talker(long user_index)
 	return result;
 }
 
+// Returns whether this listener receives the talker through the speakers or the headset.
 static inline bool voice_listener_has_talker_route(long listener_index, long talker_index)
 {
 	dword speaker_mask = 0;
@@ -50,13 +54,14 @@ static inline bool voice_listener_has_talker_route(long listener_index, long tal
 	if (g_voice_routing.settings.initialized)
 		speaker_mask = g_voice_routing.settings.speaker_talker_masks[listener_index];
 
-	dword heard = 0;
+	dword headset_mask = 0;
 
 	if (g_voice_routing.settings.initialized)
-		heard = g_voice_routing.settings.headset_talker_masks[listener_index];
-	return ((speaker_mask | heard) & (1 << talker_index)) != 0;
+		headset_mask = g_voice_routing.settings.headset_talker_masks[listener_index];
+	return ((speaker_mask | headset_mask) & (1 << talker_index)) != 0;
 }
 
+// Returns whether voice chat is running and this listener can hear the speaking player.
 static inline bool voice_is_talker_audible(long listener_index, long talker_index)
 {
 	if (!g_voice_globals.initialized || !g_voice_xhv.initialized)
@@ -102,10 +107,11 @@ void voice_update_talking_ticks(void)
 
 					if (talker != player_index && ((s_player_datum *)state.iterator.datum)->user_index == NONE)
 					{
-						if (voice_is_talker_audible(player_index & 0xffff, talker & 0xffff))
+						if (voice_is_talker_audible(player_index & k_record_pool_index_mask,
+							talker & k_record_pool_index_mask))
 						{
-							g_game_engine_local_state.talking_ticks[user_index][talker & 0xffff]++;
-							state.talking |= 1 << (talker & 0xffff);
+							g_game_engine_local_state.talking_ticks[user_index][talker & k_record_pool_index_mask]++;
+							state.talking |= 1 << (talker & k_record_pool_index_mask);
 						}
 					}
 				}

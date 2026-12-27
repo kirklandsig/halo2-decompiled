@@ -16,7 +16,8 @@ enum
 
 /* Object shadows use s_light_settings for the cone. These defaults group the colors and
    intensities for initialization and include the shader reference after the settings.
-   index78, value84 and valueac have no name in s_light_settings either. */
+   The shadow light starts with index78 set to NONE and both value84 and valueac set to 1.0f.
+   Their purposes are unknown. s_light_settings leaves the same bytes unnamed. */
 struct s_light_definition_defaults
 {
 	dword flags;
@@ -42,7 +43,7 @@ struct s_light_definition_defaults
 	long flare_reference[k_shadow_light_tag_words];  /* Lens flare tag and index. */
 	real minimum_radius;
 	long beam_reference[k_shadow_light_tag_words];  /* Beam tag and index. */
-	byte unknowna4[8];
+	byte unknowna4[8];  /* Starts with s_light_settings::game_type_restriction. */
 	real valueac;
 	byte unknownb0[0x2c];
 	/* The tag group and index start at zero, so light_apply_shader_constants skips the light's own shader. */

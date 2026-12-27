@@ -2,8 +2,8 @@
 // Builds the packets of a network game for one other machine. Ranks entity changes for each packet, tracks them until
 // delivery or loss and reads incoming entity messages. Also clears a machine's event channel.
 // Start at c_replication_packet_client::write_packet to see how events, entities and controls share the packet.
-// An entity is a thing that all machines know, such as a unit. A chain is a set of linked entities. The salt in an
-// entity's handle tells it from earlier ones in the same slot.
+// An entity is something the machines can share, such as a unit. A chain is a set of linked entities.
+// The salt in an entity's handle distinguishes it from earlier occupants of the same slot.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -547,7 +547,8 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 
 	// Rate all three channels for the same observers before sorting them together.
 	// The casts to c_replication_entity_channel below use the common virtual methods of c_view_replicator.
-	// A child can carry events, entities or controls.
+	// A child can carry events, entities or controls. The entity signatures let write_item take
+	// a slot index or an event address as a long and write_terminator take the full bitstream.
 	long observers = (long)source->collect_observers();
 	for (long i = 0; i < k_packet_channel_count; i++)
 	{

@@ -1,4 +1,6 @@
-/* A driver can offer a seat to an ally. An actor seeking a seat can ask for a flip first. */
+/* Behavior slot layouts, flags and joint constants for collecting an ally into a vehicle,
+   entering a vehicle and flipping an overturned vehicle. A driver can offer a seat to an ally,
+   and an actor seeking a seat can ask for a flip first. */
 
 #ifndef ACTOR_VEHICLE_SLOTS_H
 #define ACTOR_VEHICLE_SLOTS_H

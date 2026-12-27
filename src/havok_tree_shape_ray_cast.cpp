@@ -13,7 +13,8 @@ s_havok_tree_cast_answer c_havok_tree_shape::havok_tree_shape_cast_ray(void cons
 	return cast.havok_tree_cast_ray(child, tree, ray, output);
 }
 
-// The callback receives hits as the cast visits leaves and can shorten the remaining search.
+// Casts the ray against the tree's children and reports hits to the callback as the cast visits leaves.
+// The callback can shorten the remaining search.
 // @retail 0x2df720
 void c_havok_tree_shape::havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback)
 {

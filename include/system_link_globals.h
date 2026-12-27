@@ -1,5 +1,6 @@
-/* System Link broadcasts a search ID. Hosts echo it with their game descriptions so the browser
-   can discard replies to earlier searches. */
+/* Global state for System Link (local network) game searches, along with the link pointers and borrowed
+   search result slots. A search broadcasts a search ID, and hosts echo it with their game descriptions
+   so the browser can discard replies to earlier searches. */
 
 #ifndef SYSTEM_LINK_GLOBALS_H
 #define SYSTEM_LINK_GLOBALS_H

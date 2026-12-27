@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* Requests spoken lines for an actor or a whole squad.
-   An actor can also send a message to its clump without speaking. */
+   An actor can also send a message to its clump, the group that shares its targets, without speaking. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,28 +12,31 @@
 #include "ai_dialogue_requests.h"
 #include "ai_event_dispatch.h"
 
-// Only these two event groups require a team that does not oppose the players.
+// Squad orders add 0x6e to the dialogue choice. Only choices 9 and 10 require
+// a team that does not oppose the players.
 enum
 {
-	_nonhostile_squad_event_77 = 0x77,
-	_nonhostile_squad_event_78 = 0x78
+	_nonhostile_order_dialogue_9 = 0x77,
+	_nonhostile_order_dialogue_10 = 0x78
 };
 
+// Requests speech or sends a silent message for an actor. Returns true if the line is
+// accepted or queued, or the message is dispatched.
 // This declaration keeps the request out of line in the original build.
 __declspec(noinline) bool ai_dialogue_request_actor_line(short event_type, long actor_index,
 	s_ai_event_payload const *listener_event,
-	long source_index, long event_detail);
+	long source_object_index, long event_detail);
 
 // Returns true if a spoken line is accepted immediately or queued, or if a silent message is dispatched.
 // An actor without a unit gets neither. For speech, the dialogue rules treat the actor's unit as
-// the event's target and the object source_index as its source. The rule for event_type chooses
+// the event's target and source_object_index as its source. The rule for event_type chooses
 // either of them or someone else, such as a nearby ally, to speak.
 // With event_type NONE nobody speaks. The caller must supply listener_event. It goes without
-// a hearing test to the actor's clump, the group that shares its targets.
+// a hearing test to the actor's clump.
 // Dispatch succeeds even if nobody receives the message.
 // @retail 0x1fb7e0
 bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,
-	long source_index, long event_detail)
+	long source_object_index, long event_detail)
 {
 	bool result = false;
 	long unit_index = actor_get(actor_index)->unit_index;
@@ -41,7 +44,7 @@ bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_eve
 	if (unit_index != NONE)
 	{
 		if (event_type != NONE)
-			return vocalization_request(event_type, unit_index, source_index, NONE, event_detail, listener_event);
+			return vocalization_request(event_type, unit_index, source_object_index, NONE, event_detail, listener_event);
 
 		s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 		s_ai_unit_event event;
@@ -66,7 +69,7 @@ bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 	s_squad_datum *squad = squad_get(squad_index);
 	bool eligible = true;
 
-	if (event_type == _nonhostile_squad_event_77 || event_type == _nonhostile_squad_event_78)
+	if (event_type == _nonhostile_order_dialogue_9 || event_type == _nonhostile_order_dialogue_10)
 	{
 		short team = squad->team;
 

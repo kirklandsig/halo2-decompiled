@@ -28,6 +28,7 @@
 #include "user_interface_attract_mode.h"
 #include "movie_player.h"
 #include "game_loop.h"
+#include "gamepad_change_grace.h"
 
 extern long g_geometry_cache_wait_frame_count;
 
@@ -77,8 +78,9 @@ void main_perform_level_restart(void)
 
 /* Checks the player's request and returns true if it queues a revert.
    The cutscene must allow the revert and any required check of the next map must pass.
-   The original player request is always cleared. An accepted request keeps revert sounds
-   but clears the request to keep cinematic music.
+   The original player request is always cleared. An accepted request keeps ordinary music
+   and looping sounds whose class uses separate front and rear effect levels.
+   It clears the request to keep cinematic music.
    main_loop_run_frame acts on revert_pending and ignores the return value. */
 // @retail 0x12bad0
 bool main_start_player_revert(void)
@@ -246,10 +248,6 @@ void main_perform_profile_save(void)
 		main_print_message(local_player_first_index(), _hud_string_profile_saved);
 	}
 }
-
-#if !GAME_BUILD // The PC version keeps the grace period start time with the gamepad state.
-extern dword g_input_gamepad_change_grace_start_time;
-#endif
 
 /* launch_data_check_demo appends "xdemo " with a trailing space for a demo disc launch. */
 char g_launch_argument_string[k_launch_argument_capacity];

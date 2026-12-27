@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Answers questions about the definition of a sound: how many bytes and how much time its permutations
-   take, and which pitch range a pitch or a rate limit selects. */
+/* Computes the size and duration of a sound's variations (permutations) and chooses a pitch range,
+   the set of variations for one band of pitch. A rate limit can select a range as a sound repeats. */
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "sound_permutation_timing.h"
@@ -75,6 +76,11 @@ struct s_sound_playback_pitch_bounds
 	short pitch_upper;
 };
 
+CHECK_OFFSET(s_sound_pitch_limits, pitch_lower, offsetof(s_sound_playback_bounds, pitch.lower));
+CHECK_OFFSET(s_sound_pitch_limits, pitch_upper, offsetof(s_sound_playback_bounds, pitch.upper));
+CHECK_OFFSET(s_sound_playback_pitch_bounds, pitch_lower, offsetof(s_sound_playback_parameters, pitch.lower));
+CHECK_OFFSET(s_sound_playback_pitch_bounds, pitch_upper, offsetof(s_sound_playback_parameters, pitch.upper));
+
 /* Returns the longest playback time in milliseconds for the given number of bytes of a permutation.
    Adds the smaller endpoint of each pitch interval, even when the endpoints are reversed. */
 // @retail 0x218b80
@@ -113,7 +119,9 @@ real sound_definition_permutation_duration(long definition_index, long pitch_ran
 			k_sound_cents_to_exponent);
 }
 
-/* The pitch range that a stage of the sound's rate limit plays from, or 0 if it names none. */
+/* Returns the index within the sound of the pitch range that the rate limit stage selects.
+   Zero selects the first range. The function returns zero if the sound has no rate limit or the
+   stage names no range. If the sound has a rate limit, stage_index must name a valid stage. */
 // @retail 0x218f10
 short sound_definition_rate_limit_pitch_range(long stage_index, s_sound_definition const *definition)
 {
@@ -133,6 +141,7 @@ short sound_definition_rate_limit_pitch_range(long stage_index, s_sound_definiti
 	return result;
 }
 
+/* Returns the range at an index relative to the sound's first range. */
 static inline s_sound_pitch_range *sound_definition_pitch_range_get(s_sound_definition const *definition, long pitch_range_index)
 {
 	return &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base + pitch_range_index];
@@ -141,11 +150,13 @@ static inline s_sound_pitch_range *sound_definition_pitch_range_get(s_sound_defi
 /* The table is stepped through as rows of shorts to match the original's code. */
 typedef short t_pitch_bounds_shorts[sizeof(s_sound_pitch_bounds) / sizeof(short)];
 
+/* Returns the pitch limits and natural pitch shared by the permutations in this range. */
 static inline s_sound_pitch_bounds *sound_pitch_bounds_get(s_sound_pitch_range const *permutation_set)
 {
 	return (s_sound_pitch_bounds *)&((t_pitch_bounds_shorts *)g_sound_globals_definition->pitch_bounds)[permutation_set->bounds_index];
 }
 
+/* Tests whether the pitch falls between the two limits, including either endpoint. */
 static inline bool sound_bounds_contain(s_short_bounds const *bounds, real pitch)
 {
 	return PIN(pitch, (real)bounds->lower, (real)bounds->upper) == pitch;

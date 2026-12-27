@@ -47,7 +47,9 @@ struct s_creature_control_request
 		struct
 		{
 			word animation_requested : 1; /* takes priority over a movement animation */
-			word animation_option : 1; /* copied to s_creature_animation_request on an explicit request */
+			/* An explicit request copies this bit to s_creature_animation_request.
+			   The animation code tests forces_restart separately and never reads this copy. */
+			word animation_option : 1;
 			/* Lets a movement animation replace a request that still plays. Without one playing,
 			   movement animations need no permission. */
 			word allows_move_animation : 1;
@@ -59,7 +61,8 @@ struct s_creature_control_request
 		byte flags_low;
 	};
 	char speed_mode; /* 1 scales the turn limit and acceleration by the definition's speed scale */
-	bool forces_restart; /* restart even if the requested animation is already playing */
+	bool forces_restart; /* The short animation request sets this when the previous request ends.
+	                       It forces a restart even if the requested animation is already playing. */
 	vector3f throttle;
 	vector3f forward;
 	vector3f up;

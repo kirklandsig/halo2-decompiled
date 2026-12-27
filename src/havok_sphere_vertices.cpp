@@ -15,18 +15,21 @@ struct s_havok_sphere_placement
 };
 CHECK_OFFSET(s_havok_sphere_placement, centre, 0x30);
 
+// Describes one vertex in the caller's buffer.
 // @retail 0x2decd0
 s_havok_shape_vertex_layout c_havok_centered_sphere::get_descriptor() const
 {
 	return s_havok_shape_vertex_layout(1, (long)sizeof(__m128), /* uses_caller_storage */ true);
 }
 
+// Writes the local centre for any support direction.
 // @retail 0x2decf0
 void c_havok_centered_sphere::havok_sphere_get_support_vertex(long direction_address, __m128 *out) const
 {
 	*out = _mm_setzero_ps();
 }
 
+// Writes one copy of the local centre per requested index.
 // @retail 0x2ded10
 void c_havok_centered_sphere::havok_sphere_gather_vertices(long indices_address, int count, __m128 *out) const
 {
@@ -37,6 +40,7 @@ void c_havok_centered_sphere::havok_sphere_gather_vertices(long indices_address,
 	}
 }
 
+// Writes the only vertex, the local centre.
 // @retail 0x2ded40
 void c_havok_centered_sphere::havok_sphere_get_first_vertex(__m128 *out) const
 {
@@ -46,9 +50,9 @@ void c_havok_centered_sphere::havok_sphere_get_first_vertex(__m128 *out) const
 // Writes the sphere's world bounds with the tolerance added on each side.
 // The first corner gives the minimum and the second gives the maximum.
 // @retail 0x2ded60
-void c_havok_centered_sphere::get_bounds(const s_havok_sphere_placement *body, float tolerance, __m128 *out) const
+void c_havok_centered_sphere::get_bounds(const s_havok_sphere_placement *transform, float tolerance, __m128 *out) const
 {
 	__m128 extent = _mm_set_ps1(tolerance + radius);
-	out[0] = _mm_sub_ps(body->centre, extent);
-	out[1] = _mm_add_ps(body->centre, extent);
+	out[0] = _mm_sub_ps(transform->centre, extent);
+	out[1] = _mm_add_ps(transform->centre, extent);
 }

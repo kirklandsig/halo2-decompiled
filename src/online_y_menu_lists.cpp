@@ -10,6 +10,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
+#include <stddef.h>
 #include <string.h>
 #include "data_array.h"
 #include "globals.h"
@@ -41,6 +42,7 @@ enum
 	k_no_screen_open_flags = 0
 };
 
+// Registers the selection handler for the friends list.
 // @retail 0x2b2d9a
 c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
 	c_y_menu_list(user_flags),
@@ -81,7 +83,8 @@ void c_y_menu_friends_list::initialize()
 {
 	data = g_online_player_data.friends_list;
 	item_count = NONE;
-	((c_widget *)this)->owns_record_pool = 0;
+	owns_record_pool = 0;
+	// The base calls and list navigation use the c_widget view of the same list.
 	((c_widget *)this)->c_widget::initialize();
 }
 
@@ -105,12 +108,14 @@ void c_y_menu_friends_list::update_tree()
 	((c_widget *)this)->c_widget::update_tree();
 }
 
+// Returns the reusable row widgets of the friends tab.
 // @retail 0x2b3ef5
 void *c_y_menu_friends_list::get_item_data()
 {
 	return items;
 }
 
+// Returns the number of row widgets, including empty rows.
 // @retail 0x2b2d7d
 long c_y_menu_friends_list::get_item_count()
 {
@@ -127,8 +132,9 @@ void *c_y_menu_friends_list::get_items(long *count)
 	return screen->messages;
 }
 
-/* Selecting a friend opens a matching message if one exists, otherwise the friend's actions.
-   The empty row asks for a gamertag for a new friend request. */
+/* Opens a message from the selected friend or, if none qualifies, the friend's actions.
+   The friends tab skips clan invitations. The empty row asks for a gamertag for a new
+   friend request. */
 // @retail 0x2b386f
 void c_y_menu_friends_list::handle_item(s_controller_reference **controller, long *datum_index)
 {
@@ -152,7 +158,7 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 			request.type = _target_player_friend;
 			friend_get_online_friend(entry, &request.friend_record);
 			window_manager_set_target_player(&request, _target_player_clan_forget);
-			screen_parameters_initialize((s_screen_parameters *)&parameters, k_no_screen_open_flags, 0,
+			screen_parameters_initialize(&parameters, k_no_screen_open_flags, 0,
 				1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window,
 				(long)y_menu_select_friend);
 			parameters.load(&parameters);
@@ -238,9 +244,9 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
 }
 
 /* Selecting a recent player with an account ID opens a pending game invitation or, if none exists, the
-   player's actions. The first check only rejects a slot whose bytes from the salt through the account ID are
-   all zero. It does not compare the salt with the one in datum_index. The menu makes the player its target
-   before the second check, which tests the ID alone. */
+   player's actions. The first check rejects a slot only if all bytes from the salt (the slot generation)
+   through the account ID are zero. It does not compare the salt with the one in datum_index. The menu
+   makes the player its target before the second check, which tests the ID alone. */
 // @retail 0x2b3e4d
 void c_y_menu_recent_players_list::handle_item(s_controller_reference **controller, long *datum_index)
 {
@@ -262,7 +268,7 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 			xuid = name_request_xuid(&request);
 			if (xuid && *xuid)
 			{
-				screen_parameters_initialize((s_screen_parameters *)&parameters, k_no_screen_open_flags, 0,
+				screen_parameters_initialize(&parameters, k_no_screen_open_flags, 0,
 					1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window,
 					(long)y_menu_select_recent_player);
 				parameters.load(&parameters);

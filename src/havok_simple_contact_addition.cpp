@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // The simple contact manager reports a new contact and its closing speed to the world and both entities.
+#include "havok_shuffle_orders.h"
 #include "havok_simple_contact_manager.h"
+#include "layout_checks.h"
 #include "havok_motion_accessors.h"
 #include "havok_world_contact_events.h"
 #include "havok_entity_contact_events.h"
@@ -14,12 +16,12 @@ struct s_havok_simple_contact_event : s_havok_contact_event_header
 	unsigned long rejected; // A listener sets this to refuse the contact. This manager ignores it.
 };
 
-// Returns the body's motion, which knows the velocity of every point on it. The listener view of an entity
-// has no name for this field, so it is read by its offset.
+// Returns the body's motion, which knows the velocity of every point on it. All motions share
+// the keyframed motion's velocity query.
 static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(s_havok_contact_entity const *entity)
 {
 	c_havok_keyframed_motion *motion;
-	memcpy(&motion, (unsigned char const *)entity + k_havok_contact_motion_offset, sizeof(motion));
+	memcpy(&motion, &((c_havok_rigid_body const *)entity)->motion, sizeof(motion));
 	return motion;
 }
 
@@ -34,8 +36,8 @@ static __forceinline float havok_contact_get_closing_speed(s_havok_contact_entit
 	__m128 relative = _mm_sub_ps(velocity_b, velocity_a);
 	__m128 products = _mm_mul_ps(relative, point->normal);
 	float speed;
-	_mm_store_ss(&speed, _mm_add_ss(_mm_shuffle_ps(products, products, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(products, products, 0x55), products)));
+	_mm_store_ss(&speed, _mm_add_ss(_mm_shuffle_ps(products, products, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(products, products, k_shuffle_splat_y), products)));
 	return speed;
 }
 
@@ -59,9 +61,9 @@ unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body c
 	payload.id = 0;
 	payload.manager = this;
 	memcpy(event.contact_payload, &payload.id, sizeof(payload.id));
-	memcpy(event.contact_payload + 4, &payload.manager, 4);
-	memcpy(event.contact_payload + 8, &first, 4);
-	memcpy(event.contact_payload + 12, &second, 4);
+	memcpy(event.contact_payload + (long)offsetof(s_havok_contact_removed_payload, manager), &payload.manager, (long)sizeof(payload.manager));
+	memcpy(event.contact_payload + (long)offsetof(s_havok_contact_removed_payload, a), &first, (long)sizeof(first));
+	memcpy(event.contact_payload + (long)offsetof(s_havok_contact_removed_payload, b), &second, (long)sizeof(second));
 	event.point = &point_copy;
 	event.properties = 0;
 	event.speed = speed;

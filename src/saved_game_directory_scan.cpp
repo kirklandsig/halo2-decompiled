@@ -1,4 +1,6 @@
 // The storage scan identifies saves by the files in each directory and collects their display names.
+// A separate count includes directories with no recognized save file.
+// The path helpers build a device's root path and the path to a save's data file.
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -105,14 +107,14 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_location_table
 			{
 				s_saved_game_file_location entry;
 				memset(&entry, 0, sizeof(entry));
-				strncpy(entry.name, data.szSaveGameDirectory, sizeof(entry.name));
-				entry.name[sizeof(entry.name) - 1] = 0;
+				strncpy(entry.directory, data.szSaveGameDirectory, sizeof(entry.directory));
+				entry.directory[sizeof(entry.directory) - 1] = 0;
 				long type;
 				for (type = _saved_game_type_profile; type < k_saved_game_file_type_count; type++)
 				{
 					char path[k_saved_game_path_capacity];
 					path[0] = 0;
-					saved_game_compose_file_path(entry.name, path, type);
+					saved_game_compose_file_path(entry.directory, path, type);
 
 					// Build a file reference for the existence check. Its path and flags start empty.
 					s_storage_file_reference file;

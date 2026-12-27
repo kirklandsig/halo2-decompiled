@@ -21,7 +21,7 @@ enum
 };
 
 // Requests the geometry and material textures of the models collected by first_person_render_models_update.
-// Geometry can block on the last wait frame.
+// Geometry reads can block on the last frame of a cache wait for required loads.
 // @retail 0x3d600
 void first_person_models_request_resources(void)
 {

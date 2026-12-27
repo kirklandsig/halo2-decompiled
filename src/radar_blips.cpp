@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The motion sensor keeps a list of nearby objects for each local player and draws their fading blips
    on the HUD. Player hints also use the list to check for nearby enemies and enemy vehicles with boarding seats.
-   Start at motion_sensor_sample_players, at the end, which fills the lists on every tick, and at
+   Start at motion_sensor_sample_players, at the end, which samples the lists each tick, and at
    motion_sensor_render, which draws them. */
 
 #include "object_kinds.h"
@@ -245,7 +245,7 @@ bool motion_sensor_object_moving(long object_index)
 	}
 	if (((1 << object->type) & k_object_unit_mask) && object->player_index != NONE)
 	{
-		if (speed >= ((s_unit_player_settings *)g_globals_tag->player_information)->crouched_forward * k_sensor_player_speed_scale)
+		if (speed >= g_globals_tag->zoom_settings->crouched_forward * k_sensor_player_speed_scale)
 			result = true;
 	}
 	else
@@ -435,9 +435,11 @@ done:
 	return result;
 }
 
-// Tells whether an object shows on the sensor. Units holding the primary or offhand fire control or throwing
-// a grenade before release always show.
-// Otherwise units need movement or reported motion and active camouflage hides them outside multiplayer.
+// Tells whether an object passes the sensor's visibility test. Units holding the primary or offhand fire
+// control or throwing a grenade before release always pass.
+// Otherwise a unit must move fast enough here or have a report from the player's control input that it
+// moves fast enough. The report comes from the same speed test in motion_sensor_object_moving.
+// Active camouflage hides these units outside multiplayer.
 // Creatures need movement. The script flag g_motion_sensor_shows_all_objects overrides these restrictions.
 // @retail 0x1a20e6
 long __stdcall motion_sensor_object_visible(long object_index)
@@ -513,6 +515,7 @@ void motion_sensor_update_pulse(void)
 		g_motion_sensor_pulse_scale = k_sensor_pulse_final_scale;
 }
 
+// Returns squared distance in the horizontal plane, ignoring height.
 PRIVATE inline real point3f_planar_distance_squared(point3f const *from, point3f const *to)
 {
 	point2f offset;

@@ -1,5 +1,5 @@
-/* A simulation view queues game state and subsequent updates for a joining machine.
-   The queue wraps from the end of its storage back to the beginning. */
+/* A simulation view, the record for one remote machine, queues game state and subsequent updates
+   for a joining machine. The queue wraps from the end of its storage back to the beginning. */
 
 #ifndef RING_BUFFER_RECORD_H
 #define RING_BUFFER_RECORD_H

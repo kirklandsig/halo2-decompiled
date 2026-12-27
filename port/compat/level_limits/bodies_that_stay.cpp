@@ -10,7 +10,7 @@ enum { LIMIT = 850, LEFT = k_havok_world_entity_eviction_target, OBJECTS = LIMIT
 struct s_test_body
 {
 	hkEntity entity;
-	byte more[sizeof(s_physics_entity_view) - sizeof(hkEntity)];
+	byte more[sizeof(c_havok_entity_list_compactor) - sizeof(hkEntity)];
 	s_havok_entity_property component;
 };
 
@@ -81,7 +81,9 @@ static void port_test(void)
 {
 	static s_record_pool object_pool, component_pool;
 	static c_havok_body_group *active[1] = { &island };
-	static s_physics_world_view world;
+	// The test supplies just the lists without constructing the world's collision system.
+	static __m128 storage[sizeof(c_havok_world) / sizeof(__m128)];
+	c_havok_world &world = *(c_havok_world *)storage;
 	static s_tag_header_globals_physics_view globals;
 	static s_physics_effect_globals effect;
 
@@ -94,8 +96,8 @@ static void port_test(void)
 	for (long i = 0; i < OBJECTS; i++)
 		headers[i].object = (s_physics_object *)memory_before_a_wall(sizeof(s_object_common_datum));
 	world.active_islands.data = active;
-	world.active_islands.count = 1;
-	world.fixed_island = &fixed;
+	world.active_islands.size = 1;
+	world.fixed_island_bodies = &fixed;
 	g_physics_simulation_world = (hkWorld *)&world;
 	effect.effect_index = NONE;
 	globals.effect = &effect;

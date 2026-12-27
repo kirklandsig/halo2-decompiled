@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // Closest point queries and linear casts use the tree to limit detailed tests to nearby children.
+// A key identifies a child within the collection. A collector receives the hits.
 // havok_tree_query_linear_cast and havok_tree_query_closest_points work directly. They filter the child
 // keys and select a test for each pair of shape types. havok_tree_agent_closest_points is the query of a
 // tree agent, which keeps an agent for each nearby child and reuses it.
@@ -11,6 +12,8 @@
 #include "havok_timer_marks.h"
 #include "havok_agent_queries.h"
 #include "havok_agent_table.h"
+#include "havok_dispatcher_views.h"
+#include "layout_checks.h"
 #include "havok_relative_bounds.h"
 #include "havok_query_transform.h"
 #include "havok_tree_commands.h"
@@ -85,7 +88,7 @@ public:
 	virtual void query_box_slot() {}
 	virtual void overlapping_keys(s_havok_relative_bounds const *bounds, s_havok_key_array_with_buffer *keys) const {}
 
-	// The collection can build the requested child in the caller's buffer.
+	// Returns the child shape for the given key. The collection can build it in the caller's buffer.
 	virtual c_havok_distance_shape_view const *part(long key, char *buffer) const { return 0; }
 };
 
@@ -117,20 +120,20 @@ public:
 		c_havok_distance_shape_view const *container, long key) const = 0;
 };
 
-typedef void (__cdecl *t_havok_closest_points_query)(s_havok_child_query_body const *a,
-	s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
+typedef void (__cdecl *t_havok_closest_points_query)(s_havok_child_query_body const *other_body,
+	s_havok_child_query_body const *child_body, s_havok_distance_query_input const *input, void *collector);
 
 // The optional second collector receives contacts at the start of the cast.
-typedef void (__cdecl *t_havok_linear_cast_query)(s_havok_child_query_body const *a,
-	s_havok_child_query_body const *b, s_havok_distance_query_input const *input,
-	void *collector, void *second_collector);
+typedef void (__cdecl *t_havok_linear_cast_query)(s_havok_child_query_body const *other_body,
+	s_havok_child_query_body const *child_body, s_havok_distance_query_input const *input,
+	void *collector, void *start_collector);
 
 // This view of s_havok_collision_dispatcher names the tables for closest points and linear casts. The type
 // flags and the tables for agent creation and penetration tests precede them.
 // The first shape's type selects the row and the child's type selects the column.
 struct s_havok_distance_and_cast_table
 {
-	char unknown0[0x218c];
+	char dispatcher_header_and_first_two_tables[offsetof(s_havok_agent_reset_view, closest)];
 	t_havok_closest_points_query closest_point_handlers[s_havok_collision_dispatcher::k_havok_shape_type_count]
 		[s_havok_collision_dispatcher::k_havok_shape_type_count];
 	t_havok_linear_cast_query linear_cast_handlers[s_havok_collision_dispatcher::k_havok_shape_type_count]
@@ -149,34 +152,34 @@ struct s_havok_distance_query_input
 // @retail 0x2ea640
 void __cdecl havok_tree_query_linear_cast(void const *other_body, void const *tree_body, void const *cast_input, void *collector, void *start_collector)
 {
-	s_havok_child_query_body const *a = (s_havok_child_query_body const *)other_body;
-	s_havok_child_query_body const *b = (s_havok_child_query_body const *)tree_body;
+	s_havok_child_query_body const *moving_body = (s_havok_child_query_body const *)other_body;
+	s_havok_child_query_body const *tree_side = (s_havok_child_query_body const *)tree_body;
 	s_havok_distance_query_input const *input = (s_havok_distance_query_input const *)cast_input;
 	havok_timer_add_mark("LtBvTree");
 	s_havok_relative_bounds bounds;
-	havok_compute_swept_bounds(a, b, input, &bounds);
-	c_havok_distance_tree_shape const *tree = (c_havok_distance_tree_shape const *)b->shape;
+	havok_compute_swept_bounds(moving_body, tree_side, input, &bounds);
+	c_havok_distance_tree_shape const *tree = (c_havok_distance_tree_shape const *)tree_side->shape;
 	s_havok_key_array_with_buffer keys;
 	tree->overlapping_keys(&bounds, &keys);
 	havok_timer_add_mark("StNarrowPhase");
-	long const kind_a = ((c_havok_distance_shape_view const *)a->shape)->kind();
+	long const kind_a = ((c_havok_distance_shape_view const *)moving_body->shape)->kind();
 	s_havok_child_query_body child;
 	long const *key = keys.data;
 	long const *const end = key + keys.size;
 	c_havok_distance_shape_view const *container = tree->container;
-	child.parent = b;
-	child.placement = b->placement;
+	child.parent = tree_side;
+	child.placement = tree_side->placement;
 	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
 	for (; key != end; ++key)
 	{
-		if (input->filter->accepts(input, a, b, container, *key).value)
+		if (input->filter->accepts(input, moving_body, tree_side, container, *key).value)
 		{
 			c_havok_distance_shape_view const *shape = container->part(*key, buffer);
 			s_havok_child_shape_key const geometry = { shape, *key };
 			static_cast<s_havok_child_shape_key &>(child) = geometry;
 			long const kind_b = shape->kind();
 			t_havok_linear_cast_query query = input->dispatcher->linear_cast_handlers[kind_a][kind_b];
-			query(a, &child, input, collector, start_collector);
+			query(moving_body, &child, input, collector, start_collector);
 		}
 	}
 	havok_timer_add_mark("lt");
@@ -190,6 +193,7 @@ void c_havok_tree_closest_points::havok_tree_agent_closest_points(
 	void const *other_body, void const *tree_body, void const *input, void *collector)
 {
 	havok_timer_try_append("LtBvTree");
+	// The updater and the closest point query share the same list of child agents.
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(other_body, tree_body, input,
 		havok_create_pair_agent);
 	havok_timer_try_append("StNarrowPhase");

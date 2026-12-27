@@ -12,9 +12,9 @@ enum
 {
 	_ai_message_none = 0,
 	_ai_message_team_incident = 1,
-	_ai_message_accepted_2 = 2,
+	_ai_message_handled_no_change_2 = 2,
 	_ai_message_report_object = 3,
-	_ai_message_accepted_4 = 4,
+	_ai_message_handled_no_change_4 = 4,
 	_ai_message_joint_invitation = 5,
 	_ai_message_ally_death = 6
 };
@@ -30,15 +30,23 @@ enum
 
 enum { _ai_sound_dialogue = 1 };
 
-enum { _dialogue_vehicle_upright = 0x55 };
+/* Events that more than one file names. The number selects a group of rules in the dialogue tag. */
+enum
+{
+	_dialogue_vehicle_upright = 0x55,
+	_dialogue_reached_cover = 0x8a,
+	_dialogue_ranged_attack = 0x96,
+	_dialogue_allegiance_change = 0xc2,
+	_dialogue_alliance_at_peace = 0xc4
+};
 
 /* The speaker can send this message to listeners with a line. In an object report,
-   target_index names the object. A joint invitation starts at target_index and uses
+   target_index names the object. An invitation to act together starts at target_index and uses
    the last 12 bytes for the behavior type, joint index and expiration tick. */
 struct s_ai_event_payload
 {
 	long message_type;
-	long stalk_prop_ref_index; /* The stalking invitation supplies the actor's prop reference here. */
+	long stalk_prop_ref_index; /* The stalking leader's link to the group's record of the target. */
 	union
 	{
 		long target_index;
@@ -83,10 +91,10 @@ bool __stdcall vocalization_request(short event_type, long event_target_index, l
    and dispatch it to the actor's clump (the group that shares its targets) without a hearing test.
    Dispatch succeeds even if nobody receives the message. */
 bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,
-	long source_index, long event_detail);
+	long source_object_index, long event_detail);
 
 /* Returns true if the squad's line is accepted immediately or queued.
-   The dialogue rules choose the speaker. Event groups 0x77 and 0x78 require a squad
+   The dialogue rules choose the speaker. Order dialogue choices 9 and 10 require a squad
    with a team that is not hostile to the players (team 1). */
 bool __fastcall ai_dialogue_request_squad_line(long squad_index, short event_type);
 

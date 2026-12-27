@@ -1,4 +1,5 @@
-/* A unit's hands select inventory slots. Each slot holds a weapon object index or NONE. */
+/* Finds a weapon by inventory slot and checks whether a hand's overheated weapon still awaits recovery.
+   Each hand selects a slot. Each slot holds a weapon object index or NONE. */
 
 #ifndef UNIT_WEAPON_QUERIES_H
 #define UNIT_WEAPON_QUERIES_H

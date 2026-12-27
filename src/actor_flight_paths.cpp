@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* path_build_flight_route first tries a straight flight to the destination or to the start
    of a perch or landing animation. If the way is blocked, path_find_firing_position_detour
-   looks for a route through flight points linked to the firing area. */
+   looks for a route through flight points linked to the firing area.
+   A node binding ties a point to a moving object. Unbound points use world coordinates. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -35,7 +36,7 @@ enum
 
 #define k_perch_approach_distance 1.5f
 
-// Flight writes the start point and output index separately. s_path_result_view writes the whole node.
+// Flight writes the start point and its node binding separately. s_path_result_view writes the whole node.
 // Like s_actor_move_request, this view starts at s_actor_view::has_valid_path.
 struct s_flight_path_result
 {
@@ -45,7 +46,7 @@ struct s_flight_path_result
 	long path_destination_sector_index;
 	real path_destination_gap;
 	point3f path_start;
-	short path_start_output_index;
+	short path_start_binding_index;
 	byte unknown2a[2];
 	bool is_path_complete;
 	char path_count;
@@ -74,16 +75,18 @@ PRIVATE __forceinline real path_waypoint_distance_squared(point3f const *from, p
 	return offset_x * offset_x + (offset_y * offset_y + offset_z * offset_z);
 }
 
+// Sets a waypoint in world coordinates with no node binding, surface or sector.
 PRIVATE __forceinline void path_initialize_world_step(s_actor_point_entry *step, point3f const *position)
 {
 	step->type = NONE;
 	step->surface_index = NONE;
 	step->point.point = *position;
-	step->point.output_index = NONE;
-	step->node_index = NONE;
+	step->point.binding_index = NONE;
+	step->sector_index = NONE;
 	step->unused_step_value = 0;
 }
 
+// Returns the straight-line distance between waypoints in world units.
 PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f const *from)
 {
 	real offset_x = to->x - from->x;
@@ -110,6 +113,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 	// Only a fixed firing position in this structure can use the area links.
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	s_firing_position_flight_tables *flight_block = NULL;
+	// The flight tables occupy part of the structure's pathfinding data.
 	if (structure->pathfinding_count > 0)
 		flight_block = (s_firing_position_flight_tables *)structure->pathfinding;
 	if (flight_block && flight_block->flight_table_count > 0 &&
@@ -292,9 +296,10 @@ struct s_actor_flight_request
 };
 CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 
-// Builds a direct flight route or looks for a detour through flight points if the way is blocked.
-// Uses the perch or landing animation's start when available. A final perch approach can override the facing.
-// Returns true if a route exists, even if the last step does not fit.
+// Builds a flight route and returns true if a route exists, even if the last step does not fit.
+// Tries a direct flight first. If the way is blocked, a fixed firing position allows a detour
+// through flight points. Uses the perch or landing animation's start when available.
+// A final perch approach can override the facing.
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
 	s_path_node_position const *requested_point, s_reference reference, s_flight_point_list *reachability,
@@ -331,13 +336,13 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		}
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(request->firing_position_reference);
 		vector3f relative_facing;
-		if (!path_node_vector_from_world(position_definition->output_index,
+		if (!path_node_vector_from_world(position_definition->binding_index,
 			&alignment_direction, &relative_facing))
 			goto use_requested_point;
-		if (!path_node_point_from_world(position_definition->output_index,
+		if (!path_node_point_from_world(position_definition->binding_index,
 			&animation_position, &final_point.point))
 			goto use_requested_point;
-		final_point.output_index = position_definition->output_index;
+		final_point.binding_index = position_definition->binding_index;
 		point3f approach_position;
 		/* The optional approach point lies 1.5 units from the animation start along the perch facing. */
 		approach_position.x = animation_position.x + facing.i * k_perch_approach_distance;
@@ -349,10 +354,10 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 			request->has_facing_override = true;
 			request->goal_facing = alignment_direction;
 		}
-		else if (path_node_point_from_world(position_definition->output_index,
+		else if (path_node_point_from_world(position_definition->binding_index,
 			&approach_position, &approach_point.point))
 		{
-			approach_point.output_index = final_point.output_index;
+			approach_point.binding_index = final_point.binding_index;
 			has_approach_point = true;
 		}
 		goto plan_route;
@@ -377,10 +382,10 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		if (!path_align_animation_starts(actor_index, _animation_mode_flying, _animation_land, _animation_mode_flying, _animation_idle,
 			&marker_position, &alignment_direction, &animation_position, NULL, &facing, NULL))
 			goto use_requested_point;
-		if (!path_node_point_from_world(position_definition->output_index,
+		if (!path_node_point_from_world(position_definition->binding_index,
 			&animation_position, &final_point.point))
 			goto use_requested_point;
-		final_point.output_index = position_definition->output_index;
+		final_point.binding_index = position_definition->binding_index;
 		goto plan_route;
 	}
 use_requested_point:
@@ -389,16 +394,16 @@ use_requested_point:
 plan_route:
 	// Test in world coordinates but keep the destination relative to its node.
 	point3f final_position;
-	if (final_point.output_index != NONE)
+	if (final_point.binding_index != NONE)
 	{
-		if (!path_node_point_to_world(final_point.output_index, &final_point.point, &final_position))
+		if (!path_node_point_to_world(final_point.binding_index, &final_point.point, &final_position))
 			final_position = final_point.point;
 	}
 	else
 		final_position = final_point.point;
 	route->path_start = *start_position;
 	route->path_destination = final_point;
-	route->path_start_output_index = NONE;
+	route->path_start_binding_index = NONE;
 	route->path_destination_sector_index = NONE;
 	route->path_index = 0;
 	route->path_destination_gap = 0.0f;
@@ -409,7 +414,7 @@ plan_route:
 	{
 		route->path_entries[0].type = NONE;
 		route->path_entries[0].point = final_point;
-		route->path_entries[0].node_index = NONE;
+		route->path_entries[0].sector_index = NONE;
 		route->path_entries[0].surface_index = NONE;
 		route->path_count = 1;
 		route->is_path_complete = true;
@@ -440,7 +445,7 @@ plan_route:
 			{
 				route->path_entries[route->path_count - 1].type = NONE;
 				route->path_entries[route->path_count - 1].point = final_point;
-				route->path_entries[route->path_count - 1].node_index = NONE;
+				route->path_entries[route->path_count - 1].sector_index = NONE;
 				route->path_entries[route->path_count - 1].surface_index = NONE;
 			}
 		}
@@ -461,15 +466,15 @@ plan_route:
 		approach_step->type = NONE;
 		approach_step->surface_index = NONE;
 		approach_step->point = approach_point;
-		approach_step->node_index = NONE;
+		approach_step->sector_index = NONE;
 		approach_step->unused_step_value = 0;
 	}
 	route->has_valid_path = is_found;
 	if (!is_found)
 	{
 		// Clearing the route clears this mask too, so each failed flight leaves it at one as in the original.
-		short *path_exclusion_mask = (short *)(g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view) +
-			(long)offsetof(s_actor_view, path_exclusion_mask));
+		short *path_exclusion_mask = &((s_actor_view *)(g_actors->data +
+			(actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view)))->path_exclusion_mask;
 		if (++*path_exclusion_mask > k_last_path_exclusion_mask)
 			*path_exclusion_mask = 0;
 	}

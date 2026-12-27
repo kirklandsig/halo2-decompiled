@@ -230,12 +230,13 @@ bool __fastcall network_session_manager_get_hosted_session(c_network_game_sessio
 void __fastcall session_property_value_set_gathering(s_session_property_value *value, long remaining_gather_time);
 void __fastcall session_property_value_set_waiting_to_start(s_session_property_value *value, long remaining_start_time);
 
-/* Clamp both search steps to 0 through 15, results to 0 through 63 and players to 0 through 1023. */
+/* Reports that matchmaking is searching for games. Clamps both search steps to 0 through 15,
+   results to 0 through 63 and players to 0 through 1023. */
 void __fastcall session_property_value_set_searching(
 	s_session_property_value *value, long search_step, long maximum_search_step, long valid_result_count,
 	long public_player_count);
 
-/* Clear all counts and timers while waiting for members. */
+/* Reports that matchmaking is waiting for members to be ready and clears all counts and timers. */
 void __fastcall session_property_value_set_waiting_for_members(s_session_property_value *value);
 
 /* Initializes the session manager and always returns true.

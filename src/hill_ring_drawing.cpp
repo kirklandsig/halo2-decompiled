@@ -3,6 +3,7 @@
    The band fades with distance from the camera. */
 
 #include "tag_groups.h"
+#include "tag_links.h"
 #include "base_definitions.h"
 #include "render_globals_definition.h"
 #include "globals.h"
@@ -27,7 +28,6 @@
 
 enum
 {
-	k_shader_range_index_mask = 0x1ff,
 	_ring_vertex_format = 59,
 	_ring_position_register = 0,
 	_ring_color_register = 11,
@@ -38,9 +38,10 @@ enum
 CHECK_OFFSET(s_shader_entry, input_count, 4);
 CHECK_OFFSET(s_shader_entry, inputs, 8);
 
+// Returns the map data for a tag index.
 PRIVATE inline byte *polygon_tag(long index)
 {
-	return g_tag_instances[index & 0xffff].bytes;
+	return g_tag_instances[index & k_tag_index_mask].bytes;
 }
 
 // Round the number of texture repeats to an integer.
@@ -61,6 +62,7 @@ PRIVATE inline long polygon_round(real repetitions)
 /* The ring stops drawing when the camera reaches 2.5 radii from the center. */
 real g_hill_ring_fade_radius_scale = 1.5f;
 
+// Returns horizontal distance. The fade ignores the height of the camera and the ring.
 PRIVATE inline real planar_distance(point2f const *first, point2f const *second)
 {
 	double x = (double)first->x - (double)second->x;
@@ -72,9 +74,9 @@ PRIVATE inline real planar_distance(point2f const *first, point2f const *second)
 // Horizontal distance from the camera to the center sets the fade range.
 // Distance to each vertex controls the opacity there.
 // @retail 0x19f680
-void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_record,
+void hill_ring_draw(long material_tag, long group, long stage, long pass, void *sort_record,
 	point2f const *vertices, long count, point3f const *center, real radius,
-	real perimeter, point3f const *color, real height)
+	real perimeter, point3f const *rgb_color, real height)
 {
 	// Outside the hill, the distance at which vertices begin to fade shrinks toward zero.
 	real inner_radius = radius - k_ring_radius_inset;
@@ -92,20 +94,23 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		// Select the draw variant, then follow the material template to its pass.
 		shader_inputs_set_context(0);
 		vertex_compression_set_constants(0, 0);
-		material_pass_select(tag, group, ((s_sorted_draw_record_view *)sort_record)->variant, stage, pass);
-		long material = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
+		material_pass_select(material_tag, group, ((s_sorted_draw_record_view *)sort_record)->variant, stage, pass);
+		long material = material_tag == NONE ? render_globals_get()->default_material.tag_index : material_tag;
 		s_material_shader_data const *reference;
+		// Only this lookup treats the low half of the tag index as signed.
 		dword material_group = g_tag_instances[(short)material].group_tag;
 		if (material_group == _tag_code_particle_model || material_group == _tag_code_particle)
 			reference = (s_material_shader_data const *)particle_get_tag_interface(material)->shader_reference();
 		else
 			reference = ((s_material_shader *)polygon_tag(material))->data;
 		s_shader_pass_tables *tables = ((s_material_shader_template *)polygon_tag(reference->template_index))->tables;
-		long first_stage = tables->groups[group].stage_range & k_shader_range_index_mask;
+		long first_stage = tables->groups[group].stage_range & k_shader_range_first_mask;
 
-		// Byte strides keep the index additions ahead of the table loads.
+		// The stage is relative to the group and the pass is relative to that stage.
+		// Byte strides keep the index additions ahead of the table loads to match the original's code.
+		// These read stage_ranges[first_stage + stage] and passes[first_pass + pass].pass_tag.
 		long first_pass = *(word *)((byte *)tables->stage_ranges +
-			(first_stage + stage) * (long)sizeof(word)) & k_shader_range_index_mask;
+			(first_stage + stage) * (long)sizeof(word)) & k_shader_range_first_mask;
 		long pass_tag = ((s_shader_pass_entry *)((byte *)tables->passes +
 			(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
 		s_shader_entry *program = ((s_shader_tag *)polygon_tag(
@@ -116,6 +121,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		long uv_register = NONE;
 		for (long i = 0; i < input_count; ++i)
 		{
+			// The input codes are compared as signed shorts.
 			if (((short *)program->inputs)[i] == _vertex_input_type_texture_coordinates)
 			{
 				uv_register = i;
@@ -154,7 +160,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 			point3f bottom = { vertices[index].x, vertices[index].y, center->z };
 			point3f top = bottom;
 			top.z += height;
-			D3DDevice_SetVertexData4f(_ring_color_register, color->x, color->y, color->z, alpha);
+			D3DDevice_SetVertexData4f(_ring_color_register, rgb_color->x, rgb_color->y, rgb_color->z, alpha);
 			if (uv_register != NONE)
 				D3DDevice_SetVertexData2f(uv_register, texture_position, 1.0f);
 			D3DDevice_SetVertexData4f(_ring_position_register, bottom.x, bottom.y, bottom.z, 1.0f);

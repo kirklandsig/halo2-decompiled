@@ -75,9 +75,9 @@ long __fastcall session_peer_map_find_machine(s_session_peer_map *map, const s_s
 bool __fastcall session_peer_map_update_reachable(
 	s_session_member_identity *first, s_session_peer_map *map, s_session_member_identity *second);
 
-/* Records whether a machine agrees on the proposed host. Returns true when its vote changes, so that the
-   election can restart its stability timer. A new vote in favor counts as a change even when the machine
-   list is full and cannot record it. */
+/* Records whether a machine agrees on the proposed host and returns true when its vote changes.
+   The election uses that result to restart its stability timer. A new vote in favor counts as a
+   change even when the machine list is full and cannot record it. */
 bool __fastcall session_peer_map_set_agreement(
 	s_session_peer_map *map, const s_session_member_identity *member, bool agrees);
 
@@ -88,7 +88,7 @@ long __stdcall session_summary_find_party(s_session_summary *summary, const s_se
 /* Returns true if any of these players is already in the summary. */
 bool __fastcall session_summary_has_any_player(s_session_summary *summary, const XUID *users, long user_count);
 
-/* Return the first party with this clan ID, or NONE. */
+/* Return the index of the first party in the summary with this clan ID, or NONE. */
 long __fastcall session_summary_find_party_by_clan(s_session_summary *summary, const XUID *group_id);
 
 /* Return the highest playlist level in this party, or NONE if no player has one. */

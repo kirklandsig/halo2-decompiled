@@ -67,6 +67,7 @@ enum
 #define k_priority_packets_per_second 4.0f
 #define k_immediate_packet_rate -1.0f
 
+// Returns the first occupied channel for this connection, or NONE.
 static __forceinline long network_observer_channel_from_connection(s_network_observer *observer, long connection_index)
 {
 	long result = NONE;
@@ -238,14 +239,14 @@ bool s_network_observer::build_packet(long connection_index,
 			if (burst_limit >= 0 && packet_bytes >= 0)
 			{
 				long pending_bytes = link_connection_get_reliable_bytes(connection);
-				long pending_messages = link_connection_get_reliable_pending(connection);
-				if (pending_messages > 0 && pending_bytes + packet_bytes > burst_limit)
+				long pending_packets = link_connection_get_reliable_pending(connection);
+				if (pending_packets > 0 && pending_bytes + packet_bytes > burst_limit)
 				{
 					long burst_remaining = burst_limit - pending_bytes;
 					long headroom = burst_remaining - k_packet_overhead_bytes;
 					// The remaining budget must cover the average size of a pending packet.
 					// Packets acknowledged ahead of a gap still count until the gap closes.
-					if (burst_remaining < pending_bytes / pending_messages)
+					if (burst_remaining < pending_bytes / pending_packets)
 						send = false;
 					else if (headroom < k_minimum_payload_bytes)
 						send = false;

@@ -80,11 +80,13 @@ void __fastcall objects_update_after_physics();
 void __fastcall objects_run_tick_updates();
 
 /* Runs deferred updates for active, awake objects that are not marked for deletion. Pending shots fire
-   before marked objects and their children are freed. Garbage collection comes last. */
+   before marked objects and their remaining children are freed. A distributed client first detaches
+   children that have their own replication entities. Garbage collection comes last. */
 void __fastcall objects_finish_tick();
 
 /* Updates registered objects according to the result of object_is_in_clusters with the current set.
-   Objects that pass become active. Active objects that fail become inactive or get marked for deletion.
+   An inactive object that passes becomes active if it has a cluster and no parent.
+   Active objects that fail become inactive or get marked for deletion.
    Client copies can activate but never deactivate or get marked for deletion here.
    The callback ignores previous and count. */
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count);

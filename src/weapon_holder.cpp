@@ -18,7 +18,8 @@
 #include "items.h"
 
 // The state of one barrel: a view of s_weapon_barrel in weapons.cpp that reads state as an unsigned byte.
-// The timer counts ticks since the last shot attempt. Whole units of shots_due pay for extra shots on a firing tick.
+// The timer counts ticks spent waiting between shot attempts in a burst. It stops at 127.
+// Whole units of shots_due pay for extra shots on a firing tick.
 struct s_weapon_barrel_view
 {
 	signed char timer;

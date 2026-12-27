@@ -1,5 +1,5 @@
-/* What screens and windows share: the lookup of a screen's definition by its ID, the check for screens behind a
-   window, and the strength of the background tint and blur as a screen opens and closes. */
+/* What screens and windows share: the lookup of a screen's definition by its ID, the checks for screens in front of
+   or behind a window, and the strength of the background tint and blur as a screen opens and closes. */
 
 #ifndef SCREEN_WIDGET_CORE_H
 #define SCREEN_WIDGET_CORE_H
@@ -17,7 +17,8 @@ s_screen_definition *__fastcall screen_get_definition(c_ui_screen *screen);
 long __fastcall screen_definition_get_block_value(
 	s_screen_definition *definition, long block_index, long index);
 
-/* Return true if a lower-numbered channel has a current or queued screen in the same window slot. */
+/* Return true if a lower-numbered channel has a current or queued screen in the same window slot.
+   Lower channel numbers in e_window_channel sit in front of this screen. */
 bool __fastcall screen_lower_channel_window_in_use(c_ui_screen *screen);
 
 /* Tells the tint and blur whether a current or queued screen lies behind this one in the same slot.

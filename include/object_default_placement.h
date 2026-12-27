@@ -1,6 +1,8 @@
-/* A short view of an object for scripts that move it: the flags for its placement and its physics. A script can
-   move an object to a flag of a cutscene. A scripted animation relative to another object first moves its unit
-   to the map origin, facing along the first axis. Both put an object whose placement is hidden back into the map. */
+/* Gives scripts access to the placement and physics flags of an object they move.
+   A cutscene flag specifies a position and facing on the map. A script can move an object there
+   or turn it to face that direction. A scripted animation relative to another object first moves
+   the unit or scenery to the map origin, facing along the first axis. Both operations can put
+   an object whose placement is hidden back into the map. */
 
 #ifndef OBJECT_DEFAULT_PLACEMENT_H
 #define OBJECT_DEFAULT_PLACEMENT_H
@@ -13,8 +15,9 @@
 #include "object_velocity_change.h"
 #include "simulation_entity_create.h"
 
-/* The reset reads placement and physics bits directly from this view of s_object_common_datum.
-   Placement controls entry into clusters. The separate visibility bit is tested by object_or_parent_hidden. */
+/* Scripts that move an object or start a relative animation read placement and physics bits directly from this
+   view of s_object_common_datum. Placement controls entry into clusters, the regions of the map joined by
+   portals. The separate visibility bit is tested by object_or_parent_hidden. */
 struct s_object_default_placement_view
 {
 	byte unknown000[4];

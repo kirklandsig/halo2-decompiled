@@ -35,6 +35,7 @@ enum
 bool actor_choose_firing_position(long actor_index, s_actor_firing_position_state *state)
 {
 	s_actor_view *actor = actor_get(actor_index);
+	// The prop reference links the actor to its observations of the target.
 	s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 	s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop);
 	s_reference previous_position = actor->claimed_firing_position;
@@ -87,7 +88,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 	else
 	{
 		// A pose that fits but has no path rules out using this position without cover.
-		bool has_usable_pose = false;
+		bool has_fitting_pose = false;
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(chosen_position);
 		bool has_pose_goal = false;
 		if (candidate.cover_side != _cover_side_none &&
@@ -95,16 +96,16 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 		{
 			has_pose_goal = actor_set_cover_pose_goal(&candidate, actor_index, chosen_position,
 				usable_markers, true, &state->point, &state->cover_facing,
-				&state->cover_pose_type, &has_usable_pose);
+				&state->cover_pose_type, &has_fitting_pose);
 			if (has_pose_goal)
 			{
 				state->has_cover_goal = true;
 				state->was_pose_requested = false;
 			}
-			else if (has_usable_pose)
+			else if (has_fitting_pose)
 				chosen_position = g_firing_position_none;
 		}
-		if (!has_usable_pose && !has_pose_goal)
+		if (!has_fitting_pose && !has_pose_goal)
 			chosen_position = actor_adopt_firing_position(actor_index, chosen_position, previous_owner, scratch, path_found, true);
 
 		if (!REFERENCE_EQUAL(chosen_position, previous_position))

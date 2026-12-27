@@ -16,6 +16,7 @@
 #include "path_node_bindings.h"
 #include "scenario_flocks.h"
 
+// Starts a walk over the squad pool if the AI is active.
 PRIVATE inline void squad_walk_begin(s_squad_pool_iterator *iterator)
 {
 	if (g_ai_shared_state->active)
@@ -66,7 +67,8 @@ void ai_reassign_squads_and_flocks()
 				{
 					if (!actor_update_bsp_locations(actor_cursor.actor_index))
 					{
-						// The actor saves its squad before squad_remove_actor clears squad_index.
+						// The actor saves its squad in actor->intended_squad_index before
+						// squad_remove_actor clears squad_index.
 						// Byte addressing keeps the actor pointer live across the location check.
 						*(long *)((byte *)actor + (long)offsetof(s_actor_datum, intended_squad_index)) =
 							actor->squad_index;

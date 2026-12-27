@@ -20,7 +20,7 @@ c_physics_shape_list::~c_physics_shape_list()
 		if (child->reference_count == 0)
 		{
 			// The first virtual slot invokes the deleting destructor without a null check.
-			((c_havok_list_child_destructor *)child)->destroy(k_havok_list_free_storage_flag);
+			((c_havok_list_child_destructor *)child)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 }

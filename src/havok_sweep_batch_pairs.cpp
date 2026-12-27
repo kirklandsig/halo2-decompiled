@@ -1,12 +1,15 @@
 // @flags /O2 /GL- /GX
 // The sweep finds overlaps that begin or end when a batch of boxes changes.
 // It reports box pairs to the caller and tracks grid cell membership separately.
+// havok_sweep_report_batch_pairs scans along x. A slot is an endpoint's position in that sorted list.
 
 #include "havok_sweep_batches.h"
 #include "havok_sweep_search.h"
 
 enum
 {
+	// Number of packed endpoints before the open list needs to grow.
+	k_havok_sweep_initial_open_capacity = 0x100,
 	// Set in the value of an open interval that still has to be tested against the current batch box.
 	k_havok_sweep_open_untested_flag = 2
 };
@@ -14,13 +17,13 @@ enum
 // Orders entries by their lower x slot. The range includes both low and high.
 void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int low, int high, c_havok_sweep_endpoint_search order);
 
-__forceinline void havok_sweep_append_open_interval(s_havok_long_array &array, long value)
+__forceinline void havok_sweep_append_open_interval(s_havok_long_array &array, long packed_endpoint)
 {
 	if (array.size == (long)(array.capacity_and_flags & k_havok_array_capacity_mask))
 	{
 		havok_array_double_capacity(&array, sizeof(long));
 	}
-	array.data[array.size] = value;
+	array.data[array.size] = packed_endpoint;
 	array.size++;
 }
 
@@ -77,9 +80,12 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 	if (count > 1)
 	{
 		long const last = count - 1;
+		// The lower x slot occupies the sort key in each endpoint.
 		havok_sweep_sort_start_slots((s_havok_sweep_sort_entry *)endpoints, 0, last, order);
 	}
-	s_havok_stack_long_array open(0x100);
+
+	// Each long in the open list packs the coordinate and box index of one endpoint.
+	s_havok_stack_long_array open(k_havok_sweep_initial_open_capacity);
 	long cursor = 1;
 	for (long remaining = count; remaining > 0; remaining--)
 	{
@@ -111,6 +117,8 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 				cursor++;
 			} while (cursor != box.slots[_havok_sweep_slot_lower_x]);
 		}
+
+		// The open list already accounts for x, so only y and z can rule out a pair.
 		s_havok_sweep_overlap_pair pair;
 		pair.first = (long *)box.owner;
 		long const open_count = open.size;
@@ -128,6 +136,7 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 				}
 			}
 		}
+
 		// Scan ahead without moving the sweep cursor past the next batch box.
 		for (long k = ++cursor; k < box.slots[_havok_sweep_slot_upper_x]; k++)
 		{

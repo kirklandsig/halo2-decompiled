@@ -8,8 +8,9 @@
 void __cdecl havok_capsule_sphere_closest_points(
 	void const *capsule_body, void const *sphere_body, void const *input, void *collector);
 
-/* Casts the sphere along the reversed path and restores capsule-first results. The optional start
-   collector receives the starting contact if its separation is below tolerance, even on a miss. */
+/* Casts the capsule against the sphere. It sweeps the sphere along the reversed path and restores
+   capsule-first results. The optional start collector receives the starting contact if its separation
+   is below tolerance, even on a miss. */
 void __cdecl havok_capsule_sphere_linear_cast(
 	void const *capsule_body, void const *sphere_body, void const *input, void *collector, void *start_collector);
 

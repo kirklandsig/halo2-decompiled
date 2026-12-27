@@ -42,11 +42,12 @@ def check_program(folder):
     assert console.parts == [(0x101000, 300, 80, 0), (0x102000, 400, 16, 1)]
     assert console.read_function(0x101000) == ({0x101040}, set(), 0, 2)
     assert console.works_on(0x101000) == {0x102000: 31}
-    console.code[0x101040] = [("ret", ""), ("ret", "0x4")]
+    console.code[0x101040] = [(0x101040, "ret", ""), (0x101041, "ret", "0x4")]
     assert console.read_function(0x101040) == (set(), set(), 0, None)
     # Rejection keeps earlier facts and stops before the conflicting return.
     for rejected in [("call", "eax"), ("jmp", "eax"), ("hlt", ""), ("mov", "fs:0x102001")]:
-        console.code[0x101040] = [("mulss", "[0x10201f]"), ("ret", "0x4"), rejected, ("ret", "")]
+        console.code[0x101040] = [(0x101040 + i, *instruction) for i, instruction in enumerate(
+            [("mulss", "[0x10201f]"), ("ret", "0x4"), rejected, ("ret", "")])]
         assert console.read_function(0x101040) == (None, {(0x102000, 31)}, 1, 1)
 
 

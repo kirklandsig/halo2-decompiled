@@ -15,7 +15,7 @@ struct s_shape_material
 {
 	byte unknown00[4];
 	short material_index; /* physics model material, NONE if absent */
-	short material; /* global surface material index */
+	short surface_material_index; /* global surface material index */
 	long unknown08;
 	real friction;
 	real restitution;

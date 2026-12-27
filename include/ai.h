@@ -133,8 +133,7 @@ void __fastcall ai_spawn_swarm_from_effect(
    for a swarm. On failure, leaves the output unchanged. */
 bool __fastcall ai_has_checkpoint_threat(long *unit_index);
 
-/* Tells whether an enemy threatens a player, so that the other player cannot respawn there in a
-   cooperative game. */
+/* Returns true if an enemy threatens any player enough to block a cooperative respawn. */
 bool __fastcall ai_is_respawn_blocked(void);
 
 /* Updates the firing actor's count of shots falling short during a stationary burst.

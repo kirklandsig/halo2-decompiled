@@ -2,10 +2,13 @@
 /* Samples an animation at a frame: decodes the rotation, translation and scale of its nodes, and writes,
    blends or overlays them onto a set of node transforms. Start at animation_graph_sample_frame.
    animation_sample_clip_nodes fills g_sampling_settings, and animation_dispatch_node_sampler runs the
-   sampler those settings call for. The table of the animation codecs, the formats in which animations
+   sampler those settings call for. Each node is a joint in the skeleton. For aiming,
+   animation_sample_aiming_screen mixes poses from a grid of yaw and pitch angles.
+   The table of the animation codecs, the formats in which animations
    are stored, and the combining of node masks are here too. */
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include "animation_graph_lookups.h"
 #include "animation_node_decoders.h"
 #include "real_math_types.h"
@@ -17,8 +20,10 @@
 #include "animation_keyframe_decoders.h"
 #include "animation_uncompressed_decoders.h"
 #include "value_limits.h"
+#include "estimate_instructions.h"
+#include "port_differences.h"
 
-/* the last callback of every codec; it always returns 0 */
+/* Does nothing and always returns 0. This is the last callback of every codec. */
 char __stdcall animation_codec_noop(long unused1, long unused2, long unused3, long unused4);
 
 extern char const g_animation_codec_blend_screen_name[] = "_blend_screen_codec";
@@ -88,21 +93,25 @@ bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animat
 
 void node_mask_and(dword *mask, dword const *other);
 
+// Returns the total byte count of the clip data blocks.
 PRIVATE inline long animation_data_size(s_animation_data_sizes const *sizes)
 {
 	return sizes->static_node_flags_size + sizes->animated_node_flags_size + sizes->movement_data_size +
 		sizes->position_data_size + sizes->static_data_size + sizes->additional_data_size + sizes->animated_data_size;
 }
 
+// Deselects every node.
 PRIVATE inline void node_mask_clear(dword *mask)
 {
 	memset(mask, 0, k_animation_node_mask_words * sizeof(dword));
 }
 
-#define BIT_VECTOR_TEST(vector, bit) ((((dword const *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
+#define BIT_VECTOR_TEST(vector, bit) \
+	((((dword const *)(vector))[(bit) >> k_bit_vector_dword_shift] & (1 << ((bit) & k_bit_vector_dword_mask))) != 0)
 
-/* The bytes of a bit vector with a bit for each node, in whole dwords */
-#define NODE_FLAGS_SIZE(node_count) ((((node_count) + 31) >> 3) & ~3)
+/* One bit per node. Adding room for a partial word before shifting by 3 converts the
+   bit count to bytes. Clearing the low two bits rounds down to a whole number of dwords. */
+#define NODE_FLAGS_SIZE(node_count) ((((node_count) + k_bit_vector_dword_mask) >> 3) & ~((long)sizeof(dword) - 1))
 
 /* Larger pose weights count as one, as do frame fractions unless blending two samples. */
 #define k_animation_nearly_one 0.9999f
@@ -218,10 +227,9 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			g_sampling_settings.blend_method = _animation_blend_method_blend;
 			g_sampling_settings.blend_weight = weight;
 		}
-#if GAME_BUILD /* A direct write has no place for a second sample (see "Two frames"). A blend by 1 gives the pose. */
-		else if (blend_frames)
-			g_sampling_settings.blend_method = _animation_blend_method_blend;
-#endif
+		// A direct write has no place for a second sample (see "Two frames"). A blend by 1 gives the pose.
+		PORT_SET_IF(blend_frames && g_sampling_settings.blend_method == _animation_blend_method_write,
+			g_sampling_settings.blend_method, _animation_blend_method_blend);
 
 		/* The bit flags follow the animated data: one bit vector of whole dwords each for rotation,
 		   translation and scale, first those of the static data, then those of the animated data. */
@@ -231,8 +239,10 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 
 			byte *static_data = data->data;
 
+			// Per-frame and keyframe tables both start with the codec byte.
 			g_sampling_settings.codec_data = (s_animation_frame_table *)static_data;
-			g_sampling_settings.decompressors = g_animation_codec_table[*static_data].samplers[0];
+			g_sampling_settings.decompressors =
+				g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size;
 			flags_size = NODE_FLAGS_SIZE(data->node_count);
 			g_sampling_settings.translation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size + flags_size;
@@ -255,7 +265,8 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			}
 			animated_data = data->data + data->sizes->static_data_size;
 			g_sampling_settings.codec_data = (s_animation_frame_table *)animated_data;
-			g_sampling_settings.decompressors = g_animation_codec_table[*animated_data].samplers[interpolate ? 1 : 0];
+			g_sampling_settings.decompressors =
+				g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[interpolate ? 1 : 0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size +
 				data->sizes->static_node_flags_size;
 			flags_size = NODE_FLAGS_SIZE(data->node_count);
@@ -432,6 +443,7 @@ struct s_object_space_parent_node
 };
 
 /* Unpacks the transform and normalizes its rotation with an approximate inverse square root.
+   The arithmetic shifts by 0x10 recover the four signed 16-bit components.
    The first shuffle (0x4e) exchanges the two pairs of squared components. After the first
    addition, 0x11 selects lanes 1, 0, 1, 0. The next addition gives the squared length
    in every lane. */
@@ -462,11 +474,7 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 		movaps xmm4, xmm0
 		shufps xmm4, xmm4, 0x11
 		addps xmm0, xmm4
-#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the PC version's own routine for this instruction */
-		PORT_RSQRTPS_XMM0
-#else
-		rsqrtps xmm0, xmm0
-#endif
+		ESTIMATE_INVERSE_ROOTS_XMM0
 		mulps xmm1, xmm0
 		movaps [eax], xmm1
 	}
@@ -481,14 +489,16 @@ __declspec(align(16)) real_quaternion_transform g_animation_parent_corrections[k
 #define NODE_MASK_SET(mask, index, value) \
 	if (value) \
 	{ \
-		(mask)[(index) >> 5] |= 1 << ((index) & 31); \
+		(mask)[(index) >> k_bit_vector_dword_shift] |= 1 << ((index) & k_bit_vector_dword_mask); \
 	} \
 	else \
 	{ \
-		(mask)[(index) >> 5] &= ~(1 << ((index) & 31)); \
+		(mask)[(index) >> k_bit_vector_dword_shift] &= ~(1 << ((index) & k_bit_vector_dword_mask)); \
 	}
 
-// Prepares parent corrections and returns true if any child of a selected parent is in range.
+// Prepares parent corrections and returns true if any parent in range has a child in range.
+// The animation lists the parents to check. An inherited parent must have a mapping to a
+// destination node. The destination mask does not affect this test.
 // Each correction makes the children follow the parent's placement in object space instead of its
 // present transform. The parent's flags select which parts of each child receive the correction.
 // A child in range counts even if all three flags are clear.
@@ -508,7 +518,7 @@ bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animat
 
 		if (inheritance)
 		{
-			if (!(((dword *)inheritance->node_map_flags)[node_index >> 5] & (1 << (node_index & 31))))
+			if (!(((dword *)inheritance->node_map_flags)[node_index >> k_bit_vector_dword_shift] & (1 << (node_index & k_bit_vector_dword_mask))))
 			{
 				continue;
 			}
@@ -553,6 +563,7 @@ done:
 	return result;
 }
 
+// Intersects the two sets of nodes in place, leaving the common nodes in mask.
 // @retail 0x27a380
 inline void node_mask_and(dword *mask, dword const *other)
 {
@@ -1125,7 +1136,7 @@ PRIVATE __declspec(align(16)) s_animation_output g_animation_first_frame_output;
 #define k_real_sign_mask 0x80000000
 
 /* the sign bit of the first lane */
-static __declspec(align(16)) dword const g_animation_quaternion_sign_mask[4] = { k_real_sign_mask, 0, 0, 0 };
+static __declspec(align(16)) dword const g_animation_quaternion_sign_mask[k_animation_quaternion_component_count] = { k_real_sign_mask, 0, 0, 0 };
 
 /* Moves destination toward source by fraction along the shorter arc and normalizes it with an
    approximate inverse square root. The 0x55 shuffles copy lane 1 into every lane to finish the
@@ -1161,11 +1172,7 @@ __forceinline void quaternion_blend(quaternionf *destination, quaternionf const 
 		movaps xmm7, xmm0
 		shufps xmm7, xmm7, 0x55
 		addss xmm0, xmm7
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0) /* the PC version's own routine for this instruction */
-		PORT_RSQRTSS_XMM0
-#else
-		rsqrtss xmm0, xmm0
-#endif
+		ESTIMATE_INVERSE_ROOT_XMM0
 		shufps xmm0, xmm0, 0
 		mulps xmm2, xmm0
 		mov eax, destination
@@ -1175,13 +1182,13 @@ __forceinline void quaternion_blend(quaternionf *destination, quaternionf const 
 
 /* Multiplies left by right and stores the product in result. As a rotation it applies right first, then
    left. All three addresses must be aligned to 16 bytes. Either input can also hold the product.
-   Read the lanes from low to high as i, j, k, w. The shuffles of left give ijki (0x24) and
-   wwww (0xff). Each 0x49 rotates the first three lanes and repeats the new first lane in the
-   fourth. The shuffles of right give wwwi (0x3f), kijk (0x52 selects lanes 2, 0, 1, 1)
-   and jki k (0x89 selects lanes 1, 2, 0, 2). */
+   From low to high the lanes are i, j, k, w. On the left, 0x24 gives (i,j,k,i) and 0xff
+   gives (w,w,w,w). The two 0x49 shuffles turn (i,j,k,i) into (j,k,i,j) and then (k,i,j,k).
+   On the right, 0x3f gives (w,w,w,i), 0x52 gives (k,i,j,j) and 0x89 gives (j,k,i,k).
+   Each xor reverses the sign of the product in the w lane. */
 __forceinline void quaternion_multiply(quaternionf const *left, quaternionf const *right, quaternionf *result)
 {
-	__declspec(align(16)) dword sign[4] = { 0, 0, 0, k_real_sign_mask };
+	__declspec(align(16)) dword sign[k_animation_quaternion_component_count] = { 0, 0, 0, k_real_sign_mask };
 
 	__asm
 	{
@@ -1213,11 +1220,13 @@ __forceinline void quaternion_multiply(quaternionf const *left, quaternionf cons
 	}
 }
 
+// Blends from start to end without limiting the fraction to the interval from zero to one.
 __forceinline real interpolate_real(real start, real end, real fraction)
 {
 	return (end - start) * fraction + start;
 }
 
+// Moves only the node's position toward the source position.
 __forceinline void orientation_vector_blend(s_animation_output *destination, s_animation_output const *source,
 	real const &fraction)
 {
@@ -1226,6 +1235,7 @@ __forceinline void orientation_vector_blend(s_animation_output *destination, s_a
 	destination->position.k = (source->position.k - destination->position.k) * fraction + destination->position.k;
 }
 
+// Blends only the node's scale toward the source scale.
 __forceinline void orientation_scale_blend(s_animation_output *destination, s_animation_output const *source,
 	real const &fraction)
 {
@@ -1242,7 +1252,7 @@ __forceinline bool node_destination_get(s_graph_inheritance const *inheritance, 
 		*destination_index = node_index;
 		return true;
 	}
-	if (((dword const *)inheritance->node_map_flags)[node_index >> 5] & (1 << (node_index & 31)))
+	if (((dword const *)inheritance->node_map_flags)[node_index >> k_bit_vector_dword_shift] & (1 << (node_index & k_bit_vector_dword_mask)))
 	{
 		long index = ((short const *)inheritance->node_map)[node_index];
 
@@ -1255,9 +1265,10 @@ __forceinline bool node_destination_get(s_graph_inheritance const *inheritance, 
 	return false;
 }
 
+// Returns true if the mask includes the node at index.
 __forceinline bool node_flags_test(dword const *flags, long index)
 {
-	bool result = (flags[index >> 5] & (1 << (index & 31))) != 0;
+	bool result = (flags[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask))) != 0;
 
 	return result;
 }
@@ -1416,8 +1427,9 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 	}
 }
 
-/* One component's pass over the nodes. A zero byte of bit flags skips eight nodes. The channel indices count
-   only the nodes with their bit set, as the codecs store no others. blend_frames mixes in a second sample.
+/* Decodes one component for the selected nodes and applies it according to the blend method.
+   A zero byte of bit flags skips eight nodes. The channel indices count only the nodes with
+   their bit set, as the codecs store no others. blend_frames mixes in a second sample.
    Interpolation between frames within one sample is up to the decoders in g_sampling_settings. */
 __forceinline void compute_component_orientations(long blend_method, long node_kind, bool destination_mask,
 	bool blend_frames, long component, byte const *&bit_flags, long &node_index, long node_count,
@@ -2007,7 +2019,8 @@ __forceinline void compute_orientations_separate_node_count(long blend_method, l
 		bit_flags, node_index, translation_scale_node_count, g_sampling_settings.inheritance);
 }
 
-// The inheritance mapping is declared __forceinline for the two-frame pose writers to match the original's code.
+// Samples rotation, translation and scale in separate passes using the inheritance map.
+// The declaration uses __forceinline for the two-frame pose writers to match the original's code.
 __forceinline void compute_orientations_inheritance_mapping(long blend_method, long node_kind, bool destination_mask, bool blend_frames);
 
 // Writes the first sample directly to masked nodes. The second sample cannot blend correctly
@@ -2360,7 +2373,8 @@ void animation_weight_inherited_overlay(void)
 	compute_orientations(_animation_blend_method_weighted_overlay, _animation_nodes_inherited, false, false);
 }
 
-// Applies a weighted frame blend to masked mapped rotations, with translation and scale only at the root.
+// Interpolates two overlays and applies the result by weight to masked mapped rotations.
+// Only the root contributes translation and scale.
 // @retail 0x286e40
 void animation_crossfade_masked_restricted_overlays(void)
 {
@@ -2374,7 +2388,8 @@ void animation_weight_masked_restricted_overlay(void)
 	compute_orientations(_animation_blend_method_weighted_overlay, _animation_nodes_inherited_rotations, true, false);
 }
 
-// Applies a weighted frame blend to mapped rotations, with translation and scale only at the root.
+// Interpolates two overlays and applies the result by weight to mapped rotations.
+// Only the root contributes translation and scale.
 // @retail 0x287a30
 void animation_crossfade_restricted_overlays(void)
 {
@@ -2526,7 +2541,7 @@ __forceinline bool node_destination_mapping_get(s_graph_inheritance const *inher
 	}
 	dword const *flags = (dword const *)inheritance->node_map_flags;
 	short const *mapping = (short const *)inheritance->node_map;
-	if (flags[node_index >> 5] & (1 << (node_index & 31)))
+	if (flags[node_index >> k_bit_vector_dword_shift] & (1 << (node_index & k_bit_vector_dword_mask)))
 	{
 		long index = mapping[node_index];
 

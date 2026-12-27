@@ -78,9 +78,10 @@ CHECK_OFFSET(s_vehicle_contact_geometry, flags, 0x3c);
 CHECK_OFFSET(s_vehicle_contact_geometry, bounds, 0x48);
 CHECK_SIZE(s_vehicle_contact_geometry, 0x60);
 
-/* The tag supplies the contact settings for each physics step. At rest, compression by ground_depth
-   supports the vehicle's weight. slope_full and slope_none are the vertical components of the ground
-   normal at full and zero grip. */
+/* Hover points provide lift. Friction points, such as wheels, provide support and grip.
+   At rest, one contact compressed by ground_depth exerts a force equal to the vehicle's weight
+   along the ground normal. slope_full and slope_none are the vertical components of that normal
+   at full and zero grip. */
 struct s_vehicle_physics_definition
 {
 	union
@@ -99,8 +100,8 @@ struct s_vehicle_physics_definition
 	real bank_scale;
 	real lift;
 	byte unknown38[4];
-	long point_count;
-	s_hover_point_definition *points;
+	long hover_point_count;
+	s_hover_point_definition *hover_points;
 	long contact_count;
 	s_friction_point_definition *friction_points;
 	long geometry_count;
@@ -177,8 +178,8 @@ CHECK_OFFSET(s_vehicle_physics_definition, bank_lift, 0x2c);
 CHECK_OFFSET(s_vehicle_physics_definition, bank_scale, 0x30);
 CHECK_OFFSET(s_vehicle_physics_definition, flags, 0x0);
 CHECK_OFFSET(s_vehicle_physics_definition, lift, 0x34);
-CHECK_OFFSET(s_vehicle_physics_definition, point_count, 0x3c);
-CHECK_OFFSET(s_vehicle_physics_definition, points, 0x40);
+CHECK_OFFSET(s_vehicle_physics_definition, hover_point_count, 0x3c);
+CHECK_OFFSET(s_vehicle_physics_definition, hover_points, 0x40);
 CHECK_OFFSET(s_vehicle_physics_definition, contact_count, 0x44);
 CHECK_OFFSET(s_vehicle_physics_definition, friction_points, 0x48);
 CHECK_OFFSET(s_vehicle_physics_definition, geometry_count, 0x4c);
@@ -224,8 +225,8 @@ CHECK_OFFSET(s_vehicle_tag_definition, suspension_sound_index, 0x288);
 CHECK_OFFSET(s_vehicle_tag_definition, engine_wash_effect_index, 0x2a0);
 CHECK_OFFSET(s_vehicle_tag_definition, physics.flags_low, 0x2ac);
 CHECK_OFFSET(s_vehicle_tag_definition, physics.lift, 0x2e0);
-CHECK_OFFSET(s_vehicle_tag_definition, physics.point_count, 0x2e8);
-CHECK_OFFSET(s_vehicle_tag_definition, physics.points, 0x2ec);
+CHECK_OFFSET(s_vehicle_tag_definition, physics.hover_point_count, 0x2e8);
+CHECK_OFFSET(s_vehicle_tag_definition, physics.hover_points, 0x2ec);
 CHECK_OFFSET(s_vehicle_tag_definition, physics.contact_count, 0x2f0);
 CHECK_OFFSET(s_vehicle_tag_definition, physics.friction_points, 0x2f4);
 CHECK_OFFSET(s_vehicle_tag_definition, unit.boost.boost_peak_power, 0x1d0);

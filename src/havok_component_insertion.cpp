@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 // Puts the bodies, joints and query volumes of an object's physics component into the physics world.
+// A query volume detects overlaps. Keyframed bodies follow prescribed motion.
 #include "base_definitions.h"
 #include "model_tag.h"
+#include "tag_links.h"
 #include "object_tag_definitions.h"
 #include "object_datum.h"
 #include "object_lifecycle.h"
@@ -61,9 +63,9 @@ void havok_component_add_to_world(s_havok_component *component)
   if (TEST_FIELD_BIT(component->uses_physics_model))
   {
    s_object_common_datum *model_object = (s_object_common_datum *)havok_object_get(component->object_index);
-   s_object_definition *object_definition = (s_object_definition *)g_tag_instances[model_object->definition_index & 0xffff].bytes;
-   s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
-   s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[model->physics_model_index & 0xffff].bytes;
+   s_object_definition *object_definition = (s_object_definition *)g_tag_instances[model_object->definition_index & k_tag_index_mask].bytes;
+   s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & k_tag_index_mask].bytes;
+   s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[model->physics_model_index & k_tag_index_mask].bytes;
    // The strict scale here and the relaxed ones below are read by their offsets to match the original's code.
    if (*(real *)((byte *)physics_model + (long)offsetof(s_shape_block_table, strict_sleep_scale)) != 1.0f ||
      physics_model->relaxed_sleep_scale != 1.0f)
@@ -92,5 +94,5 @@ void havok_component_add_to_world(s_havok_component *component)
    component->constraints.data[constraint_index].constraint);
 
  // Set is_in_world and clear the same bit that on_entity_activated clears when a body wakes.
- component->flags = (component->flags & ~8) | k_havok_component_in_world_flag;
+ component->flags = (component->flags & ~k_havok_component_cleared_on_wake_flag) | k_havok_component_in_world_flag;
 }

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /GL-
-// Havok (third-party physics library): building the solver rows of a plain contact constraint, and one
-// prototype of each kind of contact constraint. The virtual tables of the prototypes are what turns a plain
-// contact into one with scaled masses or an added velocity.
+// Havok builds solver rows for two bodies in contact. Each row describes the force or torque
+// along one axis. The three prototypes supply the virtual tables that switch a contact between
+// ordinary response, scaled masses and an added velocity.
 #include "havok_constraint_dependencies.h"
 #include "havok_contact_constraints.h"
 #include "havok_contact_modifiers.h"
@@ -26,6 +26,7 @@ class c_contact_prototypes
 	c_havok_velocity_bias_contact velocity;
 	c_havok_default_contact_constraint unmodified;
 
+	// Returns the first virtual table pointer, which selects the contact response.
 	static void *primary_table(c_havok_default_contact_constraint const &object)
 	{
 		void *table;
@@ -42,5 +43,5 @@ public:
 	}
 };
 
-CHECK_SIZE(c_contact_prototypes, 3 * 0x110);
+CHECK_SIZE(c_contact_prototypes, 3 * (long)sizeof(c_havok_default_contact_constraint));
 static c_contact_prototypes g_contact_prototypes;

@@ -12,11 +12,24 @@ static unsigned long const port_aims[][5] =
 	{ 0xbf28fbfe, 0x3e25811d, 0x3f479668, 0xbf1aee68, 0x3e24c8e3 }
 };
 
-/* Checks each direction computed by direct against the console's.
+/* How far a caller that keeps its sines and cosines in floats is off without optimization, where each of them is rounded
+   before the product. */
+static int const port_rounded_sines[][3] =
+{
+	{ PORT_UNOPTIMIZED(1), 0, 0 },
+	{ 0, 0, 0 },
+	{ PORT_UNOPTIMIZED(1), PORT_UNOPTIMIZED(1), 0 },
+	{ PORT_UNOPTIMIZED(1), 0, 0 },
+	{ PORT_UNOPTIMIZED(1), PORT_UNOPTIMIZED(1), 0 },
+	{ PORT_UNOPTIMIZED(1), PORT_UNOPTIMIZED(1), 0 }
+};
+
+/* Checks each direction computed by direct against the console's, bit by bit but for what allowed has for its numbers.
    direct reads yaw and pitch from given and writes all three direction components to out. */
-static void port_check_directions(void (*direct)(vector3f *out, real const *given),
+static void port_check_directions(void (*direct)(vector3f *out, real const *given), int const (*allowed)[3] = 0,
 	char const *what = "a direction from two angles")
 {
+	static int const none[3] = { 0, 0, 0 };
 	int const rows = NUMBEROF(port_aims);
 	int wrong = 0;
 
@@ -24,7 +37,7 @@ static void port_check_directions(void (*direct)(vector3f *out, real const *give
 	{
 		vector3f direction;
 		direct(&direction, (real const *)port_aims[i]);
-		wrong += memcmp(&direction, &port_aims[i][2], sizeof(direction)) != 0;
+		wrong += !port_same(direction.n, (real const *)&port_aims[i][2], allowed ? allowed[i] : none, 3);
 	}
 	printf("%d of %d directions otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, what);

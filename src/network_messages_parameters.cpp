@@ -484,7 +484,8 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	valid = valid && !stream_overflowed(stream) &&
 		(message->baseline_update_count == NONE || message->baseline_update_count < message->update_count);
 	if (message->has_mode_update)
-		valid = valid && message->session_mode > 0 && message->session_mode < k_network_session_mode_count && message->mode_change_count >= 0;
+		valid = valid && message->session_mode > _network_session_mode_none &&
+			message->session_mode < k_network_session_mode_count && message->mode_change_count >= 0;
 	if (message->has_language)
 		valid = valid && message->language >= 0 && message->language < k_language_count;
 	if (message->has_privacy)
@@ -613,9 +614,10 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	}
 }
 
-// Reads the changes a peer asks for. Returns true if the stream did not end early and every setting is in range.
-// The request uses zero on the wire for an unset playlist or difficulty. The decoder accepts
-// playlist indices 0 through 15 and difficulty levels 0 through 3 in addition to NONE.
+// Read the changes a peer requests and return true if the stream is complete and the requested settings pass all
+// checks. These include the checks on the summary, game variant and destination when present. The request uses zero on
+// the wire for an unset playlist or difficulty. The decoder accepts playlist indices 0 through 15 and difficulty levels
+// 0 through 3 in addition to NONE.
 // @retail 0xb1c80
 bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size, s_network_message_parameters_request *message)
 {
@@ -700,7 +702,7 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	// The request is read. Check the ranges of the settings below.
 	bool result = valid && !stream_overflowed(stream);
 	if (message->change_mode)
-		result = result && message->mode > 0 && message->mode < k_network_session_mode_count;
+		result = result && message->mode > _network_session_mode_none && message->mode < k_network_session_mode_count;
 	if (message->change_language)
 		result = result && message->language >= 0 && message->language < k_language_count;
 	if (message->change_privacy)
@@ -730,6 +732,7 @@ void __stdcall message_countdown_timer_encode(s_bitstream *stream, long size, s_
 		bitstream_write_buffer(stream, message->delaying_player_id, k_user_id_bits);
 }
 
+// Reads a countdown request and returns true for a complete request with valid seconds and delay mode.
 // @retail 0xb20c0
 bool __stdcall message_countdown_timer_decode(s_bitstream *stream, long size, s_network_message_countdown_timer *message)
 {
@@ -753,17 +756,20 @@ void __stdcall message_mode_acknowledge_encode(s_bitstream *stream, long size, s
 	bitstream_write_number(stream, message->mode_count, k_long_bits);
 }
 
+// Reads a mode acknowledgement and returns true if complete with a valid mode and change count.
 // @retail 0xb21b0
 bool __stdcall message_mode_acknowledge_decode(s_bitstream *stream, long size, s_network_message_mode_acknowledge *message)
 {
 	bitstream_read_buffer(stream, message, k_session_id_bits);
 	message->mode = bitstream_read_number(stream, k_session_mode_bits);
 	message->mode_count = bitstream_read_number(stream, k_long_bits);
-	if (!stream_overflowed(stream) && message->mode > 0 && message->mode < k_network_session_mode_count && message->mode_count >= 0)
+	if (!stream_overflowed(stream) && message->mode > _network_session_mode_none &&
+		message->mode < k_network_session_mode_count && message->mode_count >= 0)
 		return true;
 	return false;
 }
 
+// Registers the four session settings messages with their sizes, encoders and decoders.
 // @retail 0xb2220
 void network_message_types_register_session_parameters(c_network_message_type_table *collection)
 {

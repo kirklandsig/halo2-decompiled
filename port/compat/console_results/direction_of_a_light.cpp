@@ -12,4 +12,4 @@ static void port_direct(vector3f *out, real const *given)
 	direction_from_angle_pair((s_angle_pair const *)given, out);
 }
 
-static void port_test(void) { port_check_directions(port_direct); }
+static void port_test(void) { port_check_directions(port_direct, port_rounded_sines); }

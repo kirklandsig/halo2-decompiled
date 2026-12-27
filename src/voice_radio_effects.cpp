@@ -38,7 +38,7 @@ enum
 #define k_radio_cutoff_seconds 0.3f
 #define k_voice_attenuation_beyond_range 150.f
 
-/* the controller of a session player, or NONE */
+/* Returns the controller index of a session player on this machine, or NONE. */
 long voice_get_player_controller_index(long index);
 
 /* The radio sounds of the multiplayer globals. */
@@ -126,7 +126,7 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 void c_voice_observer::play_radio_effect(long player_index, long radio_effect_index)
 {
 	s_multiplayer_globals_data *settings =
-		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes)->data;
+		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->data;
 
 	if (radio_effect_index < settings->radio_sound_count)
 	{
@@ -136,7 +136,8 @@ void c_voice_observer::play_radio_effect(long player_index, long radio_effect_in
 	}
 }
 
-// Checks whether the player has started a radio transmission and is still within its time limit.
+// Returns true if the radio start time is set and the time limit has not expired.
+// This can still be true after the end sound if the player dies with a radio button held.
 // Speaking extends the silence timer but never the overall time limit.
 // @retail 0x57790
 bool voice_observer_radio_is_open(c_voice_observer *observer, long player_index)

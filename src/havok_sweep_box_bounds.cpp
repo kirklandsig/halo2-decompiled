@@ -3,9 +3,7 @@
 // that the endpoints of all boxes other than grid cells need.
 
 #include "havok_axis_sweep.h"
-#if GAME_BUILD
 #include "float_rounding.h"
-#endif
 
 // Returns the most bytes that havok_sweep_collect_endpoints can fill: three list headers, each as large
 // as s_havok_sweep_axis, and six endpoints for every box that is not a grid cell, including the sentinel box.
@@ -22,22 +20,12 @@ long c_havok_sweep_size_view::maximum_endpoint_bytes() const
 void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_bounds *bounds)
 {
 	__m128 corner;
-#if GAME_BUILD
-	// The PC build uses double precision to match the x and y reciprocals held in FPU registers.
-	typedef double s_havok_sweep_inverse_scale;
-#else
-	typedef float s_havok_sweep_inverse_scale;
-#endif
-	s_havok_sweep_inverse_scale inverse_x = (s_havok_sweep_inverse_scale)1.0f / scale.m128_f32[0];
+	// The original stores the third reciprocal alone.
+	unrounded_real inverse_x = (unrounded_real)1.0f / scale.m128_f32[0];
 	corner.m128_f32[0] = axes[0].data[element->slots[_havok_sweep_slot_lower_x]].value * inverse_x;
-	s_havok_sweep_inverse_scale inverse_y = (s_havok_sweep_inverse_scale)1.0f / scale.m128_f32[1];
+	unrounded_real inverse_y = (unrounded_real)1.0f / scale.m128_f32[1];
 	corner.m128_f32[1] = axes[1].data[element->slots[_havok_sweep_slot_lower_y]].value * inverse_y;
-#if GAME_BUILD
-	// Round the z reciprocal to float before multiplying either endpoint.
 	float inverse_z = PORT_ROUNDED(1.0f / scale.m128_f32[2]);
-#else
-	float inverse_z = 1.0f / scale.m128_f32[2];
-#endif
 	corner.m128_f32[2] = axes[2].data[element->slots[_havok_sweep_slot_lower_z]].value * inverse_z;
 	corner.m128_f32[3] = 0.0f;
 	__m128 lower = _mm_sub_ps(corner, lower_offset);

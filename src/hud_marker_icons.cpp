@@ -41,13 +41,14 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 	{
 		point2f center = placement->position;
 		long submitted = 0;
+		real center_distance;
 		// Half the diagonal clears the pointer at any angle.
 		if (placement->is_at_edge)
-			pointer_height = (real)(sqrt(k_marker_icon_half_diagonal_squared) * placement->scale + pointer_height);
+			center_distance = (real)(sqrt(k_marker_icon_half_diagonal_squared) * placement->scale + pointer_height);
 		else
-			pointer_height = placement->scale * k_marker_icon_half_size + pointer_height + 1.0f;
-		real shift_x = -(placement->forward_i * pointer_height);
-		real shift_y = -(placement->forward_j * pointer_height);
+			center_distance = placement->scale * k_marker_icon_half_size + pointer_height + 1.0f;
+		real shift_x = -(placement->forward_i * center_distance);
+		real shift_y = -(placement->forward_j * center_distance);
 		center.x += shift_x;
 		center.y += shift_y;
 		for (index = 0; index < list->count; ++index)
@@ -56,7 +57,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 			{
 				s_hud_marker_icon_definition const *kind = &g_hud_tag_settings->images[list->items[index].kind];
 				s_bitmap_tag const *group =
-					(s_bitmap_tag *)g_tag_instances[kind->bitmap_index & k_tag_index_mask].bytes;
+					g_tag_instances[kind->bitmap_index & k_tag_index_mask].bitmap;
 				long sequence_index = placement->is_at_edge ? kind->edge_sequence :
 					placement->is_blocked ? kind->blocked_sequence : kind->sequence_index;
 
@@ -142,13 +143,14 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				/* The colors and the timer of the icon. */
 				g_interface_draw_inputs.marker_color = list->items[index].primary_color.rgb;
 				// The input for the second color is declared as a point.
-				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->items[index].secondary_color;
+				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->items[index].secondary_color.rgb;
 				g_interface_draw_inputs.marker_input = 0.0f;
 				g_interface_draw_inputs.marker_opacity =
 					g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha * alpha;
 				g_interface_draw_inputs.icon_timer_fraction = list->items[index].timer_fraction;
 				g_interface_draw_inputs.widget_inputs[k_player_icon_opacity_input] = 1.0f;
 				new_hud_set_colored_player(list->items[index].player_index);
+				// The points form the widget quad. The bounds select the part of the bitmap it displays.
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					kind->bitmap_index, bitmap_index, kind->shader_index);
 				++submitted;

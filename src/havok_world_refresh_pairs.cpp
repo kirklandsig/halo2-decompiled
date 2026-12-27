@@ -9,7 +9,7 @@
 struct s_havok_refiltered_entity
 {
 	char unknown0[0x44];
-	s_havok_refiltered_island *group;
+	s_havok_refiltered_island *island;
 };
 
 HAVOK_GROWABLE_ARRAY(s_havok_refiltered_entities, s_havok_refiltered_entity *);
@@ -17,7 +17,7 @@ HAVOK_GROWABLE_ARRAY(s_havok_refiltered_entities, s_havok_refiltered_entity *);
 struct s_havok_refiltered_island
 {
 	char unknown0[0x28];
-	bool changed;
+	bool needs_split_check;
 	char unknown29[0x3c - 0x29];
 	s_havok_refiltered_entities members;
 };
@@ -25,7 +25,9 @@ struct s_havok_refiltered_island
 // Rebuilds collision pairs and rechecks every query volume against the filter.
 // The broad phase finds bodies whose bounding boxes overlap. The world removes and
 // reinserts the bodies of active and inactive islands there to rebuild their pairs.
-// It marks those islands for a connectivity check and skips the fixed island.
+// An island is a group of bodies simulated together. Setting needs_split_check asks the world
+// to check whether the bodies still form one connected group or the island should split.
+// The fixed island skips this work.
 // @retail 0x30f710
 void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 {
@@ -38,7 +40,7 @@ void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 			s_havok_refiltered_entity *member = members->data[j];
 			((c_havok_entity_remover *)this)->havok_broadphase_remove_entity((c_havok_indexed_island_entity *)member);
 			((c_havok_entity_inserter *)this)->havok_broadphase_insert_entity((s_havok_world_entity *)member);
-			member->group->changed = true;
+			member->island->needs_split_check = true;
 		}
 	}
 	for (i = 0; i < inactive_islands.size; i++)
@@ -49,13 +51,13 @@ void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 			s_havok_refiltered_entity *member = members->data[j];
 			((c_havok_entity_remover *)this)->havok_broadphase_remove_entity((c_havok_indexed_island_entity *)member);
 			((c_havok_entity_inserter *)this)->havok_broadphase_insert_entity((s_havok_world_entity *)member);
-			member->group->changed = true;
+			member->island->needs_split_check = true;
 		}
 	}
 
 	// Each volume receives overlaps_changed between removals and additions, even if its query found no pairs.
-	for (int k = 0; k < objects.size; k++)
+	for (int k = 0; k < query_volumes.size; k++)
 	{
-		((c_havok_volume_refilter *)this)->havok_world_refilter_volume_overlaps(objects[k]);
+		((c_havok_volume_refilter *)this)->havok_world_refilter_volume_overlaps(query_volumes[k]);
 	}
 }

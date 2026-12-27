@@ -10,7 +10,7 @@ struct s_path_node_position;
    its current target, look for it on the outermost parent. Use the stored torso point
    for all other cases, including a missing marker. Either output can be NULL.
    Returns true unless a requested path conversion fails. On failure, it writes world
-   coordinates to each requested point and leaves the path's output_index unchanged. */
+   coordinates to each requested point and leaves the path's binding_index unchanged. */
 bool __fastcall actor_get_prop_aim_point(
 	long actor_index, long prop_ref_index, point3f *world_point_out, s_path_node_position *path_point_out);
 

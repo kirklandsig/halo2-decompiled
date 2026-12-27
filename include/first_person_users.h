@@ -3,6 +3,16 @@
 #ifndef FIRST_PERSON_USERS_H
 #define FIRST_PERSON_USERS_H
 
+/* The heads-up display (HUD) style identifies each pair of player models.
+   The multiplayer model has its own representation index but uses the same weapon animations. */
+enum
+{
+	_first_person_character_standard_hud = 0,
+	_first_person_character_alternate_hud = 1,
+	_multiplayer_representation_standard_hud = 2,
+	_multiplayer_representation_alternate_hud = 3
+};
+
 /* Selects the frame that ends the delay returned by first_person_weapon_animation_ticks.
    Event type 4 marks when some unit actions can be interrupted. Drawing, putting away
    and recovery use its first occurrence if it falls before the end of the animation.
@@ -17,8 +27,8 @@ enum e_weapon_animation_timing
 
 /* first_person_weapon_state_animation chooses the animation. unit_set_first_person_state
    selects the hand and weapon_reload_first_person_state distinguishes empty magazines.
-   States 5 and 6 request different animations. Both can interrupt only idle or random idle
-   and return to idle when they finish. */
+   States 5 and 6 request the animation string IDs 0x8000063 and 0x9000062 respectively.
+   Both can interrupt only idle or random idle and return to idle when they finish. */
 enum e_held_weapon_view_state
 {
 	_first_person_idle = 0,
@@ -89,8 +99,9 @@ long __fastcall first_person_weapon_state_animation(short state);
 void __fastcall first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
 
 /* Returns the weapon's first person animation for the player who holds it, or null.
-   Only the first sound event is checked. If it names a sound, its tag goes to
-   first_sound_tag_index_out when supplied. Otherwise the output stays unchanged. */
+   Only the first sound event is checked. If it has a graph entry, its tag index goes
+   to first_sound_tag_index_out when supplied. The tag index can be NONE.
+   Without an entry, the output stays unchanged. */
 s_animation const *__fastcall first_person_weapon_animation_get(
 	long weapon_index, long animation_name, long *first_sound_tag_index_out);
 

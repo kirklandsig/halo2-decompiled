@@ -50,16 +50,19 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 		}
 		if (state->is_search_active && !match->state)
 		{
-			// The matchmaking state holds the chosen session as bytes, hence the casts below.
+			// The matchmaking state holds the chosen session as bytes.
 			s_search_session *selected = (s_search_session *)state->selected_session;
 			if (session_search_select(search, selected))
 			{
 				s_session_join_destination destination;
 				destination.uses_local_addresses = selected->uses_local_addresses;
+				// These copies and the round trip time below read the session through the state, not through selected,
+				// to match the original's code.
 				memcpy(destination.session_id, &((s_search_session *)state->selected_session)->id, sizeof(selected->id));
 				memcpy(destination.session_key, &((s_search_session *)state->selected_session)->key, sizeof(selected->key));
 				memcpy(destination.host_address, &((s_search_session *)state->selected_session)->address, sizeof(selected->address));
 				destination.network_mode = _network_session_type_online;
+				// The host publishes the destination before asking to join on behalf of the party.
 				if (network_session_host_set_join_destination(party, (const s_session_join_destination *)&destination))
 				{
 					s_matchmaking_join_details details;
@@ -112,7 +115,9 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 				update_again = true;
 			}
 			// The step tracks how far the search has widened the range of player levels.
-			// Progress counts all valid results, including sessions the party has already tried.
+			// An active search counts all valid results, including sessions the party has already tried.
+			// If the search fails to allocate its buffers, the progress call leaves all four values
+			// untouched. The host still passes them on to session_property_value_set_searching.
 			long step, step_limit, matches, public_players;
 			session_search_get_progress((s_session_search *)&state->is_search_active,
 				&step, &step_limit, &matches, &public_players);

@@ -38,11 +38,12 @@ __forceinline s_scenario_script_point *scenario_script_point_get(long reference)
 
 real g_actor_behavior_deploy_max_range = k_deployment_maximum_range;
 
-/* Write the target's world position. A point with an output index is relative to a moving object.
+/* Write the target's world position. A binding_index other than NONE means the point
+   uses the coordinates of a node on a moving object.
    If conversion fails, copy the stored coordinates unchanged. */
 PRIVATE inline void actor_point_target_position(s_actor_point_target const *target, point3f *position)
 {
-	if (target->output_index == NONE || !path_node_point_to_world(target->output_index, &target->point, position))
+	if (target->binding_index == NONE || !path_node_point_to_world(target->binding_index, &target->point, position))
 	{
 		*position = target->point;
 	}
@@ -60,7 +61,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 
 	if (actor->prop_ref_index != NONE)
 	{
-		s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		point3f *target_position = &prop_node_state(prop_node_get(actor->prop_ref_index))->position;
 
 		if (scenario->scripting_data_count > 0)
@@ -113,7 +114,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 						script_point = &point_set->points[point_index];
 						position_target = &script_point->position;
 						real range_squared;
-						if (position_target->output_index == NONE)
+						if (position_target->binding_index == NONE)
 						{
 							vector3d_from_points3d(&position_target->point, &actor->position, &offset);
 							range_squared = length_sq3f(&offset);
@@ -140,7 +141,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 							point3f direction_point;
 
 							real target_distance_squared;
-							if (position_target->output_index == NONE)
+							if (position_target->binding_index == NONE)
 							{
 								vector3d_from_points3d(&position_target->point, target_position, &offset);
 								target_distance_squared = length_sq3f(&offset);
@@ -154,7 +155,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 
 							// Penalize oblique shots and reject points facing away from the target.
 							total_distance = (real)sqrt(target_distance_squared) + path_distance;
-							if (position_target->output_index == NONE)
+							if (position_target->binding_index == NONE)
 								vector3d_from_points3d(target_position, &position_target->point, &target_to_point);
 							else
 							{
@@ -262,7 +263,7 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
-	s_weapon_deployment_state *state = (s_weapon_deployment_state *)slot->local_variables;
+	s_weapon_deployment_state *state = &((s_deploy_weapon_slot_state *)slot)->deployment;
 
 	if (actor_get(actor_index)->route_status == k_route_arrived)
 	{
@@ -355,7 +356,7 @@ bool __stdcall actor_behavior_deploy_weapon_move(long actor_index, s_slot *slot)
 		!(actor_get(actor_index)->has_valid_path && actor_get(actor_index)->route_status == k_route_following) &&
 		actor_get(actor_index)->route_status != k_route_arrived)
 	{
-		s_weapon_deployment_state *state = (s_weapon_deployment_state *)slot->local_variables;
+		s_weapon_deployment_state *state = &((s_deploy_weapon_slot_state *)slot)->deployment;
 		s_actor_point_target target;
 		long sector_index = NONE;
 		long position_reference = NONE;

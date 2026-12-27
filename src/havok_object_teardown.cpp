@@ -18,6 +18,10 @@
 
 // @flags /O2 /arch:SSE /Gr
 
+enum { k_havok_teardown_pass_limit = 3 };
+#define k_havok_teardown_step_seconds 0.01f
+#define k_havok_teardown_inverse_step 100.0f
+
 // The object found last and the cursor that finds the next one.
 struct s_havok_object_iterator
 {
@@ -46,19 +50,21 @@ PRIVATE __forceinline void havok_component_destroy_and_uncount(long component_in
 	havok_object_uncount(owner_index);
 }
 
-// Removes the physics component of every object, before a save or a load and before the physics world goes away.
+// Tries to detach all physics components before a save or a load and before the physics world goes away.
 // Teardown drains queued references, discards pending merges and makes up to three passes over the
 // objects while components remain. The world takes one last 10 ms step even if the pool still has entries.
 // @retail 0x1c2b10
 void havok_objects_detach_all()
 {
+	// The component listener holds the release queue. The world stepper holds pending island merges.
 	havok_release_queued_entities((s_havok_entity_release_queue *)g_havok_component_listener);
 	havok_memory_relieve_pressure();
 	if (((c_havok_world_stepper *)g_physics_simulation_world)->pending_merge_count > 0)
 		((c_havok_world_stepper *)g_physics_simulation_world)->pending_merge_count = 0;
+
 	{
 		long pass = 0;
-		while (pass < 3)
+		while (pass < k_havok_teardown_pass_limit)
 		{
 			s_havok_object_iterator walk;
 			walk.walk_state.type_mask = NONE;
@@ -70,12 +76,13 @@ void havok_objects_detach_all()
 			while ((walk.current = object_advance_walk(iterator)) != NULL)
 			{
 				long handle = iterator->object_index;
-				s_object_common_datum *datum = (s_object_common_datum *)havok_object_get(handle);
-				// Removing an object whose physics is active in the world can leave islands to recover.
-				// The record also names this bit physics_active.
+				s_object_common_datum *datum = OBJECT_DATUM_AT(handle);
+				// Removing an active body can leave islands (groups of interacting bodies) to recover.
+				// physics_active belongs to a word. The original tests only its low byte.
 				bool recover_islands = (bool)(((dword)datum->rigid_body_flags_low >> (long)_object_physics_active_bit) & 1);
 				if (recover_islands)
 					havok_memory_relieve_pressure();
+				// The original looks up the object again after the pressure check.
 				s_havok_object *object = havok_object_get(handle);
 				if (object->havok_component_index != NONE)
 				{
@@ -96,12 +103,14 @@ void havok_objects_detach_all()
 			break;
 		}
 	}
+
+	// The final step runs with floating-point exceptions masked.
 	{
 		s_havok_step_timing timing;
 		_control87(k_fpu_default_control, k_fpu_exception_mask);
 		_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
-		timing.delta_time = 0.01f;
-		timing.inverse_delta_time = 100.0f;
+		timing.delta_time = k_havok_teardown_step_seconds;
+		timing.inverse_delta_time = k_havok_teardown_inverse_step;
 		((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&timing);
 		_mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
 	}

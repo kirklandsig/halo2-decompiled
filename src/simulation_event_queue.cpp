@@ -1,8 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* The event queue tracks which machines still need each event in a distributed game. It starts at
-   simulation_event_send_to_machines. The rest of the file is about controls. simulation_controller_set_action
+/* The event queue tracks which machines still need each event in a distributed game,
+   where the host sends changes to the clients. The queue starts at simulation_event_send_to_machines.
+   The rest of the file is about controls. simulation_controller_set_action
    stores a player's action for the tick, and the two simulation_world_distribute functions send the controls
-   of players and actors from the host to the clients. */
+   of players and actors from the host to the clients. A view tracks what one other machine receives. */
 
 #include "simulation_control.h"
 #include "base_definitions.h"
@@ -187,7 +188,9 @@ s_replication_event_node *replication_node_free(s_replication_event_node *node, 
 	return node;
 }
 
-/* Adds an empty event at the end of the queue. Returns null if there is no memory. */
+/* Adds an empty event at the end of the queue. Returns null if there is no memory.
+   Here and in simulation_event_send_to_machines, indexing from first_entity_handle
+   reaches second_entity_handle at index 1. */
 // @retail 0x89df0
 s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 {
@@ -337,6 +340,8 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 			if (datum->unit_index != NONE)
 			{
 				long index = player->player_index;
+				// This is s_simulation_controller::machine, without the two padding bytes.
+				// Reading it through the byte array preserves the original address calculation.
 				s_machine_address address = *(s_machine_address *)world->players[i].machine;
 				s_view_iterator iterator = { k_distributed_client_view_mask, 0 };
 				c_simulation_view *view;

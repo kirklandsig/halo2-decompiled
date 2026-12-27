@@ -91,7 +91,7 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 	else
 	{
 		// Collections can build a temporary child in the buffer for each key.
-		if (shape_kind_is_list(shape->shape_kind()))
+		if (shape_kind_has_collection_keys(shape->shape_kind()))
 		{
 			for (long key = shape->first_key(); key != NONE; key = shape->next_key(key))
 			{

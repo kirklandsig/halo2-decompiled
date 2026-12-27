@@ -1,7 +1,8 @@
 /* The data of events about weapons, projectiles, the Assault bomb and betrayals, as their senders and
    simulation_item_events.cpp share it, and the definition object of each entity type and event in that file.
    simulation_definitions_register enters these objects in the table by which the simulation finds the definition for a
-   type number. Their classes are in item_and_device_entities.h and event_definitions.h. */
+   type number. Their classes are in item_and_device_entities.h and event_definitions.h, except c_device_touch_event,
+   which is defined in simulation_item_events.cpp. */
 
 #ifndef SIMULATION_ITEM_EVENTS_H
 #define SIMULATION_ITEM_EVENTS_H
@@ -20,7 +21,8 @@ enum e_projectile_effect_flags
 	k_detonation_sound_flag = 8
 };
 
-// A betrayed player asks the host to remove the betrayer. Both player indices are slots without their salts.
+// A betrayed player asks the host to remove the betrayer. Both player indices are slots without their salts,
+// the high bits that tell successive players in one slot apart.
 struct s_boot_request
 {
 	long player_to_remove;
@@ -28,8 +30,9 @@ struct s_boot_request
 };
 CHECK_SIZE(s_boot_request, 8);
 
-/* The host sends the bomb's position and effect kind. Each machine selects its own effect tag.
-   The bitstream reads the same bytes as an unsigned kind and three coordinates in s_weapon_effect_payload. */
+/* The host sends the bomb's position and the effect to play, 0 for detonation or 1 for return.
+   Each machine selects its own effect tag. The bitstream reads the same bytes as an unsigned
+   kind and three coordinates in s_weapon_effect_payload. */
 struct s_bomb_effect_event
 {
 	long kind;

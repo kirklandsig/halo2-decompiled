@@ -67,7 +67,7 @@ enum
 long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting, long excluded_weapon)
 {
 	long result = default_weapon;
-	long globals_index = g_globals_tag->index & k_tag_index_mask;
+	long globals_index = g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask;
 	s_multiplayer_globals_data *runtime = ((s_multiplayer_globals *)g_tag_instances[globals_index].bytes)->data;
 	switch (setting)
 	{

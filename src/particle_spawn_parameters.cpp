@@ -12,6 +12,7 @@
 #include "normalize3d.h"
 #include "particle_spawn_parameters.h"
 #include "random_numbers.h"
+#include "estimate_instructions.h"
 
 #define k_shortest_particle_lifetime 0.01f /* seconds */
 #define k_minimum_particle_speed 0.0001f
@@ -23,11 +24,7 @@ PRIVATE __forceinline real particle_inverse_sqrt(real squared)
 	real inverse;
 	__asm
 	{
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the PC version's own routine for this instruction */
-		PORT_RSQRTSS_XMM0_FROM(squared)
-#else
-		rsqrtss xmm0, squared
-#endif
+		ESTIMATE_INVERSE_ROOT_XMM0_FROM(squared)
 		movss inverse, xmm0
 	}
 	return inverse;
@@ -261,8 +258,8 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 		&particle->velocity);
 }
 
-// Sets a new particle's lifetime (at least 0.01 seconds), rotation and position. The given velocity keeps its
-// direction and takes the defined speed, but stays as it is when it is nearly zero.
+// Sets a new particle's lifetime (at least 0.01 seconds), rotation rate in turns per second and position.
+// The given velocity keeps its direction and takes the defined speed, but stays as it is when it is nearly zero.
 // @retail 0x249aa0
 void particle_initialize_at_point(s_particle_emitter_definition const *definition, s_particle_datum *particle,
 	point3f const *position, real const *property_inputs, vector3f const *velocity)

@@ -2,10 +2,12 @@
 /* Starts sounds at a fixed world position, on an object or without a position. Start at sound_play_request, which
    turns a request into the initial playback state. The functions below it fill in requests for it.
    The last one plays the sound of a projectile that flies past a player.
-   On an object a sound follows a marker: a node of the object with a position and direction relative to it. */
+   On an object a sound follows a marker, a position and direction relative to one of the object's nodes.
+   The play functions returning a long give the playing sound's index or NONE on failure. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "sound_spatialization.h"
 #include "x87_round.h"
 #include "globals.h"
@@ -28,6 +30,7 @@
 #include "sound_definition_bounds.h"
 #include "sound_permutation_timing.h"
 #include "vector_magnitudes.h"
+#include "port_differences.h"
 
 enum
 {
@@ -65,7 +68,8 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 
 // Sets the marker's node (NONE selects the first), node-relative position and direction.
 // Only a weapon with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.
-// The caller initializes the marker's flags.
+// The caller initializes the marker's flags. The description stores those flags as a byte.
+// Playback reads the same record as an s_sound_marker with individual flag bits.
 // @retail 0x1892a0
 void sound_marker_initialize(short node_index, point3f const *position, vector3f const *direction,
 	long tag_index, long object_index, s_sound_source_description *description)
@@ -74,12 +78,9 @@ void sound_marker_initialize(short node_index, point3f const *position, vector3f
 	description->direction = *direction;
 	description->holder_index = NONE;
 	description->node_index = node_index == NONE ? (char)0 : (char)node_index;
-#if GAME_BUILD
-	/* sound_marker_is_equal compares the whole marker for voice sharing. Clear the padding
-	   and the gains here so unused bytes cannot make otherwise identical markers differ. */
-	description->padding[0] = description->padding[1] = 0;
-	description->left_gain = description->right_gain = 0;
-#endif
+	// sound_marker_is_equal compares the whole marker for voice sharing, the unused bytes too.
+	PORT_ONLY(description->padding[0] = description->padding[1] = 0;)
+	PORT_ONLY(description->left_gain = description->right_gain = 0;)
 
 	if (object_index != NONE && sound_source_is_weapon_linked(tag_index, object_index))
 	{
@@ -109,10 +110,13 @@ struct s_sound_class_play_flags
 	word extends_ambience_timers : 1;
 	word unknown08_3 : 13;
 };
+CHECK_SIZE(s_sound_class_play_flags, offsetof(s_sound_class_settings, flags));
 
-// Starts a sound and returns its index or NONE. A complete variant selects a pitch range and permutation.
+// Starts a sound and returns its index or NONE. A complete variant selects a pitch range and one
+// variation (permutation) within it.
 // Classes with both shares_object_voice and extends_ambience_timers can extend latest_sound_end_time
-// to a little past the expected end. Forced audibility or nonspatial output also extends ducking_end_time.
+// to a little past the expected end. For these classes, forced audibility or nonspatial output can
+// also extend ducking, the time other sounds play at a lower volume.
 // @retail 0x189fe0
 long sound_play_request(s_sound_request const *request, long tag_index)
 {
@@ -169,9 +173,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			state.permutation_index = ((s_sound_permutation_choice const *)request->variant)->permutation_index;
 		}
 
-		// sound_play_with_effect can set forces_effect_audibility. Only if the sound starts,
-		// check the resulting location to see whether to extend ducking, the time during which
-		// other sounds play at a lower volume.
+		// sound_play_with_effect can set forces_effect_audibility. Only a sound that starts can extend ducking.
 		result = sound_play_with_effect(&state, tag_index);
 		if (result != NONE)
 		{
@@ -378,7 +380,7 @@ struct s_sound_globals_mix_reference
 // @retail 0x189400
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale)
 {
-	long local_player_index = NONE;
+	long local_player_slot = NONE;
 	bool play_at_position = true;
 
 	if (object_index != NONE)
@@ -387,12 +389,12 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 		if (!(((s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->flags &
 			_sound_definition_stays_positioned_flag))
 		{
-			sound_adjust_local_player_spatialization(object_index, &spatialization, &local_player_index);
+			sound_adjust_local_player_spatialization(object_index, &spatialization, &local_player_slot);
 		}
 
 		play_at_position = spatialization == _sound_spatialization_in_world;
-		if (!play_at_position && local_player_index != NONE)
-			play_at_position = !local_camera_get(local_player_index)->active;
+		if (!play_at_position && local_player_slot != NONE)
+			play_at_position = !local_camera_get(local_player_slot)->active;
 	}
 
 	if (play_at_position)
@@ -402,7 +404,7 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 	s_sound_source_description description;
 
 	description.flags = 0;
-	sound_marker_initialize(NONE, g_real_math_origin3d, (vector3f *)g_real_math_forward3d,
+	sound_marker_initialize(NONE, g_real_math_origin3d, g_real_math_forward3d,
 		tag_index, object_index, &description);
 
 	s_tag_header_globals *globals = g_globals_tag;
@@ -413,9 +415,10 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 	{
 		s_sound_mix_stereo_gains *sides =
 			(s_sound_mix_stereo_gains *)g_tag_instances[sound_mix_index & k_tag_index_mask].bytes;
-		s_local_camera *camera = local_camera_get(local_player_index);
+		s_local_camera *camera = local_camera_get(local_player_slot);
 		plane3f plane;
 
+		// The plane through the camera separates left from right. The dot product uses the position as a vector.
 		plane.n = camera->left;
 		plane.d = dot3f((vector3f const *)&camera->position, &plane.n);
 		real distance = plane_distance_to_point(&plane, &position->position);
@@ -525,20 +528,20 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
 	return sound_play_relative_to_camera(&position, object_index, play->tag_index, play->scale);
 }
 
-// Written this way to match the original's code.
-#pragma inline_depth(0)
 /* Returns true if it requests a projectile flyby sound for a local player's camera, even if playback fails.
    The closest approach to the active camera must fall strictly inside the audible radius and on this tick's
    path, including its start but excluding its end. In first-person and following views, skips the local
    player's own shots. */
+// Written this way to match the original's code.
+#pragma inline_depth(0)
 // @retail 0x1897c0
-bool sound_play_projectile_flyby(long local_player_index, long firing_player_index, long tag_index,
+bool sound_play_projectile_flyby(long local_player_slot, long firing_player_datum_index, long tag_index,
 	s_location const *location, point3f const *origin, vector3f const *displacement)
 {
 	bool requested = false;
 	{
 		// With inlining disabled, the camera lookup is written out here to match the original's code.
-		s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_index];
+		s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_slot];
 
 		if (!camera->active)
 		{
@@ -546,12 +549,12 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 		}
 
 		// Skip the firing player's own shot in views tied to their unit.
-		if ((1 << camera_get_view_type(local_player_index)) & k_camera_own_unit_view_mask)
+		if ((1 << camera_get_view_type(local_player_slot)) & k_camera_own_unit_view_mask)
 		{
 			long local_player_datum_index = NONE;
-			if (local_player_index != NONE)
-				local_player_datum_index = g_local_player_assignments->entries[local_player_index];
-			if (firing_player_index == local_player_datum_index)
+			if (local_player_slot != NONE)
+				local_player_datum_index = g_local_player_assignments->entries[local_player_slot];
+			if (firing_player_datum_index == local_player_datum_index)
 			{
 				goto done;
 			}

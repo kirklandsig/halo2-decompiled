@@ -9,7 +9,7 @@
 enum
 {
 	k_light_sample_several_rays_flag = 1,  /* five rays, 10 units to each side and 40 down */
-	k_light_sample_waits_for_bitmaps_flag = 2,  /* until they are loaded in full size */
+	k_light_sample_waits_for_bitmaps_flag = 2,  /* Wait for full-size lightmap and level material bitmaps. Object material bitmaps ignore this flag. */
 	k_light_sample_supplied_direction_flag = 4,
 
 	/* The bits that ask for several rays, in the flags of an object and in those of its definition */
@@ -38,11 +38,11 @@ extern real g_object_lighting_fill_turn_degrees;
 
 /* Traces rays from point to find a lightmap triangle and returns an e_light_sample_result.
    The trace can skip objects without lightmap models and retry a two-sided surface. It goes 10 units down
-   or follows the supplied vector if requested. The five-ray flag overrides both and stops at the first
-   result other than _light_sample_without_surface. Rays ignore object_index. They can hit scenery and
+   or follows the vector at supplied_direction_address when requested. The five-ray flag overrides both
+   and stops at the first result other than _light_sample_without_surface. Rays ignore object_index. They can hit scenery and
    machines even with hits_objects false. Set it to include other object types with lightmap models. */
 long __stdcall surface_lighting_trace_rays(
-	long flags, long object_index, bool hits_objects, s_light_sample *sample, long supplied_direction,
+	long flags, long object_index, bool hits_objects, s_light_sample *sample, long supplied_direction_address,
 	point3f const *point);
 
 /* Samples the light at a collision and returns an e_light_sample_result. hit points to an
@@ -62,8 +62,8 @@ long __fastcall object_lighting_sample_environment(long object_index, bool hits_
 void __fastcall object_lighting_build_record(
 	long object_type, s_light_sample const *sample, long takes_several_samples, s_lighting_record *record);
 
-/* Gives the lightmap color at a collision, or black. It always returns false, so its caller, the creation
-   of decals, never uses the color. */
+/* Writes the lightmap color at a collision or black and always returns false.
+   The decal creation code therefore never uses the color. */
 bool __stdcall lightmap_get_collision_color(s_collision_test_result const *hit, color3f *out);
 
 #endif

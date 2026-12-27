@@ -105,7 +105,7 @@ static void port_test(void)
 	group.first_actor_index = k_actor_salt;
 	for (long i = 0; i <= k_friends; i++)
 	{
-		friends[i].next_index = i < k_friends ? k_actor_salt | (i + 1) : NONE;
+		friends[i].next_clump_actor_index = i < k_friends ? k_actor_salt | (i + 1) : NONE;
 		friends[i].unit_index = i < k_friends ? i : NONE;
 		friends[i].vehicle_index = friends[i].first_prop_ref_index = NONE;
 	}

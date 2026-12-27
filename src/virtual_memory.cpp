@@ -9,7 +9,7 @@
 #include "game_engine_defaults.h"
 
 // Allocates writable pages at an address chosen by VirtualAlloc. The allocator passes a byte count
-// in the pointer-sized argument.
+// in the pointer-sized argument. Failure returns NULL.
 // @retail 0x11ca20
 void * __stdcall virtual_memory_allocate(void *size)
 {
@@ -40,8 +40,8 @@ long __stdcall callback_return_zero(long unused)
 
 struct s_memory_callbacks
 {
-	long (__stdcall *function0)(long);
-	void (__stdcall *function1)(dword);
+	long (__stdcall *null_allocate)(long);
+	void (__stdcall *null_free)(dword);
 	void *(__stdcall *allocate)(void *);
 	void (__stdcall *free)(void *);
 };

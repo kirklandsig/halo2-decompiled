@@ -45,8 +45,10 @@ long __fastcall online_match_session_delete(s_online_match_session_info const *s
    later queries unless already recorded or the seen list is full. */
 void __fastcall session_search_mark_session(s_session_search *search, s_search_session const *session);
 
-/* Reports the current and last search steps and counts the valid sessions and their public players, including
-   sessions that the search has seen already. An inactive search leaves all four outputs unchanged. */
+/* Reports how far the search has widened the range of player levels and counts the valid sessions and
+   their public players, including sessions already seen. Each step widens the range by one level
+   within the playlist limits. A playlist that allows an unrestricted query adds one to last_step.
+   That query reports the maximum level expansion as step. An inactive search leaves all four outputs unchanged. */
 void __fastcall session_search_get_progress(
 	s_session_search *search, long *step, long *last_step, long *session_count, long *player_count);
 

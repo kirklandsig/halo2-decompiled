@@ -32,7 +32,7 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 	if (blocker_index)
 		*blocker_index = NONE;
 
-	// Skip all traces if the clusters cannot see each other.
+	// Skip all traces if the clusters (map regions) cannot see each other.
 	if (source_cluster != NONE && target_cluster != NONE &&
 		!(char)structure_cluster_can_see_cluster(source_cluster, target_cluster))
 	{

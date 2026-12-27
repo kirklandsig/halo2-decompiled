@@ -1,4 +1,5 @@
-/* Scripts test whether damage has brought an object or an actor's unit down to its protected minimum vitality. */
+/* Scripts test whether damage has brought an object or an AI actor's unit (a biped or vehicle) down to its protected
+   minimum vitality. */
 
 #ifndef OBJECT_VITALITY_FLOOR_H
 #define OBJECT_VITALITY_FLOOR_H

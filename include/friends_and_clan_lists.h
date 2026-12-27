@@ -40,9 +40,7 @@ struct s_online_player_data_globals
 	/* Network time in milliseconds when the last clan member lookup started. Zero initially without a clan. */
 	long clan_members_time;
 	/* friends_list_reset closes these three tasks, but nothing starts them. */
-	long task_index_28;
-	long task_index_2c;
-	long task_index_30;
+	long unused_task_indices[3];
 	/* Presence updates keep the first nonzero ID from each list. The clan list can include senders
 	   of invitations. The recent player is the newest eligible online user with a name, excluding
 	   guests. Only friends_and_clan_lists.cpp uses these IDs. */
@@ -57,7 +55,8 @@ struct s_online_player_data_globals
 /* The clan menu sorts these references instead of moving the members in the list. */
 struct s_friend_player_reference
 {
-	byte slot_header[4]; /* The first two bytes hold the record pool salt. */
+	/* The first two bytes hold the record pool salt, which identifies the current occupant. */
+	byte slot_header[4];
 	long player_index;
 };
 
@@ -153,8 +152,8 @@ bool __fastcall friends_list_contains(XUID const *xuid);
 /* Tells whether a user is on the clan members list, which holds the senders of clan invitations too. */
 bool __fastcall clan_members_list_contains(XUID const *xuid);
 
-/* Tells whether the controller's user is the only leader of the clan clan_xuid. Requires leader rank and
-   a clan list. The list leaves out the user, so any leader of that clan on it is another one. */
+/* Returns true if the controller's user has leader rank and the clan list exists and shows no other
+   leader of clan_xuid. The list leaves out the user. It can still be incomplete when this test runs. */
 bool __fastcall clan_user_is_only_leader(long controller_index, XUID const *clan_xuid);
 
 /* Writes the localized title, an empty string for a zero ID or "?" on failure.

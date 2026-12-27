@@ -1,4 +1,4 @@
-// A phantom can push or turn overlapping bodies without generating contacts.
+// A phantom is a volume that can push or turn overlapping bodies without generating contacts.
 // havok_component_apply_phantom_forces combines point, radial and forward motion, then
 // adjusts alignment. After all overlaps it updates the component's activity and speed ratio.
 #include "object_kinds.h"
@@ -46,11 +46,13 @@ enum { k_phantom_level_max = 255 };
 
 real havok_component_rigid_body_mass_get(long body_index, s_havok_component *component);
 
+// Computes the component of velocity along a unit direction in double precision.
 PRIVATE __forceinline double vector3f_dot_product_double(vector3f const *left, vector3f const *right)
 {
 	return (double)left->i * right->i + (double)left->j * right->j + (double)left->k * right->k;
 }
 
+// Rounds to an integer using the current floating-point rounding mode.
 PRIVATE __forceinline long real_round_to_integer(real value)
 {
 	long rounded;
@@ -94,6 +96,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 	real peak_ratio = 0.0f;
 	if (component->phantom_overlaps && enabled)
 	{
+		// The common object record leads through the object and model tags to the physics model.
 		s_object_common_datum *owner = (s_object_common_datum *)havok_object_get(component->object_index);
 		const s_object_definition *definition =
 			(const s_object_definition *)g_tag_instances[owner->definition_index & k_tag_index_mask].bytes;
@@ -131,11 +134,14 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 					// These flags skip braking near the target. Each response still needs a strength and speed limit.
 					bool bypass_linear_stopping_test = (bool)((rule->flags >> k_phantom_rule_bypass_linear_stopping_test_bit) & 1);
 					bool bypass_angular_stopping_test = (bool)((rule->flags >> k_phantom_rule_bypass_angular_stopping_test_bit) & 1);
+
+					// The marker is a point and frame on the object. If it is missing, the object pose supplies both.
 					s_object_marker marker;
 					long object_index = component->object_index;
 					if (!object_marker_get(object_index, rule->marker_name, &marker))
 						object_compute_world_transform(component->object_index, &marker.matrix);
 					if (!pair_active) continue;
+
 					vector3f velocity_change = *g_real_math_zero_vector3d;
 					// The object pool stores its headers as bytes. Bipeds and creatures track pushes separately.
 					long object_type = ((s_object_header_datum *)g_object_headers->data)[
@@ -155,8 +161,9 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 					havok_component_rigid_body_angular_velocity_get(other, target_index, &angular_velocity);
 					havok_component_rigid_body_linear_velocity_get(other, target_index, &linear_velocity);
 
-					// Each response uses the absolute value of incoming speed along its direction
-					// divided by its speed limit. A limit with magnitude at most 0.001 gives a zero ratio.
+					// Each response divides the incoming velocity along its direction by its speed limit
+					// and takes the absolute value of the result. A limit with magnitude at most 0.001
+					// gives a zero ratio.
 					// The point response acts along the line from the center of mass to the marker.
 					if (rule->point_acceleration != 0.0f && rule->point_speed_limit != 0.0f)
 					{

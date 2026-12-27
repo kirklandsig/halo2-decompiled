@@ -38,12 +38,12 @@ struct s_havok_world_removal_state
 hkBool hkWorld::entity_world_remove(hkEntity *entity)
 {
 	s_havok_world_removal_state *world = (s_havok_world_removal_state *)this;
-	c_havok_referenced_object *counted = (c_havok_referenced_object *)entity;
+	hkEntity *counted = entity; // The separate pointer keeps the original reference release sequence.
 	hkBool result;
 	if (world->locked == 1)
 	{
 		world->pending_removals.append(entity);
-		counted->reference_count++;
+		entity->reference_count++;
 		result.m_bool = false;
 		return result;
 	}
@@ -55,17 +55,17 @@ hkBool hkWorld::entity_world_remove(hkEntity *entity)
 	havok_world_notify_entity_removed((s_havok_event_listener_groups *)this, entity);
 	havok_entity_notify_removed((c_havok_entity_listener_view *)entity);
 	((c_havok_world_island_membership *)this)->havok_entity_detach_from_island((c_havok_indexed_island_entity *)entity);
-	counted->reference_count--;
-	if (counted->reference_count == 0)
+	entity->reference_count--;
+	if (entity->reference_count == 0)
 	{
 		if (havok_object_is_cache_resident((long)counted))
 		{
-			counted->reference_count = 1;
+			entity->reference_count = 1;
 		}
 		else
 		{
 			// Call the deleting destructor directly to avoid a second null check.
-			((c_havok_entity_disposer *)counted)->destroy(1);
+			((c_havok_entity_disposer *)counted)->destroy(k_havok_island_destructor_free_flag);
 		}
 	}
 	result.m_bool = true;

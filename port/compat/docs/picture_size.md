@@ -34,7 +34,7 @@ makes them a third wider than before, at the same height.
 The projection includes the margins outside it. The console's calculation of the water's width leaves
 them out, so on a PC the water can end short of the sides of the view.
 
-With either setting, `water_update_transform` under `GAME_BUILD` takes the projection's left and right
+With either setting, `water_update_transform` takes the projection's left and right
 edges into account too. `console_results/water_sheet.cpp` checks the reach of the water in each
 window for one to four players.
 

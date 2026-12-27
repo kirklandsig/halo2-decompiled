@@ -1,10 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 // Creates rigid bodies for a physics component. Start with havok_component_build_model_body for a group
 // of shapes in a physics model. Use havok_component_add_character_body for the single body of a living
-// or fallen character.
+// or fallen character. Keyframed bodies follow prescribed motion.
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
+#include "layout_checks.h"
+#include "havok_matrix_compare.h"
 #include "havok_reference.h"
 #include <string.h>
 #include "havok_component_body_creation.h"
@@ -24,15 +26,20 @@
 
 #define k_havok_component_sweep_width_fraction 0.85f
 
-/* s_physics_rigid_body::flags_word. If the first body of a group has this bit, the group collides in layer 2. */
+/* s_physics_rigid_body::flags_word. Only the first body of the group is tested here. */
+#define k_rigid_body_unknown_flag_0 1
+/* Bit 1 forces the group into collision layer 2. */
 #define k_rigid_body_override_layer_bit 1
 
 /* s_biped_movement::flags. */
 #define k_character_physics_without_body_bit 5
 #define k_character_physics_fallen_layer_bit 6
 
+// The character has no entry in a physics model. The body list reads this byte as -1.
+#define k_havok_no_model_body 0xff
+
 /* The flags or type in an object's s_object_header_datum. The sum of bytes matches the original's code. */
-#define OBJECT_HEADER_BYTE(object_index, field) g_object_headers->data[((object_index) & 0xffff) * \
+#define OBJECT_HEADER_BYTE(object_index, field) g_object_headers->data[((object_index) & k_object_pool_index_mask) * \
  (long)sizeof(s_object_header_datum) + (long)offsetof(s_object_header_datum, field)]
 
 struct s_physics_model_owner;
@@ -58,8 +65,10 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   body_groups, node_index, visited_nodes, &mass, &mass_center, &inertia, &is_anchored, highest_level, &records_impacts, &has_phantom);
  if (shape)
  {
+  // The model owner supplies the root pose and the matrices of its animated nodes.
   s_shape_block_table *physics_model = (s_shape_block_table *)((s_physics_node_matrices *)owner)->physics_model_data;
   long first_body_index = body_indices[0];
+  // Indexing the array directly changes the generated code for this group.
   s_physics_rigid_body *first_definition = (s_physics_rigid_body *)((byte *)physics_model->rigid_bodies +
    first_body_index * (long)sizeof(s_physics_rigid_body));
   // The first body sets the requested motion (2 to 5 movable, 6 keyframed, 7 fixed) unless a link to the
@@ -76,22 +85,28 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   hkVector4 translation;
   translation.set(node_matrix->position.x, node_matrix->position.y, node_matrix->position.z);
   transform.m_translation = translation;
+
   word definition_flags = first_definition->flags_word;
-  // This value is never read. It is written this way to match the original's code.
+  // This tests bit 0 of the first model body's flags or whether the object is a vehicle.
+  // The meaning of bit 0 is unknown. The result is never read.
+  // It is written this way to match the original's code.
   volatile bool is_flagged_or_vehicle;
-  if ((definition_flags & 1) ||
-      ((1 << OBJECT_HEADER_BYTE(component->object_index, type)) & k_object_vehicle_flag))
+  if ((definition_flags & k_rigid_body_unknown_flag_0) ||
+   ((1 << OBJECT_HEADER_BYTE(component->object_index, type)) & k_object_vehicle_flag))
    is_flagged_or_vehicle = true;
   else is_flagged_or_vehicle = false;
 
-  s_havok_sweep_body_view *body = (s_havok_sweep_body_view *)havok_component_create_rigid_body(
+  // A sweep tests the space the body crosses during a physics step.
+  // The factory returns a c_havok_rigid_body. Components use the hkRigidBody view of it.
+  hkRigidBody *body = (hkRigidBody *)havok_component_create_rigid_body(
    component, (s_havok_shape_wrapper *)shape,
    physics_model->body_count == 1, motion_kind == _havok_motion_kind_fixed || motion_kind == _havok_motion_kind_keyframed,
    &mass_center, 1.0f, 0.0f,
    &inertia, mass, motion_kind, &transform, collision_layer, (bool)((definition_flags >> k_rigid_body_override_layer_bit) & 1),
    first_definition->linear_drag, first_definition->angular_drag);
   havok_reference_remove(shape);
-  if (uses_sweep) body = havok_component_enable_body_sweep(body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
+  if (uses_sweep)
+   body = havok_component_enable_body_sweep(body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
   result->rigid_body = body;
   memcpy(result->model_body_indices, body_indices, body_count);
   result->can_record_impacts = records_impacts;
@@ -108,31 +123,31 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
 class c_havok_character_shape
 {
 public:
- virtual void function_0() = 0;
- virtual void function_1() = 0;
- virtual void function_2() = 0;
- virtual void function_3() = 0;
- virtual void function_4() = 0;
+ virtual void unused_destructor_slot() = 0;
+ virtual void unused_copy_name_slot() = 0;
+ virtual void unused_set_name_slot() = 0;
+ virtual void unused_get_type_descriptor_slot() = 0;
+ virtual void unused_add_referenced_object_slot() = 0;
  virtual long shape_kind() = 0;
 };
 
 /* The motion of a character's body, for one call. The functions before set_inverse_inertia keep its place in
-   the virtual function table. */
+   the virtual function table of c_motion_dispatch in havok_motion_base.h. */
 class c_havok_character_motion
 {
 public:
- virtual void function_0() = 0;
- virtual void function_1() = 0;
- virtual void function_2() = 0;
- virtual void function_3() = 0;
- virtual void function_4() = 0;
- virtual void function_5() = 0;
- virtual void function_6() = 0;
- virtual void function_7() = 0;
- virtual void function_8() = 0;
- virtual void function_9() = 0;
- virtual void function_a() = 0;
- virtual void function_b() = 0;
+ virtual void unused_destructor_slot() = 0;
+ virtual void unused_integrate_slot() = 0;
+ virtual void unused_apply_accumulated_slot() = 0;
+ virtual void unused_write_state_slot() = 0;
+ virtual void unused_read_state_slot() = 0;
+ virtual void unused_output_size_slot() = 0;
+ virtual void unused_kind_code_slot() = 0;
+ virtual void unused_set_mass_slot() = 0;
+ virtual void unused_set_inverse_mass_slot() = 0;
+ virtual void unused_get_inertia_local_slot() = 0;
+ virtual void unused_inertia_in_world_space_slot() = 0;
+ virtual void unused_set_inertia_slot() = 0;
  virtual void set_inverse_inertia(hkRotation *) = 0;
 };
 
@@ -150,6 +165,8 @@ PRIVATE __forceinline s_character_shape_reference character_physics_get_living_s
 {
  long shape_index = (byte)is_crouched != 0;
  s_character_shape_reference reference;
+ // The tag arrays hold untyped addresses. Both kinds expose the same shape_kind slot.
+ // Indexing either array directly changes the code generated for the character body.
  if (character_physics->pill_shapes.count)
   reference.living_collider = (c_havok_character_shape *)
    ((byte *)character_physics->pill_shapes.address + shape_index * (long)sizeof(s_physics_capsule_element) +
@@ -160,11 +177,25 @@ PRIVATE __forceinline s_character_shape_reference character_physics_get_living_s
  return reference;
 }
 
-// Whether an animation moves the character, so that its body follows a point of the animation.
+// Returns true when the body follows a point supplied by the animation.
+// Both the animation and vertical animation modes use that point.
 PRIVATE __forceinline bool character_physics_is_point_tracked(long physics_mode)
 {
  return physics_mode == _biped_physics_animation || physics_mode == _biped_physics_vertical_animation;
 }
+
+// The same space after the motion header holds the fallen state or the point an animation moves.
+struct s_character_body_state
+{
+ s_character_motion_header header;
+ union
+ {
+  s_biped_ragdoll_state fallen;
+  point3f tracked_point;
+ };
+};
+CHECK_OFFSET(s_character_body_state, fallen, 0x10);
+CHECK_OFFSET(s_character_body_state, tracked_point, 0x10);
 
 // Builds a rotation-locked character body that tracks contacts. Only fallen characters have friction.
 // Physics flag bit 6 forces layer 10 for both states. Bit 5 clears the main body index and skips body creation.
@@ -189,15 +220,14 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
  long motion_kind = (~((long)OBJECT_HEADER_BYTE(owner_object_index, flags) << 1) & 2) |
   (long)_havok_motion_kind_mean_velocity;
  transform4x3f matrix = *g_real_math_identity_matrix4x3;
- byte no_model_body = 0xff;
+ byte no_model_body = k_havok_no_model_body;
  hkVector4 working_vector;
  working_vector.set(0.0f, 0.0f, 0.0f);
  c_havok_character_shape *shape;
- // The state of the current physics mode follows the motion header in physics_state. For a fallen character it
- // names the sphere to use.
+ // The fallen state selects a sphere from the dead_sphere_shapes tag array.
  if (is_fallen) shape = (c_havok_character_shape *)
   &((s_physics_transformed_sphere *)character_physics->dead_sphere_shapes.address)[
-   physics_state[(long)sizeof(s_character_motion_header) + (long)offsetof(s_biped_ragdoll_state, sphere_shape_index)]].placement;
+   ((s_character_body_state *)physics_state)->fallen.sphere_shape_index].placement;
  else shape = character_physics_get_living_shape(character_physics, is_crouched).living_collider;
  hkRotation zero_inertia;
  zero_inertia.m_col0 = working_vector;
@@ -210,10 +240,10 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
  component->flags |= k_havok_component_tracks_contacts_flag | k_havok_component_rotation_locked_flag |
   k_havok_component_single_root_body_flag;
  // While an animation moves the character, the mode's state begins with the point that the body follows.
- if (character_physics_is_point_tracked(physics_state[0])) component->flags |= k_havok_component_point_tracked_flag;
+ if (character_physics_is_point_tracked(((s_character_body_state *)physics_state)->header.mode)) component->flags |= k_havok_component_point_tracked_flag;
  else component->flags &= ~k_havok_component_point_tracked_flag;
- if (character_physics_is_point_tracked(physics_state[0]))
-  matrix.position = *(point3f *)(physics_state + (long)sizeof(s_character_motion_header));
+ if (character_physics_is_point_tracked(((s_character_body_state *)physics_state)->header.mode))
+  matrix.position = ((s_character_body_state *)physics_state)->tracked_point;
  else
  {
   object_get_world_position(owner_object_index, &matrix.position);
@@ -224,36 +254,36 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
   }
  }
  hkTransform transform;
- ((real *)&transform.m_rotation.m_col0)[0] = matrix.forward.i;
- ((real *)&transform.m_rotation.m_col0)[1] = matrix.forward.j;
- ((real *)&transform.m_rotation.m_col0)[2] = matrix.forward.k;
- ((real *)&transform.m_rotation.m_col1)[0] = matrix.left.i;
- ((real *)&transform.m_rotation.m_col1)[1] = matrix.left.j;
- ((real *)&transform.m_rotation.m_col1)[2] = matrix.left.k;
- ((real *)&transform.m_rotation.m_col2)[0] = matrix.up.i;
- ((real *)&transform.m_rotation.m_col2)[1] = matrix.up.j;
- ((real *)&transform.m_rotation.m_col2)[2] = matrix.up.k;
+ transform.m_rotation.m_col0.m_quad.m128_f32[0] = matrix.forward.i;
+ transform.m_rotation.m_col0.m_quad.m128_f32[1] = matrix.forward.j;
+ transform.m_rotation.m_col0.m_quad.m128_f32[2] = matrix.forward.k;
+ transform.m_rotation.m_col1.m_quad.m128_f32[0] = matrix.left.i;
+ transform.m_rotation.m_col1.m_quad.m128_f32[1] = matrix.left.j;
+ transform.m_rotation.m_col1.m_quad.m128_f32[2] = matrix.left.k;
+ transform.m_rotation.m_col2.m_quad.m128_f32[0] = matrix.up.i;
+ transform.m_rotation.m_col2.m_quad.m128_f32[1] = matrix.up.j;
+ transform.m_rotation.m_col2.m_quad.m128_f32[2] = matrix.up.k;
  working_vector.set(matrix.position.x, matrix.position.y, matrix.position.z);
- ((real *)&transform.m_rotation.m_col0)[3] = 0.0f;
- ((real *)&transform.m_rotation.m_col1)[3] = 0.0f;
- ((real *)&transform.m_rotation.m_col2)[3] = 0.0f;
+ transform.m_rotation.m_col0.m_quad.m128_f32[3] = 0.0f;
+ transform.m_rotation.m_col1.m_quad.m128_f32[3] = 0.0f;
+ transform.m_rotation.m_col2.m_quad.m128_f32[3] = 0.0f;
  transform.m_translation = working_vector;
- // The center of mass: the middle between the ends of a capsule, the place of a shape that is moved by a
- // transform, else the origin.
+ // The shape kind selects the fields that give the center of mass. A capsule uses its midpoint,
+ // a transformed shape its translation, and other shapes the origin.
  if (shape->shape_kind() == _havok_shape_type_capsule)
  {
   __m128 half = _mm_set_ss(0.5f);
-  working_vector.m_quad = _mm_mul_ps(_mm_shuffle_ps(half, half, 0),
+  working_vector.m_quad = _mm_mul_ps(_mm_shuffle_ps(half, half, k_havok_splat_x),
    _mm_add_ps(((c_physics_capsule_shape *)shape)->endpoint_a, ((c_physics_capsule_shape *)shape)->endpoint_b));
  }
  else if (shape->shape_kind() == _havok_shape_type_transform)
   working_vector.m_quad = ((c_physics_transform_shape *)shape)->transform[3];
  else
  {
-  ((real *)&working_vector)[0] = g_real_math_origin3d->x;
-  ((real *)&working_vector)[1] = g_real_math_origin3d->y;
-  ((real *)&working_vector)[2] = g_real_math_origin3d->z;
-  ((real *)&working_vector)[3] = 0.0f;
+  working_vector.m_quad.m128_f32[0] = g_real_math_origin3d->x;
+  working_vector.m_quad.m128_f32[1] = g_real_math_origin3d->y;
+  working_vector.m_quad.m128_f32[2] = g_real_math_origin3d->z;
+  working_vector.m_quad.m128_f32[3] = 0.0f;
  }
  long collision_layer;
  real friction;
@@ -267,8 +297,8 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
 
  // Bodies that follow an animation point skip the sweep. The width fraction sets its speed threshold.
  if (!(bool)((component->flags >> k_havok_component_point_tracked_bit) & 1))
-  body = (hkRigidBody *)havok_component_enable_body_sweep(
-   (s_havok_sweep_body_view *)body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
+  body = havok_component_enable_body_sweep(
+   body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
  havok_component_rigid_body_add(body, component, &no_model_body, 1, true);
  component->main_rigid_body_index = 0;
 }

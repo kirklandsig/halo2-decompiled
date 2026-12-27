@@ -2,8 +2,11 @@
 // Collision queries use a relative transform to express one frame in the coordinates of another.
 
 #include "havok_query_transform.h"
+#include "havok_shape_extents.h"
+#include "havok_matrix_compare.h"
 
-// Transposing the axes gives the inverse rotation.
+// Writes the three rows of the rotation from its three axis columns.
+// The axes must be orthonormal for this transpose to give the inverse rotation.
 inline void havok_transform_get_axis_rows(const c_query_transform *t, __m128 &row0, __m128 &row1, __m128 &row2)
 {
 	row0 = t->axes[0];
@@ -13,12 +16,13 @@ inline void havok_transform_get_axis_rows(const c_query_transform *t, __m128 &ro
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
 }
 
+// Returns the vector in the reference frame, before the change of origin.
 inline __m128 havok_rotate_by_rows(__m128 const &row0, __m128 const &row1, __m128 const &row2, __m128 const &v)
 {
 	return _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row0, _mm_shuffle_ps(v, v, 0x00)),
-		_mm_mul_ps(row1, _mm_shuffle_ps(v, v, 0x55))),
-		_mm_mul_ps(row2, _mm_shuffle_ps(v, v, 0xaa)));
+		_mm_mul_ps(row0, _mm_shuffle_ps(v, v, k_havok_splat_x)),
+		_mm_mul_ps(row1, _mm_shuffle_ps(v, v, k_havok_splat_y))),
+		_mm_mul_ps(row2, _mm_shuffle_ps(v, v, k_havok_splat_z)));
 }
 
 // Express the source in the reference frame. The loop rotates the three axes and the position together.
@@ -30,7 +34,8 @@ void c_query_transform::inverse_product(const c_query_transform *reference, cons
 	__m128 row1;
 	__m128 row2;
 	havok_transform_get_axis_rows(reference, row0, row1, row2);
-	for (long i = 0; i < 4; i++)
+	// The fourth column is position, stored immediately after axes.
+	for (long i = 0; i < k_havok_transform_column_count; i++)
 	{
 		(&axes[0])[i] = havok_rotate_by_rows(row0, row1, row2, (&source->axes[0])[i]);
 	}

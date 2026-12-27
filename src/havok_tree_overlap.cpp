@@ -2,10 +2,13 @@
 // Penetration queries test a body against the children of a tree shape.
 // havok_tree_agent_penetrations brings its child agents up to date and asks each of them.
 // havok_tree_query_penetrations has no agents and takes the test for each child from the dispatcher.
+// Each key identifies one child. The collector receives overlapping pairs.
 // The collector can stop either query after any child test. Timing marks separate the tree search
 // ("LtBvTree") from the individual tests ("StNarrowPhase"). havok_timer_marks.h explains their labels.
 #include "havok_agent_queries.h"
 #include "havok_agent_table.h"
+#include "havok_dispatcher_views.h"
+#include "layout_checks.h"
 #include "havok_query_flags.h"
 #include "havok_timer_marks.h"
 #include "havok_relative_bounds.h"
@@ -17,7 +20,7 @@
 
 // The queries use s_node::get_link to read the tree's child collection.
 // The pointer at offset 0xc is next in s_node and child in c_shape_reference in havok_tree_shape.h.
-// The same instruction reads either pointer.
+// The same instruction reads either pointer. The unoptimized queries call the shared getter.
 #include "query_node.h"
 
 typedef unsigned char byte;
@@ -66,7 +69,7 @@ public:
 	virtual void query_box_slot() {}
 	virtual void overlapping_keys(s_havok_relative_bounds const *bounds, void *keys) const {}
 
-	// The collection can build the requested child in the caller's buffer.
+	// Returns the child shape for the given key. The collection can build it in the caller's buffer.
 	virtual c_havok_overlap_shape_view const *part(long key, char *buffer) const { return 0; }
 };
 
@@ -102,7 +105,7 @@ public:
 struct s_havok_overlap_agent_entry
 {
 	long key;
-	long field_4; // Neither set nor read, as in s_havok_part_agent_entry.
+	long unused_word; // Neither set nor read, as in s_havok_part_agent_entry.
 	c_havok_overlap_part_agent *agent;
 };
 
@@ -119,7 +122,7 @@ struct s_havok_overlap_agent_array
 
 struct s_havok_overlap_agent_list
 {
-	char unknown0[0xc];
+	char agent_header[0xc];
 	s_havok_overlap_agent_array entries;
 };
 
@@ -162,7 +165,7 @@ typedef void (__cdecl *t_havok_penetration_query)(void const *a, void const *b, 
 // and the table for agent creation. The first shape's type selects the row and the child's type the column.
 struct s_havok_penetration_table
 {
-	char unknown0[0x118c];
+	char dispatcher_header_and_creation_table[offsetof(s_havok_agent_reset_view, penetration)];
 	t_havok_penetration_query queries[s_havok_collision_dispatcher::k_havok_shape_type_count]
 		[s_havok_collision_dispatcher::k_havok_shape_type_count];
 };
@@ -231,6 +234,7 @@ void __cdecl havok_tree_query_penetrations(void const *other_body, void const *t
 {
 	HAVOK_ADD_TIMER("LtBvTree");
 	s_havok_relative_bounds bounds;
+	// The empty constructor call matches the original. The bounds calculation fills the box.
 	havok_noop_constructor(&bounds);
 	havok_compute_relative_bounds(other_body, tree_body, input, &bounds);
 	c_havok_overlap_shape_view const *tree = ((s_havok_overlap_query_side const *)tree_body)->shape;

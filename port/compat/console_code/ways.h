@@ -1,11 +1,12 @@
 /* Infer how a console function receives arguments and returns a float.
    Try register and stack assignments against the port's results. Keep the
-   highest-scoring assignment and count ties until two assignments have
-   perfect scores. Then the search can stop.
+   highest-scoring assignment and the score of the runner-up. The search stops
+   once both of these scores are perfect.
    Part of test.c. */
 
-enum { TRIES = 600, FIRST_TRIES = 50 };
-enum { SAME, NEAR, OTHERWISE, NO_ANSWER }; /* NO_ANSWER: one of the two does not come back */
+enum { TRIES = 600, FIRST_MISSES = 6, TRIES_PER_MISS = 6 };
+/* NO_ANSWER: the console's function does not come back; NO_INPUT: the port's does not, so the input is no use */
+enum { SAME, NEAR, OTHERWISE, NO_ANSWER, NO_INPUT };
 
 /* whether both words, as floats, are NaN */
 static int both_nan(unsigned a, unsigned b)
@@ -41,8 +42,8 @@ static void tell(int word, unsigned console, unsigned port)
 		console, *(float const *)&console, port, *(float const *)&port);
 }
 
-/* Compare the return word and every block word. Return the worst difference, or NO_ANSWER
-   if either call fails. On success, *kinds hashes the port's return word and changed words. */
+/* Compare the return word and every block word. Return the worst difference, or NO_INPUT
+   or NO_ANSWER if a call fails. On success, *kinds hashes the port's return word and changed words. */
 static int compare(struct function const *f, struct way const *console, struct trial const *input, unsigned *kinds)
 {
 	static struct trial ours;
@@ -50,7 +51,7 @@ static int compare(struct function const *f, struct way const *console, struct t
 	unsigned a, b;
 	int i, worst = SAME;
 	if (!run(f, NULL, input, &a))
-		return NO_ANSWER;
+		return NO_INPUT;
 	memcpy(&ours, working_trial, trial_size());
 	if (!run(f, console, input, &b))
 		return NO_ANSWER;
@@ -61,7 +62,7 @@ static int compare(struct function const *f, struct way const *console, struct t
 		if (i >= 0 && x != input->words[i])
 			*kinds = *kinds * 31 + x;
 		/* Two NaNs count as equal in memory or in a float result. An integer result
-		   can be a packed colour whose bits happen to look like a NaN. */
+		   can be a packed color whose bits happen to look like a NaN. */
 		if (x == y || ((i >= 0 || f->result == 'f') && both_nan(x, y)))
 			continue;
 		worst = worst == OTHERWISE || !near_word(x, y) ? OTHERWISE : NEAR;
@@ -74,7 +75,8 @@ static int compare(struct function const *f, struct way const *console, struct t
 static struct
 {
 	struct way way;
-	int score, variety, far, ways; /* variety counts changes between successive hashes. ways counts ties. */
+	int score, variety, far; /* variety counts changes between successive hashes */
+	int next;                /* the score of the runner-up */
 } best;
 
 /* Scores a possible way of calling the console function against the port's results and keeps the best so far.
@@ -87,23 +89,26 @@ static void score(struct function const *f, struct trial const *tests, struct wa
 	{
 		int equal = 0, far = 0, variety = 0;
 		unsigned last = 0, kinds = 0;
-		for (i = 0; i < TRIES && far < 4 + i / FIRST_TRIES; i++)
+		for (i = 0; i < TRIES && far < FIRST_MISSES + i / TRIES_PER_MISS; i++)
 		{
 			const int apart = compare(f, console, (void *)((char *)tests + i * trial_size()), &kinds);
+			if (apart == NO_INPUT)
+				continue;
 			equal += apart == SAME;
 			far += apart >= OTHERWISE;
 			variety += i && kinds != last;
 			last = kinds;
 		}
 		const int candidate_score = equal * 2 - far;
-		if (i < TRIES || candidate_score < best.score)
+		if (i < TRIES)
 			continue;
-		if (candidate_score == best.score)
+		if (candidate_score <= best.score)
 		{
-			best.ways++;
+			if (candidate_score > best.next)
+				best.next = candidate_score;
 			continue;
 		}
-		best.ways = 1;
+		best.next = best.score;
 		best.score = candidate_score;
 		best.variety = variety;
 		best.far = far;
@@ -111,46 +116,78 @@ static void score(struct function const *f, struct trial const *tests, struct wa
 	}
 }
 
-/* Tries ways of passing the arguments from i onward in registers or on the stack.
-   The bits of taken mark the integer and vector registers already in use. */
-static void try_ways(struct function const *f, struct trial const *tests, struct way *console, int i, unsigned taken,
-	int on_stack)
+/* Whether an argument is left out behind the last one on the stack. A function that takes nothing off the stack itself
+   cannot tell this from the same argument on the stack. */
+static int leaves_out_the_end(struct way const *way, int count)
 {
+	while (count && way->where[count - 1] != STACK_ARGUMENT)
+		if (way->where[--count] == LEFT_OUT)
+			return 1;
+	return 0;
+}
+
+/* Ways of passing the arguments from i onward in registers or on the stack. The bits of taken mark the integer and
+   vector registers already in use, on_stack counts what is on the stack. Only registers of the mask FREE are tried, each
+   of them has to be in use at the end, and SPARE arguments may be left out. */
+struct search
+{
+	struct function const *f;
+	struct trial const *tests;
+	unsigned free;
+	int all_used;
+};
+static void try_ways(struct search const *s, struct way *console, int i, unsigned taken, int on_stack, int spare)
+{
+	struct function const *f = s->f;
 	const char kind = f->arguments[i];
 	enum { FIRST_VECTOR_BIT = 8 };
 	const int first = kind == 'f' ? FIRST_VECTOR_BIT : 0;
 	const int count = kind == 'f' ? VECTOR_REGISTERS : REGISTERS;
 	int r;
-	if (best.score == 2 * TRIES && best.ways > 1)
+	if (best.next == 2 * TRIES)
 		return;
 	if (!kind)
 	{
-		if (on_stack == f->on_stack || f->convention == 'A')
-			score(f, tests, console);
+		if ((f->convention == 'A' ? !leaves_out_the_end(console, i) : on_stack == f->on_stack) &&
+			(!s->all_used || taken == s->free))
+			score(f, s->tests, console);
 		return;
 	}
 	if (on_stack < f->on_stack || f->convention == 'A')
 	{
 		console->where[i] = STACK_ARGUMENT;
-		try_ways(f, tests, console, i + 1, taken, on_stack + 1);
+		try_ways(s, console, i + 1, taken, on_stack + 1, spare);
 	}
 	for (r = 0; r < count; r++)
-		if (!(taken >> (first + r) & 1))
+		if ((s->free & ~taken) >> (first + r) & 1)
 		{
 			console->where[i] = kind == 'f' ? FIRST_VECTOR_REGISTER + r : r;
-			try_ways(f, tests, console, i + 1, taken | 1u << (first + r), on_stack);
+			try_ways(s, console, i + 1, taken | 1u << (first + r), on_stack, spare);
 		}
+	if (spare > 0)
+	{
+		console->where[i] = LEFT_OUT;
+		try_ways(s, console, i + 1, taken, on_stack, spare - 1);
+	}
 }
 
-/* Try calling conventions on the same set of inputs and record the best score in best.
-   The caller checks for a positive score and uses best.ways to detect a tie. */
+/* Try calling conventions on the same set of inputs and record the best score in best: first with the
+   registers that the function's code reads, then, if none of those ways fits, with any.
+   The caller checks for a positive score. is_doubtful in test.c compares it with the runner-up's. */
 static void find_way(struct function const *f)
 {
 	struct way console = {{0}, 0};
 	struct trial *tests = malloc(TRIES * trial_size() + sizeof(struct trial));
+	struct search s = {f, tests, f->registers, 1};
 	unsigned i;
 	for (i = 0; i < TRIES; i++)
 		make_input(f, i, (void *)((char *)tests + i * trial_size()));
-	try_ways(f, tests, &console, 0, 0, 0);
+	try_ways(&s, &console, 0, 0, 0, (int)strlen(f->arguments) - f->on_stack - __builtin_popcount(f->registers));
+	if (best.score <= 0)
+	{
+		s.free = ~0u;
+		s.all_used = 0;
+		try_ways(&s, &console, 0, 0, 0, 0);
+	}
 	free(tests);
 }

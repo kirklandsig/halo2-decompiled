@@ -1,14 +1,16 @@
 // @flags /O2 /GL-
 // Barycentric weights locate a point's projection on a triangle's plane. The convex penetration
 // test uses them to choose a face and interpolate the contact point from its vertices.
+// Each weight tells how much of one corner contributes to the projected point.
 #include <xmmintrin.h>
+#include "havok_matrix_compare.h"
 #include "havok_triangle_coordinates.h"
 
 // Sums x, y and z in the first lane only. The shuffle masks 0xaa and 0x55
 // put z and y, respectively, in that lane.
 __forceinline __m128 havok_barycentric_sum_xyz(__m128 const &v)
 {
-	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
+	return _mm_add_ss(_mm_shuffle_ps(v, v, k_havok_splat_z), _mm_add_ss(_mm_shuffle_ps(v, v, k_havok_splat_y), v));
 }
 
 // Stores the dot product of the first three components of a and b in result.
@@ -18,6 +20,7 @@ __forceinline void havok_barycentric_store_dot3(float *result, __m128 const &a, 
 	_mm_store_ss(result, havok_barycentric_sum_xyz(_mm_mul_ps(a, b)));
 }
 
+// Returns the same three-component dot product directly.
 __forceinline float havok_barycentric_dot3(__m128 const &a, __m128 const &b)
 {
 	float result;

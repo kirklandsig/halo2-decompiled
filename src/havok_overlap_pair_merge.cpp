@@ -1,18 +1,17 @@
 // @flags /O2 /GL-
 // The physics world merges new overlaps into a list sorted by both object IDs. Each new pair can
-// wake an island, queue an island merge and acquire a collision agent.
+// wake an island (a group of interacting bodies), queue an island merge and acquire a collision agent.
 // All of it happens in havok_island_add_pair at the end of this file. It reads the old list at cursor and
 // writes the merged list at out. The records above it show just the fields that it needs.
 
 #include "havok_components.h"
+#include "havok_dispatcher_views.h"
 #include "havok_simulation_island.h"
 #include "havok_motion_kinds.h"
 #include "havok_island_membership.h"
 
 enum
 {
-	k_havok_response_type_count = 8,
-	k_havok_shape_type_count = 32,
 	k_invalid_island_index = -1,
 	k_first_contact_search_disabled = -1
 };
@@ -23,11 +22,11 @@ enum
 class c_havok_pair_dispatch_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual long type() { return 0; }
 };
 
@@ -35,12 +34,12 @@ public:
 class c_havok_pair_motion_type
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void destructor_slot() {}
+	virtual void integrate_slot() {}
+	virtual void apply_accumulated_slot() {}
+	virtual void write_state_slot() {}
+	virtual void read_state_slot() {}
+	virtual void output_size_slot() {}
 	virtual long type() { return 0; }
 };
 
@@ -87,10 +86,10 @@ struct s_havok_overlap_collidable : s_havok_overlap_shape_link, s_havok_overlap_
 class c_havok_pair_contact_manager
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
+	virtual void destructor_slot() {}
+	virtual void add_slot() {}
+	virtual void remove_slot() {}
+	virtual void processed_slot() {}
 	virtual void cleanup() {}
 };
 
@@ -98,25 +97,29 @@ class c_havok_pair_manager_factory
 {
 public:
 	virtual void destroy(unsigned int flags) {}
-	virtual c_havok_pair_contact_manager *create(s_havok_overlap_collidable *first, s_havok_overlap_collidable *second, void *dispatcher) { return 0; }
+	virtual c_havok_pair_contact_manager *create(s_havok_overlap_collidable *first,
+		s_havok_overlap_collidable *second, void *collision_input) { return 0; }
 };
 
 struct s_havok_overlap_agent
 {
-	char unknown0[8];
+	char reference_header[sizeof(c_havok_referenced_object)];
 	long contact_manager;
 };
 
-typedef s_havok_overlap_agent *(__cdecl *t_havok_agent_constructor)(s_havok_overlap_collidable *first, s_havok_overlap_collidable *second, void *dispatcher, c_havok_pair_contact_manager *contact_manager);
+typedef s_havok_overlap_agent *(__cdecl *t_havok_agent_constructor)(s_havok_overlap_collidable *first,
+	s_havok_overlap_collidable *second, void *collision_input, c_havok_pair_contact_manager *contact_manager);
 
 // The collision response types select the contact manager factory. The shape types select the agent constructor.
 struct s_havok_pair_dispatch_tables
 {
-	char unknown0[0xc];
-	// The first 8 rows hold the 8x8 response-type factories; the remaining 4 rows span the 32-word type mask before handlers.
-	c_havok_pair_manager_factory *creators[12][k_havok_response_type_count];
-	t_havok_agent_constructor handlers[k_havok_shape_type_count][k_havok_shape_type_count];
+	char dispatcher_base[k_dispatch_base_bytes];
+	c_havok_pair_manager_factory *creators[k_dispatch_response_count][k_dispatch_response_count];
+	unsigned long type_masks[k_dispatch_shape_count];
+	t_havok_agent_constructor handlers[k_dispatch_shape_count][k_dispatch_shape_count];
 };
+
+CHECK_OFFSET(s_havok_pair_dispatch_tables, handlers, k_dispatch_handler_offset);
 
 struct s_havok_pair_collision_input
 {
@@ -153,7 +156,6 @@ struct s_havok_sorted_pair_record
 
 // Returns true if the old record comes before the incoming pair.
 // Compare the first object IDs, then the second IDs if the first IDs match.
-
 inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
 	if (pair->first->id > record->first->id)
@@ -167,19 +169,23 @@ inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *
 	return record->second->id < pair->second->id;
 }
 
+// Returns true if both object IDs match in the same order.
+// The first object can occur in several pairs.
 inline bool havok_overlap_has_same_objects(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
 	return record->first->id == pair->first->id && record->second->id == pair->second->id;
 }
 
+// Copies the pair together with its agent and search step.
 inline void havok_overlap_record_copy(s_havok_sorted_pair_record &to, s_havok_sorted_pair_record const &from)
 {
 	to = from;
 }
 
-inline t_havok_agent_constructor havok_dispatcher_get_agent_constructor(s_havok_pair_dispatch_tables const *tables, long first, long second)
+inline t_havok_agent_constructor havok_dispatcher_get_agent_constructor(s_havok_pair_dispatch_tables const *tables,
+	long first_shape_type, long second_shape_type)
 {
-	return tables->handlers[first][second];
+	return tables->handlers[first_shape_type][second_shape_type];
 }
 
 // Merges one new pair into the temporary array, which stays in order of the first ID and then the second.
@@ -188,6 +194,7 @@ inline t_havok_agent_constructor havok_dispatcher_get_agent_constructor(s_havok_
 // @retail 0x316dd0
 void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair const *pair)
 {
+	// Earlier records pass straight through to the output.
 	// An empty list needs no duplicate check.
 	while (cursor < end && havok_overlap_is_before_insertion(cursor, pair))
 	{
@@ -235,12 +242,12 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	// Create the contact manager and collision agent for the pair from the dispatch tables.
 	c_havok_pair_contact_manager *contact_manager = collision_input->tables->creators[first->response_type][second->response_type]->create(
 		first_collidable, second_collidable, collision_input);
-	s_havok_pair_collision_input *dispatch = collision_input;
-	s_havok_pair_dispatch_tables *tables = dispatch->tables;
+	s_havok_pair_collision_input *input = collision_input;
+	s_havok_pair_dispatch_tables *tables = input->tables;
 	long const first_shape = first_collidable->shape->type();
 	long const second_shape = second_collidable->shape->type();
 	s_havok_overlap_agent *agent = havok_dispatcher_get_agent_constructor(tables, first_shape, second_shape)(
-		first_collidable, second_collidable, dispatch, contact_manager);
+		first_collidable, second_collidable, input, contact_manager);
 	record->agent = agent;
 
 	// search_step holds the initial step of the first-contact time search.

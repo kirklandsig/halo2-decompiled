@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* Sets of three axes, the limiting and splitting of vectors, and the basic operations on quaternions. */
+/* Sets of three axes, the limiting and splitting of vectors, and rotations represented by quaternions
+   (a three-component vector and a scalar). */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,6 +19,7 @@ extern real const g_real_math_two_pi, g_math_real_pi;
 real g_vector_full_turn_radians = g_real_math_two_pi;
 // Half a turn in radians. The original sets it at start-up from g_math_real_pi.
 real g_vector_half_turn_radians = g_math_real_pi;
+// The writable pointer names the up axis of a constant matrix, used here only for comparison.
 vector3f *g_real_math_down3d = (vector3f *)&g_matrix4x3_negative_identity.up;
 
 // Builds perpendicular unit axes and writes the corrected up axis to up_out. Forward defaults to world

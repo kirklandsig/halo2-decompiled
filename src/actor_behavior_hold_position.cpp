@@ -26,7 +26,8 @@ enum
 
 bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot);
 
-// Saves the current firing position and resets movement before the actor takes its post.
+// Save the current firing position, reset movement and always return true.
+// The actor takes its post after this reset.
 // @retail 0x1b1eb0
 bool __stdcall actor_behavior_hold_position_start(long actor_index, s_slot *slot)
 {
@@ -108,14 +109,14 @@ void __stdcall actor_behavior_hold_position_forget(long actor_index, s_slot *slo
 		waiting->hold.reference = g_firing_position_none;
 }
 
-// This standby child never proposes a behavior.
+// Always return NONE so standby can consider its other children.
 // @retail 0x1b2300
 short __stdcall actor_behavior_never_trigger(long actor_index, s_slot *slot)
 {
 	return g_actor_behavior_result_none;
 }
 
-// Sets the actor's activity mode to intermediate when standby starts.
+// Set the actor's activity mode to intermediate when standby starts and always return true.
 // @retail 0x1b2310
 bool __stdcall actor_behavior_standby_start(long actor_index, s_slot *slot)
 {

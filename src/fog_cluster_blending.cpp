@@ -9,6 +9,7 @@
 #include "globals.h"
 #include <string.h>
 #include "fog_cluster_blending.h"
+#include "layout_checks.h"
 #include "scenario_fog_clusters.h"
 #include "fog_ramp_blending.h"
 #include "cluster_sky_fog.h"
@@ -50,6 +51,7 @@ static __forceinline void fog_accumulator_add_values(s_fog_accumulator *sum, rea
 	real layer_intensity, real start_distance, real end_distance, real blend_weight)
 {
 	blend_weight = blend_weight < 0.0f ? 0.0f : (blend_weight > 1.0f ? 1.0f : blend_weight);
+	// The vector components here are red, green and blue.
 	vector3f_add_scaled((vector3f const *)&sum->color, (vector3f const *)layer_color, blend_weight, (vector3f *)&sum->color);
 	sum->intensity += layer_intensity * blend_weight;
 	sum->start_distance += start_distance * blend_weight;
@@ -58,7 +60,9 @@ static __forceinline void fog_accumulator_add_values(s_fog_accumulator *sum, rea
 	sum->remaining *= 1.0f - blend_weight;
 }
 
-// Adds the average of another sum, which counts as one fog with the given weight.
+// Adds another sum's average as one fog with the given weight.
+// A source with zero weight adds no fog values but still contributes the given weight
+// and reduces the fraction left uncovered.
 static __forceinline void fog_accumulator_add_average(s_fog_accumulator *sum, s_fog_accumulator const *source, real blend_weight)
 {
 	blend_weight = blend_weight < 0.0f ? 0.0f : (blend_weight > 1.0f ? 1.0f : blend_weight);
@@ -135,9 +139,10 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 	// Each layer has its own total weight. The settings of the sheets (fog textures that drift over the view) blend
 	// across tags, but only one tag is drawn.
 	// The viewer's cluster takes precedence; otherwise a later cluster needs a greater weight to replace the tag.
-	for (long cluster_index = 0; cluster_index < cluster_count; cluster_index++)
+	for (long nearby_cluster_index = 0; nearby_cluster_index < cluster_count; nearby_cluster_index++)
 	{
-		s_fog_cluster_distance *cluster = &clusters[cluster_index];
+		s_fog_cluster_distance *cluster = &clusters[nearby_cluster_index];
+		// TABLE_ENTRY uses the original byte stride for the level cluster array.
 		s_level_cluster *structure_cluster =
 			TABLE_ENTRY(s_level_cluster, g_loaded_level_section->clusters, cluster->cluster_index);
 		long sky_index = NONE;

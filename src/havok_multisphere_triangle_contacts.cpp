@@ -4,6 +4,8 @@
 
 #include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
+#include "havok_multisphere_query.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_growable_array.h"
 #include "havok_triangle_distance.h"
 #include "havok_agent_queries.h"
@@ -14,9 +16,9 @@
 inline __m128 havok_multisphere_update_place_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 local_point = *point;
-	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(2, 2, 2, 2))), transform->position);
-	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(1, 1, 1, 1)));
-	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(0, 0, 0, 0)));
+	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, k_havok_splat_z)), transform->position);
+	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, k_havok_splat_y));
+	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, k_havok_splat_x));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -26,7 +28,7 @@ struct s_havok_multisphere_kept_contact
 	union
 	{
 		__m128 position;
-		float position_and_distance[4];
+		float position_and_distance[k_havok_matrix_lane_count];
 	};
 	__m128 normal;
 	unsigned short id;
@@ -51,9 +53,10 @@ public:
 // Updates each sphere's contact with the triangle, keeping its ID until the surface separation reaches
 // or exceeds the tolerance. If the manager cannot assign an ID for a new contact, the update discards it.
 // @retail 0x2f7c40
-void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
+void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *multisphere_body, void const *triangle_body, void const *input, void *collision_output)
 {
 	havok_timer_try_append("TtMultiSphereTri");
+	// The dispatcher supplies untyped bodies in multisphere, triangle order.
 	s_havok_multisphere_query_body const *multisphere_side = (s_havok_multisphere_query_body const *)multisphere_body;
 	s_havok_multisphere_query_body const *triangle_side = (s_havok_multisphere_query_body const *)triangle_body;
 	s_havok_multisphere_query_shape const *spheres = (s_havok_multisphere_query_shape const *)multisphere_side->shape;
@@ -89,14 +92,15 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 		}
 	}
 
-	// Reserve room for one contact per sphere and update each sphere against the triangle.
-	s_havok_multisphere_results *results = (s_havok_multisphere_results *)collector;
+	// The shared output starts with a pointer to the growable contact array.
+	// Each sphere can add at most one point.
+	s_havok_multisphere_results *results = (s_havok_multisphere_results *)collision_output;
 	__m128 const *centre = centres;
 	results->contacts->ensure_capacity(results->contacts->size + sphere_count);
 	__m128 const *sphere = first_sphere;
 	for (int i = sphere_count - 1; i >= 0; i--)
 	{
-		float const radius = sphere->m128_f32[3];
+		float const radius = sphere->m128_f32[k_havok_sphere_radius_lane];
 		float const radii = radius + triangle->radius;
 		s_havok_point_triangle_distance closest;
 		havok_triangle_get_point_distance(centre, corners, terms, &closest);
@@ -108,17 +112,17 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 			contacts->size = index + 1;
 			s_havok_multisphere_kept_contact *contact = &contacts->data[index];
 			__m128 const negative_radius = _mm_set_ss(-radius);
-			__m128 const scale = _mm_shuffle_ps(negative_radius, negative_radius, 0);
+			__m128 const scale = _mm_shuffle_ps(negative_radius, negative_radius, k_havok_splat_x);
 			contact->position = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
 			contact->normal = closest.normal;
-			contact->position_and_distance[3] = closest.distance - radii;
+			contact->position_and_distance[s_havok_closest_hit::k_havok_hit_distance_lane] = closest.distance - radii;
 
 			// The first sphere uses ID slot sphere_count - 1 and the last uses slot zero.
-			unsigned short held = indices[i];
+			unsigned short held = contact_ids[i];
 			if (held == k_havok_contact_id_none)
 			{
 				held = owner->add_contact(multisphere_body, triangle_body, input, contact);
-				indices[i] = held;
+				contact_ids[i] = held;
 			}
 			if (held != k_havok_contact_id_none)
 			{
@@ -132,11 +136,11 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 		else
 		{
 			// Release any contact ID kept from the previous update.
-			unsigned short const held = indices[i];
+			unsigned short const held = contact_ids[i];
 			if (held != k_havok_contact_id_none)
 			{
 				owner->release_id(held);
-				indices[i] = k_havok_contact_id_none;
+				contact_ids[i] = k_havok_contact_id_none;
 			}
 		}
 		centre++;

@@ -215,8 +215,9 @@ void window_manager_initialize();
 /* Fills a rectangle of the screen with a packed ARGB color. */
 void __fastcall window_fill_rectangle(short_rectangle2d const *rectangle, dword color);
 
-/* Tries to delete the saved file. Even if that fails, it lowers the profile index of each signed-in player
-   whose profile comes later on the same storage unit. */
+/* Tries to delete the saved file and updates the profile indices of signed-in players even if deletion fails.
+   With a storage cache, each custom profile that comes later on the same storage unit moves down one slot
+   and takes the cache's current generation. Built-in indices and indices without a cache stay unchanged. */
 void __stdcall saved_game_delete_and_reindex(long index);
 
 /* Updates the menus once a frame. Adds elapsed seconds to the UI clock in milliseconds, frees the screens

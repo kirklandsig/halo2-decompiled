@@ -15,12 +15,14 @@
 #include "collision_bsp2d.h"
 #include "collision_shape_tests.h"
 #include "structure_geometry.h"
+#include "port_differences.h"
 
 #define k_bsp_leaf_two_sided_flag 1
 
 #define k_bsp_trace_entering_solid_flag 1
 #define k_bsp_trace_leaving_solid_flag 2
 #define k_bsp_trace_skip_two_sided_flag 4
+/* Shot and sight traces skip surfaces with bit 1 set. Decals cannot attach to them. */
 #define k_bsp_trace_skip_surface_bit_1_flag 8
 #define k_bsp_trace_skip_breakable_flag 0x10
 
@@ -69,10 +71,7 @@ short collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index,
 	long edge_index = start_edge_index;
 	do
 	{
-#if GAME_BUILD /* The caller has room for 8 corners. The console's code writes a ninth one past them. */
-		if (point_count >= k_prism_vertex_limit)
-			break;
-#endif
+		PORT_BREAK_IF(point_count >= k_prism_vertex_limit); // the caller has room for 8 corners
 		s_collision_bsp_edge const *edge = &geometry->edges[edge_index];
 		bool is_reversed = edge->reverse_surface_index == surface_index;
 		points[point_count++] = geometry->vertices[edge->endpoints[is_reversed]].position;
@@ -210,7 +209,7 @@ struct s_bsp_collision_node
 // The load starts one byte before the child so that the shift drops the extra byte and extends the sign.
 PRIVATE __forceinline long bsp3d_node_get_child(s_bsp_collision_node const *node, long side)
 {
-	return *(long const *)&node->children[side * 3 - 1] >> 8;
+	return *(long const *)&node->children[side * (k_bsp3d_child_storage_size / 2) - 1] >> 8;
 }
 
 struct s_bsp_collision_tree
@@ -242,7 +241,8 @@ PRIVATE __forceinline real vector3f_dot_product(vector3f const *a, vector3f cons
 // Visits the near side first and stops at the first accepted hit.
 // A child index of NONE represents solid space. Bit 0 tests entry into solid space from a leaf.
 // Bit 1 tests the reverse crossing. Bit 2 skips crossings between two leaves marked for two-sided
-// surfaces. Bit 3 skips surfaces with flag bit 1. Bit 4 skips breakable surfaces.
+// surfaces. Bit 3 skips surfaces with flag bit 1, as shot and sight queries do. These surfaces
+// also reject decals. Bit 4 skips breakable surfaces.
 // @retail 0x1de6d0
 bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction)
 {
@@ -364,6 +364,7 @@ struct s_bsp_sphere_query
 	point2f projected_center;
 };
 
+// The three hit lists below each store an index only once and drop new entries when full.
 PRIVATE inline void collision_bsp_record_vertex(s_bsp_sphere_hits *hits, long vertex_index)
 {
 	for (short i = 0; i < hits->vertices.count; ++i)
@@ -564,7 +565,8 @@ bool collision_bsp_trace_segment(dword test_flags, s_collision_surface_list *bsp
 	return collision_bsp_trace_node(&context, 0, 0.0f, end_fraction);
 }
 
-/* Checks both the plane cut by the sphere and the side taken on the way to this leaf. */
+/* Returns true if the sphere cuts this plane and the walk takes the side named by
+   packed_plane_index on the way to this leaf. The index includes the side in bit 15. */
 PRIVATE __forceinline bool collision_bsp_query_has_plane(s_bsp_sphere_query const *query, long packed_plane_index)
 {
 	for (short i = 0; i < query->straddled_plane_count; ++i)
@@ -667,8 +669,9 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 	}
 }
 
-// Returns true if the sphere touches a BSP surface, edge or vertex.
-// Lists the surfaces, edges and vertices it touches and the leaves it reaches, at most 256 of each.
+// Returns true if the sphere query records a surface, edge or vertex.
+// The sphere must cross a splitting plane for the walk to test its surfaces. A tangent alone does not count.
+// Lists the surfaces, edges and vertices it hits and the leaves it reaches, at most 256 of each.
 // A clear bit in the mask marks a broken surface. Pass zero for breakable_count with a null mask.
 // @retail 0x1dde10
 bool collision_bsp_sphere_gather_hits(s_bsp3d const *bsp, short breakable_count, dword const *intact_surface_mask,

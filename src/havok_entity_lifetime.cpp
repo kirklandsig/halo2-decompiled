@@ -99,7 +99,7 @@ public:
 };
 #undef c_havok_physics_entity_view
 
-// Sets up an entity from its description. It starts outside any simulation island.
+// Sets up an entity from its description. It starts outside any simulation island, a group of bodies solved together.
 // The description supplies the material kind and the number of contact processing calls to skip between
 // reports. Friction and restitution keep their defaults.
 // @retail 0x30beb0
@@ -117,7 +117,7 @@ c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *d
 
 // Tells everything attached to the entity that it is being destroyed, then releases its deactivator.
 // Listeners receive the destruction event while the deactivator is still available.
-// A cached deactivator keeps one reference even after the entity releases its last one.
+// A deactivator stored in the loaded map's tag data keeps one reference even after the entity releases its last one.
 // @retail 0x30bf50
 c_havok_physics_entity::~c_havok_physics_entity()
 {
@@ -141,14 +141,17 @@ c_havok_physics_entity::~c_havok_physics_entity()
 	}
 }
 
-// copy_name copies the entity's registered name to the buffer and returns its full length. set_name registers one.
-// Both methods use bit 15 of the entity's flags to track whether it has a name in the registry.
-// A null name removes the entry. A truncated copy has no terminator.
+// Copies up to size bytes of the entity's registered name and returns its full length.
+// Bit 15 of the entity's flags tells whether it has a name in the registry.
+// An unnamed entity returns zero and leaves the buffer untouched.
+// A name of size bytes or more leaves no terminator.
 unsigned int c_havok_physics_entity::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
+// Registers a name for the entity, or removes the entry if name is null.
+// Updates bit 15 of the entity's flags to track whether it has a name in the registry.
 void c_havok_physics_entity::set_name(char const *name)
 {
 	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);

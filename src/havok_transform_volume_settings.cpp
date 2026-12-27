@@ -10,7 +10,7 @@ c_contact_query_transform_info::c_contact_query_transform_info()
 {
 }
 
-// The type descriptor calls this to initialize settings in storage supplied by the caller.
+// Initializes default volume settings in storage supplied by the caller. The type descriptor calls this.
 // @retail 0x30b6b0
 void __cdecl havok_transform_volume_info_construct(void *memory)
 {

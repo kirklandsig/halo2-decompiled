@@ -238,6 +238,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 				result = true;
 				if (!block->runtime_linked)
 				{
+					// block is the fixup group. Using it directly avoids reloading the pointer from the cache entry.
 					fixup_group_apply((s_fixup_group *)block,
 						(byte *)(physical_block_get(block->cache_block_index)->offset << physical_object_get()->page_shift) +
 						g_geometry_cache_memory);
@@ -520,7 +521,8 @@ void geometry_cache_free_all_blocks(void)
 	}
 }
 
-// Finish outstanding reads and release cached blocks before the owning tag is unloaded.
+// Releases one tag's cached blocks and removes its pending requests before the tag is unloaded.
+// Releasing a block waits for its read to finish.
 // @retail 0x12e150
 void geometry_cache_unload_tag_blocks(long tag_index)
 {
@@ -583,7 +585,7 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 	}
 	if (age < k_geometry_cache_gpu_busy_frame_limit && cache_block->block->runtime_linked)
 	{
-		result = fixup_group_is_busy((s_fixup_group *)geometry_cache_block_get(block_index)->block,
+		result = fixup_group_is_busy(geometry_cache_block_get(block_index)->fixups.group,
 			(byte *)(physical_block->offset << physical_object_get()->page_shift) + g_geometry_cache_memory);
 	}
 	return result;

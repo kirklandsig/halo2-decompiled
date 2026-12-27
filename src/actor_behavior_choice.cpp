@@ -15,20 +15,9 @@
 
 enum
 {
-	k_actor_behavior_request_limit = 3,
 	k_actor_behavior_class_count = 0x14,
 	k_behavior_child_node_pool_size = 0x898,
-	k_behavior_group_child_limit = 50,
-	k_behavior_stack_depth = 4,
-	k_actor_behavior_timer_count = 14,
-	_behavior_timer_group_start_tick = -2
-};
-
-enum
-{
-	_behavior_handler_trigger = 0,
-	_behavior_handler_group = 1,
-	_behavior_handler_action = 2
+	k_behavior_group_child_limit = 50
 };
 
 enum
@@ -47,13 +36,6 @@ enum
 	_linked_request_after = 2
 };
 
-enum
-{
-	_behavior_priority_none = 0,
-	_behavior_priority_minimum = 1,
-	_behavior_priority_high = 3
-};
-
 #define k_behavior_state_on_foot_shift 0
 #define k_behavior_state_driver_shift 1
 #define k_behavior_state_passenger_shift 2
@@ -70,15 +52,6 @@ struct s_behavior_object_header
 	s_behavior_object *object;
 };
 
-struct s_definition_view
-{
-	byte unknown00[0x86];
-	byte has_style_override;
-	byte unknown87;
-	long style_tag_index;
-	byte unknown8c[0xd4 - 0x8c];
-};
-
 /* A command script, a character's vehicle entry and the character itself can each name a style
    that limits the allowed behavior types. */
 struct s_type_mask_definition
@@ -87,20 +60,20 @@ struct s_type_mask_definition
 	dword enabled_types[k_behavior_type_mask_words];
 };
 
-#define OBJECT_HEADER(index) (&((s_behavior_object_header *)g_object_headers->data)[(index) & 0xffff])
+#define OBJECT_HEADER(index) (&((s_behavior_object_header *)g_object_headers->data)[(index) & k_record_pool_index_mask])
 
 /* Stores the requests for each group in this decision step. Each of the three rows has one entry
    per group. The count array has one byte per behavior type and one extra byte.
    A set bit marks a group that has requests. */
-s_candidate_table g_actor_behavior_requests[k_actor_behavior_request_limit];
-byte g_actor_behavior_request_counts[0x84];
+s_candidate_table g_actor_behavior_requests[k_slot_request_count];
+byte g_actor_behavior_request_counts[k_slot_type_count + 1];
 dword g_actor_behavior_requested_groups[k_behavior_type_mask_words];
 
 s_flag_bits g_actor_behavior_default_types;
 
 #define ACTION_ID_VALID(id) ((id) >= 0 && (id) < k_slot_type_count)
 
-/* Each bit allows the deciding actor to use one behavior type. */
+/* Tests whether the deciding actor may use this behavior type. Each bit allows one type. */
 PRIVATE __forceinline bool action_type_bit_set(short behavior_type)
 {
 	return (g_actor_behavior_allowed_types[behavior_type >> (long)k_behavior_type_word_shift] &
@@ -112,9 +85,9 @@ PRIVATE __forceinline bool action_type_bit_set(short behavior_type)
 #define ACTION_HANDLER_ENABLED(id) \
 	(g_actor_behavior_handler_table[id]->disabled_decision_stamp != g_actor_behavior_decision_stamp && (g_actor_behavior_handler_table[id]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask && action_type_bit_set(id))
 
-// Merges the extra children of an actor type into a group's own children, each in its place (kind in
-// s_candidate_entry), up to 50 in all. The list is used in its order: an entry waits for its place, and one
-// of kind _insertion_before, which is not handled here, holds back all that follow it.
+// Merges the actor type's extra children with the group's children and returns the number written, at most 50.
+// Each entry waits its turn in list order. Its kind in s_candidate_entry determines where it goes.
+// An _insertion_before entry holds back all later entries because this function never inserts it.
 // @retail 0x1a6ea0
 short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list, s_action_node *nodes, short node_count)
 {
@@ -209,7 +182,7 @@ void actor_behavior_stamp_running(long owner_index)
 // out gets the type that continues or takes over, or NONE if neither does.
 // A child that asks to stop or switch gets state 1 (stopped).
 // @retail 0x1a7030
-short actor_behavior_evaluate_child(long owner_index, short slot_index, long argument, short *out)
+short actor_behavior_evaluate_child(long owner_index, short slot_index, long candidate_slot_address, short *out)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	s_slot *slot = &owner->slots[slot_index];
@@ -224,7 +197,7 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 
 		// Without a decision from its handler, the child continues.
 		if (handler->evaluate_argument)
-			evaluation_result = handler->evaluate_argument(owner_index, child_slot, argument);
+			evaluation_result = handler->evaluate_argument(owner_index, child_slot, candidate_slot_address);
 		else
 			evaluation_result = g_actor_behavior_result_continue;
 
@@ -270,6 +243,7 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 	return result;
 }
 
+// Links a request at the head of the chain tried before this child.
 PRIVATE __forceinline void behavior_node_insert_after(s_action_node *element, s_action_node *node)
 {
 	node->next = element->next;
@@ -377,7 +351,8 @@ s_action_node *g_actor_behavior_child_nodes[k_behavior_child_node_pool_size];
 
 /* The extra children that each of the 20 actor types gives to the behavior groups, by the group's type.
    An entry that puts the type NONE in place of a child takes that child out. */
-#define CANDIDATE(kind, key, node_key, timer_index, delay_seconds) { kind, key, { node_key, 1, timer_index, { 0 }, delay_seconds, 0, 0 } }
+#define CANDIDATE(kind, key, node_key, timer_index, delay_seconds) \
+	{ kind, key, { node_key, k_child_can_interrupt_flag, timer_index, { 0 }, delay_seconds, 0, 0 } }
 
 s_candidate_entry g_actor_behavior_elite_root_overrides_table[1] = { CANDIDATE(_insertion_after, _behavior_cover_group, _behavior_group_assault, NONE, 0.0f) };
 s_candidate_entry g_actor_behavior_elite_standby_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_provoke_ally, NONE, 0.0f) };
@@ -389,7 +364,7 @@ s_candidate_list g_actor_behavior_grunt_override_lists_table[3] = { { _behavior_
 s_candidate_entry g_actor_behavior_jackal_root_overrides_table[1] = { CANDIDATE(_insertion_after, _behavior_command_script, _behavior_hold_formation, NONE, 0.0f) };
 s_candidate_list g_actor_behavior_jackal_override_lists_table[1] = { { _behavior_top, { 0 }, g_actor_behavior_jackal_root_overrides_table, 1 } };
 s_candidate_entry g_actor_behavior_bugger_cover_overrides_table[1] = {
-	CANDIDATE(_insertion_first, NONE, _behavior_cover_wait, _behavior_timer_group_start_tick, k_group_start_unused_delay)
+	CANDIDATE(_insertion_first, NONE, _behavior_cover_wait, _group_start_timer, k_group_start_unused_delay)
 };
 s_candidate_entry g_actor_behavior_bugger_standby_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_point_circuit, NONE, 0.0f) };
 s_candidate_list g_actor_behavior_bugger_override_lists_table[2] = { { _behavior_cover_group, { 0 }, g_actor_behavior_bugger_cover_overrides_table, 1 }, { _behavior_standby, { 0 }, g_actor_behavior_bugger_standby_overrides_table, 1 } };
@@ -456,9 +431,10 @@ void actor_behavior_tables_initialize(void)
 		{
 			s_slot_group_handler *handler = (s_slot_group_handler *)g_actor_behavior_handler_table[type];
 
-			if (handler && handler->head.kind == _behavior_handler_group)
+			if (handler && handler->head.kind == _slot_group)
 			{
 				s_action_node *nodes[k_behavior_group_child_limit];
+				// s_action_node reads the child table with a pointer for the next request.
 				short count = actor_behavior_merge_children(nodes, lists[type], (s_action_node *)handler->children, (short)handler->child_count);
 
 				g_actor_behavior_children_table[type][behavior_class].index = node_index;
@@ -493,34 +469,18 @@ s_action_node **actor_behavior_get_children(long owner_index, short group_type, 
 	return nodes;
 }
 
-/* The priority check reads these fields at the start of each s_action_node. */
-struct s_action_request
-{
-	short id;
-	byte unknown02[2];
-	short timer;
-	byte unknown06[2];
-	real seconds;
-};
-
-/* The group's slot records the tick when the group started. */
-struct s_action_context
-{
-	byte unknown00[8];
-	long time;
-};
-
-// Writes the behavior type to try and its priority to out_id and out_priority.
+// Writes the behavior type and priority of a regular child or a linked request to out_id and out_priority.
 // A blocked child gets NONE and priority 0. A trigger (kind 0) can select a behavior at priority 3.
 // Timer -2 allows only the group's starting tick. Actor timers 0 to 13 require more than the specified
 // delay since the last evaluation. Evaluation resets the timer even if another child wins.
 // @retail 0x1a7430
-void actor_behavior_get_child_priority(long owner_index, s_action_request *request, short *out_id, short *out_priority, s_action_context *context, long argument)
+void actor_behavior_get_child_priority(long owner_index, s_action_node *candidate, short *out_id, short *out_priority,
+	s_slot *group_slot, long candidate_slot_address)
 {
-	short id = request->id;
+	short id = candidate->type;
 
 	*out_id = NONE;
-	*out_priority = _behavior_priority_none;
+	*out_priority = k_actor_priority_none;
 	if (!ACTION_ID_VALID(id))
 		return;
 
@@ -534,20 +494,20 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 		return;
 
 	s_actor_view *owner = actor_get(owner_index);
-	short timer = request->timer;
+	short timer = candidate->timer_index;
 	s_game_time_globals *time = g_game_time_globals;
 
 	// Timers limit checks to group startup or enforce a delay.
 	if (timer != NONE)
 	{
-		if (timer == _behavior_timer_group_start_tick && context->time == time->game_time)
+		if (timer == _group_start_timer && group_slot->time == time->game_time)
 		{
 		}
-		else if (request->timer >= 0 && request->timer < k_actor_behavior_timer_count)
+		else if (candidate->timer_index >= 0 && candidate->timer_index < k_actor_child_timer_count)
 		{
 			long last_time = owner->times[timer];
 
-			if (last_time != NONE && !((real)(time->game_time - last_time) * g_game_time_globals->seconds_per_tick > request->seconds))
+			if (last_time != NONE && !((real)(time->game_time - last_time) * g_game_time_globals->seconds_per_tick > candidate->delay_seconds))
 				return;
 		}
 		else
@@ -557,14 +517,14 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 	}
 
 	// A trigger proposes another behavior at high priority.
-	if (handler->kind == _behavior_handler_trigger)
+	if (handler->kind == _slot_trigger)
 	{
-		short result = ((s_slot_trigger_handler *)handler)->query(owner_index, argument);
+		short result = ((s_slot_trigger_handler *)handler)->query(owner_index, candidate_slot_address);
 
 		if (ACTION_ID_VALID(result) && ACTION_HANDLER_ENABLED(result))
 		{
 			*out_id = result;
-			*out_priority = _behavior_priority_high;
+			*out_priority = k_actor_priority_high;
 		}
 	}
 	else
@@ -573,12 +533,12 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 		if (handler->priority)
 			*out_priority = handler->priority(owner_index);
 		else
-			*out_priority = _behavior_priority_none;
+			*out_priority = k_actor_priority_none;
 	}
 
 	// Even a losing child restarts its timer.
-	timer = request->timer;
-	if (timer >= 0 && timer < k_actor_behavior_timer_count)
+	timer = candidate->timer_index;
+	if (timer >= 0 && timer < k_actor_child_timer_count)
 		owner->times[timer] = g_game_time_globals->game_time;
 }
 
@@ -606,12 +566,15 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	s_tag_instance *tags = g_tag_instances;
-	s_definition_view *command_script;
+	s_command_script *command_script;
 	long command_script_index = owner->first_command_script_index;
 
-	if (command_script_index != NONE && (command_script = (s_definition_view *)(g_command_scripts->data + (command_script_index & 0xffff) * sizeof(s_definition_view)))->has_style_override)
+	// The script lookup stays inline to match the original code.
+	if (command_script_index != NONE &&
+		(command_script = (s_command_script *)(g_command_scripts->data +
+			(command_script_index & k_command_script_index_mask) * sizeof(s_command_script)))->has_style_override)
 	{
-		s_type_mask_definition *mask = (s_type_mask_definition *)tags[command_script->style_tag_index & 0xffff].bytes;
+		s_type_mask_definition *mask = (s_type_mask_definition *)tags[command_script->style_tag_index & k_tag_index_mask].bytes;
 		memcpy(result, mask->enabled_types, sizeof(*result));
 	}
 	else if (owner->squad_index != NONE)
@@ -631,23 +594,26 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 
 		if (element && element->tag_index != NONE)
 		{
-			bit_vector_intersect(result->words, ((s_type_mask_definition *)tags[element->tag_index & 0xffff].bytes)->enabled_types, result->words, k_slot_type_count);
+			bit_vector_intersect(result->words,
+				((s_type_mask_definition *)tags[element->tag_index & k_tag_index_mask].bytes)->enabled_types,
+				result->words, k_slot_type_count);
 			return;
 		}
 	}
 
-	s_character_definition *character_definition = (s_character_definition *)tags[owner->character_index & 0xffff].bytes;
+	s_character_definition *character_definition = (s_character_definition *)tags[owner->character_index & k_tag_index_mask].bytes;
 
 	if (character_definition->style_tag_index != NONE)
 	{
 		bit_vector_intersect(result->words, result->words,
-			((s_type_mask_definition *)tags[character_definition->style_tag_index & 0xffff].bytes)->enabled_types, k_slot_type_count);
+			((s_type_mask_definition *)tags[character_definition->style_tag_index & k_tag_index_mask].bytes)->enabled_types, k_slot_type_count);
 	}
 }
 
 // Starts at the actor root (1) or swarm root (0x72) and follows each group's choice until an action
-// accepts or the search backs out of the root. A failed choice disables that behavior for this step
-// so its parent can try again. Blocking retreat disables group 0x38 from the start.
+// accepts or the search backs out of the root. A group that chooses no child or an unavailable child
+// is disabled for this step. A child that fails to start is disabled so its parent can try again.
+// Blocking retreat disables group 0x38 from the start.
 // @retail 0x1a7cc0
 void __stdcall actor_behavior_run_decision_step(long actor_index)
 {
@@ -656,15 +622,16 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 	bool started = false;
 
 	g_actor_behavior_decision_stamp++;
+	// The style mask fills the whole array of permission words.
 	actor_behavior_get_allowed_types(actor_index, (s_flag_bits *)g_actor_behavior_allowed_types);
 	g_actor_behavior_state_mask = actor_behavior_get_state_mask(actor_index);
 
 	// Group the queued requests by parent behavior. Queue priority decides which requests
 	// survive a full queue. Each surviving behavior gets its own priority when evaluated.
 	memset(g_actor_behavior_requested_groups, 0, sizeof(g_actor_behavior_requested_groups));
-	for (short request_index = 0; request_index < k_actor_behavior_request_limit; request_index++)
+	for (short request_index = 0; request_index < k_slot_request_count; request_index++)
 	{
-		s_slot_entry *entry = &((s_slot_owner_entry *)owner)->entries[request_index];
+		s_slot_entry *entry = &owner->behavior_requests[request_index];
 
 		if (entry->type != NONE)
 		{
@@ -705,7 +672,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		}
 
 		s_slot_handler *handler = g_actor_behavior_handler_table[type];
-		s_slot *current = level < k_behavior_stack_depth ? slot : NULL;
+		s_slot *current = level < k_actor_behavior_depth ? slot : NULL;
 
 		// Give the parent another choice when this behavior cannot run.
 		if (!ACTION_HANDLER_ENABLED(type))
@@ -718,7 +685,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 			level--;
 		}
-		else if (handler->kind == _behavior_handler_action)
+		else if (handler->kind == _slot_with_callbacks)
 		{
 			// Skip a refused action for the rest of this decision.
 			t_slot_start decision_check = ((s_slot_action_handler *)handler)->on_decision;
@@ -739,6 +706,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			// A group can keep its child or choose another.
 			s_slot candidate_slot;
 			memset(&candidate_slot, 0, sizeof(candidate_slot));
+			// The choice callback receives the full slot address even where its declaration says bool.
 			short choice = ((short (__stdcall *)(long, short, s_slot *))((s_slot_group_handler *)handler)->choose)(actor_index, level, &candidate_slot);
 
 			if (choice == g_actor_behavior_result_none)
@@ -776,7 +744,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 				continue;
 			}
 
-			// A new child may need a parent higher up.
+			// A new child may need a parent higher up. The insertion test takes the slot owner's view of the actor.
 			short start_level = actor_behavior_get_insert_level(choice, (s_slot_owner_entry *)owner, level);
 
 			if (start_level != NONE && actor_behavior_start_at_level(actor_index, choice, &candidate_slot, start_level))
@@ -786,7 +754,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			}
 			next_handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 			/* With no level left, start_level is NONE and this writes in front of the first slot. */
-			(start_level < k_behavior_stack_depth ? &owner->slots[start_level] : NULL)->state = _slot_failed;
+			(start_level < k_actor_behavior_depth ? &owner->slots[start_level] : NULL)->state = _slot_failed;
 		}
 	}
 	// Request timers advance only after an action accepts.
@@ -797,21 +765,23 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 	}
 }
 
+// Returns the running behavior slot at this level of the actor's stack.
 static inline s_slot *actor_slot_get(long actor_index, short level)
 {
-	return &((s_slot_owner_entry *)actor_get(actor_index))->slots[level];
+	return &actor_get(actor_index)->slots[level];
 }
 
-/* Keeps the best score from first to last - 1, stopping at selected_type or the first priority above 1.
+/* Returns the best behavior from first to last - 1, or NONE if none scores above zero.
+   Writes its score and child index, stopping at selected_type or the first priority above 1.
    Only nodes allowed to interrupt and linked requests can challenge selected_type. Replacements skip the node
    and requests after it. Finding selected_type sets slot->child_index. skip_first skips scoring the first node
    and requests before or in place of it. */
 // @retail 0x1a75f0
-short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot, long argument,
-	short selected_type, bool has_requests, bool skip_first, short *out_score, short *out_index)
+short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot,
+	long candidate_slot_address, short selected_type, bool has_requests, bool skip_first, short *out_score, short *out_index)
 {
 	short best_result = g_actor_behavior_result_none;
-	short best_score = _behavior_priority_none;
+	short best_score = k_actor_priority_none;
 	short best_index = NONE;
 	short node_index;
 
@@ -835,13 +805,13 @@ short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, 
 						break;
 					if (!skip_first || node_index != first)
 					{
-						actor_behavior_get_child_priority(actor_index, (s_action_request *)request, &result, &score, (s_action_context *)slot, argument);
+						actor_behavior_get_child_priority(actor_index, request, &result, &score, slot, candidate_slot_address);
 						if (score > best_score)
 						{
 							best_result = result;
 							best_score = score;
 							best_index = node_index;
-							if (score > _behavior_priority_minimum)
+							if (score > k_actor_priority_minimum)
 								goto done;
 						}
 					}
@@ -864,28 +834,29 @@ short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, 
 			slot->child_index = node_index;
 			goto done;
 		}
+		// Any nonzero low byte lets this child interrupt the current one.
 		if ((!skip_first || node_index != first) && (selected_type == NONE || (byte)node->flags))
 		{
-			actor_behavior_get_child_priority(actor_index, (s_action_request *)node, &result, &score, (s_action_context *)slot, argument);
+			actor_behavior_get_child_priority(actor_index, node, &result, &score, slot, candidate_slot_address);
 			if (score > best_score)
 			{
 				best_result = result;
 				best_score = score;
 				best_index = node_index;
-				if (score > _behavior_priority_minimum)
+				if (score > k_actor_priority_minimum)
 					goto done;
 			}
 		}
 		// Requests after a skipped child still get a turn.
 		for (; request; request = request->next)
 		{
-			actor_behavior_get_child_priority(actor_index, (s_action_request *)request, &result, &score, (s_action_context *)slot, argument);
+			actor_behavior_get_child_priority(actor_index, request, &result, &score, slot, candidate_slot_address);
 			if (score > best_score)
 			{
 				best_result = result;
 				best_score = score;
 				best_index = node_index;
-				if (score > _behavior_priority_minimum)
+				if (score > k_actor_priority_minimum)
 					goto done;
 			}
 		}
@@ -937,6 +908,7 @@ short actor_behavior_choose_looping(long actor_index, long candidate_slot, short
 	short current_child_index = slot->child_index;
 	short count = 0;
 	short chosen_index = NONE;
+	// The unused selected type shares the low half of the original actor_index parameter.
 	short result = actor_behavior_evaluate_child(saved_actor_index, level, candidate_slot, (short *)&actor_index);
 
 	if (result == g_actor_behavior_result_abort)
@@ -979,7 +951,7 @@ short __stdcall actor_behavior_choose_prioritized(long actor_index, short level,
 		0, selected_type == NONE ? count : slot->child_index, slot, *(long *)&candidate_slot,
 		selected_type, has_requests, false, &score, &chosen_index);
 
-	if ((result == g_actor_behavior_result_none && score > _behavior_priority_none) || score > _behavior_priority_minimum)
+	if ((result == g_actor_behavior_result_none && score > k_actor_priority_none) || score > k_actor_priority_minimum)
 	{
 		slot->child_index = chosen_index;
 		return choice;

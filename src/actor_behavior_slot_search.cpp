@@ -1,8 +1,10 @@
 // @flags /O2 /Gr
+// Walks an actor's invitations to joint behaviors, which several actors carry out together.
 #include "ai_joint_behaviors.h"
 
-// Walk one actor's invitations to a particular joint behavior. Set actor_index, put the behavior
-// in reference.block_or_type and start reference.entry_index at NONE. The expiration tick is excluded.
+// Returns the actor's next unexpired invitation to a particular joint behavior, or NULL when none remains.
+// Set actor_index, put the behavior type in reference.block_or_type and start reference.entry_index at NONE.
+// The expiration tick is excluded.
 // @retail 0x26f0c0
 s_joint_invitation *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator)
 {

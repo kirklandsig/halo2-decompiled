@@ -36,8 +36,8 @@ public:
 	virtual void overlaps_changed() {}
 };
 
-// The broad phase returns a handle embedded in the collidable. The owner pointer
-// identifies a query volume only when the handle has type 2.
+// The broad phase returns a handle embedded in the body's collision record (the collidable).
+// The owner pointer identifies a query volume only when the handle has type 2.
 struct s_havok_broadphase_overlap_entry : s_havok_overlap_pair_endpoint
 {
 	c_havok_refilter_volume_receiver *volume;
@@ -126,7 +126,8 @@ static inline s_havok_broadphase_overlap_entry *read_overlap_handle(long const &
 // runs on the original volume between removals and additions, even when the query finds no pairs.
 // Additions check for duplicates because the volume may already contain an accepted body.
 // @retail 0x30dce0
-void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_refilter_flag notify)
+void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(
+	c_havok_overlap_query_volume *object, s_havok_refilter_flag call_overlaps_changed)
 {
 	s_havok_stack_pair_array pairs(pair_capacity);
 	s_havok_overlap_query_bounds box;
@@ -168,7 +169,7 @@ void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overl
 		}
 	}
 
-	if (notify.value)
+	if (call_overlaps_changed.value)
 	{
 		object->overlaps_changed();
 	}

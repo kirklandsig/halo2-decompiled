@@ -8,10 +8,11 @@
 #include "hs_game_evaluators.h"
 #include "game_time_conversion.h"
 #include "sound_play_requests.h"
+#include "new_hud_state_and_layouts.h"
 
-#define k_warning_flash_seconds 0.5f
 #define k_shortest_first_flash_seconds 0.25f
 
+// Returns the HUD settings for one warning icon.
 PRIVATE __forceinline s_hud_warning_icon_definition *new_hud_get_warning_definition(
 	s_hud_globals_definition const *hud_settings, long icon_index)
 {
@@ -29,8 +30,8 @@ void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_cou
 	/* The original keeps both parameters on the stack; taking the address does that here. */
 	long const *flash_count_reference = &flash_count;
 	long const *cancelled_icon_reference = &cancelled_icon;
-	long flash_ticks = game_time_seconds_to_ticks(k_warning_flash_seconds);
-	s_new_hud_user *user_state = &((s_new_hud_globals *)g_new_hud_state)->users[user_index];
+	long flash_ticks = game_time_seconds_to_ticks(k_warning_icon_flash_seconds);
+	s_new_hud_user *user_state = &g_new_hud_state->users[user_index];
 	s_interface_pulse *pulse = user_state->pulses + icon_index;
 	for (long other_index = 0; other_index < k_hud_warning_icon_count; other_index++)
 	{
@@ -55,6 +56,7 @@ void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_cou
 		if (icon_index >= 0 && icon_index < g_hud_tag_settings->warning_icon_count)
 		{
 			s_hud_warning_icon_definition *icon = new_hud_get_warning_definition(g_hud_tag_settings, icon_index);
+			// The volatile read fetches the sound index before the fade test as in the original.
 			long warning_sound = *(volatile long *)&icon->sound_index;
 			if (warning_sound != NONE && !pulse->fade_ticks)
 				sound_play_nonspatial(1.0f, warning_sound);

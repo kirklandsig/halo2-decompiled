@@ -42,9 +42,11 @@ struct s_estimate_configuration
 	long reserve; /* subtracted from the smoothed rate */
 	long minimum; /* floor for either a measured or a probe-only estimate */
 	long minimum_measurement_time; /* milliseconds */
-	/* network_observer_get_bandwidth reports the fraction of measurement periods it counts as
-	   unconstrained. If either the peak or the smoothed rate falls below the estimate, that
-	   fraction must be below this limit to save the sample. */
+	/* network_observer_get_bandwidth reports the fraction of periods in which enough active
+	   channels meet their packet rate targets. A channel limited by the bandwidth budget
+	   must also meet the required delivery rate to count. The observer calls these periods
+	   unconstrained. If either the peak or the smoothed rate falls below the estimate,
+	   this fraction must be below the limit to save the sample. */
 	real maximum_over_threshold_fraction;
 	long probe_grace_count; /* faster probes that change nothing yet */
 	long probe_growth_margin; /* how far a probe must beat the estimate to count */
@@ -62,38 +64,38 @@ struct s_transport_and_bandwidth_globals
 	bool has_own_address;
 	/* Holds the full network address of this console as other consoles need it */
 	byte title_xnet_address[k_xnet_address_bytes];
-	byte field_27;
+	byte padding_before_title_ip_address;
 	/* An address lookup stores the IPv4 address with port zero or leaves this field zeroed. */
 	s_network_address_and_port title_ip_address;
 	/* Holds the six bytes of the Ethernet address that identify this machine */
 	byte hardware_address[sizeof(s_machine_address)];
-	byte field_42[2];
+	byte padding_before_key_registry[2];
 	byte key_registry[k_session_key_registry_bytes];
 	/* A quality of service (QoS) lookup measures the connection to another console.
 	   This flag says whether the allocated pool is ready for lookups. */
 	bool are_qos_attempts_available;
-	byte field_145[3];
+	byte padding_before_qos_attempts[3];
 	/* Holds up to 32 simultaneous QoS lookups. */
 	s_record_pool *qos_attempts;
-	long field_14c;
+	long unknown_between_qos_and_estimator;
 	/* Tells whether the bandwidth estimate has been set up */
 	bool is_estimator_initialized;
-	byte field_151[3];
+	byte padding_before_observer[3];
 	/* Points to the network observer whose traffic is measured and which receives the estimate */
 	s_network_observer *observer;
 	s_estimate_configuration *estimate_configuration;
 	/* Tells whether the saved samples have been copied from the preferences */
 	bool has_loaded_samples;
-	byte field_15d[3];
+	byte padding_before_bandwidth_samples[3];
 	long bandwidth_samples[k_bandwidth_sample_slot_count];
 	/* Tells whether the bandwidth is estimated, which is from online logon to logoff */
 	bool is_estimation_enabled;
 	/* set from bandwidth_estimate_begin_measurement to bandwidth_estimate_end_measurement */
 	bool is_measuring;
-	byte field_1ce[2];
+	byte padding_before_measurement_start_time[2];
 	long measurement_start_time;  /* in milliseconds */
 	bool has_measured_rate; /* the estimate uses hosting measurements */
-	byte field_1d5[3];
+	byte padding_before_estimated_bandwidth[3];
 	/* in bits per second, or NONE without an estimate (bandwidth_estimate_recalculate) */
 	long estimated_bandwidth;
 	/* the most players the estimate supports, 16 without one */

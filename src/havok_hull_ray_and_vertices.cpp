@@ -103,14 +103,14 @@ c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_
 	return true;
 }
 
+// Packs one vertex and its hull radius into a vector.
 inline void havok_hull_set_vertex(__m128 &vector, float x, float y, float z, float w)
 {
 	// The vector is filled one float at a time.
-	float *terms = (float *)&vector;
-	terms[0] = x;
-	terms[1] = y;
-	terms[2] = z;
-	terms[3] = w;
+	vector.m128_f32[0] = x;
+	vector.m128_f32[1] = y;
+	vector.m128_f32[2] = z;
+	vector.m128_f32[3] = w;
 }
 
 struct s_havok_expanded_hull_vertex
@@ -170,6 +170,7 @@ c_havok_hull_ray_result c_shape_array_members::cast_ray(s_havok_hull_ray const *
 	return ((c_havok_hull_geometry_view const *)this)->havok_hull_cast_ray(ray, hit);
 }
 
+// Unpacks the model hull into the supplied buffer and returns it.
 __m128 *c_shape_array_members::get_vertices(__m128 *out) const
 {
 	return ((c_havok_hull_geometry_view const *)this)->havok_hull_get_vertices(out);

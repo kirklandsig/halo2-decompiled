@@ -23,7 +23,7 @@ enum
 {
 	k_vocalization_candidate_limit = 100,
 	k_reply_uses_listener_event_flag = 2,
-	_vocalization_any = 0
+	_vocalization_any = 0 /* A rule accepts any value here. */
 };
 
 #define k_vocalization_reply_gap_seconds 0.2f
@@ -50,7 +50,7 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 	long current_time = g_game_time_globals->game_time;
 	s_vocalization_selection const *chosen_line = selection;
 	long speaker_index = chosen_line->speaker_index;
-	s_unit_record *speaker = (s_unit_record *)OBJECT_DATUM_AT(speaker_index);
+	s_unit_record *speaker = UNIT_RECORD_AT(speaker_index);
 	short team = speaker->team;
 	short side = (short)ai_team_get_side(team);
 	s_vocalization_queue *queue = &g_vocalization_queues[side];
@@ -103,7 +103,8 @@ bool __stdcall vocalization_request(short event_type, long event_target_index, l
 	volatile bool submitted = false;
 	if (g_ai_shared_state->vocalizations_enabled && g_ai_shared_state->vocalization_silence_ticks <= 0)
 	{
-		long candidate_count = 0;
+		// Selection writes the low short. Submission overwrites the whole long.
+		long candidate_count_or_record_index = 0;
 		s_vocalization_selection selections[k_vocalization_candidate_limit];
 		s_vocalization_table *table = vocalization_get_definitions();
 		if (table)
@@ -112,14 +113,15 @@ bool __stdcall vocalization_request(short event_type, long event_target_index, l
 			short const volatile *event_type_address = &event_type;
 			short group_index = *event_type_address;
 			vocalization_collect_event_candidates(group_index, table, event_target_index, event_source_index, NONE, ai_index,
-				event_detail, selections, k_vocalization_candidate_limit, (short *)&candidate_count);
-			short selected_index = vocalization_choose_weighted_candidate(selections, (short)candidate_count);
+				event_detail, selections, k_vocalization_candidate_limit, (short *)&candidate_count_or_record_index);
+			short selected_index = vocalization_choose_weighted_candidate(selections,
+				(short)candidate_count_or_record_index);
 			if (selected_index != NONE)
 			{
 				long game_time = g_game_time_globals->game_time;
 				// Reuse the count slot for the queued record index.
 				if (vocalization_submit_selection(table, game_time, group_index, &selections[selected_index],
-					listener_event, NONE, &candidate_count))
+					listener_event, NONE, &candidate_count_or_record_index))
 					submitted = true;
 			}
 		}
@@ -134,6 +136,7 @@ bool __stdcall vocalization_request(short event_type, long event_target_index, l
 bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index,
 	s_vocalization_selection *selection_out, long *reply_record_index_out)
 {
+	// Both searches update the low short of the count.
 	long candidate_count = 0;
 	bool is_scheduled = false;
 	s_vocalization_table *table = vocalization_get_definitions();
@@ -147,6 +150,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 	while (line_type != NONE)
 	{
 		s_vocalization_definition *definition = &table->entries[line_type];
+		// Byte addressing in this loop matches the original's code.
 		if (VOCALIZATION_FIELD(definition, long, reply_count) > 0)
 		{
 			for (short reply_index = 0; reply_index < definition->reply_count; reply_index++)
@@ -198,8 +202,9 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 						break;
 					}
 					rule.subject = _vocalization_subject_target;
-					vocalization_evaluate_rule(table, (byte const *)&rule, speaker_index, listener ? listener_index : NONE,
-						record_index, NONE, _vocalization_any, NONE, NONE, NONE, candidates, (short *)&candidate_count);
+					vocalization_evaluate_rule(table, &rule, speaker_index, listener ? listener_index : NONE,
+						record_index, NONE, _vocalization_no_teams, NONE, NONE, NONE, candidates,
+						(short *)&candidate_count);
 				}
 				else if ((reply->flags & k_reply_uses_listener_event_flag) && reply->event_type != NONE &&
 					listener && ((1 << listener->object_type) & k_object_unit_mask))

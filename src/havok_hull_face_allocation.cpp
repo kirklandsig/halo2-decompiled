@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
-// To find how deep two shapes overlap, the physics grows a hull of the differences between their points.
-// The hull grows by joining a new vertex to each edge along the horizon, the loop of edges around the faces
-// being replaced.
+// Allocates faces for a new hull vertex and joins it to each edge along the horizon.
+// The horizon is the loop of edges around the faces being replaced. The allocator reuses
+// discarded faces before taking unused slots.
+// The physics grows this hull of differences between points on two shapes to find how deeply they overlap.
 
 #include "havok_penetration_hull.h"
 #include "havok_referenced_objects.h"

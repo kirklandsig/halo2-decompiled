@@ -1,4 +1,5 @@
-/* The game reserves space in the broad phase and installs filters and listeners on a new world. */
+/* The game installs filters and listeners on a new world and reserves space for the broad phase.
+   The broad phase searches for bodies whose bounding boxes overlap. */
 
 #ifndef HAVOK_WORLD_VIEW_H
 #define HAVOK_WORLD_VIEW_H

@@ -11,7 +11,8 @@ c_havok_simulation_island::~c_havok_simulation_island()
 }
 
 // @retail 0x317fe0 deleting c_havok_simulation_island
-// The deleting destructor also accepts calls through the pair listener at offset 0x1c.
+// Destroy the island when called through its pair listener. The adjustment subtracts
+// 0x1c from the listener address to recover the island address for the deleting destructor.
 // @retail 0x317270 adjustor c_havok_simulation_island 0x1c
 
 // Merge the new pair into the sorted list of overlaps.

@@ -1,4 +1,5 @@
-/* Clipping polygons and projecting points onto a plane. */
+/* Clips polygons against a plane, projects points by dropping one coordinate and restores
+   the omitted coordinate from the plane. */
 
 #ifndef POLYGON_CLIP_AND_PROJECTION_H
 #define POLYGON_CLIP_AND_PROJECTION_H
@@ -23,8 +24,9 @@ long __fastcall polygon_clip_to_plane(
    component is below 0.0001 in magnitude. */
 real *__fastcall plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out);
 
-/* Returns out with axis 0, 1 or 2 omitted. Pass side 1 for a positive normal component and 0
-   otherwise to preserve the polygon's winding. */
+/* Drops coordinate axis (0, 1 or 2) from point, writes the other two coordinates to out and returns out.
+   Pass side 1 when the plane's normal has a positive component along that axis and 0 otherwise to preserve
+   the polygon's winding. */
 real *__fastcall point3f_project_along_axis(real const *point, short axis, byte side, real *out);
 
 #endif

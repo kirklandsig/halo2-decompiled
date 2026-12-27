@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A phantom's contact listener reports overlaps. It has no extent of its own and ignores ray casts.
+// A phantom pairs a collision shape with a listener that reports when a body enters or leaves.
+// The listener has no extent of its own and ignores ray casts.
 #include "shape_contact_listener.h"
 #include "shape_bounds_projection.h"
 #include "pair_agent_base.h"
@@ -20,5 +21,5 @@ float c_shape_contact_listener::reach(__m128 const &direction) const
 // Collects nothing: the function that it shares with the pair agents is empty.
 void c_shape_contact_listener::collect_hits(void const *ray, void const *body, void const *collector)
 {
-	((c_havok_pair_cast_agent *)this)->callback_ignore_three_arguments(ray, body, collector);
+	((c_havok_pair_cast_agent *)this)->ignore_filter_change(ray, body, collector);
 }

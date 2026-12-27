@@ -37,7 +37,8 @@ public:
 	   in the same run to keep them reachable. */
 	void havok_hash_table_remove_slot(unsigned long hole);
 
-	/* First and next skip empty slots and return mask + 1 at the end. */
+	/* Return the index of the first occupied slot. next returns the index of the first
+	   occupied slot after index. Both skip empty slots and return mask + 1 at the end. */
 	int first() const;
 	int next(int index) const;
 

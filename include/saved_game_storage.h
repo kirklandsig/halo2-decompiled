@@ -1,7 +1,8 @@
 /* Saved profiles, game variants and playlists: how a file index names one, where the game keeps the list of them
    and how it writes them. Start with the layout of a file index below, then see s_saved_game_storage_cache.
    The cache holds built-in files and one table of hard disk profiles, variants and playlists.
-   A separate table keeps signed-in profiles available when the game releases the cache. */
+   A separate table keeps the file indices of signed-in profiles and their disk locations when the game
+   releases the cache. */
 
 #ifndef SAVED_GAME_STORAGE_H
 #define SAVED_GAME_STORAGE_H
@@ -92,7 +93,7 @@ enum
    The scan strips a recognized type prefix and records its language separately. */
 struct s_saved_game_file_location
 {
-	char name[k_saved_game_directory_capacity];  /* directory path from the drive */
+	char directory[k_saved_game_directory_capacity];  /* directory path from the drive */
 	wchar_t display_name[k_saved_game_display_name_capacity];
 	long type;  /* e_saved_game_type */
 	byte unknown3c;
@@ -100,6 +101,7 @@ struct s_saved_game_file_location
 	byte unknown3e[2];
 };
 CHECK_SIZE(s_saved_game_file_location, 0x40);
+CHECK_OFFSET(s_saved_game_file_location, directory, 0);
 CHECK_OFFSET(s_saved_game_file_location, type, 0x38);
 
 /* A built-in file, which exists only in the save cache: the default profile or a variant. The data has room for
@@ -167,7 +169,8 @@ CHECK_OFFSET(s_saved_game_storage_cache, locations, 0xbef8);
 CHECK_OFFSET(s_saved_game_storage_cache, generation, 0x4befc);
 CHECK_OFFSET(s_saved_game_storage_cache, copy_buffer, 0x4bf00);
 
-/* A signed-in profile and its location, which the game copies here before it releases the cache. */
+/* The file index of a signed-in profile. Before releasing the cache, the game copies the location
+   of a disk profile here. A built-in profile has only an index. */
 struct s_saved_game_cached_profile
 {
 	void *file_index;  /* packed file index stored here as a pointer */

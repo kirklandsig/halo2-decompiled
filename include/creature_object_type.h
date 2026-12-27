@@ -30,7 +30,8 @@ void __fastcall creature_control_set_defaults(s_creature_control_request *reques
    about a horizontal axis perpendicular to the impulse. */
 void __fastcall creature_apply_impulse(long object_index, vector3f const *impulse);
 
-/* Gets the position of the creature's head marker, or its center when it has none. */
+/* Gets the head marker position. Uses the parent's markers if the creature's definition requests them.
+   If the search finds no head marker, returns the creature's bounds center in point. */
 void __fastcall creature_get_head_position(long object_index, point3f *point);
 
 /* Writes the world facing of any object to forward if supplied, applying the parent node's rotation if attached. */

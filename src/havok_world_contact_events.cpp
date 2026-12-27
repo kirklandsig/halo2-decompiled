@@ -18,26 +18,27 @@ struct s_havok_contact_event_world
 void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *world, s_havok_contact_event_header *event)
 {
 	event->receiving_entity = 0;
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->contact_listeners, slot0, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->contact_listeners, contact_added, event)
 }
 
 // @retail 0x3183b0
 void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *world, s_havok_contact_event_header *event)
 {
 	event->receiving_entity = 0;
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->contact_listeners, slot1, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->contact_listeners, contact_removed_or_volume_removed_or_world_destroyed, event)
 }
 
 // @retail 0x318440
 void __cdecl havok_world_notify_contacts_processed(s_havok_contact_event_world *world, s_havok_contact_event_header *event)
 {
 	event->receiving_entity = 0;
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->contact_listeners, slot2, event)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->contact_listeners, contacts_updated_or_membership_changed, event)
 }
 
-// Destruction listeners receive the world itself after the bodies and query volumes have left.
+// Notifies the world's destruction listeners that the world is being destroyed.
+// Each listener receives the world itself after the bodies and query volumes have left.
 // @retail 0x3184d0
 void __cdecl havok_world_notify_destruction(s_havok_contact_event_world *world)
 {
-	HAVOK_NOTIFY_EVENT_LISTENERS(world->destruction_listeners, slot1, world)
+	HAVOK_NOTIFY_EVENT_LISTENERS(world->destruction_listeners, contact_removed_or_volume_removed_or_world_destroyed, world)
 }

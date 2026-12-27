@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Actors choose a vehicle, reserve seats together and approach their entry points.
 // The driver can bring the vehicle and its riders into the same squad. Other triggers request that drivers
-// go to the squad's areas or crouch. Start at actor_behavior_vehicle_enter_join near the end.
+// patrol, go to the squad's areas or crouch. Start at actor_behavior_vehicle_enter_join near the end.
+// ai_actor_vehicle_entered handles the squad changes once the unit sits down.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -184,8 +185,9 @@ inline void object_seat_unreserve(s_slot_object_view *object, long seat_index)
 		object->reserved_seats &= ~(1 << seat_index);
 }
 
-/* The outermost vehicle that carries the vehicle, or the vehicle itself. NONE if the object is not a
-   vehicle. */
+/* Returns the index of the outermost vehicle in the object's chain of vehicle parents.
+   The search stops at the first parent that is not a vehicle. It returns the vehicle itself
+   if no vehicle carries it, or NONE if the starting object is not a vehicle. */
 // @retail 0x1b8c80
 long vehicle_get_outermost(long object_index)
 {
@@ -354,7 +356,8 @@ bool actor_vehicle_has_free_seat(long actor_index, long object_index)
 }
 
 /* Returns true if no enemy biped sits directly in the vehicle.
-   The search visits only the vehicle's immediate children. */
+   The search visits only the vehicle's immediate children. A rider without an actor or player
+   uses the unspecified team for the hostility test. */
 // @retail 0x1b90b0
 bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 {
@@ -367,7 +370,7 @@ bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 
 		if (child->type == _object_kind_biped && child->seat_index != NONE)
 		{
-			short team = 0;
+			short team = k_actor_team_unspecified;
 
 			if (child->actor_index != NONE)
 				team = actor_get(child->actor_index)->team;
@@ -382,8 +385,8 @@ bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 	return result;
 }
 
-/* The first player whose biped is attached directly to the vehicle, seated or not, or NONE.
-   rider_index receives that player's unit. */
+/* Returns the index of the first player whose biped is attached directly to the vehicle, seated or not.
+   If supplied, rider_index receives the biped's index. Both indices are NONE if no player qualifies. */
 // @retail 0x1b9190
 long vehicle_find_player_rider(long object_index, long *rider_index)
 {
@@ -421,7 +424,8 @@ PRIVATE __forceinline void object_get_world_forward(long object_index, vector3f 
 }
 
 // Returns true if the vehicle is an unattached fixed gun that can face the specified target.
-// A missing target fails the test. Bit 0 of unit_flags bypasses the yaw test. Otherwise the last
+// A prop reference describes a target the actor knows about. A missing reference fails the test.
+// Bit 0 of unit_flags bypasses the yaw test. Otherwise the last
 // weapon seat sets the limits (minimum excluded, maximum included). A missing seat or zero horizontal
 // vector leaves the gun unrestricted.
 // @retail 0x1b9200
@@ -478,8 +482,8 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 	return result;
 }
 
-// Drive at alert state 3 or higher, or whenever a player rides in the vehicle. The result is volatile to match the
-// original's code.
+// Returns true if the actor has a reason to drive. Its alert state must be at least 3 or a player
+// must ride in the vehicle. The result is volatile to match the original's code.
 // @retail 0x1b9420
 bool actor_vehicle_should_drive(long actor_index)
 {
@@ -504,7 +508,7 @@ bool actor_vehicle_should_drive(long actor_index)
 	return result;
 }
 
-// Starts to roam the squad's areas by vehicle if it has two or more and there is a reason to drive.
+// Selects the patrol behavior if the driver has a reason to drive and at least two squad areas to visit.
 // @retail 0x1b94c0
 short __stdcall actor_behavior_vehicle_patrol_trigger(long actor_index, s_slot *slot)
 {
@@ -515,7 +519,7 @@ short __stdcall actor_behavior_vehicle_patrol_trigger(long actor_index, s_slot *
 	return result;
 }
 
-// Starts to drive to the squad's area if it has one and there is a reason to drive.
+// Selects the squad area behavior if the driver has a reason to drive and a squad area it can use.
 // @retail 0x1b9500
 short __stdcall actor_behavior_vehicle_area_trigger(long actor_index, s_slot *slot)
 {
@@ -683,7 +687,8 @@ void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *sl
 	actor->requested_animation_mode = _animation_mode_default;
 }
 
-/* The squared distance between two points, summed in the order of the original's code. */
+/* Returns the squared distance between two points in three dimensions.
+   The sum follows the order of the original's code. */
 static inline real actor_vehicle_reach_distance_squared(point3f const *start, point3f const *end)
 {
 	vector3f offset;
@@ -703,6 +708,7 @@ static inline real actor_vehicle_reach_distance_squared(point3f const *start, po
 bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, real near_radius, real far_radius, bool use_near_radius)
 {
 	s_actor_view *actor = actor_get(actor_index);
+	// The common object record names the destruction flag and the up vector.
 	s_object_common_datum *unit = (s_object_common_datum *)object_get(unit_index);
 	bool result = false;
 
@@ -1122,7 +1128,7 @@ short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-/* The distance between two points on the ground plane. */
+/* Returns the horizontal distance between two points. */
 static inline real distance2d(point2f const *start, point2f const *end)
 {
 	point2f offset;

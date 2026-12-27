@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Builds the bitmaps, texts, emblems and grids of widget groups that a screen's definition describes.
+/* Builds the bitmaps, labels, model views, emblems and grids of widget groups that a screen's definition describes.
    A widget is one element of a menu, and a group is what one cell of a grid or one row of a list holds.
    Start at c_widget_group::place near the end to see how a group is built in its cell.
    widget_group_apply_item fills it with such things as a player's name, colors, emblem and level icon. */
@@ -19,13 +19,10 @@
 #include "record_pool.h"
 #include "color_conversion.h"
 #include "value_limits.h"
+#include "window_manager_variables.h"
 
 c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point, long index,
 	s_widget_grid_block *definition);
-
-#if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
 
 /* What a widget of a group shows of the item: the string id of a bitmap's role or of a text. */
 enum e_widget_role
@@ -39,6 +36,9 @@ enum e_widget_role
 /* A text without a color of its own takes the hue of the item's first color, as pale and bright as this. */
 #define k_item_text_saturation 0.20833333f
 #define k_item_text_brightness 0.7916667f
+
+// The bounds search starts with both axes inverted at the limits of a signed pixel coordinate.
+enum { k_widget_coordinate_min = -0x8000, k_widget_coordinate_max = 0x7fff };
 
 // Makes a bitmap or progress bar widget from its definition. A bar starts with zero width and a bitmap
 // with the first image's size. update_tree sizes the bitmap to the selected frame.
@@ -74,13 +74,13 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	}
 	memset(&bounds, 0, sizeof(bounds));
 	struct { short bottom; } edge;
-	struct scale_test
+	struct progress_bar_test
 	{
 		static __forceinline bool enabled(c_ui_image *widget)
 		{ return (byte)bitmap_widget_is_progress_bar(widget) != 0; }
 	};
 	// Only a progress bar has a height without a bitmap.
-	if (scale_test::enabled(this))
+	if (progress_bar_test::enabled(this))
 	{
 		bounds.right = this->definition->x;
 		bounds.left = this->definition->x;
@@ -157,10 +157,10 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 {
 	c_ui_widget *child;
 
-	bounds->left = 0x7fff;
-	bounds->right = -0x8000;
-	bounds->top = -0x8000;
-	bounds->bottom = 0x7fff;
+	bounds->left = k_widget_coordinate_max;
+	bounds->right = k_widget_coordinate_min;
+	bounds->top = k_widget_coordinate_min;
+	bounds->bottom = k_widget_coordinate_max;
 	for (child = widget->child; child; child = child->next)
 	{
 		bool excluded_from_bounds;
@@ -257,6 +257,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 		s_widget_group_definition *definition = (s_widget_group_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		long team_index = widget_item_get_team(item);
 		word *stored_text = (word *)widget_item_record_text_pointer(item);
+		// The item stores the appearance as words and the inline string as bytes.
 		s_player_appearance const *appearance = TEST_FIELD_BIT(item->has_appearance) ?
 			(s_player_appearance const *)item->appearance : NULL;
 		long text_id = widget_item_get_text_id(item);
@@ -373,7 +374,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 							}
 							else
 							{
-								widget->widget_get_text_buffer()->set_text((word *)stored_text);
+								widget->widget_get_text_buffer()->set_text(stored_text);
 							}
 
 							/* Without an explicit text color, only the hue comes from the first color. */
@@ -548,7 +549,8 @@ void c_widget_group::place(short_point2d *origin)
 			short_point2d point;
 			s_widget_bounds group_bounds;
 
-			// The grid starts at an offset from its parent's origin.
+			// The grid starts at an offset from its parent's origin. Copying definition->x and
+			// definition->y together as a point preserves the original load.
 			point = *(short_point2d *)&definition->x;
 			point.x += definition->x_step * (short)column + origin->x;
 			point.y += definition->y_step * (short)row + origin->y;

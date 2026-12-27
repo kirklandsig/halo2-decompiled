@@ -463,7 +463,8 @@ struct s_score_update_packet
 };
 CHECK_SIZE(s_score_update_packet, 0x1b0);
 
-// Copy the changed columns and tell the caller whether it can omit this row.
+// Copy the changed columns and return true if all columns already matched.
+// The caller can omit an unchanged row from the update.
 PRIVATE __forceinline bool update_player_score_row(short *destination, const short *source)
 {
 	bool same = true;
@@ -639,7 +640,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 							if (index < g_player_records->high_water_index)
 							{
 								s_player_datum *entry = (s_player_datum *)(g_player_records->data + index * g_player_records->size);
-								if (entry->identifier && entry->identifier == player_index >> 16)
+								if (entry->identifier && entry->identifier == player_index >> k_record_pool_salt_shift)
 									player = entry;
 							}
 							if (player && player->user_index != NONE)

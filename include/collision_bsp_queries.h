@@ -116,7 +116,7 @@ struct s_bsp_sphere_hits
 };
 
 /* Copies vertex positions in order around the surface and returns the number copied.
-   points must have room for every vertex. GAME_BUILD stops after eight vertices.
+   points must have room for every vertex. The PC version stops after eight vertices.
    The original console code can write a ninth vertex past the caller's eight slots. */
 short __fastcall collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index, point3f *points);
 
@@ -138,7 +138,8 @@ bool __fastcall collision_bsp_trace_segment(
 	real maximum_fraction, long breakable_count, byte const *intact_surface_mask,
 	point3f const *segment_start, vector3f const *segment_offset);
 
-/* Returns true if the sphere touches a face, edge or vertex.
+/* Returns true if the sphere query records a face, edge or vertex.
+   The sphere must cross a splitting plane for the walk to test its faces. A tangent alone does not count.
    Lists the faces, edges, vertices and leaves it reaches. Each full list drops further indices.
    The mask has one bit per breakable surface, set while intact. Pass zero for breakable_count
    with a NULL mask. */

@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // The horizon separates faces to replace from those that stay on the penetration hull.
+// Each shared edge has two twins, one running in each direction on the adjoining faces.
 // Each boundary vertex records its outgoing edge so the new triangles can follow the loop.
 
 #include "havok_penetration_hull.h"
@@ -19,7 +20,7 @@ void c_havok_penetration_hull::clear_marks()
 	int i;
 	for (i = 0; i < face_count; i++)
 	{
-		faces[i].mark = 0;
+		faces[i].mark = _havok_hull_face_mark_unvisited;
 	}
 	for (i = 0; i < vertex_count; i++)
 	{
@@ -39,8 +40,9 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 	{
 		s_havok_hull_half_edge const *twin = face->edges[i].twin;
 		s_havok_penetration_hull_face *next = twin->face;
-		if (!next->mark)
+		if (next->mark == _havok_hull_face_mark_unvisited)
 		{
+			// The clipping plane uses the face normal and takes its origin from the first vertex.
 			char const mark = (char)((c_havok_hull_clipping_plane const *)next)->havok_hull_clip_projection_interval(point, &low, &high);
 			next->mark = mark;
 			if (mark == _havok_hull_face_mark_above_low)

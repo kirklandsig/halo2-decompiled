@@ -63,19 +63,19 @@ struct s_globals_tag_sounds
 };
 
 /* The map's tags, with their data as bytes. */
-static inline s_tag_instance_view *tag_instances(void)
+static inline s_tag_instance *tag_instances(void)
 {
-	return (s_tag_instance_view *)g_tag_instances;
+	return g_tag_instances;
 }
 
 /* The data of a tag. */
 static inline byte *tag_get_data(long tag_index)
 {
-	return tag_instances()[tag_index & k_tag_index_mask].data;
+	return tag_instances()[tag_index & k_tag_index_mask].bytes;
 }
 
 /* Returns the default settings of a sound tag. NULL stands for NONE, a tag of another kind and a sound without
-   settings. A cast to short leaves the slot of the tag index, as the mask in tag_get_data does.
+   settings. The group check uses a signed short index. tag_get_data masks the same bits as unsigned.
    The inline default playback lookup keeps the original compiler's code. */
 static __forceinline s_sound_platform_playback_settings *sound_lookup_default_platform_playback(long tag_index)
 {

@@ -40,11 +40,8 @@ enum
 	k_hint_no_weapon_slot = 0xff,
 
 	// Damage reporting kinds that count towards the three kill goals.
-	_hint_damage_melee = 3,
 	_hint_damage_weapon_first = 5,
 	_hint_damage_weapon_last = 0x13,
-	_hint_damage_grenade_0 = 0x15,
-	_hint_damage_grenade_1 = 0x16,
 	_hint_damage_other_weapon_first = 0x27,
 	_hint_damage_other_weapon_last = 0x28
 };
@@ -110,6 +107,8 @@ void player_hint_prioritize_toggle_button(void)
 		player_hint_set_request_flag(index, k_hint_request_priority_toggle);
 }
 
+// Returns the hint settings or null for a missing table or invalid index.
+// Progress and updates use this inline lookup. The public queries read the table twice.
 inline s_player_hint_definition *player_hint_definition_at(long index)
 {
 	s_player_hint_definition *result = NULL;
@@ -245,7 +244,7 @@ void player_hint_track_interaction(s_hint_interaction_state *state, s_player_act
 	{
 		state->type = type;
 		state->object_index = source->target.reference.index;
-		state->target_value = source->target.reference.value;
+		state->target_value = source->target.reference.interaction_low_byte;
 		state->release_count = 0;
 		state->unknown0a = 0;
 	}
@@ -293,6 +292,7 @@ bool __stdcall player_hint_advance_progress(long index, s_player_hint_state *sta
 	s_player_hint_definition *entry, s_player_hint_transition *output)
 {
 	bool completed = false;
+	// The first two words of hint_progress hold one low bit and one high bit per hint.
 	s_hint_progress_bits *flags = (s_hint_progress_bits *)state->hint_progress;
 	long progress = ((flags->high & (1 << index)) ? 2 : 0) + ((state->hint_progress[0] & (1 << index)) ? 1 : 0);
 	// A successful recharge also advances the low-shield hint toward its own completion limit.
@@ -341,9 +341,9 @@ void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 	{
 		s_player_hint_state *state = &g_player_hint_globals->players[local_index];
 		byte type = kind & k_damage_reporting_mask;
-		if (type == _hint_damage_grenade_0 || type == _hint_damage_grenade_1)
+		if (type == _damage_nonsticky_grenade || type == _damage_sticky)
 			state->grenade_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
-		else if (type == _hint_damage_melee)
+		else if (type == _damage_melee_ordinary)
 			state->melee_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
 		else if ((type >= _hint_damage_weapon_first && type <= _hint_damage_weapon_last) ||
 			(type >= _hint_damage_other_weapon_first && type <= _hint_damage_other_weapon_last))
@@ -396,6 +396,7 @@ void player_hint_state_load_profiles()
 			{
 				s_player_profile profile;
 				long profile_index;
+				// The full slot includes the saved profile and its file index.
 				s_player_slot_view *slot = (s_player_slot_view *)&g_player_slots[player->controller_index];
 				if (slot && (slot->flags & _player_slot_flag_signed_in))
 				{
@@ -633,6 +634,7 @@ void __stdcall player_hint_state_save_profiles(dword flush)
 			long slot_index = player->controller_index;
 			if (slot_index != NONE)
 			{
+				// The full slot includes the saved profile and its file index.
 				s_player_slot_view *slot = (s_player_slot_view *)g_player_slots + slot_index;
 				long profile_index;
 				if (slot && (slot->flags & _player_slot_flag_signed_in))
@@ -666,6 +668,7 @@ void __stdcall player_hint_state_save_profiles(dword flush)
 						}
 						else if (*((byte *)state + (long)offsetof(s_player_hint_state, progress_unsaved)))
 						{
+							// The slot writer takes the menu view of the same profile bytes.
 							player_slot_store_profile(player->controller_index,
 								(s_player_profile_settings *)&settings, profile_index);
 							*((byte *)g_player_hint_globals + index * (long)sizeof(s_player_hint_state) +

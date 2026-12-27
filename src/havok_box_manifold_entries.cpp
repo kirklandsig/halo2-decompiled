@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The contact manifold stores up to eight contacts for a pair of boxes. Removing a contact
-// leaves the others packed together so the next search can reuse the last slot.
+// Havok (third-party physics library): removes contacts from a box pair's contact manifold and initializes
+// an empty one. A manifold stores up to eight contacts. Removing a contact leaves the others packed together
+// so the next search can reuse the last slot.
 #include "havok_box_manifold.h"
 
 // Removes one contact. The last entry moves into the gap, and is_full is cleared so the pair can gain contacts again.

@@ -19,9 +19,12 @@
 #include "breakable_surface_effects.h"
 #include "random_fraction.h"
 #include "damage.h"
+#include "damage_event.h"
 #include "simulation_event_senders.h"
 #include "game_havok_world.h"
 #include "bit_vector.h"
+#include "port_differences.h"
+#include "breakable_surface_places.h"
 
 #define k_breakable_surface_query_hit_capacity 0x200
 #define k_damage_event_collision_flag_bit 8
@@ -69,6 +72,7 @@ struct s_breakable_surface_hit_list
 };
 
 // The hit list starts in this buffer and can grow onto the physics heap.
+// The tree sees its pointer and size as a surface key array.
 struct s_breakable_surface_query_buffer
 {
 	s_breakable_surface_hit_list hits;
@@ -101,7 +105,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 	{
 		return;
 	}
-	s_surface_shatter_event const *blast_event = (s_surface_shatter_event const *)damage;
+	s_damage_event const *blast_event = damage;
 	s_surface_hit_tag_view const *blast_settings = (s_surface_hit_tag_view const *)
 		g_tag_instances[blast_event->definition_index & k_tag_index_mask].bytes;
 	if (blast_settings->damage.damage_lower == 0.0f && blast_settings->damage.damage_upper == 0.0f)
@@ -134,7 +138,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 				query_sphere.quad = query_center.quad;
 				query_sphere.radius = radius;
 				((c_havok_tree_shape *)g_havok_bsp_surface_shape)->query_sphere(
-					(__m128 const *)&query_sphere, (s_surface_key_array *)&hit_list);
+					&query_sphere.quad, (s_surface_key_array *)&hit_list);
 			}
 			voice_fpu_leave();
 
@@ -149,6 +153,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 					long geometry_instance = surface_bounds->instance_index;
 					if ((bool)(byte)breakable_surface_is_intact(geometry_instance, intact_bit))
 					{
+						// The shatter call takes a mutable event but only reads it.
 						breakable_surface_try_shatter(geometry_instance, intact_bit,
 							(s_damage_event *)damage, surface_bounds->surface_index);
 						any_surface_tried = true;
@@ -173,23 +178,21 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit, s_damage_event *damage_event, long surface_index)
 {
 	long bit_index = intact_bit;
-	s_surface_shatter_event const *hit = (s_surface_shatter_event const *)damage_event;
+	s_damage_event const *hit = damage_event;
 	if (!((s_breakable_surface_state *)g_breakable_surface_state)->breaking_enabled || hit->definition_index == NONE ||
 		!((bool)(byte)breakable_surface_is_intact(geometry_instance_index, bit_index)))
 	{
 		return;
 	}
 
-#if GAME_BUILD
-	if (!breakable_surface_has_place(geometry_instance_index, bit_index))
-		return;
-#endif
+	PORT_LEAVE_IF(!breakable_surface_has_place(geometry_instance_index, bit_index));
 
 	// An instance shares its collision faces with the other copies of its definition.
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	s_bsp3d *collision_bsp = geometry_instance_index != NONE ?
 		&structure->instance_definitions[structure->instances[geometry_instance_index].definition_index].bsp : structure->bsp;
 	short material_index = collision_bsp->surfaces[surface_index].material_index;
+	// The material lookup takes the stored index as a c_surface_material_index.
 	s_global_material *material = (s_global_material *)global_material_get_by_index(
 		*(c_surface_material_index const *)&structure->collision_materials[material_index].bsp_material_index);
 	if (material->breakable_surface_tag_index == NONE)
@@ -222,12 +225,14 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		// Clear the intact bit before playing the effects and reporting the break.
 		dword *bits = (dword *)breakable_surface_intact_mask(geometry_instance_index);
 		bits[bit_index >> k_bit_vector_dword_shift] &= ~(1 << (bit_index & k_bit_vector_dword_mask));
+		// The effects use just the start of the damage event, through scale.
 		breakable_surface_play_effects(geometry_instance_index, bit_index,
 			(s_surface_shatter_event const *)damage_event, surface_index);
 		havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
 		simulation_event_send_surface_damage(geometry_instance_index, bit_index, surface_index, damage_event);
 		breakable_surface_mark_changed(bit_index, geometry_instance_index);
 
+		// Objects resting on the broken surface can now fall.
 		for (long i = 0; i < g_loaded_level_section->breakable_surfaces.count; ++i)
 		{
 			s_breakable_surface_bounds *bounds = &g_loaded_level_section->breakable_surfaces.elements[i];

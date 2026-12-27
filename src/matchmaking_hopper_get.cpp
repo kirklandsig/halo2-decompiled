@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* Matchmaking looks up a hopper by its slot in the loaded list. The lookup returns NULL
+/* Matchmaking looks up a hopper (a matchmaking playlist) by its slot in the loaded list. The lookup returns NULL
    if the list is unavailable, the slot is outside the list or the hopper fails validation. */
 
 #include "matchmaking_hopper.h"

@@ -4,14 +4,16 @@
 // Start with havok_tree_append_last_leaf. havok_tree_append_first_leaf follows the other side
 // of each split.
 // The warnings below about a single declared entry describe the console layout of
-// s_havok_tree_position. With GAME_BUILD set, values has room for all four slots.
+// s_havok_tree_position. In the PC version values has room for all four slots.
 
 #include <xmmintrin.h>
 #include "havok_tree_visibility.h"
 #include "havok_tree_commands.h"
 #include "havok_output_streams.h"
 
-// Each walk copies the position on the first write and reuses that copy so the caller's position stays unchanged.
+// Returns a writable copy of the walk's position.
+// On the first write, it copies the position and redirects the pointer to the copy.
+// Later writes reuse that copy, so the caller's original position stays unchanged.
 __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tree_position const *&position, s_havok_tree_position &copy)
 {
 	if (position != &copy)
@@ -21,6 +23,21 @@ __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tr
 	}
 	return &copy;
 }
+
+// Each command starts with a one-byte opcode. A jump counts from the end of its operands.
+// A short split stores one or two limits and a jump to the second branch. The first follows
+// the command directly. A wide split has two limits and a two-byte jump for each branch.
+enum
+{
+	k_havok_split_bytes = 4,
+	k_havok_plane_split_bytes = 3,
+	k_havok_wide_split_bytes = 7,
+	k_havok_wide_split_first_jump = 3,
+	k_havok_wide_split_last_jump = 5,
+	k_havok_clip_8_bytes = 3,
+	k_havok_clip_24_bytes = 7,
+	k_havok_rescale_bytes = 4
+};
 
 // The command stream stores multibyte operands in big-endian order.
 #define HAVOK_LEAF_READ_TWO_BYTES(p) (((p)[0] << 8) + (p)[1])
@@ -46,29 +63,29 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case _havok_tree_command_split_x_minus_z: case _havok_tree_command_split_x_plus_y: case _havok_tree_command_split_x_minus_y:
 		case _havok_tree_command_split_x_plus_y_plus_z: case _havok_tree_command_split_x_plus_y_minus_z: case _havok_tree_command_split_x_minus_y_plus_z:
 		case _havok_tree_command_split_x_minus_y_minus_z:
-			commands = p + p[3] + 4;
+			commands = p + p[3] + k_havok_split_bytes;
 			continue;
 		case _havok_tree_command_split_x_plane:
 		case _havok_tree_command_split_y_plane:
 		case _havok_tree_command_split_z_plane:
-			commands = p + p[2] + 3;
+			commands = p + p[2] + k_havok_plane_split_bytes;
 			continue;
 		// The second 16-bit offset leads to the last branch.
 		case _havok_tree_command_split_x_16:
 		case _havok_tree_command_split_y_16:
 		case _havok_tree_command_split_z_16:
-			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 5) + 7;
+			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + k_havok_wide_split_last_jump) + k_havok_wide_split_bytes;
 			continue;
 		// The walk skips bounds because it never tests for overlap.
 		case _havok_tree_command_clip_x_8:
 		case _havok_tree_command_clip_y_8:
 		case _havok_tree_command_clip_z_8:
-			commands = p + 3;
+			commands = p + k_havok_clip_8_bytes;
 			continue;
 		case _havok_tree_command_clip_x_24:
 		case _havok_tree_command_clip_y_24:
 		case _havok_tree_command_clip_z_24:
-			commands = p + 7;
+			commands = p + k_havok_clip_24_bytes;
 			continue;
 		case _havok_tree_command_jump_8:
 			commands = p + p[1] + 2;
@@ -83,7 +100,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case _havok_tree_command_rescale_2:
 		case _havok_tree_command_rescale_3:
 		case _havok_tree_command_rescale_4:
-			commands = p + 4;
+			commands = p + k_havok_rescale_bytes;
 			continue;
 		// Each branch carries its own base for leaf offsets.
 		case _havok_tree_command_add_key_base_8:
@@ -131,6 +148,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			commands = p + 5;
 			break;
 		default:
+			// An unknown opcode stops the game with a null write after flushing the error.
 			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", opcode);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
@@ -195,29 +213,29 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case _havok_tree_command_split_x_minus_z: case _havok_tree_command_split_x_plus_y: case _havok_tree_command_split_x_minus_y:
 		case _havok_tree_command_split_x_plus_y_plus_z: case _havok_tree_command_split_x_plus_y_minus_z: case _havok_tree_command_split_x_minus_y_plus_z:
 		case _havok_tree_command_split_x_minus_y_minus_z:
-			commands = p + 4;
+			commands = p + k_havok_split_bytes;
 			continue;
 		case _havok_tree_command_split_x_plane:
 		case _havok_tree_command_split_y_plane:
 		case _havok_tree_command_split_z_plane:
-			commands = p + 3;
+			commands = p + k_havok_plane_split_bytes;
 			continue;
 		// The first 16-bit offset leads to the first branch.
 		case _havok_tree_command_split_x_16:
 		case _havok_tree_command_split_y_16:
 		case _havok_tree_command_split_z_16:
-			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 3) + 7;
+			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + k_havok_wide_split_first_jump) + k_havok_wide_split_bytes;
 			continue;
 		// The walk skips bounds because it never tests for overlap.
 		case _havok_tree_command_clip_x_8:
 		case _havok_tree_command_clip_y_8:
 		case _havok_tree_command_clip_z_8:
-			commands = p + 3;
+			commands = p + k_havok_clip_8_bytes;
 			continue;
 		case _havok_tree_command_clip_x_24:
 		case _havok_tree_command_clip_y_24:
 		case _havok_tree_command_clip_z_24:
-			commands = p + 7;
+			commands = p + k_havok_clip_24_bytes;
 			continue;
 		case _havok_tree_command_jump_8:
 			commands = p + p[1] + 2;
@@ -232,7 +250,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case _havok_tree_command_rescale_2:
 		case _havok_tree_command_rescale_3:
 		case _havok_tree_command_rescale_4:
-			commands = p + 4;
+			commands = p + k_havok_rescale_bytes;
 			continue;
 		// Each branch carries its own base for leaf offsets.
 		case _havok_tree_command_add_key_base_8:
@@ -280,6 +298,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			commands = p + 5;
 			break;
 		default:
+			// An unknown opcode stops the game with a null write after flushing the error.
 			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", opcode);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;

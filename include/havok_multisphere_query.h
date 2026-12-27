@@ -127,7 +127,7 @@ public:
 	virtual void havok_multisphere_agent_linear_cast(s_havok_transform_agent_side const *multisphere_body,
 		s_havok_transform_agent_side const *other_body, void const *input, void *collector, void *start_collector);
 	virtual void havok_multisphere_agent_collect_contacts(s_havok_transform_agent_side const *multisphere_body,
-		s_havok_transform_agent_side const *other_body, void const *input, void *collector);
+		s_havok_transform_agent_side const *other_body, void const *input, void *collision_output);
 
 	/* Release the child agents and then this agent. */
 	virtual void cleanup();

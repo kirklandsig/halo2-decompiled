@@ -1,10 +1,14 @@
-/* Locate a point in the current structure BSP, interpret cluster fog and clear map references at shutdown. */
+/* Locates a point in the loaded structure BSP, interprets cluster fog references and clears map references
+   when a map is unloaded. A structure BSP is the level's geometry tree, whose leaves belong to clusters,
+   regions of the level. */
 
 #ifndef STRUCTURE_LOCATION_H
 #define STRUCTURE_LOCATION_H
 
-/* A fog reference names a scenario fog filling the cluster or, with the high bit set,
-   a BSP plane with fog on its negative side. Test for k_cluster_without_fog before masking the byte. */
+/* Flags for s_level_cluster::fog_reference (structure_geometry.h). A fog reference names a scenario planar
+   fog filling the cluster or, with the high bit set, a BSP plane with fog on its negative side.
+   Cast fog_reference to byte before comparing it with k_cluster_without_fog. Test for that value
+   before masking off the high bit. */
 #define k_fog_reference_plane_flag 0x80
 #define k_fog_reference_index_mask 0x7f
 enum { k_cluster_without_fog = 0xff };

@@ -5,7 +5,7 @@
 
 struct s_simulation_view_initial_fields;
 
-/* Clears the connection callback and its message handlers, except for the callback's active flag, which stays
+/* Clears the connection callback and its client handlers, except for the callback's active flag, which stays
    as it was. Marks the view unestablished and zeros the join queue's capacity and data pointer. */
 void __fastcall simulation_view_construct(s_simulation_view_initial_fields *fields);
 

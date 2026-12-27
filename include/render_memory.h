@@ -24,15 +24,15 @@ struct s_matrix_workspace
 };
 
 /* The renderer keeps the workspace and the pending cache writeback together.
-   workspace.size tracks allocations. The separate count resets each frame and is never read.
-   Initialization clears active, record_count and records. The renderer never reads them. */
+   workspace.size tracks allocations. The separate unused_frame_count resets each frame.
+   Only initialization clears the unused active flag, record count and records. */
 struct s_render_memory_arena
 {
 	byte initialized;
 	byte pad_01[7];
 	s_matrix_workspace workspace;
-	long count;
-	byte active;
+	long unused_frame_count;
+	byte unused_initial_active;
 	byte pad_27011[3];
 	long unused_initial_value_a;  /* Zeroed at initialization and never read. */
 	long unused_frame_value;  /* Reset before drawing any views and never read. */
@@ -46,8 +46,8 @@ struct s_render_memory_arena
 			bool writes_back_cache;  /* sorted_records_draw_begin writes back the cache and clears this flag */
 		};
 	};
-	long record_count;
-	byte records[k_render_memory_record_bytes];
+	long unused_initial_record_count;
+	byte unused_initial_records[k_render_memory_record_bytes];
 };
 
 extern s_render_memory_arena g_render_memory_arena;

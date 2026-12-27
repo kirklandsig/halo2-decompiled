@@ -1,8 +1,8 @@
 /* The two functions that write and read the match results message, and the size of the decoded message in bytes.
    network_message_types_register_game_results adds them to the message table. The other messages of
    simulation_message_codecs.cpp have registration functions of their own, declared in network_message_types.h.
-   The host sends changes to the match results with the view's establishment ID. The sequence number starts at zero for
-   each establishment of the view. */
+   A view is one machine's connection to another (c_simulation_view). The host sends changes to the match results with
+   the view's establishment ID. The sequence number starts at zero for each establishment of the view. */
 
 #ifndef SIMULATION_MESSAGE_CODECS_H
 #define SIMULATION_MESSAGE_CODECS_H

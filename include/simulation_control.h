@@ -1,5 +1,5 @@
-/* Players and actors send one tick of controls at a time. A separate report carries the motion
-   of the player's unit or the vehicle it drives. */
+/* Players and actors (characters run by the AI) send one tick of controls at a time. A separate
+   report carries the motion of the player's unit or the vehicle it drives. */
 
 #ifndef SIMULATION_CONTROL_H
 #define SIMULATION_CONTROL_H
@@ -46,11 +46,10 @@ enum
 };
 
 /* One tick of controls for a player or an actor. The weapons share one aim target.
-   Each hand reports its triggers separately but only one dry fire. The byte views
-   let the receiver read the flags in packet order. s_player_input_state in real_math_validity.cpp
-   groups the angles and throttle into arrays for validation through zoom_level. */
-/* s_player_input_state in real_math_validity.cpp checks only the prefix through zoom_level,
-   reading the facing angles and throttle as pairs. */
+   Each hand reports its triggers separately, but only one dry fire (a pull on an empty weapon).
+   The byte views let the receiver read the flags in packet order. s_player_input_state in
+   real_math_validity.cpp checks only the prefix through zoom_level, grouping the facing angles
+   and throttle into pairs. */
 struct s_simulation_control_packet
 {
 	union

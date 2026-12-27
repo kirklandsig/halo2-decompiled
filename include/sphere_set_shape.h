@@ -53,7 +53,7 @@ struct c_sphere_set_shape : c_model_shape
 		c_havok_multisphere_hit_collector *collector) const;
 
 	/* Describe the sphere array to the convex shape queries: the number of spheres and the byte stride
-	   between them, with valid cleared. */
+	   between them, with uses_caller_storage cleared. */
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 
 	/* Return the address of the first sphere, whatever the index. */

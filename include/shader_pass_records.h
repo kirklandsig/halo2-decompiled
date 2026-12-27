@@ -27,6 +27,9 @@ enum
 #define SHADER_RANGE_FIRST(range) ((range) & k_shader_range_first_mask)
 #define SHADER_RANGE_COUNT(range) ((range) >> k_shader_range_count_shift)
 enum { k_shader_range_count_mask = 0xfe00 };
+/* The byte test in shader_pass_apply skips the ninth bit of the first index. */
+#define k_shader_range_high_byte 1
+#define k_shader_range_count_high_byte_mask 0xfe
 
 /* A variant can require a sky reflection or refraction image before drawing. */
 enum
@@ -174,12 +177,12 @@ enum { k_vertex_instruction_size_shift = 4 };
 /* One vertex program in a shader tag. The inputs array lists its vertex attributes in order. */
 struct s_shader_entry
 {
-	long field_00;
+	long unknown00;
 	dword input_count;
 	word *inputs;
 	long byte_count; /* Program length in bytes, 16 per instruction. */
 	dword *program;
-	byte field_14[8];
+	byte unknown14[8];
 };
 CHECK_SIZE(s_shader_entry, 0x1c);
 CHECK_OFFSET(s_shader_entry, byte_count, 0xc);
@@ -187,7 +190,7 @@ CHECK_OFFSET(s_shader_entry, byte_count, 0xc);
 /* A vertex shader tag holds one entry for each vertex layout it supports. */
 struct s_shader_tag
 {
-	long field_00;
+	long unknown00;
 	dword entry_count;
 	s_shader_entry *entries;
 };
@@ -301,7 +304,10 @@ struct s_shader_value_target
 	};
 	union
 	{
-		byte channels;  /* the channels of a pixel constant in bits 0 to 2, e_shader_value_wave in 3 to 5 */
+		/* Bits 0 to 2 select an entry in g_shader_color_channel_mask_table. In order, the choices
+		   are red, green, blue, alpha, all three colors, red, green and blue.
+		   Bits 3 to 5 select an e_shader_value_wave. */
+		byte channels;
 		byte sampler_state_type;
 	};
 	byte source; /* Index in the source table for this kind of value. */

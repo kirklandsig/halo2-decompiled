@@ -5,9 +5,9 @@
 
 #include "async.h"
 
-/* Returns the task number. The worker reads buffer and writes the optional bytes_written output,
-   so both must remain valid until done.
-   Size and offset are in bytes. Completion does not flush the file. */
+/* Queues a file write without flushing on completion and returns the task number. The worker reads buffer
+   and writes the optional bytes_written output, so both must remain valid until done.
+   Size and offset are in bytes. */
 inline long async_write_queue_task_no_flush(s_file_handle file, void const *buffer, dword size, dword offset,
 	long category, long priority, dword *bytes_written, bool volatile *done)
 {

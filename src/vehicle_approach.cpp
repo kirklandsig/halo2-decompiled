@@ -21,8 +21,8 @@
 CHECK_OFFSET(s_collision_test_result, material_type, 0x24);
 CHECK_SIZE(s_collision_test_result, 0x5c);
 
-/* Planar helpers for the way around the vehicle. dot_product2d_j_first sums its j term first to match the
-   original's code. */
+/* Turns the horizontal direction a quarter turn to the left to find a way around the vehicle.
+   The helper dot_product2d_j_first below sums its j term first to match the original's code. */
 static inline void vehicle_approach_left_perpendicular(vector2f const *direction, vector2f *left)
 {
 	left->i = 0.0f - direction->j;
@@ -64,17 +64,19 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 		real vehicle_radius = vehicle->bounds_radius;
 		point2f side_direction;
 		(void)side_direction.x; // Keep this unused expression before computing the route, to match the original's code.
-		vector3f target_to_center = *(vector3f const *)target_point;
+		// The same three components hold the point and then the vector built from it.
+		vector3f target_then_offset_to_center = *(vector3f const *)target_point;
 		vector3f actor_to_center;
 		vector3f actor_to_target;
 		actor_to_center.i = vehicle_center.x - actor->position.x;
-		actor_to_target.i = target_to_center.i - actor->position.x;
+		actor_to_target.i = target_then_offset_to_center.i - actor->position.x;
 		actor_to_center.j = vehicle_center.y - actor->position.y;
-		actor_to_target.j = target_to_center.j - actor->position.y;
-		vector3d_from_points3d(&target_to_center.xyz, &vehicle_center, &target_to_center);
+		actor_to_target.j = target_then_offset_to_center.j - actor->position.y;
+		vector3d_from_points3d(&target_then_offset_to_center.xyz, &vehicle_center, &target_then_offset_to_center);
 		real target_distance_squared = actor_to_target.j * actor_to_target.j + actor_to_target.i * actor_to_target.i;
 		if (target_distance_squared > 0.0f)
 		{
+			// The planar helpers take vector2f, while vector3f exposes its first two components as a point.
 			real center_fraction = dot_product2d((vector2f const *)&actor_to_target,
 				(vector2f const *)&actor_to_center) / target_distance_squared;
 
@@ -99,21 +101,22 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 					// the destination by the shortfall. The push is perpendicular to the horizontal line
 					// from the target to the vehicle's center. Choose the direction that does not point
 					// back toward the actor. Skip the push if that direction cannot be normalized.
-					real destination_distance = actor_to_destination.k * actor_to_destination.k +
+					real destination_distance_squared_then_distance = actor_to_destination.k * actor_to_destination.k +
 						actor_to_destination.j * actor_to_destination.j + actor_to_destination.i * actor_to_destination.i;
-					if (destination_distance > k_minimum_detour_distance_squared &&
-						destination_distance < k_detour_push_range_squared)
+					if (destination_distance_squared_then_distance > k_minimum_detour_distance_squared &&
+						destination_distance_squared_then_distance < k_detour_push_range_squared)
 					{
-						destination_distance = (real)sqrt(destination_distance);
+						destination_distance_squared_then_distance = (real)sqrt(destination_distance_squared_then_distance);
 						vector3f push_direction;
-						vehicle_approach_left_perpendicular((vector2f const *)&target_to_center, (vector2f *)&push_direction);
+						vehicle_approach_left_perpendicular((vector2f const *)&target_then_offset_to_center,
+							(vector2f *)&push_direction);
 						if (0.0f > dot_product2d_j_first((vector2f const *)&actor_to_destination,
 							(vector2f const *)&push_direction))
 							vehicle_approach_reverse_offset((vector2f *)&push_direction);
 						push_direction.k = 0.0f;
 						if (normalize2d(&push_direction.xy) > 0.0f)
 						{
-							real push_distance = k_detour_push_range - destination_distance;
+							real push_distance = k_detour_push_range - destination_distance_squared_then_distance;
 							destination.x += push_direction.i * push_distance;
 							destination.y += push_direction.j * push_distance;
 							destination.z += push_direction.k * push_distance;
@@ -132,8 +135,9 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 			saved_pathfinding = (long)level_section->pathfinding;
 		s_collision_test_result ground_hit;
 		ground_hit.material_type = NONE;
+		// The probe writes the path point to approach_point and returns the sector index or NONE.
 		long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &destination,
-			(long *)approach_point, &ground_hit);
+			approach_point, &ground_hit);
 		if (ground_sector_index != NONE)
 		{
 			result = true;
@@ -153,14 +157,14 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 			approach_point->point.x = target_point->x + g_real_math_up3d->i;
 			approach_point->point.y = target_point->y + g_real_math_up3d->j;
 			approach_point->point.z = target_point->z + g_real_math_up3d->k;
-			approach_point->output_index = NONE;
+			approach_point->binding_index = NONE;
 			if (is_detour)
 				*is_detour = true;
 		}
 		else
 		{
 			approach_point->point = *target_point;
-			approach_point->output_index = NONE;
+			approach_point->binding_index = NONE;
 		}
 		result = true;
 	}

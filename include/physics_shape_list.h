@@ -1,5 +1,6 @@
 /* A collision shape built at run time from a list of children. The list holds a reference
-   to each child and can give each one a separate collision filter. */
+   to each child and can give each one a separate collision filter. The description stores
+   shapes and filters separately. The list pairs them for bounds and ray queries. */
 
 #ifndef PHYSICS_SHAPE_LIST_H
 #define PHYSICS_SHAPE_LIST_H
@@ -138,7 +139,8 @@ public:
 			(s_havok_collection_ray_body const *)body, collector);
 	}
 	virtual long child_count() { return children.size; }
-	/* Keys are child indices. The key after the last child is NONE. */
+	/* Returns zero as the first child key, even for an empty list.
+	   Keys are child indices. next_key returns NONE after the last child. */
 	virtual long first_key() const { return 0; }
 	virtual dword next_key(dword index) const { return list().next((int)index); }
 	/* Returns the existing child and leaves storage untouched. */
@@ -155,7 +157,7 @@ public:
 	{
 		return list().c_havok_shape_list::havok_shape_list_get_child(index);
 	}
-	virtual void slot_16(long) {} /* does nothing, and nothing in the source calls it */
+	virtual void unused_callback(long unused) {} /* does nothing, and nothing in the source calls it */
 
 private:
 	c_havok_shape_list const &list() const { return *(c_havok_shape_list const *)this; }

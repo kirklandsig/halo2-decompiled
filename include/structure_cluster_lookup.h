@@ -1,4 +1,5 @@
-/* Look up the cluster containing a leaf of the loaded level. */
+/* Looks up the cluster containing a leaf of the loaded level. The level's BSP tree divides space into
+   leaves grouped into clusters, which are regions of the level. */
 
 #ifndef STRUCTURE_CLUSTER_LOOKUP_H
 #define STRUCTURE_CLUSTER_LOOKUP_H

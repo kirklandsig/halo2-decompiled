@@ -13,8 +13,8 @@ void game_time_globals_initialize(void);
 
 void game_time_stop(void);
 
-/* Converts the entire tick count at the current tick rate, even while paused.
-   Returns 0 if the clock is absent or inactive. */
+/* Returns the game time in seconds, or 0 if the clock is absent or inactive.
+   Converts the entire tick count at the current tick rate, even while paused. */
 real __fastcall game_time_get_seconds(void);
 
 /* Returns the stored tick count even after the clock stops. */

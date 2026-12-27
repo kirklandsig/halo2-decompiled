@@ -97,7 +97,7 @@ static void check_blocks(void)
 }
 
 /* One large difference costs three points compared with a perfect score.
-   A tie counts once more and a better candidate starts a fresh count. */
+   A worse or equal candidate can become the runner-up. A better one makes the old best the runner-up. */
 static void check_scores(void)
 {
 	struct function f = {.arguments = "", .result = 'i', .console = 1};
@@ -107,15 +107,15 @@ static void check_scores(void)
 	assert(tests);
 	misses = 1;
 	score(&f, tests, &way);
-	assert(best.score == 2 * TRIES - 3 && best.ways == 1);
+	assert(best.score == 2 * TRIES - 3 && best.next == 0);
 	misses = 2;
 	score(&f, tests, &way);
-	assert(best.score == 2 * TRIES - 3 && best.ways == 1);
+	assert(best.score == 2 * TRIES - 3 && best.next == 2 * TRIES - 6);
 	misses = 1;
 	score(&f, tests, &way);
-	assert(best.ways == 2);
+	assert(best.score == 2 * TRIES - 3 && best.next == best.score);
 	score(&f, tests, &way);
-	assert(best.score == 2 * TRIES && best.ways == 1);
+	assert(best.score == 2 * TRIES && best.next == 2 * TRIES - 3);
 	free(tests);
 }
 

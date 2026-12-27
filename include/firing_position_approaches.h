@@ -1,4 +1,5 @@
-/* Actors on foot need room to enter cover. Flying actors can use flight points linked to the area. */
+/* Tests whether an actor can reach the start of a cover animation and collects flight points
+   linked to a firing area for the flight path planner. */
 
 #ifndef FIRING_POSITION_APPROACHES_H
 #define FIRING_POSITION_APPROACHES_H
@@ -19,7 +20,8 @@ enum e_flight_point_access
 
 enum { k_flight_group_mask_words = 2 };
 
-/* The structure holds ordered groups of points. Each firing area links to points in those groups. */
+/* One ordered group of flight points (waypoints in the air) in the loaded part of the level
+   (the structure BSP). Each firing area links to points in these groups. */
 struct s_flight_group_descriptor
 {
 	long point_count;
@@ -36,7 +38,7 @@ struct s_flight_group_directory
 CHECK_SIZE(s_flight_group_descriptor, 8);
 CHECK_OFFSET(s_flight_group_directory, groups, 0x44);
 
-/* The structure's pathfinding data holds a single directory of flight groups. */
+/* The structure BSP's pathfinding data holds a single directory of flight groups. */
 struct s_firing_position_flight_tables
 {
 	byte unknown00[0x6c];
@@ -69,7 +71,7 @@ CHECK_OFFSET(s_flight_point_list, point_count, 0xb4);
 /* Tests the horizontal path from origin to where an animation into cover starts. pose_type is the side of
    the cover, 1 right, 2 left or 3 center, and peek selects that side's peek animation. With actor_index
    NONE, tests the path to cover_point itself. On success the optional outputs give the start point at
-   cover_point's height, with origin's output_index, and the sector reached. */
+   cover_point's height, with origin's binding_index, and the sector reached. */
 bool __stdcall firing_position_find_cover_start(
 	long actor_index, s_path_node_position const *origin, long sector_index, short pose_type,
 	bool peek, point3f const *cover_point, vector3f const *cover_direction,

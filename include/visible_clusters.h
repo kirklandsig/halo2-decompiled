@@ -86,7 +86,7 @@ struct s_visible_cluster_volumes
 };
 CHECK_SIZE(s_visible_cluster_volumes, 0x1a);
 
-/* The query keeps clusters in discovery order and looks them up by level index through order. */
+/* The query keeps clusters in discovery order and walks them in level-index order through order. */
 struct s_visible_cluster_collection
 {
 	short camera_count;

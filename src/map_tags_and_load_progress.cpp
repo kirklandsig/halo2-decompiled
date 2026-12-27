@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The map loader reads the tag index from the cache and uses it to find tags by group.
-   It updates the index when it loads a structure BSP and its optional lightmap.
+   It updates the index when it loads a structure BSP, a section of the level, and its optional lightmap.
    Copy progress includes the shared maps a level needs.
    Start at cache_files_load_map for tags or map_load_get_progress near the end for copy progress. */
 
@@ -22,11 +22,8 @@
 #include "loading.h"
 #include "cache_file_record.h"
 #include "saved_preferences.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#include "sound_portal_paths.h"
-#include "structure_geometry.h"
-#endif
+#include "level_limits.h"
+#include "port_differences.h"
 
 #define k_physical_address_high_bit_mask 0x80000000
 
@@ -222,28 +219,6 @@ void cache_files_dispose_map(void)
 	cache_file_globals.bsp = NULL;
 }
 
-#if GAME_BUILD
-/* The room for the points of a portal while the camera clips it (portal_get_projection) */
-enum { k_portal_point_limit = 64 };
-
-/* Tells whether the game's tables have room for a part of a level: for its clusters, instances, portals with their
-   points, background sounds and sound environments. The console never asks and writes past them. */
-static bool structure_bsp_has_room(s_structure_bsp_tag const *structure)
-{
-	bool result = structure->cluster_count <= k_maximum_clusters &&
-		structure->instance_count <= k_structure_instance_limit &&
-		structure->portal_count <= k_machine_portal_limit &&
-		structure->background_sound_count <= k_maximum_background_sounds &&
-		structure->sound_environment_count <= k_maximum_background_sounds;
-
-	for (long i = 0; result && i < structure->portal_count; i++)
-		result = structure->portals[i].vertex_count <= k_portal_point_limit;
-	if (!result)
-		port_game_note("a part of this level is larger than the game has room for: it is not loaded");
-	return result;
-}
-#endif
-
 // Loads a structure BSP and its optional lightmap and returns true on success.
 // A structure BSP holds one part of the level's geometry. Both share one read, rounded up to whole sectors.
 // The block must carry the 'sbsp' signature. The PC version also refuses a part that is too large for
@@ -258,11 +233,7 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 	if (size & (k_cache_file_sector_size - 1))
 		size = (size | (k_cache_file_sector_size - 1)) + 1;
 	if (cache_file_read_and_wait(cache_file_location_make(NONE, bsp->offset), size, bsp->address) &&
-#if GAME_BUILD
-		bsp->address->signature == 'sbsp' && structure_bsp_has_room((s_structure_bsp_tag const *)bsp->address->bsp_address))
-#else
-		bsp->address->signature == 'sbsp')
-#endif
+		bsp->address->signature == 'sbsp' PORT_AND(structure_bsp_has_room((s_structure_bsp_tag const *)bsp->address->bsp_address)))
 	{
 		cache_file_globals.bsp = bsp->address;
 		CACHE_TAG_INSTANCES[(short)bsp->bsp_tag_index].address = cache_file_globals.bsp->bsp_address;
@@ -319,7 +290,7 @@ void *cache_tag_get_in_group(long group_tag, long tag_index)
 		long index = (short)tag_index;
 		if (index < count)
 		{
-			if (tag_index == CACHE_TAG_INSTANCES[index].datum_index)
+			if (tag_index == g_tag_instances[index].datum_index)
 				instance = &CACHE_TAG_INSTANCES[index];
 		}
 	}
@@ -338,12 +309,13 @@ long cache_list_find_next(s_tag_iterator *iterator)
 	long tag_index = NONE;
 	while (iterator->next_index < cache_file_globals.tags->instance_count)
 	{
-		s_cache_tag_instance *instance = &CACHE_TAG_INSTANCES[iterator->next_index++];
-		if (instance && instance->group_tag != NONE && instance->datum_index != NONE)
+		s_tag_instance *instance = &g_tag_instances[iterator->next_index++];
+		// The cache reads the unsigned group code as a long for the NONE test and the group lookup.
+		if (instance && (long)instance->group_tag != NONE && instance->datum_index != NONE)
 		{
 			if (iterator->group_tag != NONE)
 			{
-				s_cache_tag_group *group = cache_tag_group_get(instance->group_tag);
+				s_cache_tag_group *group = cache_tag_group_get((long)instance->group_tag);
 				if (iterator->group_tag != group->group_tag &&
 					iterator->group_tag != group->parent_group_tags[0] &&
 					iterator->group_tag != group->parent_group_tags[1])

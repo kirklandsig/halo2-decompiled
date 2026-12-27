@@ -1,6 +1,7 @@
 /* A swept shape (c_havok_swept_shape) wraps a convex child, uses its radius and adds its body's motion to
-   some collision queries. Contact queries extend the child along the motion of one time step if the body is
-   faster than a threshold. The bounds include that motion at any speed while the body belongs to a world.
+   some collision queries. Contact queries extend the child along one step of motion when the body exceeds
+   the speed threshold. They skip the extension for a rider whose current or former platform is still in
+   the carrier list. The bounds include the motion at any speed while the body belongs to a world.
    Ray queries test the child without it. */
 
 #ifndef HAVOK_SWEPT_SHAPE_H
@@ -152,7 +153,7 @@ public:
 		{
 			__m128 const local_normal = hit.normal;
 			hit.shape_key = body->key;
-			__m128 const *rotation = body->placement->rotation;
+			__m128 const *rotation = body->placement->transform.axes;
 			hit.normal = _mm_add_ps(_mm_add_ps(
 				_mm_mul_ps(rotation[0],
 					_mm_shuffle_ps(local_normal, local_normal, k_havok_swept_repeat_x)),

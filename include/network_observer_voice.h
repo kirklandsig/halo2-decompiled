@@ -1,4 +1,5 @@
-/* The observer collects voice chat for the next packet to a party or match member. */
+/* The network observer collects voice chat for the next packet to a party or match member.
+   The observer manages the channels to remote machines. */
 
 #ifndef NETWORK_OBSERVER_VOICE_H
 #define NETWORK_OBSERVER_VOICE_H

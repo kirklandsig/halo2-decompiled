@@ -6,26 +6,28 @@
 // so each phantom receives the same pair when the overlap ends. Each root is the outermost
 // body in a chain of child shapes.
 #include "havok_referenced_objects.h"
+#include "havok_reference.h"
 #include "havok_agent_table.h"
 #include "havok_phantom_agent.h"
 #include "havok_shape_type_names.h"
+#include "havok_virtual_methods.h"
 
 // Only the end notification is called through this view of the shape.
 // Slots 5 and 10 are shape_kind and pair_added in c_havok_phantom_shape_view.
 class c_havok_phantom_overlap_listener
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual void slot5() = 0;
-	virtual void slot6() = 0;
-	virtual void slot7() = 0;
-	virtual void slot8() = 0;
-	virtual void slot9() = 0;
-	virtual void slot10() = 0;
+	virtual void destructor_slot() = 0;
+	virtual void copy_name_slot() = 0;
+	virtual void set_name_slot() = 0;
+	virtual void get_type_descriptor_slot() = 0;
+	virtual void add_referenced_object_slot() = 0;
+	virtual void shape_kind_slot() = 0;
+	virtual void get_bounds_slot() = 0;
+	virtual void reach_slot() = 0;
+	virtual void clear_hit_slot() = 0;
+	virtual void collect_hits_slot() = 0;
+	virtual void pair_added_slot() = 0;
 	virtual void pair_removed(long own, long other) = 0;
 };
 
@@ -59,13 +61,13 @@ void c_havok_phantom_agent_view::havok_phantom_agent_cleanup()
 	{
 		side_b->pair_removed(root_b, root_a);
 	}
-	destroy(/* free_storage_flags */ 1);
+	destroy(k_havok_destroy_free_storage_flag);
 }
 
 class c_havok_body_pair_listener
 {
 public:
-	virtual void slot0() = 0;
+	virtual void destructor_slot() = 0;
 	virtual void add_pair(long first_body, long second_body) = 0;
 };
 
@@ -90,7 +92,7 @@ void __cdecl havok_phantom_query_penetrations(long first_body, long second_body,
 // Empty and multiray agents also use it for penetration queries.
 // @retail 0x2ed7f0
 void c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(long first_body, long second_body,
-	long collision_input, long collector)
+	long collision_input, long output)
 {
 }
 
@@ -106,16 +108,16 @@ struct s_havok_collidable_view;
 class c_havok_phantom_shape_view
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual long shape_kind() const { return 0; }
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
+	virtual void get_bounds_slot() {}
+	virtual void reach_slot() {}
+	virtual void clear_hit_slot() {}
+	virtual void collect_hits_slot() {}
 	// Each phantom receives its own root first. pair_removed uses the same order when the pair separates.
 	virtual void pair_added(s_havok_collidable_view const *own, s_havok_collidable_view const *other, long collision_input) {}
 };
@@ -153,39 +155,24 @@ public:
 
 	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)
 
-#if GAME_BUILD
-	// The PC build supplies the virtual calls in the order of the original table at 0x412be4.
-	// The casts select the shared query handlers and the cleanup view of this agent.
-	// The destructor comes first. The last two entries keep the original body order and ignore filter updates.
-	virtual void get_penetrations(long first_body, long second_body,
-		long collision_input, c_havok_body_pair_listener *listener)
-	{
-		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_penetrations(
-			first_body, second_body, collision_input, listener);
-	}
-	virtual void get_closest_points(long first_body, long second_body, long collision_input, long collector)
-	{
-		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(
-			first_body, second_body, collision_input, collector);
-	}
-	virtual void linear_cast(long first_body, long second_body,
-		long collision_input, long collector, long start_collector)
-	{
-		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_cast(
-			first_body, second_body, collision_input, collector, start_collector);
-	}
-	virtual void process_collision(long first_body, long second_body,
-		long collision_input, long collision_output)
-	{
-		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(
-			first_body, second_body, collision_input, collision_output);
-	}
-	virtual void cleanup() { ((c_havok_phantom_agent_view *)this)->havok_phantom_agent_cleanup(); }
-	virtual void is_swapped(bool *result) { *result = false; }
-	virtual void update_filter(long first_body, long second_body, long collision_input) {}
-#endif
+	HAVOK_AGENT_METHODS
 };
 
+// The agent's table, in the order of the original's at 0x412be4. A phantom hears of bodies that come and go and nothing
+// else, so most of the calls do nothing.
+DEFINE_HAVOK_AGENT_METHODS(c_havok_phantom_agent,
+	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_penetrations(
+		(long)a, (long)b, (long)input, (c_havok_body_pair_listener *)collector),
+	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(
+		(long)a, (long)b, (long)input, (long)collector),
+	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_cast(
+		(long)a, (long)b, (long)input, (long)collector, (long)start_collector),
+	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(
+		(long)a, (long)b, (long)input, (long)output),
+	((c_havok_phantom_agent_view *)this)->havok_phantom_agent_cleanup(),
+	(void)0)
+
+// Follows parent links to the outermost body that the phantom listener receives.
 inline s_havok_collidable_view const *havok_collidable_get_root(s_havok_collidable_view const *collidable)
 {
 	while (collidable->parent)

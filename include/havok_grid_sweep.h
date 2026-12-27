@@ -1,5 +1,5 @@
 /* A box sweep moves a box along a path through a collision grid, a tree of cells stored as a stream of commands,
-   and tests the moving shape against the leaves it reaches. It follows the path of the box center.
+   and tests the moving shape against the leaves (the shapes at the ends of branches) it reaches. It follows the path of the box center.
    Two classes describe the one object that does this. c_havok_grid_sweep_walker is the view of the setup, where
    the sweep begins with havok_grid_sweep_box. The setup then calls havok_grid_walk_sweep_cells on the same
    object through c_havok_grid_sweep_traversal, the view of the walk through the cells. */
@@ -9,6 +9,7 @@
 
 #include "layout_checks.h"
 #include "havok_query_transform.h"
+#include "havok_tree_commands.h"
 #include <xmmintrin.h>
 
 struct s_havok_sweep_grid;
@@ -34,7 +35,7 @@ class c_havok_grid_sweep_walker
 public:
 	char unknown0[0x10];
 	s_havok_sweep_grid const *grid;
-	float world_units_per_grid_unit;
+	float world_units_per_grid_unit; /* One grid unit is one fixed-point step. */
 	long swept_shape_type;
 	float hit_fraction; /* The collector's limit on the path after the last leaf tested, 1 before any. */
 	float last_applied_fraction; /* The limit to which the walk last shortened its path. */
@@ -59,7 +60,7 @@ struct s_havok_sweep_vector
 };
 
 // Scale and offset convert positions relative to the grid origin to local coordinates.
-// Each branch tracks the box reach along axes and diagonals, the leaf key base and a command value.
+// Each branch tracks the box reach along axes and diagonals, the leaf key base and the values stored by commands.
 // Three-axis splits start with three times the sum of the unscaled half extents.
 // The command values are only stored and copied. The sweep never uses them.
 struct s_havok_grid_sweep_state
@@ -68,13 +69,9 @@ struct s_havok_grid_sweep_state
 	s_havok_sweep_vector half_extents;
 	float diagonal_reach;
 	long precision_bits; /* Each subdivision adds the number of bits in its shift. */
-	float scale;
+	float scale; /* Current cell units per world unit. */
 	long key_base;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long values[4];
-#else
-	long values[1];
-#endif
+	long values[HAVOK_TREE_VALUE_SLOTS];
 };
 
 struct s_havok_sweep_grid_basis;
@@ -88,7 +85,7 @@ class c_havok_grid_sweep_traversal
 public:
 	char unknown0[0x10];
 	s_havok_sweep_grid_basis const *grid;
-	float world_units_per_grid_unit;
+	float world_units_per_grid_unit; /* One grid unit is one fixed-point step. */
 	long swept_shape_type;
 	float hit_fraction;
 	float last_applied_fraction;
@@ -96,7 +93,7 @@ public:
 	long start_collector;
 	s_havok_tree_cast_input const *input;
 
-	float cell_scale() const { return world_units_per_grid_unit; }
+	float world_units_per_fixed_point_unit() const { return world_units_per_grid_unit; }
 	/* Walk the cells along the segment and test eligible leaves against the moving shape.
 	   The walk clips and rescales the segment in place despite its const declaration.
 	   The caller must pass a copy it can discard. */

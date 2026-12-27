@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// After each child the tree query checks whether the collector has enough hits.
+// Copies a Havok collision collector's stop flag. After each child shape, a tree overlap query
+// checks this flag to see whether the collector has enough hits.
 #include "havok_query_flags.h"
 
 // Copies the flag to output and returns output.

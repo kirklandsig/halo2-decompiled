@@ -207,9 +207,9 @@ constraints to ragdolls and file streams.
 Every function is checked again before anything lands, so a match stays a match.
 [docs/PROGRESS.md](docs/PROGRESS.md) is the record of how it went.
 
-The whole-game build is tracked too. On 2026-12-26 every object compiles and the
+The whole-game build is tracked too. On 2026-12-27 every object compiles and the
 game links with the stub files; 5 functions with source are not reachable yet,
-and 8 of 2769 named globals are not at retail's starting value yet. Seven of them are the physics library's
+and 8 of 2767 named globals are not at retail's starting value yet. Seven of them are the physics library's
 license data, left out on purpose. The eighth is a constant of 2 pi: retail's
 image leaves it at zero and its startup code sets it, while the game build's
 image already holds the value. The table is under [Recompiling](#recompiling).
@@ -233,6 +233,7 @@ values with the retail XBE. Reachability is measured separately.
 | 2026-12-24, with every function matched, after the pull requests up to #2330 (r1645) | all 1895 | yes | 18 | 5 | 8 of 2725 |
 | 2026-12-25, after the pull requests up to #2381 | all 1838 | yes | 18 | 5 | 8 of 2794 |
 | 2026-12-26, after the pull requests up to #2488 and the mend of two calls into the port | all 1877 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2769 |
+| 2026-12-27, after the pull requests up to #2499 | all 1929 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2767 |
 
 The goal is 0 in the last three columns, apart from library code: the 18 symbols
 still unresolved are all library code, which the console build takes from the

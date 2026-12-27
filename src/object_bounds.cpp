@@ -1,4 +1,5 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
+// Reads an object's bounding sphere center and radius.
 
 #include "base_definitions.h"
 #include "real_math_types.h"

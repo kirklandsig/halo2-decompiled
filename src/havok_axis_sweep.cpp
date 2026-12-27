@@ -3,7 +3,7 @@
 // c_havok_axis_sweep::c_havok_axis_sweep, below the arrays, sets up the coordinates, the sorted lists of box
 // ends and the grid along x. Havok is a third-party physics library.
 // The temporary arrays that the sweep's functions use come first, for elements of 2, 16, 4 and 1 bytes. They
-// take their storage from the allocator's stack area.
+// take their storage from the allocator's stack area. Batch additions, removals and the size query follow the constructor.
 #include "havok_sweep_index_arrays.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
@@ -23,14 +23,15 @@ enum
 
 #define k_havok_sweep_quantized_ceiling 65532.0f
 #define k_havok_sweep_quantized_step 1.52597204e-05f
-#define k_havok_sweep_grid_cell_owner_flag 1
 
+// Adding 65536 puts the integer part of each scaled coordinate in bits 7 through 22 of the float.
 extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[k_havok_sweep_vector_size] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
 extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[k_havok_sweep_vector_size] = {k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling};
 extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[k_havok_sweep_vector_size] = {0.0f, 0.0f, 0.0f, 0.0f};
 
-// The high bit of capacity marks borrowed storage. The destructor releases only blocks the array owns. Written as a
-// macro, like the next one, to match the original's code.
+// Defines a temporary array that releases only the storage it owns.
+// The high bit of capacity marks borrowed storage. This definition and the next use macros
+// to match the original's code.
 #define HAVOK_SWEEP_ARRAY(name, T) \
 	struct name \
 	{ \
@@ -167,9 +168,9 @@ inline void havok_sweep_axis_append_endpoint(s_havok_sweep_axis *axis, s_havok_s
 // Each interior boundary has a box with its own x endpoints and shares the sentinel endpoints on y and z.
 // Its grid cell lists the boxes that cross that boundary.
 // @retail 0x2e1d10
-c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum, int bits)
+c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum_address, long bounds_maximum_address, int bits)
 {
-	c_havok_axis_sweep *sweep = (c_havok_axis_sweep *)this;
+	c_havok_axis_sweep *sweep = this;
 	s_havok_sweep_axis *x_axis = sweep->axes;
 	sweep->elements.ensure_capacity(k_havok_sweep_initial_box_capacity);
 	// Find where the upper endpoint jumps from 11 to 13. Its low bit is always set.
@@ -202,7 +203,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 	}
 	// The real scale takes the space to 0..65532. Upper corners are moved one quantized step further up.
 	{
-		__m128 const extent = _mm_sub_ps(*(__m128 const *)bounds_maximum, *(__m128 const *)bounds_minimum);
+		__m128 const extent = _mm_sub_ps(*(__m128 const *)bounds_maximum_address, *(__m128 const *)bounds_minimum_address);
 		__m128 inverse;
 		inverse.m128_f32[0] = 1.0f / extent.m128_f32[0];
 		inverse.m128_f32[1] = 1.0f / extent.m128_f32[1];
@@ -210,7 +211,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 		inverse.m128_f32[3] = 0.0f;
 		sweep->scale = _mm_set_ps1(k_havok_sweep_quantized_ceiling);
 		sweep->scale = _mm_mul_ps(_mm_load_ps(sweep->scale.m128_f32), inverse);
-		sweep->lower_offset = _mm_xor_ps(*(__m128 const *)bounds_minimum, *(__m128 const *)havok_sweep_sign_mask);
+		sweep->lower_offset = _mm_xor_ps(*(__m128 const *)bounds_minimum_address, *(__m128 const *)havok_sweep_sign_mask);
 		__m128 const margin = _mm_mul_ps(havok_motion_broadcast_scalar(k_havok_sweep_quantized_step), extent);
 		sweep->upper_offset = _mm_add_ps(sweep->lower_offset, margin);
 		sweep->scale.m128_f32[3] = 0.0f;
@@ -253,7 +254,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 		cell_box.slots[_havok_sweep_slot_upper_x] = (unsigned short)sweep->axes[0].size;
 		havok_sweep_axis_append_endpoint(x_axis, endpoint);
 		// The low bit distinguishes a byte offset into cells from an ordinary owner's address.
-		cell_box.owner = (cell * sizeof(s_havok_sweep_grid_cell)) | k_havok_sweep_grid_cell_owner_flag;
+		cell_box.owner = (cell * sizeof(s_havok_sweep_grid_cell)) | (int)k_havok_sweep_cell_flag;
 		cell_box.slots[_havok_sweep_slot_lower_y] = cell_box.slots[_havok_sweep_slot_lower_z] = 0;
 		cell_box.slots[_havok_sweep_slot_upper_y] = cell_box.slots[_havok_sweep_slot_upper_z] = 1;
 	}

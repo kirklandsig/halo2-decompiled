@@ -1,5 +1,6 @@
 /* The renderer keeps the vertex program, stream layouts and buffers between draws.
-   It sends the graphics device only the parts that have changed. */
+   Change flags tell it what to send to the graphics device. A layout change also
+   makes it select the vertex program again. */
 
 #ifndef SHADER_CACHE_H
 #define SHADER_CACHE_H
@@ -61,8 +62,9 @@ CHECK_OFFSET(s_shader_cache, wanted, 0x8c);
 CHECK_OFFSET(s_shader_cache, current, 0xcc);
 CHECK_OFFSET(s_shader_cache, streams, 0x210);
 
-/* Immediate draws clear the previous streams and apply one layout without a vertex buffer.
-   Select a vertex program first. layout indexes g_vertex_stream_descriptor_table from 0 to k_vertex_layout_count - 1. */
+/* Clears the previous streams and applies one layout without a vertex buffer, for draws that send vertices
+   one by one. Select a vertex program first. layout indexes g_vertex_stream_descriptor_table from 0 to
+   k_vertex_layout_count - 1. */
 PRIVATE __forceinline void select_immediate_descriptor(long layout)
 {
 	byte const *descriptor = g_vertex_stream_descriptor_table[layout];

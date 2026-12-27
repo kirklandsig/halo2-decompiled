@@ -6,7 +6,8 @@
 class c_ui_screen;
 struct s_screen_parameters;
 
-/* Set clears_history in parameters, queue the new screen in the requested window and return it. */
+/* Creates the press start screen, queues it in the requested window and returns it.
+   Sets clears_history in parameters so the window clears its screen history. */
 c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);
 
 #endif

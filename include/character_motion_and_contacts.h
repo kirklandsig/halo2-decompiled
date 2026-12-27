@@ -68,7 +68,7 @@ void __fastcall character_physics_initialize_contact_input(
 	s_character_physics_contact_input *contact_input, s_character_motion_header *physics_state,
 	long settings_address, long component_index, long platform_index, bool at_rest, bool is_airborne,
 	bool preserve_ground, bool recently_jumped, bool jumped,
-	point3f *body_position, point3f *facing_point, point3f *control_point);
+	point3f *body_position, point3f *facing_vector, point3f *control_vector);
 
 /* Fills in the input for flight. Scales speed and acceleration by crouch fraction, boost and speed scale. Bank is
    in radians. The animation's own movement can replace motion along its direction. */
@@ -86,9 +86,9 @@ void __fastcall character_physics_initialize_movement_input(
 	vector3f const *control, point3f const *position, vector3f const *forward, vector3f const *up,
 	vector3f const *facing_goal, vector3f const *facing, vector3f const *body_velocity, long requested_shape);
 
-/* Turns the character's forward and up vectors according to its physics mode, and writes both in spite of the
-   const. The two animation modes and the lunge leave them alone. The order of the parameters matches the calls
-   in the original. */
+/* Turns the character's forward and up vectors according to its physics mode. Both vectors must be writable
+   despite the const qualifiers. The two animation modes and the lunge leave them alone. Ragdoll alignment
+   can also leave both unchanged. The order of the parameters matches the calls in the original. */
 void __fastcall character_physics_update_orientation(
 	void *physics, vector3f const *forward, vector3f const *up, s_biped_movement_input *movement_input);
 

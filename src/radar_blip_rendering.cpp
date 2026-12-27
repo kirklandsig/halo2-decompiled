@@ -4,6 +4,7 @@
 // motion_sensor_render in radar_blips.cpp calls motion_sensor_begin_blips, then draws each blip and ends
 // with motion_sensor_finish_and_composite.
 #include "bitmap_sequences.h"
+#include "interface_bitmap_quad.h"
 #include "shader_cache_block.h"
 #include "render_state_cache.h"
 #include "view_context_storage.h"
@@ -22,6 +23,7 @@
 #include "render_globals_definition.h"
 #include "depth_of_field_layers.h"
 #include "pixel_shader_words.h"
+#include "render_depth_state.h"
 
 /* Indices into the globals tag's interface tag list (interface.cpp). */
 enum
@@ -36,7 +38,6 @@ enum
 {
 	_vertex_register_texcoord = 1,
 	_vertex_register_color = 5,
-	k_quad_corner_count = 4,
 	_cull_mode_none = 0,
 	k_pulse_border_color = 0x46000000
 };
@@ -45,13 +46,10 @@ enum
 #define k_motion_sensor_split_screen_half_size 32.f
 #define k_motion_sensor_full_screen_half_size 42.f
 
+// Texture requests use a second view of the same bitmap element.
 struct s_bitmap_view;
 void combiner_program_set(D3DPIXELSHADERDEF const *program);
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
-#if !GAME_BUILD // On PC, render_state_cache.h maps the depth function to a table entry.
-extern dword g_render_state_depth_function;
-
-#endif
 
 /* True if the bitmaps of the blips were loaded when the image was started; else the sensor is not drawn. */
 byte g_motion_sensor_blips_ready;
@@ -259,7 +257,7 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real pu
 			g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
 				PS_COMBINERINPUTS(0, 0, _combiner_temporary0 | k_combiner_alpha, 0);
 			combiner_program_set(&g_render_pixel_shader_definition);
-			color3f const *color = (color3f const *)player_get_marker_color(g_render_view_storage.view_context.local_user);
+			color3f const *color = &player_get_marker_color(g_render_view_storage.view_context.local_user)->rgb;
 			texture_stages_apply();
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData4f(_vertex_register_color, color->red, color->green, color->blue, 1.f);

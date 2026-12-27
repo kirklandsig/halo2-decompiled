@@ -8,7 +8,7 @@
 class c_havok_world_contact_listener
 {
 public:
-	virtual void slot_0() {}
+	virtual void contact_added_slot() {}
 };
 
 // The listener's two parts: the reference-counted base at the start of the object and, eight bytes

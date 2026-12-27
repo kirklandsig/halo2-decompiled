@@ -14,7 +14,7 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "network_streams.h"
 #include "session_channel_observer.h"
-#include "ring_buffer_and_page_heap.h"
+#include "page_heap.h"
 #include "network_lifecycle.h"
 #include "simulation_view_records.h"
 #include "layout_checks.h"
@@ -30,9 +30,7 @@ long g_network_heap_size;
 
 enum
 {
-	k_single_connection_capacity = 1,
-	k_pool_bitmap_word_shift = 5,
-	k_pool_bitmap_word_mask = (1 << k_pool_bitmap_word_shift) - 1
+	k_single_connection_capacity = 1
 };
 
 // The block sizes of the network heap, for the library's allocator. Each row is one size and starts with it in
@@ -189,6 +187,7 @@ CHECK_OFFSET(s_simulation_distribution_storage, events, offsetof(s_simulation_di
 CHECK_SIZE(s_simulation_distribution_storage, sizeof(s_simulation_distribution));
 
 // The library supplies the allocator methods. The empty slot gives each class its own virtual table.
+// Both declarations of v0 match the library stand-in in src/stubs/page_allocator.cpp.
 // The constructor's numbers have no names here because nothing in the game shows what the library does with them.
 // port/library/docs/network_pages.md lists all thirteen arguments and what the port makes of each.
 class c_paged_heap_allocator
@@ -226,18 +225,18 @@ struct s_allocator_holder
 	c_network_page_allocator *allocator;
 	long count;
 	byte unknown08;
-	long blocks;
+	long pages_in_use;
 
 	__forceinline s_allocator_holder(void *memory, long size)
 	{
-		allocator = new c_network_page_allocator(new (memory) c_page_heap(size, &blocks));
+		allocator = new c_network_page_allocator(new (memory) c_page_heap(size, &pages_in_use));
 		count = 0;
 		unknown08 = 0;
 	}
 };
 
 /* The bytes of a bitmap with one bit for each of count records. */
-#define BITMAP_SIZE(count) ((((count) + k_pool_bitmap_word_mask) >> k_pool_bitmap_word_shift) * (long)sizeof(dword))
+#define BITMAP_SIZE(count) ((((count) + k_record_pool_bit_mask) >> k_record_pool_word_shift) * (long)sizeof(dword))
 
 /* Sets up an empty record pool in memory that the caller supplies. The pool is not valid yet. The caller then
    performs the steps of record_pool_activate. The records and their allocation bitmap follow the pool header,
@@ -294,7 +293,8 @@ static __forceinline void network_memory_track(void *block, long size)
 
 // Allocates the connections, streams, simulation views and network heap for the current memory stage.
 // The shared stage supports a connection to each other machine and simulation replication.
-// A campaign on this machine has one connection and one simulation view without the extra replication storage.
+// Distributed campaigns use this stage too. Other campaigns have one connection and one
+// simulation view without the extra replication storage.
 // @retail 0x81780
 void __stdcall network_memory_initialize(long stage)
 {

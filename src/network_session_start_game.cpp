@@ -14,9 +14,7 @@
 #include "main_map_transitions.h"
 #include "network_session_host_and_peers.h"
 #include "game_loop.h"
-#if GAME_BUILD // how many players a campaign on one screen takes
 #include "campaign_players.h"
-#endif
 
 // The session writes the game ID on an eight-byte boundary.
 union s_game_options_storage
@@ -118,11 +116,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 		// The campaign is played on one machine.
 		if (difficulty != NONE)
 		{
-#if GAME_BUILD /* three or four on one screen, where the player asks for them */
-			if (total_players > port_campaign_players())
-#else
-			if (total_players > k_console_campaign_player_limit)
-#endif
+			if (total_players > CAMPAIGN_PLAYER_LIMIT)
 				can_start = false;
 			if (machine_count > 1)
 				can_start = false;
@@ -208,8 +202,8 @@ void c_session_state::session_state_launch_game(c_network_game_session *session)
 	if (network_session_start_game(session, false))
 	{
 		c_session_state_in_game *session_state = (c_session_state_in_game *)this;
-		session_state->game_id_low = g_current_game->id_a;
-		session_state->game_id_high = g_current_game->id_b;
+		session_state->game_id_low = g_current_game->game_id_low;
+		session_state->game_id_high = g_current_game->game_id_high;
 	}
 	else
 	{

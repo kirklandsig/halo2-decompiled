@@ -24,13 +24,20 @@ public:
 	long user_value;
 	float radius;
 
+	/* Returns a one-vertex, 16-byte-stride layout using caller storage. */
 	s_havok_shape_vertex_layout get_descriptor() const;
+	/* Writes zero in all four lanes to out. Ignores direction_address. */
 	void havok_sphere_get_support_vertex(long direction_address, __m128 *out) const;
+	/* Writes count zero vectors starting at out. Ignores indices_address. */
 	void havok_sphere_gather_vertices(long indices_address, int count, __m128 *out) const;
+	/* Writes zero in all four lanes to out. */
 	void havok_sphere_get_first_vertex(__m128 *out) const;
+	/* Writes the minimum corner to out[0] and the maximum corner to out[1], expanding the sphere
+	   center by radius plus tolerance on each side. */
 	void get_bounds(const s_havok_sphere_placement *transform, float tolerance, __m128 *out) const;
 };
 
+/* Separate view of the same sphere layout for havok_sphere_get_vertices. */
 class c_havok_sphere_vertex_source
 {
 public:
@@ -39,6 +46,7 @@ public:
 	long user_value;
 	float radius;
 
+	/* Writes the local origin with radius in the fourth lane to out and returns out. */
 	__m128 *havok_sphere_get_vertices(__m128 *out) const;
 };
 
@@ -61,6 +69,9 @@ public:
 	float radius;
 	__m128 vertices[k_capsule_endpoint_count];
 
+	/* Returns true if the segment hits the capsule and writes the hit fraction, outward normal
+	   and part (NONE) to hit. A segment starting inside misses. The side accepts fraction 1
+	   and tangencies. The end caps exclude both. */
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(
 		s_havok_segment const *segment, s_havok_sphere_ray_hit *hit);
 };

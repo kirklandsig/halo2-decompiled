@@ -17,6 +17,7 @@
 #include "bit_vector.h"
 #include "placement_identifier.h"
 #include <string.h>
+#include "tag_links.h"
 
 #include "object_creation.h"
 #include "object_attachment.h"
@@ -74,7 +75,7 @@ CHECK_SIZE(s_animation_state, 0x90);
 CHECK_SIZE(transform4x3f, 0x34);
 CHECK_SIZE(color3f, 0xc);
 
-#define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & 0xffff])
+#define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 
 // Byte addresses keep the counter reload and the two placement stores separate.
 // Reading the tag through its aligned type widens the count and type loads.
@@ -85,7 +86,7 @@ CHECK_SIZE(color3f, 0xc);
 
 #define TEST_BIT(flags, bit) ((bool)(((flags) >> (bit)) & 1))
 
-// This setter takes a bit in a single dword. The bit vector setter also selects a dword.
+// Sets or clears one bit in a single dword. The bit vector setter also selects a dword.
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {
 	if (value)
@@ -95,8 +96,8 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 }
 
 // Creates an object from its placement and returns its index, or NONE on failure.
-// Creation can change the placement and fill in its location. It can return the object's index
-// even if placement already marked it for deletion.
+// Creation can change the placement and fill in its location. If the object stays inactive,
+// the placement rules can cause this function to request deletion before returning its index.
 // @retail 0xb7b40
 long __stdcall object_new_from_placement(void *creation)
 {
@@ -109,13 +110,14 @@ long __stdcall object_new_from_placement(void *creation)
 		object_dispatch_adjust_placement((long *)placement);
 	if (placement->tag_index != NONE)
 	{
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[placement->tag_index & 0xffff].bytes;
+		s_object_definition *definition =
+			(s_object_definition *)g_tag_instances[placement->tag_index & k_tag_index_mask].bytes;
 		short type = definition->object_type;
 		s_object_type_definition *object_type = g_object_type_definition_table[type];
 		s_model_tag_view *model = NULL;
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
-			model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+			model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 
 		// Make room for types that can put pressure on the physics pools.
 		if ((1 << type) & k_object_units_machines_crates_creatures_mask)
@@ -131,6 +133,8 @@ long __stdcall object_new_from_placement(void *creation)
 			header->flags |= (long)k_object_header_deferred;
 			header->type = definition->object_type_low;
 			object->definition_index = placement->tag_index;
+			// This pointer starts at the unique ID so the following stores reach the type, source and origin BSP
+			// (the level section of the placement) through the same base as in the original.
 			s_placement_identifier *identifier = (s_placement_identifier *)&object->identifier;
 
 			// Only a placement without a source needs a new identifier.
@@ -233,7 +237,7 @@ long __stdcall object_new_from_placement(void *creation)
 						needs_orientations = !((1 << DEFINITION_TYPE_LOW(definition)) & k_object_skip_orientations_mask);
 						if (((1 << definition->object_type_low) & k_object_device_mask) &&
 							(((s_device_orientation_definition *)
-								g_tag_instances[placement->tag_index & 0xffff].bytes)->flags_low &
+								g_tag_instances[placement->tag_index & k_tag_index_mask].bytes)->flags_low &
 								k_device_keep_orientations))
 							needs_orientations = true;
 					}

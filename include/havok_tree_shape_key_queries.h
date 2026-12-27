@@ -20,10 +20,11 @@ struct s_query_bounds
 	__m128 minimum, maximum;
 };
 
-/* This view of c_havok_tree_shape names only the tree. Ray casts use the same pointer at offset 0x10. */
+/* A key identifies a child in the collection. Each query appends candidates to keys.
+   This view of c_havok_tree_shape names only the tree. Ray casts use the same pointer at offset 0x10. */
 struct c_surface_query_library
 {
-	char unknown0[0x10];
+	char shape_header_and_child[0x10];
 	void const *tree;
 
 	void query_sphere(const __m128 *sphere, s_surface_key_array *keys);

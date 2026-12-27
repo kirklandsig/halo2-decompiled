@@ -46,9 +46,9 @@ __forceinline real point3d_distance_squared(point3f const *from, point3f const *
    The original inlines path_point_get_world_position here. */
 __forceinline void squad_start_get_world_position(s_path_node_position const *start_position, point3f *world_position)
 {
-	if (start_position->output_index != NONE)
+	if (start_position->binding_index != NONE)
 	{
-		if (!path_node_point_to_world(start_position->output_index, &start_position->point, world_position))
+		if (!path_node_point_to_world(start_position->binding_index, &start_position->point, world_position))
 			*world_position = start_position->point;
 	}
 	else
@@ -57,9 +57,10 @@ __forceinline void squad_start_get_world_position(s_path_node_position const *st
 	}
 }
 
-// Each unit moves to the nearest unused start in its squad. Once all starts are taken, they can
-// be used again. Actors that can activate after the move rejoin or stay in the squad.
-// While AI is active, the others wait on the unassigned list.
+// Move units whose actors cannot activate to the nearest unused start in their squad.
+// Include members of the selected squads and unassigned actors waiting to join them.
+// Reuse starts once all are taken. Actors that can activate after the move rejoin or stay
+// in the squad. While AI is active, the others wait on the unassigned list.
 // @retail 0x275380
 void ai_relocate_disabled_units(long ai_index)
 {
@@ -82,6 +83,7 @@ void ai_relocate_disabled_units(long ai_index)
 				// A unit cannot activate if its root is hidden or outside the structure.
 				s_squad_actor_iterator member_iterator;
 				squad_actors_begin(&member_iterator, squad_iterator.squad_index);
+				// Both candidate walks and the move use s_actor_view to match the original's code.
 				s_actor_view *candidate_actor;
 				while ((candidate_actor = (s_actor_view *)squad_actors_next(&member_iterator)) != NULL)
 				{
@@ -120,14 +122,14 @@ void ai_relocate_disabled_units(long ai_index)
 							{
 								s_path_node_position const *start = &squad->entries[start_candidate].position;
 								real distance_squared;
-								if (start->output_index == NONE)
+								if (start->binding_index == NONE)
 								{
 									distance_squared = point3d_distance_squared(&actor->position, &start->point);
 								}
 								else
 								{
 									point3f start_position;
-									if (!path_node_point_to_world(start->output_index, &start->point, &start_position))
+									if (!path_node_point_to_world(start->binding_index, &start->point, &start_position))
 										start_position = start->point;
 									distance_squared = point3d_distance_squared(&actor->position, &start_position);
 								}
@@ -178,6 +180,7 @@ void ai_relocate_disabled_units(long ai_index)
 							squad_remove_actor(actor_index, false);
 							if (g_ai_shared_state->active)
 							{
+								// Only the wider view names last_active_cluster_time.
 								s_actor_view *unassigned_actor = (s_actor_view *)actor_datum_get(actor_index);
 								unassigned_actor->next_actor_index = g_ai_shared_state->first_unassigned_actor_index;
 								g_ai_shared_state->first_unassigned_actor_index = actor_index;

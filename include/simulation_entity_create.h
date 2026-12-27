@@ -16,6 +16,7 @@ union point3f;
 long __fastcall simulation_entity_new(long handler_index, long object_index);
 
 /* Returns true and fills identifiers only if it reserves the whole chain for an object and its variant children.
+   Variant children are objects that the model variant attaches to the parent, such as a turret.
    Only the distributed host reserves a chain. Its two to four entities are created and deleted together.
    The caller attaches the identifiers to the objects and captures their initial state. */
 bool __fastcall simulation_entities_new(
@@ -43,8 +44,9 @@ point3f *__fastcall object_get_world_position(long object_index, point3f *result
    and weapons get no entity. Scenery needs a model with damage regions or joints. */
 long __fastcall simulation_entity_type_from_definition(long tag_index, bool is_root);
 
-/* Queues an event of type (an e_simulation_event) for the other machines except, on the host, the one of the player.
-   A player of NONE or an unknown machine leaves every established view eligible.
+/* Queues an event of type (an e_simulation_event) for the other machines. The host excludes the player's machine.
+   A view represents another machine in the simulation. It can receive events once its connection is established.
+   If player_index is NONE or the machine is unknown, every established view is eligible.
    Both senders take the address of up to two object indices, a payload size in bytes and a timeout
    in milliseconds or NONE. The host looks up owned entities and a client looks up received ones.
    A missing first entity cancels the event. A missing second entity is allowed. */

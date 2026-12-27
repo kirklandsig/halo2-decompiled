@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// The broad phase starts with a listener that ignores pair changes for every combination
-// of collidable kinds. The world can then replace individual entries.
+// Initializes the broad-phase pair listener table with a default listener that ignores pair changes
+// for every combination of collidable kinds. The broad phase finds overlapping bounding boxes, and
+// a collidable is a physics body or query volume in collision detection. The world can then replace
+// individual entries.
 
 #include "havok_pair_dispatch.h"
 

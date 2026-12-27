@@ -2,21 +2,28 @@
 // The default Havok rigid body description puts the body at rest at the origin with unit mass,
 // identity rotation and inertia, and its center of mass at the local origin.
 #include "havok_motion_description.h"
+#include "havok_motion_kinds.h"
+#include "havok_motion_deactivator.h"
 
+#define k_havok_default_angular_damping 0.05f
+#define k_havok_default_restitution 0.4f
+
+// Sets the body's rotation to the identity quaternion.
+// Its vector part is zero and its scalar part is one.
 inline void havok_body_set_identity_rotation(__m128 &rotation)
 {
 	rotation = _mm_setzero_ps();
 	rotation.m128_f32[3] = 1.0f;
 }
 
-inline void havok_body_set_identity_inertia(__m128 *rows)
+inline void havok_body_set_identity_inertia(__m128 *columns)
 {
-	rows[0] = _mm_setzero_ps();
-	rows[1] = _mm_setzero_ps();
-	rows[2] = _mm_setzero_ps();
-	rows[0].m128_f32[0] = 1.0f;
-	rows[1].m128_f32[1] = 1.0f;
-	rows[2].m128_f32[2] = 1.0f;
+	columns[0] = _mm_setzero_ps();
+	columns[1] = _mm_setzero_ps();
+	columns[2] = _mm_setzero_ps();
+	columns[0].m128_f32[0] = 1.0f;
+	columns[1].m128_f32[1] = 1.0f;
+	columns[2].m128_f32[2] = 1.0f;
 }
 
 // Set the default pose, velocities, mass properties, damping and material coefficients of a rigid body.
@@ -33,10 +40,10 @@ s_havok_body_description::s_havok_body_description()
 	inertial_mass = 1.0f;
 	local_center_of_mass = _mm_setzero_ps();
 	linear_damping_bits = 0;
-	angular_damping = 0.05f;
+	angular_damping = k_havok_default_angular_damping;
 	// Both coefficients are stored as the bits of a float.
 	*(float *)&friction = 0.5f;
-	*(float *)&restitution = 0.4f;
-	dynamics_kind = 1;
-	deactivator_type = 2;
+	*(float *)&restitution = k_havok_default_restitution;
+	dynamics_kind = _havok_motion_kind_any_dynamic;
+	deactivator_type = k_havok_motion_deactivator_kind;
 }

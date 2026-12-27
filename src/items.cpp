@@ -39,6 +39,7 @@
 #include "structure_cluster_portals.h"
 #include "vector_magnitudes.h"
 #include "random_numbers.h"
+#include "sound_random_parameters.h"
 #include "object_velocity_change.h"
 #include "material_impact_response.h"
 #include "vector3d_compression.h"
@@ -483,7 +484,8 @@ void item_update_scale(long item_index)
 
 	if (!TEST_FIELD_BIT(item->item.is_carried))
 	{
-		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+		s_item_definition *definition = (s_item_definition *)
+			g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
 		real tag_scale = g_current_game->game_type == _game_state_multiplayer ? definition->scale_multiplayer : definition->scale;
 
 		if (tag_scale > 0.0f)
@@ -503,7 +505,8 @@ PRIVATE inline void item_iterator_new(s_object_table_cursor *iterator)
 	iterator->object_index = NONE;
 }
 
-// Find the first item with a running detonation timer. On failure the caller's index stays unchanged.
+// Returns true and writes the index of the first active item with a running detonation timer.
+// On failure the caller's index stays unchanged.
 // @retail 0x10ca00
 bool __stdcall items_find_detonating(long *item_index)
 {
@@ -528,6 +531,7 @@ bool __stdcall items_find_detonating(long *item_index)
 	return result;
 }
 
+// True for a player-controlled carrier, even if the item is stowed.
 static inline bool item_held_by_player(long item_index)
 {
 	s_item *item = ITEM_GET(item_index);
@@ -549,7 +553,8 @@ void item_update_held_by_player(long item_index)
 		item->item.is_held_by_player = true;
 	else
 		item->item.is_held_by_player = false;
-	if (((1 << ((s_object_header_datum *)g_object_headers->data)[item_index & 0xffff].type) & k_object_weapon_flag) &&
+	if (((1 << ((s_object_header_datum *)g_object_headers->data)
+		[item_index & k_object_pool_index_mask].type) & k_object_weapon_flag) &&
 		TEST_FIELD_BIT(((s_weapon_firing_view *)item)->is_objective))
 		game_engine_update_objective_holder(item_index);
 }
@@ -560,7 +565,7 @@ inline real item_real_random_range(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
 	*seed = *seed * (int)k_random_multiplier + (int)k_random_increment;
-	return ((upper - lower) * ((real)(*seed >> (int)k_random_result_shift) * (1.0f / 65535.0f)) + lower);
+	return ((upper - lower) * ((real)(*seed >> (int)k_random_result_shift) * (1.0f / k_maximum_random_word)) + lower);
 }
 
 // Start the countdown effect and convert a random delay from seconds to ticks.
@@ -569,11 +574,13 @@ inline real item_real_random_range(real lower, real upper)
 void item_start_detonation(long item_index)
 {
 	s_item *item = ITEM_GET(item_index);
-	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+	s_item_definition *definition = (s_item_definition *)
+		g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
 
 	if (item->item.detonation_ticks == 0)
 	{
 		real delay = item_real_random_range(definition->delay_lower, definition->delay_upper);
+		// The original looks up the item again for the player and team credited with the effect.
 		s_item *owner_item = ITEM_GET(item_index);
 		s_effect_owner owner;
 
@@ -585,26 +592,23 @@ void item_start_detonation(long item_index)
 	}
 }
 
-// The structure load and unload callbacks in object_attachment.cpp set this byte.
-struct s_item_object_globals
-{
-	byte structure_loaded;
-};
-
 // Taking out a stowed item requests its resources and restores its links to clusters and lights.
-// Rejoining an inactive cluster can mark the item for deletion.
+// A cluster is a region of the level. Rejoining an inactive one can mark the item for deletion.
+// The callbacks in object_attachment.cpp set structure_loaded when items can enter clusters.
 // @retail 0x10cdf0
 void item_take_out_of_inventory(long object_index)
 {
 	s_item *item = ITEM_GET(object_index);
+	// The preload list is a tag array of predicted resources.
 	if (item->object.definition_index != NONE)
 		predicted_resources_request((s_predicted_resource_block *)&((s_object_definition *)
-			g_tag_instances[item->object.definition_index & 0xffff].bytes)->preload_list, _predicted_resources_without_bitmaps);
+			g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes)->preload_list,
+			_predicted_resources_without_bitmaps);
 	item->item.is_stowed = false;
 	item = ITEM_GET(object_index);
 	item->object.object_flags &= ~k_object_removed_from_world;
 	if (!(bool)((item->object.object_flags >> _object_in_clusters_bit) & 1) &&
-		g_object_globals && ((s_item_object_globals *)g_object_globals)->structure_loaded)
+		g_object_globals && g_object_globals->structure_loaded)
 		object_add_to_clusters(object_index, 0);
 	item = ITEM_GET(object_index);
 	if (item->object.object_flags_low & k_object_hidden)
@@ -660,7 +664,8 @@ static inline void item_cross_product(vector3f const *left, vector3f const *righ
 void item_stand_upright(long object_index)
 {
 	s_item *item = ITEM_GET(object_index);
-	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+	s_item_definition *definition = (s_item_definition *)
+		g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
 	if (item->object.parent_index == NONE && !TEST_FIELD_BIT(item->object.is_removed_from_world) &&
 		(definition->flags_low & k_item_upright) && !(fabs(item->object.axes.up.k - 1.0f) < k_item_epsilon))
 	{
@@ -694,6 +699,7 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 		s_bsp3d *collision = &bsp->instance_definitions[instance.definition_index].bsp;
 		bsp3d_get_plane(collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
 		matrix_transform_vector(&instance.transform, &plane.n, &plane.n);
+		// The translation along the normal adds to the plane distance.
 		plane.d = dot3f((vector3f const *)&instance.transform.position, &plane.n) + instance.transform.scale * plane.d;
 	}
 }
@@ -710,7 +716,8 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 
 	if (trigger_effect && g_current_game->game_type != _game_state_multiplayer)
 	{
-		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+		s_item_definition *definition = (s_item_definition *)
+			g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
 		if (TEST_FIELD_BIT(definition->detonates_on_impulse))
 			item_start_detonation(item_index);
 	}
@@ -762,13 +769,13 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 		if (speed < k_item_epsilon)
 		{
 			*seed = *seed * (int)k_random_multiplier + (int)k_random_increment;
-			speed = (real)(*seed >> (int)k_random_result_shift) * (1.0f / 65535.0f);
+			speed = (real)(*seed >> (int)k_random_result_shift) * (1.0f / k_maximum_random_word);
 		}
 		cross3f(g_real_math_up3d, impulse, &spin);
 		if (!(vector3f_normalize_get_length(&spin) > 0.0f))
 			random_unit_vector(seed, &spin);
 		*seed = *seed * (int)k_random_multiplier + (int)k_random_increment;
-		spin_scale = (real)(*seed >> (int)k_random_result_shift) * (1.0f / 65535.0f);
+		spin_scale = (real)(*seed >> (int)k_random_result_shift) * (1.0f / k_maximum_random_word);
 		spin_scale *= speed;
 		spin_scale *= k_item_spin_factor;
 		vector3f_scale(&spin, spin_scale, &spin);
@@ -822,8 +829,9 @@ CHECK_OFFSET(s_item_impact, breakable_index, 0x59);
 void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_impact const *impact, point3f const *point)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_item *item = (s_item *)headers[item_index & 0xffff].object;
-	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+	s_item *item = (s_item *)headers[item_index & k_object_pool_index_mask].object;
+	s_item_definition *definition = (s_item_definition *)
+		g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
 	vector3f direction = *velocity;
 	real scale = vector3f_normalize_or_default(&direction, g_real_math_down3d) * (1.0f / k_full_impact_sound_speed);
 	scale = scale < 0.0f ? 0.0f : (scale > 1.0f ? 1.0f : scale);
@@ -834,7 +842,8 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 		if (impact->type == _collision_hit_object)
 		{
 			s_object_definition *other_definition = (s_object_definition *)
-				g_tag_instances[headers[impact->struck_object_index & 0xffff].object->definition_index & 0xffff].bytes;
+				g_tag_instances[headers[impact->struck_object_index & k_object_pool_index_mask].object->definition_index &
+					k_tag_index_mask].bytes;
 			sound_size = definition->object.impact_sound_size > other_definition->impact_sound_size ?
 				other_definition->impact_sound_size : definition->object.impact_sound_size;
 		}
@@ -853,7 +862,7 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 }
 
 // The owner change uses byte strides. Indexing the header array changes the order of loads.
-#define ITEM_HEADER_BYTES(headers, index) ((headers) + ((index) & 0xffff) * (long)sizeof(s_object_header_datum))
+#define ITEM_HEADER_BYTES(headers, index) ((headers) + ((index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum))
 #define ITEM_FROM_HEADERS(headers, index) \
 	(*(s_item **)(ITEM_HEADER_BYTES(headers, index) + (long)offsetof(s_object_header_datum, object)))
 #define ITEM_TYPE(index) (ITEM_HEADER_BYTES(g_object_headers->data, index)[offsetof(s_object_header_datum, type)])
@@ -871,12 +880,13 @@ void item_set_owner_unit(long object_index, long owner_index)
 	byte *headers = objects->data;
 	s_item *item = ITEM_FROM_HEADERS(headers, object_index);
 	byte *header = ITEM_HEADER_BYTES(objects->data, object_index);
+	// Taking the low byte by offset preserves the generated code for the owner change.
 	byte *item_flags = (byte *)item + (long)offsetof(s_item, item.flags_low);
 	struct s_node_flags
 	{
-		unsigned long : 29;
+		unsigned long lower_flags : 29;
 		unsigned long preserve_pose : 1;
-		unsigned long : 2;
+		unsigned long upper_flags : 2;
 	};
 	s_node_flags *node_flags = (s_node_flags *)&item->object.object_flags;
 	if (*owner_reference != NONE)
@@ -896,7 +906,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 		item->item.was_picked_up = true;
 		item->item.unit_index = *owner_reference;
 		headers = objects->data;
-		s_item_object *current = (s_item_object *)ITEM_FROM_HEADERS(headers, object_index);
+		s_item_object *current = &ITEM_FROM_HEADERS(headers, object_index)->object;
 		if (current->object_flags_low & k_object_hidden)
 		{
 			current->object_flags &= ~k_object_hidden;
@@ -936,7 +946,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 			bool add_to_cleanup = true;
 			if (TEST_FIELD_BIT(item->item.is_held_by_player) &&
 				header[offsetof(s_object_header_datum, type)] == _object_kind_weapon && weapon_has_ammunition(object_index) &&
-				!(((byte *)item)[offsetof(s_item, item.flags_high)] & k_item_allow_cleanup_high))
+				!(item->item.flags_high & k_item_allow_cleanup_high))
 				add_to_cleanup = false;
 			object_garbage_update(object_index, add_to_cleanup,
 				real_to_long((real)g_game_time_globals->ticks_per_second * k_campaign_drop_seconds));
@@ -985,7 +995,7 @@ void item_align_to_surface(long object_index, vector3f const *surface_normal, po
 				cross3f(&marker.matrix.up, surface_normal, &axis);
 				vector3f_scale(&axis, 1.0f / root, &rotation.vector);
 				rotation.scalar = root * 0.5f;
-				quaternion_rotate_point(&rotation, (point3f const *)&marker.matrix.forward, (point3f *)&forward);
+				quaternion_rotate_point(&rotation, &marker.matrix.forward.xyz, &forward.xyz);
 			}
 			else
 			{
@@ -1011,8 +1021,8 @@ void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_
 {
 	item_take_out_of_inventory(weapon_index);
 	object_attach_by_markers(unit_index, parent_marker_name, weapon_index, marker_name);
-	s_object_common_datum *unit = (s_object_common_datum *)ITEM_GET(unit_index);
-	s_unit_definition *definition = (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
+	s_object_common_datum *unit = OBJECT_DATUM_AT(unit_index);
+	s_unit_definition *definition = (s_unit_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
 	if (TEST_FIELD_BIT(definition->unit.hides_attached_items))
 	{
 		s_item *item = ITEM_GET(weapon_index);
@@ -1060,7 +1070,8 @@ static inline void unreachable_case(void)
 void __stdcall item_update_motion(long object_index)
 {
 	s_item *item = ITEM_GET(object_index);
-	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+	s_item_definition *definition = (s_item_definition *)
+		g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
 
 	// Only items linked to the level take part in physics.
 	bool is_in_clusters = bit_vector_test(&item->object.object_flags, _object_in_clusters_bit);
@@ -1116,7 +1127,8 @@ void __stdcall item_update_motion(long object_index)
 					break;
 				case _collision_hit_object:
 					{
-						s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[collision.struck_object_index & 0xffff];
+						s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)
+							[collision.struck_object_index & k_object_pool_index_mask];
 
 						// Scenery, machines, controls and light fixtures
 						// can support items regardless of their tag flags.
@@ -1128,7 +1140,8 @@ void __stdcall item_update_motion(long object_index)
 						else
 						{
 							s_object_common_datum *other = header->object;
-							s_object_definition *other_definition = (s_object_definition *)g_tag_instances[other->definition_index & 0xffff].bytes;
+							s_object_definition *other_definition = (s_object_definition *)
+								g_tag_instances[other->definition_index & k_tag_index_mask].bytes;
 
 							can_rest = field_bit_test(other_definition->flags, _definition_carries_objects_bit);
 						}
@@ -1247,6 +1260,7 @@ void __stdcall item_update_motion(long object_index)
 			havok_object_set_velocity(object_index, &velocity, &angular_velocity, true);
 			if (came_to_rest)
 				item_update_spin(object_index);
+
 			// A moving item on the cleanup list gets at least another 15 seconds.
 			bool on_garbage_list = bit_vector_test(&item->object.object_flags, _object_on_garbage_list_bit);
 			if (on_garbage_list)
@@ -1286,7 +1300,8 @@ void __stdcall item_update_motion(long object_index)
 	}
 }
 
-/* Advance the item by one tick and return true to keep it awake, even when marked for deletion.
+/* Advances the item by one tick and returns true to keep it awake for another update.
+   The tick that requests deletion after a detonation still returns true.
    In the level's clusters, check the support under a resting item, damp its spin and advance
    the detonation timer. If the support breaks or disappears, gravity can start the item
    falling again. Request any needed textures and finish with the motion update. */
@@ -1296,7 +1311,7 @@ bool __stdcall item_advance_tick(long object_index)
 	s_item *item;
 	s_item_definition *definition;
 	item = ITEM_GET(object_index);
-	definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+	definition = (s_item_definition *)g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
 	bool keep_awake = false;
 	if ((bool)((item->object.object_flags >> _object_in_clusters_bit) & 1))
 	{
@@ -1387,7 +1402,8 @@ bool __stdcall item_advance_tick(long object_index)
 			}
 			keep_awake = true;
 		}
-		// Owned items can request textures here. Outside the clusters they need a parent.
+		// An item can request textures here if it has an object credited for its effects.
+		// Outside the clusters it needs a parent instead.
 		if (item->object.owner_object_index != NONE && definition->bitmaps.count > 0)
 			bitmap_references_request_textures((s_bitmap_tag_reference_list *)&definition->bitmaps);
 	}

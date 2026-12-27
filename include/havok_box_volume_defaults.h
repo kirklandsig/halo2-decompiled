@@ -1,4 +1,4 @@
-/* A box query volume starts with both corners at the origin. */
+/* Initializes the default description of a box query volume, with both corners at the origin. */
 
 #ifndef HAVOK_BOX_VOLUME_DEFAULTS_H
 #define HAVOK_BOX_VOLUME_DEFAULTS_H

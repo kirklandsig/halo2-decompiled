@@ -55,8 +55,9 @@ bool __fastcall actor_vehicle_is_turn_clear(
 	point3f const *position, vector3f const *facing, vector3f const *left, real turn_radius,
 	s_obstacle_list const *obstacle_list);
 
-/* Choose the highest scoring arc and calculate facing and throttle.
-   A blocked arc can still win after the clearance penalty.
+/* Choose an arc for the waypoint and calculate facing and throttle.
+   Test the highest scoring arc first. Accept it if it counts as clear.
+   A blocked arc can still win if it ranks first again after the clearance penalty.
    Between path updates, keep the turn until the vehicle nearly faces or passes its exit.
    Pass zero saves the previous throttle. Throttle ranges from -1 to 1.
    Reverse arcs request full reverse speed. Speed correction can also give a forward arc

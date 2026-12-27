@@ -2,8 +2,9 @@
 /* The animation channels. A channel plays one animation of a graph at 30 frames per second times its rate.
    Start with update, which runs one tick of playback. c_animation_channel_advance moves the current frame on
    and reports the sounds, effects and other events the animation passes. sample applies the pose of the
-   current frame to a set of node transforms. The volatile reads and some locals here are written that way to
-   match the original's code. */
+   current frame to a set of node transforms. sample_aiming blends poses for the direction of aim.
+   velocity_get and movement_rate_get report motion from the clip. The volatile reads and some
+   locals here are written that way to match the original's code. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -22,8 +23,11 @@
 enum
 {
 	k_channel_normal_ticks_per_second = 30,
+	k_channel_start_delay_shift = 14, /* moves k_channel_starts_late_flag from bit 15 to bit 1 */
+	k_channel_start_delay_ticks = 2,
 };
 
+// Starts with an empty channel at normal speed.
 // @retail 0x1c62f0
 c_animation_channel::c_animation_channel()
 {
@@ -53,7 +57,7 @@ void c_animation_channel::reset()
 	animation_index = NONE;
 }
 
-// Copies the animation and the state of another channel.
+// Copies the animation and the state of another channel and returns this channel.
 // @retail 0x1c6390
 c_animation_channel *c_animation_channel::copy_from(c_animation_channel const *other)
 {
@@ -101,6 +105,7 @@ void c_animation_channel::clear()
 // Without a graph or an animation it returns false and leaves the channel as it was.
 // The two short stores clear animation_id.graph_index and animation_id.index before the copy.
 // The two byte stores clear delay_ticks and status_flags before the start delay is set.
+// The pointer stores preserve the original compiler's access order and widths.
 // @retail 0x1c6470
 bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long set_id,
 	char item_index, char animation_index, char source_kind)
@@ -124,7 +129,7 @@ bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_g
 		this->frame_position = 0.0f;
 		this->rate = 1.0f;
 		this->source_kind = source_kind;
-		this->delay_ticks = (flags >> 14) & 2; /* two ticks with k_channel_starts_late_flag */
+		this->delay_ticks = (flags >> (long)k_channel_start_delay_shift) & (long)k_channel_start_delay_ticks;
 		return true;
 	}
 	return false;
@@ -682,8 +687,8 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 	return events;
 }
 
-// Reports events up to the requested frame. At the end, playback stops or resumes at the loop frame, and a loop
-// to frame zero may pick another variant.
+// Advances the channel to the requested frame and reports the events it crosses.
+// At the end, playback stops or resumes at the loop frame. A loop to frame zero may pick another variant.
 // The callback can replace the animation, so each dispatch is followed by an id check.
 // @retail 0x1c66a0
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
@@ -799,7 +804,8 @@ void c_animation_channel::movement_rate_get(vector3f *velocity, real *turn_rate)
 	}
 }
 
-/* the aiming screen sampler in src/animation_node_sampling.cpp */
+/* Blends the poses around the requested yaw and pitch. An aiming screen is a grid of animation
+   frames with one column per yaw step and one row per pitch step. See src/animation_node_sampling.cpp. */
 void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph,
 	c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,

@@ -57,10 +57,15 @@ const byte *g_transport_zero_identifier = g_network_empty_identifier;
 extern const void *g_virtual_memory_allocator;
 c_data_allocator *g_memory_virtual_allocator = (c_data_allocator *)&g_virtual_memory_allocator;
 
-// Convert an IPv4 address between host and network byte order.
+#define k_ipv4_upper_middle_byte_mask 0xff0000
+#define k_ipv4_lower_middle_byte_mask 0xff00
+
+// Converts an IPv4 address between host and network byte order. The masks pick out the two middle
+// bytes, which trade places with one-byte shifts. The outer bytes move three places each.
 static __inline dword byte_swap_long(dword address)
 {
-	return (((address & 0xff0000) | (address >> 16)) >> 8) | (((address << 16) | (address & 0xff00)) << 8);
+	return (((address & k_ipv4_upper_middle_byte_mask) | (address >> 16)) >> 8) |
+		(((address << 16) | (address & k_ipv4_lower_middle_byte_mask)) << 8);
 }
 
 // Looks up this console's own network address and returns true once it has one.
@@ -83,14 +88,15 @@ bool transport_title_address_update(void)
 			if (flags != XNET_GET_XNADDR_NONE)
 			{
 				g_transport_and_bandwidth_globals.has_own_address = true;
+				// The transport keeps the console address as a block of bytes the size of an XNADDR.
 				*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address = xna;
 				if (flags & (XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_DHCP | XNET_GET_XNADDR_PPPOE))
 				{
 					g_transport_and_bandwidth_globals.title_ip_address.address_length = k_ipv4_address_length;
 					// The original has the byte swap written out here, not the helper above.
 					g_transport_and_bandwidth_globals.title_ip_address.ipv4_address =
-						(((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) |
-						(((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
+						(((xna.ina.s_addr & k_ipv4_upper_middle_byte_mask) | (xna.ina.s_addr >> 16)) >> 8) |
+						(((xna.ina.s_addr << 16) | (xna.ina.s_addr & k_ipv4_lower_middle_byte_mask)) << 8);
 					g_transport_and_bandwidth_globals.title_ip_address.port = 0;
 				}
 				g_transport_and_bandwidth_globals.is_title_address_resolved = true;
@@ -102,10 +108,11 @@ bool transport_title_address_update(void)
 	return g_transport_and_bandwidth_globals.is_title_address_resolved;
 }
 
-// Turns the address a packet came from back into the sender's full XNADDR and returns whether that worked.
-// For a secure address it also finds the session ID, and the key and index of that ID in the key registry.
-// A local address converts directly. A secure address can resolve even when the session
-// has no matching registry entry. In that case the returned index is NONE.
+// Returns true if the packet's source address can be converted to an XNADDR.
+// For a local address, it fills only the IPv4 field and clears the rest.
+// For a secure address, XNet supplies the full address and session ID.
+// The registry supplies the key and its index. If no entry matches, the conversion still
+// succeeds, the key stays zero and the index is NONE.
 // @retail 0x7ab60
 bool transport_security_resolve_address(const s_network_address_and_port *address, long uses_local_addresses,
 	long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out)
@@ -209,13 +216,13 @@ long transport_security_get_connect_status(const s_network_address_and_port *add
 		in_addr.s_addr = ina;
 		switch (XNetGetConnectStatus(in_addr))
 		{
-		case 0:
+		case _transport_connect_status_idle:
 			return _transport_connect_status_idle;
-		case 1:
+		case _transport_connect_status_pending:
 			return _transport_connect_status_pending;
-		case 2:
+		case _transport_connect_status_connected:
 			return _transport_connect_status_connected;
-		case 3:
+		case _transport_connect_status_lost:
 			return _transport_connect_status_lost;
 		}
 	}
@@ -429,15 +436,6 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 
 #undef STREAM_WRITE_RANGE
 
-// Byte positions in s_player_appearance::model_and_emblem.
-enum
-{
-	_appearance_model,
-	_appearance_emblem_foreground,
-	_appearance_emblem_background,
-	_appearance_emblem_flags
-};
-
 enum
 {
 	k_appearance_color_bits = 5,                   /* a color plus one */
@@ -464,10 +462,10 @@ bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearan
 	appearance->colors[1] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
 	appearance->colors[2] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
 	appearance->colors[3] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
-	appearance->model_and_emblem[_appearance_model] = (byte)(bitstream_read_number(stream, k_appearance_model_bits) - 1);
-	appearance->model_and_emblem[_appearance_emblem_foreground] = (byte)bitstream_read_number(stream, k_emblem_index_bits);
-	appearance->model_and_emblem[_appearance_emblem_background] = (byte)bitstream_read_number(stream, k_emblem_index_bits);
-	appearance->model_and_emblem[_appearance_emblem_flags] = (byte)bitstream_read_number(stream, k_emblem_flag_bits);
+	appearance->model = (char)(bitstream_read_number(stream, k_appearance_model_bits) - 1);
+	appearance->emblem_foreground = (byte)bitstream_read_number(stream, k_emblem_index_bits);
+	appearance->emblem_background = (byte)bitstream_read_number(stream, k_emblem_index_bits);
+	appearance->emblem_flags = (byte)bitstream_read_number(stream, k_emblem_flag_bits);
 	return player_appearance_is_valid(appearance);
 }
 
@@ -484,7 +482,7 @@ struct s_player_message_properties
 	char highest_level;
 	char has_reached_betrayal_limit;
 	char access_level;
-	byte unknown82[2];
+	byte unused_before_matchmaking_list_index[2];
 	long matchmaking_list_index;
 	short adjusted_level;
 	short hopper_level;
@@ -654,8 +652,9 @@ bool matchmaking_session_decode_buffer(const byte *reply, long reply_size, s_ses
 #define ASSIGNED_CLAN_ID(block, index) \
 	(((const s_player_message_properties *)(block)->players[index].assigned_properties)->clan_id)
 
-// Returns true if the party's players share a clan and copies its ID to common. That takes at least one player
-// and the same nonzero clan ID for all. The two optional flags report missing and conflicting IDs independently.
+// Returns true if the party has at least one player and all players have the same nonzero clan ID.
+// On success, it copies the ID to common if supplied. On failure, it leaves common unchanged.
+// The two optional flags report missing and conflicting IDs independently.
 // @retail 0x7ed20
 bool session_players_share_group(const s_network_session_membership *membership, s_message_identity *common,
 	bool *missing_out, bool *different_out)
@@ -706,10 +705,10 @@ void player_appearance_encode(s_bitstream *stream, const s_player_appearance *ap
 	stream_write_checked(stream, appearance->colors[1] + 1, k_appearance_color_bits);
 	stream_write_checked(stream, appearance->colors[2] + 1, k_appearance_color_bits);
 	stream_write_checked(stream, appearance->colors[3] + 1, k_appearance_color_bits);
-	stream_write_checked(stream, (char)appearance->model_and_emblem[_appearance_model] + 1, k_appearance_model_bits);
-	stream_write_checked(stream, appearance->model_and_emblem[_appearance_emblem_foreground], k_emblem_index_bits);
-	stream_write_checked(stream, appearance->model_and_emblem[_appearance_emblem_background], k_emblem_index_bits);
-	stream_write_checked(stream, appearance->model_and_emblem[_appearance_emblem_flags], k_emblem_flag_bits);
+	stream_write_checked(stream, appearance->model + 1, k_appearance_model_bits);
+	stream_write_checked(stream, appearance->emblem_foreground, k_emblem_index_bits);
+	stream_write_checked(stream, appearance->emblem_background, k_emblem_index_bits);
+	stream_write_checked(stream, appearance->emblem_flags, k_emblem_flag_bits);
 }
 
 /* Copies this console's own network address in either form and returns whether it has one.
@@ -1191,8 +1190,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					result = false;
 			}
 
-			// Once a party fills a team, admit only whole parties that can fill the remaining teams.
-			// A nonzero group_mask keeps matchmaking_update_gathering from starting the match.
+// When parties fill some but not all teams, advertise only party sizes that can fill a remaining team.
+// A nonzero group_mask keeps matchmaking_update_gathering from starting the match.
 			out->add_mask = out->group_mask = 0;
 			if (matchmaking_hopper_has_party_teams(hopper) && party_team_count > 0 &&
 				party_team_count < matchmaking_hopper_get_team_count(hopper))

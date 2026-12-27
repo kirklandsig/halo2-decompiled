@@ -7,7 +7,9 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The accumulator passes these flags to the unit before the host sends the report. */
+/* s_damage_region_accumulator in damage.cpp collects the results of damage to one object.
+   The unit uses these flags to choose its reaction before the host sends the report.
+   damage_build_object_report translates selected results into the report flags below. */
 enum
 {
 	_damage_result_body_depleted_bit = 0,

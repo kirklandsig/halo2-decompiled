@@ -35,7 +35,8 @@ void hs_scheduler_map_end(void)
 	g_hs_scheduler_active = false;
 }
 
-/* A call from the AI resumes a thread waiting on a command, but respects a timed sleep.
+/* Runs an AI command thread if it is due and returns its status.
+   The AI can resume a command wait immediately. A timed sleep must expire first.
    The result is 0 if the script finishes, 1 if it yields to the AI again, or 2 if the
    thread is not due or goes to sleep. */
 // @retail 0x209580
@@ -199,7 +200,7 @@ extern long g_loaded_scenario_datum; /* NONE means no scenario is loaded. */
 /* Sets up the script runtime for the map and starts the scheduler with empty object lists.
    The node pool uses the loaded scenario's own records. String binding turns source offsets
    into pointers to scenario strings. It skips this step if the scenario has no scripts
-   and block_1d0_count is positive. */
+   and string_binding_skip_block_count is positive. The block contents are unknown. */
 // @retail 0x20a750
 void hs_map_begin(void)
 {
@@ -209,7 +210,7 @@ void hs_map_begin(void)
 		if (g_hs_expression_nodes->is_disconnected)
 			record_pool_adopt_records(g_hs_expression_nodes, scenario->expression_node_count,
 				(byte *)scenario->expression_nodes);
-		if (scenario->script_count || scenario->block_1d0_count <= 0)
+		if (scenario->script_count || scenario->string_binding_skip_block_count <= 0)
 			hs_bind_string_literals();
 	}
 	g_object_list_headers->valid = true;
@@ -238,7 +239,8 @@ void hs_scheduler_init(void)
 }
 
 /* Creates a pool without records. The map supplies them later.
-   The header shares an allocation with the bitmap, rounded up to whole 32-bit words. */
+   The header shares an allocation with a bitmap of occupied slots,
+   one bit per slot rounded up to whole 32-bit words. */
 PRIVATE inline s_record_pool *hs_data_new_unattached(char const *name, long count, long record_size,
 	c_data_allocator *allocator)
 {

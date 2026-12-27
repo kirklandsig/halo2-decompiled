@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // The simulation entity table (c_simulation_entity_database) keeps creation data and current state for each entity
-// in a distributed game. The host makes an entity in entity_table_new_entity, fills it in capture_from_game and
+// in a distributed game. An entity represents something the machines share, such as a weapon or the score.
+// The host makes an entity in entity_table_new_entity, fills it in capture_from_game and
 // marks its changes for sending in entry_table_flush_updates. The replication channels, one for each other
 // machine, ask the table to rate, write, read and apply creations and updates.
 // The simulation world starts at simulation_world_initialize, at the end, and
@@ -28,6 +29,7 @@
 #include "simulation_world_and_updates.h"
 #include "game_loop.h"
 #include "object_script_values.h"
+#include "port_differences.h"
 
 enum
 {
@@ -622,11 +624,8 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 void c_simulation_entity_database::apply_update(dword identifier, long update_flags, long block_count, s_update_block const *blocks)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-#if GAME_BUILD
 	// The update was read for this entity, but an earlier message of the same packet can have removed or replaced it.
-	if (entry->identifier != identifier || entry->state_size != blocks->size)
-		return;
-#endif
+	PORT_LEAVE_IF(entry->identifier != identifier || entry->state_size != blocks->size);
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
 	memcpy(entry->state, blocks->block, entry->state_size);
 	handler->apply_update(entry, update_flags, entry->state_size, entry->state);

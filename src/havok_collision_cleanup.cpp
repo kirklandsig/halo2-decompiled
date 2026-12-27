@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr /GL-
-// Releases collision shapes, the broad phase sweep and collision filters.
+// Releases collision shapes, the sweep that finds overlapping boxes and collision filters.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_object_base.h"
@@ -14,29 +14,22 @@ void __cdecl havok_child_transform_free(void *block)
 	g_havok_memory_allocator->release_block((long)block, sizeof(c_child_transform), k_havok_shape_memory_tag);
 }
 
-// Each allocation stores its size in bytes after its virtual table pointer.
-struct s_havok_allocation_header
-{
-	long virtual_table;
-	word allocation_size;
-};
-
-// Returns the allocation for c_havok_axis_sweep if construction fails.
-// The allocator stores the block size in the object.
+// Releases the block allocated for c_havok_axis_sweep if construction fails.
+// Before construction, the allocator writes the byte count into the whole size_and_flags word.
 // @retail 0x1c24d0
 void __cdecl havok_axis_sweep_free(void *block)
 {
 	g_havok_memory_allocator->release_block((long)block,
-		((s_havok_allocation_header *)block)->allocation_size, c_havok_axis_sweep::_havok_memory_tag_sweep);
+		((c_havok_referenced_object *)block)->size_and_flags, c_havok_axis_sweep::_havok_memory_tag_sweep);
 }
 
-// Returns a collision shape's allocation if construction fails.
-// The allocator stores the block size in the object.
+// Releases the block allocated for a collision shape if construction fails.
+// Before construction, the allocator writes the byte count into the whole size_and_flags word.
 // @retail 0x1c2560
 void __cdecl havok_shape_block_free(void *block)
 {
 	g_havok_memory_allocator->release_block((long)block,
-		((s_havok_allocation_header *)block)->allocation_size, k_havok_shape_memory_tag);
+		((c_havok_referenced_object *)block)->size_and_flags, k_havok_shape_memory_tag);
 }
 
 // The two interfaces of a collision filter that have destructors: the one for the children of a shape

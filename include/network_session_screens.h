@@ -60,8 +60,9 @@ void __fastcall session_lobby_screen_update_campaign_info(c_ui_widget *screen);
 /* Show the selected map preview. The matchmaking lobby shows the widget's own picture instead. */
 void __fastcall session_lobby_screen_update_map_image(c_ui_widget *screen);
 
-/* Show count party player indices in list order. local_list gives the player index for each of the four
-   controllers so a pending team choice can override the assigned team. Hide unused rows and voice icons.
+/* Show the first count players in the order given by the party player indices in players.
+   local_list gives the player index for each of the four controllers so a pending team choice
+   can override the assigned team. Hide unused rows and their voice icons.
    A lobby_mode of NONE clears the list. */
 void __fastcall session_lobby_screen_update_player_list(
 	c_session_lobby_screen *screen, long lobby_mode, s_game_variant *variant, long *players,

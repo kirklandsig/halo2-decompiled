@@ -1,29 +1,38 @@
 // @flags /O2 /GL-
 // The solver builds Jacobian rows for joints and contacts. Each row describes how the two bodies
 // respond along a constraint axis. A separate stream tells the solver how to use the rows.
+// The two output cursors point to the next free vector and word. Each builder casts them to
+// the row and operation it writes. The identity transform supplies the three world axes.
 // For contacts, start at havok_contact_build, at the end.
 // An opcode is the first word of an operation. havok_solver_rows.h tells what it packs and has the values.
+#include "havok_shuffle_orders.h"
+#include "havok_collection_queries.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_contact_constraint_sizes.h"
 #include "havok_solver_rows.h"
 #include "havok_constraint_dependencies.h"
 #include "layout_checks.h"
-#if GAME_BUILD
 #include "float_rounding.h"
-#endif
 #include <math.h>
 
 // Added to every diagonal, so that two bodies that nothing can move still give a finite reciprocal.
 #define k_havok_solver_diagonal_epsilon 1.1920928955078125e-7f
 
-__declspec(align(16)) static unsigned long const solver_sign_bits[4] =
-	{0x80000000, 0x80000000, 0x80000000, 0x80000000};
+// The fourth lane holds a scalar alongside the three coordinates of a vector.
+// A linear row stores its diagonal until a paired solve replaces it with the row's own factor.
+#define k_havok_row_diagonal_lane 3
+#define k_havok_body_inverse_mass_lane 3
+
+// Flipping the sign bits reverses an axis for the second body.
+__declspec(align(16)) static unsigned long const solver_sign_bits[k_havok_matrix_lane_count] =
+	{k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask};
 
 // Turns a direction of the world into the body's own coordinates.
 static inline __m128 rotated_axis(__m128 const &axis, s_havok_jacobian_body_input const *body)
 {
-	__m128 z = _mm_mul_ps(body->axes[2], _mm_shuffle_ps(axis, axis, 0xaa));
-	__m128 y = _mm_mul_ps(body->axes[1], _mm_shuffle_ps(axis, axis, 0x55));
-	__m128 x = _mm_mul_ps(body->axes[0], _mm_shuffle_ps(axis, axis, 0));
+	__m128 z = _mm_mul_ps(body->axes[2], _mm_shuffle_ps(axis, axis, k_shuffle_splat_z));
+	__m128 y = _mm_mul_ps(body->axes[1], _mm_shuffle_ps(axis, axis, k_shuffle_splat_y));
+	__m128 x = _mm_mul_ps(body->axes[0], _mm_shuffle_ps(axis, axis, k_shuffle_splat_x));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -36,17 +45,21 @@ static inline __m128 body_axis(__m128 const &axis, s_havok_jacobian_body_input c
 	return result;
 }
 
+// Return the cross product of a and b, in that order.
+// Crossing the lever arm with the impulse axis gives the turning effect of the impulse.
+// The builders reverse the order for the opposite impulse on body B.
 static inline __m128 cross_axis(__m128 const &a, __m128 const &b)
 {
-	__m128 reverse = _mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9));
-	__m128 forward = _mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2));
+	__m128 reverse = _mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_zxy), _mm_shuffle_ps(b, b, k_shuffle_yzx));
+	__m128 forward = _mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_yzx), _mm_shuffle_ps(b, b, k_shuffle_zxy));
 	return _mm_sub_ps(forward, reverse);
 }
 
+// Adds x, y and z without the scalar in the fourth lane.
 static inline float sum_three(__m128 const &value)
 {
-	__m128 xy = _mm_add_ss(_mm_shuffle_ps(value, value, 0x55), value);
-	__m128 xyz = _mm_add_ss(_mm_shuffle_ps(value, value, 0xaa), xy);
+	__m128 xy = _mm_add_ss(_mm_shuffle_ps(value, value, k_shuffle_splat_y), value);
+	__m128 xyz = _mm_add_ss(_mm_shuffle_ps(value, value, k_shuffle_splat_z), xy);
 	float result;
 	_mm_store_ss(&result, xyz);
 	return result;
@@ -66,6 +79,7 @@ static inline __m128 angular_diagonal_terms(__m128 const &a, __m128 const &b,
 }
 
 // Writes to result what body_axis returns.
+// The builders use both forms and explicit aligned loads to match the original code.
 static __forceinline void store_body_axis(__m128 &result, __m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	if (body->axes_already_local)
@@ -94,7 +108,7 @@ void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input
 		__m128 result_b = rotated_axis(negative_axis, body_b);
 		row->b = result_b;
 	}
-	row->a.m128_f32[3] = 1.0f / (sum_three(angular_diagonal_terms(row->a, row->b, body_a, body_b)) + k_havok_solver_diagonal_epsilon);
+	row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / (sum_three(angular_diagonal_terms(row->a, row->b, body_a, body_b)) + k_havok_solver_diagonal_epsilon);
 	float error = -(input->error_b.m128_f32[2] * input->error_a.m128_f32[2]
 		+ input->error_b.m128_f32[1] * input->error_a.m128_f32[1]
 		+ input->error_b.m128_f32[0] * input->error_a.m128_f32[0]) * pair->error_scale;
@@ -102,7 +116,7 @@ void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input
 	*op = k_havok_angular_correction_opcode;
 	output->terms = (__m128 *)(row + 1);
 	output->operations = op + 1;
-	row->b.m128_f32[3] = error;
+	row->b.m128_f32[k_havok_row_error_lane] = error;
 }
 
 // Adds one angular row for each axis that friction acts around.
@@ -111,6 +125,7 @@ void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input
 void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
 {
+	// The reference keeps the original access to the input pointer inside the loop.
 	s_havok_angular_friction_input const * const &input_ref = input;
 	__m128 const *axis = input_ref->axes;
 	s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)output->terms;
@@ -130,11 +145,11 @@ void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input co
 			__m128 negative_axis = _mm_xor_ps(*axis, *(__m128 const *)solver_sign_bits);
 			row->b = rotated_axis(negative_axis, body_b);
 		}
-		row->a.m128_f32[3] = 1.0f / (sum_three(angular_diagonal_terms(row->a, row->b, body_a, body_b)) + k_havok_solver_diagonal_epsilon);
+		row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / (sum_three(angular_diagonal_terms(row->a, row->b, body_a, body_b)) + k_havok_solver_diagonal_epsilon);
 		float scaled_limit = pair->substep_time * input_ref->friction_limit;
 		op->opcode = k_havok_angular_friction_opcode;
 		op->value = scaled_limit;
-		row->b.m128_f32[3] = value->error * pair->error_scale;
+		row->b.m128_f32[k_havok_row_error_lane] = value->error * pair->error_scale;
 	}
 	output->terms = (__m128 *)row;
 	output->operations = (unsigned long *)op;
@@ -162,7 +177,7 @@ void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *
 		__m128 result_b = rotated_axis(negative_axis, body_b);
 		row->b = result_b;
 	}
-	row->a.m128_f32[3] = 1.0f / (sum_three(angular_diagonal_terms(row->a, row->b, body_a, body_b)) + k_havok_solver_diagonal_epsilon);
+	row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / (sum_three(angular_diagonal_terms(row->a, row->b, body_a, body_b)) + k_havok_solver_diagonal_epsilon);
 	float scale = -pair->error_scale;
 	float minimum = scale * input->minimum;
 	float maximum = scale * input->maximum;
@@ -172,8 +187,8 @@ void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *
 	op->softness = 0.5f;
 	output->operations = (unsigned long *)(op + 1);
 	output->terms = (__m128 *)(row + 1);
-	row->b.m128_f32[3] = scale * input->error;
-	row->a.m128_f32[3] *= 0.5f;
+	row->b.m128_f32[k_havok_row_error_lane] = scale * input->error;
+	row->a.m128_f32[k_havok_row_mass_lane] *= 0.5f;
 }
 
 // Adds one row of friction, which resists sliding along the axis at a point that both bodies share.
@@ -204,19 +219,20 @@ void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input cons
 		result_a = _mm_load_ps((float const *)&row->a);
 		row->b = result_b;
 	}
-	float diagonal = body_b->inverse_inertia.m128_f32[3] + body_a->inverse_inertia.m128_f32[3]
+	float diagonal = body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
+		+ body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
 		+ k_havok_solver_diagonal_epsilon;
 	float angular = sum_three(angular_diagonal_terms(result_a, row->b, body_a, body_b));
 	diagonal += angular;
-	row->b.m128_f32[3] = diagonal;
-	row->a.m128_f32[3] = 1.0f / diagonal;
+	row->b.m128_f32[k_havok_row_diagonal_lane] = diagonal;
+	row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / diagonal;
 	float bias = input->result->error * pair->error_scale;
 	s_havok_friction_limit_operation *op = (s_havok_friction_limit_operation *)output->operations;
 	op->value = input->friction_limit * pair->substep_time;
 	op->opcode = k_havok_linear_friction_opcode;
 	output->terms = (__m128 *)(row + 1);
 	output->operations = (unsigned long *)(op + 1);
-	row->linear.m128_f32[3] = bias;
+	row->linear.m128_f32[k_havok_row_error_lane] = bias;
 }
 
 // Adds one row that closes the distance between two points along the axis.
@@ -238,14 +254,15 @@ void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const 
 	__m128 result_b = body_axis(angular_b, body_b);
 	__m128 result_a = _mm_load_ps((float const *)&row->a);
 	row->b = result_b;
-	float diagonal = body_b->inverse_inertia.m128_f32[3] + body_a->inverse_inertia.m128_f32[3]
+	float diagonal = body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
+		+ body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
 		+ k_havok_solver_diagonal_epsilon;
 	float angular = sum_three(angular_diagonal_terms(result_a, row->b, body_a, body_b));
 	diagonal += angular;
-	row->b.m128_f32[3] = diagonal;
-	row->a.m128_f32[3] = 1.0f / diagonal;
+	row->b.m128_f32[k_havok_row_diagonal_lane] = diagonal;
+	row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / diagonal;
 	__m128 difference = _mm_sub_ps(input->point_b, input->point_a);
-	row->linear.m128_f32[3] = sum_three(_mm_mul_ps(difference, input->axis)) * pair->error_scale;
+	row->linear.m128_f32[k_havok_row_error_lane] = sum_three(_mm_mul_ps(difference, input->axis)) * pair->error_scale;
 	*op = k_havok_linear_correction_opcode;
 	output->terms = (__m128 *)(row + 1);
 	output->operations = op + 1;
@@ -269,14 +286,15 @@ void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *in
 	store_body_axis(result_b, angular_b, body_b);
 	__m128 result_a = _mm_load_ps((float const *)&row->a);
 	row->b = result_b;
-	float diagonal = body_b->inverse_inertia.m128_f32[3] + body_a->inverse_inertia.m128_f32[3]
+	float diagonal = body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
+		+ body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
 		+ k_havok_solver_diagonal_epsilon;
 	float angular = sum_three(angular_diagonal_terms(result_a, row->b, body_a, body_b));
 	diagonal += angular;
-	row->b.m128_f32[3] = diagonal;
-	row->a.m128_f32[3] = 1.0f / diagonal;
+	row->b.m128_f32[k_havok_row_diagonal_lane] = diagonal;
+	row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / diagonal;
 	__m128 difference = _mm_sub_ps(input->point_b, input->point_a);
-	row->linear.m128_f32[3] = sum_three(_mm_mul_ps(difference, input->axis)) * pair->error_scale;
+	row->linear.m128_f32[k_havok_row_error_lane] = sum_three(_mm_mul_ps(difference, input->axis)) * pair->error_scale;
 	float negative_scale = -pair->error_scale;
 	float minimum = negative_scale * input->minimum;
 	float maximum = negative_scale * input->maximum;
@@ -301,7 +319,7 @@ void __cdecl havok_solver_constrain_world_pivots(__m128 const *point_a, __m128 c
 	s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)output->terms;
 	unsigned long *op = output->operations;
 	__m128 const *axis = (__m128 const *)solver_identity_axes;
-	for (long count = 3; count > 0; --count, ++op, ++row, ++axis)
+	for (long count = k_havok_matrix_columns; count > 0; --count, ++op, ++row, ++axis)
 	{
 		row->linear = *axis;
 		__m128 relative_a = _mm_sub_ps(*point_a, body_a->center);
@@ -313,25 +331,27 @@ void __cdecl havok_solver_constrain_world_pivots(__m128 const *point_a, __m128 c
 		store_body_axis(result_b, angular_b, body_b);
 		__m128 result_a = _mm_load_ps((float const *)&row->a);
 		row->b = result_b;
-		float diagonal = body_b->inverse_inertia.m128_f32[3] + body_a->inverse_inertia.m128_f32[3]
+		float diagonal = body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
+			+ body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
 			+ k_havok_solver_diagonal_epsilon;
 		float angular = sum_three(angular_diagonal_terms(result_a, row->b, body_a, body_b));
 		diagonal += angular;
-		row->b.m128_f32[3] = diagonal;
-		row->a.m128_f32[3] = 1.0f / diagonal;
+		row->b.m128_f32[k_havok_row_diagonal_lane] = diagonal;
+		row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / diagonal;
 		__m128 difference = _mm_sub_ps(*point_b, *point_a);
-		row->linear.m128_f32[3] = sum_three(_mm_mul_ps(difference, *axis)) * pair->error_scale;
+		row->linear.m128_f32[k_havok_row_error_lane] = sum_three(_mm_mul_ps(difference, *axis)) * pair->error_scale;
 		*op = k_havok_linear_correction_opcode;
 	}
 	output->operations = op;
 	output->terms = (__m128 *)row;
 }
 
+// Returns the pivot in world coordinates.
 static inline __m128 transform_point(s_havok_joint_body_transform const *transform, __m128 const &point)
 {
-	__m128 z = _mm_add_ps(_mm_mul_ps(transform->rotation[2], _mm_shuffle_ps(point, point, 0xaa)), transform->translation);
-	__m128 y = _mm_mul_ps(transform->rotation[1], _mm_shuffle_ps(point, point, 0x55));
-	__m128 x = _mm_mul_ps(transform->rotation[0], _mm_shuffle_ps(point, point, 0));
+	__m128 z = _mm_add_ps(_mm_mul_ps(transform->rotation[2], _mm_shuffle_ps(point, point, k_shuffle_splat_z)), transform->translation);
+	__m128 y = _mm_mul_ps(transform->rotation[1], _mm_shuffle_ps(point, point, k_shuffle_splat_y));
+	__m128 x = _mm_mul_ps(transform->rotation[0], _mm_shuffle_ps(point, point, k_shuffle_splat_x));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -350,7 +370,7 @@ void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform co
 	unsigned long *op = output->operations;
 	__m128 const *axis = (__m128 const *)solver_identity_axes;
 	__m128 difference = _mm_sub_ps(point_b, point_a);
-	for (long count = 3; count > 0; --count, ++op, ++row, ++axis)
+	for (long count = k_havok_matrix_columns; count > 0; --count, ++op, ++row, ++axis)
 	{
 		row->linear = *axis;
 		__m128 relative_a = _mm_sub_ps(point_a, body_a->center);
@@ -371,18 +391,31 @@ void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform co
 			result_a = _mm_load_ps((float const *)&row->a);
 			row->b = result_b;
 		}
-		float diagonal = body_b->inverse_inertia.m128_f32[3] + body_a->inverse_inertia.m128_f32[3]
+		float diagonal = body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
+			+ body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
 			+ k_havok_solver_diagonal_epsilon;
 		float angular = sum_three(angular_diagonal_terms(result_a, row->b, body_a, body_b));
 		diagonal += angular;
-		row->b.m128_f32[3] = diagonal;
-		row->a.m128_f32[3] = 1.0f / diagonal;
-		row->linear.m128_f32[3] = sum_three(_mm_mul_ps(difference, *axis)) * pair->error_scale;
+		row->b.m128_f32[k_havok_row_diagonal_lane] = diagonal;
+		row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / diagonal;
+		row->linear.m128_f32[k_havok_row_error_lane] = sum_three(_mm_mul_ps(difference, *axis)) * pair->error_scale;
 		*op = k_havok_linear_correction_opcode;
 	}
 	output->operations = op;
 	output->terms = (__m128 *)row;
 }
+
+// Each step transfers part of the stored distance to the correction along the normal.
+#define k_havok_contact_shift_fraction -0.050000012f
+#define k_havok_contact_correction_margin 0.001f
+#define k_havok_contact_separation_cutoff 1.0e-10f
+
+// A mean normal of nearly unit length indicates agreement among the contact normals.
+#define k_havok_agreed_mean_normal_length_squared 0.9999f
+#define k_havok_minimum_normal_sum_length_squared 0.1f
+#define k_havok_minimum_fallback_normal_length_squared 0.9f
+#define k_havok_minimum_tangent_length_squared 0.001f
+#define k_havok_minimum_spin_radius 1.0e-6f
 
 // Asks for a new radius after a contact point has come or gone.
 #define k_havok_friction_radius_outdated_flag 4
@@ -396,9 +429,11 @@ struct s_havok_contact_friction_state
 	float angular_bias, radius;
 	__m128 tangent_a, tangent_b;
 };
+// The four times in s_havok_solver_step_times follow the body pointers. The full step
+// duration caps the distance shift. The inverse iteration count scales the friction limit.
 struct s_havok_contact_solver_input : s_havok_constraint_row_input
 {
-	float maximum_shift, unknown14, coupling_scale, friction_scale;
+	float maximum_shift, inverse_full_step_time, coupling_scale, friction_scale;
 };
 struct s_havok_contact_operation_header
 {
@@ -428,12 +463,12 @@ static inline void havok_contact_store_local_axis(__m128 &result, __m128 const &
 static __forceinline __m128 normalized_axis(__m128 const &axis)
 {
 	__m128 square = _mm_mul_ps(axis, axis);
-	__m128 xy = _mm_add_ss(_mm_shuffle_ps(square, square, 0x55), square);
-	__m128 length = _mm_add_ss(_mm_shuffle_ps(square, square, 0xaa), xy);
-	__m128 reciprocal = _mm_rsqrt_ss(length);
-	__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(length, reciprocal), reciprocal));
+	__m128 xy = _mm_add_ss(_mm_shuffle_ps(square, square, k_shuffle_splat_y), square);
+	__m128 length_squared = _mm_add_ss(_mm_shuffle_ps(square, square, k_shuffle_splat_z), xy);
+	__m128 reciprocal = _mm_rsqrt_ss(length_squared);
+	__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(length_squared, reciprocal), reciprocal));
 	__m128 factor = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), reciprocal), correction);
-	return _mm_mul_ps(_mm_shuffle_ps(factor, factor, 0), axis);
+	return _mm_mul_ps(_mm_shuffle_ps(factor, factor, k_shuffle_splat_x), axis);
 }
 
 // Return the three terms whose sum gives the coupling of two rows.
@@ -444,16 +479,17 @@ static __forceinline __m128 linear_coupling_terms(s_havok_linear_jacobian_row co
 	s_havok_jacobian_body_input const *body_b)
 {
 	__m128 linear = _mm_mul_ps(a->linear, b->linear);
-	__m128 inverse_a = _mm_set_ss(body_a->inverse_inertia.m128_f32[3]);
-	__m128 inverse_b = _mm_set_ss(body_b->inverse_inertia.m128_f32[3]);
-	__m128 mass_b = _mm_mul_ps(_mm_shuffle_ps(inverse_b, inverse_b, 0), linear);
-	__m128 mass_a = _mm_mul_ps(_mm_shuffle_ps(inverse_a, inverse_a, 0), linear);
+	__m128 inverse_a = _mm_set_ss(body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]);
+	__m128 inverse_b = _mm_set_ss(body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]);
+	__m128 mass_b = _mm_mul_ps(_mm_shuffle_ps(inverse_b, inverse_b, k_shuffle_splat_x), linear);
+	__m128 mass_a = _mm_mul_ps(_mm_shuffle_ps(inverse_a, inverse_a, k_shuffle_splat_x), linear);
 	__m128 linear_mass = _mm_add_ps(mass_a, mass_b);
 	__m128 angular_b = _mm_mul_ps(_mm_mul_ps(a->b, b->b), body_b->inverse_inertia);
 	__m128 angular_a = _mm_mul_ps(_mm_mul_ps(a->a, b->a), body_a->inverse_inertia);
 	return _mm_add_ps(_mm_add_ps(angular_a, angular_b), linear_mass);
 }
 
+// Returns the change along one row for a unit impulse along the other.
 static __forceinline float linear_coupling(s_havok_linear_jacobian_row const *a,
 	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
 	s_havok_jacobian_body_input const *body_b)
@@ -468,8 +504,8 @@ static __forceinline void havok_contact_compute_tangent_coupling(float &result, 
 	s_havok_jacobian_body_input const *body_b)
 {
 	__m128 value = linear_coupling_terms(a, b, body_a, body_b);
-	__m128 xy = _mm_add_ss(_mm_shuffle_ps(value, value, 0x55), value);
-	__m128 xyz = _mm_add_ss(_mm_shuffle_ps(value, value, 0xaa), xy);
+	__m128 xy = _mm_add_ss(_mm_shuffle_ps(value, value, k_shuffle_splat_y), value);
+	__m128 xyz = _mm_add_ss(_mm_shuffle_ps(value, value, k_shuffle_splat_z), xy);
 	_mm_store_ss(&result, xyz);
 }
 
@@ -491,12 +527,14 @@ static __forceinline float havok_contact_negate_separation(float value)
 	return -value;
 }
 
+// Advances the write position past the last word of the operation.
 static __forceinline void havok_contact_advance_operation_cursor(unsigned long *volatile &cursor, unsigned long *position)
 {
 	cursor = position + 1;
 }
 
 // Writes the rows and operations for all contact points of two bodies.
+// The caller supplies at least one point, with properties in the same order.
 // Each contact contributes a normal row, which keeps the bodies apart, and has its stored distance updated.
 // A positive friction limit adds two shared friction axes at the mean contact position.
 // Multiple contacts can also resist rotation about the normal.
@@ -512,11 +550,9 @@ void __cdecl havok_contact_build(void const *points_, long count,
 	s_havok_jacobian_body_input const *body_a = input->a;
 	s_havok_jacobian_body_input const *body_b = input->b;
 	float total_impulse = 0.0f;
-#if GAME_BUILD
-	float inverse_count = PORT_ROUNDED(1.0f / count); /* PORT_ROUNDED marks the values that the original stores. */
-#else
-	float inverse_count = 1.0f / count;
-#endif
+	float inverse_count = PORT_ROUNDED(1.0f / count); /* PORT_ROUNDED and PORT_ROUND mark what the original stores. */
+
+	// The header links this set of rows to the bodies and the result slot for each contact.
 	__m128 *first_terms = output->terms;
 	s_havok_contact_operation_header *header = (s_havok_contact_operation_header *)output->operations;
 	header->properties = properties;
@@ -533,6 +569,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 	unsigned long *op = (unsigned long *)(header + 1);
 	s_havok_solver_contact_point const *point = points;
 	s_havok_contact_property *property = properties;
+
 	// Each normal impulse can also turn both bodies.
 	for (long remaining = count; --remaining >= 0; ++point, ++property, ++row)
 	{
@@ -557,44 +594,36 @@ void __cdecl havok_contact_build(void const *points_, long count,
 			row->b = result_b;
 		}
 		// The volatile read preserves the original order of the two inverse masses.
-		float diagonal = *(float const volatile *)&body_a->inverse_inertia.m128_f32[3]
-			+ body_b->inverse_inertia.m128_f32[3] + k_havok_solver_diagonal_epsilon;
+		float diagonal = *(float const volatile *)&body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
+			+ body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane] + k_havok_solver_diagonal_epsilon;
 		diagonal += sum_three(angular_diagonal_terms(normal_axis_a, row->b, body_a, body_b));
-		row->b.m128_f32[3] = diagonal;
-		row->a.m128_f32[3] = 1.0f / diagonal;
+		row->b.m128_f32[k_havok_row_diagonal_lane] = diagonal;
+		row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / diagonal;
 		total_friction += property->friction;
 		total_impulse += property->impulse;
 
 		// The stored distance starts as separation plus bias. Shift part of it into
 		// this row's correction and carry only a nonpositive distance into the next step.
 		float distance = property->distance;
-#if GAME_BUILD
-		float gap = PORT_ROUNDED(point->position.m128_f32[3] - distance);
+		float gap = PORT_ROUNDED(point->position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] - distance);
 		float margin = PORT_ROUNDED(-property->bias - gap);
-		float shift = PORT_ROUNDED(contact_minimum(distance * -0.050000012f, input->maximum_shift));
+		float shift = PORT_ROUNDED(contact_minimum(distance * k_havok_contact_shift_fraction, input->maximum_shift));
 		float adjusted_distance = PORT_ROUNDED(distance + shift);
-#else
-		float gap = point->position.m128_f32[3] - distance;
-		float margin = -property->bias - gap;
-		float shift = contact_minimum(distance * -0.050000012f, input->maximum_shift);
-		float adjusted_distance = distance + shift;
-#endif
 		float separation = gap - shift;
-		if (shift + shift + 0.001f < margin)
+		if (shift + shift + k_havok_contact_correction_margin < margin)
 		{
-#if GAME_BUILD
-			adjusted_distance = PORT_ROUNDED(adjusted_distance - margin);
-#else
 			adjusted_distance -= margin;
-#endif
+			PORT_ROUND(adjusted_distance);
 			separation += margin;
 		}
-		if (fabs(separation) < 1.0e-10f)
+		if (fabs(separation) < k_havok_contact_separation_cutoff)
 			separation = 0.0f;
 		property->distance = adjusted_distance < 0.0f ? adjusted_distance : 0.0f;
 		position_sum = _mm_add_ps(position_sum, point->position);
 		normal_sum = _mm_add_ps(normal_sum, point->normal);
-		row->linear.m128_f32[3] = havok_contact_negate_separation(separation) * input->error_scale;
+		row->linear.m128_f32[k_havok_row_error_lane] = havok_contact_negate_separation(separation) * input->error_scale;
+
+		// A nonzero flag pairs this normal with the previous one.
 		if (!property->flags)
 		{
 			unsigned long *operation = *(unsigned long * const volatile *)&op;
@@ -606,41 +635,44 @@ void __cdecl havok_contact_build(void const *points_, long count,
 			// Replace the preceding single-row operation with one that solves both normals.
 			float coupling = linear_coupling(row, previous_row, body_a, body_b) * input->coupling_scale;
 			unsigned long *operation = *(unsigned long * const volatile *)&op;
-			operation[-1] = k_havok_contact_normal_pair_opcode;
-			float previous_diagonal = previous_row[0].b.m128_f32[3];
+			// The cursor points at the coupling word, one word past the previous opcode.
+			((s_havok_normal_pair_operation *)(operation - 1))->opcode = k_havok_contact_normal_pair_opcode;
+			float previous_diagonal = previous_row[0].b.m128_f32[k_havok_row_diagonal_lane];
 			// The mixed precision matches the original's code.
-			double current_diagonal = row->b.m128_f32[3];
+			double current_diagonal = row->b.m128_f32[k_havok_row_diagonal_lane];
 			float inverse_determinant = 1.0f / (float)(previous_diagonal * current_diagonal - coupling * coupling);
-			previous_row[0].b.m128_f32[3] = inverse_determinant * current_diagonal;
-#if GAME_BUILD
-			inverse_determinant = PORT_ROUNDED(inverse_determinant); /* The original stores it after the first product. */
-#endif
-			row->b.m128_f32[3] = inverse_determinant * previous_diagonal;
-			*(float *)operation = -(inverse_determinant * coupling);
+			previous_row[0].b.m128_f32[k_havok_row_own_factor_lane] = inverse_determinant * current_diagonal;
+			PORT_ROUND(inverse_determinant); /* stored after the first product */
+			row->b.m128_f32[k_havok_row_own_factor_lane] = inverse_determinant * previous_diagonal;
+			((s_havok_normal_pair_operation *)(operation - 1))->coupling = -(inverse_determinant * coupling);
 			havok_contact_advance_operation_cursor(op, operation);
 		}
 	}
+
 	// The mean friction coefficient scales the total normal impulse.
 	float friction_limit = (total_friction * inverse_count) * total_impulse;
 	if (friction_limit > 0.0f)
 	{
-		// The contacts share one normal for friction.
+		// The contacts share one normal for friction. If the sum nearly cancels, the first normal
+		// stands in. A short fallback disables friction for this step.
 		float normal_length_squared = sum_three(_mm_mul_ps(normal_sum, normal_sum));
 		__m128 normal;
-		if ((inverse_count * inverse_count) * normal_length_squared > 0.9999f)
+		if ((inverse_count * inverse_count) * normal_length_squared > k_havok_agreed_mean_normal_length_squared)
 			normal = points->normal;
-		else if (normal_length_squared > 0.1f)
+		else if (normal_length_squared > k_havok_minimum_normal_sum_length_squared)
 			normal = normalized_axis(normal_sum);
 		else
 		{
 			normal = points->normal;
-			if (sum_three(_mm_mul_ps(normal, normal)) < 0.9f)
+			if (sum_three(_mm_mul_ps(normal, normal)) < k_havok_minimum_fallback_normal_length_squared)
 			{
 				normal = _mm_setzero_ps();
 				normal.m128_f32[1] = 1.0f;
 				friction_limit = 0.0f;
 			}
 		}
+
+		// The two tangents span the contact surface. The first starts with the tangent stored for this pair.
 		float tangent_length_squared;
 		bool retry;
 		do
@@ -648,7 +680,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 			// Rebuilding a degenerate tangent sets the friction limit to zero for this step.
 			state->tangent_b = cross_axis(state->tangent_a, normal);
 			tangent_length_squared = sum_three(_mm_mul_ps(state->tangent_b, state->tangent_b));
-			retry = !(tangent_length_squared > 0.001f);
+			retry = !(tangent_length_squared > k_havok_minimum_tangent_length_squared);
 			if (retry)
 			{
 				long smallest = 0, first = 1, second = 2;
@@ -665,9 +697,10 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		} while (retry);
 		state->tangent_b = normalized_axis(state->tangent_b);
 		state->tangent_a = cross_axis(normal, state->tangent_b);
+
 		// Sliding friction acts at the centre of the contacts.
 		__m128 inverse_count_lane = _mm_set_ss(inverse_count);
-		__m128 mean_point = _mm_mul_ps(_mm_shuffle_ps(inverse_count_lane, inverse_count_lane, 0), position_sum);
+		__m128 mean_point = _mm_mul_ps(_mm_shuffle_ps(inverse_count_lane, inverse_count_lane, k_shuffle_splat_x), position_sum);
 		row->linear = _mm_load_ps((float const *)&state->tangent_a);
 		__m128 relative_a = _mm_sub_ps(mean_point, body_a->center);
 		__m128 relative_b = _mm_sub_ps(mean_point, body_b->center);
@@ -687,12 +720,14 @@ void __cdecl havok_contact_build(void const *points_, long count,
 			first_tangent_axis_a = _mm_load_ps((float const *)&row->a);
 			row->b = result_b;
 		}
-		float diagonal = body_a->inverse_inertia.m128_f32[3] + body_b->inverse_inertia.m128_f32[3] + k_havok_solver_diagonal_epsilon;
+		float diagonal = body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
+			+ body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane] + k_havok_solver_diagonal_epsilon;
 		diagonal += sum_three(angular_diagonal_terms(first_tangent_axis_a, row->b, body_a, body_b));
-		row->b.m128_f32[3] = diagonal;
-		row->a.m128_f32[3] = 1.0f / diagonal;
-		row->linear.m128_f32[3] = state->tangent_bias_a * input->error_scale;
+		row->b.m128_f32[k_havok_row_diagonal_lane] = diagonal;
+		row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / diagonal;
+		row->linear.m128_f32[k_havok_row_error_lane] = state->tangent_bias_a * input->error_scale;
 		++row;
+
 		// The second tangent resists sliding perpendicular to the first.
 		row->linear = state->tangent_b;
 		relative_a = _mm_sub_ps(mean_point, body_a->center);
@@ -713,32 +748,33 @@ void __cdecl havok_contact_build(void const *points_, long count,
 			second_tangent_axis_a = _mm_load_ps((float const *)&row->a);
 			row->b = result_b;
 		}
-		diagonal = body_a->inverse_inertia.m128_f32[3] + body_b->inverse_inertia.m128_f32[3] + k_havok_solver_diagonal_epsilon;
+		diagonal = body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]
+			+ body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane] + k_havok_solver_diagonal_epsilon;
 		diagonal += sum_three(angular_diagonal_terms(second_tangent_axis_a, row->b, body_a, body_b));
-		row->b.m128_f32[3] = diagonal;
-		row->a.m128_f32[3] = 1.0f / diagonal;
-		row->linear.m128_f32[3] = state->tangent_bias_b * input->error_scale;
+		row->b.m128_f32[k_havok_row_diagonal_lane] = diagonal;
+		row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / diagonal;
+		row->linear.m128_f32[k_havok_row_error_lane] = state->tangent_bias_b * input->error_scale;
 		++row;
+
 		// The solver treats both directions of sliding together.
 		float coupling;
 		havok_contact_compute_tangent_coupling(coupling, row - 1, row - 2, body_a, body_b);
 		float maximum_friction = friction_limit * input->friction_scale;
 		s_havok_contact_friction_operation *friction_op = (s_havok_contact_friction_operation *)op;
 		friction_op->opcode = k_havok_contact_friction_opcode;
-		float first_diagonal = row[-2].b.m128_f32[3];
-		float second_diagonal = row[-1].b.m128_f32[3];
+		float first_diagonal = row[-2].b.m128_f32[k_havok_row_diagonal_lane];
+		float second_diagonal = row[-1].b.m128_f32[k_havok_row_diagonal_lane];
 		float inverse_determinant = 1.0f / (first_diagonal * second_diagonal - coupling * coupling);
-		row[-2].b.m128_f32[3] = inverse_determinant * second_diagonal;
-#if GAME_BUILD
-		inverse_determinant = PORT_ROUNDED(inverse_determinant); /* The original stores it after the first product. */
-#endif
-		row[-1].b.m128_f32[3] = inverse_determinant * first_diagonal;
+		row[-2].b.m128_f32[k_havok_row_own_factor_lane] = inverse_determinant * second_diagonal;
+		PORT_ROUND(inverse_determinant); /* stored after the first product */
+		row[-1].b.m128_f32[k_havok_row_own_factor_lane] = inverse_determinant * first_diagonal;
 		friction_op->results = &state->tangent_impulse_a;
 		friction_op->coupling = -(inverse_determinant * coupling);
 		friction_op->maximum = maximum_friction;
 		friction_op->result_stride = k_havok_solver_result_stride;
+
 		// The two tangents use five words. Turning friction adds the radius as a sixth.
-		unsigned long *next_op = op + 5;
+		unsigned long *next_op = op + k_havok_contact_friction_operation_size / (long)sizeof(*op);
 		if (count > 1)
 		{
 			bool radius_valid = true;
@@ -751,21 +787,22 @@ void __cdecl havok_contact_build(void const *points_, long count,
 				{
 					__m128 distance = _mm_sub_ps(point->position, mean_point);
 					__m128 square = _mm_mul_ps(distance, distance);
-					__m128 xy = _mm_add_ss(_mm_shuffle_ps(square, square, 0x55), square);
-					__m128 squared = _mm_add_ss(_mm_shuffle_ps(square, square, 0xaa), xy);
+					__m128 xy = _mm_add_ss(_mm_shuffle_ps(square, square, k_shuffle_splat_y), square);
+					__m128 squared = _mm_add_ss(_mm_shuffle_ps(square, square, k_shuffle_splat_z), xy);
 					__m128 root = _mm_sqrt_ss(squared);
 					float length;
 					_mm_store_ss(&length, root);
 					state->radius += length;
 				}
 				state->radius *= inverse_count;
-				if (state->radius < 1.0e-6f)
+				if (state->radius < k_havok_minimum_spin_radius)
 				{
 					radius_valid = false;
 					break;
 				}
 				state->flags &= ~k_havok_friction_radius_outdated_flag;
 			}
+
 			// Spaced contacts can resist twisting about the shared normal.
 			if (radius_valid)
 			{
@@ -773,15 +810,15 @@ void __cdecl havok_contact_build(void const *points_, long count,
 				havok_contact_store_local_axis(angular_row->a, normal, body_a);
 				__m128 negative_normal = _mm_xor_ps(normal, *(__m128 const *)solver_sign_bits);
 				store_body_axis(angular_row->b, negative_normal, body_b);
-				angular_row->a.m128_f32[3] = 1.0f / (sum_three(angular_diagonal_terms(
+				angular_row->a.m128_f32[k_havok_row_mass_lane] = 1.0f / (sum_three(angular_diagonal_terms(
 					angular_row->a, angular_row->b, body_a, body_b)) + k_havok_solver_diagonal_epsilon);
 				float inverse_radius = 1.0f / state->radius;
 				havok_contact_store_friction_radius(friction_op->radius, state->radius);
 				friction_op->opcode = k_havok_contact_friction_with_spin_opcode;
-				angular_row->a.m128_f32[3] *= inverse_radius;
-				angular_row->b.m128_f32[3] = state->angular_bias * input->error_scale;
+				angular_row->a.m128_f32[k_havok_row_mass_lane] *= inverse_radius;
+				angular_row->b.m128_f32[k_havok_row_error_lane] = state->angular_bias * input->error_scale;
 				row = (s_havok_linear_jacobian_row *)(angular_row + 1);
-				next_op = (unsigned long *)friction_op + 6;
+				next_op = (unsigned long *)friction_op + k_havok_spin_friction_operation_size / (long)sizeof(*op);
 			}
 			else
 			{

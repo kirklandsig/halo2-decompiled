@@ -1,5 +1,7 @@
 /* How a biped moves, jumps, lands, fights and falls. The object callbacks also track ground contact,
-   place the biped after a vehicle exit and supply its collision and aiming shapes. */
+   place the biped after a vehicle exit and supply its collision and aiming shapes.
+   biped_tick_movement_and_animation prepares the move. biped_late_update handles the results
+   after physics. A fallen biped can become a ragdoll, a body of jointed parts. */
 
 #ifndef BIPEDS_H
 #define BIPEDS_H
@@ -51,13 +53,14 @@ void __stdcall biped_on_physics_detached(long biped_object_index);
    count as seen. A fast lunge skips this check and can force a crouch. */
 void __fastcall biped_set_melee_target(long biped_object_index, long target_index, bool fast_lunge);
 
-/* Updates movement and animation and reports activity this tick. Does nothing and returns false
-   without a physics component. */
+/* Updates movement and animation and returns true when the object system must keep the biped awake.
+   Without a physics component it does nothing and returns false. */
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
 
 /* Updates crouch, takeoff and ground contact after physics and starts landing recovery.
-   With a physics component, it also checks for long fall dialogue and kill volumes.
-   A kill volume deals fatal damage when the root is awake, except on a distributed client.
+   Only a biped with a physics component gets these updates and the checks for long fall dialogue
+   and kill volumes. A kill volume deals fatal damage when the root object is awake, except on a
+   distributed client.
    The movement tick checks for a fatal speed of descent. This function always clears the external
    force flag. */
 void __stdcall biped_late_update(long biped_object_index);
@@ -110,6 +113,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place);
    at random. The byte can wrap. */
 void __fastcall biped_start_stun(long biped_object_index);
 
+/* Returns true while the stun timer has ticks left. */
 bool __fastcall biped_is_stunned(long biped_object_index);
 
 /* Ends the recovery from a landing. */
@@ -121,7 +125,8 @@ void __fastcall biped_on_platform_removed(long biped_object_index);
 /* Applies the jump velocity and returns true on takeoff.
    Raises the speed along the biped's up vector if it falls short of the jump speed relative to the
    platform. Airborne bipeds and hard landings block takeoff. Stun weakens a player's jump.
-   An actor on foot can substitute a saved launch velocity. */
+   An actor on foot can substitute a saved launch velocity. For an actor without a replacement,
+   takeoff adds the platform velocity a second time. */
 bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 
 /* Puts a dying biped into fallen physics and, on entering it, saves the hit if given both a node and a
@@ -138,8 +143,8 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, 
    _biped_physics_ragdoll for a dead one, otherwise _biped_physics_flying or _biped_physics_walking. */
 long __fastcall biped_get_default_physics_mode(long biped_index);
 
-/* Returns the nearer reachable target or NONE. When both are closer than 0.6 units, prefers the smaller
-   yaw from aim. Ties keep previous_index. */
+/* Returns the nearer reachable target or NONE if neither is reachable. When both gaps are below
+   0.6 units, prefers the smaller absolute yaw from aim. Ties keep previous_index. */
 long __stdcall biped_choose_melee_target(long unit_index, long object_index, long previous_index);
 
 #endif

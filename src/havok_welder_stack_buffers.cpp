@@ -63,8 +63,9 @@ void c_havok_tree_penetration_query::havok_reversed_convex_welder_penetrations(
 	havok_tree_agent_penetrations(convex_body, &child, input, &swapped);
 }
 
-// The cached agents find the closest points with the unwrapped tree as the second body.
-// The collector swaps the bodies back and adjusts the contact point and normal.
+// Finds the closest points between the wrapped tree and the convex body.
+// The cached agents take the unwrapped tree second. The collector restores the caller's
+// body order, moves the contact point to the other body and reverses the normal.
 // @retail 0x2f9dc0
 void c_havok_tree_closest_points::havok_reversed_convex_welder_proximity(
 	void const *wrapper_body, void const *convex_body, void const *input, void *collector)

@@ -6,7 +6,8 @@
 class c_contact_query_bounds_volume;
 struct c_contact_query_bounds_info;
 
-/* Copies the filter and both corners. The list of overlapping bodies starts empty. */
+/* Creates and returns a box query volume on the heap from info. Copies the filter and both corners.
+   The list of overlapping bodies starts empty. */
 c_contact_query_bounds_volume *__cdecl havok_box_volume_create(c_contact_query_bounds_info const *info);
 
 #endif

@@ -30,7 +30,8 @@ long __fastcall font_cache_get_character(long font_slot, long character, s_font_
    unavailable pixels. */
 bool __fastcall font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags);
 
-/* Gets a character's header once both the header and the pixels are loaded, or else NULL. */
+/* Returns the checked character header once the pixel read finishes, or NULL until then.
+   A short pixel read also counts as finished. */
 s_font_character_header *__fastcall font_cache_get_character_header(
 	long font_slot, long character, s_font_cache_flags flags);
 
@@ -39,10 +40,8 @@ s_font_character_header *__fastcall font_cache_get_character_header(
    check how many pixels it writes. The PC version also returns false if the header's width
    and height or the decoded data give more than k_font_character_pixel_limit. */
 bool __fastcall font_cache_character_copy_pixels(long datum_index, void *destination);
-#if GAME_BUILD
 /* The room that the caller has, in pixels. */
 enum { k_font_character_pixel_limit = 4096 };
-#endif
 
 /* Create and free the lookup table, the character records and the predictions. The pixels have a
    lifetime of their own (font_cache_pixels_initialize). */

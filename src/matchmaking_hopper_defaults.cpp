@@ -18,6 +18,7 @@
 #include "utf8_string.h"
 #include "matchmaking_hopper.h"
 #include "value_limits.h"
+#include "ui_definition.h"
 
 enum
 {
@@ -96,17 +97,6 @@ CHECK_SIZE(s_built_hopper, sizeof(s_matchmaking_hopper));
 CHECK_OFFSET(s_built_hopper, required_level, offsetof(s_matchmaking_hopper, required_level));
 CHECK_OFFSET(s_built_hopper, settings, offsetof(s_matchmaking_hopper, players));
 
-/* The shared interface settings select one string list for both hopper names and descriptions. This short view of
-   s_user_interface_shared_globals (ui_definition.h) has only game_variant_strings.tag_index, under the name
-   string_list_index. The whole record would bring the headers of the menu windows into this file. */
-struct s_hopper_strings_view
-{
-	byte unknown00[0x1c];
-	long string_list_index;
-};
-
-struct s_user_interface_shared_globals *ui_mode_definition_get(void);
-
 /* Copies one string of the table into the buffer as UTF-16. The buffer stays untouched if the table is unloaded.
    This is the inline form of string_table_get_string. */
 __forceinline void hopper_string_table_get(s_string_table *table, long first, long count, long string_handle, word *buffer)
@@ -135,7 +125,8 @@ __forceinline void hopper_string_get(long tag_index, long string_handle, word *b
 }
 
 /* Fills in the settings common to all built-in hoppers, including level limits and start delays.
-   With a UI string list and a loaded table, every language slot receives the text in the current language.
+   The UI supplies one string list for both names and descriptions. With the list and its table loaded,
+   every language slot receives the text in the current language.
    The gap between a player's level and the highest permitted opponent level grows in steps,
    then shrinks as the player approaches the level cap. */
 // @retail 0x1936e0
@@ -144,17 +135,17 @@ void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper
 	long gather_time_limit_milliseconds, long name_string)
 {
 	word text[k_localized_text_capacity];
-	s_hopper_strings_view *strings;
+	s_user_interface_shared_globals *shared_globals;
 	long i;
 
 	text[0] = 0;
 	hopper->type = type;
 	hopper->map_status = _hopper_map_status_unknown;
 	hopper->identifier = identifier;
-	strings = (s_hopper_strings_view *)ui_mode_definition_get();
-	if (strings && strings->string_list_index != NONE)
+	shared_globals = ui_mode_definition_get();
+	if (shared_globals && shared_globals->game_variant_strings.tag_index != NONE)
 	{
-		long string_list_index = strings->string_list_index;
+		long string_list_index = shared_globals->game_variant_strings.tag_index;
 
 		for (long name_index = 0; name_index < k_language_count; ++name_index)
 		{

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The clock of the game, which turns the real time of each frame into whole ticks and can run slower or
-   faster. Start at game_time_compute_frame_ticks, near the end. */
+/* The game clock turns the real time of each frame into whole ticks and can run slower or faster.
+   Start at game_time_compute_frame_ticks. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,6 +16,7 @@
 enum
 {
 	k_local_tick_limit_seconds = 5,
+	k_queue_difference_limit = 7,
 	k_queued_ticks_to_keep = 1
 };
 
@@ -25,6 +26,7 @@ enum
 #define k_normal_game_speed 1.0f
 #define k_frame_ticks_at_normal_speed 2.0f
 
+// Reserves and clears the clock in game state memory.
 // @retail 0x146550
 void game_time_globals_allocate(void)
 {
@@ -49,6 +51,7 @@ void game_time_globals_initialize(void)
 	globals->active = true;
 }
 
+// Marks the clock inactive without clearing its tick count.
 // @retail 0x146610
 void game_time_stop(void)
 {
@@ -74,6 +77,7 @@ real game_time_get_seconds(void)
 	return 0.0f;
 }
 
+// Returns the stored tick count even after the clock stops.
 // @retail 0x146650
 long game_time_clock_tick_count(void)
 {
@@ -111,7 +115,7 @@ static __forceinline void game_time_apply_speed(real speed)
 
 /* Returns the number of ticks the simulation allows now. Sets the output to true when the count
    comes from the client's queue of updates sent by another machine. */
-long simulation_get_available_ticks(bool *synchronous);
+long simulation_get_available_ticks(bool *ticks_from_queue);
 PRIVATE void game_time_set_speed_internal(real speed);
 
 // Writes the scaled frame time in seconds to elapsed and the whole tick count to ticks_due.
@@ -122,13 +126,13 @@ PRIVATE void game_time_set_speed_internal(real speed);
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
 	s_game_time_globals *globals = g_game_time_globals;
-	s_current_game *options = g_current_game;
+	s_current_game *game = g_current_game;
 	long ticks = 0;
 	real elapsed_seconds = 0.0f;
 	real leftover = 0.0f;
 
 	// The clock reads the is_running byte as a bool in both tests to match the original's code.
-	if (options && *(bool *)&options->is_running)
+	if (game && *(bool *)&game->is_running)
 	{
 		// Advance a speed change in real time, even during a pause.
 		if (globals->speed_duration > 0.0f)
@@ -147,7 +151,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			}
 		}
 
-		if (*(bool *)&options->is_running && !globals->is_paused && globals->scale > 0.0f)
+		if (*(bool *)&game->is_running && !globals->is_paused && globals->scale > 0.0f)
 		{
 			bool ticks_from_queue = false;
 			bool in_cutscene = false;
@@ -158,7 +162,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			{
 				in_cutscene = true;
 			}
-			long mode = options->simulation_mode;
+			long mode = game->simulation_mode;
 			bool networked = false;
 			if (mode >= k_first_network_simulation_mode && mode <= k_last_network_simulation_mode)
 			{
@@ -200,7 +204,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			bool use_maximum_ticks = true;
 			if (ticks_from_queue)
 			{
-				if (candidate_ticks <= maximum_ticks && candidate_ticks + 7 >= maximum_ticks &&
+				if (candidate_ticks <= maximum_ticks && candidate_ticks + (long)k_queue_difference_limit >= maximum_ticks &&
 					candidate_ticks + k_queued_ticks_to_keep >= maximum_ticks &&
 					candidate_ticks + k_queued_ticks_to_keep <= maximum_ticks)
 				{
@@ -292,6 +296,7 @@ void game_time_clock_blend_rates(real initial_speed, real speed, real duration)
 	}
 }
 
+// Applies one step of a timed speed change.
 // @retail 0x146980
 PRIVATE void game_time_set_speed_internal(real speed)
 {

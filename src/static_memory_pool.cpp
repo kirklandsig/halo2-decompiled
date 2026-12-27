@@ -21,8 +21,9 @@ void static_memory_pool_mark_initialized(void)
 	g_static_memory_pool.flags.legacy.initialized_byte = true;
 }
 
-// Cuts a named pool of records from the static memory, on a 4-byte boundary, and adds its size to the
-// checksum. It does not check that the block has room. The caller must make the pool valid.
+// Cuts a named pool of records from the static memory, on a 4-byte boundary, adds its size to the
+// checksum and returns it. It does not check that the block has room. The caller must activate the
+// pool (set valid and clear its records with record_pool_release_all) before allocating records.
 // @retail 0x11cc20
 s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *name, long record_size)
 {

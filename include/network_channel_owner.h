@@ -10,9 +10,13 @@
 class c_network_channel_owner
 {
 public:
-	/* Return true if the live session accepts this channel. A peer accepts only the host's
-	   channel. The host accepts any member's channel. Both tests use this rule. */
-	virtual bool channel_is_host_or_local(long channel_index) { return false; }
+	/* accepts_channel returns true if the observer should send a packet to keep an idle
+	   channel open. channel_is_trusted returns true if the channel qualifies for a target
+	   packet rate and extra traffic during a bandwidth probe.
+	   A live session uses the same rule for both tests. A peer accepts only the host's
+	   channel. The host accepts any member's channel. The simulation's lifecycle watcher
+	   accepts every channel it owns. */
+	virtual bool accepts_channel(long channel_index) { return false; }
 	virtual bool channel_is_trusted(long channel_index) { return false; }
 
 	/* Return true if the observer may retry the connection to this member.

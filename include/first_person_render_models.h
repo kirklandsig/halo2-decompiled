@@ -11,13 +11,21 @@
 
 enum { k_first_person_model_limit = 4 };
 
+/* Values of render_flags in s_first_person_model. Bit 0 draws the model with a reduced depth range, so that it does
+   not cut into walls. */
+enum
+{
+	k_body_render_flags = 0,
+	k_arms_and_weapon_render_flags = 1,
+};
+
 /* first_person_weapons_get_models reserves the first slot for the arms shared by both weapons,
    then adds the visible weapons and finally the body if visible. */
 struct s_first_person_model
 {
 	long render_model_index;
 	long object_index; /* object that supplies this model */
-	long render_flags; /* 1 for arms and weapons, 0 for the body */
+	long render_flags; /* k_arms_and_weapon_render_flags or k_body_render_flags */
 	transform4x3f nodes[MAXIMUM_FIRST_PERSON_NODES];
 };
 CHECK_SIZE(s_first_person_model, 0xd0c);

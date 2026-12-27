@@ -182,7 +182,8 @@ public:
 	/* Clears the pending and received masks and the send times for a new view. */
 	void reset(c_control_relevance_source *new_source);
 
-	/* Copies the most recent control once. Returns false without touching packet if none is waiting. */
+	/* Returns true if it copies the latest control for this slot and clears its received bit.
+	   Returns false without touching packet if none is waiting. */
 	bool take_received_control(long index, s_simulation_control_packet *packet);
 
 	/* Copies the motion for this control slot, replacing any motion still waiting to be sent. */
@@ -220,7 +221,8 @@ public:
 	virtual long payload_size() { return 0; }
 	virtual long entity_count() { return 0; }
 
-	/* An event that can still be sent during deletion holds its entities until it leaves the queue. */
+	/* Returns true if the event can still be sent while its entities await deletion.
+	   Such an event holds its entities until it leaves the queue. */
 	virtual bool allows_pending_deletion() { return false; }
 	virtual bool applies_to_recipient(s_simulation_event_header *event,
 		s_replication_observer_set *observers) { return false; }
@@ -357,7 +359,8 @@ public:
 	c_replication_event_channel() : is_initialized(0) {}
 	~c_replication_event_channel();
 
-	/* True only for events still waiting to be sent. */
+	/* Returns true if any event still waits to be sent to this machine.
+	   Events already in flight do not count. */
 	virtual bool has_pending_work();
 
 	/* Drops expired events and offers those with positive priority that are not already in flight. */
@@ -593,7 +596,7 @@ s_replication_event_node *replication_node_free(s_replication_event_node *node, 
 
 /* Returns the world slot for this machine and user slot (0 to 3), or NULL. The gamepad index is separate. */
 s_replication_world_player *__stdcall simulation_world_find_player_by_user(
-	void *table, s_machine_address *address, long user_index);
+	void *world_address, s_machine_address *address, long user_index);
 
 /* Returns the unit for a player or actor control slot, or NONE for an empty slot or missing unit. */
 long simulation_world_get_controlled_unit(void *world, long index);
@@ -609,7 +612,8 @@ void __stdcall simulation_object_get_update_interval(long object_index,
 bool replication_entity_write_creation(
 	c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);
 
-/* Sends only the handle after the message type. */
+/* Writes a deletion and returns true if the message fits while leaving the reserved bits free.
+   Only the entity handle follows the message type. */
 bool replication_entity_write_deletion(
 	c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
 
@@ -618,11 +622,13 @@ bool replication_entity_write_deletion(
 bool replication_entity_write_chain_creation(
 	c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);
 
-/* Sends the handles in the order the receiver must match before deleting the chain. */
+/* Writes a chain deletion and returns true if the message fits while leaving the reserved bits free.
+   The receiver must match the handles in the order sent before deleting the chain. */
 bool replication_entity_write_chain_deletion(
 	c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
 
-/* Records only the pending fields the entity definition actually wrote. */
+/* Writes an entity update and returns true if the entity definition successfully writes at least
+   one field and the reserved bits remain free. Records only the pending fields actually written. */
 bool replication_entity_write_update(
 	c_replication_entity_channel *self, long index, s_bitstream *stream, long observers, long reserved_bits);
 

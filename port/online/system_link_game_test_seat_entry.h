@@ -385,7 +385,7 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	s_player_action_target offer = {};
 	player_find_interaction_target(own, &offer);
 	check_priority = offer.reference.kind;
-	check_seat = offer.reference.slot;
+	check_seat = offer.reference.vehicle_seat_index;
 	check_object = offer.reference.index;
 	if (check_priority >= _interaction_friendly_occupied_seat && check_priority <= _interaction_boarding_seat)
 		check_offered++;

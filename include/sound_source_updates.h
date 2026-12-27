@@ -17,8 +17,10 @@ extern dword g_sound_audible_clusters[k_game_cluster_mask_words];
    to that center in world units. With no portals, return NONE and write the largest float. */
 long __fastcall sound_cluster_find_nearest_portal(long cluster_index, point3f const *point, real *distance);
 
-/* Sets the animation of the unit in each active impulse slot to the time since the starting game tick. Frees the slot
-   if the unit is gone or that time exceeds the calculated duration of the sound by more than ten ticks. */
+/* Sets the animation of the unit in each active impulse slot to the time since the starting game tick. Impulse slots
+   track one-shot script and dialogue sounds (g_object_looping_sound_globals->slots), and an active slot holds a unit
+   to animate. Frees the slot if the unit is gone or that time exceeds the calculated duration of the sound by more
+   than ten ticks. */
 void __fastcall sound_impulse_update_unit_animations(void);
 
 /* Marks the clusters from which sound reaches an active listener. A distance of 256 stands for out of

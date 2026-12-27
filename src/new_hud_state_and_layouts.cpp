@@ -3,6 +3,8 @@
    sounds, player colors, score text and the conditions and inputs that decide what each widget shows.
    A status (s_hud_player_status) is a snapshot of one player's unit, weapons and score. A layout is a tag
    that lists widgets: the images, texts and screen effects shown for a weapon, the score, the unit or its seat.
+   The layout code passes the status and widget records as bytes. Each widget selects four numbers
+   that its shader reads together as a color.
    Start at new_hud_update at the end for the state, or at new_hud_status_is_loaded and new_hud_status_draw
    for the layouts. */
 
@@ -63,7 +65,6 @@
 #include "value_limits.h"
 
 /* The timing of the warning icons, in seconds. k_warning_icon_fades_per_second is one over the fade. */
-#define k_warning_icon_flash_seconds 0.5f
 #define k_warning_icon_fade_seconds 0.66f
 #define k_warning_icon_fades_per_second 1.5151515f
 #define k_ammunition_warning_repeat_seconds 5.0f
@@ -74,6 +75,8 @@ enum { k_new_ammunition_warning_flashes = 3 };
 /* A shield below the first of these sounds its warning, and below the second starts a blinking input. */
 #define k_low_shield_sound_fraction 0.25f
 #define k_low_shield_blink_fraction 0.2f
+
+#define k_hud_lead_per_second 2.0f
 
 /* The HUD holds the old shield level this long after a drop. */
 #define k_shield_drop_hold_seconds 0.5f
@@ -136,7 +139,7 @@ void new_hud_lower_shown_shield(long player_index, real amount)
 	}
 }
 
-// Clears the HUD status last drawn for a local player, which is drawn again while a new one still loads.
+// Clears the saved display for a local player, leaving no old layouts to draw while the new ones load.
 // @retail 0x13ac42
 void new_hud_clear_drawn_status(long user_index)
 {
@@ -203,12 +206,14 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 		if (g_current_game->game_type == _game_state_multiplayer && status->shield_vitality >= 1.0f)
 			flags &= ~k_hud_sound_shield_falling_flag;
 	}
+	// The sound code updates only the low word of the active mask.
 	new_hud_apply_sound_flags(user_index, flags, &g_hud_tag_settings->sounds,
 		user->warning_sound_indices, (word *)&user->active_sound_mask);
 }
 
-// Describes what the unit aims at: whether it is a unit that is not hostile, and with a full aim the marks of
-// the target on its model. A trackable target counts at full aim while either hand's weapon with a layout is charged.
+// Sets the HUD flags for the object the unit aims at. One flag identifies a non-hostile unit.
+// At full aim the HUD copies two flags from the selected target on the object's model.
+// It also marks a trackable target at full aim if either hand holds a charged weapon with a HUD layout.
 // @retail 0x13b164
 void new_hud_status_set_target_flags(long object_index, s_hud_player_status *status)
 {
@@ -217,12 +222,13 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 	status->target_flags = 0;
 	if (aim->target_object_index != NONE)
 	{
-		s_unit_record *target = (s_unit_record *)object_try_get(aim->target_object_index, NONE);
+		s_object_common_datum *target = (s_object_common_datum *)object_try_get(aim->target_object_index, NONE);
 		if (target)
 		{
 			s_object_definition *definition =
 				(s_object_definition *)g_tag_instances[target->definition_index & k_tag_index_mask].bytes;
-			if (((1 << target->object_type) & k_object_unit_mask) && !game_is_team_hostile(unit->team, target->team))
+			if (((1 << target->object_type) & k_object_unit_mask) &&
+				!game_is_team_hostile(unit->team, ((s_unit_record *)target)->team))
 				status->target_flags |= k_hud_target_not_hostile_flag;
 			long model_index = definition->model_tag_index;
 			if (model_index != NONE && aim->target_marker_index != NONE &&
@@ -239,16 +245,17 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 				}
 			}
 		}
+		// Tracking uses the object and marker indices at the start of the aim record.
 		if (((status->primary_weapon_layout_index != NONE && status->primary_weapon.is_charged) ||
 			(status->secondary_weapon_layout_index != NONE && status->secondary_weapon.is_charged)) &&
 			weapon_charged_shot_can_track((s_weapon_target_reference *)aim) &&
-				aim->primary_aim_strength >= k_full_aim_strength)
+			aim->primary_aim_strength >= k_full_aim_strength)
 			status->target_flags |= k_hud_target_trackable_flag;
 	}
 }
 
 // Reads the four numbers that a widget selects from the status and from its weapon. A weapon that is missing and
-// a selector without a case give zero.
+// a selector without a case give zero. The two conditional clocks give game time or zero.
 // @retail 0x13ad48
 void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *values, byte const *status_data,
 	s_hud_weapon_record const *weapon)
@@ -271,6 +278,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case _hud_input_opacity:
 			value = new_hud_get_opacity(user_index);
 			break;
+		// These values come from the player's status even when the widget has no weapon.
 		case _hud_input_shield:
 			value = status->shield_vitality;
 			break;
@@ -284,24 +292,25 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 			value = status->selected_grenade_count == 0 ? 1.0f : 0.0f;
 			break;
 		case _hud_input_first_grenade_count:
-			value = status->grenade_count_0;
+			value = status->first_grenade_count;
 			break;
 		case _hud_input_second_grenade_count:
-			value = status->grenade_count_1;
+			value = status->second_grenade_count;
 			break;
-		case _hud_input_seconds_while_shield_low:
+		case _hud_input_game_seconds_if_shield_low:
 			value = status->shield_vitality < k_low_shield_blink_fraction ?
 				g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 			break;
 		case _hud_input_camouflage_left:
 			value = 1.0f - status->camouflage_spent_fraction;
 			break;
-		case _hud_input_unused_32:
+		case _hud_input_zero_32:
 			value = 0.0f;
 			break;
-		case _hud_input_unused_33:
+		case _hud_input_zero_33:
 			value = 0.0f;
 			break;
+		// Weapon inputs fall back to zero when the weapon is absent.
 		case _hud_input_loaded_rounds:
 			value = weapon ? weapon->loaded_round_count : 0.0f;
 			break;
@@ -324,7 +333,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 			value = weapon && weapon->magazine_capacity ? (real)weapon->loaded_round_count / weapon->magazine_capacity :
 				0.0f;
 			break;
-		case _hud_input_seconds_while_overheated:
+		case _hud_input_game_seconds_if_overheated:
 			value = (weapon ? weapon->is_overheated : false) ?
 				g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 			break;
@@ -334,6 +343,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case _hud_input_target_fraction:
 			value = weapon ? weapon->target_fraction : 0.0f;
 			break;
+		// Scores come from the status, but the lead is the value currently shown on screen.
 		case _hud_input_score_fraction:
 			value = status->score_fraction;
 			break;
@@ -509,6 +519,7 @@ void new_hud_set_colored_player(long player_index)
 	if (player_index != NONE)
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
+		// The player stores the appearance as a block of bytes.
 		new_hud_set_player_colors((s_player_appearance const *)player->appearance);
 	}
 }
@@ -806,9 +817,9 @@ long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const
 	return result;
 }
 
-// Warns of few loaded rounds or a low battery with three flashes, and with one more every five seconds. While
-// the trigger is pressed, a low or empty reserve or battery flashes at once and starts the five seconds anew.
-// A busy magazine suppresses the low reserve reminder.
+// Warns of few loaded rounds or a low battery with three flashes and one more every five seconds.
+// While that warning is active, pressing the trigger requests an immediate flash for a low or empty
+// reserve or battery and restarts the five-second timer. A busy magazine suppresses the low reserve reminder.
 // @retail 0x13aa27
 void new_hud_update_ammunition_warning(long user_index, byte const *weapon_status_data, byte *warning_state_data,
 	long layout_index, byte const *status_data)
@@ -905,9 +916,9 @@ void hud_get_message_text(long string_handle, word *buffer)
 }
 
 // Fills a weapon record of the HUD with the weapon's first magazine, battery, heat, trigger and lock state
-// and returns the layout tag, or NONE, through definition_out.
+// and writes the layout tag index or NONE to layout_index_out.
 // @retail 0x13afa9
-void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_weapon_record *record)
+void new_hud_status_set_weapon(long object_index, long *layout_index_out, s_hud_weapon_record *record)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_weapon_status status;
@@ -930,7 +941,7 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 	record->valid = true;
 	record->target_fraction = status.target_fraction;
 	record->target_position = status.target_position;
-	*definition_out =
+	*layout_index_out =
 		((s_weapon_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->hud_layout_index;
 }
 
@@ -1026,7 +1037,7 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 }
 
 // Draws the visible widgets of a layout: overlays first, then bitmaps, then text. Each gets four inputs from
-// the same status and weapon used to test its conditions.
+// the same status and weapon used to test its conditions. The shader takes the four inputs as a color.
 // @retail 0x13a532
 void new_hud_layout_draw(long layout_index, long user_index, byte const *status_data, long weapon_role)
 {
@@ -1252,7 +1263,7 @@ void __stdcall new_hud_update_local_player(long user_index)
 		real *shown_lead = &user_state->shown_lead;
 		if (*shown_lead != target_lead)
 		{
-			real step = 2.0f / g_game_time_globals->ticks_per_second;
+			real step = k_hud_lead_per_second / g_game_time_globals->ticks_per_second;
 			if (target_lead > *shown_lead)
 			{
 				real next_lead = *shown_lead + step;
@@ -1266,7 +1277,7 @@ void __stdcall new_hud_update_local_player(long user_index)
 		}
 	}
 
-	/* Let the shown shield follow the unit's: at once when it rises, and after a pause when it drops. */
+	/* Hold the old shield level after a drop. A rise above the level still shown ends the hold at once. */
 	long unit_index = local_player_find_unit(user_index);
 	if (unit_index != NONE)
 	{

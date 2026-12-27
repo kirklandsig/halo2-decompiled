@@ -1,4 +1,5 @@
-/* Signs local players in and out of Xbox Live, checks required services and handles online file results. */
+/* Lists the Xbox Live services requested at sign-in, checks logon user status, converts passcode buttons,
+   signs players out and reports online file task results. */
 
 #ifndef ONLINE_LOGON_H
 #define ONLINE_LOGON_H

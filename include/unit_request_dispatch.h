@@ -103,6 +103,7 @@ enum e_unit_request_flags
 	k_unit_request_flinch_flag = 1 << (_unit_request_flinch - k_unit_requests_per_word),
 	k_unit_request_plant_weapon_flag = 1 << (_unit_request_plant_weapon - k_unit_requests_per_word)
 };
+/* Bit 31 (_unit_request_vehicle_board) in the first entry of s_unit_actions::active. */
 #define k_unit_request_vehicle_board_flag 0x80000000
 
 /* Pose recorded by unit_action_start_positioned_pose until the unit leaves it. */

@@ -1,5 +1,6 @@
-/* Menu and HUD text can contain pictures of controls and weapons, emoticons and tokens
-   for live values such as player names, scores and the lobby countdown. */
+/* Defines the glyphs and tokens used in menu and HUD text. The parser turns emoticons into
+   pictures and expands tokens into values such as player names, scores and the lobby countdown.
+   It also replaces private-use characters in received messages with hollow squares. */
 
 #ifndef USER_INTERFACE_TEXT_PARSER_H
 #define USER_INTERFACE_TEXT_PARSER_H
@@ -14,7 +15,7 @@ enum e_text_glyph
 	_text_glyph_straight_face = 0xe002,
 	_text_glyph_tongue_out = 0xe004,
 	_text_glyph_new_content = 0xe007,
-	_text_glyph_e008 = 0xe008,        /* Takes the text color. */
+	_text_glyph_unknown_text_color = 0xe008,  /* The picture is unknown. It takes the text color. */
 	_text_glyph_a_button = 0xe100,
 	_text_glyph_b_button = 0xe101,
 	_text_glyph_x_button = 0xe102,
@@ -67,7 +68,9 @@ enum e_text_glyph
 	_text_glyph_right_stick_frame_2 = 0xe131
 };
 
-/* The substitution table maps these characters to functions that supply the text or control glyph. */
+/* The substitution table maps these characters to functions that supply the text or control glyph.
+   The QoS (quality of service) tokens show network test results, including round-trip time (RTT).
+   A hopper is the set of matchmaking rules for a playlist. */
 enum e_text_token
 {
 	_text_token_map_name = 0xe408,

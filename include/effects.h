@@ -83,7 +83,7 @@ enum
 enum
 {
 	k_effect_location_limit = 32,  /* marker names in the tag */
-	k_effect_event_slot_limit = 16,  /* particle systems of an effect */
+	k_effect_event_slot_limit = 16,  /* slots for systems defined by the effect's own events */
 	k_effect_markers_per_location_limit = 16,
 	k_particle_system_random_count = 2,  /* system random inputs 0 and 1 */
 };
@@ -236,7 +236,7 @@ struct s_effect_part
 	word faces_down : 1;
 	word seeks_free_space : 1;
 	word is_detached : 1;
-	word flag3 : 1;
+	word : 1;
 	word always_places_decal : 1;
 	word : 11;
 	dword base_group_tag;
@@ -419,13 +419,13 @@ struct s_particle_system_datum
 		struct
 		{
 			word is_emitting : 1;
-			word flag1 : 1;
-			word flag2 : 1;
+			word : 1;
+			word : 1;
 			word simulates_particles : 1;
 			word stops_on_first_expiry : 1;
 			word persists_offscreen : 1;
 			word recycles_particles : 1;
-			word flag7 : 1;
+			word : 1;
 			word has_current_emission : 1;
 			word has_previous_emission : 1; /* Read separately by s_particle_system_flags_view in particle_emitter_placement.cpp. */
 			word is_in_sky : 1;
@@ -497,7 +497,8 @@ public:
 	virtual bool dies_at_rest() { return false; }
 	virtual bool dies_on_surface() { return false; }
 	virtual bool dies_on_fog_plane() { return false; }
-	/* No caller asks for this flag of the particle or particle model tag, so its purpose is unknown. */
+	/* Returns true if flag12 is set in the particle or particle model tag.
+	   No caller asks for this flag, so its purpose is unknown. */
 	virtual bool has_flag12() { return false; }
 	virtual bool multiplied() { return false; }
 	virtual bool tinted() { return false; }
@@ -527,7 +528,8 @@ extern s_record_pool *g_particle_location_pool;
 /* The group code of a tag. The low 16 bits of the index are signed here, unlike in TAG_GET. */
 #define TAG_GROUP(index) (g_tag_instances[(short)(index)].group_tag)
 
-/* Returns the live record if the high 16 bits match its salt, or null for NONE or a stale index. */
+/* Returns the live record or null for NONE or a stale index. The high 16 bits must match
+   the salt, which distinguishes successive occupants of the slot. A free slot has salt zero. */
 static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_index)
 {
 	byte *result = 0;
@@ -540,7 +542,8 @@ static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_i
 		{
 			byte *datum = data->data + data->size * index;
 
-			if (*(short *)datum != 0 && *(short *)datum == (datum_index >> k_record_pool_salt_shift))
+			if (((s_record_pool_slot *)datum)->salt != 0 &&
+				((s_record_pool_slot *)datum)->salt == (datum_index >> k_record_pool_salt_shift))
 				result = datum;
 		}
 	}
@@ -554,7 +557,7 @@ static inline void data_make_valid_inlined(s_record_pool *data)
 	record_pool_release_all(data);
 }
 
-/* Reset empties all four particle pools and marks them valid. Invalidation leaves their data intact. */
+/* Empties all four particle pools and marks them valid. */
 static inline void particle_pools_reset(void)
 {
 	data_make_valid_inlined(g_particle_system_pool);
@@ -563,6 +566,7 @@ static inline void particle_pools_reset(void)
 	data_make_valid_inlined(g_particle_location_pool);
 }
 
+/* Marks all four particle pools invalid and leaves their data intact. */
 static inline void particle_pools_invalidate(void)
 {
 	g_particle_location_pool->valid = false;
@@ -577,6 +581,7 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 {
 	c_particle_tag_interface *result = 0;
 
+	/* Only the common view of the virtual methods is defined here. */
 	switch (TAG_GROUP(tag_index))
 	{
 	case _tag_code_particle:

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The size of the smallest part of an update that waits to be sent, for the state of a multiplayer match and
-   for the state that all objects share. The network code gets this size together with the relevance of the
-   update. */
+/* Estimates the bits that the smallest waiting part of an update takes, for the state of a multiplayer match and
+   for the state that all objects share. The network code gets this size together with the relevance of the update.
+   An update sends only the groups of fields that changed. It carries a presence bit for every group, which tells
+   the reader whether that group follows. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,31 +12,32 @@
 
 enum
 {
-	k_no_update_bits = 0x7fffffff,
+	k_no_update_bits = 0x7fffffff, /* larger than every estimate, for no waiting group so far */
 	k_velocity_flags = k_object_linear_velocity_flag | k_object_angular_velocity_flag
 };
 
-// Each estimate includes the presence bits for all fields in its group.
+// The estimate for each group: the presence bits of the whole update plus the group's own bits.
 enum
 {
-	k_teams_update_bits = 0x4a,
-	k_round_state_update_bits = 7,
-	k_game_finished_update_bits = 6,
-	k_current_round_update_bits = 10,
-	k_round_timer_update_bits = 21,
-	k_position_update_bits = 0x3a,
-	k_orientation_update_bits = 0x1f,
-	k_scale_update_bits = 0x11,
-	k_velocity_update_bits = 0x21,
-	k_vitality_update_bits = 0x13,
-	k_dead_update_bits = 0xb,
-	k_regions_update_bits = 0x3e,
-	k_constraints_update_bits = 0x2f
+	k_teams_update_bits = k_match_update_field_count + 69,
+	k_round_state_update_bits = k_match_update_field_count + 2,
+	k_game_finished_update_bits = k_match_update_field_count + 1,
+	k_current_round_update_bits = k_match_update_field_count + 5,
+	k_round_timer_update_bits = k_match_update_field_count + 16,
+	k_position_update_bits = k_object_update_field_count + 48,
+	k_orientation_update_bits = k_object_update_field_count + 21,
+	k_scale_update_bits = k_object_update_field_count + 7,
+	k_velocity_update_bits = k_object_update_field_count + 23,
+	k_vitality_update_bits = k_object_update_field_count + 9,
+	k_dead_update_bits = k_object_update_field_count + 1,
+	k_regions_update_bits = k_object_update_field_count + 52,
+	k_constraints_update_bits = k_object_update_field_count + 37
 };
 
-// Estimates the smallest pending part of s_game_engine_globals_update, including five presence bits.
-// The team estimate is fixed at 74 bits even though the team mask controls how many indices are sent.
-// No pending shared part gives zero. Game types account for their extra fields separately.
+// Returns the estimate for the smallest waiting group of s_game_engine_globals_update, or zero if none waits.
+// The bits of *flags_pointer (k_match_update_teams and the rest) tell which groups wait.
+// The team estimate stays at 74 bits. The writer sends one team index for each base marked in assigned_bases.
+// A game type with fields of its own adds their presence bits to the result. The definition is not used.
 // @retail 0xa4950
 long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition const *definition, dword *flags_pointer)
 {
@@ -57,8 +59,8 @@ long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition con
 	return result;
 }
 
-// Writes the smallest fixed estimate among pending common fields to *result_pointer, or zero for none.
-// Each estimate includes ten presence bits. The actual encoding can vary. For example,
+// Writes the estimate for the smallest waiting group of the fields that all objects share to *result_pointer,
+// or zero if none waits. The definition is not used. The actual encoding can vary. For example,
 // the constraint estimate allows two 16-bit masks, but each mask uses one bit per joint.
 // @retail 0xa6900
 void s_object_update_flags::object_minimum_update_bits(long *result_pointer, c_object_type_definition const *definition) const

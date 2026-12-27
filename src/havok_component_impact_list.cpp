@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Fills the description from which an impact is made, adds an impact to the list of its physics component,
-   and lets go of the impacts of a vehicle's friction point. The impact records are in impacts.h. */
+/* Fills the description from which an impact (a contact record for sounds and effects) is made, adds an
+   impact to the list of its physics component, and releases the impacts of a vehicle's friction point
+   (a ground contact such as a wheel). The impact records are in impacts.h. */
 
 #include "base_definitions.h"
 #include "object_datum.h"
@@ -74,8 +75,9 @@ void havok_component_impact_add(
 	impact_list->count++;
 }
 
-// Drops one reference from every impact with a positive count for this friction point. The shared sound pass sets
-// preserve and skips the whole scan. The first two lines match the original's code.
+// Drops one reference from every impact with a positive count for this friction point. When updating a sound
+// shared by points with the same materials, the caller sets preserve and skips the whole scan. The first two
+// lines match the original's code.
 // @retail 0x2079f0
 void vehicle_release_contact_impacts(long const *object_index, long friction_point_index, bool preserve)
 {

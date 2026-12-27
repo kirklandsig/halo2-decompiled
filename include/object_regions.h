@@ -16,6 +16,7 @@
    one chosen at creation and an s_region_permutation_choice. */
 enum
 {
+	k_region_permutation_none = 0xff,  /* in either array, for a region that shows nothing */
 	k_region_permutation_array_count = 2,
 	k_region_permutation_bytes = k_region_permutation_array_count + (long)sizeof(s_region_permutation_choice)
 };

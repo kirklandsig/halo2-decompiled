@@ -5,7 +5,7 @@
 #include "havok_sweep_sorting.h"
 #include "havok_axis_sweep.h"
 
-extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_sweep_vector_size];
 
 // This view of c_havok_axis_sweep reads the three scale components separately. Its first ten functions only hold the
 // places of those that stand before shift_endpoints in havok_axis_sweep.h, where they have their arguments.
@@ -26,7 +26,7 @@ public:
 
 	__m128 lower_offset;
 	__m128 upper_offset;
-	float scale[3];
+	float scale[k_havok_sweep_axis_count];
 
 	void havok_sweep_move_origin(__m128 const *offset, __m128 *applied, void *clamped);
 };
@@ -45,17 +45,19 @@ void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *offset, __
 	__m128 response;
 	// This writes the rounded displacement in world units to response.
 	shift_endpoints(&reversed, &response, clamped);
-	_mm_store_ps((float *)&lower_offset, _mm_add_ps(lower_offset, response));
+	_mm_store_ps(lower_offset.m128_f32, _mm_add_ps(lower_offset, response));
+	// Each reciprocal is one grid step in world units. The fourth lane has no axis.
 	__m128 reciprocal;
-	((float *)&reciprocal)[0] = 1.0f / scale[0];
-	((float *)&reciprocal)[1] = 1.0f / scale[1];
-	((float *)&reciprocal)[2] = 1.0f / scale[2];
-	((float *)&reciprocal)[3] = 0.0f;
+	reciprocal.m128_f32[0] = 1.0f / scale[0];
+	reciprocal.m128_f32[1] = 1.0f / scale[1];
+	reciprocal.m128_f32[2] = 1.0f / scale[2];
+	reciprocal.m128_f32[3] = 0.0f;
 	upper_offset = _mm_add_ps(lower_offset, reciprocal);
 	*applied = _mm_xor_ps(response, *(__m128 const *)g_havok_vector_sign_mask);
 }
 
-// Moves the origin through the view above.
+// Moves the sweep origin and reports the applied displacement and any clamped endpoints.
+// The sweep view exposes the three grid scales separately.
 void c_havok_axis_sweep::shift_origin(__m128 const *offset, __m128 *applied, void *clamped)
 {
 	((c_havok_sweep_origin_view *)this)->havok_sweep_move_origin(offset, applied, clamped);

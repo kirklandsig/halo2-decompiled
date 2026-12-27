@@ -1,15 +1,17 @@
 /* Decoders read one node's rotation, translation or scale from g_sampling_settings.codec_data
    into *g_animation_decode_output. Each channel index counts earlier nodes that store that component,
-   even those skipped by the node mask. The first byte selects the codec. Offsets are in bytes from it. */
+   even those skipped by the node mask. The first byte selects the codec (the storage format).
+   Offsets are in bytes from it. */
 
 #ifndef ANIMATION_CHANNEL_DECODERS_H
 #define ANIMATION_CHANNEL_DECODERS_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "estimate_instructions.h"
 
-/* The low 12 bits of a run give the key count. The upper bits give the starting index in both
-   the key array and the frame number array. */
+/* A key stores a value at a particular frame. The low 12 bits of a run give the key count.
+   The upper bits give the starting index in both the key array and the frame number array. */
 enum
 {
 	k_animation_key_run_count_bits = 12,
@@ -69,13 +71,6 @@ CHECK_OFFSET(s_animation_keyframe_table, rotation_keys_offset, 0x20);
 CHECK_OFFSET(s_animation_keyframe_table, scale_keys_offset, 0x28);
 CHECK_OFFSET(s_animation_keyframe_table, rotation_runs, 0x30);
 
-/* Approximate the reciprocal length from the squared length repeated in all four lanes. */
-#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0)
-#define QUANTIZED_ROTATION_ROOT PORT_RSQRTPS_XMM0
-#else
-#define QUANTIZED_ROTATION_ROOT rsqrtps xmm0, xmm0
-#endif
-
 /* Normalize the weighted sum of two quantized rotations into a quaternionf.
    Both rotation macros unpack each signed component into the upper half of a 32-bit word.
    Shifting right by 16 with the sign bit preserved gives its value for conversion to a real.
@@ -119,7 +114,7 @@ CHECK_OFFSET(s_animation_keyframe_table, rotation_runs, 0x30);
 	__asm movaps xmm4, xmm0 \
 	__asm shufps xmm4, xmm4, 0x11 \
 	__asm addps xmm0, xmm4 \
-	__asm QUANTIZED_ROTATION_ROOT \
+	__asm ESTIMATE_INVERSE_ROOTS_XMM0 \
 	__asm mov eax, result \
 	__asm mulps xmm1, xmm0 \
 	__asm movaps [eax], xmm1
@@ -145,20 +140,14 @@ CHECK_OFFSET(s_animation_keyframe_table, rotation_runs, 0x30);
 	__asm movaps xmm4, xmm0 \
 	__asm shufps xmm4, xmm4, 0x11 \
 	__asm addps xmm0, xmm4 \
-	__asm QUANTIZED_ROTATION_ROOT \
+	__asm ESTIMATE_INVERSE_ROOTS_XMM0 \
 	__asm mulps xmm1, xmm0 \
 	__asm movaps [eax], xmm1
 
 /* r = an approximate 1 / x, both reals */
-#if GAME_BUILD && defined(PORT_RCPSS_XMM0_FROM)
 #define RECIPROCAL(r, x) \
-	__asm PORT_RCPSS_XMM0_FROM(x) \
+	__asm ESTIMATE_INVERSE_XMM0_FROM(x) \
 	__asm movss r, xmm0
-#else
-#define RECIPROCAL(r, x) \
-	__asm rcpss xmm0, x \
-	__asm movss r, xmm0
-#endif
 
 /* Blends a scale key toward the next one. offset is the number of frames since the key, and reciprocal is one
    divided by the number of frames between the two keys. */
@@ -178,7 +167,8 @@ void __fastcall animation_codec_blend_screen_rotation_interpolate();
 void __fastcall animation_codec_blend_screen_translation_interpolate();
 void __fastcall animation_codec_scale_interpolate();
 
-/* Copy the current frame. The quantized rotation codec also uses this translation reader. */
+/* Copy the node's rotation or translation from the current frame.
+   The quantized rotation codec also uses this translation reader. */
 void __fastcall animation_codec_blend_screen_rotation_sample();
 void __fastcall animation_codec_translation_sample();
 

@@ -15,7 +15,9 @@ extern long g_texture_cache_frame_load_count; /* level reads started since the l
 /* Call each borrower with an update callback. Restart the walk if it returns its block. */
 void texture_cache_update_locks(void);
 
-/* Process up to five requests unless the read queue is busy. Drop each even if loading fails. */
+/* Process up to five requests unless the asynchronous task count exceeds 25.
+   The count includes other kinds of work and can include finished tasks.
+   Drop each request even if loading fails. */
 void texture_cache_load_predicted_bitmaps(void);
 
 /* Advance both the cache frame number and the page clock. When the frame number wraps to zero,

@@ -6,6 +6,7 @@
 
 #include "havok_counted_tree.h"
 
+// Restores the user value and retains the collection named by the description.
 __forceinline c_shape_reference::c_shape_reference(s_havok_tree_shape_description const &info)
 	: c_shape_reference_base(info), child(info.child)
 {
@@ -19,7 +20,7 @@ c_havok_tree_shape::c_havok_tree_shape(c_havok_reference_counted *collection, lo
 	: c_shape_reference(collection)
 {
 	handle = tree_code;
-	((c_havok_counted_tree *)tree_code)->havok_tree_add_reference();
+	tree_reference->havok_tree_add_reference();
 }
 
 // Builds a tree shape from a description and retains both the child collection and the tree code.
@@ -29,5 +30,5 @@ c_havok_tree_shape::c_havok_tree_shape(s_havok_tree_shape_description const &inf
 	: c_shape_reference(info)
 {
 	handle = info.handle;
-	((c_havok_counted_tree *)handle)->havok_tree_add_reference();
+	tree_reference->havok_tree_add_reference();
 }

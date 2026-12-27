@@ -39,15 +39,16 @@ public:
 	virtual long payload_size() { return 0; } /* in decoded bytes, zero for an event with no data */
 	virtual long entity_count() { return 0; } /* entities that the event refers to, from zero to two */
 
-	/* Whether the event may still go out while an entity that it refers to awaits deletion. */
+	/* Returns true if the dispatcher may send the event while an entity it names awaits deletion. */
 	virtual bool allows_pending_deletion() { return false; }
 	virtual bool applies_to_recipient(long queued_event, long recipient) { return true; }
 
 	/* Writes an estimate of the payload bits, zero by default. It can differ from what encode writes. */
 	virtual void estimate_bits(void *queued_event, long context, long *bits);
 
-	/* Relevance to the observers in context, normally based on the entities that the event refers to.
-	   maximum_distance_bits holds a real distance in world units. */
+	/* Returns a score from 0 to 1 for the observers in context, normally based on the entities
+	   the event names. The dispatcher uses the score to interpolate between the event's minimum
+	   and maximum priorities. maximum_distance_bits holds a real distance in world units. */
 	virtual real relevance(long queued_event, long context, long maximum_distance_bits);
 
 	/* Describes the event and its relevance in a buffer of buffer_size bytes. */
@@ -58,7 +59,9 @@ public:
 	   Returns false if it rejects it. */
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream) { return true; }
 
-	/* Applies the event to the local objects of the entities. The dispatcher ignores the result. */
+	/* Applies the event to the local objects of the entities. The dispatcher ignores the result.
+	   Some handlers return true when they issue a request, others only when the request succeeds.
+	   Some always return false even when they act. */
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload) { return false; }
 };
 
@@ -160,8 +163,10 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* Requests boarding once the unit occupies the specified seat. If necessary, first requests that
-   the current occupant leave and the unit enter. Estimates 32 bits for the five-bit seat. */
+/* Requests an attack on a vehicle's rider from an outside seat and returns true once it issues
+   the request, even if the request fails. The unit must occupy the specified seat.
+   If necessary, first requests that the current occupant leave and the unit enter.
+   Estimates 32 bits for the five-bit seat. */
 class c_unit_board_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:
@@ -174,7 +179,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* The unit must still occupy the specified vehicle and seat to request an exit. */
+/* Requests that the unit leave the vehicle and returns true once it issues the request,
+   even if the unit refuses. The unit must still occupy the specified vehicle and seat. */
 class c_unit_exit_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:
@@ -202,7 +208,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *event_data);
 };
 
-/* An unattached unit requests a seat. Both the unit and vehicle must be alive. */
+/* Requests entry into a vehicle seat and returns true if the request handler accepts it.
+   The unit must be unattached. Both the unit and vehicle must be alive. */
 class c_unit_enter_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:
@@ -366,7 +373,8 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Checks the unit's weapon set revision and both hand slots before requesting a pickup. */
+/* Requests a weapon pickup and returns true if the request handler accepts it.
+   The unit's weapon set revision and both hand slots must match the event. */
 class c_weapon_pickup_event : public c_event_definition
 {
 public:
@@ -396,7 +404,8 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* Checks the same hand, slot and definition as putting a weapon away. Apply always returns false. */
+/* Requests that a living unit drop its weapon. Checks the same hand, slot and definition
+   as putting a weapon away. Apply always returns false. */
 class c_weapon_drop_event : public c_weapon_object_event
 {
 public:
@@ -436,9 +445,11 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* The game engine event has the same methods as c_event_definition but does not derive from it.
+/* Dispatches a game engine event using the current occupants of the named player slots.
+   This class has the same methods as c_event_definition but does not derive from it.
    applies_to_recipient lets it through only to a recipient whose mask includes every player named.
-   Relevance is zero. apply fails if a named player has left. */
+   Relevance is zero. apply returns false if a named slot is empty or out of range.
+   It cannot tell whether another player has taken that slot. */
 class c_game_engine_event
 {
 public:

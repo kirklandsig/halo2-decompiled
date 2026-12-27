@@ -23,7 +23,8 @@ static inline char lower_ascii(char c)
 	return c;
 }
 
-// The result is -1, 0 or 1 when the left string sorts before, matches or sorts after the right string.
+// Compares two strings without regard to ASCII letter case.
+// Returns -1, 0 or 1 when the left string sorts before, matches or sorts after the right string.
 // @retail 0x2d8ce0
 int __cdecl havok_string_compare_ignore_case(char const *left, char const *right)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // An existing physics world takes new gravity, solver settings and sleep intervals from a
-// world description. Its broad phase bounds and collision settings stay in place.
+// world description. Its collision settings and the bounds of the broad phase, the rough search
+// for overlapping bounding boxes, stay in place.
 #include "havok_world_description_callbacks.h"
 
 /* The world description as this file reads it, with the settings it uses in the first 0x90 bytes.

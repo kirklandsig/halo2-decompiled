@@ -1,12 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
 /* The targets a unit can lock on to, the last target a weapon was given, and whether a charged shot
-   can home on a target. */
+   can home on a target. A marker is a point on the target model that the weapon can aim at. */
 
 #include "weapons.h"
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "tag_links.h"
 #include "weapon_target_lock.h"
 #include "object_queries.h"
 #include "object_kinds.h"
@@ -23,18 +24,19 @@ enum
 };
 
 #define k_full_lock_strength 1.0f
-#define TAG_DATA(index) (g_tag_instances[(index) & 0xffff].bytes)
+#define TAG_DATA(index) (g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 CHECK_OFFSET(s_biped_definition, biped.lock_on_data.flags, 0x240);
 CHECK_OFFSET(s_weapon_definition, trigger_count, 0x2c8);
 CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
 
-// Gets the object and target marker the unit aims at if it can lock on.
-// A lock requires full primary aim strength and a model target marker that allows locking on.
+// Returns true and writes the object and marker if the unit can lock on to them.
+// This requires full primary aim strength and a model target marker that allows locking on.
+// Failure clears both indices.
 // @retail 0x1061c0
-bool unit_get_lock_on_target(long object_index, long *out_object_index, byte *out_marker_index)
+bool unit_get_lock_on_target(long unit_index, long *out_object_index, byte *out_marker_index)
 {
-	s_unit_aim_target *aim = &UNIT_RECORD_AT(object_index)->aim_target;
+	s_unit_aim_target *aim = &UNIT_RECORD_AT(unit_index)->aim_target;
 	bool result = false;
 
 	*out_object_index = NONE;
@@ -66,11 +68,12 @@ bool unit_get_lock_on_target(long object_index, long *out_object_index, byte *ou
 	return result;
 }
 
-// Gets the target the weapon was given within the last second, if it still exists.
+// Returns true and writes the stored object and marker if the object still exists and the target
+// is less than a second old. Failure leaves the outputs untouched.
 // @retail 0x106280
-bool weapon_get_recent_target(long object_index, long *out_object_index, byte *out_marker_index)
+bool weapon_get_recent_target(long weapon_index, long *out_object_index, byte *out_marker_index)
 {
-	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(object_index);
+	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(weapon_index);
 	s_game_time_globals *time = g_game_time_globals;
 	long now = time->game_time;
 	bool result = false;
@@ -136,9 +139,9 @@ bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 // Tells whether the first trigger charges when held and is fully charged now.
 // With ignore_charge_state set, the trigger need not be charged.
 // @retail 0x106400
-bool weapon_charges_on_hold(long object_index, bool ignore_charge_state)
+bool weapon_charges_on_hold(long weapon_index, bool ignore_charge_state)
 {
-	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(object_index);
+	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(weapon_index);
 	s_weapon_definition *definition = (s_weapon_definition *)TAG_DATA(weapon->definition_index);
 	bool result = false;
 

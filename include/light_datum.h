@@ -147,7 +147,7 @@ CHECK_OFFSET(s_render_cone, far_size, 0x30);
 
 /* The light starts with the dimensions from its tag or placement. light_shape_compute_extents fills in the
    render dimensions. For a widening cone, origin_offset measures how far the origin lies behind the light.
-   The renderer reads the prefix through far_distance as s_light_shape_view in render_pass_states.h. */
+   The renderer reads the prefix through cone_render.far_distance as s_light_shape_view in render_pass_states.h. */
 struct s_light_shape
 {
 	long kind;  /* e_light_kind */

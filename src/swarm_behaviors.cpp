@@ -294,6 +294,7 @@ struct s_swarm_ally_iterator
 	long index;
 };
 
+// Returns the next clump member or NULL at the end of the chain.
 static inline s_actor_view *swarm_ally_iterator_next(s_swarm_ally_iterator *iterator)
 {
 	s_actor_view *member = 0;
@@ -302,7 +303,7 @@ static inline s_actor_view *swarm_ally_iterator_next(s_swarm_ally_iterator *iter
 	{
 		member = actor_get(iterator->next_index);
 		iterator->index = iterator->next_index;
-		iterator->next_index = member->next_index;
+		iterator->next_index = member->next_clump_actor_index;
 	}
 	return member;
 }
@@ -448,14 +449,15 @@ bool prop_ref_is_usable_body(long prop_ref_index)
 
 // Sends a creature to take over the body of a dead ally. Chooses the unclaimed usable body whose upward marker
 // is closest to the actor and assigns it to the free creature nearest the body's origin. Does so only with AI
-// active and at most 13 awake actors. Always returns done, since the creature approaches the marker on its own.
+// active and at most 13 awake actors. Always returns NONE, even on success. The trigger proposes no new
+// behavior for the actor because the assigned creature approaches the marker on its own.
 // @retail 0x256810
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot)
 {
 	if (g_ai_shared_state->active && g_ai_shared_state->awake_actor_count <= k_swarm_claim_body_actor_limit)
 	{
 		long best_prop_ref_index = NONE;
-		short first_marker_up;
+		short best_uses_first_marker;
 		s_actor_view *actor = actor_get(actor_index);
 		real best_distance_squared = k_swarm_maximum_distance_squared;
 		s_iterator prop_iterator;
@@ -480,7 +482,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 				if (best_distance_squared > distance_squared)
 				{
 					best_prop_ref_index = index;
-					first_marker_up = uses_first_marker;
+					best_uses_first_marker = uses_first_marker;
 					best_distance_squared = distance_squared;
 				}
 			}
@@ -528,7 +530,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 
 				creature->goal_prop_ref = best_prop_ref_index;
 				// The animation uses side zero for the first marker, one for the second.
-				creature->body_marker_side = first_marker_up == 0;
+				creature->body_marker_side = best_uses_first_marker == 0;
 				prop->is_body_claimed = true;
 			}
 		}

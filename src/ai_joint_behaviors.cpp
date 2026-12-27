@@ -79,8 +79,9 @@ short g_ai_joint_behavior_done = NONE;
 #define ACTOR_ENTRY(index) \
 	((s_slot_owner_entry *)(g_actors->data + ((index) & k_record_pool_index_mask) * sizeof(s_slot_owner_entry)))
 
-// Creates a joint with the actor as its leader and first participant. Returns NONE when the pool is full or the
-// actor has no clump, the group of nearby teammates from which guests come.
+// Creates a joint with the actor as its leader and first participant.
+// Returns NONE when the pool is full or the actor has no clump, a group of nearby teammates.
+// The behavior chooses where to look for guests.
 // @retail 0x26e940
 long joint_create(long actor_index)
 {

@@ -18,7 +18,7 @@ struct s_havok_multisphere_ray_body
 {
 	long shape;
 	long key;
-	s_havok_body_rotation_view *motion;
+	s_havok_query_placement *motion;
 };
 
 class c_havok_multisphere_hit_collector
@@ -41,7 +41,7 @@ void c_sphere_set_shape::collect_hit(void const *query, s_havok_multisphere_ray_
 	if (cast_ray(query, &hit.normal).value)
 	{
 		__m128 const local_normal = hit.normal;
-		__m128 const *rotation = body->motion->rotation;
+		__m128 const *rotation = body->motion->transform.axes;
 		hit.normal = _mm_add_ps(_mm_add_ps(
 			_mm_mul_ps(rotation[0], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_x)),
 			_mm_mul_ps(rotation[1], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_y))),

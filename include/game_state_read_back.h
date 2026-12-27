@@ -1,0 +1,87 @@
+/* How the PC version reads a saved game: into memory beside the running game first, and over it only when the whole file is
+   there. On the console a read that fails can leave half of each. game_state_memory.cpp includes this header where it
+   needs it, once in the program. */
+
+#ifndef GAME_STATE_READ_BACK_H
+#define GAME_STATE_READ_BACK_H
+
+#if GAME_BUILD
+
+#include "async.h"
+#include "async_file_tasks.h"
+#include "game_state_cache.h"
+#include "saved_game_catalog.h"
+#include "settings_and_options_screens.h"
+
+static dword g_state_read_back[k_game_state_size / sizeof(dword)];
+
+/* game_state_cache_read, but into g_state_read_back. A read that never begins counts as no bytes. */
+static bool game_state_cache_read_beside(short slot)
+{
+	dword bytes_read = 0;
+	bool volatile done;
+
+	if (g_game_state_cache.lock)
+		game_state_cache_lock_release((void *)g_game_state_cache.lock, 0);
+	if (!g_game_state_cache.slot_valid[slot])
+		return false;
+	async_read_queue_task(g_game_state_cache.files[slot], g_state_read_back, g_game_state_cache.size, 0,
+		_async_category_saved_state, k_async_priority_waited_for, &bytes_read, &done);
+	while (!done)
+		SwitchToThread();
+	return bytes_read == g_game_state_cache.size;
+}
+
+/* Puts the state that was read in the place of the running game. */
+static void game_state_take_read_back()
+{
+	memcpy(g_game_state_globals.base_address, g_state_read_back, k_game_state_size);
+}
+
+/* Reads the selected checkpoint. Returns true if one of five attempts gives a whole one with a matching header. Otherwise
+   the game goes back to the main menu, where the console would try forever. */
+static bool game_state_checkpoint_read_back(s_arena_header const *saved_header)
+{
+	enum { k_checkpoint_read_attempts = 5 };
+
+	for (long attempt = 0; attempt < k_checkpoint_read_attempts; attempt++)
+	{
+		if (game_state_cache_read_beside(g_game_state_globals.slot) &&
+			game_state_headers_match(saved_header, (s_arena_header const *)g_state_read_back))
+			return true;
+	}
+	port_game_note("the last checkpoint cannot be read, so the game goes back to the main menu");
+	main_menu_request(_menu_open_reason_none);
+	return false;
+}
+
+/* Reads the saved campaign of a profile and gives its header. Returns false if a part of the file is missing. */
+static bool game_state_profile_read_back(long profile_index, s_arena_header *header)
+{
+	s_saved_game_file_task_view task;
+	bool is_read = saved_game_auxiliary_read_begin(profile_index, NULL, 0, g_state_read_back, k_game_state_size, &task);
+
+	if (is_read)
+	{
+		async_wait_until_done(&task.done, true);
+		is_read = task.succeeded;
+	}
+	*header = *(s_arena_header const *)g_state_read_back;
+	if (!is_read)
+		port_game_note("the saved campaign cannot be read, so the level starts from its beginning");
+	return is_read;
+}
+
+/* Reads a core file. If it ends early, the game goes back to the main menu. */
+static bool core_file_read_or_leave(char const *name)
+{
+	if (game_state_core_read(name, g_state_read_back, k_game_state_size))
+		return true;
+	port_game_note("a core file ends early, so the game goes back to the main menu");
+	main_menu_request(_menu_open_reason_none);
+	return false;
+}
+
+#endif
+
+#endif

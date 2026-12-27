@@ -4,11 +4,13 @@
 // support points, taken on the two shapes in opposite directions, in the first shape's frame.
 // The first direction is the offset between the shapes. The second runs through the first vertex and the third
 // at right angles to the edge.
+#include "havok_shuffle_orders.h"
 #include <math.h>
 #include "havok_simplex_support_vertex.h"
 #include "havok_shape_penetration_test.h"
 #include "havok_dot_products.h"
 
+// The mask flips the sign of each component.
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // Up to this squared length the offset between the shapes is too short to give a direction.
@@ -19,18 +21,20 @@ inline float havok_simplex_support_length3(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
 	float result;
-	_mm_store_ss(&result, _mm_sqrt_ss(_mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
+	_mm_store_ss(&result, _mm_sqrt_ss(_mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_y), squares))));
 	return result;
 }
 
-// Finds the vertex farthest from the given origin along an axis, searching both ways.
-// A tie favors the supplied direction.
+// Find the farther support vertex along either direction of the axis and store it in out.
+// Measure from the supplied origin. Store the projection in out->distance. It scales with
+// the length of the direction vector. A tie favors the supplied direction.
 // @retail 0x3093e0
 void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128 const *direction, __m128 const *origin, s_havok_projected_support_point *out)
 {
 	__m128 const opposite = _mm_xor_ps(*direction, *(__m128 const *)g_havok_vector_sign_mask);
 	s_havok_shape_pair_support_view along;
+	// The query and builder share the search state and take the three support vectors as plain __m128 values.
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(
 		direction, (s_havok_shape_pair_support *)&along);
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(
@@ -111,12 +115,12 @@ void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 __forceinline void havok_simplex_normalize_direction(__m128 &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
-	__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_y), squares));
 	__m128 const inverse = _mm_rsqrt_ss(sum);
 	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, inverse), inverse));
 	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
-	v = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), v);
+	v = _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_splat_x), v);
 }
 
 // Adds the third simplex vertex, which makes a triangle. The search goes both ways along two axes at right
@@ -143,25 +147,29 @@ void c_havok_simplex_support_search::havok_simplex_add_third_vertex()
 		third = smallest;
 		smallest = 2;
 	}
+
+	// Dropping the smallest component leaves the other two to form a perpendicular.
 	s_havok_simplex_vector perpendicular;
 	perpendicular.value.m128_f32[smallest] = 0.0f;
 	perpendicular.value.m128_f32[second] = edge.value.m128_f32[third];
 	perpendicular.value.m128_f32[third] = -edge.value.m128_f32[second];
 	s_havok_simplex_vector second_perpendicular = _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(edge, edge, 0xc9), _mm_shuffle_ps(perpendicular, perpendicular, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(edge, edge, 0xd2), _mm_shuffle_ps(perpendicular, perpendicular, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(edge, edge, k_shuffle_yzx), _mm_shuffle_ps(perpendicular, perpendicular, k_shuffle_zxy)),
+		_mm_mul_ps(_mm_shuffle_ps(edge, edge, k_shuffle_zxy), _mm_shuffle_ps(perpendicular, perpendicular, k_shuffle_yzx)));
 	havok_simplex_normalize_direction(perpendicular.value);
 	havok_simplex_normalize_direction(second_perpendicular.value);
+
+	// Each axis contributes its farther support. A tie between axes favors the second.
 	s_havok_projected_support_point first_support;
 	havok_simplex_choose_farther_support(&perpendicular.value, differences, &first_support);
 	s_havok_projected_support_point second_support;
 	havok_simplex_choose_farther_support(&second_perpendicular.value, differences, &second_support);
 	if (first_support.distance > second_support.distance)
 	{
-		((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&first_support);
+		((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&first_support.support);
 	}
 	else
 	{
-		((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&second_support);
+		((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&second_support.support);
 	}
 }

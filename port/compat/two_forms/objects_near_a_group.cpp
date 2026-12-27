@@ -81,7 +81,7 @@ static void port_test(void)
 		clump.first_prop = NONE;
 		clump.first_actor_index = 0;
 		clump.minimum_prop_priority = 1; /* nothing is urgent enough to be kept */
-		((s_actor_view *)port_actor)->next_index = NONE;
+		((s_actor_view *)port_actor)->next_clump_actor_index = NONE;
 		((s_actor_view *)port_actor)->object_location.cluster_index = 0;
 		for (int j = 0; j < k_game_cluster_mask_words; j++)
 			port_visible[j] = (dword)port_step();

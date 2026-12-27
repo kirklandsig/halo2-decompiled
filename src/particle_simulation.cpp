@@ -5,7 +5,7 @@
 #include "effects.h"
 #include <math.h>
 #include "record_pool.h"
-#include "particle_death_and_bsp_shapes.h"
+#include "particle_death.h"
 #include "particle_motion_rules.h"
 #include "particle_locations.h"
 #include "object_render_cache.h"

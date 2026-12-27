@@ -4,13 +4,12 @@
 #define HAVOK_ERROR_REPORT_H
 
 /* The third slot sends an error report to the game's handler.
-   In c_havok_default_error_handler, slot_0 stands for the virtual destructor
-   and slot_1 stands for the level 2 report method. */
+   The two placeholders follow the order in c_havok_default_error_handler. */
 class c_havok_error_handler_interface
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
+	virtual void destructor_slot() {}
+	virtual void report_level2_slot() {}
 	virtual void report(char const *title, unsigned long id, char const *message, char const *file, long line) {}
 };
 

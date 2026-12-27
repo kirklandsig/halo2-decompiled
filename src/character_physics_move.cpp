@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Computes the next move of a character from its physics state and input: the code of the current mode sets
-   the velocity, then a change of the collision shape is allowed if the new shape fits. */
+   the velocity and the movement animation. The character can stand if the new collision shape fits.
+   Some characters also move immediately by one tick of velocity. */
 #include "character_physics_records.h"
 #include "havok_shape_type_names.h"
 #include "base_definitions.h"
@@ -53,12 +54,13 @@ public:
 // Each mode owns the storage immediately after the common header.
 #define MODE_STATE(type) ((type *)((byte *)state + (long)sizeof(s_character_motion_header)))
 
-// Compute the motion for this tick and test whether the character can stand.
+// Computes this tick's motion, chooses a movement animation and tests whether the character can stand.
 // Some definitions also move the object immediately.
 // @retail 0x1e55d0
 void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics,
 	s_biped_movement_input *movement_input)
 {
+	/* Several modes take the same move and input as byte pointers. */
 	byte *output = (byte *)move;
 	s_character_motion_header *state = (s_character_motion_header *)physics;
 	byte const *input = (byte const *)movement_input;
@@ -76,7 +78,8 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	move->placement = *g_real_math_origin3d;
 	move->ground_velocity = *zero;
 
-	// A lunge refreshes the countdown. It keeps running after the mode changes.
+	// A lunge refreshes the countdown. While it runs, the biped skips impacts when the opposing
+	// component index differs from NONE. The countdown continues after the mode changes.
 	if (state->lunge_countdown > 0)
 		--state->lunge_countdown;
 
@@ -87,7 +90,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 		character_physics_step_walker(MODE_STATE(s_walker_state), output, (s_biped_movement_input const *)input);
 		break;
 	case _biped_physics_flying:
-		character_physics_compute_flight_velocity(MODE_STATE(long), (s_motion_adjustment_result *)output,
+		character_physics_compute_flight_velocity(MODE_STATE(long), (s_biped_physics_move *)output,
 			(s_biped_movement_input const *)input);
 		break;
 	case _biped_physics_ragdoll:
@@ -135,6 +138,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 			real margin = g_havok_contact_margin + k_capsule_clearance;
 			real radius = g_havok_contact_margin > ((c_physics_capsule_shape *)shape)->radius - margin ?
 				g_havok_contact_margin : ((c_physics_capsule_shape *)shape)->radius - margin;
+			/* Byte offsets keep the register order for the two endpoint addresses. */
 			c_havok_temporary_capsule capsule((byte *)shape + (long)offsetof(c_physics_capsule_shape, endpoint_a),
 				(byte *)shape + (long)offsetof(c_physics_capsule_shape, endpoint_b), radius);
 			transform4x3f matrix;

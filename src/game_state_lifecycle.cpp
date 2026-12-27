@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Sets up the save header when a map begins and updates it when a structure BSP begins.
+// Sets up the save header when a map begins and updates it when a section of the map (a structure BSP) begins.
 // A new map forgets both checkpoints. Repeated quick reverts select the older checkpoint.
 
 #include "base_definitions.h"

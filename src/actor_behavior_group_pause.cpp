@@ -22,7 +22,7 @@ short g_actor_behavior_group_pause_continue = k_actor_result_continue;
 short g_actor_behavior_group_pause_abort = k_actor_result_abort;
 
 short __stdcall actor_behavior_group_pause_priority(long actor_index);
-short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool candidate_slot);
 bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot);
 
 s_slot_action_handler g_actor_behavior_group_pause =
@@ -96,7 +96,7 @@ static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iter
 	{
 		member = actor_get(iterator->next_index);
 		iterator->index = iterator->next_index;
-		iterator->next_index = member->next_index;
+		iterator->next_index = member->next_clump_actor_index;
 	}
 	return member;
 }

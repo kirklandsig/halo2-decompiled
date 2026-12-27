@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The tree shape type uses this callback to export the user value, child collection and tree code.
+// The tree shape type uses this callback to export the user value, child collection and search tree.
 // Copying the description leaves both reference counts unchanged.
 
 #include "havok_tree_shape_export.h"

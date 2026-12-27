@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 /* Keeps each object's lighting and packed colors between frames. Each player's view also remembers the
    last detail level and the permutation of each model region, the choice of how that region looks.
-   A new map clears the cache. Ending a map marks it invalid. */
+   object_can_be_rendered checks visibility and render_model_get_shown_sections maps the choices
+   to the pieces of geometry to draw. A new map clears the cache. Ending a map marks it invalid. */
 #include "first_person_render_models.h"
 #include "object_datum.h"
 
@@ -26,7 +27,7 @@
 s_record_pool *g_object_lighting_cache_pool;
 double g_render_time;
 // From byte 0x20 on it holds the sky model's node matrices (s_node_matrix_cache in render_lights_shadows_sky.cpp).
-byte g_sky_render_cache[0x6a8];
+byte g_sky_render_cache[k_sky_model_cache_bytes];
 
 // Tells whether the object can be drawn. A hidden object or one pending deletion also hides its descendants.
 // The optional output is true only for the visible unit whose first-person view is being drawn.
@@ -96,10 +97,11 @@ void object_render_state_update_colors(long object_index, bool force)
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	long cache_index = object->lighting_cache_index;
 	if (cache_index != NONE && (force ||
-		(g_tag_instances[object->definition_index & 0xffff].bytes[offsetof(s_object_definition, runtime_flags)] &
+		(((s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->runtime_flags_low &
 			k_object_shows_change_colors_flag)))
 	{
-		s_object_drawing_state *state = &((s_object_drawing_state *)g_object_lighting_cache_pool->data)[cache_index & 0xffff];
+		s_object_drawing_state *state = &((s_object_drawing_state *)g_object_lighting_cache_pool->data)[
+			cache_index & k_object_pool_index_mask];
 		// As in the original, an evicted object's index can now select another object's tints.
 		state->inputs.tint_count = 0;
 		for (long i = 0; i < k_object_tint_limit; ++i)
@@ -107,6 +109,7 @@ void object_render_state_update_colors(long object_index, bool force)
 			point3f color;
 			if (object_get_tint_color(object_index, i, &color))
 			{
+				// Tint queries return the three RGB components in a point.
 				state->inputs.tints[i] = pack_color3f((color3f const *)&color);
 				++state->inputs.tint_count;
 			}
@@ -139,10 +142,10 @@ signed char *object_render_state_get_permutations(long object_index)
 // one shown last.
 __declspec(noinline)
 // @retail 0x4c640
-void object_render_state_set_detail_level(long object_index, signed char value)
+void object_render_state_set_detail_level(long object_index, signed char detail_level)
 {
 	(void)&object_index;
-	(void)&value;
+	(void)&detail_level;
 	if (current_view_is_player())
 	{
 		signed char *levels = NULL;
@@ -150,7 +153,7 @@ void object_render_state_set_detail_level(long object_index, signed char value)
 		if (cache != NONE)
 			levels = OBJECT_RENDER_STATE_AT(cache)->detail_levels;
 		// As in the original, a failed acquisition would leave levels null here.
-		levels[g_render_cache_view_index] = value;
+		levels[g_render_cache_view_index] = detail_level;
 	}
 }
 

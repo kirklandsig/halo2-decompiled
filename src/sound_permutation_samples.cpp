@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Samples the animation weight of a sound permutation. sound_animation_follow_time checks that
+/* Samples how strongly a unit follows one variation of a sound (a permutation). sound_animation_follow_time checks that
    the animation data is available and applies the permutation's other animation curves separately. */
 
 #include "base_definitions.h"
@@ -9,7 +9,7 @@
 
 #define k_maximum_animation_weight_byte 255.0f
 
-/* A pitch range of the sound, by its index in the sound. */
+/* Returns the pitch range at this index within the sound. Each range has its own set of permutations. */
 static inline s_sound_pitch_range *sound_permutation_set_get(s_sound_definition const *sound, short set_index)
 {
 	return &g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + set_index];
@@ -22,7 +22,7 @@ static inline s_sound_pitch_range *sound_permutation_set_get(s_sound_definition 
 real sound_permutation_sample_weight(
 	long tag_index, short pitch_range_index, short permutation_index, long sample_index)
 {
-	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_sound_pitch_range *set = sound_permutation_set_get(sound, pitch_range_index);
 	s_sound_globals *globals = g_sound_globals_definition;
 

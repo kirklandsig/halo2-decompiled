@@ -2,7 +2,7 @@
    construction and a zero-byte heap. The heap header and bitmap take the first page
    of each arena, leaving tiny with one usable page. */
 #include "replication_entity_channel.h"
-#include "ring_buffer_and_page_heap.h"
+#include "page_heap.h"
 #include <new>
 #include "checks.h"
 

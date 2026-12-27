@@ -7,7 +7,7 @@ struct s_havok_entity_observer_array
 {
 	c_havok_entity_observer **data;
 	int size;
-	int capacity;
+	int capacity_and_flags; // The high bit marks storage the array does not own.
 
 	int index_of(c_havok_entity_observer *listener) const
 	{
@@ -28,11 +28,12 @@ struct s_havok_entity_observer_view
 	s_havok_entity_observer_array listeners;
 };
 
-// Detachment clears the slot in place. The caller must supply a registered observer.
+// Clears the contact observer's slot without shifting the other listeners. The caller must supply a registered observer.
 // A failed lookup returns -1, so the original code writes just before the array.
 // @retail 0x30bd50
 void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer *listener)
 {
+	// The island view ends before the contact listener array.
 	s_havok_entity_observer_array &listeners = ((s_havok_entity_observer_view *)this)->listeners;
 	int index = listeners.index_of(listener);
 	listeners.data[index] = 0;

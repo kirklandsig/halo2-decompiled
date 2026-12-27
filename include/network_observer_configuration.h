@@ -145,7 +145,8 @@ struct s_network_observer_configuration
 	long delay_smoothing_shift;             /* Right shift of the difference from the running average. */
 	long loss_window_count;                 /* One bit per packet in the loss window. */
 	real backoff_loss_fraction;
-	/* Multiply the larger of the smoothed round-trip times at the start of backoff and now. */
+	/* Multiply the larger of the smoothed round-trip times at the start of backoff and now to get how long backoff
+	   lasts before the saved limits return. */
 	long backoff_delay_multiplier;
 	real backoff_budget_scale;              /* Applies to both the budget and the burst limit. */
 	long loss_penalty_increment;
@@ -180,7 +181,7 @@ struct s_network_observer_configuration
 	long callback_probe_tolerance_time;
 	long callback_reduction_tolerance_time;
 	long reduction_failure_count;           /* Cut the budget after this many failures and reset the count. */
-	long baseline_failure_count;            /* If reached first, raise the baseline delay on each further failure. */
+	long baseline_failure_count;            /* If reached first, raise the baseline delay from this failure onward. */
 	long baseline_delay_step_time;
 	long constrained_cycle_count;           /* Cycles at a limit before trying a higher one. */
 	long probe_reset_wait_time;

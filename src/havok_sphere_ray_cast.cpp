@@ -2,14 +2,17 @@
 // A ray cast against a sphere centred at the origin returns the entry fraction and outward normal.
 // Tangencies, starts inside the sphere and hits at the far endpoint do not count.
 // A hit overwrites the fraction regardless of its previous value.
+#include "havok_shuffle_orders.h"
+#include "base_definitions.h"
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_sphere_cast.h"
 #include "havok_dot_products.h"
-#if GAME_BUILD
 #include "float_rounding.h"
-#endif
 
+#define k_havok_ray_shift_radii_squared 100.0f
+
+// Interpolation subtracts the fraction from one in all four lanes at once.
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // Returns true and writes the entry fraction and outward normal if the segment enters
@@ -29,7 +32,7 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 		return s_havok_sphere_cast_answer(false);
 	float length_squared = havok_vector_dot3(direction, direction);
 	__m128 origin;
-	if (projection * projection > length_squared * radius_squared * 100.0f)
+	if (projection * projection > length_squared * radius_squared * k_havok_ray_shift_radii_squared)
 	{
 		// With the closest point over ten radii away, a segment shorter than one radius cannot reach the sphere.
 		if (length_squared < radius_squared)
@@ -45,6 +48,8 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 		projection = 0.0f;
 		origin = start;
 	}
+
+	// The smaller root gives entry. A double root only grazes the sphere.
 	float origin_squared = havok_vector_dot3(origin, origin);
 	float discriminant = coefficient * coefficient - (origin_squared - radius_squared) * length_squared;
 	if (discriminant <= 0.0f)
@@ -55,22 +60,18 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 	numerator += projection;
 	if (numerator >= length_squared || numerator < 0.0f)
 		return s_havok_sphere_cast_answer(false);
-#if GAME_BUILD
-	/* The original has stored numerator by now, and so rounded it. */
-	float fraction = PORT_ROUNDED(numerator) / length_squared;
-#else
-	float fraction = numerator / length_squared;
-#endif
+	float fraction = PORT_ROUNDED(numerator) / length_squared; // stored by now, and so rounded
 	hit->fraction = fraction;
 	__m128 scale = _mm_set_ps1(fraction);
 	__m128 point = _mm_add_ps(
 		_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, scale), segment->start),
 		_mm_mul_ps(scale, segment->end));
+	// The original stores the point here before replacing it with the unit normal.
 	hit->normal = point;
 	float inverse_radius = 1.0f / radius;
-	hit->part = -1;
+	hit->part = NONE;
 	__m128 inverse_scalar = _mm_set_ss(inverse_radius);
-	__m128 inverse_scale = _mm_shuffle_ps(inverse_scalar, inverse_scalar, 0);
+	__m128 inverse_scale = _mm_shuffle_ps(inverse_scalar, inverse_scalar, k_shuffle_splat_x);
 	hit->normal = _mm_mul_ps(inverse_scale, point);
 	return s_havok_sphere_cast_answer(true);
 }

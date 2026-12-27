@@ -23,8 +23,9 @@ enum
 	k_swizzle_input_mask = k_swizzle_table_size - 1
 };
 
-// Packs the format word of a flat texture. The level count includes the full image. Swizzled textures store
-// the smallest powers of two covering the width and height, with each exponent at least one.
+// Packs the format word of a flat texture. The level count includes the full image. For swizzled textures,
+// the word stores the exponents of the smallest powers of two that cover the width and height.
+// Each exponent is at least one.
 // @retail 0x1d6f0
 dword texture_pack_format(bool linear, bool is_depth, dword mipmap_count, long width, long height)
 {

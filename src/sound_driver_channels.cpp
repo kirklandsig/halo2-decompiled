@@ -236,8 +236,9 @@ bool sound_driver_create_channel(long channel_index, long type)
 	return sound_stream_create(stream, codec, &description, (short)type);
 }
 
-// Gives the completed chunk back to the codec and requests another stream update when needed.
+// Gives a completed ADPCM chunk back to the codec and requests another stream update when needed.
 // The device calls this when it finishes a packet. stream_context is the channel's index.
+// WMA packets carry no chunk, so the callback does nothing for them.
 // The codec gets the chunk even on failure. Only a successful packet prompts another update,
 // and only if the stream is neither flushing nor marked as on its last chunk.
 // @retail 0x220730
@@ -294,7 +295,8 @@ void sound_driver_set_mixbin_headroom(long mixbin, long headroom)
 	}
 }
 
-// Starts the active streams of one controller at the same moment.
+// Starts the active streams of one looping sound controller at the same moment.
+// A controller groups sounds that must start together.
 // @retail 0x21f430
 void __stdcall sound_driver_synchronize_controller_streams(long controller_index)
 {
@@ -561,7 +563,7 @@ struct s_bit_iterator
 	long index;
 };
 
-/* Moves to the next set bit. Returns false after the last one. */
+/* Returns true if the iterator advances to another set bit. Returns false after the last one. */
 static inline bool bit_iterator_next(s_bit_iterator *iterator)
 {
 	for (dword index = iterator->index + 1; index < k_bit_vector_dword_bits; index++)
@@ -868,7 +870,8 @@ PRIVATE long const g_sound_driver_reverb_effect_table[] =
 	_image_effect_first_reverb, _image_effect_second_reverb
 };
 
-/* how much of a reverb's range of angles lies in one interval of a speaker's sector */
+/* Returns the overlap in radians between the reverb's range of angles and one interval
+   of the speaker's sector. Returns zero if they do not overlap. */
 PRIVATE __forceinline real sound_speaker_sector_overlap(s_sound_portal_angles const *angles,
 	real const *const *ranges, long channel, long interval)
 {
@@ -882,7 +885,8 @@ PRIVATE __forceinline real sound_speaker_sector_overlap(s_sound_portal_angles co
 	return overlap > 0.0f ? overlap : 0.0f;
 }
 
-/* a linear gain as a volume from k_silent_volume to 0, in hundredths of a decibel */
+/* Converts linear gain to a device volume from k_silent_volume to 0, in hundredths of a decibel.
+   Clamps the gain to 0 through 1 before conversion. */
 PRIVATE __forceinline long sound_submix_gain_to_volume(real gain)
 {
 	long volume;

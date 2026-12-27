@@ -29,7 +29,7 @@ long simulation_entity_get_object(long entity_identifier)
 	if (entity_identifier != NONE)
 	{
 		s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-		s_simulation_entity *entity = entity_try_get(&world->database->table, entity_identifier);
+		s_simulation_entity *entity = entity_try_get(&world->distribution->table, entity_identifier);
 		if (entity)
 		{
 			long type = entity->handler_index;

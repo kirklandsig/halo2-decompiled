@@ -56,7 +56,8 @@ void __fastcall lights_update_distance_fades();
 /* Fills in the drawing part of a shape from the light's frame. A sphere has both radii scaled by
    frame->radius_scale and is drawn with the larger one. The other kinds get their direction, slopes, near
    and far distances and the sizes at both ends, and a bitmap multiplies their height-to-width ratio by its
-   own. The origin lies at the light, or behind it for a kind that widens from a width of its own. */
+   own. The origin lies at the light. For a light that widens from a width of its own, the origin
+   moves behind the light if the horizontal slope exceeds 0.0001. */
 void __fastcall light_shape_compute_extents(
 	s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition);
 
@@ -65,8 +66,8 @@ void __fastcall light_shape_compute_extents(
    or more players also suppresses lights unless marked always enabled. */
 bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);
 
-/* Queues the lens flare of a lit light allowed in this view, at the first matching marker or at the
-   light itself when no marker is specified. Also queues its beam if defined. */
+/* Queues the lens flare of a lit light allowed in this view, at the first matching marker for an
+   attachment or at the light itself otherwise. Also queues its beam if defined. */
 void __stdcall light_submit_lens_flare(long light_index, long unused);
 
 /* Builds the projections of a light, each a camera of the visibility search: six for a sphere, one for each
@@ -102,9 +103,9 @@ void __fastcall lights_pool_create();
 long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte update);
 
 /* Creates the light of an attachment of an object and returns its index or NONE. The object function
-   named by function_name blends the colors and intensity. color_index selects an object tint.
-   A flare-only light needs a lens flare. A game_type_restriction of 2 allows only game types 4 and 5,
-   which have no name in e_game_loop_state. */
+   named by function_name blends the colors and intensity. color_index selects an object tint, though
+   the blend gives it no weight. A flare-only light needs a lens flare. A game_type_restriction of 2
+   allows only game types 4 and 5, which have no name in e_game_loop_state. */
 long __stdcall light_create_for_attachment(
 	long tag_index, long object_index, short attachment_index, long function_name, short color_index);
 

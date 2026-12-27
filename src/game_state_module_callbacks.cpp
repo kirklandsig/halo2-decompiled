@@ -134,7 +134,7 @@ void *g_havok_bsp_contact_listener;
 void __stdcall havok_before_save_or_load(dword flags);
 void __stdcall simulation_before_save(dword flags);
 void __stdcall local_cameras_store_clusters(dword flags);
-void __stdcall player_request_state_before_save(dword flags);
+void __stdcall player_hints_before_save(dword flags);
 void __stdcall havok_after_save_or_load(dword flags);
 void __stdcall game_state_memory_make_writable(dword flags);
 void __stdcall movie_stop_before_load(dword flags);
@@ -160,7 +160,7 @@ game_module_proc g_game_state_module_callback_table[k_game_state_module_callback
 	havok_before_save_or_load,
 	simulation_before_save,
 	local_cameras_store_clusters,
-	player_request_state_before_save,
+	player_hints_before_save,
 	// After a save
 	havok_after_save_or_load,
 	// Before a load
@@ -223,15 +223,17 @@ void __stdcall simulation_before_load(dword flags)
 	g_simulation_loading_game_state = 1;
 }
 
+// The load path tests the simulation mode as a signed byte.
 struct s_game_options_mode_view
 {
 	byte unknown00[offsetof(s_current_game, simulation_mode)];
 	signed long simulation_mode : 8;
 };
 
-// Brings the simulation in line with the loaded state. The watcher finds the local machine and both it and
-// the world rebuild their player lists. With k_load_local_machine_only the game goes on without the network.
-// A world that was local already drops its connections, and any other is started anew.
+// Brings the simulation in line with the loaded state. The simulation's session tracker (the watcher)
+// restores the local machine and rebuilds its player list. The simulation world then rebuilds its own list.
+// With k_load_local_machine_only the game continues without the network. A world that was already
+// local drops its connections. Otherwise the game starts a new local world.
 // @retail 0x67fc0
 void __stdcall simulation_after_load(dword flags)
 {
@@ -628,8 +630,8 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 
 		if ((byte)definition->rate_limit_index != k_no_sound_rate_limit)
 		{
-			// Select rate_limits[definition->rate_limit_index].
-// Byte arithmetic keeps the same address calculation for the null check and all three stores.
+			// This is &g_sound_globals_definition->rate_limits[definition->rate_limit_index].
+			// Byte arithmetic keeps the same address calculation for the null check and all three stores.
 			s_sound_rate_limit *entry = (s_sound_rate_limit *)((byte *)g_sound_globals_definition->rate_limits +
 				definition->rate_limit_index * (long)sizeof(s_sound_rate_limit));
 
@@ -676,7 +678,8 @@ void __stdcall havok_before_save_or_load(dword flags)
 	g_havok_save_load_depth++;
 }
 
-// Puts back into the physics world what havok_before_save_or_load took out with the same flags.
+// Restores the physics bodies removed by havok_before_save_or_load. Pass the same flags to both
+// callbacks. The impacts discarded before the save or load stay discarded.
 // @retail 0x1c3590
 void __stdcall havok_after_save_or_load(dword flags)
 {
@@ -705,7 +708,7 @@ void __stdcall firing_position_owners_after_load(dword flags)
 
 // Copy hint progress to each local profile. During play the disk write waits until later.
 // @retail 0x1e6af0
-void __stdcall player_request_state_before_save(dword flags)
+void __stdcall player_hints_before_save(dword flags)
 {
 	player_hint_state_save_profiles(0);
 }

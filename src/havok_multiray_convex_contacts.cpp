@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// A multiray shape casts each of its line segments against the same convex shape.
 // Each ray keeps its contact ID across successive hits on the convex shape.
 // A miss releases the ID so the next hit must request a new one.
 #include "havok_query_transform.h"
@@ -98,7 +99,7 @@ inline __m128 havok_multiray_update_place_point(c_query_transform const *transfo
 // Successive hits reuse the same ID. If the manager refuses a new ID, the agent removes
 // the new point from the output list. Each ray is cast in the convex shape's local frame.
 // @retail 0x2f90a0
-void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector)
+void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const *multiray_body_arg, void const *convex_body_arg, void const *input, s_havok_collision_output *collision_output)
 {
 	havok_timer_try_append("TtmultiRay-cvx");
 	s_havok_multiray_update_body const *multiray_body = (s_havok_multiray_update_body const *)multiray_body_arg;
@@ -130,7 +131,7 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 		{
 			// The hit becomes a world contact in the output list.
 			s_havok_multiray_kept_contacts *points =
-				(s_havok_multiray_kept_contacts *)((s_havok_collision_output *)collector)->points;
+				(s_havok_multiray_kept_contacts *)collision_output->points;
 			if (points->count == (points->capacity_and_flags & k_havok_array_capacity_mask))
 			{
 				havok_array_double_capacity(points, sizeof(s_havok_multiray_kept_contact));
@@ -157,10 +158,10 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 				else
 				{
 					// The list is read again after the call to the manager.
-					((s_havok_multiray_kept_contacts *)((s_havok_collision_output *)collector)->points)->pop_back();
+					((s_havok_multiray_kept_contacts *)collision_output->points)->pop_back();
 				}
 			}
-			// After rejection, pop_back has reduced the count but this slot still receives 0xffff.
+			// After rejection, pop_back has reduced the count but this slot still receives k_havok_contact_id_none.
 			point->id = entries[ray_index].id;
 		}
 		current_ray++;

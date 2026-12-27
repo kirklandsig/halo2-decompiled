@@ -29,7 +29,8 @@ struct s_machine_portal_references
    the root. Points on a splitting plane take the front child. */
 long __fastcall bsp3d_find_leaf(s_bsp3d *bsp, long node_index, point3f *point);
 
-/* Copy and return plane. k_bsp3d_plane_is_reversed_flag reverses both normal and distance. */
+/* Copy the BSP plane selected by plane_index into plane and return its address.
+   k_bsp3d_plane_is_reversed_flag in the index reverses both the normal and the distance. */
 plane3f *__fastcall bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
 
 /* List the loaded BSP's marked clusters in increasing index order. Return the number written, up to
@@ -40,9 +41,9 @@ short __fastcall structure_clusters_from_bit_vector(
 /* List the clusters that a sphere reaches from cluster_index through the portals. Return the total
    reached, including cluster_index, even if only maximum_count entries fit in clusters.
    Before each new search, increment g_cluster_marks_storage.current_cluster_stamp and set
-   is_cluster_walk_active until the call returns. The search follows portals whose planes the sphere
-   crosses and whose projected outlines it overlaps within the margin used by
-   cluster_portal_touches_sphere. */
+   is_cluster_walk_active until the call returns. The sphere must cross the portal plane and overlap
+   the portal's bounding sphere. cluster_portal_touches_sphere tests each projected edge with a margin
+   equal to the radius of the sphere's cross section at the plane. A near miss at a corner can count. */
 short __stdcall structure_flood_from_sphere(
 	short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
@@ -64,8 +65,8 @@ real __fastcall structure_portal_distance_to_point(
 /* Set sky_index to the cluster's sky or NONE, and return whether that sky has a model.
    A cluster without a sky uses the first scenario sky if one exists and
    k_scenario_first_sky_is_default_flag is set. A cluster_index of NONE skips this fallback.
-   Set found only for a model with a clear color, which a view takes as its background color.
-   Otherwise set it to false and leave clear_color untouched. */
-bool __fastcall cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *found);
+   has_clear_color is true only for a model with a clear color, which a view takes as its background color.
+   When has_clear_color is false, clear_color stays untouched. */
+bool __fastcall cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *has_clear_color);
 
 #endif

@@ -1,5 +1,6 @@
 /* Network games keep units, players and groups of breakable surfaces in sync through entity updates and
-   events for unit actions, vehicles and damage. */
+   events for unit actions, vehicles and damage. The records below hold decoded events. The definitions
+   declared at the end tell the simulation how to send and apply them. */
 
 #ifndef SIMULATION_UNIT_EVENTS_H
 #define SIMULATION_UNIT_EVENTS_H
@@ -38,7 +39,8 @@ struct s_unit_grenade_release_event_data
 };
 CHECK_SIZE(s_unit_grenade_release_event_data, 0x1c);
 
-/* A melee attack starts with a normal strike (1) or a lunge (2). A grenade throw starts with type 0 or 1. */
+/* A melee attack starts with a normal strike (1) or a lunge (2).
+   For a grenade throw, type selects grenade definition 0 or 1 in the globals tag. */
 struct s_unit_action_event_data
 {
 	short type;
@@ -111,7 +113,7 @@ struct s_unit_pickup_event_data
 	long item_definition_index; /* NONE for a blocked teleporter */
 	union
 	{
-		byte extra[sizeof(short)];
+		byte rounds_bytes[sizeof(short)];
 		short rounds;
 	};
 };
@@ -156,7 +158,7 @@ struct s_surface_damage_event_data
 	long collision_surface_index;
 	union
 	{
-		byte payload[sizeof(s_location)];
+		byte location_bytes[sizeof(s_location)];
 		struct
 		{
 			long leaf_index;

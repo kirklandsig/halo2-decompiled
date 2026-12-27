@@ -22,6 +22,7 @@
 #include "dialog_callbacks.h"
 #include "settings_and_options_screens.h"
 #include "friends_and_clan_lists.h"
+#include "window_manager_variables.h"
 
 void __stdcall player_slot_set_profile(long player, s_player_profile_settings *settings, long profile_index);
 long online_logon_add_user(long player, XONLINE_USER *user);
@@ -79,6 +80,7 @@ void s_player_slot_profile::set_profile_index(long profile_index)
 	}
 }
 
+// Tests whether the online account has a nonzero user ID.
 inline bool xuid_valid(XUID const *xuid)
 {
 	return xuid && xuid->qwUserID != 0;
@@ -192,7 +194,7 @@ void s_player_slot_profile::sign_in_failed()
 // @retail 0x24b779
 void s_player_slot_profile::sign_out()
 {
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[player].live))
+	if (TEST_FIELD_BIT(g_player_slots[player].live))
 	{
 		if (window_manager_channel_in_use(_window_channel_dialog))
 		{
@@ -334,9 +336,6 @@ void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 	}
 }
 
-#if !GAME_BUILD // The PC build reads the time from the window manager in globals.h.
-extern dword g_window_manager_time_ms;
-#endif
 /* Records the window manager time in milliseconds when the screen last handled a logon result. */
 dword g_player_slot_logon_finish_time;
 
@@ -347,23 +346,26 @@ dword g_player_slot_logon_finish_time;
 void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 {
 	c_online_task_screen *screen = (c_online_task_screen *)screen_base;
+	// The waiting screen stores the profile pointer in its callback argument.
 	s_player_slot_profile *profile = *(s_player_slot_profile **)screen->callback_argument;
 	long task = screen->task_index;
 	profile->show_task_text(screen);
 	if (task != NONE && online_task_from_index(task))
 	{
-		bool complete = false;
-		if (!online_logon_update_qos_probe(task, &complete) || complete)
+		bool probe_complete = false;
+		if (!online_logon_update_qos_probe(task, &probe_complete) || probe_complete)
 		{
-			// From here on, complete means the screen must leave the logon running when it closes.
-			complete = online_task_get_type(task) == _online_task_type_logon;
+			// The screen can close a user change task, but the logon serves all signed-in players.
+			// Reusing the probe byte here matches the original store.
+			bool &keep_logon_running = probe_complete;
+			keep_logon_running = online_task_get_type(task) == _online_task_type_logon;
 			long status = online_task_get_logon_status(task);
 			XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 			online_get_logon_users(users);
 			if (status == _online_logon_connected && users[profile->player].xuid.qwUserID &&
 				users[profile->player].szGamertag[0] && users[profile->player].hr >= 0)
 			{
-				if (complete)
+				if (keep_logon_running)
 				{
 					screen->task_index = NONE;
 				}
@@ -380,7 +382,7 @@ void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 				{
 					profile->signed_out();
 				}
-				if (complete)
+				if (keep_logon_running)
 				{
 					screen->task_index = NONE;
 				}

@@ -45,7 +45,8 @@ void *__fastcall bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipma
 
 /* Samples the nearest pixel at wrapping coordinates on the first slice or face. Detail runs from
    0 for the smallest level to 1 for full size, rounded to the nearest level. Returns a palette index
-   for _bitmap_format_palette, a packed color otherwise, and opaque white without pixel data. */
+   for _bitmap_format_palette, a packed color otherwise, and opaque white without pixel data.
+   For compressed images, set level_sizes[0] to the number of bytes available at base_address. */
 dword __fastcall bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail);
 
 #endif

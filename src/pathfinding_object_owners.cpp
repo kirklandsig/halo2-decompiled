@@ -1,10 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* Connects placed scenery and machines to the pathfinding surfaces they own in the loaded part of the level.
+/* Connects placed scenery and machines to the pathfinding surfaces they own in the loaded part of the level (BSP).
    path_bind_objects_to_bsp assigns owners and applies each object's obstacle policy.
-   path_collect_placed_objects lists scenery and machines in scenario order and reserves slots for BSP instances. */
+   path_get_object_owner_index looks up the owner of a single object.
+   path_collect_placed_objects lists scenery and machines in scenario order and reserves slots for BSP instances.
+   The placement identifier spans the two 32-bit fields identifier and identifier_info. */
 
 #include "pathfinding_object_owners.h"
 #include "object_datum.h"
+#include "tag_links.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -13,9 +16,11 @@
 #include <string.h>
 #include "object_transforms.h"
 #include "scenery.h"
+#include "port_differences.h"
 
 enum
 {
+	k_empty_placement_byte = 0xff, /* Fills each slot with NONE. */
 	_pathfinding_skip_obstacle = 0,
 	_pathfinding_bsp_owner = 1,
 	_pathfinding_keep_obstacle = 2,
@@ -39,6 +44,7 @@ struct s_path_object_counts
 CHECK_OFFSET(s_path_object_counts, scenery_count, 0x50);
 CHECK_OFFSET(s_path_object_counts, machine_count, 0xa8);
 
+// Returns the combined scenery and machine count in the low 16 bits.
 __forceinline long path_count_placed_objects(s_path_object_counts const *counts)
 {
 	return (word)(counts->scenery_count + counts->machine_count);
@@ -50,7 +56,7 @@ __forceinline long path_count_placed_objects(s_path_object_counts const *counts)
 // @retail 0x2960e0
 long path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count)
 {
-	memset(objects, 0xff, maximum_count * sizeof(long));
+	memset(objects, k_empty_placement_byte, maximum_count * sizeof(long));
 	struct
 	{
 		s_object *object;
@@ -60,14 +66,11 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long placement_index = NONE;
-		if (scenario_find_placed_object((s_placement_identifier const *)((byte *)state.object +
-			(long)offsetof(s_object_common_datum, identifier)), &placement_index))
+		if (scenario_find_placed_object(
+			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, &placement_index))
 		{
 			short slot = (short)placement_index;
-#if GAME_BUILD /* A place past 32,767 comes out negative, in front of objects. */
-			if (slot < 0)
-				break;
-#endif
+			PORT_BREAK_IF(slot < 0); // a place past 32,767 comes out negative, in front of objects
 			if (slot >= maximum_count)
 				break;
 			objects[slot] = state.iterator.object_index;
@@ -80,14 +83,11 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long placement_index = NONE;
-		if (scenario_find_placed_object((s_placement_identifier const *)((byte *)state.object +
-			(long)offsetof(s_object_common_datum, identifier)), &placement_index))
+		if (scenario_find_placed_object(
+			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, &placement_index))
 		{
 			short slot = (short)(base_counts->scenery_count + (short)placement_index);
-#if GAME_BUILD
-			if (slot < 0)
-				break;
-#endif
+			PORT_BREAK_IF(slot < 0);
 			if (slot >= maximum_count)
 				break;
 			objects[slot] = state.iterator.object_index;
@@ -99,10 +99,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	for (short instance_index = 0; instance_index < instance_count; instance_index++)
 	{
 		short slot = (short)(path_count_placed_objects(counts) + instance_index);
-#if GAME_BUILD
-		if (slot < 0)
-			break;
-#endif
+		PORT_BREAK_IF(slot < 0);
 		if (slot >= maximum_count)
 			break;
 		objects[slot] = NONE;
@@ -110,6 +107,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	return counts->scenery_count + counts->machine_count + instance_count;
 }
 
+// Returns the owner index for scenery or a machine, or NONE if the object has no owner.
 // @retail 0x296230
 short path_get_object_owner_index(long object_index)
 {
@@ -168,7 +166,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 	while ((state.object = (s_pathfinding_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object(
-			(s_placement_identifier const *)((byte *)state.object + (long)offsetof(s_object_common_datum, identifier)), NULL);
+			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~k_object_has_pathfinding_flag;
 		state.object->scenery_pathfinding_index = NONE;
@@ -200,7 +198,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 	while ((state.object = (s_pathfinding_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object(
-			(s_placement_identifier const *)((byte *)state.object + (long)offsetof(s_object_common_datum, identifier)), NULL);
+			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~k_object_has_pathfinding_flag;
 		state.object->machine_pathfinding_index = NONE;
@@ -210,7 +208,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 			if (state.object->definition_index != NONE)
 			{
 				s_machine_pathfinding_definition *definition = (s_machine_pathfinding_definition *)
-					g_tag_instances[state.object->definition_index & 0xffff].bytes;
+					g_tag_instances[state.object->definition_index & k_tag_index_mask].bytes;
 				switch (definition->pathfinding_policy)
 				{
 				case _machine_keep_obstacle:

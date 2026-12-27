@@ -8,12 +8,15 @@
 
 union vector3f;
 
-/* Move an unparented rider when its platform has a main body and two valid samples. Otherwise return false.
-   On success the caller moves the rider by its remaining velocity, then adds delta back to that velocity.
-   If rotate and the platform allow turning, delta gets the platform velocity at the new position and velocity
-   gets the rider's rotated relative velocity. Otherwise delta gets the displacement per second and velocity
-   gets the rider's velocity before that amount is subtracted from it. */
-bool __fastcall object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity);
+/* Moves an unparented rider with its platform and returns true if it applies the platform's motion.
+   The platform needs a main body and two valid samples. Its change in pose can be zero.
+   On success the caller moves the rider by its remaining velocity, then adds platform_velocity
+   back to that velocity.
+   If rotate and the platform allow turning, platform_velocity is measured at the new position and
+   impact_velocity is the rider's rotated relative velocity. Otherwise platform_velocity is displacement
+   per second and impact_velocity is the rider's velocity before subtraction. */
+bool __fastcall object_move_with_platform(long object_index, vector3f *platform_velocity, bool rotate,
+	vector3f *impact_velocity);
 
 /* Wake the objects near a platform and mark them as its riders. The first platform to find a rider keeps it
    for this tick. Weapons, equipment, garbage and projectiles wait for the end of the tick so they can use the

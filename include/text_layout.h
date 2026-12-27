@@ -40,7 +40,9 @@ void __fastcall text_set_shadow_color(color4f const *shadow_color);
    Waits for a pending load and selects the slot even if no load has started. */
 void __fastcall text_set_font(long font);
 
-/* Set the draw style without changing indents or tab stops. A null shadow color disables the shadow. */
+/* Sets the font, colors, justification and flags without changing indents or tab stops.
+   The layout code saves the style argument in the text iterator but does not use it to place glyphs.
+   A null shadow color disables the shadow. */
 void __fastcall text_set_style(
 	long font, long style, long justification, dword flags, color4f const *color, color4f const *shadow_color);
 

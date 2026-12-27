@@ -64,8 +64,10 @@ static inline s_player_datum *event_player_get(long player_index)
 		(player_index & k_player_slot_mask) * sizeof(s_player_datum));
 }
 
-/* Inline copies of game_engine_event_initialize, game_engine_event_set_effect_player and
-   game_engine_event_send, for the places where the original's code has no call. */
+/* Initializes a broadcast event with no participants, no territory and a count of zero.
+   This function and the next two are inline copies of game_engine_event_initialize,
+   game_engine_event_set_effect_player and game_engine_event_send for the places where
+   the original's code has no call. */
 inline void game_engine_event_initialize_inline(s_event *event, long type, long subtype)
 {
 	event->type = type;

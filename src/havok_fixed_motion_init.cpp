@@ -18,5 +18,5 @@ c_havok_fixed_motion::c_havok_fixed_motion(void const *position, void const *ori
 {
 	scalar_inverse_inertia = 0;
 	havok_motion_set_inverse_mass(0);
-	world_centre_and_fraction.m128_f32[3] = 1.0f;
+	sweep_fraction = 1.0f;
 }

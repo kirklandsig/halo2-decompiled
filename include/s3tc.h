@@ -12,9 +12,10 @@ struct S3TC_COLOR;
 struct S3TCBlockRGBA_explicit;
 struct S3TCBlockRGBA_interpolated;
 
-/* Writes the color that the pixel's two-bit index selects from the block's palette of four. The fourth color is
-   transparent when the first endpoint is no greater than the second. A null block clears 16 colors instead
-   of writing one, so pixel must have room for k_s3tc_block_pixel_count. */
+/* Writes the color that the pixel's two-bit index selects from the block's palette of four. The block stores
+   two endpoint colors, the ends of the palette, and the fourth color is transparent when the first endpoint
+   is no greater than the second. A null block clears 16 colors instead of writing one, so pixel must have
+   room for k_s3tc_block_pixel_count. */
 void __fastcall s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *pixel, short column, short row);
 
 /* Takes the color from the DXT1 decoder and replaces its alpha with the four DXT3 alpha bits repeated twice. */

@@ -19,13 +19,12 @@
 #include "unit_object_type.h"
 #include "player_lifecycle.h"
 #include "local_player_lookup.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
 
+// Returns the object from a live slot in the supplied pool of headers.
 __forceinline s_object_common_datum *object_pool_get_object(s_record_pool *objects, long object_index)
 {
-	return ((s_object_header_datum *)objects->data)[object_index & 0xffff].object;
+	return ((s_object_header_datum *)objects->data)[object_index & k_object_pool_index_mask].object;
 }
 
 __forceinline bool object_flag_bits_is_dead(s_object_common_datum const *object)
@@ -44,12 +43,13 @@ enum
 	_weapon_class_rank_3_too = 0x700071f
 };
 
-/* The weapon tags to choose from. There is room for four. On the console nothing checks that limit. With
-   GAME_BUILD the list of a biped's weapons ends at the fourth. */
+/* The weapon tags to choose from. There is room for four. On the console nothing checks that limit. In
+   the PC version the list of a biped's weapons ends at the fourth. */
+enum { k_cutscene_weapon_candidate_count = 4 };
 struct s_tag_candidates
 {
 	long count;
-	long tags[4];
+	long tags[k_cutscene_weapon_candidate_count];
 };
 
 /* Attaches a new weapon by its marker. The first active local player with a living unit supplies
@@ -103,6 +103,7 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 			s_loaded_scenario *scenario = g_scenario;
 			if (scenario->starting_profile_count > 0)
 			{
+				// The scenario stores the profiles as a byte array.
 				s_unit_starting_profile const *starting_profile =
 					(s_unit_starting_profile const *)scenario->starting_profiles;
 				long profile_weapon_tag = starting_profile->weapons[0].tag_index;
@@ -122,24 +123,21 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 			// A biped can also supply weapons from its own tag.
 			if (candidates.count == 0)
 			{
-				s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+				s_object_header_datum *header =
+					&((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 				if (header->type == _object_kind_biped)
 				{
 					s_unit_definition const *definition =
-						(s_unit_definition const *)g_tag_instances[header->object->definition_index & 0xffff].bytes;
+						(s_unit_definition const *)g_tag_instances[header->object->definition_index & k_tag_index_mask].bytes;
 					long weapon_count = definition->unit.weapons.count;
 					for (long entry_index = 0; entry_index < weapon_count; entry_index++)
 					{
+						// Each entry in the tag block is a weapon reference.
 						long definition_weapon_tag = ((s_tag_reference const *)definition->unit.weapons.address)[entry_index].tag_index;
 						if (definition_weapon_tag != NONE)
 						{
-#if GAME_BUILD /* The console writes the fifth past the end of the list. */
-							if (candidates.count == NUMBEROF(candidates.tags))
-							{
-								port_game_note("this level has a character with more than 4 weapons: a cutscene takes no other");
-								break;
-							}
-#endif
+							PORT_BREAK_WITH_NOTE_IF(candidates.count == NUMBEROF(candidates.tags),
+								"this level has a character with more than 4 weapons: a cutscene takes no other");
 							long position = candidates.count++;
 							candidates.tags[position] = definition_weapon_tag;
 						}
@@ -156,7 +154,7 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 		{
 			long candidate_tag = candidates.tags[index];
 			long rank;
-			switch (((s_weapon_definition const *)g_tag_instances[candidate_tag & 0xffff].bytes)->animation_weapon_class)
+			switch (((s_weapon_definition const *)g_tag_instances[candidate_tag & k_tag_index_mask].bytes)->animation_weapon_class)
 			{
 			case _animation_melee:
 			case _weapon_class_rank_2:

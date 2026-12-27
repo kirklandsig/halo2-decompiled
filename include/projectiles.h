@@ -23,9 +23,9 @@ real __fastcall projectile_get_gravity(long definition_index);
 /* Returns flight time in seconds at the difficulty-adjusted launch speed, or 0 for a nonpositive speed. */
 real __fastcall projectile_get_flight_duration(long definition_index, real distance);
 
-/* Aims straight at the target. Writes the unit direction and, if wanted, the distance, a copy of speed and
-   the flight time. Targets closer than 0.0001 give zero distance and an upward direction. Speeds at or
-   below 0.0001 give zero time. Always returns true. */
+/* Aims straight at the target and always returns true. Writes the unit direction and, if requested,
+   the distance, a copy of speed and the flight time. Targets closer than 0.0001 give zero distance
+   and an upward direction. Speeds at or below 0.0001 give zero time. */
 bool __fastcall projectile_aim_straight(
 	real speed, point3f const *origin, point3f const *target, vector3f *direction, real *distance,
 	real *speed_out, real *time);
@@ -51,21 +51,25 @@ void __fastcall projectile_spawn_detonation_effect(
 	bool combined, bool airburst);
 
 /* Stops the shot at point and sticks it to a node or to the world for object_index NONE. The hit
-   location may be null. A seat grenade uses its own fuse, otherwise uses_attachment_timer selects
-   maximum_fuse_time. A duration of at least one tick changes the rate and keeps the elapsed fraction.
+   location may be null. A grenade planted at a vehicle's boarding seat marker uses its own fuse.
+   For other shots, uses_attachment_timer selects maximum_fuse_time. A duration of at least one tick
+   changes the rate and keeps the elapsed fraction.
    Notifies the unit's actor when AI is active and requests the attachment event. */
 void __fastcall projectile_attach_at_impact(
 	long projectile_index, long object_index, short node_index, point3f const *point,
 	union s_world_location const *location);
 
 /* Finds a launch direction and returns true for a valid arc at the chosen speed or for straight aim.
-   Chooses the longer flight for high_arc. A forced speed takes precedence. Otherwise a positive
-   time_scale can lower speed by scaling the flight time of the minimum-speed arc.
-   Only direction is required among the outputs. Distance is launch speed times flight time.
+   Only direction is required among the outputs.
+   For an arc, high_arc selects the longer flight. A forced speed takes precedence. Otherwise a
+   positive time_scale can lower speed by scaling the flight time of the minimum-speed arc.
+   The distance for an arc is launch speed times flight time.
    Returns false with the minimum-speed arc if the chosen speed fails. If the launch direction
    cannot be normalized, returns false and points at the target or straight up.
    Uses straight aim at speed if gravity is nonpositive or both horizontal distance and height
-   above the origin are at most 0.0001. This leaves minimum_speed and both speed components untouched. */
+   above the origin are at most 0.0001. Straight aim ignores forced_speed and time_scale.
+   It gives the distance from projectile_aim_straight and leaves minimum_speed and both speed
+   components untouched. */
 bool __fastcall projectile_solve_ballistic_arc(
 	real speed, real gravity_scale, point3f const *origin, point3f const *target, real *minimum_speed,
 	real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction, real *speed_out,
@@ -92,8 +96,9 @@ void __fastcall projectile_play_material_effects(
    node. scale_a comes from damage or the angle of impact. scale_b gives the remaining shield or body
    vitality, or zero without a reading. Both range from 0 to 1. Sounds stay at point.
    With use_attached_effect the definition's attached effect plays alone, without sounds, if it has one.
-   A hit on an object asks for this when the shot sticks or comes near rest before its fuse starts.
-   Hits on the world never do. */
+   An impact event for a replicated object requests this when the fuse has not started and the shot
+   sticks or has come near rest. Hits on other objects travel as world impacts.
+   World impacts never request the attached effect. */
 void __fastcall projectile_play_impact_effects(
 	long definition_index, real scale_a, real scale_b, vector3f const *direction, point3f const *point,
 	vector3f const *normal, word material_index, bool attached, long object_index, long node_index,

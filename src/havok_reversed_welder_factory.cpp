@@ -6,6 +6,7 @@
 #include "bounded_pair_queries.h"
 #include "havok_reversed_welder_factory.h"
 
+// Each cast selects the view of this agent that implements the corresponding query.
 class c_havok_reversed_convex_welder : public c_reversed_bounded_wrapper
 {
 public:
@@ -22,9 +23,10 @@ public:
 	{
 		((c_havok_tree_linear_cast *)this)->havok_reversed_convex_welder_cast(tree_body, convex_body, input, collector, start_collector);
 	}
-	virtual void process_collision(void const *tree_body, void const *convex_body, void const *input, s_havok_collision_output *collector)
+	// Appends contacts to the shared output and reverses only the new normals.
+	virtual void process_collision(void const *tree_body, void const *convex_body, void const *input, s_havok_collision_output *output)
 	{
-		((c_havok_convex_contact_welder *)this)->havok_reversed_convex_welder_update(tree_body, convex_body, input, collector);
+		((c_havok_convex_contact_welder *)this)->havok_reversed_convex_welder_update(tree_body, convex_body, input, output);
 	}
 };
 

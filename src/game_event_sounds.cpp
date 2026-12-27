@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Multiplayer events can play sounds immediately or in order through a five-entry queue.
-   Most events suppress duplicate requests while their hash stays in the four-entry history
-   and requests for that event arrive less than 0.9 seconds apart. */
+   Most events suppress duplicate requests while their hash (a number made from the event fields)
+   stays in the four-entry history and requests for that event arrive less than 0.9 seconds apart. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -9,6 +9,7 @@
 #include "x87_round.h"
 #include "game_engine_shared_rules.h"
 #include "game_event_sounds.h"
+#include "game_engine_events.h"
 #include "sound_play_requests.h"
 
 enum
@@ -16,9 +17,7 @@ enum
 	k_event_sound_queue_capacity = 5,
 	k_event_history_capacity = 4,
 	k_sounds_per_event = 4,
-	k_unused_event_time = -1000,
-	_match_event_respawn_countdown = 0x14,
-	_match_event_respawning = 0x15
+	k_unused_event_time = -1000
 };
 
 #define k_event_sound_start_delay_seconds 2.f
@@ -50,18 +49,6 @@ struct s_event_sound_globals
 	long count;
 };
 
-// Read the event fields as unsigned dwords for the shifts that form the hash.
-struct s_hash_key
-{
-	dword type;
-	dword subtype;
-	dword recipient_player_index;
-	dword cause_player_index;
-	dword cause_team;
-	dword effect_player_index;
-	dword effect_team;
-};
-
 CHECK_SIZE(s_queued_event_sound, 0xc);
 CHECK_SIZE(s_event_history_entry, 0x18);
 CHECK_SIZE(s_event_sound_globals, 0xa0);
@@ -69,7 +56,7 @@ CHECK_SIZE(s_event_sound_globals, 0xa0);
 s_event_sound_globals g_game_event_sounds;
 
 void game_event_sound_enqueue(long sound_index, short delay_ticks);
-s_event_history_entry *game_event_sound_get_history(s_hash_key *key);
+s_event_history_entry *game_event_sound_get_history(s_event *key);
 
 // Requests immediate playback of an event sound or queues it with its delay in ticks if there is room.
 // Respawn cues can repeat. Other sounds must claim a free slot in the event's history.
@@ -77,7 +64,7 @@ s_event_history_entry *game_event_sound_get_history(s_hash_key *key);
 // @retail 0x23ef80
 void game_event_sound_request(long sound_index, long delay_ticks, s_event *event, bool queue_sound)
 {
-	s_hash_key *key = (s_hash_key *)event;
+	s_event *key = event;
 	s_event_history_entry *entry = game_event_sound_get_history(key);
 	bool added = false;
 
@@ -148,13 +135,14 @@ void game_event_sound_enqueue(long sound_index, short recent_entry_value)
 // Finds the entry of an event that was last seen less than 0.9 seconds ago, or takes over the oldest entry
 // and clears its sounds. Either way the event counts as seen now. Events are told apart by a hash only.
 // @retail 0x23f180
-s_event_history_entry *game_event_sound_get_history(s_hash_key *key)
+s_event_history_entry *game_event_sound_get_history(s_event *key)
 {
 	s_game_time_globals *game_time = g_game_time_globals;
 	long repeat_ticks = real_to_long(game_time->ticks_per_second * k_event_sound_repeat_seconds);
 
-	dword hash = ((((key->subtype << 12) ^ key->cause_team) << 4) ^ ~(key->effect_team << 8))
-		^ ~key->effect_player_index ^ key->cause_player_index ^ key->type;
+	// The hash ignores the recipient, so local players share a history. The shifts use unsigned 32-bit values.
+	dword hash = (((((dword)key->subtype << 12) ^ (dword)key->cause_team) << 4) ^ ~((dword)key->effect_team << 8))
+		^ ~(dword)key->effect_player_index ^ (dword)key->cause_player_index ^ (dword)key->type;
 	long now = game_time->game_time;
 	long history_index = NONE;
 	long oldest_age = NONE;

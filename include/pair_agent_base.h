@@ -24,13 +24,14 @@ class c_havok_pair_cast_agent : public c_havok_pair_agent_base
 public:
 	c_havok_pair_cast_agent() : c_havok_pair_agent_base(count_untouched) {}
 
-	/* Does nothing when a pair agent has no filter to update. The contact listener shape
+	/* Ignores changes to the filter that decides which bodies may collide. The contact listener shape
 	   also uses this callback for ray queries. */
-	void callback_ignore_three_arguments(void const *first_body, void const *second_body, void const *input);
+	void ignore_filter_change(void const *first_argument, void const *second_argument, void const *third_argument);
 
-	/* Report the hit as a fraction of the sweep. Before testing whether the bodies approach,
-	   send the nearest starting contact and its separation to the optional start collector
-	   if the separation is less than the requested tolerance. */
+	/* Sweep the first body toward the second and report a hit to hit_collector as a fraction
+	   of the full movement. Before testing whether the bodies approach, send the nearest
+	   starting contact and its separation to the optional start_collector if the separation
+	   is less than the requested tolerance. */
 	void havok_pair_agent_linear_cast(void const *first_body, void const *second_body,
 		void const *cast_input, void *hit_collector, void *start_collector);
 

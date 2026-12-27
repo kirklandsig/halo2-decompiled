@@ -1,13 +1,15 @@
 // @flags /O2 /GL-
 // Havok composes two 3x4 transforms stored as three rotation columns followed by a translation.
 #include "havok_shape_extents.h"
+#include "havok_matrix_compare.h"
 
+// Rotates one column by weighting the three axes with its x, y and z components.
 static inline void havok_rotate_by_transform_columns(__m128 &out, const __m128 *m, const __m128 &p)
 {
 	out = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(m[0], _mm_shuffle_ps(p, p, 0x00)),
-		_mm_mul_ps(m[1], _mm_shuffle_ps(p, p, 0x55))),
-		_mm_mul_ps(m[2], _mm_shuffle_ps(p, p, 0xaa)));
+		_mm_mul_ps(m[0], _mm_shuffle_ps(p, p, k_havok_splat_x)),
+		_mm_mul_ps(m[1], _mm_shuffle_ps(p, p, k_havok_splat_y))),
+		_mm_mul_ps(m[2], _mm_shuffle_ps(p, p, k_havok_splat_z)));
 }
 
 // The result applies the child first, then the parent. Only the last column receives the parent's translation.
@@ -15,7 +17,7 @@ static inline void havok_rotate_by_transform_columns(__m128 &out, const __m128 *
 // @retail 0x2da450
 void s_extent_transform::compose(s_extent_transform const *parent, s_extent_transform const *child)
 {
-	for (int i = 0; i < 4; i++)
+	for (int i = 0; i < k_havok_transform_column_count; i++)
 	{
 		havok_rotate_by_transform_columns(columns[i], parent->columns, child->columns[i]);
 	}

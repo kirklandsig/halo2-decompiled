@@ -1,4 +1,4 @@
-/* A Havok shape collection uses keys to find children for bounds and ray queries.
+/* A Havok shape collection uses keys to find children for bounds, reach and ray queries.
    The key -1 marks the end of the collection. */
 
 #ifndef HAVOK_SHAPE_COLLECTION_H
@@ -50,16 +50,16 @@ public:
 typedef s_havok_collection_ray_input s_havok_shape_ray_input;
 
 /* The collection asks each child for bounds, reach along a direction or a single ray hit.
-   The six slots are placeholders for the methods that come first in every shape. */
+   The first six slots are placeholders for the methods that come first in every shape. */
 class c_havok_shape_ray_query
 {
 public:
-	virtual void slot_0() = 0;
-	virtual void slot_1() = 0;
-	virtual void slot_2() = 0;
-	virtual void slot_3() = 0;
-	virtual void slot_4() = 0;
-	virtual void slot_5() = 0;
+	virtual void unused_destructor_slot() = 0;
+	virtual void unused_copy_name_slot() = 0;
+	virtual void unused_set_name_slot() = 0;
+	virtual void unused_get_type_descriptor_slot() = 0;
+	virtual void unused_add_referenced_object_slot() = 0;
+	virtual void unused_shape_kind_slot() = 0;
 	virtual void bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const = 0;
 	void box_around(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 	{

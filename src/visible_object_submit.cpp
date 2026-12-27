@@ -21,6 +21,7 @@
 #include "visibility_query.h"
 #include "object_render_request_submit.h"
 #include "render_visibility_lists.h"
+#include "port_differences.h"
 
 // Returns the distance between two points, worked out in doubles.
 PRIVATE __forceinline real visible_object_get_distance(point3f const *first_point, point3f const *second_point)
@@ -58,9 +59,10 @@ void visibility_submit_objects(s_visibility_query *query, bool includes_children
 }
 #pragma inline_depth(255)
 
-// Prepares one object of the query and submits it with what is attached to it. Returns whether it was prepared
-// with first-person models, even if none are submitted. Lights and shadows skip a camouflaged object.
-// group_counter counts the depth groups allocated for overlays.
+// Prepares one object for drawing and returns true if it selects first-person models.
+// The result holds even if no models are submitted. The function submits the object
+// and its requested attachments unless it has faded out or a light or shadow pass
+// skips it because of camouflage. group_counter counts the depth groups allocated for overlays.
 // @retail 0x133790
 bool visibility_submit_object(s_visibility_query *query, short list_index, bool only_casts_shadow,
 	long *group_counter, long group_index, bool includes_children)
@@ -107,16 +109,13 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	request.depth_group_counter = group_counter;
 	request.depth_group_index = group_index;
 	request.override_material_index = NONE;
-#if GAME_BUILD
-	/* The original sets the type only for an object with a depth group but tests it for every object, so for
-	   the others it reads what the stack held. NONE is the value object_render_request_submit uses for no
-	   group. */
-	request.depth_group_type = NONE;
-#endif
+	// The original sets the type only for an object with a depth group but tests it for every object. NONE is the
+	// value object_render_request_submit uses for no group.
+	PORT_SET(request.depth_group_type, NONE);
 	request.is_camouflage_pass = false;
 	request.camouflage_strength = 0.0f;
 	request.overlay_opacity = 0.0f;
-	request.unknown1a4 = 0;
+	request.cleared_on_setup = 0;
 	request.cluster_mask_index = NONE;
 	short cluster_mask_index = item_flags & k_visible_item_is_contained_flag ? NONE : object_list->cluster_mask_indices[list_offset];
 	if (cluster_mask_index != NONE)
@@ -187,7 +186,7 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 				function_overlay.overlay_opacity = function_overlay.batch.overlays.function_strength;
 				submit_object_with_children(&function_overlay, true, true, ignores_first_person);
 			}
-			// The camouflage
+			// Camouflage reuses the function overlay group if the object already has one.
 			if (entry->batch.flags & k_render_batch_camouflage_flag)
 			{
 				vector3f delta;
@@ -210,8 +209,9 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 				camouflage_overlay.group_depth = forward_distance;
 				submit_object_with_children(&camouflage_overlay, true, true, ignores_first_person);
 			}
-			// The flash of a shield that is hit, and the glow of a shield above its full strength. Each clears its
-			// flag, as the request goes on to the attached objects.
+			// Draw the flash of a shield hit and the glow of an overcharged shield.
+			// Each overlay gets a copy of the request before its flag is cleared on the parent.
+			// The shield overlays skip attachments. Attached objects inherit the parent's cleared flags.
 			dword batch_flags = entry->batch.flags;
 			if (batch_flags & k_render_batch_shield_hit_flag)
 			{

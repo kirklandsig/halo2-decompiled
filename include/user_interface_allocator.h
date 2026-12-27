@@ -5,7 +5,8 @@
 
 #include "data_array.h"
 
-/* The browser passes this allocator to a search as a c_data_allocator. */
+/* Allocates and frees blocks in the interface heap through c_data_allocator.
+   UI record pools use it, and the session browser passes it to a session search. */
 class c_user_interface_allocator : public c_data_allocator
 {
 public:

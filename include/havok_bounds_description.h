@@ -15,7 +15,7 @@ struct s_havok_query_volume_bounds
 	__m128 minimum;
 	__m128 maximum;
 
-	/* Both corners start at the origin with 1e30 in the fourth lane. */
+	/* Sets both corners to the origin with 1e30 in the fourth lane. */
 	void havok_query_bounds_reset()
 	{
 		minimum = _mm_setzero_ps();

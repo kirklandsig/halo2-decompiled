@@ -56,7 +56,7 @@ CHECK_OFFSET(s_weather_layer_view, motion, 0x24);
 struct s_weather_layers
 {
 	s_tag_reference textures[k_weather_layer_count];
-	real times[k_weather_layer_count];  /* starting depth fractions */
+	real initial_depth_fractions[k_weather_layer_count];  /* 0 at nearest, 1 at farthest */
 	vector3f velocities[k_weather_layer_count];
 	real sizes[k_weather_layer_count];
 	byte unknown54[0x24];
@@ -68,7 +68,7 @@ struct s_weather_layers
 	struct
 	{
 		dword cycle : 1;  /* wrap layers and fade them at both ends */
-		dword reset_times : 1;  /* place layers at quarter intervals */
+		dword reset_depth_fractions : 1;  /* place layers at quarter intervals */
 		dword scale_size : 1;  /* scale by the view radius at the layer */
 	} flags;
 	color3f final_color;
@@ -78,6 +78,7 @@ struct s_weather_layers
 };
 CHECK_SIZE(s_weather_layers, 0x3a8);
 CHECK_OFFSET(s_weather_layers, textures, 0);
+CHECK_OFFSET(s_weather_layers, initial_depth_fractions, 0x18);
 CHECK_OFFSET(s_weather_layers, velocities, 0x24);
 CHECK_OFFSET(s_weather_layers, sizes, 0x48);
 CHECK_OFFSET(s_weather_layers, ramp_start, 0x80);

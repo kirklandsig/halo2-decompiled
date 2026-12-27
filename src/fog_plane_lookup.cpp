@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Finds the plane fog around a viewer: a fog that fills the space on the negative side of a plane, or a whole
-   cluster. */
+   cluster (a region of the level). */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -9,11 +9,13 @@
 #include "structure_location.h"
 #include "fog_state.h"
 #include "fog_records.h"
+#include "tag_links.h"
 #include "structure_geometry.h"
 
 #pragma inline_depth(0)
-// Returns true for a valid whole-cluster fog entry, even if its tag is missing or its flags
-// suppress the fog. A BSP plane returns false even when the viewer is inside the fog.
+// Sets the plane fog for the view and returns true for a valid whole-cluster entry.
+// A missing or suppressed tag still counts. A plane in the level geometry (BSP)
+// returns false even when the viewer is inside the fog.
 // The cluster blend can still supply fog in either case.
 // @retail 0x12fea0
 bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal)
@@ -39,6 +41,8 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 			s_loaded_scenario *scenario = g_scenario;
 			long planar_fog_index = bsp_plane->planar_fog_index;
 			s_planar_fog_entry *planar_fog = NULL;
+			// This is &scenario->planar_fogs[planar_fog_index]. TABLE_ENTRY uses a byte
+			// stride to match the original code.
 			if (scenario && planar_fog_index >= 0 && planar_fog_index < scenario->planar_fog_count)
 				planar_fog = TABLE_ENTRY(s_planar_fog_entry, scenario->planar_fogs, planar_fog_index);
 			if (!planar_fog)
@@ -51,6 +55,7 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		{
 			if (cluster->fog_reference == NONE || ((byte)cluster->fog_reference & k_fog_reference_plane_flag))
 				goto done;
+			// The scenario lookup returns the entry as bytes.
 			s_planar_fog_entry *planar_fog = (s_planar_fog_entry *)scenario_get_planar_fog_entry(
 				cluster->fog_reference & k_fog_reference_index_mask);
 			if (!planar_fog)
@@ -60,7 +65,7 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		}
 		if (fog_tag_index != NONE)
 		{
-			s_plane_fog_definition *definition = (s_plane_fog_definition *)g_tag_instances[fog_tag_index & 0xffff].bytes;
+			s_plane_fog_definition *definition = (s_plane_fog_definition *)g_tag_instances[fog_tag_index & k_tag_index_mask].bytes;
 			// Check which side of the plane the viewer occupies before applying the tag flags.
 			bool viewer_inside = fills_cluster;
 			fog->uses_fallback_fade = true;

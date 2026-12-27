@@ -1,8 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 
 /* Walks the flock pool once per AI tick. ai_run_tick calls this only when the AI is
-   active and enabled and the game is not a distributed client. The iterator checks
-   activity again before each flock. */
+   active and enabled and the game is not a distributed client (a networked client that
+   leaves simulation outcomes to the host). The iterator checks activity again before
+   each flock. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -29,7 +30,7 @@ __forceinline byte *flock_update_iterator_next(s_flock_update_iterator *walk)
 	return next_flock;
 }
 
-// Update each flock once per enabled AI tick outside distributed clients.
+// Updates each flock in the pool while the AI is active.
 // If the AI is inactive, the walk ends before reading the iterator.
 // @retail 0x293830
 void flock_update_all()

@@ -11,8 +11,6 @@
 
 /* The host compares bool flags and a real speed. The receiver's s_player_update copies
    the speed bits and reads byte flags. s_game_engine_player_update encodes individual statistics. */
-// The host compares Boolean flags here. s_game_engine_player_update encodes the statistics
-// individually and s_player_update applies the flags as bytes.
 struct s_replicated_player_state
 {
 	byte waypoint_action;
@@ -29,7 +27,7 @@ struct s_replicated_player_state
 	bool connected;
 	bool respawn_held;
 	byte unknown25;
-	word connection_statistics[k_connection_statistics_words];
+	s_player_connection_statistics connection_statistics;
 };
 
 CHECK_SIZE(s_replicated_player_state, 0x38);
@@ -46,7 +44,7 @@ struct s_player_update_source
 	word respawn_held : 1;
 	word : 1;
 	byte unknown04[0x16c - 4];
-	long death_warning_ticks;
+	long death_warning_ticks;  /* Rises while blocking a teleporter and falls one tick at a time afterward, as in s_player_datum. */
 	long respawn_seconds;
 	byte unknown174[0x19c - 0x174];
 	real speed_scale;
@@ -95,32 +93,32 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 			state->death_position = marker_position;
 			written_mask |= k_player_update_death_marker_flag;
 		}
-		if ((*mask & k_player_update_speed_flag) && state->speed_scale != speed_multiplier)
+		if ((*mask & k_player_update_speed_multiplier_flag) && state->speed_scale != speed_multiplier)
 		{
 			state->speed_scale = speed_multiplier;
-			written_mask |= k_player_update_speed_flag;
+			written_mask |= k_player_update_speed_multiplier_flag;
 		}
-		if ((*mask & k_player_update_waypoint_flag) && state->waypoint_action != marker_action)
+		if ((*mask & k_player_update_waypoint_action_flag) && state->waypoint_action != marker_action)
 		{
 			state->waypoint_action = marker_action;
-			written_mask |= k_player_update_waypoint_flag;
+			written_mask |= k_player_update_waypoint_action_flag;
 		}
-		if ((*mask & k_player_update_teleporter_flag) && state->has_teleporter_warning != teleporter_warning_active)
+		if ((*mask & k_player_update_teleporter_warning_flag) && state->has_teleporter_warning != teleporter_warning_active)
 		{
 			state->has_teleporter_warning = teleporter_warning_active;
-			written_mask |= k_player_update_teleporter_flag;
+			written_mask |= k_player_update_teleporter_warning_flag;
 		}
 
 		// The local scoreboard uses the same connection samples sent to clients.
-		if (*mask & k_player_update_statistics_flag)
+		if (*mask & k_player_update_connection_statistics_flag)
 		{
-			if (simulation_update_player_connection_statistics(player_index,
-				(s_player_connection_statistics *)state->connection_statistics))
+			if (simulation_update_player_connection_statistics(player_index, &state->connection_statistics))
 			{
+				// The scoreboard copy moves four bytes at a time, including the optional samples.
 				long *match_stats = (long *)&g_multiplayer_match_state->connection_statistics[slot];
 				for (long i = 0; i < k_connection_statistics_longs; ++i)
-					match_stats[i] = ((long *)state->connection_statistics)[i];
-				written_mask |= k_player_update_statistics_flag;
+					match_stats[i] = ((long *)&state->connection_statistics)[i];
+				written_mask |= k_player_update_connection_statistics_flag;
 			}
 		}
 

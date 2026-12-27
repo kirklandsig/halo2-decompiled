@@ -7,8 +7,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* The renderer sets bits as clusters become visible. Effects and particles test them before drawing.
-   The mask holds 512 bits in 16 dwords. */
+/* The renderer sets bits as clusters become visible. Effect creation tests them for distant sources,
+   and particle updates clear non-persistent systems in unseen clusters. Resource prediction also checks
+   them to find unseen neighbors. The mask holds 512 bits in 16 dwords. */
 struct s_visible_cluster_mask
 {
 	dword bits[k_game_cluster_mask_words];

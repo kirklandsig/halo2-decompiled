@@ -14,8 +14,8 @@ struct s_player_color
 /* Returns the string ID of a player color's name, or NONE for an unset or out-of-range color. */
 long __fastcall player_color_get_string_id(s_player_color color);
 
-/* Returns the string ID of an entry in the list of emblems. The first 18 entries use the player
-   color names. All three emblem lookups return NONE for indices of 64 or more. */
+/* Returns the string ID of an entry in the list of emblems. The first 18 entries share the numbered
+   string IDs of player_color_get_string_id. All three emblem lookups return NONE for indices of 64 or more. */
 long __fastcall player_emblem_list_get_string_id(byte index);
 
 /* Returns the string ID of an emblem foreground. Foreground indices run from 0 to 63. */

@@ -17,9 +17,6 @@
 
 enum
 {
-	k_first_damage_range = k_results_statistic_count,
-	k_first_pair_range = k_first_damage_range + k_results_category_statistics,
-	k_first_medal_range = k_first_pair_range + k_results_pair_statistics,
 	_result_event_kill = 1,
 	_result_event_objective_holder = 2,
 	_result_event_flag_score = 3,
@@ -50,7 +47,7 @@ void game_results_get_player_appearance(long index, s_game_results_appearance *a
 }
 
 // Gets the player's adjusted skill level from the final results, or -1.
-// The hopper skill level occupies the following short.
+// The following short holds the player's skill level for the matchmaking playlist (the hopper).
 // @retail 0x196da0
 long game_results_get_player_level(long index)
 {
@@ -110,7 +107,7 @@ long game_results_category_from_damage_type(byte damage_code)
 	case _damage_collision:
 		category = 2;
 		break;
-	case _damage_melee_3:
+	case _damage_melee_ordinary:
 		category = 3;
 		break;
 	case 4:
@@ -165,7 +162,7 @@ long game_results_category_from_damage_type(byte damage_code)
 		break;
 
 	// Codes 39 and 40 use categories 20 and 21, so codes 20 through 24 map to categories 22 through 26.
-	case _damage_melee_14:
+	case _damage_melee_battery_drain:
 		category = 22;
 		break;
 	case 21:
@@ -252,6 +249,7 @@ void game_results_add_medal(long player_index, long medal_index, long delta)
 }
 
 // Adds an event to the results, overwriting the oldest event when the buffer is full.
+// Each sample is one s_result_event copied as a block of dwords.
 // @retail 0x197120
 void game_results_append_event(const s_game_results_event_words *sample)
 {
@@ -262,6 +260,9 @@ void game_results_append_event(const s_game_results_event_words *sample)
 		g_game_results.sample_index = (event_index + 1) % (long)k_results_event_capacity;
 	}
 }
+
+/* The three event writers clear from &event.player_index to the end, leaving only the type byte.
+   Taking the union member's address directly can change the stack layout. */
 
 // Records a kill with the killer, victim, both positions, damage category and time.
 // Stores player slots and passes full player indices to the position lookup, which uses only the slot bits.

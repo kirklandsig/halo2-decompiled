@@ -2,6 +2,7 @@
 // Havok (third-party physics library): the ball and socket constraint and the spring constraint write their
 // rows for the constraint solver. A row stands for one direction of force or torque between the two bodies.
 // Each has an eight-byte result, the stride passed to havok_solver_begin_joint.
+// Each solver helper sees just the fields it uses in the same input and output buffers.
 #include "havok_constraint_builders.h"
 
 // Writes three rows, one for each world axis, that hold the pivots of the two bodies together.
@@ -24,19 +25,21 @@ void c_havok_spring::build(s_havok_solver_input const *input, s_havok_solver_out
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, k_havok_solver_result_stride);
 	void *second_body = body_b;
 	s_havok_linear_axis_input row;
+	// The transform writes each world pivot directly into its four-component row field.
 	((c_transformed_point *)&row.point_a)->transform(havok_constraint_get_body_transform(body_a), &pivot_a);
 	((c_transformed_point *)&row.point_b)->transform(havok_constraint_get_body_transform(second_body), &pivot_b);
 	__m128 delta = _mm_sub_ps(row.point_a, row.point_b);
 	__m128 squared = _mm_mul_ps(delta, delta);
-	__m128 y = _mm_shuffle_ps(squared, squared, k_havok_splat_y);
-	y = _mm_add_ss(y, squared);
-	__m128 z = _mm_shuffle_ps(squared, squared, k_havok_splat_z);
-	__m128 distance_squared = _mm_add_ss(z, y);
+	__m128 sum_xy_squared = _mm_shuffle_ps(squared, squared, k_havok_splat_y);
+	sum_xy_squared = _mm_add_ss(sum_xy_squared, squared);
+	__m128 z_squared = _mm_shuffle_ps(squared, squared, k_havok_splat_z);
+	__m128 distance_squared = _mm_add_ss(z_squared, sum_xy_squared);
+	// The low lane refines the estimate r to r * (3 - distance_squared * r * r) / 2.
 	__m128 inverse_distance = _mm_rsqrt_ss(distance_squared);
 	__m128 correction = _mm_mul_ss(_mm_mul_ss(distance_squared, inverse_distance), inverse_distance);
 	correction = _mm_sub_ss(_mm_set_ss(3.0f), correction);
 	inverse_distance = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_distance), correction);
-	inverse_distance = _mm_shuffle_ps(inverse_distance, inverse_distance, 0);
+	inverse_distance = _mm_shuffle_ps(inverse_distance, inverse_distance, k_havok_splat_x);
 	float distance;
 	_mm_store_ss(&distance, _mm_mul_ss(distance_squared, inverse_distance));
 	row.axis = _mm_mul_ps(inverse_distance, delta);

@@ -19,10 +19,11 @@ void __stdcall hud_message_expire_item_count(long local_player_index, long defin
 /* Queue the item definition's pickup text without adding a count. */
 void __stdcall hud_message_show_item_pickup(long definition_index, long local_player_index);
 
-/* Draws the HUD of the current view. For a player with a visible HUD, draw_items updates the prompt and
-   draws markers. Markers require a unit and a first person or following view. draw_messages draws the
-   prompt and messages.
-   The new HUD always checks its own visibility afterward. */
+/* Draws the HUD of the current view. For a player with a visible HUD, g_hud_visibility_flags->draw_items
+   (hud_message_display.h) updates the action prompt and draws markers. Markers require a unit and a first
+   person or following view. g_hud_visibility_flags->draw_messages draws the prompt and messages.
+   The new HUD (the layout widgets for units, seats, weapons and scores, drawn by new_hud_render_current_view)
+   always checks its own visibility afterward. */
 void __fastcall hud_draw_for_current_player(void);
 
 #endif

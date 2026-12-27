@@ -6,9 +6,10 @@
 
 #include "base_definitions.h"
 
-/* Replace queued speech for an actor or player with a death line request when AI is active.
-   An allied kill can carry an incident with the line. Even if the request fails, notify the actor's
-   clump within earshot and credit a known killer with up to one unit of damage from amount. */
+/* Clear the victim's queued speech and request a death line when AI is active.
+   A player's death clears both sides' speech queues. An allied kill can carry an incident
+   with the line. Even if the request fails, notify the actor's clump within earshot and
+   credit a known killer with up to one unit of damage from amount. */
 void __fastcall ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, real amount);
 
 #endif

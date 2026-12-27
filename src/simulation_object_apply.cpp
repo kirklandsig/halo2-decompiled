@@ -5,6 +5,7 @@
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "model_tag.h"
+#include "tag_links.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "simulation_objects.h"
@@ -33,9 +34,10 @@ CHECK_OFFSET(s_item_flags_view, flags_low, 0x12c);
 
 void object_set_region_states(long index, byte const *states);
 
-PRIVATE byte *simulation_object_get_update_target(long index)
+// Looks up the live object again when the update reaches vitality or constraints.
+PRIVATE s_object_common_datum *simulation_object_get_update_target(long index)
 {
-	return (byte *)OBJECT_DATUM_AT(index);
+	return OBJECT_DATUM_AT(index);
 }
 
 // Apply the fields sent by the host. An attached object follows its parent instead of taking motion updates.
@@ -51,7 +53,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	if ((mask & k_object_position_flag) || (mask & k_orientation_or_velocity_mask))
 	{
 		// Byte addressing preserves the order of the object loads to match the original's code.
-		byte *header = g_object_headers->data + (object_index & 0xffff) * (long)sizeof(s_object_header_datum);
+		byte *header = g_object_headers->data + (object_index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum);
 		byte *object = *(byte **)(header + (long)offsetof(s_object_header_datum, object));
 		if (((s_object_common_datum *)object)->parent_index == NONE)
 		{
@@ -88,13 +90,14 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	if (mask & k_object_scale_flag)
 		object_change_scale(object_index, state->scale, 0.0f);
 
-	// The host sends only whether recharge is allowed. A blocked recharge becomes one tick of stun.
+	// The host sends body and shield vitality with a flag for each that says whether recharge is allowed.
+	// It sends no stun duration. A blocked recharge becomes one tick of stun.
 	if (mask & k_object_body_vitality_flag)
 	{
 		short body_stun_ticks = state->can_recharge_body == 0;
-		byte *object = simulation_object_get_update_target(object_index);
-		((s_object_common_datum *)object)->body_vitality_bits = state->body_vitality_bits;
-		((s_object_common_datum *)object)->body_stun_ticks = body_stun_ticks;
+		s_object_common_datum *object = simulation_object_get_update_target(object_index);
+		object->body_vitality_bits = state->body_vitality_bits;
+		object->body_stun_ticks = body_stun_ticks;
 	}
 	if (mask & k_object_shield_vitality_flag)
 		object_set_shield_vitality(object_index, state->shield_vitality, state->can_recharge_shield == 0);
@@ -112,13 +115,13 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	}
 	if (mask & k_object_constraints_flag)
 	{
-		byte *object = simulation_object_get_update_target(object_index);
+		s_object_common_datum *object = simulation_object_get_update_target(object_index);
 		s_object_definition const *object_definition =
-			(s_object_definition const *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
+			(s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		long joint_count = 0;
 		if (object_definition->model_tag_index != NONE)
 		{
-			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & k_tag_index_mask].bytes;
 			if (model->damage_info_count > 0)
 				joint_count = model->damage_info->joint_count;
 		}

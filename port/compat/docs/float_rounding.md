@@ -65,10 +65,14 @@ first assigned later ranks higher. The third product must rank above the first t
 products in one expression. Its rules do not reproduce every choice of the console's
 compiler. In particular the port leaves common factors in place.
 
-Three cases need help from the source under `GAME_BUILD`. Where the console stored a value
-earlier than these rules predict, `PORT_ROUNDED(x)` forces the rounding of a float store.
-Where it kept a value that they round, the variable is a `double`, which holds on ARM too.
-The source also accounts for values that assembly blocks read from memory.
+Some places need help from the source, in what moves bodies, vehicles and players. The names are in
+`include/float_rounding.h`, and in the console's build each is the plain expression. Where the console
+stored a value earlier than these rules predict, `PORT_ROUNDED(x)` forces the rounding of a float
+store, and `PORT_ROUND(variable)` that of a variable. Where it kept a value that they round,
+`PORT_UNROUNDED(x)` and the type `unrounded_real` are doubles, which holds on ARM too.
+The source also accounts for values that assembly blocks read from memory. The other functions whose
+last digits differ have no such help. [`known.txt`](../console_code/known.txt) lists those that the
+comparison found, with the cause where somebody has looked for it.
 
 - **To see the rounding rules at work**, take the clang++ command from the file's
   [probe log](compiler.md#running-the-probe), starting at `clang++`. Use an optimised PC

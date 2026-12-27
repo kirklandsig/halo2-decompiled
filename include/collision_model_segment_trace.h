@@ -1,5 +1,5 @@
-/* Tests a line against the collision model of an object, in the pose and with the permutations that the
-   object has at the moment. */
+/* Tests a line segment against an object's collision model in its current pose.
+   The object selects a version of each model region, called a permutation. */
 
 #ifndef COLLISION_MODEL_SEGMENT_TRACE_H
 #define COLLISION_MODEL_SEGMENT_TRACE_H

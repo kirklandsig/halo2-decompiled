@@ -1,5 +1,6 @@
 /* Scripts place the camera at a scenario point, pan between points, play an animation or look through a
-   unit's eyes. */
+   unit's eyes. The game also finds the part of the level that determines camera visibility and requests
+   resources visible from camera points and animation frames. */
 
 #ifndef CUTSCENE_CAMERA_MOTION_H
 #define CUTSCENE_CAMERA_MOTION_H

@@ -15,35 +15,6 @@
 #include "lightmap_object_lookup.h"
 #include "map_tags_and_load_progress.h"
 
-// The device uses separate codes for linear and swizzled images. The two
-// palette formats share a code, as do the two formats with two color channels.
-enum
-{
-	k_device_format_alpha_8 = 0x19,
-	k_device_format_gray_8 = 0,
-	k_device_format_alpha_gray_8 = 1,
-	k_device_format_alpha_8_gray_8 = 0x1a,
-	k_device_format_red_5_green_6_blue_5 = 5,
-	k_device_format_alpha_1_color_5 = 2,
-	k_device_format_alpha_4_color_4 = 4,
-	k_device_format_color_no_alpha = 7,
-	k_device_format_dxt1 = 0xc,
-	k_device_format_dxt3 = 0xe,
-	k_device_format_dxt5 = 0xf,
-	k_device_format_palette = 0xb,
-	k_device_format_two_channels = 0x28,
-
-	k_device_format_alpha_8_linear = 0x1f,
-	k_device_format_gray_8_linear = 0x13,
-	k_device_format_alpha_gray_8_linear = 0x1b,
-	k_device_format_alpha_8_gray_8_linear = 0x20,
-	k_device_format_red_5_green_6_blue_5_linear = 0x11,
-	k_device_format_alpha_1_color_5_linear = 0x10,
-	k_device_format_alpha_4_color_4_linear = 0x1d,
-	k_device_format_color_no_alpha_linear = 0x1e,
-	k_device_format_two_channels_linear = 0x17
-};
-
 // Columns follow e_bitmap_format. NONE marks an unsupported format.
 long g_texture_hardware_format_table[k_texture_layout_count][k_bitmap_format_count] =
 {
@@ -167,7 +138,8 @@ long g_lightmap_palette_count;
 dword **g_407488; // No game code reads or writes this pointer.
 
 // Creates an empty flat texture in the requested format and tells whether it worked.
-// For all three texture shapes, levels counts the mipmaps below full size. The device counts full size too.
+// For all three texture shapes, levels counts the mipmaps, the smaller copies below full size.
+// The device counts full size too.
 // @retail 0x158f0
 bool texture_create_2d(
 	short format,
@@ -286,7 +258,7 @@ bool device_palette_new(
 	return created;
 }
 
-/* The graphics library's function that describes colors already in memory as a palette of the device. */
+/* Build a device palette header that points to colors already in memory. */
 extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
 
 // Puts the default palette on the four texture stages and prepares the palettes of the lightmap that belongs to

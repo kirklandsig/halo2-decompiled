@@ -24,7 +24,7 @@ enum
 
 union point3f;
 
-/* Return the sight rating above. NONE for either cluster skips the cluster visibility test.
+/* Return the sight rating above. NONE for either cluster (map region) skips the cluster visibility test.
    Probe the center alone, offset the source by 0.25 units to either side, or for other modes look
    back from 0.1 units beside and below the target if the center is clear.
    accepts_any_hit skips the nearest-hit search and near-target rating and leaves blocker_index at NONE.

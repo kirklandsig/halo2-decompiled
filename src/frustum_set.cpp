@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // The sphere test that the visibility query uses to check an item against the view frustums of a visible cluster.
+// A cluster is a region of the level. Each frustum bounds the part seen through one window of a camera view.
 // Each visible cluster has a separate run of view volumes for each camera.
 
 #include "frustum_set.h"
@@ -14,8 +15,8 @@ bool frustum_set_test_sphere(
 	s_visible_cluster_collection const *set, long cluster_position, point3f const *center, real radius, bool *contained)
 {
 	bool result = false;
-	// Byte addressing keeps the original indexing of both arrays. The sphere test reads only the bounds and planes of
-	// each s_view_volume.
+	// Byte addressing keeps the original indexing of both arrays. Direct subscripts change the generated code.
+	// The first lookup selects clusters[cluster_position].
 	s_visible_cluster_volumes const *cluster = (s_visible_cluster_volumes const *)((byte const *)set +
 		(long)offsetof(s_visible_cluster_collection, clusters)) + cluster_position;
 	long camera_index;
@@ -28,6 +29,7 @@ bool frustum_set_test_sphere(
 		for (volume_offset = 0; volume_offset < cluster->counts[camera_index] && !*contained; volume_offset++)
 		{
 			long frustum_index = cluster->heads[camera_index] + volume_offset;
+			// The sphere test reads just the bounds and planes of volumes[frustum_index].
 			s_sphere_frustum const *frustum = (s_sphere_frustum const *)((byte const *)set +
 				(long)offsetof(s_visible_cluster_collection, volumes) + frustum_index * (long)sizeof(s_view_volume));
 			long classification = frustum_classify_sphere(frustum, center, radius);

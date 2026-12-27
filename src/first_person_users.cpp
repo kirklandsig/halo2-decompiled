@@ -1,10 +1,12 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The first person weapons of the local users, their animations, sounds and recoil, and the models and
-   markers built from their poses. Start at first_person_users_tick_all for the animation update and
+   markers built from their poses. A marker is a named attachment point on the model.
+   Start at first_person_users_tick_all for the animation update and
    first_person_weapons_get_models at the end for drawing. */
 
 #include "object_kinds.h"
 #include "unit_record.h"
+#include "unit_animation_access.h"
 #include "player_datum.h"
 #include "object_markers.h"
 #include "string_handles.h"
@@ -103,13 +105,7 @@ enum
 	k_ammo_display_magazine = 0,
 	k_reload_display_start_tick = 0x2c,
 	k_sway_frame_count = 9,
-	_first_person_character_0 = 0,
-	_first_person_character_1 = 1,
-	_multiplayer_representation_0 = 2,
-	_multiplayer_representation_1 = 3,
-	k_first_person_arms_model_count = 1,
-	k_body_render_flags = 0,
-	k_arms_and_weapon_render_flags = 1
+	k_first_person_arms_model_count = 1
 };
 
 #define k_pose_blend_seconds 0.267f
@@ -139,6 +135,7 @@ enum
 #define k_sway_positive_pitch_frame 7.0f
 #define k_sway_recoil_frame 8.0f
 
+// Clears one overlay's graph and animation indices.
 static inline void first_person_overlay_id_reset(c_animation_in_graph *pair)
 {
 	pair->graph_index = NONE;
@@ -209,6 +206,7 @@ CHECK_OFFSET(s_first_person_weapon_definition, look_sway_speed, 0x2ec);
 CHECK_OFFSET(s_first_person_weapon_definition, first_person_offset, sizeof(s_weapon_definition));
 
 // The representation supplies the arms and body independently of the equipped weapon.
+// The user stores the representation index in character_index.
 struct s_first_person_representation
 {
 	byte unknown00[4];
@@ -235,11 +233,14 @@ CHECK_OFFSET(s_graph_entry, tag_index, 4);
 CHECK_SIZE(s_first_person_marker, 0x70);
 CHECK_OFFSET(s_weapon_magazine_definition, rounds_loaded_maximum, 0xa);
 
+// Returns the common start of a live object. Callers know whether the rest is a weapon or a unit.
 static inline s_object_common_datum *first_person_object_get(long object_index)
 {
 	return OBJECT_DATUM_AT(object_index);
 }
 
+// Returns the object's tag through the weapon view, which includes the first person positioning fields.
+// For a unit, first_person_weapons_get_models uses only the common object definition at the start.
 static inline s_first_person_weapon_definition *first_person_object_definition_get(s_object_common_datum *object)
 {
 	return (s_first_person_weapon_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
@@ -259,34 +260,35 @@ long first_person_character_from_player(long character)
 {
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{
-		if (character == _first_person_character_0)
+		if (character == _first_person_character_standard_hud)
 		{
-			character = _multiplayer_representation_0;
+			character = _multiplayer_representation_standard_hud;
 		}
-		if (character == _first_person_character_1)
+		if (character == _first_person_character_alternate_hud)
 		{
-			character = _multiplayer_representation_1;
+			character = _multiplayer_representation_alternate_hud;
 		}
 	}
 	return character;
 }
 
-// Turns a player representation back into the character type by which a weapon lists its first person models.
+// Returns the index into the weapon's player_animations for this representation.
+// Each multiplayer model shares the weapon model and animation graph of its campaign counterpart.
 // @retail 0x16898b
-long first_person_character_to_interface(long character)
+long first_person_representation_to_weapon_animation_index(long representation_index)
 {
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{
-		if (character == _multiplayer_representation_0)
+		if (representation_index == _multiplayer_representation_standard_hud)
 		{
-			character = _first_person_character_0;
+			representation_index = _first_person_character_standard_hud;
 		}
-		if (character == _multiplayer_representation_1)
+		if (representation_index == _multiplayer_representation_alternate_hud)
 		{
-			character = _first_person_character_1;
+			representation_index = _first_person_character_alternate_hud;
 		}
 	}
-	return character;
+	return representation_index;
 }
 
 // Copies the matrices of an animation graph's nodes to the nodes of a render model, relative to base if it is
@@ -365,7 +367,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 	{
 		long user_index = first_person_find_user_of_weapon(weapon_index);
 
-		if (user_index != NONE && !camera_get_view_type(user_index))
+		if (user_index != NONE && camera_get_view_type(user_index) == _camera_view_first_person)
 		{
 			long equipped_slot_index = first_person_user_find_weapon_slot(user_index, weapon_index);
 
@@ -376,13 +378,13 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 
 				if (marker_name != _first_person_arms_marker)
 				{
-					s_weapon_player_animation *interface =
+					s_weapon_player_animation *player_animation =
 						&first_person_object_definition_get((s_object_common_datum *)weapon)->player_animations[
-							first_person_character_to_interface(user->character_index)];
-					long render_model_index = interface->render_model_index;
+							first_person_representation_to_weapon_animation_index(user->character_index)];
+					long render_model_index = player_animation->render_model_index;
 
 					if (TEST_FLAG(slot->flags, _first_person_weapon_has_node_map_bit) && render_model_index != NONE &&
-						interface->animation_graph_index != NONE)
+						player_animation->animation_graph_index != NONE)
 					{
 						result = render_model_get_named_markers(render_model_index, marker_name, 0,
 							slot->weapon_node_count, slot->weapon_node_map,
@@ -575,8 +577,9 @@ long first_person_weapon_state_animation(short state)
 	return result;
 }
 
-// Keeps the current pose as the one to blend from. A new blend lasts blend_time seconds. A running blend keeps
-// its progress and, if it has more time left, its duration.
+// Saves the current pose to blend from. A new blend uses blend_time seconds.
+// A running blend with more time left keeps its counter unchanged.
+// Otherwise, a change in duration or direction rescales its progress.
 // @retail 0x166c39
 void first_person_weapon_save_orientations(long user_index, long equipped_slot_index, real blend_time)
 {
@@ -609,6 +612,7 @@ void first_person_weapon_reset_blend(long user_index, long equipped_slot_index)
 	blend->blend_flags = 0;
 }
 
+// Returns the local user's weapon and pose state for an animation event.
 static inline s_first_person_user *first_person_user_get(long user_index)
 {
 	return &first_person_users[user_index];
@@ -626,7 +630,8 @@ void first_person_weapon_sound_event(long user_index, long equipped_slot_index, 
 		long sound_tag_index = event->tag_index;
 
 		if (sound_tag_index != NONE &&
-			(!camera_get_view_type(user_index) || !(event->flags_low & k_graph_entry_plays_only_in_first_person_flag)))
+			(camera_get_view_type(user_index) == _camera_view_first_person ||
+				!(event->flags_low & k_graph_entry_plays_only_in_first_person_flag)))
 		{
 			s_first_person_weapon *weapon = &user->weapons[equipped_slot_index];
 
@@ -684,8 +689,9 @@ void first_person_weapon_set_object(long user_index, long equipped_slot_index, l
 	}
 }
 
-// Finds an animation that a weapon plays in the first person view of the player who holds it, or null.
-// first_sound_tag_index_out gets the tag index from the first sound event if it names a sound, and stays unchanged otherwise.
+// Returns the weapon's first person animation for the player who holds it, or null.
+// If the first sound event has a graph entry, copies its tag index to first_sound_tag_index_out
+// when supplied. The tag index can be NONE. Without an entry, the output stays unchanged.
 // @retail 0x168470
 s_animation const *first_person_weapon_animation_get(long weapon_index, long animation_name, long *first_sound_tag_index_out)
 {
@@ -699,17 +705,19 @@ s_animation const *first_person_weapon_animation_get(long weapon_index, long ani
 
 		if (unit->controlling_player != NONE)
 		{
-			long character = first_person_player_get(unit->controlling_player)->settings.representation_index;
+			long representation_index = first_person_player_get(unit->controlling_player)->settings.representation_index;
 
-			if (character >= 0 && character < definition->player_animation_count)
+			if (representation_index >= 0 && representation_index < definition->player_animation_count)
 			{
-				s_weapon_player_animation *interface = &definition->player_animations[first_person_character_to_interface(character)];
+				s_weapon_player_animation *player_animation =
+					&definition->player_animations[
+						first_person_representation_to_weapon_animation_index(representation_index)];
 
-				if (interface->animation_graph_index != NONE)
+				if (player_animation->animation_graph_index != NONE)
 				{
 					s_animation_state state;
 
-					if (state.initialize(interface->animation_graph_index, NONE, true))
+					if (state.initialize(player_animation->animation_graph_index, NONE, true))
 					{
 						// Dual wielding replaces the weapon class but keeps the current type.
 						long weapon_type = _string_id_current;
@@ -812,6 +820,7 @@ bool first_person_weapon_get_marker(long object_index, long marker_name, point3f
 	return result;
 }
 
+// Cancels an overlay blend and clears its timing and flags.
 static inline void first_person_overlay_blend_reset(s_animation_blend_counter *blend)
 {
 	blend->duration_ticks = 0;
@@ -1207,6 +1216,7 @@ void first_person_weapon_animation_finished(long user_index, long equipped_slot_
 	}
 }
 
+// Clears the view adjustment by setting its transform to the identity.
 static inline void transform4x3f_set_identity(transform4x3f *matrix)
 {
 	matrix->scale = 1.0f;
@@ -1258,18 +1268,18 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 		if (weapon_index != NONE)
 		{
 			s_first_person_weapon_definition *definition = first_person_object_definition_get(first_person_object_get(weapon_index));
-			long interface_index = first_person_character_to_interface(user->character_index);
+			long player_animation_index = first_person_representation_to_weapon_animation_index(user->character_index);
 
-			if (interface_index >= 0 && interface_index < definition->player_animation_count)
+			if (player_animation_index >= 0 && player_animation_index < definition->player_animation_count)
 			{
-				s_weapon_player_animation *interface = &definition->player_animations[interface_index];
-				if (interface->render_model_index != NONE && interface->animation_graph_index != NONE)
+				s_weapon_player_animation *player_animation = &definition->player_animations[player_animation_index];
+				if (player_animation->render_model_index != NONE && player_animation->animation_graph_index != NONE)
 				{
 					s_animation_state *state;
 
 					first_person_overlay_blend_reset(&user->overlay_blend);
 					state = &weapon->animation;
-					state->initialize(interface->animation_graph_index, NONE, false);
+					state->initialize(player_animation->animation_graph_index, NONE, false);
 					if (equipped_slot_index == _unit_hand_primary)
 					{
 						user->adjustment_node_index = state->node_find(_first_person_adjustment_node);
@@ -1298,7 +1308,8 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 					}
 
 					// The second weapon can use the opposite hand's attachment point.
-					if (state->node_map_build(interface->render_model_index, &weapon->weapon_node_count, weapon->weapon_node_map))
+					if (state->node_map_build(player_animation->render_model_index,
+						&weapon->weapon_node_count, weapon->weapon_node_map))
 					{
 						SET_FLAG(weapon->flags, _first_person_weapon_has_node_map_bit, true);
 						weapon->mirrored_root_node_index = NONE;
@@ -1372,6 +1383,7 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 	first_person_weapon_request_resources(user_index, equipped_slot_index);
 }
 
+// This view names the idle timing fields in the globals tag's player settings.
 struct s_first_person_weapon_globals
 {
 	byte unknown00[0x94];
@@ -1381,14 +1393,6 @@ struct s_first_person_weapon_globals
 
 CHECK_OFFSET(s_first_person_weapon_globals, idle_delay, 0x94);
 CHECK_OFFSET(s_first_person_weapon_globals, idle_skip_threshold, 0x9c);
-
-struct s_first_person_idle_globals_view
-{
-	byte unknown000[0x134];
-	s_first_person_weapon_globals *player_settings;
-};
-
-CHECK_OFFSET(s_first_person_idle_globals_view, player_settings, 0x134);
 
 void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_slot_index);
 
@@ -1486,7 +1490,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 			active = false;
 			if (user->unit_index != NONE && weapon->weapon_index != NONE)
 			{
-				active = !camera_get_view_type(user_index) && animation_state_has_animation(&weapon->animation);
+				active = camera_get_view_type(user_index) == _camera_view_first_person &&
+					animation_state_has_animation(&weapon->animation);
 			}
 			first_person_weapon_set_active(user_index, equipped_slot_index, active);
 
@@ -1635,7 +1640,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				{
 					if (weapon->animation.current_set == _animation_idle)
 					{
-						s_first_person_weapon_globals *globals = ((s_first_person_idle_globals_view *)g_globals_tag)->player_settings;
+						s_first_person_weapon_globals *globals =
+							(s_first_person_weapon_globals *)g_globals_tag->player_settings;
 
 						if (weapon->idle_delay_ticks == 0)
 						{
@@ -1738,9 +1744,9 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 		s_weapon_firing_view *weapon_object = (s_weapon_firing_view *)first_person_object_get(weapon_index);
 		s_first_person_weapon_definition *definition =
 			first_person_object_definition_get((s_object_common_datum *)weapon_object);
-		long interface_index = first_person_character_to_interface(user->character_index);
+		long player_animation_index = first_person_representation_to_weapon_animation_index(user->character_index);
 		s_render_model_tag_view *weapon_model = (s_render_model_tag_view *)
-			g_tag_instances[definition->player_animations[interface_index].render_model_index & k_tag_index_mask].bytes;
+			g_tag_instances[definition->player_animations[player_animation_index].render_model_index & k_tag_index_mask].bytes;
 		s_render_model_tag_view *arms_model = (s_render_model_tag_view *)
 			g_tag_instances[((s_first_person_globals_view *)g_globals_tag)->representations[
 				user->character_index].arms_render_model_index & k_tag_index_mask].bytes;
@@ -1944,15 +1950,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 	}
 }
 
-// The unit's grip counter blends the hands onto the weapon.
-// hand_grip is s_unit_animation_control::slots[_fade_weapon_grip].
 CHECK_OFFSET(s_unit_record, animation_control_offset, 0x33e);
-struct s_unit_grip_view
-{
-	byte unknown00[0x80];
-	s_blend_counter hand_grip;
-};
-CHECK_OFFSET(s_unit_grip_view, hand_grip, 0x80);
 
 /* Pulls the first person arms to the markers of a single weapon, by the weight of the same fade that does so
    for the unit's own limbs (unit_animation_hold_weapon). The graph names the pairs of markers. */
@@ -1968,30 +1966,34 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 		!unit_is_dual_wielding(unit_index))
 	{
 		s_unit_record *unit = (s_unit_record *)first_person_object_get(unit_index);
-		s_unit_grip_view *control = (s_unit_grip_view *)((byte *)unit + unit->animation_control_offset);
+		s_unit_animation_control *control = (s_unit_animation_control *)((byte *)unit + unit->animation_control_offset);
 		s_animation_state *state = &user->weapons[_unit_hand_primary].animation;
 
-		if (animation_state_has_animation(state) && control->hand_grip.duration_ticks)
+		// The unit stores unsigned fade ticks. The blend code reads them as signed counters.
+		if (animation_state_has_animation(state) &&
+			control->slots[_fade_weapon_grip].duration_ticks)
 		{
-			real weight = animation_blend_get_weight(&control->hand_grip);
+			real weight = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_weapon_grip]);
 
 			if (!(k_minimum_blend_weight > (real)fabs(weight)))
 			{
 				s_graph_pair_iterator iterator;
 
 				// The graph pairs an arm marker with a target on the weapon.
+				// The reset function takes the iterator as an array of longs.
 				animation_marker_pair_iterator_reset((long *)&iterator);
 				while (state->pairs_iterate(&iterator))
 				{
-					if (iterator.target_marker_name != NONE && iterator.target_marker_name != 0 && user->character_index >= 0 &&
+					if (iterator.target_marker_name != NONE && iterator.target_marker_name != _string_id_none &&
+						user->character_index >= 0 &&
 						user->character_index < ((s_first_person_globals_view *)g_globals_tag)->representation_count)
 					{
 						long arms_render_model_index =
 							((s_first_person_globals_view *)g_globals_tag)->representations[user->character_index].arms_render_model_index;
-						long interface_index = first_person_character_to_interface(user->character_index);
+						long player_animation_index = first_person_representation_to_weapon_animation_index(user->character_index);
 						long weapon_render_model_index =
 							first_person_object_definition_get(first_person_object_get(user->weapons[_unit_hand_primary].weapon_index))->
-								player_animations[interface_index].render_model_index;
+								player_animations[player_animation_index].render_model_index;
 
 						if (arms_render_model_index != NONE && weapon_render_model_index != NONE)
 						{
@@ -2132,9 +2134,9 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 
 					if (TEST_FLAG(weapon->flags, _first_person_weapon_active_bit) && weapon->weapon_index != NONE)
 					{
-						long interface_index = first_person_character_to_interface(user->character_index);
+						long player_animation_index = first_person_representation_to_weapon_animation_index(user->character_index);
 						long render_model_index = first_person_object_definition_get(first_person_object_get(weapon->weapon_index))->
-							player_animations[interface_index].render_model_index;
+							player_animations[player_animation_index].render_model_index;
 
 						if (count < maximum_count && TEST_FLAG(weapon->flags, _first_person_weapon_has_node_map_bit) &&
 							render_model_index != NONE)

@@ -83,7 +83,8 @@ long animation_cache_find_request(s_cache_resource *resource);
    is still pending. */
 void animation_cache_request_resource(s_cache_resource *resource, bool urgent);
 
-/* Remove any queued request and wait for the bytes. Return the start of the cache block.
+/* Wait for the read to finish and return the start of the cache block, even after a short read.
+   If the resource has no block yet, remove any queued request before starting the read.
    The caller supplies the clip name, but the file queue never receives it. */
 void *animation_cache_get_resource(s_cache_resource *resource, long name);
 

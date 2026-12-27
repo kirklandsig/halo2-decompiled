@@ -7,8 +7,8 @@
 enum { PLACES = k_maximum_assembled_bodies, NODES = 80, BODIES = 80 };
 
 s_record_pool *g_object_headers;
-static s_havok_model_body_tables model;
-static s_havok_model_body_definition definitions[BODIES];
+static s_shape_block_table model;
+static s_physics_rigid_body definitions[BODIES];
 static s_physics_model_node nodes[NODES];
 static s_havok_component *component;
 static long built, added, last_added, notes;
@@ -25,7 +25,7 @@ s_physics_node_body_lists *__fastcall physics_model_build_node_body_lists(s_phys
 	for (long i = 0; i < model.node_count; i++)
 		lists->lists[i].count = 0;
 	lists->unlisted.count = 0;
-	for (long i = 0; i < model.rigid_body_count; i++)
+	for (long i = 0; i < model.body_count; i++)
 	{
 		s_physics_node_body_list *list = definitions[i].node_index == NONE ? &lists->unlisted :
 			&lists->lists[definitions[i].node_index];
@@ -41,7 +41,7 @@ bool __fastcall havok_component_build_model_body(s_havok_component *, s_physics_
 	if ((node == NONE ? ((s_physics_node_body_lists *)groups)->unlisted.count :
 		((s_physics_node_body_lists *)groups)->lists[node].count) == 0)
 		return false;
-	result->rigid_body = (s_havok_sweep_body_view *)++built;
+	result->rigid_body = (hkRigidBody *)++built;
 	result->model_body_count = 1;
 	return true;
 }
@@ -58,7 +58,7 @@ void __stdcall havok_component_build_constraints(s_havok_component *, s_physics_
    of the last body added differs from the number built. */
 static long bodies_of(long body_count, bool first_without_node)
 {
-	model.rigid_body_count = body_count;
+	model.body_count = body_count;
 	for (long i = 0; i < body_count; i++)
 		definitions[i].node_index = (short)(first_without_node ? i - 1 : i);
 	built = added = last_added = notes = 0;
@@ -77,7 +77,7 @@ static void port_test(void)
 	g_object_headers = &objects;
 	model.rigid_bodies = definitions;
 	model.node_count = NODES;
-	model.nodes = nodes;
+	model.nodes = (byte *)nodes;
 
 	limit_check(bodies_of(1, false) == 1 && bodies_of(20, true) == 20 && notes == 0, "an object gets its model's bodies");
 	limit_check(bodies_of(PLACES, false) == PLACES && notes == 0, "32 of them");

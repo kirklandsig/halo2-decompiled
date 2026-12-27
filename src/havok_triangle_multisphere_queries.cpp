@@ -28,7 +28,8 @@ void __cdecl havok_triangle_multisphere_penetrations(void const *triangle_body, 
 	havok_multisphere_triangle_penetrations(multisphere_body, triangle_body, input, &swapped);
 }
 
-// Each sphere within tolerance contributes a point on its surface with a normal towards the triangle.
+// Reports a closest point on each sphere whose signed separation from the triangle is below tolerance.
+// The normal points from the sphere toward the triangle.
 // @retail 0x2f86e0
 void c_havok_triangle_multisphere_agent::get_closest_points(void const *triangle_body, void const *multisphere_body, void const *input, void *collector)
 {

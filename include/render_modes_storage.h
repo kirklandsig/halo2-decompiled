@@ -39,6 +39,10 @@ enum e_render_mode
 /* The bit of a mode in the masks that tell in which stages a material draws */
 #define RENDER_MODE_FLAG(mode) (1 << (mode))
 
+/* Together these AND and OR masks leave the material's set of passes unchanged in the queue. */
+#define k_keep_all_pass_flags (~0UL)
+#define k_add_no_pass_flags 0
+
 enum
 {
 	/* The modes that draw from a render queue: all but 0, 4, 9, 22 and 24 */
@@ -47,7 +51,8 @@ enum
 
 /* A target of NONE selects the main target except for the shadow casters, which draw into a shadow map.
    Zero clear_flags skip clearing except for the shadow casters, which clear according to the shadow map.
-   The group selects the render queue. The stipple_mode field supplies render_state_set_stipple_mode.
+   The group selects the render queue. Stippling draws a pattern of pixels to represent opacity.
+   The stipple_mode field supplies render_state_set_stipple_mode.
    The pass setup leaves unused14, unknown1a and unknown20 unused. */
 struct s_render_mode_pass
 {
@@ -56,7 +61,7 @@ struct s_render_mode_pass
 	dword background_color;  /* packed color */
 	real clear_depth;
 	byte clear_stencil;
-	long field_14;
+	long unused14;
 	short stipple_mode;
 	short unknown1a;
 	long group;  /* e_render_queue, or NONE for mode zero */

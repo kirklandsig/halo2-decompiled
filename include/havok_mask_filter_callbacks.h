@@ -21,7 +21,7 @@ struct s_havok_mask_filter_settings
 class c_havok_mask_filter_view
 {
 public:
-	char unknown0[0x18];
+	char filter_base_bytes[0x18]; /* pair_filter_base holds the reference count and four filter interfaces. */
 	long leading_word;
 	unsigned long enabled[k_collision_group_count];
 

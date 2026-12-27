@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+/* Steps from a physics hit node to its parent, or from a tree shape to its child collection. */
 
 #include "query_node.h"
 

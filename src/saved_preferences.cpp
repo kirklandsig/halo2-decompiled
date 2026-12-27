@@ -63,10 +63,10 @@ long __stdcall global_preferences_get_game_variant(s_game_variant *variant)
 		memset(&defaults.value, 0, sizeof(defaults.value));
 		// Without the multiplayer strings, Slayer has an empty name.
 		name[0] = 0;
-		if (g_globals_tag && g_globals_tag->index != NONE)
+		if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE)
 		{
 			s_multiplayer_globals *table =
-				(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+				(s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 			if (table->universal->string_list_tag_index != NONE)
 				localized_text_copy(table->universal->string_list_tag_index, _variant_default_name_slayer, name);
 		}
@@ -138,7 +138,7 @@ void global_preferences_set_profile_name(long controller_index, wchar_t const *n
 	global_preferences_globals.dirty = true;
 }
 
-// Finds the saved profile whose name the preferences keep for a controller.
+// Writes the index of the controller's last profile, or NONE if the name no longer matches a profile.
 // @retail 0x120e20
 void global_preferences_get_profile_index(long *profile_index, long controller_index)
 {
@@ -156,11 +156,11 @@ void global_preferences_set_game_variant_name(wchar_t const *name)
 
 // Remembers the index of the playlist chosen last, unless it is NONE.
 // @retail 0x121040
-void global_preferences_set_playlist(long hopper_index)
+void global_preferences_set_playlist(long playlist_index)
 {
-	if (hopper_index != NONE)
+	if (playlist_index != NONE)
 	{
-		global_preferences_globals.current.last_playlist_selection = hopper_index;
+		global_preferences_globals.current.last_playlist_selection = playlist_index;
 		global_preferences_globals.dirty = true;
 	}
 }
@@ -180,7 +180,7 @@ void global_preferences_set_solo_difficulty(long difficulty)
 	global_preferences_globals.dirty = true;
 }
 
-// Writes the difficulty of the solo campaign, kept between easy and legendary.
+// Copies the saved solo campaign difficulty to *difficulty, keeping it between easy and legendary.
 // @retail 0x1210a0
 void global_preferences_get_solo_difficulty(long *difficulty)
 {
@@ -204,7 +204,7 @@ void global_preferences_set_lobby_difficulty(long difficulty)
 	global_preferences_globals.dirty = true;
 }
 
-// Writes the campaign difficulty of the lobby, kept between easy and legendary.
+// Copies the saved lobby campaign difficulty to *difficulty, keeping it between easy and legendary.
 // @retail 0x121100
 void global_preferences_get_lobby_difficulty(long *difficulty)
 {
@@ -254,8 +254,9 @@ void global_preferences_write_if_changed(void)
 	}
 }
 
-// Resets the current settings to their defaults and marks them for saving. The saved copy is cleared,
-// so that the next comparison finds a difference.
+// Resets the current settings to their defaults and marks them for saving.
+// Clears the saved settings from version onward so that the next comparison finds a difference.
+// The saved signature stays unchanged.
 // @retail 0x121220
 void global_preferences_set_defaults(void)
 {
@@ -306,7 +307,8 @@ void global_preferences_verify(s_global_preferences *preferences)
 
 // Loads the preferences once and keeps a copy of the checked settings to compare later changes with.
 // A file that does not open, a short read, a version mismatch or a bad signature restores defaults.
-// If the file opened, the game tries to save those defaults and queues a resize to one record.
+// If the file opens but the record fails a check, the game tries to save the defaults and queues
+// a resize to one record.
 // @retail 0x121350
 void global_preferences_initialize(void)
 {

@@ -2,7 +2,7 @@
 // allocator built on it. The library itself is not part of this source.
 // They are compiled on their own, which keeps the library's calling conventions.
 #include "base_definitions.h"
-#include "ring_buffer_and_page_heap.h"
+#include "page_heap.h"
 
 class c_paged_heap_allocator
 {

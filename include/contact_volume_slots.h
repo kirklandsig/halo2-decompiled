@@ -10,7 +10,7 @@ struct s_havok_block_header;
 struct s_havok_volume_cast_request;
 class c_havok_query_volume_shape;
 
-/* Returns the block to the physics allocator using the size stored in the object. */
+/* Frees the volume's storage through the physics allocator. The object supplies the block size. */
 void __cdecl havok_query_volume_free_block(s_havok_block_header *object);
 
 /* placed_query_shape.h and havok_transform_query_volume.h declare the same volume over different bases.

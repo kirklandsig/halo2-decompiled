@@ -1,5 +1,5 @@
-/* What a swarm does each tick, and what follows when the animation of a creature on a dead biped ends:
-   the biped comes back to life. */
+/* Moves a swarm each tick, passes a pending leap velocity to a creature and revives a dead biped
+   when the animation of the creature riding it ends. */
 
 #ifndef SWARM_UPDATE_H
 #define SWARM_UPDATE_H

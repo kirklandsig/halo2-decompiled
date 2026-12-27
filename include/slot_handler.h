@@ -2,7 +2,8 @@
    the handlers have in common. Its kind (_slot_trigger and the rest in actor_behavior.h) tells which record it is the
    start of: a trigger (0) suggests a behavior, a group (1) chooses a child and an action (2) controls the actor
    itself. Groups and actions for several actors at once are called joint. The handler is the same for all actors.
-   What one actor's running behavior has to remember lies in an s_slot (slot_owner.h).
+   Each actor keeps its running behaviors on a stack, one s_slot per level (slot_owner.h).
+   A prop is an object the actor knows about.
    The handlers also share the views below of the actor, its vehicle, nearby objects and the other participants. */
 
 #ifndef SLOT_HANDLER_H
@@ -19,6 +20,7 @@
 #include "path_point_positions.h"
 #include "ai_dialogue_requests.h"
 #include "actor_movement_goals.h"
+#include "actor_path_movement.h"
 #include <math.h>
 #include "actor_props.h"
 #include "bit_vector.h"
@@ -26,13 +28,12 @@
 #include "x87_round.h"
 #include "ai_clumps.h"
 #include "layout_checks.h"
+#include "port_differences.h"
 
 /* Behavior types index the table of handlers and a set with one bit for each allowed type. */
 enum
 {
 	k_slot_type_count = 0x83,
-	k_slot_type_word_shift = 5,
-	k_slot_type_bit_mask = 31,
 	k_maximum_joint_participants = 10
 };
 
@@ -49,7 +50,9 @@ struct s_slot_header
 };
 
 typedef short (__stdcall *t_slot_priority)(long actor_index);
-typedef short (__stdcall *t_slot_evaluate)(long actor_index, s_slot *slot, bool active);
+/* The console command script passes the low byte of the candidate slot address here.
+   The port passes the whole address through t_slot_evaluate_argument. */
+typedef short (__stdcall *t_slot_evaluate)(long actor_index, s_slot *slot, bool candidate_slot_byte);
 typedef bool (__stdcall *t_slot_start)(long actor_index, s_slot *slot);
 typedef void (__stdcall *t_slot_proc)(long actor_index, s_slot *slot);
 typedef void (__stdcall *t_slot_notify)(long actor_index, s_slot *slot, bool dynamic_only);
@@ -61,25 +64,20 @@ typedef void (__stdcall *t_slot_list)(long actor_index, s_slot *slot, s_slot_tar
 
 /* The caller passes the new slot's address as the last argument of a choose callback.
    On PC a bool would preserve only one byte of the address that some evaluators need. */
-#if GAME_BUILD
-typedef long t_slot_choice_argument;
-#else
-typedef bool t_slot_choice_argument;
-#endif
+typedef PORT_OR_CONSOLE(long, bool) t_slot_choice_argument;
 typedef short (__stdcall *t_slot_choose)(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
 /* Stores two kinds of callbacks in the handler records. See the signatures used to call them
-   in ai_joint_behaviors.cpp. The shared declaration here does not show their return values.
+   in ai_joint_behaviors.cpp. The shared declaration uses 32-bit argument slots and omits return values.
    choose_child takes the stack level, candidate slot and joint after actor_index and returns a
    behavior choice. gather takes the joint index, behavior and invitation request in those places
    and returns the number of candidates gathered. */
-typedef void (__stdcall *t_slot_proc4)(long actor_index, s_slot *level_or_joint,
+typedef void (__stdcall *t_slot_proc4)(long actor_index, long stack_level_or_joint_index,
 	long candidate_or_behavior, long joint_or_request);
 typedef short (__stdcall *t_slot_trigger)(long actor_index, s_slot *slot);
 
-/* The chooser passes its candidate slot in place of the trigger slot or the active flag.
-   Evaluators such as vehicle collect fill the candidate through evaluate_argument. The console
-   command script calls evaluate with the low byte, while the port passes the whole address. */
+/* The chooser passes its candidate slot to a trigger through query and to an evaluator through evaluate_argument.
+   Evaluators such as vehicle collect fill the candidate there. */
 typedef short (__stdcall *t_slot_query)(long actor_index, long candidate_slot);
 typedef short (__stdcall *t_slot_evaluate_argument)(long actor_index, s_slot *slot, long candidate_slot);
 
@@ -222,7 +220,8 @@ struct s_slot_entry_iterator
 };
 
 /* Each entry starts four bytes before its joint_participant in joint_state. The first overlaps
-   the salt and state. Later entries start with the preceding participant's score. */
+   the salt (which distinguishes successive uses of the joint slot) and state. Later entries start
+   with the preceding participant's score. */
 struct s_slot_target_entry
 {
 	long header_or_previous_score;
@@ -342,10 +341,10 @@ struct s_actor_object_observation;
    See s_prop_datum in props.h for the reverse link and the list of observers. */
 struct s_prop_node_view
 {
-	byte unknown00[4];
+	byte salt_and_gap[4];
 	long actor_index;
 	long prop_index;
-	byte unknown0c[8];
+	byte sight_check_and_notice[8];
 	long tracking_index; /* index in g_prop_trackings, or NONE */
 	short type;
 	byte tracking_priority_and_event[6];
@@ -362,28 +361,29 @@ CHECK_OFFSET(s_prop_node_view, tracking_index, 0x14);
 CHECK_OFFSET(s_prop_node_view, visual_detection_level, 0x27);
 
 /* The actor keeps detection, threat and search information in g_prop_trackings.
-   s_prop_tracking_view in props.h shows the individual priorities and categories. */
+   s_prop_tracking_view in props.h shows the separate detection levels for sounds and events
+   and the categories for distance, facing, speed and approach. */
 struct s_prop_view_fields
 {
 	short threat_level;
-	byte priority_bytes[0x6 - 0x2];
+	byte auditory_and_event_detection_levels[0x6 - 0x2];
 	short visibility; /* Line of sight, zero when clear. */
-	byte unknown08[4];
+	byte visible_ticks_and_gap[4];
 	long last_detection_time; /* game ticks */
 	long last_seen_time; /* game ticks */
 	byte first_seen_time_bytes[sizeof(long)]; /* game ticks */
 	s_path_node_position last_seen_position;
-	byte unknown28[0x2c - 0x28];
+	byte recent_attacker_bytes[0x2c - 0x28];
 	vector3f direction_to_object;
 	byte category_bytes[0x3c - 0x38];
 	real target_score;
-	byte unknown40[0x4c - 0x40];
+	byte interest_and_gap[0x4c - 0x40];
 	bool has_search_failed;
-	byte unknown4d[0x54 - 0x4d];
+	byte unreachable_time_and_gap[0x54 - 0x4d];
 	real enemy_attention;
-	byte unknown58[0x60 - 0x58];
+	byte damage_and_unused[0x60 - 0x58];
 	real strength_advantage;
-	byte unknown64[0x68 - 0x64];
+	byte approach_state[0x68 - 0x64];
 	bool is_joint_search_complete;
 	bool is_search_complete;
 	byte search_flags[0x6d - 0x6a];
@@ -401,7 +401,7 @@ CHECK_OFFSET(s_prop_view_fields, visibility, 6);
 CHECK_OFFSET(s_prop_view_fields, last_detection_time, 0xc);
 CHECK_OFFSET(s_prop_view_fields, investigation_cluster_index, 0x72);
 CHECK_OFFSET(s_prop_view_fields, investigation_sector_index, 0x74);
-CHECK_OFFSET(s_prop_view_fields, investigation_destination.output_index, 0x84);
+CHECK_OFFSET(s_prop_view_fields, investigation_destination.binding_index, 0x84);
 CHECK_OFFSET(s_prop_view_fields, last_position_visibility, 0x8c);
 
 /* This view of s_actor_object_observation in props.h reads just the height of the sight point
@@ -410,7 +410,7 @@ struct s_prop_state_view
 {
 	long sample_ticks;
 	point3f position;
-	byte unknown10[0x38 - 0x10];
+	byte torso_velocity_location_and_sight_xy[0x38 - 0x10];
 	real sight_point_z;
 	long vehicle_index;
 	long excluded_object_index;
@@ -501,7 +501,8 @@ struct s_clump_member_iterator
 	long next_index;
 };
 
-/* actor_find_next_nearby filters clumps by team, then tests each member strictly inside the radius. */
+/* A clump groups nearby actors on the same team. actor_find_next_nearby filters clumps by team,
+   then tests each member strictly inside the radius. */
 struct s_actor_point_request
 {
 	byte unknown00[0x10];
@@ -534,11 +535,12 @@ inline bool slot_type_enabled(short type)
 
 	return handler->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 		(handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
-		(bool)((g_actor_behavior_allowed_types[type >> (long)k_slot_type_word_shift] >>
-			(type & (long)k_slot_type_bit_mask)) & 1);
+		(bool)((g_actor_behavior_allowed_types[type >> (long)k_bit_vector_dword_shift] >>
+			(type & (long)k_bit_vector_dword_mask)) & 1);
 }
 
-/* Draw from the game's deterministic sequence. Both 0 and 1 are possible. */
+/* Draw from the game's deterministic sequence. Both 0 and 1 are possible.
+   The seed update is written out here to match the original's code. */
 static inline real slot_random(void)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -559,7 +561,9 @@ s_character_vehicle_entry *actor_get_character_vehicle_entry(long actor_index, l
 /* Advance to the next matching invitation whose expiration tick is still ahead, or return NULL. */
 s_joint_invitation *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
 
-/* Defaults for behaviors that need no work on start, stop or removal. */
+/* Returns true to let the behavior start without any setup. The other defaults below let
+   behaviors skip work on stop, removal or a joint tick. The joint update returns true
+   to let the actor continue. */
 static bool __stdcall slot_start_true(long actor_index, s_slot *slot)
 {
 	return true;
@@ -569,19 +573,19 @@ static void __stdcall slot_proc_nothing(long actor_index, s_slot *slot)
 {
 }
 
-static bool __stdcall slot_release_true(long actor_index, s_slot *slot, long removed_index)
+static bool __stdcall slot_joint_update_continue(long actor_index, s_slot *slot, long joint_address)
 {
 	return true;
 }
 
-static void __stdcall slot_release_nothing(long actor_index, s_slot *slot, long removed_index)
+static void __stdcall slot_release_nothing(long actor_index, s_slot *slot, long index_or_joint)
 {
 }
 
 /* Shared callbacks return fixed priorities or evaluation results. */
 short __stdcall actor_behavior_priority_minimum(long actor_index);
-short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool active);
-short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool candidate_slot_byte);
+short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool candidate_slot_byte);
 
 /* Chooses a group's next behavior by priority. An earlier child needs priority above 1 to interrupt
    a child that continues or hands over to another behavior. If the child finishes, the whole list is
@@ -683,6 +687,8 @@ static inline bool team_is_enemy(short team_a, short team_b)
 	return result;
 }
 
+/* Return the joint state, clump or prop reference at the given index. These lookups use only
+   the slot number. The caller supplies a live index. */
 inline s_actor_joint_state *joint_state_get(long joint_index)
 {
 	return (s_actor_joint_state *)(g_joint_states->data +
@@ -731,6 +737,7 @@ inline s_slot *slot_state_get(s_slot *slot)
 	return NULL;
 }
 
+/* Returns the actor in a live slot without checking the salt in the high half of actor_index. */
 inline s_actor_view *actor_get(long actor_index)
 {
 	return (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
@@ -745,7 +752,7 @@ inline s_actor_view *clump_next_member(s_clump_member_iterator *iterator)
 	{
 		member = actor_get(iterator->next_index);
 		iterator->index = iterator->next_index;
-		iterator->next_index = member->next_index;
+		iterator->next_index = member->next_clump_actor_index;
 	}
 	return member;
 }
@@ -762,13 +769,13 @@ inline void actor_reset_state(long actor_index)
 	actor->obstacle_action = NONE;
 	actor->path_exclusion_mask = 0;
 	actor->saved_link_count = 0;
-	movement_actor->goal_type = 0;
-	movement_actor->route_status = 0;
+	movement_actor->goal_type = _goal_none;
+	movement_actor->route_status = k_route_none;
 }
 
-/* Plan a path to the prop, ignoring the prop or its vehicle as an obstacle. Pass the goal radius
-   in world units. Rebuilding the goal clears can_pass_through. Return whether planning succeeded
-   and mark a tracked prop unreachable on failure. */
-bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real distance, bool can_pass_through);
+/* Plans a path to the prop and returns true if planning succeeds. The actor ignores the prop
+   or its vehicle as an obstacle. Movement of the prop beyond goal_radius in world units forces
+   a new goal. Rebuilding the goal clears can_pass_through. Failure marks a tracked prop unreachable. */
+bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real goal_radius, bool can_pass_through);
 
 #endif

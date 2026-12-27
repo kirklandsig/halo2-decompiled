@@ -3,6 +3,10 @@
    As the host it also assigns every player's settings. The lobby reads and changes the party's settings here,
    checks the active session for map progress and checks whether the party can enter a playlist, which the code
    calls a hopper. Start at network_session_interface_update near the end.
+   A member is a machine on the roster. Its players can each have their own controller and voice settings.
+   voice_update_local_properties and network_session_interface_update_ratings refresh those players' local records.
+   The manager's party_session pointer exposes only the session state. The casts to c_network_game_session
+   give access to the roster and settings too.
    The party stays the active session through matchmaking. The match takes over from its start to its results. */
 
 #include "transport_and_bandwidth.h"
@@ -103,7 +107,7 @@ inline bool xuid_equal(XUID const *left, XUID const *right, bool compare_guest_n
 	return result;
 }
 
-// Clears the local users and settings and keeps the list of the three sessions.
+// Clears the local users and settings and keeps the list of the three sessions. Always returns true.
 // @retail 0x63d50
 bool network_session_interface_initialize(s_network_session_list *session_list)
 {
@@ -170,14 +174,15 @@ long network_session_interface_get_lobby_mode(void)
 	return result;
 }
 
-// Requests a stop to the party's countdown.
+// Returns true if this machine requests a stop to the party's countdown.
 static inline bool session_interface_stop_countdown(c_network_game_session *session)
 {
-	return network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
+	return network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
 }
 
-// Sets the party's rules and how its machines share the simulation, then stops the countdown.
-// Only the lobby leader can. With a remote host, success means only a request.
+// Returns true if the lobby leader requests the game rules, the simulation mode and a stop to the countdown.
+// The simulation mode determines how the machines share the simulation. Each step depends on the previous
+// one succeeding. With a remote host, success means only that all three requests were made.
 // @retail 0x64060
 bool __stdcall network_session_interface_set_variant(s_game_variant *variant)
 {
@@ -192,7 +197,7 @@ bool __stdcall network_session_interface_set_variant(s_game_variant *variant)
 		else if (!variant)
 			simulation_kind = _session_simulation_synchronous;
 		else
-			simulation_kind = game_variant_get_simulation_kind((const s_game_variant_type_view *)variant);
+			simulation_kind = game_variant_get_simulation_kind(variant);
 		result = network_session_parameters_set_game_variant(session, (const s_session_game_variant *)variant) &&
 			network_session_parameters_set_simulation_kind(session, simulation_kind) &&
 			session_interface_stop_countdown(session);
@@ -200,6 +205,7 @@ bool __stdcall network_session_interface_set_variant(s_game_variant *variant)
 	return result;
 }
 
+// Returns the party's playlist index, or NONE without a selection.
 // The inline declaration controls how the original compiler expands this lookup.
 inline long network_session_interface_get_hopper_index(void);
 
@@ -285,6 +291,7 @@ long __stdcall network_session_interface_allocate_user(dword *xuid)
 	return user_index;
 }
 
+// Supplies the requested roster fields and returns true if the session is live.
 // Keep this inline declaration for the original compiler's calls before the definition.
 inline bool network_session_get_membership(c_network_game_session *session, long *membership_version,
 	long *local_member_index, long *host_member_index, long *leader_member_index, long *member_count,
@@ -341,6 +348,9 @@ long network_session_interface_get_user_state(c_network_game_session *session, l
 	return _local_user_not_wanted;
 }
 
+// Copies the user's XUID and returns true if the local slot is in use.
+// The ID can come from an online account or from this machine. An empty slot leaves the output untouched
+// and returns false.
 // @retail 0x647a0
 bool network_session_interface_get_user_xuid(long user_index, XUID *xuid)
 {
@@ -353,8 +363,8 @@ bool network_session_interface_get_user_xuid(long user_index, XUID *xuid)
 	return result;
 }
 
-// Copies a local user's controller index, settings and voice flags, each only if the caller asks for it.
-// Returns false for an unused slot.
+// Returns true if the local slot is in use and copies the requested controller index, settings and voice flags.
+// The caller can omit any output. An unused slot returns false and leaves all outputs untouched.
 // @retail 0x647d0
 inline bool network_session_interface_get_user_properties(long user_index, long *controller_index,
 	byte *properties, long *voice_flags)
@@ -374,6 +384,7 @@ inline bool network_session_interface_get_user_properties(long user_index, long 
 	return result;
 }
 
+// Stores the online ID for this local slot, even if the slot is inactive.
 // @retail 0x64820
 void network_session_interface_set_user_xuid(long user_index, const XUID *xuid)
 {
@@ -403,7 +414,8 @@ void network_session_interface_set_connection_probe(const byte *probe, long nat_
 	g_network_session_interface_globals.player_limit = g_transport_and_bandwidth_globals.player_limit;
 }
 
-// Copies what network_session_interface_set_connection_probe saved. Returns false if there is nothing.
+// Returns true if a saved connection probe is available and copies it with the NAT type, upload estimate
+// and player limit. Without a saved probe it returns false and leaves all outputs untouched.
 // @retail 0x648b0
 bool network_session_interface_get_connection_probe(byte *probe, long *nat_type, long *estimated_bandwidth,
 	long *player_limit)
@@ -421,8 +433,9 @@ bool network_session_interface_get_connection_probe(byte *probe, long *nat_type,
 	return result;
 }
 
-/* Finds the active session. From pre-game through matchmaking this is the party. From start-match through
-   post-match it is the match. The map updater switches to the match earlier, during matchmaking. */
+/* Returns true and supplies the active session if it is open. The caller checks whether it is live.
+   From pre-game through matchmaking this is the party. From start-match through post-match it is the match.
+   The map updater switches to the match earlier, during matchmaking. */
 static inline bool session_interface_find_active_session(c_network_game_session **session)
 {
 	return network_session_manager_get_active((s_network_session_state_view **)session);
@@ -560,8 +573,8 @@ long network_session_interface_find_delaying_player(void)
 	return result;
 }
 
-// Copies a session's ID and key, each only if the caller asks for it. The session can be in any state but closed
-// and needs a key.
+// Returns true if the session is open and has a key, and copies the requested ID and key.
+// The caller can omit either or both outputs. Any state except closed counts as open.
 // The lookup stays separate to match the original's code and preserve the layout of the port's jump tables.
 bool session_get_id(c_network_game_session *session, s_session_id *id, byte *key)
 {
@@ -580,8 +593,8 @@ bool session_get_id(c_network_game_session *session, s_session_id *id, byte *key
 	return result;
 }
 
-// Looks up the active session's ID and key. Both outputs are optional, but the session must be live
-// and have a key even if the caller asks only for the ID.
+// Returns true if the active session is live and has a key, and copies the requested ID and key.
+// Both outputs are optional. The session needs a key even if the caller asks only for the ID.
 // Keep the lookup here so the original compiler sees both state checks.
 // @retail 0x64bc0
 bool network_session_interface_get_id(s_session_id *id, byte *key)
@@ -704,8 +717,9 @@ long network_session_interface_get_map_load_status(long *percent)
 	return g_network_session_interface_globals.map_load_status;
 }
 
-// The loop reads map_load_status and map_load_percent together from each member's properties.
-// It advances by sizeof(s_session_member) to reach the same fields in the next member.
+// The loop reads two fields of s_session_member through this pointer. status is properties.map_load_status
+// and percent is properties.map_load_percent. The pointer advances by sizeof(s_session_member)
+// to reach the same fields in the next member, to match the original's code.
 struct s_member_map_progress
 {
 	long status;
@@ -809,8 +823,9 @@ bool network_session_interface_can_add_player(void)
 	return result;
 }
 
-// Reads a session's roster. Returns false and leaves all outputs untouched unless the session is live.
-// The caller can omit any output. The member and player arrays belong to the session.
+// Returns true if the session is live and supplies the requested roster fields.
+// Otherwise it returns false and leaves all outputs untouched. The caller can omit any output.
+// The member and player arrays belong to the session.
 // @retail 0x656e0
 bool network_session_get_membership(c_network_game_session *session, long *membership_version,
 	long *local_member_index, long *host_member_index, long *leader_member_index, long *member_count,
@@ -845,8 +860,9 @@ bool network_session_get_membership(c_network_game_session *session, long *membe
 	return result;
 }
 
-// Passes the party's leadership from this machine to a remote player's. The host and roster stay the same.
-// With a remote host, success means only a request.
+// Returns true if this machine passes party leadership to a remote player's machine or asks the host to do so.
+// This machine must be the current leader. The host and the players on the roster stay the same.
+// A request to a remote host does not guarantee the change.
 // @retail 0x64310
 bool network_session_interface_delegate_leader(long player_index)
 {
@@ -870,8 +886,8 @@ bool network_session_interface_delegate_leader(long player_index)
 	return result;
 }
 
-// Asks to remove a remote player's machine from the party. All players on it leave together.
-// Only the leader may ask. Success does not guarantee removal.
+// Returns true if the party leader requests removal of a player on another machine.
+// The request covers every player on that machine. Success does not guarantee removal.
 // @retail 0x643f0
 bool network_session_interface_boot_player_machine(long player_index)
 {
@@ -919,8 +935,8 @@ static inline bool session_is_established(c_network_game_session *session)
 	return false;
 }
 
-// Selects the party's campaign, map and scenario path if this machine leads it. Other members of a live party
-// report success without changing the selection.
+// Returns true if the leader sets the party's campaign, map and scenario path or asks the host to set them.
+// Other members of a live party also return true without changing the selection.
 // @retail 0x63f50
 bool network_session_interface_set_map_selection(long campaign_id, long map_id,
 	const char *scenario_path)
@@ -959,13 +975,13 @@ bool network_session_interface_set_map_selection_and_stop_countdown(long campaig
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_map_selection(session, campaign_id, map_id, scenario_path) &&
-			network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
 	}
 	return result;
 }
 
-// Requests a campaign difficulty as the lobby leader and then a stop to the countdown.
-// NONE selects multiplayer when the game starts.
+// Returns true if the lobby leader requests both a campaign difficulty and a stop to the countdown.
+// The second request depends on the first succeeding. NONE selects multiplayer when the game starts.
 // @retail 0x64100
 bool network_session_interface_set_campaign_difficulty(short difficulty)
 {
@@ -974,13 +990,14 @@ bool network_session_interface_set_campaign_difficulty(short difficulty)
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_campaign_difficulty(session, difficulty) &&
-			network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
 	}
 	return result;
 }
 
-// Requests a playlist for the party as the lobby leader. The interface then refreshes statistics and local players
-// even if the request fails.
+// Returns true if the lobby leader sets the party's playlist or asks the host to set it.
+// The leader refreshes statistics and local players even if the request fails.
+// Other machines return false without either refresh.
 // @retail 0x641a0
 bool network_session_interface_set_hopper(long hopper_index)
 {
@@ -1007,8 +1024,8 @@ bool network_session_interface_set_privacy(long privacy)
 	return result;
 }
 
-// Reports whether the party leader is editing the settings. Only the leader can do this.
-// True means the local host records the flag or this machine asks the remote host to record it.
+// Returns true if the party leader records the supplied editing flag or asks the host to record it.
+// The flag tells other players whether the leader is editing the settings. Only the leader can set it.
 // @retail 0x642a0
 bool network_session_interface_set_leader_editing_flags(const byte *leader_edits)
 {
@@ -1019,7 +1036,8 @@ bool network_session_interface_set_leader_editing_flags(const byte *leader_edits
 	return result;
 }
 
-// Asks for an early end of the party's game as its leader.
+// Returns true if the leader requests an early end to the party's current game.
+// The session manager must be in _session_manager_state_in_game.
 // @retail 0x643a0
 bool network_session_interface_request_end(void)
 {
@@ -1034,8 +1052,8 @@ bool network_session_interface_request_end(void)
 	return result;
 }
 
-// Requests a change to the party's countdown for a local user. The leader starts or stops it. A delay by a player
-// names the player who asked for it. Success means the request was made.
+// Returns true if this machine requests a change to the party's countdown for a valid local user.
+// The leader starts or stops the countdown. A delay by a player names the player who asked for it.
 // @retail 0x64900
 bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long delay)
 {
@@ -1046,7 +1064,7 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 		s_session_interface_user *user = &g_network_session_interface_globals.users[user_index];
 		if (user->valid)
 		{
-			if (network_session_start_countdown(session, start, countdown, delay, (const long *)&user->xuid))
+			if (network_session_request_countdown_change(session, start, countdown, delay, (const long *)&user->xuid))
 				result = true;
 		}
 	}
@@ -1223,11 +1241,13 @@ void network_session_get_member_latency(c_network_game_session *session, s_sessi
 static inline long session_round_get_status(s_session_id key)
 {
 	long result = _online_round_status_none;
+	// Each key stores its low and high words side by side for one 64-bit comparison.
 	if (*(__int64 *)&ONLINE_ROUND->round_key == *(__int64 *)&key)
 		result = online_round_get_status(ONLINE_ROUND->results_round_id.low, ONLINE_ROUND->results_round_id.high);
 	return result;
 }
 
+// Returns the registered round's status, or none if the session is inactive or has no round ID.
 static inline long session_get_online_round_status(c_network_game_session *session)
 {
 	long result = _online_round_status_none;
@@ -1482,7 +1502,7 @@ void network_session_interface_update_session(c_network_game_session *session)
 	}
 }
 
-// Refreshes map progress once and then updates each open session.
+// Refreshes map progress and local player levels and ratings once, then updates each open session.
 // @retail 0x63d80
 void network_session_interface_update(void)
 {

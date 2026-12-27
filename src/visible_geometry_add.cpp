@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* Builds the renderer's list of visible geometry in g_visible_geometry.visible_geometry_entries.
-   An entry is a cluster or a geometry instance of the level, or a section of an object's model. */
+   An entry is a cluster or a geometry instance of the level, or a section of an object's model.
+   A cluster is a region of the level. An instance places a copy of shared geometry in the level. */
 
 #include "visible_geometry_list.h"
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "visibility_query_record.h"
 #include "globals.h"
@@ -33,7 +35,8 @@ __declspec(noinline) void *visible_geometry_get_section_data(short index, bool i
 // Unavailable geometry can still leave a group and material recorded.
 // @retail 0x2cbf0
 short visible_geometry_add(long section_index, dword flags, long tag, dword transform_table_handle, long matrix_count,
-	short instance_or_lightmap, long region_index, s_shader_input_context *object, short cluster_mask_or_position, byte opacity,
+	short instance_or_lightmap, long region_index, s_shader_input_context *object_shader_inputs,
+	short cluster_mask_or_position, byte opacity,
 	void *instance_transform, long override_material_index, real projected_diameter, long group, long group_type,
 	bool has_unbounded_bounds, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength,
 	real overlay_opacity, real depth, word sort_level, point3f const *position, real radius)
@@ -52,7 +55,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		entry->transform_table_handle = transform_table_handle;
 		entry->render_flags = (entry->render_flags & k_visible_entry_lightmap_kind_mask) | (flags & k_visible_entry_flags_mask) |
 			(((dword)matrix_count & k_visible_entry_matrix_count_mask) << k_visible_entry_matrix_count_shift);
-		VISIBLE_ENTRY_OBJECT(entry) = object;
+		VISIBLE_ENTRY_OBJECT(entry) = object_shader_inputs;
 		VISIBLE_ENTRY_OPACITY(entry) = opacity;
 		VISIBLE_ENTRY_TRANSFORM(entry) = (transform4x3f const *)instance_transform;
 		entry->flags = (entry->flags & k_visible_entry_vertex_kind_mask) |
@@ -67,35 +70,36 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		long group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
 		if (group_index != k_no_depth_group)
 		{
-			if ((dword)g_visible_geometry.list.entry_count <= (dword)(group_index + 1))
-				g_visible_geometry.list.entry_count = group_index + 1;
-			g_visible_geometry.list.entries[VISIBLE_ENTRY_DEPTH_GROUP(entry->flags)].type = group_type;
+			if ((dword)g_visible_geometry.list.depth_group_count <= (dword)(group_index + 1))
+				g_visible_geometry.list.depth_group_count = group_index + 1;
+			g_visible_geometry.list.depth_groups[VISIBLE_ENTRY_DEPTH_GROUP(entry->flags)].type = group_type;
 		}
 		group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
 		if (group_index != k_no_depth_group && override_material_index != NONE)
 		{
-			s_transparent_depth_group *group_entry = &g_visible_geometry.list.entries[group_index];
+			s_transparent_depth_group *group_entry = &g_visible_geometry.list.depth_groups[group_index];
 			group_entry->depth = depth;
 			group_entry->position = *position;
 			group_entry->type = group_type;
 			// Opposite extremes make the projected rectangle cover everything or nothing.
 			if (has_unbounded_bounds || g_visible_geometry_force_unbounded)
 			{
-				((box2f *)group_entry->projected_rectangle)->x0 = -k_real_max;
-				((box2f *)group_entry->projected_rectangle)->y0 = -k_real_max;
-				((box2f *)group_entry->projected_rectangle)->x1 = k_real_max;
-				((box2f *)group_entry->projected_rectangle)->y1 = k_real_max;
+				group_entry->screen_bounds.x0 = -k_real_max;
+				group_entry->screen_bounds.y0 = -k_real_max;
+				group_entry->screen_bounds.x1 = k_real_max;
+				group_entry->screen_bounds.y1 = k_real_max;
 			}
 			else if (has_empty_bounds || g_visible_geometry_force_empty_bounds)
 			{
-				((box2f *)group_entry->projected_rectangle)->x0 = k_real_max;
-				((box2f *)group_entry->projected_rectangle)->y0 = k_real_max;
-				((box2f *)group_entry->projected_rectangle)->x1 = -k_real_max;
-				((box2f *)group_entry->projected_rectangle)->y1 = -k_real_max;
+				group_entry->screen_bounds.x0 = k_real_max;
+				group_entry->screen_bounds.y0 = k_real_max;
+				group_entry->screen_bounds.x1 = -k_real_max;
+				group_entry->screen_bounds.y1 = -k_real_max;
 			}
 			else
+				// s_view covers the camera from its position through its pixel bounds.
 				render_sphere_get_screen_bounds(position, (s_view const *)&g_render_view_storage.camera.position,
-					&g_render_view_storage.projection.camera, radius, (box2f *)group_entry->projected_rectangle);
+					&g_render_view_storage.projection.camera, radius, &group_entry->screen_bounds);
 		}
 
 		// Objects and instances supply an index into the query's cluster masks or NONE. A cluster supplies
@@ -103,12 +107,13 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		VISIBLE_ENTRY_CLUSTER_MASK(entry) = cluster_mask_or_position;
 		// When the override table fills, later entries keep their own material.
 		g_visible_geometry.list.material_indices[index] = k_no_replacement_material;
-		if (override_material_index != NONE && g_visible_geometry.list.count < k_replacement_material_limit)
+		if (override_material_index != NONE &&
+			g_visible_geometry.list.replacement_material_count < k_replacement_material_limit)
 		{
-			g_visible_geometry.list.material_indices[index] = (byte)g_visible_geometry.list.count;
-			g_visible_geometry.list.materials[g_visible_geometry.list.count] =
+			g_visible_geometry.list.material_indices[index] = (byte)g_visible_geometry.list.replacement_material_count;
+			g_visible_geometry.list.materials[g_visible_geometry.list.replacement_material_count] =
 				override_material_index;
-			++g_visible_geometry.list.count;
+			++g_visible_geometry.list.replacement_material_count;
 		}
 
 		// The weight is a quarter of the projected diameter in pixels, rounded down and clamped to a byte.
@@ -123,8 +128,8 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			weight = real_floored_to_long(scaled_diameter);
 		g_visible_geometry.list.weights[index] = (byte)weight;
 
-		// The first pointer in draw_context is the object's shader input context. An override updates
-		// either its camouflage strength or its overlay opacity.
+		// The first pointer in draw_context is VISIBLE_ENTRY_OBJECT(entry), the object's shader inputs.
+		// An override updates the camouflage or overlay_opacity member of s_shader_input_context.
 		// Both fields are addressed by byte offset to match the original's code.
 		byte *shader_inputs = *(byte **)entry->draw_context;
 		if (shader_inputs && override_material_index != NONE)
@@ -149,6 +154,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			}
 		}
 
+		// Level geometry and model sections both supply an s_geometry_part_summary.
 		// The vertex kind tells how vertices follow nodes. The lightmap kind selects baked lighting.
 		s_geometry_part_summary *section = (s_geometry_part_summary *)visible_geometry_get_section_info(
 			(short)index, (bool)((flags >> _visible_entry_is_instance_bit) & 1));
@@ -172,11 +178,11 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			{
 				section = (s_geometry_part_summary *)visible_geometry_get_section_info(
 					(short)index, (bool)((entry->render_flags >> _visible_entry_is_instance_bit) & 1));
-				s_visibility_query *pool = g_visible_geometry.list.query;
+				s_visibility_query *query = g_visible_geometry.list.query;
 				VISIBLE_ENTRY_SUBPARTS(entry) = NULL;
 				word subpart_count = section->subpart_count;
 				if (subpart_count > 0)
-					VISIBLE_ENTRY_SUBPARTS(entry) = (dword *)visibility_allocate_bit_vector(subpart_count, pool);
+					VISIBLE_ENTRY_SUBPARTS(entry) = visibility_allocate_bit_vector(subpart_count, query);
 				if (!VISIBLE_ENTRY_SUBPARTS(entry))
 					entry->render_flags = (entry->render_flags & ~VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)) |
 						VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);

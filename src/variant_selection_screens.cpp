@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-/* The screen that lists the variants of one game type, saved and built in, and its list. The screen has three
+/* The variant screen lists saved and built-in sets of rules for a game type. The screen has three
    modes: to edit variants, to choose one for the lobby, and to choose one and go on to the maps.
    Start at c_saved_variant_menu::handle_item for what happens when the player chooses a variant. */
 
@@ -64,8 +64,22 @@ enum
 	_text_variants_help_territories = 0x150001d9
 };
 
+/* Child indices in the variant screen layout. Labels and images have separate numbering. */
+enum
+{
+	k_variant_title_label = 2,
+	k_variant_name_label = 3,
+	k_variant_description_label = 4,
+	k_variant_help_label = 5,
+	k_variant_builtin_label = 6,
+	k_variant_hidden_image = 2,
+	k_variant_game_type_image = 4,
+	// Each list row has its own children.
+	k_variant_row_icon = 2
+};
+
 /* variant is a file index, or NONE for the new variant row. string_handle selects the description
-   in the screen's string list. fill sets load_status to 0 even when loading the description fails,
+   in the screen's string list. fill sets load_status to 0 even when it fails to load the variant,
    so selecting an existing file tries to load it again. */
 struct s_variant_item
 {
@@ -109,7 +123,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 					g_window_manager.edited_variant_file_index = entry->variant;
 					g_window_manager.edited_variant = variant;
 					parameters.unused0c = 0;
-					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0,
+					screen_parameters_initialize(&parameters, 0, 0,
 						1 << (*controller)->controller_index,
 						_window_channel_submenu, k_window_channel_shared_window, (long)actions_screen_load_game_variant);
 					parameters.load(&parameters);
@@ -118,7 +132,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 				{
 					/* Loading only checks the file here. The lobby keeps its current variant. */
 					parameters.unused0c = 0;
-					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0,
+					screen_parameters_initialize(&parameters, 0, 0,
 						1 << (*controller)->controller_index,
 						_window_channel_menu, k_window_channel_shared_window,
 							(long)custom_game_maps_screen_load_after_variant);
@@ -293,7 +307,7 @@ void c_saved_variant_menu::bind_item_row(c_ui_widget *item, long unused)
 {
 	long datum = ((c_ui_list_entry *)item)->datum_index;
 	c_label_widget_base *text = (c_label_widget_base *)item->find_child(_ui_widget_label, 0, false);
-	c_ui_widget *icon = item->find_child(_ui_widget_image, 2, false);
+	c_ui_widget *icon = item->find_child(_ui_widget_image, k_variant_row_icon, false);
 
 	if (datum != NONE)
 	{
@@ -830,11 +844,12 @@ void c_saved_variant_menu::fill()
 		s_game_variant variant;
 		if (game_variant_load(indices[i], &variant) && SAVED_GAME_INDEX_IS_BUILTIN(indices[i]))
 		{
-			char value = variant.preset_text_index;
-			long clamped = value < 0 ? 0 : (value > k_last_preset_text_index ? k_last_preset_text_index : value);
-			if (clamped == value)
+			char preset_text_index = variant.preset_text_index;
+			long clamped = preset_text_index < 0 ? 0 :
+				(preset_text_index > k_last_preset_text_index ? k_last_preset_text_index : preset_text_index);
+			if (clamped == preset_text_index)
 			{
-				item->string_handle = string_get_number_handle(value);
+				item->string_handle = string_get_number_handle(preset_text_index);
 			}
 		}
 		variants[i] = index;
@@ -867,10 +882,10 @@ void c_custom_game_profile_screen::update_variant_info()
 		s_variant_item *entry = &((s_variant_item *)data->data)[focused_datum & k_record_pool_index_mask];
 		if (entry)
 		{
-			c_ui_widget *builtin_widget = find_child(_ui_widget_label, 6, false);
-			c_ui_widget *bitmap = find_child(_ui_widget_image, 2, false);
-			c_ui_widget *name = find_child(_ui_widget_label, 3, false);
-			c_ui_widget *description = find_child(_ui_widget_label, 4, false);
+			c_ui_widget *builtin_widget = find_child(_ui_widget_label, k_variant_builtin_label, false);
+			c_ui_widget *bitmap = find_child(_ui_widget_image, k_variant_hidden_image, false);
+			c_ui_widget *name = find_child(_ui_widget_label, k_variant_name_label, false);
+			c_ui_widget *description = find_child(_ui_widget_label, k_variant_description_label, false);
 			bool is_builtin = false;
 			if (entry->variant != NONE && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant))
 			{
@@ -911,9 +926,9 @@ void c_custom_game_profile_screen::update_variant_info()
 void c_custom_game_profile_screen::update_tree()
 {
 	// The game type stays visible as the player browses variants.
-	c_label_widget_base *title = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
-	c_label_widget_base *help = (c_label_widget_base *)find_child(_ui_widget_label, 5, false);
-	c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
+	c_label_widget_base *title = (c_label_widget_base *)find_child(_ui_widget_label, k_variant_title_label, false);
+	c_label_widget_base *help = (c_label_widget_base *)find_child(_ui_widget_label, k_variant_help_label, false);
+	c_ui_widget *bitmap = find_child(_ui_widget_image, k_variant_game_type_image, false);
 	if (title)
 	{
 		title->is_visible = true;

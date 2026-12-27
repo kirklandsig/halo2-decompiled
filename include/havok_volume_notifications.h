@@ -1,5 +1,7 @@
-/* Each query volume (type 2) in a pair receives the other body in its overlap callbacks. The broad phase
-   filters new pairs but reports removals without checking the filter. */
+/* Notifies query volumes (regions that track overlapping bodies) when broad phase pairs start or end,
+   and rechecks a volume's overlaps after a collision filter change. The broad phase (the rough search
+   for overlapping bounding boxes) filters new pairs but reports removals without checking the filter.
+   Broad phase type 2 identifies a query volume. */
 
 #ifndef HAVOK_VOLUME_NOTIFICATIONS_H
 #define HAVOK_VOLUME_NOTIFICATIONS_H
@@ -54,7 +56,8 @@ public:
 	virtual void pair_removed(c_havok_volume_pair_body *other) {}
 };
 
-/* The collidable starts with the shape, key, placement and parent before the sweep handle. */
+/* A body's collidable (its collision record in the world) starts with the shape, key, placement and
+   parent before the broad phase sweep handle. */
 struct s_havok_overlap_body_header
 {
 	long shape;
@@ -113,16 +116,19 @@ struct s_havok_volume_filter_owner;
 class c_havok_volume_refilter
 {
 public:
-	char unknown0[0xc4];
+	char world_before_broad_phase[0xc4];
 	c_havok_broad_phase_query *broad_phase;
-	char unknownc8[0xd0 - 0xc8];
+	char collision_dispatcher_and_tolerance[0xd0 - 0xc8];
 	s_havok_volume_filter_owner *filter_owner;
-	char unknownd4[0x234 - 0xd4];
+	char world_before_pair_capacity[0x234 - 0xd4];
 	// The bounds query uses the world's full pair capacity at 0x234.
 	// Bounds updates use the smaller capacity at 0x238.
 	long pair_capacity;
 
-	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_refilter_flag notify = true);
+	/* Rechecks bodies in the volume against the filter. If notify is set, the volume hears
+	   about the change after removals and before additions, even if the query finds no pairs. */
+	void havok_world_refilter_volume_overlaps(
+		c_havok_overlap_query_volume *object, s_havok_refilter_flag call_overlaps_changed = true);
 };
 
 #endif

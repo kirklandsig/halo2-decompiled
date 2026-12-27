@@ -86,6 +86,9 @@ enum { k_weapon_aim_offset_count = 3 };
 // A barrel controls the rate of fire, the rounds a shot costs and the projectiles it creates.
 // A shot blends the normal spread and damage settings with the alternate ones. The blend comes from the
 // unit's other hand, or from dual wielding if the weapon has uses_dual_wield_spread.
+// A positive accumulator_scale multiplies this barrel's contribution to the HUD cycle shared by both barrels.
+// A nonzero firing_permutation_threshold sets the firing level above which the model takes on its firing
+// appearance. The model changes back when the level falls below the threshold.
 struct s_weapon_barrel_definition
 {
 	union
@@ -323,7 +326,7 @@ struct s_weapon_definition
 			dword : 3;
 			dword override_melee_damage : 1;
 			dword blocks_unit_zoom : 1;
-			dword : 1;
+			dword holds_firing_animation : 1;
 			dword prevents_sprinting : 1;
 			dword blocks_fire_while_boosting : 1;
 			dword prevents_driver_seat : 1;
@@ -393,7 +396,8 @@ struct s_weapon_definition
 	long animation_weapon_class;
 	long animation_weapon_type;
 	short objective_type;  /* zero for ordinary weapons, see weapon_get_special_kind */
-	short reload_style;  /* 1 allows staged reloads, 2 blends the ammo display, 3 overheats after barrel 1 fires */
+	short reload_style;  /* 1 allows staged reloads, 2 blends the ammo display, 3 follows the second barrel's firing animation
+	                     with the overheated animation. The heat threshold still determines whether the weapon overheats. */
 	short tracking_mode;  /* nonzero counts a fully charged trigger as tracking */
 	byte unknown296[0x2a8 - 0x296];
 	long player_animation_count;

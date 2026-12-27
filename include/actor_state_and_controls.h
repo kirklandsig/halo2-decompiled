@@ -1,4 +1,5 @@
-/* An actor keeps timers, responds to squad orders and sends weapon, jump and boost requests to its unit.
+/* Manage an actor's timers, alert state, squad orders and requests to its unit.
+   Notify its running behaviors when another actor is removed.
    Sleeping and waking change the number of active actors. */
 
 #ifndef ACTOR_STATE_AND_CONTROLS_H

@@ -86,8 +86,8 @@ struct c_shape_array_members : c_model_shape
 	virtual void get_bounds(__m128 const *matrix, float tolerance, __m128 *output) const;
 	/* Returns the maximum vertex projection plus the radius. */
 	virtual float reach(__m128 const *direction) const;
-	/* Tests entry up to the incoming hit fraction. A ray starting strictly inside misses. A hit writes
-	   the entry plane normal, fraction and key NONE. */
+	/* Returns a true hit flag if the ray enters the hull at or before the incoming hit fraction.
+	   A ray starting strictly inside misses. A hit writes the entry plane normal, fraction and key NONE. */
 	virtual c_havok_hull_ray_result cast_ray(s_havok_hull_ray const *ray, s_havok_collection_ray_hit *hit) const;
 
 	/* Casts the ray up to the collector's current fraction. On a hit, reports the body's

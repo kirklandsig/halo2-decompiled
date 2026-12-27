@@ -62,11 +62,13 @@ struct s_particle_property
 struct color3f;
 struct s_particle_emitter_definition;
 
-/* Map the curve fraction to its numeric bounds before applying the modifier.
-   Both input_index and range_index must index values, even for a single range. */
+/* Evaluates a scalar property from the e_particle_input values and returns the result. Maps the
+   curve fraction to its numeric bounds before applying the modifier. Both input_index and
+   range_index must index values, even for a constant or a single range. */
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
 
-/* Use the modified curve value to select a color. */
+/* Evaluates a color property from the e_particle_input values and writes the result to color.
+   Applies the modifier to the curve fraction before selecting the color. */
 void __fastcall particle_evaluate_color_property(
 	s_particle_property const *property, real const *values, color3f *color);
 

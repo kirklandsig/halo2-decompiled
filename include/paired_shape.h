@@ -1,4 +1,4 @@
-/* The first shape supplies the bounds. Havok tests it for overlap before processing contacts
+/* The first shape supplies the bounds for the child shape. Havok tests it for overlap before processing contacts
    with the second shape. Ray queries go straight to the second shape. */
 
 #ifndef PAIRED_SHAPE_H
@@ -31,8 +31,9 @@ struct c_pair_shape : c_shape_query_base
 
 	/* Restore a shape in tag storage without overwriting its two child pointers. */
 	c_pair_shape() : c_shape_query_base(tag_storage()) {}
-	c_pair_shape(c_havok_reference_counted *bounds_shape, c_havok_reference_counted *ray_shape)
-		: c_shape_query_base(tag_storage()), bounding_volume(bounds_shape), child(ray_shape) {}
+	/* Takes ownership of the bounds and the child used for contacts and ray tests. */
+	c_pair_shape(c_havok_reference_counted *bounds_shape, c_havok_reference_counted *child_shape)
+		: c_shape_query_base(tag_storage()), bounding_volume(bounds_shape), child(child_shape) {}
 	c_pair_shape(s_havok_paired_shape_info const &info);
 	virtual ~c_pair_shape();
 
@@ -41,7 +42,8 @@ struct c_pair_shape : c_shape_query_base
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
-	/* Pass the parent body, placement and shape key on to the ray target. */
+	/* Report ray hits on the child shape through the collector. The child query keeps
+	   the parent body, its placement and its shape key. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
 	REFERENCED_NEW_WITH_RELEASE(k_havok_shape_memory_tag, void, havok_shape_block_free)

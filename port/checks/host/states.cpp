@@ -226,8 +226,8 @@ void states_options(const void *options)
 	states_real_options(options);
 	if (states_wanted())
 	{
-		g_current_game->id_a = 0x2468ace0;
-		g_current_game->id_b = 0x13579bdf;
+		g_current_game->game_id_low = 0x2468ace0;
+		g_current_game->game_id_high = 0x13579bdf;
 		states_seeds();
 		states_first_tick = true;
 	}
@@ -343,8 +343,8 @@ STATES_OWN_SEED(void *, animation, "?animation_graph_choose_variant@@YIPAUc_anim
 STATES_OWN_SEED(bool, idle, "?unit_animation_periodic_layer_update@@YI_NJ@Z", (long unit_index), (unit_index), (dword)unit_index)
 /* the angle by which a hit turns the view of the player who sees it, and so the aim */
 STATES_OWN_SEED(void __stdcall, hit, "?camera_effects_on_damage@@YGXJJPAX0JMM_N@Z",
-	(long user, long damage, void *owner, void *direction, long unused, real scale, real priority, bool directional),
-	(user, damage, owner, direction, unused, scale, priority, directional), (dword)user)
+	(long user, long damage, void *owner, void *direction, long unused, real scale, real feedback_scale, bool directional),
+	(user, damage, owner, direction, unused, scale, feedback_scale, directional), (dword)user)
 /* where a hit's kick, and a shake that goes on, has moved a player's camera in this frame. The help with the aim measures
    from the camera */
 STATES_OWN_SEED(void __stdcall, shake, "?camera_effects_apply_motion@@YGXJPAUtransform4x3f@@@Z",

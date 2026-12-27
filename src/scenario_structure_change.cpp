@@ -1,11 +1,12 @@
 // @flags /O2 /Gr
-/* A structure BSP switch notifies the game subsystems and replaces the current section's geometry,
-   collision data and baked lighting. */
+/* Switching level sections (structure BSPs) notifies the game subsystems and replaces
+   the current section's geometry, collision data and baked lighting. A tree of planes
+   divides the geometry of each section. */
 
 #include "game_subsystem_callbacks.h"
 #include "base_definitions.h"
 #include "globals.h"
-#include "layout_checks.h"
+#include "tag_links.h"
 #include "link_connection.h"
 #include "vertical_blank_counts.h"
 #include "scenario_structure_change.h"
@@ -16,11 +17,6 @@
 #include "game_bsp_begin.h"
 #include "map_tags_and_load_progress.h"
 #include "resource_requests.h"
-
-#define k_structure_bsp_reference_size ((long)sizeof(s_structure_bsp_reference))
-
-struct s_structure_bsp_reference;
-struct s_bsp3d;
 
 /* Switches to the requested BSP or leaves the current BSP for NONE, and returns true on success.
    If the requested BSP is already loaded and active, it returns true without notifying subsystems.
@@ -55,8 +51,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 		{
 			if (unload_previous)
 			{
-				cache_files_unload_structure_bsp((s_structure_bsp_reference *)(g_scenario->structures +
-					g_scenario_loaded_structure * k_structure_bsp_reference_size));
+				cache_files_unload_structure_bsp(&g_scenario->structure_references[g_scenario_loaded_structure]);
 			}
 			g_scenario_loaded_structure = NONE;
 			g_loaded_level_section = NULL;
@@ -69,8 +64,9 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 		bool loaded = true;
 		if (g_scenario_loaded_structure != requested_index)
 		{
-			s_structure_bsp_reference *reference = (s_structure_bsp_reference *)(g_scenario->structures +
-				requested_index * k_structure_bsp_reference_size);
+			// TABLE_ENTRY keeps the byte stride for the incoming section to match the original's code.
+			s_structure_bsp_reference *reference =
+				TABLE_ENTRY(s_structure_bsp_reference, g_scenario->structure_references, requested_index);
 			g_loaded_level_section = NULL;
 			g_level_baked_lighting = NULL;
 			g_structure_collision_bsp = NULL;
@@ -81,12 +77,13 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 				structure_bsp_build_instance_shapes(reference->bsp_tag_index);
 				long lightmap_index = reference->lightmap_tag_index;
 				if (lightmap_index != NONE)
-					g_level_baked_lighting = (s_lightmap_tag_view *)g_tag_instances[lightmap_index & 0xffff].bytes;
+					g_level_baked_lighting = (s_lightmap_tag_view *)g_tag_instances[lightmap_index & k_tag_index_mask].bytes;
 				else
 					g_level_baked_lighting = NULL;
-				g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[reference->bsp_tag_index & 0xffff].bytes;
+				g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[reference->bsp_tag_index & k_tag_index_mask].bytes;
+				// Collision and spatial queries use two views of the same tree.
 				g_structure_collision_bsp = (s_collision_surface_list *)g_loaded_level_section->bsp;
-				g_structure_bsp3d = (s_bsp3d *)g_structure_collision_bsp;
+				g_structure_bsp3d = g_loaded_level_section->bsp;
 			}
 			else
 			{

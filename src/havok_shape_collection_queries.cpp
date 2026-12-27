@@ -4,6 +4,7 @@
 
 #include "havok_timer_marks.h"
 #include "havok_shape_collection.h"
+#include "havok_tree_commands.h"
 
 // A child inherits its parent's placement and links back to it so a hit identifies the full path.
 struct s_havok_collection_ray_body
@@ -21,7 +22,7 @@ struct s_havok_collection_ray_body
 void c_havok_shape_collection::get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
 	havok_timer_try_append("TthkShapeCollection::getAabb");
-	__declspec(align(16)) char buffer[0x100];
+	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
 	s_havok_shape_collection_bounds bounds;
 	out->lower = _mm_setzero_ps();
 	out->upper = _mm_setzero_ps();
@@ -32,6 +33,7 @@ void c_havok_shape_collection::get_bounds(__m128 const *transform, float toleran
 		do
 		{
 			part(key, buffer)->bounds(transform, tolerance, &bounds);
+			// The aligned load takes a pointer to the first float of the lower corner.
 			out->lower = _mm_min_ps(_mm_load_ps((float const *)&out->lower), bounds.lower);
 			out->upper = _mm_max_ps(out->upper, bounds.upper);
 			key = next_key(key);
@@ -47,7 +49,7 @@ void c_havok_shape_collection::get_bounds(__m128 const *transform, float toleran
 float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 const *direction) const
 {
 	havok_timer_try_append("TthkShapeCollection::getMaximumProjection");
-	__declspec(align(16)) char buffer[0x100];
+	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
 	float best = -k_real_max;
 	for (long key = first_key(); key != NONE; key = next_key(key))
 	{
@@ -58,12 +60,14 @@ float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 c
 	return best;
 }
 
-// Each child that passes the optional filter reports hits directly to the same collector.
+// Cast the ray against every child that passes the optional filter.
+// Each child reports hits directly to the same collector.
+// Its body carries the child key and links back to the parent.
 // @retail 0x2fbe90
 void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collection_ray_input const *ray, s_havok_collection_ray_body const *body, void *collector) const
 {
 	havok_timer_try_append("TthkShapeCollection::castRay");
-	__declspec(align(16)) char buffer[0x100];
+	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
 	s_havok_collection_ray_body part_body;
 	if (ray->filter == 0)
 	{

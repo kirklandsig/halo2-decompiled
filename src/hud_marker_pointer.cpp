@@ -10,28 +10,13 @@
 #include "point2f_normalize.h"
 #include "hud_marker_pointer.h"
 #include "interface_bitmap_quad.h"
-
 #include "interface_draw_inputs.h"
-
-/* The pointer reads the color bits of s_marker_list as RGB components and never_fades as a bool. */
-struct s_hud_marker_pointer_view
-{
-	bool never_fades;
-	byte unknown01[3];
-	long label_index;
-	byte unknown08[0x24 - 8];
-	color3f primary_color;
-	point3f secondary_color;
-	real alpha;
-	real fill_fraction;
-};
-CHECK_OFFSET(s_hud_marker_pointer_view, primary_color, offsetof(s_marker_list, primary_color));
-CHECK_OFFSET(s_hud_marker_pointer_view, fill_fraction, offsetof(s_marker_list, fill_fraction));
+#include "tag_links.h"
 
 /* Draws the pointer of a marker. The result is its scaled height in pixels, or zero if no bitmap is available.
    Even a fully transparent pointer reserves its height. */
 // @retail 0x24e9c7
-real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_icon_placement const *placement)
+real hud_marker_draw_pointer(s_marker_list const *marker, s_hud_marker_icon_placement const *placement)
 {
 	real result = 0.0f;
 	if (g_hud_tag_settings && marker->label_index >= 0 && marker->label_index < g_hud_tag_settings->label_count)
@@ -40,7 +25,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 		long bitmap_tag_index = label->bitmap_index;
 		if (bitmap_tag_index != NONE && label->shader_index != NONE)
 		{
-			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_tag_index & 0xffff].bytes;
+			s_bitmap_tag *group = g_tag_instances[bitmap_tag_index & k_tag_index_mask].bitmap;
 			short sequence_index = label->sequence_index;
 			box2f bounds;
 			// The sequence selects the bitmap. Its first sprite supplies only the bounds.
@@ -72,8 +57,8 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				point2f across;
 				across.x = -placement->forward_j;
 				across.y = placement->forward_i;
-				// placement->size is zero onscreen and one at the edge, where the width doubles.
-				real width_multiplier = placement->size + 1.0f;
+				// placement->extra_width_fraction is zero onscreen and one at the edge, where the width doubles.
+				real width_multiplier = placement->extra_width_fraction + 1.0f;
 				planar_scale(&across, width_multiplier, &across);
 				long height = (long)((bounds.y1 - bounds.y0) * bitmap->height * scale);
 				long half_width = (long)((bounds.x1 - bounds.x0) * bitmap->width * scale) / 2;
@@ -108,8 +93,9 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				points[_quad_bottom_left].x += offset_x;
 				points[_quad_bottom_left].y += offset_y;
 
-				g_interface_draw_inputs.marker_color = marker->primary_color;
-				g_interface_draw_inputs.secondary_marker_color = marker->secondary_color;
+				g_interface_draw_inputs.marker_color = marker->primary_color.rgb;
+				// The shader takes red, green and blue as the coordinates of one point.
+				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&marker->secondary_color.rgb;
 				g_interface_draw_inputs.marker_input = 0.0f;
 				g_interface_draw_inputs.marker_fill_fraction = marker->fill_fraction;
 				real alpha;
@@ -122,6 +108,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				else
 					alpha = 0.0f;
 				g_interface_draw_inputs.marker_opacity = alpha;
+				// The points form the widget quad. The bounds select the part of the bitmap it displays.
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					bitmap_tag_index, first_bitmap, label->shader_index);
 			}

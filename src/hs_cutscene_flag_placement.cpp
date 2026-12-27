@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Scripts use a scenario cutscene flag to move an object or turn it in place.
+// Scripts move an object or turn it in place using a cutscene flag, a position and facing on the map.
 // For a local player, the flag also sets the direction of the view.
 
 #include "object_kinds.h"
@@ -34,13 +34,13 @@ PRIVATE __forceinline real vector3d_dot_product_components(real left, real direc
 
 // Moves an object to a cutscene flag, turns it to face the flag's direction or does both.
 // Moving an attached object detaches it first. Even a change of facing alone resets the object's
-// velocities, refreshes its physics and can unhide it after a BSP switch.
+// velocities, refreshes its physics and can unhide it after a change of level section (BSP).
 // @retail 0x29ffb0
 void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_flag_index, bool move, bool turn)
 {
 	if (object_index != NONE)
 	{
-		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
+		s_slot_object_view *object = object_get(object_index);
 		s_cutscene_flag *flag = &g_scenario->cutscene_flags[cutscene_flag_index];
 
 		// Free the object from its parent or put it back into the map before moving it.
@@ -50,6 +50,7 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_f
 				object_detach_by_type(object_index);
 			else
 			{
+				// The placement view exposes the hidden and cluster membership bits.
 				s_object_default_placement_view *placement = (s_object_default_placement_view *)object;
 				if (TEST_FIELD_BIT(placement->is_placement_hidden))
 				{
@@ -85,8 +86,9 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_f
 			if (view_unit->parent_index != NONE)
 			{
 				// The view uses the parent node's axes. The unit's goals stay in world space.
-				s_object_common_datum *parent = (s_object_common_datum *)object_get(view_unit->parent_index);
+				s_slot_object_view *parent = object_get(view_unit->parent_index);
 				transform4x3f node_inverse;
+				// The object_node_matrix calculation stays written out to match the original's code.
 				matrix4x3_invert((transform4x3f *)((byte *)parent + parent->node_matrices_offset)
 					+ view_unit->attached_node_index, &node_inverse);
 				view_forward.i = vector3d_dot_product_components(node_inverse.left.i, flag_forward.j,

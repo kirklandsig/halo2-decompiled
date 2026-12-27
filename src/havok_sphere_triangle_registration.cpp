@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The collision dispatcher handles spheres (type 4) and triangles (type 5) in either order.
+// Registers the collision handlers for spheres (type 4) and triangles (type 5) with the dispatcher in both orders.
 #include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
 #include "havok_sphere_triangle_registration.h"

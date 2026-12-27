@@ -67,6 +67,7 @@ void swarm_creature_initialize(s_object_ai_data *creature)
 // @retail 0x28f890
 void swarm_creature_reset_position(long object_index, s_object_ai_data *creature)
 {
+	// The handler view has the AI links. The swarm view exposes the parent, team and movement flags.
 	s_swarm_object *object = (s_swarm_object *)handler_object_get(object_index);
 	object_get_world_position(object_index, &creature->position);
 	creature->bsp_location_index = NONE;
@@ -76,7 +77,8 @@ void swarm_creature_reset_position(long object_index, s_object_ai_data *creature
 		creature->attached = false;
 }
 
-/* Returns the creature's swarm data, or NULL if something other than a swarm controls it. */
+/* Returns the creature's swarm data, or NULL if something other than a swarm controls it.
+   The swarm controller stores this record at a variable byte offset in the creature. */
 inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 {
 	return object->controller_type ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
@@ -202,7 +204,7 @@ void __stdcall swarm_delete(long swarm_handle)
 	}
 	if (swarm->actor_index != NONE)
 	{
-		s_swarm_leader *actor = (s_swarm_leader *)actor_get(swarm->actor_index);
+		s_actor_view *actor = actor_get(swarm->actor_index);
 		if (actor->swarm_index == swarm_handle)
 			actor->swarm_index = NONE;
 	}
@@ -220,8 +222,9 @@ void __stdcall swarm_delete(long swarm_handle)
 	record_pool_release(g_swarms, swarm_handle);
 }
 
-/* Takes a creature out of its swarm and, if asked, marks it for deletion. With delete_when_empty, the swarm
-   and its actor go with the last creature. Returns false if the creature is not in the swarm. */
+/* Returns true if it unlinks the creature from the swarm. Returns false if the creature is not in the chain.
+   With remove_from_world, also marks the creature for deletion. With delete_when_empty, removing the last
+   creature also releases the swarm and its actor. */
 // @retail 0x28e390
 bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool remove_from_world, bool delete_when_empty)
 {
@@ -300,7 +303,7 @@ void swarm_spawn_slots_clear_object(long object_index)
 // @retail 0x28e160
 void swarm_leader_detach(long actor_index)
 {
-	s_swarm_leader *actor = (s_swarm_leader *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 	if (actor->swarm_index != NONE)
 	{
 		s_swarm *swarm = swarm_get(actor->swarm_index);
@@ -324,7 +327,7 @@ void swarm_leader_detach(long actor_index)
 // @retail 0x28e090
 void __stdcall swarm_leader_attach(long actor_index, long swarm_handle)
 {
-	s_swarm_leader *actor = (s_swarm_leader *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 	s_swarm *swarm = swarm_get(swarm_handle);
 	if (actor->swarm_index != swarm_handle)
 	{
@@ -430,8 +433,9 @@ void swarm_reset_orientations(long swarm_handle)
 		swarm_creature_reset_orientation(iterator.index);
 }
 
-/* Finds a target's object, its position and the point a creature aims for when it leaps. Returns false without a
-   target. The aim point is the bounds center for an object, the observed sight point for a prop
+/* Returns true if it supplies the target's object index, position and the point a creature aims for when it leaps.
+   For NONE or an unrecognized target type, sets object_index to NONE, leaves both points alone and returns false.
+   The aim point is the bounds center for an object, the observed sight point for a prop
    and the head position for an actor. */
 // @retail 0x28e4b0
 bool swarm_target_get_location(long target_index, short target_type, long *object_index,
@@ -445,6 +449,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 		{
 		case _swarm_target_type_object:
 		{
+			// The swarm view gives the bounds center as a vector and keeps the handler lookup.
 			s_swarm_object *object = (s_swarm_object *)handler_object_get(target_index);
 			*object_index = target_index;
 			object_get_world_position(target_index, position);
@@ -455,6 +460,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 		case _swarm_target_type_prop:
 		{
 			s_prop_node_view *node = prop_node_get(target_index);
+			// The node already identifies the observation. The swarm view exposes all three sight coordinates.
 			s_swarm_prop_state *state = (s_swarm_prop_state *)prop_node_state(node);
 			*object_index = node->object_index;
 			*position = state->position;
@@ -464,10 +470,10 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 		}
 		case _swarm_target_type_actor:
 		{
-			s_swarm_leader *actor = (s_swarm_leader *)actor_get(target_index);
+			s_actor_view *actor = actor_get(target_index);
 			*object_index = actor->unit_index;
 			*position = actor->position;
-			*aim_point = actor->head_position;
+			aim_point->xyz = actor->head_position;
 			result = true;
 			break;
 		}

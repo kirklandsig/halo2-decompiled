@@ -28,12 +28,12 @@ enum
 	k_reposition_matrix_count
 };
 
-// Brings a vector to length 1. One shorter than 0.0001 stays as it is.
+// Brings a vector to length 1 and returns its address. One shorter than 0.0001 stays as it is.
 PRIVATE __forceinline vector3f *vector3f_normalize_axis(vector3f *axis)
 {
 	real squared = length_sq3f(axis);
 	real length = (real)sqrt(squared);
-	if (!(fabs(length) < 0.0001f))
+	if (!(fabs(length) < k_real_math_minimum_length))
 	{
 		real inverse = 1.0f / length;
 		axis->i = inverse * axis->i;
@@ -48,7 +48,7 @@ PRIVATE __forceinline vector3f *vector3f_normalize_axis(vector3f *axis)
 PRIVATE __forceinline vector3f *havok_component_normalize_forward(transform4x3f *matrix)
 {
 	real length = (real)sqrt(length_sq3f(&matrix->forward));
-	if (!(fabs(length) < 0.0001f))
+	if (!(fabs(length) < k_real_math_minimum_length))
 	{
 		real inverse = 1.0f / length;
 		matrix->forward.i = inverse * matrix->forward.i;
@@ -58,8 +58,8 @@ PRIVATE __forceinline vector3f *havok_component_normalize_forward(transform4x3f 
 	return &matrix->forward;
 }
 
-// Takes the component out of the world, if it is there, and releases its bodies. Returns whether it was
-// there, for havok_component_end_rebuild.
+// Releases the component's bodies and returns true if the component was in the world.
+// Removes it from the world first if necessary. Pass the result to havok_component_end_rebuild.
 static inline bool havok_component_begin_rebuild(s_havok_component *component)
 {
 	bool was_active = TEST_FIELD_BIT(component->is_in_world);
@@ -69,6 +69,7 @@ static inline bool havok_component_begin_rebuild(s_havok_component *component)
 	return was_active;
 }
 
+// Puts the rebuilt component back in the world if it was there before the rebuild.
 static inline void havok_component_end_rebuild(s_havok_component *component, bool was_active)
 {
 	if (was_active)
@@ -94,7 +95,7 @@ void __stdcall havok_component_reposition_bodies(long component_index, s_havok_c
 	{
 		object_compute_world_transform(component->object_index, &matrices[_reposition_matrix_new_body]);
 		s_object_header_datum *object_headers = (s_object_header_datum *)g_object_headers->data;
-		if (((1 << object_headers[component->object_index & 0xffff].type) & k_object_biped_flag) &&
+		if (((1 << object_headers[component->object_index & k_record_pool_index_mask].type) & k_object_biped_flag) &&
 			biped_get_lunge_height_offset(component->object_index, &lunge_offset))
 			matrices[_reposition_matrix_new_body].position.z -= lunge_offset;
 		havok_component_rigid_body_matrix_set(0, component, &matrices[_reposition_matrix_new_body]);

@@ -44,6 +44,16 @@ CHECK_OFFSET(s_vocalization_context, rule_group_index, 0x0);
 CHECK_OFFSET(s_vocalization_context, target_index, 0x4);
 CHECK_OFFSET(s_vocalization_context, listener_event, 0x8);
 
+/* Priorities with a rule of their own, as s_unit_dialogue_request explains. */
+enum
+{
+	k_first_protected_line_priority = 10,
+	k_wait_for_notification_priority = 12,
+	k_immediate_dialogue_priority = 13, /* from here on a line goes to the unit without waiting in the queue */
+	k_last_tie_interrupt_priority = 14,
+	k_dead_speaker_priority = 15
+};
+
 /* A line for a unit to speak. unit_dialogue_start copies it over the current line without comparing priorities.
    unit_dialogue_can_start and the vocalization queue make that comparison first, but a sound that a unit
    adopts skips it. Higher priority wins. Priorities 13 and 14 also win ties. A pain cry (12) waits for
@@ -91,14 +101,14 @@ struct s_unit_dialogue_state
 	short cry_count; /* three recent cries block another ordinary cry */
 	short cry_pause_ticks; /* ordinary cries wait half a second, or two after the third */
 	short severe_cry_ticks; /* a severe cry blocks all injury cries for two seconds */
-	// Both callers of unit_dialogue_can_start pass NULL for previous.
-	long previous_output; /* starts at NONE, returned through previous by unit_dialogue_can_start */
+	// Both callers of unit_dialogue_can_start pass NULL for previous_output.
+	long previous_output; /* starts at NONE, returned through previous_output by unit_dialogue_can_start */
 	byte started; /* set on the first update, or immediately when adopting a playing sound */
 	byte listeners_notified;
 	byte sound_finished; /* set on the first update that begins with no sound ticks left */
 	byte unknown4b[0x1];
 	short sound_ticks; /* ticks left in the line, even for a silent line */
-	short notification_ticks; /* ticks until listeners hear of the line */
+	short notification_ticks; /* Ticks until listeners hear of the line, unless the line and its pause end sooner. */
 	short pause_ticks; /* counts down after playback */
 	byte unknown52[0x2];
 	long playing_sound_index; /* NONE before playback and cleared when sound_ticks reaches zero */

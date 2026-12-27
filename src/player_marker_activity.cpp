@@ -7,6 +7,7 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "player_marker_activity.h"
+#include "player_update_fields.h"
 #include "simulation_entity_create.h"
 #include "player_control_view.h"
 #include "game_engine_shared_rules.h"
@@ -14,8 +15,7 @@
 
 enum
 {
-	k_no_marker_activity = 0,
-	k_marker_activity_changed = 4
+	k_no_marker_activity = 0
 };
 
 #define k_marker_activity_seconds 0.5f
@@ -23,9 +23,10 @@ enum
 #define k_name_fade_full 256.0f
 #define k_name_switch_seconds 0.25f
 
+// Returns the player record for this handle.
 static inline s_player_datum *game_engine_player_get(long player_index)
 {
-	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
+	return (s_player_datum *)(g_player_records->data + (player_index & k_player_slot_mask) * sizeof(s_player_datum));
 }
 
 // Updates the activity and death marker shown for a player. All machines count down the death marker.
@@ -34,7 +35,8 @@ static inline s_player_datum *game_engine_player_get(long player_index)
 // @retail 0x162a30
 void player_marker_update(long player_index)
 {
-	long index = player_index & 0xffff;
+	long index = player_index & k_player_slot_mask;
+	// The marker view reads the death timers and current action as signed values. The network uses unsigned fields.
 	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_multiplayer_match_state->players[index];
 
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
@@ -61,7 +63,7 @@ void player_marker_update(long player_index)
 
 			if (slot != NONE)
 			{
-				simulation_entity_mark_changed(slot, k_marker_activity_changed);
+				simulation_entity_mark_changed(slot, k_player_update_waypoint_action_flag);
 			}
 		}
 	}
@@ -132,7 +134,7 @@ void player_name_update_target_fade(long player_index)
 // @retail 0x1628f0
 void player_marker_set_activity(long player_index, char state)
 {
-	long index = player_index & 0xffff;
+	long index = player_index & k_player_slot_mask;
 	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_multiplayer_match_state->players[index];
 
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
@@ -183,7 +185,7 @@ void player_marker_set_activity(long player_index, char state)
 
 			if (slot != NONE)
 			{
-				simulation_entity_mark_changed(slot, k_marker_activity_changed);
+				simulation_entity_mark_changed(slot, k_player_update_waypoint_action_flag);
 			}
 		}
 	}

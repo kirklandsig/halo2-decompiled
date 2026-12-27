@@ -36,7 +36,7 @@ struct s_view_context_storage
 			real first_layer_amount;
 			byte layer_ranges_and_colors[offsetof(s_fog_state, flat_amount) -
 				offsetof(s_fog_state, first_layer_start)];
-			real flat_amount;  /* Flat fog over the sky. */
+			real flat_amount;  /* Combined opacity of the third layer and plane fog over the view. */
 
 			long sheets_tag_index;  /* Tag index or NONE */
 			byte sheet_colors[offsetof(s_fog_state, minimum_sheet_amount) -

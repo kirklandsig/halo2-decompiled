@@ -51,8 +51,9 @@ c_havok_object_deactivator::c_havok_object_deactivator(hkEntity *entity, long ow
 	rigid_body_index = havok_entity_property_get(entity, HAVOK_PROPERTY_RIGID_BODY_INDEX);
 }
 
-// Checks whether the game requires the body to stay awake. A moving surface without other support,
-// an airborne walker or active vehicle controls designated by the vehicle definition can prevent sleep.
+// Returns true if the game requires the body to stay awake.
+// A moving surface without other support, an airborne walker or active vehicle controls
+// designated by the vehicle definition can prevent sleep.
 // An active biped ragdoll bypasses all these overrides.
 // @retail 0x1d1910
 char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)

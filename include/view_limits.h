@@ -10,7 +10,7 @@ extern real g_camera_default_fov;
 extern real g_camera_minimum_fov;
 extern real g_camera_maximum_fov;
 
-/* The observer accepts distances from zero through 50,000 units. */
+/* The camera observer, which moves each player's camera, accepts distances from zero through 50,000 units. */
 extern real g_camera_maximum_distance;
 
 #endif

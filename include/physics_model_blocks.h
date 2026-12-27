@@ -1,5 +1,7 @@
 /* The physics model tag maps an object's nodes to rigid bodies, links and joints.
-   Each body names its collision shape by a block type and an index within that block. */
+   Each body names its collision shape by a block type and an index within that block.
+   Shapes also name materials. A material can select the rules for a phantom, a volume
+   that tracks overlapping objects and can push them. */
 
 #ifndef PHYSICS_MODEL_BLOCKS_H
 #define PHYSICS_MODEL_BLOCKS_H

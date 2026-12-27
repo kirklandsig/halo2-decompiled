@@ -12,14 +12,15 @@ struct s_object_marker
 	short node_index;
 	short unknown02;
 	transform4x3f node_matrix;  /* marker relative to its node */
-	transform4x3f matrix;  /* marker in world space */
+	transform4x3f matrix;  /* marker in the space of the node matrices, world space for object_find_markers */
 	real scale;  /* copied from the model marker, zero for a fallback */
 };
 
-/* Returns up to count markers visible in the current region permutations. Unless own_markers_only
-   is set, the definition can direct the search to a parent and a hidden item in hand can use its holder.
-   Provide at least one slot. With no match the first slot gets the requested object's first node.
-   That fallback counts as one match for a zero name and none for any other name, including NONE. */
+/* Writes up to count markers visible in the current region permutations (the active look of each model part)
+   and returns how many it finds. Unless own_markers_only is set, the definition can direct the search to a
+   parent and a hidden item in hand can use its holder. Provide at least one slot. With no match the first
+   slot gets the requested object's first node. That fallback counts as one match for a zero name and none for
+   any other name, including NONE. */
 short object_find_markers(
 	long object_index, long marker_name, s_object_marker *markers, short count, bool own_markers_only);
 

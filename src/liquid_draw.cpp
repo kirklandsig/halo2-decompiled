@@ -20,6 +20,7 @@
 #include "layout_checks.h"
 
 #include "liquid_draw.h"
+#include "sprite_strip.h"
 #include "tag_function.h"
 #include "particle_properties.h"
 #include "vector_magnitudes.h"
@@ -27,13 +28,12 @@
 #include "render_filters_and_visibility.h"
 #include "liquids.h"
 #include "collision_queries.h"
+#include "collision_result.h"
 #include "material_impact_response.h"
 #include "vector3d_compression.h"
 #include "sound_play_requests.h"
 #include "color_packing.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "level_limits.h"
 
 enum
 {
@@ -101,22 +101,6 @@ void liquid_noise_randomize(s_liquid_arc_noise *arc_noise)
 	arc_noise->time_offsets[_liquid_noise_opacity_offset] = random_next_real(seed, NULL, 0);
 }
 
-#if GAME_BUILD
-/* Returns how often the four segments of an arc are halved. Six times make the 256 segments that the arrays hold. The
-   console takes the level's number unchecked. The PC version keeps it between 0 and 6. */
-static long liquid_get_arc_exponent(long exponent)
-{
-	enum { k_liquid_maximum_exponent = 6 };
-
-	if (exponent > k_liquid_maximum_exponent)
-	{
-		port_game_note("this level has a liquid with arcs of more than 256 segments: they are drawn with 256");
-		return k_liquid_maximum_exponent;
-	}
-	return exponent < 0 ? 0 : exponent;
-}
-#endif
-
 s_liquid_arc_noise g_liquid_shared_noise;
 bool g_liquid_shared_noise_randomized;
 
@@ -133,16 +117,12 @@ static __forceinline void liquid_clock_advance(real *time_offset, real elapsed)
 // @retail 0x507e0
 void __stdcall liquid_noise_advance(s_liquid_arc_noise *arc_noise, const s_liquid_arc *arc, real elapsed)
 {
-#if GAME_BUILD
-	long level_count = liquid_get_arc_exponent(arc->subdivision_exponent) + k_liquid_noise_base_level_count;
-#else
-	long level_count = arc->subdivision_exponent + k_liquid_noise_base_level_count;
-#endif
+	long level_count = LIQUID_ARC_EXPONENT(arc) + k_liquid_noise_base_level_count;
 	if (!arc_noise)
 	{
 		arc_noise = &g_liquid_shared_noise;
-		// The shared state gets new seeds only when the flag is already set. Nothing else sets it, so the shared
-		// noise starts with seeds of zero.
+		// The shared state gets random starting seeds only if the flag is already set. Nothing else sets it,
+		// so the seeds start at zero. They still advance when their phases wrap.
 		if (g_liquid_shared_noise_randomized)
 		{
 			liquid_noise_randomize(arc_noise);
@@ -169,16 +149,6 @@ void __stdcall liquid_noise_advance(s_liquid_arc_noise *arc_noise, const s_liqui
 	}
 }
 
-// The place and axes of one end of an arc, a transform4x3f with each vector kept as three components.
-struct s_noise_basis
-{
-	real scale;
-	real forward[3];
-	real left[3];
-	real up[3];
-	real origin[3];
-};
-
 // The noise at one point of an arc. x moves it along the forward axis of the start, y along the left axis.
 struct s_noise_pair
 {
@@ -186,43 +156,19 @@ struct s_noise_pair
 	real y;
 };
 
-// One s_sprite_strip_point with the position kept as three components.
-struct s_noise_point
-{
-	real position[3];
-	real half_width;
-	real half_height;
-	dword color;
-};
-CHECK_SIZE(s_noise_point, 0x18);
-
-// This view of the trace result lets the sound inherit the trace's end location as an s_location.
-struct s_liquid_collision
-{
-	long type;
-	real t;
-	point3f point;
-	s_location start_location;
-	s_location end_location;
-	short material_type;
-	byte unknown26[2];
-	plane3f plane;
-	byte unknown38[0x5c - 0x38];
-};
-
 CHECK_SIZE(s_liquid_strip, 0x38);
-CHECK_SIZE(s_liquid_collision, 0x5c);
 
 extern short g_surface_material_none;
 long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_liquid_arc *arc, const s_liquid_arc_noise *arc_noise,
-	const s_noise_basis *basis, real amplitude, s_noise_point *points);
+	const transform4x3f *basis, real amplitude, s_sprite_strip_point *points);
 
 /* Draws a liquid from the draw queue: up to eight copies of each arc, faded with distance from the camera.
    A collision can shorten an arc and trigger the sounds and effects for the surface it hits. */
 // @retail 0x508d0
 void __stdcall liquid_draw(void *payload_data)
 {
+	// The draw queue passes every kind of payload through the same callback signature.
 	s_liquid_draw_payload *payload = (s_liquid_draw_payload *)payload_data;
 	if (payload->tag_index == NONE)
 		return;
@@ -256,17 +202,13 @@ void __stdcall liquid_draw(void *payload_data)
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 
-	s_noise_point points[k_liquid_maximum_arc_points];
-	s_liquid_collision collision;
+	s_sprite_strip_point points[k_liquid_maximum_arc_points];
+	s_collision_test_result collision;
 	s_sound_position sound_position;
 	long sound_tags[k_material_effect_tag_pair_count];
 	long effect_tags[k_material_effect_tag_pair_count];
 
-#if GAME_BUILD
-	for (long arc_index = 0; arc_index < liquid_get_arc_count(definition); arc_index++)
-#else
-	for (long arc_index = 0; arc_index < definition->arc_count; arc_index++)
-#endif
+	for (long arc_index = 0; arc_index < LIQUID_ARC_COUNT(definition); arc_index++)
 	{
 		s_liquid_arc *arc = &definition->arc_list[arc_index];
 		if (arc->strip_count > 0 && arc->copies > 0)
@@ -358,7 +300,7 @@ void __stdcall liquid_draw(void *payload_data)
 					collision.material_type = NONE;
 					vector3d_from_points3d(&bases[_liquid_arc_start].position, &bases[_liquid_arc_end].position, &ray);
 					if (collision_trace_line(k_collision_liquid_mask, &bases[_liquid_arc_start].position, &ray,
-						liquid_get_object(payload->liquid_index), NONE, (s_collision_test_result *)&collision))
+						liquid_get_object(payload->liquid_index), NONE, &collision))
 					{
 						long material_effects_tag = arc->effect_tag_index;
 						fraction = collision.t;
@@ -398,7 +340,7 @@ void __stdcall liquid_draw(void *payload_data)
 				real amplitude = tag_function_evaluate(&arc->amplitude_curve, fraction, 0.0f);
 				real alpha_scale = tag_function_evaluate(&arc->alpha_curve, fraction, 0.0f);
 				long count = liquid_build_noise_arc(payload->is_weapon_view, copy_index << k_liquid_copy_seed_shift,
-					arc, arc_noise, (const s_noise_basis *)bases, amplitude, points);
+					arc, arc_noise, bases, amplitude, points);
 				if (count <= 1)
 					continue;
 
@@ -419,13 +361,13 @@ void __stdcall liquid_draw(void *payload_data)
 						real along_strip = (real)k * step;
 						color4f color;
 						tag_function_get_color(&strip->color_curve,
-							tag_function_evaluate_fraction(&strip->color_curve, along_strip, 0.0f), (color3f *)&color.red);
+							tag_function_evaluate_fraction(&strip->color_curve, along_strip, 0.0f), &color.rgb);
 						color.alpha = alpha;
 						points[k].color = pack_color4f(&color);
 						points[k].half_width = tag_function_evaluate(&strip->half_width_curve, along_strip, 0.0f);
 						points[k].half_height = tag_function_evaluate(&strip->half_height_curve, along_strip, 0.0f);
 					}
-					sprite_strip_draw(arc->bitmap_tag_index, (s_sprite_strip_point const *)points, count, strip->bitmap_index,
+					sprite_strip_draw(arc->bitmap_tag_index, points, count, strip->bitmap_index,
 						1.0f, 0.0f, true, !(arc->flags & k_liquid_arc_no_perspective_flag), false);
 				}
 			}
@@ -448,17 +390,11 @@ void __stdcall liquid_draw(void *payload_data)
 // @retail 0x516d0
 long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_liquid_arc *arc, const s_liquid_arc_noise *arc_noise,
-	const s_noise_basis *basis, real amplitude, s_noise_point *points)
+	const transform4x3f *basis, real amplitude, s_sprite_strip_point *points)
 {
 	// Choose the subdivision level and clear the accumulated displacement and weights.
-#if GAME_BUILD
-	long exponent = liquid_get_arc_exponent(arc->subdivision_exponent);
-	if (reduced)
-		exponent = LIQUID_MAX(exponent - k_liquid_reduced_detail_level_drop, 0);
-#else
-	long exponent = reduced ? LIQUID_MAX(arc->subdivision_exponent - k_liquid_reduced_detail_level_drop, 0) :
-		arc->subdivision_exponent;
-#endif
+	long exponent = reduced ? LIQUID_MAX(LIQUID_ARC_EXPONENT(arc) - k_liquid_reduced_detail_level_drop, 0) :
+		LIQUID_ARC_EXPONENT(arc);
 	long count = (k_liquid_base_segment_count << exponent) + 1;
 	long level_count = exponent + k_liquid_noise_base_level_count;
 	real point_step = 1.0f / (real)(count - 1);
@@ -586,8 +522,8 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 
 	// Displace points along the line between the two origins using the horizontal and vertical curves.
 	vector3f delta;
-	vector3d_from_points3d((point3f const *)basis[_liquid_arc_start].origin,
-		(point3f const *)basis[_liquid_arc_end].origin, &delta);
+	vector3d_from_points3d(&basis[_liquid_arc_start].position,
+		&basis[_liquid_arc_end].position, &delta);
 	for (i = 0; i < count; i++)
 	{
 		real fraction = (real)i * point_step;
@@ -600,13 +536,15 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 			vertical = ((arc->vertical_bias + 1.0f) * 0.5f + vertical * ((1.0f - arc->vertical_bias) *
 				0.25f)) * vertical + (1.0f - arc->vertical_bias) * 0.25f;
 		}
-		vector3f_add_scaled((vector3f const *)basis[_liquid_arc_start].origin, &delta, fraction, (vector3f *)points[i].position);
-		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[_liquid_arc_start].forward,
+		// The vector sums translate the point along the arc and then along the two noise axes.
+		vector3f_add_scaled((vector3f const *)&basis[_liquid_arc_start].position, &delta, fraction,
+			(vector3f *)&points[i].position);
+		vector3f_add_scaled((vector3f const *)&points[i].position, &basis[_liquid_arc_start].forward,
 			tag_function_evaluate(&arc->horizontal_curve, fraction, 0.0f) * horizontal * amplitude,
-			(vector3f *)points[i].position);
+			(vector3f *)&points[i].position);
 		real vertical_scale = tag_function_evaluate(&arc->vertical_curve, fraction, 0.0f) * vertical * amplitude;
-		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[_liquid_arc_start].left, vertical_scale,
-			(vector3f *)points[i].position);
+		vector3f_add_scaled((vector3f const *)&points[i].position, &basis[_liquid_arc_start].left, vertical_scale,
+			(vector3f *)&points[i].position);
 		points[i].half_width = 1.0f;
 		points[i].half_height = 1.0f;
 		points[i].color = 0;

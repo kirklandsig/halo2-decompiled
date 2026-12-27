@@ -115,6 +115,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 	s_player_control_input_context *input_context, s_player_input_sample *input_sample)
 {
 	s_player_look_settings *control_settings = (s_player_look_settings *)g_globals_tag->player_control;
+	// The full entry includes the unit, carrier and blocked actions alongside the view angles.
 	s_player_control_action_state *control_state =
 		(s_player_control_action_state *)g_player_control_globals->entries + user_index;
 	s_player_control_gamepad_state mapped_input;
@@ -326,25 +327,26 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			input_sample->uninverted_pitch = 0.0f;
 		}
 
-		/* Buttons that remain blocked count as unpressed. */
+		/* Several actions can share a button. The masks block them separately.
+		   A blocked action keeps its frame count and hold time at zero. */
 		word buttons_awaiting_release = control_state->blocked_until_release & control_state->blocked_buttons;
 		if (buttons_awaiting_release)
 		{
-			for (long button_index = 0; button_index < (long)k_gamepad_action_count; ++button_index)
+			for (long action_index = 0; action_index < (long)k_gamepad_action_count; ++action_index)
 			{
-				if ((buttons_awaiting_release & (1 << button_index)) && !mapped_input.button_frame_count[button_index])
+				if ((buttons_awaiting_release & (1 << action_index)) && !mapped_input.button_frame_count[action_index])
 				{
-					control_state->blocked_buttons &= ~(1 << button_index);
-					control_state->blocked_until_release &= ~(1 << button_index);
+					control_state->blocked_buttons &= ~(1 << action_index);
+					control_state->blocked_until_release &= ~(1 << action_index);
 				}
 			}
 		}
-		for (long button_index = 0; button_index < (long)k_gamepad_action_count; button_index++)
+		for (long action_index = 0; action_index < (long)k_gamepad_action_count; action_index++)
 		{
-			if (!(control_state->blocked_buttons & (1 << button_index)))
+			if (!(control_state->blocked_buttons & (1 << action_index)))
 			{
-				button_frames[button_index] = mapped_input.button_frame_count[button_index];
-				button_hold_ms[button_index] = mapped_input.button_hold_time[button_index];
+				button_frames[action_index] = mapped_input.button_frame_count[action_index];
+				button_hold_ms[action_index] = mapped_input.button_hold_time[action_index];
 			}
 		}
 

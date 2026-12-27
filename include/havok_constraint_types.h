@@ -37,14 +37,19 @@ struct s_havok_rigid_constraint_description : s_havok_constraint_description
 	s_havok_rigid_constraint_description();
 };
 
+/* Each solver row handles one direction of force or torque. A contact normal starts a new
+   operation or joins the preceding normal in a two-row operation. */
+#define k_havok_contact_row_starts_operation 0
+#define k_havok_contact_row_pairs_with_previous 1
+
 /* Each row of a joint has a result that starts at zero. The stride is in bytes. */
 #define k_havok_solver_result_stride 8
 
 struct s_havok_solver_result
 {
 	float impulse;
-	float internal;
-	s_havok_solver_result() : impulse(0.0f), internal(0.0f) {}
+	float error; // Friction rows multiply this by the solver's error scale
+	s_havok_solver_result() : impulse(0.0f), error(0.0f) {}
 };
 
 class hkEntity;
@@ -200,19 +205,21 @@ public:
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	void export_description(s_havok_ragdoll_description *description) const;
 	/* Sets friction and reports the change in solver space to the owner. */
-	void set_strength(float strength);
+	void set_friction(float friction_strength);
 	/* Copies pivots, axes, limits and friction. import_description also copies priority. */
 	void import_fields(s_havok_ragdoll_description const *description);
 	/* Builds solver rows for the cone and plane limits on the joint's swing.
-	   In world space, twist is A's twist axis, cone is B's twist axis and plane is B's plane axis.
+	   The three axes are in world space.
 	   Skips limits whose axes are too close to parallel to give a stable rotation axis. */
-	void build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
+	void build_swing_limits(__m128 const &world_twist_axis_a, __m128 const &world_twist_axis_b,
+		__m128 const &world_plane_axis_b,
 		s_havok_solver_input const *input, s_havok_solver_output *output) const;
 	void import_description(s_havok_ragdoll_description const *description);
 	virtual s_havok_solver_result *runtime();
 	virtual long result_count() const { return k_result_count; }
 
-	/* Checks four unit axes, a cone cosine in [-1, 1] and ordered plane and twist limits. */
+	/* Returns true if both bodies have unit plane and twist axes, the cone cosine is in
+	   [-1, 1] and neither the plane limits nor the twist limits are reversed. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_constraint_kind_ragdoll; }
 
@@ -281,7 +288,8 @@ public:
 	virtual s_havok_solver_result *runtime();
 	virtual long result_count() const { return k_result_count; }
 
-	/* Checks three unit axes and perpendicular directions on body A. */
+	/* Returns true if the two directions on A are perpendicular and both directions
+	   and the axle on B have unit length. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_constraint_kind_hinge; }
 	void import_description(s_havok_hinge_description const *description);

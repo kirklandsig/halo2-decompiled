@@ -85,7 +85,7 @@ struct s_object_placement_data
 		word controller_type;
 	};
 	word controller_size;  /* extra bytes for the controller */
-	byte has_location;  /* if clear and a structure is loaded, object_find_location fills in location */
+	byte has_location;  /* if clear and a map section (structure BSP) is loaded, object_find_location fills in location */
 	byte unknownb9[0x3];
 	s_location location;
 };

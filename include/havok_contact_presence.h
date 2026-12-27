@@ -30,8 +30,9 @@ public:
 	}
 };
 
-/* Sets found when the root is a rigid body with an entity and the hit shape has no material
-   exclusion code. Clear found before reusing the callback for another position. */
+/* Sets found when the root body of the hit is a rigid body with an entity and the hit shape's
+   material has no contact exclusion code (contact_exclusion_code in contact_shape.h, which
+   excludes shapes from position tests). Clear found before reusing the callback for another position. */
 class c_contact_presence : public c_contact_callback
 {
 public:

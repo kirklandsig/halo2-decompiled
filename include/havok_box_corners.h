@@ -1,5 +1,6 @@
-/* The three low bits of a corner index select the negative ends of the x, y and z axes.
-   Multiply the signs by the box half extents to get the local corner. The fourth component is zero. */
+/* Sign vectors for the eight corners of a box. The three low bits of a corner index select the negative ends
+   of the x, y and z axes. Multiply the signs by the box half extents to get the local corner. The fourth
+   component is zero. */
 
 #ifndef HAVOK_BOX_CORNERS_H
 #define HAVOK_BOX_CORNERS_H

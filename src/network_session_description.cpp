@@ -17,6 +17,7 @@
 #include "network_session_messages.h"
 #include "session_states.h"
 #include "game_loop.h"
+#include "port_differences.h"
 
 /* Field widths specific to the browser description. Its lobby mode takes three bits,
    whereas a session settings message uses k_lobby_mode_bits. */
@@ -123,9 +124,10 @@ bool session_description_valid(const s_session_description *description)
 	return true;
 }
 
-/* Reads a search reply and returns true if the counts and session description pass their checks
-   and the stream does not overflow. The second player count and team mask say what to read.
-   The first pair says what to keep. The second count must cover the first, but the masks can differ.
+/* Reads the session listing from a search or probe reply and returns true if the counts and
+   session description pass their checks and the stream does not overflow.
+   The second player count and team mask say what to read. The first pair says what to keep.
+   The second count must cover the first, but the masks can differ.
    Scores missing from the second mask stay untouched. The decoder ignores the appearance check. */
 // @retail 0x7c110
 bool __stdcall session_description_decode(s_bitstream *stream, void *session)
@@ -141,11 +143,9 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	description->privacy = (short)bitstream_read_number(stream, k_privacy_bits);
 	char name[k_description_name_bytes];
 	bitstream_read_buffer(stream, name, k_description_name_bytes * k_stream_bits_per_byte);
-#if GAME_BUILD /* The last byte of a name field must be zero, even if the name ends earlier. A name without
-                  a terminator would be read on past its 32 bytes. */
-	if (name[k_description_name_bytes - 1])
-		return false;
-#endif
+	// The last byte of a name field must be zero, even if the name ends earlier. A name without a terminator would be
+	// read on past its 32 bytes.
+	PORT_RETURN_IF(name[k_description_name_bytes - 1], false);
 	utf8_string_to_utf16_string(name, (word *)description->name, k_session_description_name_length);
 	// The browser gets the host's address and key for joining.
 	bitstream_read_buffer(stream, &description->session_id, k_session_id_bits);
@@ -180,10 +180,7 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 		s_player_appearance appearance;
 		bitstream_read_buffer(stream, &identifier, k_user_id_bits);
 		bitstream_read_buffer(stream, name_buffer, k_description_name_bytes * k_stream_bits_per_byte);
-#if GAME_BUILD
-		if (name_buffer[k_description_name_bytes - 1])
-			return false;
-#endif
+		PORT_RETURN_IF(name_buffer[k_description_name_bytes - 1], false);
 		long score = bitstream_read_number(stream, k_long_bits);
 		long team = bitstream_read_number(stream, k_description_team_bits);
 		player_appearance_decode(stream, &appearance);
@@ -226,11 +223,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 {
 	const s_session_description *description = (const s_session_description *)session;
 	char name[k_description_name_bytes];
-#if GAME_BUILD
-	/* The reply sends all 32 bytes. The original leaves behind the end of the name what the stack held, on a PC now
-	   and then addresses of the program. */
-	memset(name, 0, sizeof(name));
-#endif
+	// The reply sends all 32 bytes. The original leaves behind the end of the name what the stack held.
+	PORT_ONLY(memset(name, 0, sizeof(name));)
 	utf16_string_to_utf8_string((const word *)description->name, name, sizeof(name));
 
 	/* Which kind of session it is, and how to reach it. */
@@ -276,11 +270,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 		if (i < description->player_count)
 		{
 			identifier = description->player_id_list[i];
-#if GAME_BUILD
-			memset(name_buffer, 0, sizeof(name_buffer));
-#else
-			memcpy(name_buffer, description->player_names[i], sizeof(name_buffer));
-#endif
+			PORT_OR_CONSOLE(memset(name_buffer, 0, sizeof(name_buffer)),
+				memcpy(name_buffer, description->player_names[i], sizeof(name_buffer)));
 			utf16_string_to_utf8_string((const word *)description->player_names[i], name_buffer, sizeof(name_buffer));
 			score = description->player_scores[i];
 			team = description->player_teams[i];

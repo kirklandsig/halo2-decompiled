@@ -11,9 +11,10 @@
 /* The late player update consumes this request after a successful move. */
 enum { k_player_teleport_effect = 0x2000 };
 
-/* A volume in the scenario that switches from one BSP to another when a player enters it. The first pair
-   of cutscene flags moves the group together. The other two give optional destinations for players
-   who need to regroup. */
+/* A volume in the scenario that switches from one BSP to another when a player enters it. A cutscene flag
+   is a placed point in the scenario with a world position and facing direction (s_cutscene_flag in
+   cutscene_points.h). The first pair moves the group together. The other two give optional destinations
+   for players who need to regroup. */
 struct s_bsp_switch_trigger
 {
 	short trigger_volume_index;
@@ -35,11 +36,11 @@ CHECK_OFFSET(s_bsp_switch_trigger, alternate_flag_index, 0xc);
 
 union point3f;
 
-/* Tries to move the player's biped near the target or to just above position. Requests an immediate
-   exit for a rider. A target attached to another object starts the search around its root.
-   Otherwise the search starts just above position, and if the player is on foot a target other than NONE
-   must have a clear path to the spot. After a move with a target the player faces the way the target's
-   root does.
+/* Returns true if it places the player's biped at a clear spot that passes the BSP switch check.
+   Requests an immediate exit for a rider. A target attached to another object starts the search
+   around its root. Otherwise the search starts just above position. For a player on foot,
+   a target other than NONE must then have a clear path to the spot.
+   After a move with a target the player faces the way the target's root does.
    Returns false without a biped, if no spot is clear or if the spot would trigger another switch.
    A failed move can leave the player without a unit until the next respawn. */
 bool __fastcall player_teleport_biped(long player_index, long target_index, point3f const *position);

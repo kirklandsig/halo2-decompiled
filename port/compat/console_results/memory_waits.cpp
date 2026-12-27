@@ -32,7 +32,7 @@ static void port_test(void)
 	/* After this many cache updates, retries check the time elapsed since the first request. */
 	static struct { long maximum_updates; real seconds; } const waits[] = {
 		{ k_texture_loan_short_updates, k_texture_loan_short_seconds },
-		{ k_texture_cache_borrow_attempts, k_texture_cache_borrow_timeout_seconds }
+		{ k_texture_cache_borrow_maximum_updates, k_texture_cache_borrow_timeout_seconds }
 	};
 
 	port_cache.page_count = 1;

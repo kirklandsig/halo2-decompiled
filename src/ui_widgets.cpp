@@ -31,6 +31,7 @@
 #include "timed_effects.h"
 #include "scoreboard_cells.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 enum
 {
@@ -103,10 +104,6 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 	output->bottom = measured.bottom;
 }
 
-#if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
-
 #include "camera_storage.h"
 
 // A new widget is visible and white, has no bounds, parent or children, and stands still.
@@ -130,6 +127,7 @@ c_ui_widget::c_ui_widget(long type, word user_flags)
 	is_heap_allocated = false;
 	is_drawable = true;
 	is_visible = true;
+	// The original clears the bounds again after setting visibility.
 	memset(&bounds, 0, sizeof(bounds));
 	color.red = 1.0f;
 	color.blue = 1.0f;
@@ -341,6 +339,7 @@ finished_advancing:
 				elapsed = 1;
 			}
 			t = (real)elapsed / (real)frame_time;
+			/* The transition stores the address of the key array as a long. */
 			vector3d_from_points3d(&((s_widget_animation_key *)animation.keyframes)[animation.keyframe_index].offset,
 				&((s_widget_animation_key *)animation.keyframes)[next].offset, &delta);
 			point3d_add_scaled_vector(&((s_widget_animation_key *)animation.keyframes)[animation.keyframe_index].offset,
@@ -478,7 +477,8 @@ c_ui_screen *c_ui_widget::get_screen()
 	return (c_ui_screen *)widget;
 }
 
-/* Tells whether the widget belongs to a screen or is one. */
+/* Returns true if the widget has a parent or is itself a screen.
+   get_screen assumes the topmost parent is a screen without checking its type. */
 // @retail 0x22ec84
 bool c_ui_widget::has_screen()
 {
@@ -567,10 +567,10 @@ void c_ui_widget::dispose()
 	}
 }
 
-// Focus navigation stops at screens, lists, list items, buttons and tab bars.
-// It skips labels, models, images, emblems and groups.
+// Returns true if the widget's type can take focus. Screens, lists, list items, buttons and tab bars
+// can take focus. Navigation skips labels, models, images, emblems and groups.
 // @retail 0x22e37f
-bool c_ui_widget::has_valid_type()
+bool c_ui_widget::type_can_take_focus()
 {
 	if (type >= _ui_widget_screen && type <= _ui_widget_tab_bar)
 	{
@@ -951,6 +951,7 @@ void c_ui_widget::start_animation(long type)
 	build_animation(&animation, animation_index, type);
 	if (this->type == _ui_widget_list_row)
 	{
+		// The list row receives its transition state through the event parameter.
 		set_subtree_animation((s_widget_event *)&animation);
 	}
 	else
@@ -963,7 +964,7 @@ void c_ui_widget::start_animation(long type)
 	}
 }
 
-// Drawing requires both is_drawable and is_visible to be set and the animation delay to have elapsed.
+// Returns true if is_drawable and is_visible are both set and the animation delay has elapsed.
 // @retail 0x22e3b4
 bool c_ui_widget::can_render()
 {
@@ -1290,7 +1291,7 @@ bool c_ui_list_entry::handle_event(s_widget_event *event)
 	if (parent->type == _ui_widget_list && event->type == _widget_event_button &&
 		(event->param == _gamepad_button_a || event->param == _gamepad_button_start))
 	{
-		delegate_broadcast_argument((s_list_head *)&activation_handlers, (long)&event);
+		delegate_broadcast_argument(&activation_handlers, (long)&event);
 		ui_play_sound(_ui_sound_choose);
 		parent->handle_event(event);
 		return true;
@@ -1414,7 +1415,8 @@ void c_ui_list_entry::on_focus()
 	widget_delegates_invoke(&focus_handlers);
 }
 
-// On losing focus, play the skin's focus-loss animation unless the item is opening or closing.
+// Starts the skin's focus-loss animation on the item and its children when the item loses focus.
+// An item that is opening or closing keeps its animation.
 // The first item gets an empty animation if its last animation step was at most a millisecond ago.
 // @retail 0x24ad0b
 void c_ui_list_entry::on_focus_lost()

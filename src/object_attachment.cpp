@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Keeps an object's placement, physics and cluster membership in step as it joins or leaves a parent,
-   moves through the map or leaves the game. The map is divided into clusters, regions joined by portals,
-   and an object is linked to each one that its bounding sphere reaches.
+   moves through the map or leaves the game. Clusters are regions of the map joined by portals.
+   An object's bounding sphere normally selects its clusters. A flag can select the whole map instead.
+   The game links an object to at most 256 clusters.
    Also creates scenario objects, tests visibility for cleanup and sends a local player's melee hit to the host.
    Start at object_attach_by_markers near the end for child objects, at object_add_to_clusters for the map and at
    object_start_attachments for lights, sounds, effects and contrails. */
@@ -307,6 +308,7 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 	return result;
 }
 
+// Requests rest for an object or wakes it and its parents.
 // Kept out of line to match the original's code.
 __declspec(noinline) void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 // Sets the rest flag or wakes the object and its parents. Bipeds, vehicles, machines, crates and
@@ -1413,7 +1415,8 @@ void __stdcall object_copy_physics_motion(long object_index)
 		else
 			component->flags &= ~k_component_normalize_axes;
 
-		// A point-tracked or immovable component keeps its pose and zeroes its velocities.
+		// Point tracking lets animation move the body. A point-tracked or immovable component
+		// keeps its pose and zeroes its velocities.
 		if (component->rigid_bodies.size > 0)
 		{
 			if (!TEST_FIELD_BIT(component->is_point_tracked) && havok_component_main_rigid_body_movable(component))

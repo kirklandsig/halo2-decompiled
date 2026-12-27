@@ -1,5 +1,5 @@
-/* The packet link opens the game, message and loopback endpoints, routes packets to connections and keeps
-   traffic samples. */
+/* The packet link opens the game, message and loopback endpoints, routes packets to connections and counts
+   traffic. The network observer uses the sample functions to track packet loss and congestion. */
 
 #ifndef LINK_ENDPOINTS_AND_ROUTES_H
 #define LINK_ENDPOINTS_AND_ROUTES_H

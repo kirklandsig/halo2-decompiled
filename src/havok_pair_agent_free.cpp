@@ -15,7 +15,7 @@ void __cdecl havok_pair_agent_free_block(s_havok_block_header *block)
 // Does nothing. Pair agents with no filter to update call it for a filter change, and the contact listener
 // shape calls it for ray queries.
 // @retail 0x2dae30 standard
-void c_havok_pair_cast_agent::callback_ignore_three_arguments(
-	void const *first_body, void const *second_body, void const *input)
+void c_havok_pair_cast_agent::ignore_filter_change(
+	void const *first_argument, void const *second_argument, void const *third_argument)
 {
 }

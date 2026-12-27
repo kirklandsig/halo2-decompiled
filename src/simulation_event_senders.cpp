@@ -2,7 +2,7 @@
 // Sends events between machines in a distributed game. Clients request actions from the host.
 // The host sends events to all clients, to one player's machine or to all but the controlling player's machine.
 // The host also marks game engine and breakable surface entities for updates.
-// Each function fills a message and hands it to simulation_event_send_excluding_player or, for one player alone, to
+// Each event sender fills a message and hands it to simulation_event_send_excluding_player or, for one player alone, to
 // simulation_event_send_to_player. simulation_event_send_game_engine shows an event for all clients,
 // simulation_event_request_vehicle_flip a request to the host, and simulation_event_send_weapon_reload an action
 // that both sides report. The order in the file is roughly: the rules of the game, breakable surfaces, vehicles and devices,
@@ -11,7 +11,6 @@
 
 #include "object_kinds.h"
 #include "object_script_values.h"
-#include "collision_damage_entry.h"
 #include "damage_event.h"
 #include "simulation_unit_events.h"
 #include "simulation_item_events.h"
@@ -542,8 +541,10 @@ void simulation_event_send_pickup_ammunition(long unit_index, long source_defini
 	}
 }
 
-/* Returns the player whose machine the host leaves out when it sends the event. That is the unit's controlling
-   player or, if it has none, the player of its gunner. Returns NONE if no machine is left out. */
+/* Returns the player whose machine the host tries to leave out when it sends the event.
+   Uses the unit's controlling player or, if it has none, the player of its gunner.
+   Returns NONE outside a distributed game or if neither player is available.
+   The sender leaves out a machine only if it can find it for that player. */
 PRIVATE __forceinline long event_player(long unit_index)
 {
 	long player = NONE;
@@ -743,12 +744,6 @@ void simulation_event_send_projectile_attached(long projectile_index, long paren
 	}
 }
 
-// The damage event and the collision entry have the same prefix through direction.
-CHECK_OFFSET(s_collision_damage_entry, leaf_index, 0x1c);
-CHECK_OFFSET(s_collision_damage_entry, cluster_and_bsp, 0x20);
-CHECK_OFFSET(s_collision_damage_entry, origin, 0x30);
-CHECK_OFFSET(s_collision_damage_entry, direction, 0x3c);
-
 // Reports from the host that a surface broke, with the damage effect and its origin. The origin may differ from the
 // impact point.
 // The direction is omitted only if its bytes match the zero vector or g_real_math_up3d.
@@ -772,8 +767,7 @@ void simulation_event_send_surface_damage(long instance_index, long breakable_in
 		else
 			message.no_direction = true;
 		message.origin.xyz = damage_event->origin;
-		message.leaf_index = damage_event->leaf_index;
-		message.cluster_and_bsp = ((s_collision_damage_entry const *)damage_event)->cluster_and_bsp;
+		memcpy(message.location_bytes, &damage_event->location, sizeof(message.location_bytes));
 		simulation_event_send_excluding_player(NONE, _simulation_event_surface_damage, 0, 0, sizeof(message), &message,
 			g_network_configuration.simulation_event_settings[_simulation_event_surface_damage].send_timeout);
 	}

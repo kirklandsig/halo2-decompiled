@@ -15,7 +15,7 @@
 // Both shapes supply a radius. Only the triangle supplies corners.
 struct s_havok_sphere_triangle_test_shape
 {
-	char unknown0[0xc];
+	char shape_header[0xc];
 	float radius;
 	__m128 corners[k_havok_triangle_corner_count];
 };
@@ -38,7 +38,7 @@ struct s_havok_sphere_query_triangle
 /* The pair keeps its contact ID until the gap reaches the tolerance.
    When a sphere touches a surface made of many triangles, the sphere welder (havok_sphere_contact_welding.cpp)
    keeps such an agent for each triangle nearby and drops contacts that repeat one another. It reads id and
-   terms through a view of its own, c_havok_triangle_part_agent, which also serves for parts of other kinds. */
+   terms through a view of its own, c_havok_triangle_part_agent. */
 class c_havok_sphere_triangle_agent : public c_single_contact_pair
 {
 public:
@@ -63,7 +63,7 @@ public:
 
 	/* Keeps the point only if the owner accepts it. A miss releases any previous ID. */
 	virtual void process_contacts(void const *sphere_body, void const *triangle_body, void const *query,
-		s_havok_collision_output *collector);
+		s_havok_collision_output *output);
 };
 
 /* The dispatcher uses this agent when the triangle comes first. */

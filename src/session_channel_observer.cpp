@@ -4,6 +4,9 @@
    from packet loss and delay. The bandwidth estimate limits how many machines receive
    voice directly, and congestion can force voice through a relay.
    Start at network_observer_update, near the end. It runs once per frame.
+   The clock functions at the start of the file give network time and elapsed session time.
+   Network time stands still during an update. Session time uses the live system clock.
+   A session or simulation that shares a channel is one of its owners.
    A channel has three limits: its budget in bits per second, its burst in bytes awaiting acknowledgement and
    its packet rate. A probe or trial raises a limit that holds traffic back. A faster packet rate can
    require a larger budget, and a larger budget can require a larger burst. A trial passes if delivery
@@ -45,6 +48,9 @@ enum
 	k_connection_name_length = 256,
 	k_round_trip_deviations_per_burst = 2,
 	k_newest_packet_lost_flag = 1,
+	k_ipv4_octet_mask = 255,
+	k_ipv4_second_octet_mask = 0xff00,  /* counted from the low byte */
+	k_ipv4_third_octet_mask = 0xff0000,
 	k_initial_budget_ceiling = 1024,        /* kilobits per second */
 	k_kilobit_shift = 10,
 	k_bits_per_kilobit = 1 << k_kilobit_shift,
@@ -152,6 +158,7 @@ void network_observer_set_owner_key(s_network_observer *observer, long owner, lo
 		s_network_observer_owner *record = &observer->owners[owner];
 		record->local = uses_local_addresses;
 		record->id = *id;
+		// Each owner stores a full XNKEY in its byte array.
 		*(XNKEY *)record->key = *(const XNKEY *)key;
 	}
 	else
@@ -189,6 +196,7 @@ long network_observer_find_channel_by_machine(s_network_observer *observer, long
 		if (observer->channels[i].state && (observer->channels[i].owner_mask & (1 << owner)))
 		{
 			s_network_observer_channel *channel = &observer->channels[i];
+			// remote_id stores the console address (XNADDR) as words.
 			s_machine_address machine = *(s_machine_address *)(((const XNADDR *)channel->remote_id)->abEnet);
 			if (memcmp(address, &machine, sizeof(machine)) == 0)
 			{
@@ -213,9 +221,9 @@ void network_observer_close_channel(s_network_observer *observer, long channel_i
 	}
 }
 
-/* Looks up a remote machine's address with one owner's session credentials and starts to connect it. Success
-   means that the attempt has started, and the address and credentials are written out. On failure only the
-   address is cleared. */
+/* Looks up a remote machine's address with one owner's session credentials and returns true if
+   the connection attempt starts. On success it writes the address and credentials.
+   On failure it clears only the address. */
 // @retail 0x783d0
 bool network_observer_get_owner_address(s_network_observer *observer, long owner, const XNADDR *xnaddr,
 	s_network_address_and_port *address, long *key_index, s_session_id *id, XNKEY *key)
@@ -345,8 +353,9 @@ void network_observer_set_channel_state(s_network_observer *observer, long state
 	}
 }
 
-// Gives the measured bandwidth: the peak and smoothed rates in bits per second and the fraction of completed
-// measurement periods that were unconstrained. Returns false until both rates and a period exist.
+// Returns true and writes the bandwidth measurements when both rates and at least one completed period exist.
+// It gives the peak and smoothed rates in bits per second and the fraction of completed periods that were
+// unconstrained. Otherwise it returns false and leaves the outputs untouched.
 // @retail 0x75c80
 bool network_observer_get_bandwidth(s_network_observer *observer, long *peak_bandwidth,
 	real *unconstrained_fraction, long *smoothed_bandwidth)
@@ -438,9 +447,11 @@ static inline long observer_time_since(long time)
 	return observer_time_get() - time;
 }
 
-/* Checks whether to stop waiting for an unused channel to drain its messages.
-   The observer closes the connection when the send window empties. The idle timer runs
-   throughout the wait, but the blocked timer stays clear while messages can still drain. */
+/* Returns true when the observer should stop waiting for an unused channel to drain its messages.
+   The wait ends when either timer expires or the channel has no address.
+   The idle timer runs throughout the wait. The blocked timer stays clear while an established
+   connection still has messages to drain. An empty send window closes the connection,
+   but the observer can still wait for a timer to expire. */
 // @retail 0x77580
 bool network_observer_channel_stalled(s_network_observer *observer, long channel_index, long reason)
 {
@@ -557,6 +568,7 @@ void network_observer_channel_dispose(s_network_observer *observer, long channel
 		qos_release(channel->qos_handle);
 		channel->qos_handle = NONE;
 	}
+	// Clearing the slot also clears the two NONE values, so both are set again below.
 	memset(channel, 0, sizeof(*channel));
 	channel->connection_index = NONE;
 	channel->qos_handle = NONE;
@@ -725,9 +737,8 @@ static inline bool observer_voice_enabled(void)
 	return result;
 }
 
-// Tells whether the channel has voice to carry. With target set, the caller only asks whether voice routes to
-// the session member at the other end. Otherwise a successful lookup also reports how many bytes the queued
-// voice needs.
+// Returns true if the remote member is a voice route target when target is set, or has queued voice otherwise.
+// The route test leaves voice_bytes_needed untouched. A successful queue test writes the number of bytes needed.
 // @retail 0x76520
 bool network_observer_channel_has_voice(long channel_index, bool target, long *voice_bytes_needed)
 {
@@ -782,7 +793,7 @@ bool network_observer_channel_needs_host_keepalive(s_network_observer *observer,
 			{
 				for (long owner = 0; owner < MAXIMUM_OBSERVER_OWNERS; owner++)
 				{
-					if ((channel->owner_mask & (1 << owner)) && observer->owners[owner].active->channel_is_host_or_local(channel_index))
+					if ((channel->owner_mask & (1 << owner)) && observer->owners[owner].active->accepts_channel(channel_index))
 					{
 						result = true;
 						goto finish_host_check;
@@ -940,16 +951,19 @@ static inline void observer_statistics_initialize(s_network_statistics *statisti
 	observer_statistics_reset(statistics);
 }
 
-/* Writes a machine's address as text, for the name of its connection. New channels append the hardware address
-   to the dotted IP address. Recreated connections use just the IP address. The byte swap matches the
+/* Writes a machine's address as the connection name and returns the string.
+   New channels append the hardware address to the dotted IP address. Recreated connections use just the IP address. The byte swap matches the
    original's code. */
 static __forceinline char *format_title_address(const XNADDR *address, char *string, long length, bool include_hardware)
 {
 	XNADDR remote = *address;
 	byte const *hardware = remote.abEnet;
+	// The address arrives in network byte order. The middle octets move one byte each.
 	dword ip = remote.ina.s_addr;
-	ip = (((ip & 0xff0000) | (ip >> 16)) >> 8) | (((ip << 16) | (ip & 0xff00)) << 8);
-	string_format_bounded(string, length, "%hd.%hd.%hd.%hd", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
+	ip = (((ip & k_ipv4_third_octet_mask) | (ip >> 16)) >> 8) |
+		(((ip << 16) | (ip & k_ipv4_second_octet_mask)) << 8);
+	string_format_bounded(string, length, "%hd.%hd.%hd.%hd", ip >> 24,
+		(ip >> 16) & k_ipv4_octet_mask, (ip >> 8) & k_ipv4_octet_mask, ip & k_ipv4_octet_mask);
 	if (include_hardware)
 		string_append_formatted(string, length, "!MAC=%02X:%02X:%02X:%02X:%02X:%02X",
 			hardware[0], hardware[1], hardware[2], hardware[3], hardware[4], hardware[5]);
@@ -1237,8 +1251,9 @@ static inline void observer_statistics_reset(s_network_statistics *statistics)
 	memset(&statistics->total, 0, sizeof(statistics->total));
 }
 
-/* Starts bandwidth control and its measurements afresh. The shared budget begins at the estimated rate less a
-   reserve, in units of 1,024 bits per second. Active channels get fresh limits on the next bandwidth update. */
+/* Resets the bandwidth measurements and shared budget without changing whether bandwidth control is enabled.
+   The budget starts at the estimated rate less a reserve, subject to the configured floor.
+   Its units are 1,024 bits per second. Active channels get fresh limits on the next bandwidth update. */
 // @retail 0x75af0
 void network_observer_reset_bandwidth(s_network_observer *observer)
 {
@@ -1942,9 +1957,10 @@ void network_observer_channel_reset_probe(s_network_observer *observer, long ind
 	}
 }
 
-// Reports how well an active channel works: its round-trip delay in milliseconds, the rate limit in packets per
-// second, bits delivered per second and the percentage of packets lost in the sample window. Returns false
-// for any other channel.
+// Returns true and writes the quality measurements for an active channel.
+// These are the smoothed round-trip delay in milliseconds, the rate limit in packets per second,
+// bits delivered per second and the percentage of packets lost in the sample window.
+// For any other channel it returns false and leaves the outputs untouched.
 // @retail 0x78a10
 bool network_observer_channel_get_quality(long channel_index, s_network_observer *observer, long *delay, real *rate,
 	long *received_rate, long *loss_percent)
@@ -2330,25 +2346,26 @@ static inline bool observer_party_get(c_network_game_session **session)
 	bool result = false;
 	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.party_session;
-		if (current->state)
+		c_network_game_session *party = (c_network_game_session *)g_session_lifecycle_state.party_session;
+		if (party->state)
 		{
-			*session = current;
+			*session = party;
 			result = true;
 		}
 	}
 	return result;
 }
 
+// Returns the live match session under the same conditions as the party lookup.
 static inline bool observer_match_get(c_network_game_session **session)
 {
 	bool result = false;
 	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *other = (c_network_game_session *)g_session_lifecycle_state.match_session;
-		if (other->state)
+		c_network_game_session *match = (c_network_game_session *)g_session_lifecycle_state.match_session;
+		if (match->state)
 		{
-			*session = other;
+			*session = match;
 			result = true;
 		}
 	}

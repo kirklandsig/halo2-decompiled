@@ -1,14 +1,15 @@
 // @flags /O2 /GL-
 // Sorts broad phase pairs so the dispatcher can skip matching additions and removals and notify
-// listeners when objects start or stop overlapping.
+// listeners when objects start or stop overlapping. The broad phase tests their bounding boxes.
 #include "havok_broadphase_pairs.h"
 
 // Returns true if the filter accepts the new pair. The filter takes the two collidables.
-// Each endpoint follows its collidable's 0x10-byte shape header.
+// Each endpoint follows its collidable's 0x10-byte shape header. The cast from the link
+// to its collidable also preserves null.
 inline bool havok_broadphase_can_add_pair(c_havok_broadphase_pair_filter *filter, s_havok_overlap_pair const *pair)
 {
-	void const *first = pair->first ? (char const *)pair->first - (long)sizeof(s_havok_collidable_shape_header) : 0;
-	void const *second = pair->second ? (char const *)pair->second - (long)sizeof(s_havok_collidable_shape_header) : 0;
+	void const *first = static_cast<s_havok_pair_collidable const *>((s_havok_broadphase_pair_link const *)pair->first);
+	void const *second = static_cast<s_havok_pair_collidable const *>((s_havok_broadphase_pair_link const *)pair->second);
 	return filter->accept(first, second).value;
 }
 
@@ -92,6 +93,7 @@ void __cdecl havok_broadphase_sort_pair_range(s_havok_overlap_pair *pairs, long 
 		havok_broadphase_sort_pair_range(pairs, left, last, less);
 }
 
+// Sorts a whole list by the two object IDs.
 inline void havok_broadphase_sort_pairs(s_havok_overlap_pair *pairs, long count, s_havok_pair_key_order less)
 {
 	if (count > 1)

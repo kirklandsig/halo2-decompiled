@@ -18,6 +18,9 @@
 #include "record_pool.h"
 #include "game_loop.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
+
+enum { k_disc_movie_suffix = 60 };
 
 /* The movies on the disc. Any other number means the credits. */
 enum e_disc_movie
@@ -25,10 +28,6 @@ enum e_disc_movie
 	_disc_movie_attract = 0,
 	_disc_movie_intro
 };
-
-#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
-extern dword g_window_manager_time_ms;
-#endif
 
 /* The idle timer requests silence before the attract movie is due. The music player decides
    when to stop the loop. The delay is the total idle time before the movie, in milliseconds. */
@@ -71,7 +70,7 @@ bool attract_mode_movie_path(char *path, char const *name)
 {
 	s_file_location file;
 
-	csprintf_256(path, "d:\\bink\\%s_%d.bik", name, 60);
+	csprintf_256(path, "d:\\bink\\%s_%d.bik", name, k_disc_movie_suffix);
 	file_ref_exists(file_ref_create(&file, false, path));
 	return true;
 }

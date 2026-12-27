@@ -13,4 +13,4 @@ static void port_direct(vector3f *out, real const *given)
 	camera_spectator_get_forward(&spectator, out);
 }
 
-static void port_test(void) { port_check_directions(port_direct); }
+static void port_test(void) { port_check_directions(port_direct, port_rounded_sines); }

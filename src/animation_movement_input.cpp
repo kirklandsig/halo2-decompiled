@@ -34,7 +34,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *state, long object_in
 	(void)&object_index;
 	(void)&control;
 	bool is_blended = false;
-	if ((object_index == NONE || !(((s_object_common_datum *)havok_object_get(object_index))->awake_ticks > 0)) &&
+	if ((object_index == NONE || !(OBJECT_DATUM_AT(object_index)->awake_ticks > 0)) &&
 		!(state->transition_flags & k_transition_waits_for_event_flag))
 	{
 		c_animation_channel *primary = &state->channels[_animation_channel_base];
@@ -49,6 +49,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *state, long object_in
 			vector3f average_movement;
 			real average_turn;
 			c_animation_channel_data_get(primary, &channel_data);
+			// The motion view reads frame_info_type as an unsigned byte.
 			animation_get_average_motion((s_animation_motion_data *)&channel_data, &average_movement, &average_turn);
 			real control_length_squared = control->i * control->i + control->j * control->j + control->k * control->k;
 			if (control_length_squared > 0.0f)

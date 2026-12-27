@@ -1,5 +1,5 @@
-/* Player markers on the multiplayer HUD. Voice chat and recent actions set their colors.
-   A marker can linger at the spot where a player died. */
+/* Activity codes for player markers on the multiplayer HUD and pointers to the RGB parts of four
+   opaque colors (real_math_types.h). player_marker_build is declared in map_marker_lists.h. */
 
 #ifndef PLAYER_HUD_MARKERS_H
 #define PLAYER_HUD_MARKERS_H

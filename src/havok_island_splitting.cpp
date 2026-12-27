@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
-// havok_world_split_disconnected_islands removes empty active islands and checks marked islands
-// for disconnected bodies. Actions, constraints and overlapping pairs link movable bodies into groups.
+// An island groups bodies that the solver processes together. The last function in this file,
+// havok_world_split_disconnected_islands, removes empty active islands and checks marked islands
+// for disconnected bodies. Actions (per-step updates), constraints such as joints and
+// overlapping pairs link movable bodies into groups.
 // The first connected group stays in the original island. Each remaining group gets a new island
 // with its own bodies, actions, constraints and collision pairs.
 #include "havok_growable_array.h"
@@ -19,11 +21,11 @@ class c_havok_split_island;
 class c_havok_motion_output_size
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void integrate_slot() {}
+	virtual void apply_accumulated_slot() {}
+	virtual void write_state_slot() {}
+	virtual void read_state_slot() {}
 	virtual long output_size() { return 0; }
 };
 
@@ -72,15 +74,16 @@ struct s_havok_inline_body_list : s_havok_action_body_list
 
 // An action follows the first listed body with an island index other than -1.
 // If all indices are -1, the last listed body supplies the island.
+// The first five slots are unused here. Only integration calls the action itself.
 class c_havok_island_action
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void apply_action_slot() {}
 	virtual void list_bodies(s_havok_action_body_list *bodies) {}
 
 	char unknown4[0xc];
@@ -93,16 +96,16 @@ HAVOK_GROWABLE_ARRAY(s_havok_island_actions, c_havok_island_action *);
 class c_havok_island_constraint
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void runtime_slot() {}
+	virtual void result_count_slot() {}
+	virtual void valid_slot() {}
+	virtual void kind_slot() {}
+	virtual void build_slot() {}
 	virtual void fill_move_info(s_havok_constraint_info *info) {}
 
 	char unknown4[8];
@@ -139,11 +142,12 @@ struct s_havok_island_link
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_island_links, s_havok_island_link);
 
+// This view of c_havok_simulation_island exposes the lists redistributed by the split.
 class c_havok_split_island
 {
 public:
 	virtual ~c_havok_split_island() {}
-	virtual void slot_1() {}
+	virtual void remove_constraint_slot() {}
 	virtual void add_constraint_usage(c_havok_island_constraint *constraint, s_havok_constraint_info *info) {}
 	virtual void subtract_constraint_usage(c_havok_island_constraint *constraint, s_havok_constraint_info *info) {}
 
@@ -166,8 +170,8 @@ public:
 
 	bool is_fixed_island() const
 	{
-		bool const taken = index == NONE;
-		return taken;
+		bool const fixed = index == NONE;
+		return fixed;
 	}
 };
 
@@ -188,6 +192,7 @@ inline long havok_island_list_size(s_havok_island_pointer_array const &list)
 	return list.size;
 }
 
+// Adds the new island to the active list, growing the list if full.
 static __forceinline void havok_world_append_island(s_havok_island_pointer_array &list, c_havok_split_island *island)
 {
 	if (havok_island_list_size(list) == havok_island_array_capacity(list))
@@ -199,7 +204,8 @@ static __forceinline void havok_world_append_island(s_havok_island_pointer_array
 }
 
 // Returns true if all bodies in this nonempty island belong to one connected group.
-// Body zero is a root. Its entry holds the negative of the number of bodies in its group.
+// Joining two groups always keeps the lower root index, so body zero stays a root.
+// Its entry in the array of long indices holds the negative of the group size.
 static __forceinline bool havok_island_is_connected(c_havok_island_union_find const &grouping)
 {
 	long const count = grouping.parents->size;

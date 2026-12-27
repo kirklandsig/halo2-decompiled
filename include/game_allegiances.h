@@ -1,5 +1,7 @@
-/* Campaign allies can turn hostile after repeated incidents and make peace as incidents expire.
-   A broken alliance still counts as an alliance, but the teams are hostile. */
+/* Defines campaign alliances and the tests for allies and enemies in campaign and multiplayer games.
+   Campaign allies can turn hostile after repeated incidents and make peace as incidents expire.
+   A broken alliance still counts as an alliance, but the teams are hostile.
+   In multiplayer the active game mode decides which teams oppose each other. */
 
 #ifndef GAME_ALLEGIANCES_H
 #define GAME_ALLEGIANCES_H

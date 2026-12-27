@@ -47,10 +47,12 @@ static inline real game_time_ticks_per_second_as_real(void)
 	return rate;
 }
 
-// Moves a rider by its platform's change in pose and returns true if it moved. This is all of
-// object_move_with_platform, whose comment describes delta and velocity.
-// Only the root of an attachment chain moves here. What is attached to it follows its parent.
-static __forceinline bool carried_object_motion_apply(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
+// Applies the platform's change in pose to a rider and returns true if it applies the change.
+// The change can be zero. This is all of object_move_with_platform, whose comment describes
+// both velocities. Only the root of an attachment chain moves here. What is attached to it
+// follows its parent.
+static __forceinline bool carried_object_motion_apply(long object_index, vector3f *platform_velocity, bool rotate,
+	vector3f *impact_velocity)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	s_object_common_datum *object = headers[object_index & k_object_pool_index_mask].object;
@@ -93,9 +95,9 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 							object_velocity->k -= previous_velocity.k;
 							matrix4x3_turn_and_scale_vector(&motion->delta_transform, object_velocity, object_velocity);
 							carrier_point_velocity(&motion->center, &motion->linear_velocity,
-								&motion->angular_velocity, &moved.position, delta);
+								&motion->angular_velocity, &moved.position, platform_velocity);
 							object_set_position_and_axes(object_index, &moved.position, &moved.forward, &moved.up, NULL, false);
-							*velocity = *object_velocity;
+							*impact_velocity = *object_velocity;
 						}
 						else
 						{
@@ -115,11 +117,11 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 								displacement.k * ticks_per_second
 							};
 							object_set_position_and_axes(object_index, &moved, NULL, NULL, NULL, false);
-							*velocity = object->linear_velocity;
+							*impact_velocity = object->linear_velocity;
 							vector3f_add(&object->linear_velocity, &change, &object->linear_velocity);
-							delta->i = change.i * -1.0f;
-							delta->j = change.j * -1.0f;
-							delta->k = change.k * -1.0f;
+							platform_velocity->i = change.i * -1.0f;
+							platform_velocity->j = change.j * -1.0f;
+							platform_velocity->k = change.k * -1.0f;
 						}
 						result = true;
 					}
@@ -131,15 +133,18 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 	return result;
 }
 
-// Moves an unparented rider along with its platform and returns true if it moved. That also takes the platform's
-// motion out of the rider's velocity. The caller moves the rider by what is left, then adds delta back.
-// The rider turns too if both rotate and the platform's definition allow it. Then delta is the new platform velocity
-// at the rider and velocity is the rider's velocity relative to the platform, turned with it.
-// With facing fixed, delta is displacement per second and velocity is the rider's velocity before subtraction.
+// Moves an unparented rider with its platform and returns true if it applies the platform's motion.
+// Even a stationary platform can give a true result. The function takes the platform's motion out of
+// the rider's velocity. The caller moves the rider by what is left, then adds platform_velocity back.
+// The rider turns too if both rotate and the platform's definition allow it. Then platform_velocity is measured
+// at the new position and impact_velocity is the rider's rotated velocity relative to the platform.
+// With facing fixed, platform_velocity is displacement per second and impact_velocity is the rider's
+// velocity before subtraction.
 // @retail 0x109a00
-bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
+bool object_move_with_platform(long object_index, vector3f *platform_velocity, bool rotate,
+	vector3f *impact_velocity)
 {
-	return carried_object_motion_apply(object_index, delta, rotate, velocity);
+	return carried_object_motion_apply(object_index, platform_velocity, rotate, impact_velocity);
 }
 
 // Wakes the objects near a platform and marks them as its riders. The first platform to find a rider keeps it for
@@ -322,7 +327,8 @@ void platform_update_motion(long object_index, long entry_index)
 		}
 
 		// The two velocities and the center of mass use separate body lookups to match the original's code.
-		// The center, a point, is filled as the vector with the same layout.
+		// Both centers are point3f. The scalar loads copy x, y and z through the vector views.
+		// The fourth number after the source coordinates is the sweep fraction and is never read here.
 		component->rigid_body_matrix_get(body_index, &entry->current_transform);
 		carrier_body_velocity_get(havok_component_rigid_body_get(body_index, component), &entry->linear_velocity);
 		carrier_body_angular_velocity_get(havok_component_rigid_body_get(body_index, component), &entry->angular_velocity);

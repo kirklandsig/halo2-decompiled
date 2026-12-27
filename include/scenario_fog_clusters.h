@@ -1,4 +1,6 @@
-/* Fog sampling starts in the point's cluster and follows nearby portals in the loaded structure BSP. */
+/* Fog sampling finds the regions of the level whose fog can affect a point.
+   The loaded section of the level (structure BSP) divides into regions called clusters.
+   Openings called portals connect them. The search starts in the point's cluster and follows nearby portals. */
 
 #ifndef SCENARIO_FOG_CLUSTERS_H
 #define SCENARIO_FOG_CLUSTERS_H

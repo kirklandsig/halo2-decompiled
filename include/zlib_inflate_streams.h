@@ -82,11 +82,15 @@ struct s_block_state
 	union
 	{
 		dword stored_left; /* Bytes left in an uncompressed block. */
+		/* A dynamic block packs three counts into 14 bits. A temporary Huffman tree then
+		   decodes the code lengths for literals, match lengths and distances. The console
+		   saves progress here. In port/library/blocks.c, read_trees keeps the counts,
+		   next length index and trees in the allocated workspace instead. */
 		struct
 		{
-			dword table;
+			dword table; /* One word of tree data, separate from the tables allocation below. */
 			dword index;
-			dword *lengths;
+			dword *lengths; /* Temporary code lengths freed on reset in either tree mode. */
 			dword depth;
 			void *tree;
 		} trees;
@@ -98,7 +102,7 @@ struct s_block_state
 	dword last; /* Set for the final block. */
 	dword bit_count;
 	dword bit_buffer;
-	void *tables; /* The decoder keeps this workspace across resets. */
+	void *tables; /* Allocated workspace for decoding tables, retained across resets. */
 	byte *window;
 	byte *window_end; /* Points just past the last byte. */
 	byte *read;

@@ -1,8 +1,10 @@
-/* The closest points of two convex shapes can lie on vertices, edges or faces. The search keeps a feature of
-   each shape: a point, an edge, a triangle or a tetrahedron made of its vertices. search_reduce_features, at the end
-   of this file, discards vertices until the features give a separating direction or show an overlap. Its caller in
-   havok_convex_feature_search.cpp then looks for vertices farther along that direction and adds them.
-   That file also supplies the shuffle masks and triangle corner cycle. */
+/* The closest points of two convex shapes can lie on vertices, edges or faces. The search keeps a feature
+   of each shape. A feature is a point, an edge, a triangle or a tetrahedron made of the shape's vertices.
+   Start at search_reduce_features at the end of this file. It discards vertices until the features give
+   a separating direction or show an overlap. Its caller in havok_convex_feature_search.cpp looks for
+   a farther vertex on the first shape along that direction and on the second in the opposite direction.
+   It repeats the reduction when it adds a vertex. That file also supplies the shuffle masks and
+   triangle corner cycle. Its restricted_side values name the shape that cannot add a vertex next. */
 
 #ifndef CONVEX_SEARCH_INTERNAL_H
 #define CONVEX_SEARCH_INTERNAL_H
@@ -19,6 +21,7 @@
 enum
 {
 	k_search_vector_lanes = 4,
+	k_search_dot_lane_mask = 1, /* search_sum puts the dot product in the first of four vector components. */
 	k_triangle_edge_mask_count = 8,
 	k_triangle_all_edges_mask = k_triangle_edge_mask_count - 1
 };
@@ -58,9 +61,9 @@ static __declspec(align(16)) const unsigned long search_magnitude[k_search_vecto
    All three bits: the search keeps the triangle without consulting this table. */
 static const signed char search_corner[k_triangle_edge_mask_count] = { -1, 0, 1, -6, 2, -7, -8, -1 };
 
-/* Tests faces containing the newest vertex. orientation is 1 for a tetrahedron on the first shape,
-   -1 on the second. Returns the corner opposite the selected face or -1 if none qualifies.
-   The definition precedes this header in havok_convex_feature_search.cpp. */
+/* Returns the corner opposite a face that separates the point from the tetrahedron, or -1 if none qualifies.
+   Only faces containing the newest vertex compete. orientation is 1 for a tetrahedron on the first shape
+   and -1 for one on the second. The definition precedes this header in havok_convex_feature_search.cpp. */
 int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation);
 
 /* Adds x, y and z and puts the sum in the first lane. */
@@ -70,6 +73,7 @@ inline __m128 search_sum(__m128 vector)
 		_mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_y), vector));
 }
 
+/* Returns the dot product of the first three components. */
 inline float search_dot(__m128 first, __m128 second)
 {
 	float result;
@@ -80,9 +84,10 @@ inline float search_dot(__m128 first, __m128 second)
 /* Returns the sign bit of the dot product, including for negative zero. */
 inline int search_negative_dot(__m128 first, __m128 second)
 {
-	return _mm_movemask_ps(search_sum(_mm_mul_ps(first, second))) & 1;
+	return _mm_movemask_ps(search_sum(_mm_mul_ps(first, second))) & k_search_dot_lane_mask;
 }
 
+/* Returns the three-dimensional cross product. */
 inline __m128 search_cross(__m128 first, __m128 second)
 {
 	return _mm_sub_ps(
@@ -90,6 +95,7 @@ inline __m128 search_cross(__m128 first, __m128 second)
 		_mm_mul_ps(_mm_shuffle_ps(first, first, k_shuffle_zxy), _mm_shuffle_ps(second, second, k_shuffle_yzx)));
 }
 
+/* Returns a mask with only the sign bit set in each of the four components. */
 inline __m128 search_sign_mask()
 {
 	__m128 mask;
@@ -97,6 +103,7 @@ inline __m128 search_sign_mask()
 	return mask;
 }
 
+/* Returns a mask that clears the sign of each component. */
 inline __m128 search_magnitude_mask()
 {
 	__m128 mask;
@@ -109,6 +116,7 @@ inline __m128 search_negate(__m128 vector)
 	return _mm_xor_ps(vector, search_sign_mask());
 }
 
+/* Transforms a point from the second shape into the first shape's frame. */
 inline __m128 search_transform(c_query_transform const *transform, __m128 const &point)
 {
 	return _mm_add_ps(_mm_add_ps(
@@ -125,13 +133,13 @@ __forceinline __m128 search_inverse_direction(c_query_transform const *transform
 	__m128 c1 = transform->axes[1];
 	__m128 c2 = transform->axes[2];
 	{
-		__m128 const leading_xy = _mm_shuffle_ps(c0, c1, k_shuffle_xy_pair);
-		__m128 const leading_zw = _mm_shuffle_ps(c0, c1, k_shuffle_zw_pair);
-		__m128 const last_xy = _mm_shuffle_ps(c2, c2, k_shuffle_xy_pair);
-		__m128 const last_zw = _mm_shuffle_ps(c2, c2, k_shuffle_zw_pair);
-		c0 = _mm_shuffle_ps(leading_xy, last_xy, k_shuffle_even_lanes);
-		c1 = _mm_shuffle_ps(leading_xy, last_xy, k_shuffle_odd_lanes);
-		c2 = _mm_shuffle_ps(leading_zw, last_zw, k_shuffle_even_lanes);
+		__m128 const leading_xy = _mm_shuffle_ps(c0, c1, k_pair_shuffle_xy_pair);
+		__m128 const leading_zw = _mm_shuffle_ps(c0, c1, k_pair_shuffle_zw_pair);
+		__m128 const last_xy = _mm_shuffle_ps(c2, c2, k_pair_shuffle_xy_pair);
+		__m128 const last_zw = _mm_shuffle_ps(c2, c2, k_pair_shuffle_zw_pair);
+		c0 = _mm_shuffle_ps(leading_xy, last_xy, k_pair_shuffle_even_lanes);
+		c1 = _mm_shuffle_ps(leading_xy, last_xy, k_pair_shuffle_odd_lanes);
+		c2 = _mm_shuffle_ps(leading_zw, last_zw, k_pair_shuffle_even_lanes);
 	}
 	__m128 const b0 = _mm_shuffle_ps(direction, direction, k_shuffle_splat_x);
 	__m128 const b1 = _mm_shuffle_ps(direction, direction, k_shuffle_splat_y);
@@ -153,6 +161,7 @@ inline __m128 search_transform_ordered(c_query_transform const *transform, __m12
 	return _mm_add_ps(_mm_add_ps(x, y), _mm_add_ps(z, transform->position));
 }
 
+/* Writes the second shape's vertices in the first shape's frame, in source order. */
 __forceinline void search_transform_points(c_query_transform const *transform, __m128 *target, __m128 const *source,
 	int count)
 {
@@ -169,18 +178,23 @@ __forceinline void search_transform_points(c_query_transform const *transform, _
    The nesting and references match the original's code. */
 __forceinline int search_reduce_features(s_havok_convex_search_features &features)
 {
+	// The reducer views the same vertex arrays as segments or triangles according to their counts.
 	c_havok_convex_feature_reducer *helper = (c_havok_convex_feature_reducer *)&features;
 	for (;;)
 	{
 		switch ((features.first_vertex_count << k_search_count_shift) | features.second_vertex_count)
 		{
 		{
-		/* Dropping a triangle corner leaves two edges. Both orders continue at the edge pair below. */
+		/* Test whether the edge crosses the triangle. If the second shape was an edge after the last
+		   reduction, compute the triangle plane again. Otherwise reuse the saved normal and the first
+		   endpoint's edge tests. The last argument is 1 for an edge on the first shape and -1 for
+		   an edge on the second. Dropping a triangle corner leaves two edges. Both orders continue
+		   at the edge pair below. */
 		case _search_edge_triangle:
 			switch (helper->havok_convex_reduce_segment_triangle(
 				(s_havok_search_segment *)features.a, (s_havok_triangle_with_sources *)features.b,
 				&features.first_vertex_count, &features.second_vertex_count,
-				s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), 1))
+				s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), _restricted_side_first))
 			{
 			case _segment_triangle_result_crossing: return 1;
 			case _segment_triangle_result_dropped_corner: break;
@@ -194,7 +208,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 					(s_havok_search_segment *)features.b,
 					(s_havok_triangle_with_sources *)features.a,
 					&features.second_vertex_count, &features.first_vertex_count,
-					s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), -1))
+					s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), _restricted_side_second))
 				{
 				case _segment_triangle_result_crossing: return 1;
 				case _segment_triangle_result_dropped_corner: break;
@@ -260,7 +274,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				__m128 delta = _mm_sub_ps(features.a[0], features.b[index]);
 				__m128 before = _mm_sub_ps(features.b[previous], features.b[index]);
 				__m128 after = _mm_sub_ps(features.b[next], features.b[index]);
-				// A negative dot product means that the point lies behind the corner along that edge.
+				// A set sign bit on the dot product puts the point behind the corner along that edge.
+				// Negative zero counts as behind.
 				int const behind = search_negative_dot(delta, before);
 				features.second_vertex_count = 2;
 				if (behind)
@@ -286,7 +301,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				continue;
 			}
 			index += k_triangle_edge_mask_count;
-			if (index > 3)
+			if (index > (int)k_havok_triangle_corner_count)
 				index = 1;
 			--features.second_vertex_count;
 			features.b[index] = features.b[2];
@@ -299,9 +314,9 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			__m128 end = _mm_sub_ps(features.b[1], features.a[0]);
 			__m128 end_dot = search_sum(_mm_mul_ps(end, direction));
 			__m128 start_dot = search_sum(_mm_mul_ps(start, direction));
-			int end_sign = _mm_movemask_ps(end_dot) & 1;
+			int end_sign = _mm_movemask_ps(end_dot) & k_search_dot_lane_mask;
 			// Opposite signs put the point between the endpoints. Otherwise the nearer endpoint stays.
-			if (end_sign != (_mm_movemask_ps(start_dot) & 1))
+			if (end_sign != (_mm_movemask_ps(start_dot) & k_search_dot_lane_mask))
 			{
 				__m128 across = search_cross(end, start);
 				features.normal = search_cross(across, direction);
@@ -365,7 +380,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				continue;
 			}
 			index += k_triangle_edge_mask_count;
-			if (index > 3)
+			if (index > (int)k_havok_triangle_corner_count)
 				index = 1;
 			--features.first_vertex_count;
 			features.a[index] = features.a[2];
@@ -377,8 +392,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			__m128 end = _mm_sub_ps(features.a[1], features.b[0]);
 			__m128 end_dot = search_sum(_mm_mul_ps(end, direction));
 			__m128 start_dot = search_sum(_mm_mul_ps(start, direction));
-			int end_sign = _mm_movemask_ps(end_dot) & 1;
-			if (end_sign != (_mm_movemask_ps(start_dot) & 1))
+			int end_sign = _mm_movemask_ps(end_dot) & k_search_dot_lane_mask;
+			if (end_sign != (_mm_movemask_ps(start_dot) & k_search_dot_lane_mask))
 			{
 				__m128 across = search_cross(end, start);
 				features.normal = search_cross(direction, across);

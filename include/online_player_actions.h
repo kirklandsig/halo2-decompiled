@@ -16,7 +16,7 @@ enum e_friend_join_mode
 
 /* Opens the composer for a message, friend request, clan invite or game invite to the selected player.
    Other e_online_message_kind values open nothing. */
-void __fastcall online_message_open_composer(long controller_index, long message_type);
+void __fastcall online_message_open_composer(long controller_index, long message_kind);
 
 /* Opens the feedback dialog for the selected player. */
 void __fastcall live_feedback_open_for_player(long controller_index);
@@ -67,8 +67,10 @@ void __stdcall clan_invite_decline(long controller_index);
 /* Declines the selected clan invitation and blocks further ones from that clan. */
 void __stdcall clan_invite_block(long controller_index);
 
-/* Tells whether the user can invite others to the squad: true for an online multiplayer party with space and an open
-   or invite-only lobby, outside matchmaking and matches. Otherwise shows the controller a dialog explaining why. */
+/* Returns true if the user can invite others to the squad. The party must be online in multiplayer,
+   outside matchmaking and matches, with an open or invite-only lobby and a free slot among the 16
+   session slots. The check ignores a lower player limit set by the game. On failure, shows the user
+   a dialog explaining why. */
 bool __fastcall online_squad_can_form(long controller_index);
 
 /* Asks the user to confirm removal of the selected friend. Confirmation also deletes plain messages

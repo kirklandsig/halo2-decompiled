@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The allocator behind the game's caches (physical_memory.h): it finds consecutive pages for a new block, frees
    old blocks to make room, and keeps the blocks in a list in the order of their pages.
-   Start at physical_memory_allocator_reserve, at the end, which compares the possible runs of pages. */
+   A page is the smallest unit of space the cache allocates. physical_memory_used_pages counts pages
+   still in use or too recent to reclaim. Start at physical_memory_allocator_reserve, at the end,
+   which compares the possible runs of pages. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -134,6 +136,7 @@ PRIVATE __forceinline byte *physical_memory_next_block(s_record_pool_iterator *i
 		record = pool->data + pool->size * next_index;
 		iterator->index = next_index;
 		// The salt forms the high half of the block handle. It is read as a short to match the original's code.
+		// Direct member access changes the code in set_page_count.
 		iterator->datum_index = (*(short *)(record + (long)offsetof(s_physical_block, salt)) << k_record_pool_salt_shift) | next_index;
 	}
 	else
@@ -165,7 +168,9 @@ void s_page_cache_allocator::set_page_count(long pages)
 	page_count = pages;
 }
 
-// Adds up the pages of the blocks that are busy or were used within the last age ticks of the clock.
+// Counts pages in busy blocks and blocks that pass the age test.
+// The test compares the last use plus age with the current tick as unsigned values.
+// An animation read backdated below zero can count as recent if the sum is still negative.
 // @retail 0x13d950
 long physical_memory_used_pages(s_page_cache_allocator *physical, long age)
 {
@@ -239,9 +244,11 @@ static __forceinline bool check_occupied_block(s_page_cache_allocator const *phy
 
 // Reserves enough consecutive pages for size bytes and returns a block handle or NONE. A span is a run of pages
 // that starts at a gap or at a block. The scan goes through the cache once and grows many spans side by side.
-// It compares each with the best so far as soon as the span has enough pages. Busy blocks and blocks whose age
-// is at most minimum_age ticks end every span that reaches them. Then the blocks that overlap the chosen pages
-// are freed and, if the pool is still full, the oldest eligible block for its record.
+// It compares each with the best so far as soon as the span has enough pages. Busy blocks and blocks
+// at most minimum_age ticks old end every span that reaches them. The age test compares unsigned values.
+// A backdated time that stays negative after adding minimum_age also protects the block.
+// The allocator frees the blocks that overlap the chosen pages. If the pool is still full, it frees
+// the oldest eligible block for its record.
 // @retail 0x13d370
 long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physical, long size, long minimum_age)
 {

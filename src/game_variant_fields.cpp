@@ -182,11 +182,12 @@ void __stdcall game_variant_score_limit_field(long *type, long *offset, u_varian
 	parameter->scale = 1.0f;
 }
 
+// Locates the time limit in seconds for each round.
 // @retail 0x236b34
 void __stdcall game_variant_time_limit_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_long;
-	*offset = offsetof(s_game_variant, round_time_limit);  // Seconds per round.
+	*offset = offsetof(s_game_variant, round_time_limit);
 	parameter->scale = 1.0f;
 }
 
@@ -464,14 +465,16 @@ void __stdcall game_variant_carrier_camouflage_field(long *type, long *offset, u
 	parameter->bit = _variant_carrier_camouflage_bit;
 }
 
+// Locates the number of seconds needed to arm the bomb.
 // @retail 0x236f8e
 void __stdcall game_variant_bomb_arming_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_short;
-	*offset = offsetof(s_game_variant, flag.bomb_arming_time);  // Seconds to charge the bomb.
+	*offset = offsetof(s_game_variant, flag.bomb_arming_time);
 	parameter->scale = 1.0f;
 }
 
+// Locates the delay between planting the bomb and the explosion.
 // @retail 0x236fb5
 void __stdcall game_variant_bomb_fuse_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {

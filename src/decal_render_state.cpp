@@ -11,6 +11,7 @@
 #include "sampler_state.h"
 #include <string.h>
 #include "decal_render_state.h"
+#include "pixel_shader_words.h"
 #include "decal_records.h"
 #include "vertex_inputs.h"
 #include "render_state_cache.h"
@@ -21,26 +22,27 @@
 #include "bitmap_tag_lookups.h"
 #include "layout_checks.h"
 
-#if GAME_BUILD
 #include <new.h>
 #include "shader_cache.h"
+#include "port_differences.h"
 
-// The start-up code of the original builds the shader cache in place. The PC version does it here, as nothing
-// later would.
+// The original's start-up code builds the shader cache in place.
 CHECK_SIZE(s_shader_cache, sizeof(g_shader_cache.binding_cache));
-
-struct c_shader_cache_initializer
-{
-	c_shader_cache_initializer() { ::new (g_shader_cache.binding_cache) s_shader_cache; }
-};
-
-static c_shader_cache_initializer g_shader_cache_initializer;
-#endif
+PORT_ONLY(static s_shader_cache *const g_shader_cache_in_place = ::new (g_shader_cache.binding_cache) s_shader_cache;)
 
 // A color combiner is a pixel shader stage that multiplies two pairs of inputs and can add
-// the products. The second stage blends the bitmap with one of these constant inputs.
-// See pixel_shader_words.h for the registers and the layout of the packed shader words.
-enum { k_decal_combiner_half_gray = 0xa0, k_decal_combiner_white = 0x20 };
+// the products. For the two multiply layers, the second stage blends the bitmap with
+// white or half gray. See pixel_shader_words.h for the registers and the layout of the
+// packed shader words.
+enum
+{
+	k_decal_default_image_index = 1,
+	_decal_second_vertex_color = 5,
+	k_decal_combiner_half_gray = 0xa0, // Half minus the zero register.
+	k_decal_combiner_white = _combiner_one,
+	k_decal_blue = 0xff,
+	k_decal_test_red = 0xff0000
+};
 
 #define k_decal_depth_offset -200.0f
 
@@ -62,11 +64,11 @@ void __stdcall decal_layer_set_render_state(long layer)
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
-	// Start with the default bitmap until a decal supplies its own.
+	// Use the second image in the default bitmap tag until a decal supplies its own.
 	long tag = render_globals_get()->default_bitmap.tag_index;
 	if (tag != NONE)
 	{
-		s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 1);
+		s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, k_decal_default_image_index);
 		if (bitmap)
 			texture_stage_bind_bitmap(0, bitmap, 0.0f);
 	}
@@ -105,16 +107,23 @@ void __stdcall decal_layer_set_render_state(long layer)
 	{
 	case _decal_layer_before_lights:
 	case _decal_layer_after_lights:
-		// The bitmap times the color of the decal, over the picture by the alpha
+		// Multiply the bitmap by the decal color, including alpha. Multiply the resulting
+		// RGB by that alpha and the second vertex color's alpha. Only the first of
+		// these two alpha factors determines how much of the picture underneath remains.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSTextureModes = 1;
-		g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
-		g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8040000;
-		g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
-		g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18140000;
-		g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xf150000;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0xc1c1c00;
+		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
+		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
+		g_render_pixel_shader_definition.PSRGBInputs[0] = PS_COMBINERINPUTS(
+			_combiner_texture0, _combiner_vertex_color, 0, 0);
+		g_render_pixel_shader_definition.PSRGBOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+			_combiner_texture0 | k_combiner_alpha, _combiner_vertex_color | k_combiner_alpha, 0, 0);
+		g_render_pixel_shader_definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(
+			_combiner_product_ef, _decal_second_vertex_color | k_combiner_alpha, 0, 0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(
+			_combiner_temporary0, _combiner_temporary0 | k_combiner_alpha,
+			_combiner_temporary0 | k_combiner_alpha, 0);
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
 		device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_ONE);
@@ -125,16 +134,20 @@ void __stdcall decal_layer_set_render_state(long layer)
 	case _decal_layer_multiply:
 		// Multiply the source and target colors. Double multiply adds the same product a second time.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSTextureModes = 1;
-		g_render_pixel_shader_definition.PSCombinerCount = 0x11002;
-		g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18140000;
-		g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
+		g_render_pixel_shader_definition.PSCombinerCount = 2 | k_combiner_constants_per_stage;
+		g_render_pixel_shader_definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+			_combiner_texture0 | k_combiner_alpha, _combiner_vertex_color | k_combiner_alpha, 0, 0);
+		g_render_pixel_shader_definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
 		// As alpha falls to zero, the bitmap fades toward white for multiply and half gray
 		// for double multiply. Either way, the target color is unchanged at zero alpha.
-		g_render_pixel_shader_definition.PSRGBInputs[1] = ((layer == _decal_layer_double_multiply ?
-			k_decal_combiner_half_gray : k_decal_combiner_white) << 8) | 0x81c003c;
-		g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+		g_render_pixel_shader_definition.PSRGBInputs[1] = PS_COMBINERINPUTS(
+			_combiner_texture0, _combiner_temporary0 | k_combiner_alpha,
+			layer == _decal_layer_double_multiply ? k_decal_combiner_half_gray : k_decal_combiner_white,
+			_combiner_temporary0 | k_combiner_alpha | k_combiner_inverted);
+		g_render_pixel_shader_definition.PSRGBOutputs[1] = COMBINER_SUM_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(
+			0, 0, 0, _combiner_temporary0);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
@@ -146,13 +159,16 @@ void __stdcall decal_layer_set_render_state(long layer)
 	case _decal_layer_maximum:
 		// The bitmap times the color, times the alpha
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSTextureModes = 1;
-		g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
-		g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8040000;
-		g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
-		g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18140000;
-		g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc1c0000;
+		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
+		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
+		g_render_pixel_shader_definition.PSRGBInputs[0] = PS_COMBINERINPUTS(
+			_combiner_texture0, _combiner_vertex_color, 0, 0);
+		g_render_pixel_shader_definition.PSRGBOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+			_combiner_texture0 | k_combiner_alpha, _combiner_vertex_color | k_combiner_alpha, 0, 0);
+		g_render_pixel_shader_definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(
+			_combiner_temporary0, _combiner_temporary0 | k_combiner_alpha, 0, 0);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
@@ -161,21 +177,33 @@ void __stdcall decal_layer_set_render_state(long layer)
 		device_state_write_cached(D3DRS_BLENDOP, k_blend_operation_maximum);
 		break;
 	case _decal_layer_inverse_alpha:
-		// The bitmap times the color and the alpha, over the picture by one minus the alpha of the bitmap
+		// Multiply the bitmap color by the first vertex color. For opacity, multiply
+		// one minus the bitmap alpha by the first vertex alpha and the blue component
+		// of the second vertex color. The second stage also mixes the bitmap alpha
+		// with texture 3 to scale the outgoing color.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSTextureModes = 1;
-		g_render_pixel_shader_definition.PSCombinerCount = 0x11002;
-		g_render_pixel_shader_definition.PSConstant0[0] = 0xff;
-		g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8040501;
-		g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xcd;
-		g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x38140000;
-		g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
-		g_render_pixel_shader_definition.PSRGBInputs[1] = 0x182b200b;
-		g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xd00;
-		g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x1c0d0000;
-		g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xc0;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xf140000;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0xc0d1c00;
+		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
+		g_render_pixel_shader_definition.PSCombinerCount = 2 | k_combiner_constants_per_stage;
+		g_render_pixel_shader_definition.PSConstant0[0] = k_decal_blue;
+		g_render_pixel_shader_definition.PSRGBInputs[0] = PS_COMBINERINPUTS(
+			_combiner_texture0, _combiner_vertex_color, _decal_second_vertex_color, _combiner_constant0);
+		g_render_pixel_shader_definition.PSRGBOutputs[0] =
+			COMBINER_PRODUCT_TO(_combiner_temporary0) | _combiner_temporary1; // C * D goes to temporary 1.
+		g_render_pixel_shader_definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+			_combiner_texture0 | k_combiner_alpha | k_combiner_inverted, _combiner_vertex_color | k_combiner_alpha,
+			0, 0);
+		g_render_pixel_shader_definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSRGBInputs[1] = PS_COMBINERINPUTS(
+			_combiner_texture0 | k_combiner_alpha, _combiner_texture3 | k_combiner_inverted,
+			_combiner_one, _combiner_texture3);
+		g_render_pixel_shader_definition.PSRGBOutputs[1] = COMBINER_SUM_TO(_combiner_temporary1);
+		g_render_pixel_shader_definition.PSAlphaInputs[1] = PS_COMBINERINPUTS(
+			_combiner_temporary0 | k_combiner_alpha, _combiner_temporary1, 0, 0);
+		g_render_pixel_shader_definition.PSAlphaOutputs[1] = COMBINER_PRODUCT_TO(_combiner_temporary0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(
+			_combiner_product_ef, _combiner_vertex_color | k_combiner_alpha, 0, 0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(
+			_combiner_temporary0, _combiner_temporary1, _combiner_temporary0 | k_combiner_alpha, 0);
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
 		device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_ONE);
@@ -185,9 +213,10 @@ void __stdcall decal_layer_set_render_state(long layer)
 	default:
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = 0;
-		g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
-		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = 0xff0000;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 1;
+		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
+		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = k_decal_test_red;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(
+			0, 0, 0, _combiner_constant0);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);

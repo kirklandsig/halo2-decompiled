@@ -1,14 +1,16 @@
 // @flags /O2 /GL- /GX
-// The island's narrow phase searches for a time when two bodies have contacts that meet the separation
-// tolerance. havok_narrow_phase_search_pairs, at the end, goes through the island's pairs and adjusts the
-// tolerance of each. For a pair with a contact below its tolerance, havok_pair_search_contact_time moves
+// The narrow phase tests bodies whose bounds overlap. It searches for a time when their contacts
+// meet the separation tolerance. An island is a group of bodies that the world steps together.
+// havok_narrow_phase_search_pairs, at the end, goes through the island's pairs and adjusts the
+// tolerance of each. For a rejected contact or one below tolerance, havok_pair_search_contact_time moves
 // the bodies and samples their contacts at each trial time.
 #include <math.h>
 #include "havok_contact_stack_storage.h"
 #include "contact_threshold_listener.h"
 #include "havok_timer_marks.h"
-
-#define k_havok_pair_member_offset 0x10
+#include "havok_pair_recorder.h"
+#include "havok_world.h"
+#include "layout_checks.h"
 
 #define k_contact_search_fallback_tolerance -1000.0f
 
@@ -28,44 +30,44 @@ enum e_contact_search_result
 };
 
 // Moves a body to a fraction of the current step. The second argument to move_to_time is the step length
-// in seconds. The numbered methods occupy the positions before interpolate in c_motion_dispatch
-// in havok_motion_base.h.
+// in seconds. Only move_to_time is called here. It occupies the interpolate slot
+// of c_motion_dispatch in havok_motion_base.h.
 class c_havok_contact_search_motion
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
-	virtual void slot_12() {}
-	virtual void slot_13() {}
-	virtual void slot_14() {}
-	virtual void slot_15() {}
-	virtual void slot_16() {}
-	virtual void slot_17() {}
-	virtual void slot_18() {}
-	virtual void slot_19() {}
-	virtual void slot_20() {}
-	virtual void slot_21() {}
-	virtual void slot_22() {}
-	virtual void slot_23() {}
-	virtual void slot_24() {}
-	virtual void slot_25() {}
-	virtual void slot_26() {}
-	virtual void slot_27() {}
-	virtual void slot_28() {}
-	virtual void move_to_time(float time, float step_length) {}
+	virtual void destructor_slot() {}
+	virtual void integrate_slot() {}
+	virtual void apply_accumulated_slot() {}
+	virtual void write_state_slot() {}
+	virtual void read_state_slot() {}
+	virtual void output_size_slot() {}
+	virtual void kind_slot() {}
+	virtual void set_mass_slot() {}
+	virtual void havok_motion_set_inverse_mass_slot() {}
+	virtual void inertia_slot() {}
+	virtual void inertia_in_world_space_slot() {}
+	virtual void set_inertia_slot() {}
+	virtual void set_inverse_inertia_slot() {}
+	virtual void inverse_inertia_local_slot() {}
+	virtual void inverse_inertia_world_slot() {}
+	virtual void set_local_centre_slot() {}
+	virtual void store_position_slot() {}
+	virtual void set_rotation_slot() {}
+	virtual void set_position_rotation_slot() {}
+	virtual void store_transform_slot() {}
+	virtual void store_linear_velocity_slot() {}
+	virtual void store_angular_velocity_slot() {}
+	virtual void velocity_at_slot() {}
+	virtual void push_linear_change_slot() {}
+	virtual void apply_impulse_at_slot() {}
+	virtual void push_angular_change_slot() {}
+	virtual void push_at_slot() {}
+	virtual void add_force_slot() {}
+	virtual void add_torque_slot() {}
+	virtual void move_to_time(float trial_fraction, float step_length) {}
 
 	char unknown04[0x78];
-	float time;
+	float sweep_fraction;
 };
 
 struct s_havok_contact_search_body
@@ -74,27 +76,26 @@ struct s_havok_contact_search_body
 	c_havok_contact_search_motion *motion;
 };
 
-// A pair member starts at the broadphase link inside s_havok_pair_collidable in havok_pair_recorder.h.
-// The collector takes the collision body 16 bytes before the link. The pointer to the body that owns
-// the motion lies 16 bytes after the start of the link.
-struct s_havok_contact_pair_member
-{
-	char unknown00[0x10];
-	s_havok_contact_search_body *body;
-};
+// A pair points to the broad phase link just after s_havok_pair_collidable::body.
+// Subtracting the header size recovers the enclosing record without a base class null check.
+// Its owner supplies the motion, while the agent and contact manager take the collision body.
+#define HAVOK_CONTACT_COLLIDABLE(link) \
+	((s_havok_pair_collidable *)((char *)(link) - (long)sizeof(s_havok_collidable_shape_header)))
 
 struct s_havok_contact_search_input
 {
-	char unknown00[0x10];
+	s_havok_collision_input_fields collision_input;
 	float step_length;
 };
 
 struct s_havok_contact_distance_sample
 {
-	char unknown00[0xc];
-	float distance;
-	char unknown10[0x20];
+	float position[3];
+	float distance; // Signed separation in the fourth lane of the world point.
+	char normal_and_contact_id[0x20]; // Includes the trailing padding of s_havok_agent_contact_point.
 };
+
+CHECK_SIZE(s_havok_contact_distance_sample, k_havok_contact_buffer_entry_size);
 
 struct s_havok_contact_sample_list
 {
@@ -107,44 +108,48 @@ struct s_havok_contact_search_output
 	s_havok_contact_sample_list *contacts;
 };
 
+// The contact manager handles the final sample after the agent collects it.
 class c_havok_pair_contact_receiver
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
+	virtual void destructor_slot() {}
+	virtual void add_slot() {}
+	virtual void remove_slot() {}
 	virtual void handle(void *first, void *second, s_havok_contact_search_input *input, s_havok_contact_search_output *output) {}
 };
 
+// The collision agent tests one pair of bodies and collects its contacts.
 class c_havok_timed_contact_collector
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
+	virtual void destructor_slot() {}
+	virtual void penetration_query_slot() {}
+	virtual void closest_points_query_slot() {}
+	virtual void linear_cast_slot() {}
 	virtual void collect(void *first, void *second, s_havok_contact_search_input *input, s_havok_contact_search_output *output) {}
 
-	long field_4;
+	long size_flags_and_reference_count; // Low half holds the allocation size and flags.
 	c_havok_pair_contact_receiver *handler;
 };
 
 // The time search calls the contact collector on the agent in s_havok_island_agent_entry.
 struct s_havok_timed_collision_pair
 {
-	s_havok_contact_pair_member *first;
-	s_havok_contact_pair_member *second;
+	s_havok_broadphase_pair_link *first;
+	s_havok_broadphase_pair_link *second;
 	c_havok_timed_contact_collector *agent;
 	long search_step;
 };
 
+// This view reads the minimum time fraction as a float and the listener as a pointer.
+// c_havok_world stores both as words.
 struct s_havok_contact_search_world
 {
-	char unknown00[0x244];
+	char before_tolerances[offsetof(c_havok_world, penetration_limit)];
 	float base_separation_tolerance;
 	float tolerance_increment;
-	float smallest_step;
-	char unknown250[4];
+	float minimum_step_fraction;
+	c_havok_immovable_body_filter *pair_filter;
 	c_havok_contact_threshold_listener *contact_threshold_listener;
 };
 
@@ -198,15 +203,18 @@ static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_outp
 // search moves only the later body through the interval between the two times. If a contact is already below
 // tolerance at the earlier time, or the interval ends without contacts, the search moves both bodies together
 // between the start of the step and the earlier time.
-// Excessive penetration on the last trial makes the pair bypass later searches and use the fallback tolerance.
-// A final miss leaves the bodies at their last trial poses.
+// A listener rejection counts as a sample below tolerance. If the last trial falls below tolerance,
+// the pair bypasses later searches and collects another sample at the fallback tolerance.
+// For that fallback sample, a search of just the later body returns it to the earlier time.
+// A search of both bodies returns each to its original time. An acceptable trial keeps its poses.
+// An empty final sample without rejection leaves the bodies at their last trial poses.
 // @retail 0x316460
 void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact_search_input *input, s_havok_timed_collision_pair *pair, s_havok_contact_search_output *output, float tolerance)
 {
-	c_havok_contact_search_motion *first = pair->first->body->motion;
-	c_havok_contact_search_motion *second = pair->second->body->motion;
-	float const reached_a = first->time;
-	float const reached_b = second->time;
+	c_havok_contact_search_motion *first = ((s_havok_contact_search_body *)HAVOK_CONTACT_COLLIDABLE(pair->first)->owner)->motion;
+	c_havok_contact_search_motion *second = ((s_havok_contact_search_body *)HAVOK_CONTACT_COLLIDABLE(pair->second)->owner)->motion;
+	float const reached_a = first->sweep_fraction;
+	float const reached_b = second->sweep_fraction;
 	float const earliest = reached_a < reached_b ? reached_a : reached_b;
 	// Rewind the further-advanced body to the earlier time and search its interval if separated.
 	if (reached_a != reached_b)
@@ -216,8 +224,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		output->contacts->size = 0;
 		world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
 		world->contact_threshold_listener->threshold = tolerance;
-		pair->agent->collect((char *)pair->first - k_havok_pair_member_offset,
-			(char *)pair->second - k_havok_pair_member_offset, input, output);
+		pair->agent->collect(&HAVOK_CONTACT_COLLIDABLE(pair->first)->body,
+			&HAVOK_CONTACT_COLLIDABLE(pair->second)->body, input, output);
 		switch (classify(output, tolerance))
 		{
 		case _contact_search_result_acceptable:
@@ -225,31 +233,31 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		case _contact_search_result_no_contacts:
 			{
 				// Only the later body moves between these trials.
-				float step = (float)fabs(reached_a - reached_b) * 0.5f;
-				float time = earliest + step;
-				while (step > world->smallest_step)
+				float half_interval_fraction = (float)fabs(reached_a - reached_b) * 0.5f;
+				float trial_fraction = earliest + half_interval_fraction;
+				while (half_interval_fraction > world->minimum_step_fraction)
 				{
-					later->move_to_time(time, input->step_length);
+					later->move_to_time(trial_fraction, input->step_length);
 					output->contacts->size = 0;
 					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
 					world->contact_threshold_listener->threshold = tolerance;
-					pair->agent->collect((char *)pair->first - k_havok_pair_member_offset,
-						(char *)pair->second - k_havok_pair_member_offset, input, output);
+					pair->agent->collect(&HAVOK_CONTACT_COLLIDABLE(pair->first)->body,
+						&HAVOK_CONTACT_COLLIDABLE(pair->second)->body, input, output);
 					switch (classify(output, tolerance))
 					{
 					case _contact_search_result_below_tolerance:
-						step *= 0.5f;
-						time -= step;
+						half_interval_fraction *= 0.5f;
+						trial_fraction -= half_interval_fraction;
 						break;
 					case _contact_search_result_acceptable:
 						return;
 					case _contact_search_result_no_contacts:
-						step *= 0.5f;
-						time += step;
+						half_interval_fraction *= 0.5f;
+						trial_fraction += half_interval_fraction;
 						break;
 					}
 				}
-				// Excess penetration sends the later body back to the earlier time.
+				// A sample below tolerance sends the later body back to the earlier time.
 				if (classify(output, tolerance) == _contact_search_result_below_tolerance)
 				{
 					later->move_to_time(earliest, input->step_length);
@@ -257,8 +265,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 					output->contacts->size = 0;
 					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
 					world->contact_threshold_listener->threshold = k_contact_search_fallback_tolerance;
-					pair->agent->collect((char *)pair->first - k_havok_pair_member_offset,
-						(char *)pair->second - k_havok_pair_member_offset, input, output);
+					pair->agent->collect(&HAVOK_CONTACT_COLLIDABLE(pair->first)->body,
+						&HAVOK_CONTACT_COLLIDABLE(pair->second)->body, input, output);
 					return;
 				}
 			}
@@ -268,34 +276,35 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 
 	// Search from the start of the step to the earlier body's time, sampling both bodies together.
 	// A sample below tolerance moves the next trial earlier. An empty sample without rejection moves it later.
-	float time = (first->time < second->time ? first->time : second->time) * 0.5f;
-	float step = time;
-	while (step > world->smallest_step)
+	float trial_fraction = (first->sweep_fraction < second->sweep_fraction ?
+		first->sweep_fraction : second->sweep_fraction) * 0.5f;
+	float half_interval_fraction = trial_fraction;
+	while (half_interval_fraction > world->minimum_step_fraction)
 	{
-		first->move_to_time(time, input->step_length);
-		second->move_to_time(time, input->step_length);
+		first->move_to_time(trial_fraction, input->step_length);
+		second->move_to_time(trial_fraction, input->step_length);
 		world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
 		world->contact_threshold_listener->threshold = tolerance;
 		output->contacts->size = 0;
-		pair->agent->collect((char *)pair->first - k_havok_pair_member_offset,
-			(char *)pair->second - k_havok_pair_member_offset, input, output);
+		pair->agent->collect(&HAVOK_CONTACT_COLLIDABLE(pair->first)->body,
+			&HAVOK_CONTACT_COLLIDABLE(pair->second)->body, input, output);
 		switch (classify(output, tolerance))
 		{
 		case _contact_search_result_below_tolerance:
-			step *= 0.5f;
-			time -= step;
+			half_interval_fraction *= 0.5f;
+			trial_fraction -= half_interval_fraction;
 			break;
 		case _contact_search_result_acceptable:
 			return;
 		case _contact_search_result_no_contacts:
-			step *= 0.5f;
-			time = step + time;
+			half_interval_fraction *= 0.5f;
+			trial_fraction = half_interval_fraction + trial_fraction;
 			break;
 		}
 	}
-	if (step <= world->smallest_step)
+	if (half_interval_fraction <= world->minimum_step_fraction)
 	{
-		// The fallback returns both bodies to their original times.
+		// If the search that moves both bodies fails, restore each body's own original time.
 		if (classify(output, tolerance) == _contact_search_result_below_tolerance)
 		{
 			pair->search_step = _contact_search_step_failed;
@@ -303,8 +312,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 			second->move_to_time(reached_b, input->step_length);
 			world->contact_threshold_listener->threshold = k_contact_search_fallback_tolerance;
 			output->contacts->size = 0;
-			pair->agent->collect((char *)pair->first - k_havok_pair_member_offset,
-				(char *)pair->second - k_havok_pair_member_offset, input, output);
+			pair->agent->collect(&HAVOK_CONTACT_COLLIDABLE(pair->first)->body,
+				&HAVOK_CONTACT_COLLIDABLE(pair->second)->body, input, output);
 		}
 	}
 }
@@ -355,6 +364,7 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 		// The count and pair list are read after allocation to match the original's code.
 		int const count = pair_count;
 		s_havok_timed_collision_pair *pair = pairs;
+		// The stack array starts with the contact data pointer and its live count.
 		output.contacts = (s_havok_contact_sample_list *)&results;
 		// Test each active pair, running a contact time search when contacts fall below tolerance.
 		for (int index = count - 1; index >= 0; index--, pair++)
@@ -370,8 +380,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 					world->contact_threshold_listener->threshold = separation_tolerance;
 					{
 						// The second body is read first to match the original's code.
-						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
-						void *body_a = (char *)pair->first - k_havok_pair_member_offset;
+						void *body_b = &HAVOK_CONTACT_COLLIDABLE(pair->second)->body;
+						void *body_a = &HAVOK_CONTACT_COLLIDABLE(pair->first)->body;
 						s_havok_contact_search_input *query = (s_havok_contact_search_input *)input;
 						s_havok_contact_search_output *out = &output;
 						pair->agent->collect(body_a, body_b, query, out);
@@ -401,8 +411,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
 					world->contact_threshold_listener->threshold = k_contact_search_fallback_tolerance;
 					{
-						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
-						void *body_a = (char *)pair->first - k_havok_pair_member_offset;
+						void *body_b = &HAVOK_CONTACT_COLLIDABLE(pair->second)->body;
+						void *body_a = &HAVOK_CONTACT_COLLIDABLE(pair->first)->body;
 						s_havok_contact_search_input *query = (s_havok_contact_search_input *)input;
 						s_havok_contact_search_output *out = &output;
 						pair->agent->collect(body_a, body_b, query, out);
@@ -416,8 +426,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 				// Deliver the final collected contacts to the pair's contact handler.
 				{
 					c_havok_pair_contact_receiver *handler = pair->agent->handler;
-					void *body_b = (char *)pair->second - k_havok_pair_member_offset;
-					void *body_a = (char *)pair->first - k_havok_pair_member_offset;
+					void *body_b = &HAVOK_CONTACT_COLLIDABLE(pair->second)->body;
+					void *body_a = &HAVOK_CONTACT_COLLIDABLE(pair->first)->body;
 					s_havok_contact_search_input *query = (s_havok_contact_search_input *)input;
 					s_havok_contact_search_output *out = &output;
 					handler->handle(body_a, body_b, query, out);

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The machines that open and close the portals of a level: which machine has which portal, and which portals start
-   closed. */
+/* Assigns portals to machines and sets their initial open bits when a section of the map (BSP) loads.
+   A portal is an opening between two regions of the level. The BSP lists which machines control
+   the portals and which portals start closed. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -11,24 +12,25 @@
 #include <string.h>
 #include "machine_portals.h"
 #include "object_datum.h"
+#include "placement_identifier.h"
+#include "bit_vector.h"
 
 void machine_portals_apply_initial_flags(void);
 void machine_portals_assign_references(void);
 
-// Prepares the portals of a new BSP: opens all 512, gives the machines the portals they control, and closes
+// Prepares the portals of a new BSP: sets all 512 open bits, gives the machines the portals they control, and closes
 // those that start closed.
 // @retail 0x210df0
 void machine_portals_initialize_for_bsp(void)
 {
-	memset(g_machine_portal_open_bits, 0xff, sizeof(*g_machine_portal_open_bits));
+	memset(g_machine_portal_open_bits->open_bits, 0xff, sizeof(g_machine_portal_open_bits->open_bits));
 	machine_portals_assign_references();
 	machine_portals_apply_initial_flags();
 }
 
 enum
 {
-	k_portal_starts_closed_flag = 8,
-	k_bsp_specific_mapping_source = 0
+	k_portal_starts_closed_flag = 8
 };
 
 // Closes the portals that the BSP marks to start closed.
@@ -42,14 +44,40 @@ void machine_portals_apply_initial_flags(void)
 	{
 		if (structure->portals[i].flags & k_portal_starts_closed_flag)
 		{
-			((dword *)g_machine_portal_open_bits)[i >> 5] &= ~(1 << (i & 0x1f));
+			// Each update clears one bit in a 32-bit word of the byte array.
+			((dword *)g_machine_portal_open_bits->open_bits)[i >> k_bit_vector_dword_shift] &=
+				~(1 << (i & k_bit_vector_dword_mask));
 		}
 	}
 }
 
-struct s_machine_portal_view
+// This view of s_placement_identifier compares type and source as unsigned bytes.
+// In s_object_common_datum they are object_type and placement_source after origin_bsp_index.
+struct s_object_mapping_key
 {
-	byte unknown00[0x1da];
+	long identifier;
+	short origin_bsp_index;
+	byte type;
+	byte source;
+};
+CHECK_SIZE(s_object_mapping_key, sizeof(s_placement_identifier));
+
+/* Each placed machine controls a range of portal references. Its key is the placement identifier
+   described in placement_identifier.h. On the live object it spans identifier and identifier_info
+   in s_object_common_datum. */
+struct s_object_mapping_entry
+{
+	s_object_mapping_key key;
+	short first_portal_reference;
+	short portal_reference_count;
+};
+
+struct s_mapped_object_view
+{
+	byte unknown000[offsetof(s_object_common_datum, identifier)];
+	s_object_mapping_key key;
+	// The key ends just before name_index. The portal fields start at 0x1da in s_machine.
+	byte unknown0ac[0x1da - offsetof(s_object_common_datum, name_index)];
 	short first_portal_reference;
 	short portal_reference_count;
 };
@@ -68,37 +96,12 @@ void machine_portals_clear_references(void)
 
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
-		s_machine_portal_view *object = (s_machine_portal_view *)OBJECT_DATUM_AT(state.iterator.object_index);
+		s_mapped_object_view *object = (s_mapped_object_view *)OBJECT_DATUM_AT(state.iterator.object_index);
 
 		object->first_portal_reference = NONE;
 		object->portal_reference_count = 0;
 	}
 }
-
-struct s_object_mapping_key
-{
-	long identifier;
-	short origin_bsp_index;
-	byte type;
-	byte source;
-};
-
-/* Each placed machine controls a range of portal references. */
-struct s_object_mapping_entry
-{
-	s_object_mapping_key key;
-	short first_portal_reference;
-	short portal_reference_count;
-};
-
-struct s_mapped_object_view
-{
-	byte unknown000[0xa4];
-	s_object_mapping_key key;
-	byte unknown0ac[0x1da - 0xac];
-	short first_portal_reference;
-	short portal_reference_count;
-};
 
 // Gives each machine the portals that the BSP lists for it. Identifier, type and source must match, and for
 // source 0 the originating BSP must match too.
@@ -126,7 +129,7 @@ void machine_portals_assign_references(void)
 			matches &= entry->key.identifier == key->identifier;
 			if (matches)
 			{
-				if (entry->key.source == k_bsp_specific_mapping_source)
+				if (entry->key.source == _placement_source_with_origin_bsp)
 					matches &= entry->key.origin_bsp_index == key->origin_bsp_index;
 				if (matches)
 				{

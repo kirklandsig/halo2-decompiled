@@ -16,8 +16,9 @@
 long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot)
 {
 	long result = 1;
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
-	s_actor_retreat_route *route = (s_actor_retreat_route *)slot->local_variables;
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
+	// The retreat slot holds its route immediately after the behavior header.
+	s_actor_retreat_route *route = &((s_retreat_slot_state *)slot)->route;
 	if (route->threat_actor_index == NONE && actor->threat_prop_ref_index == NONE)
 		goto stop_retreat;
 

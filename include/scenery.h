@@ -43,7 +43,8 @@ short __fastcall scenery_get_lightmap_policy(long scenery_index);
    or two frames or fewer left. */
 long __fastcall scenery_get_animation_frames_left(long object_index);
 
-/* Clear the default animation flag and set it again only if the idle loop starts on the current graph.
+/* Try to start the scenery's idle loop on the current animation graph.
+   Clear the default animation flag and set it again only if the loop starts.
    Scenery creation clears the flag again even if the loop started. */
 void __fastcall scenery_play_default_animation(long scenery_index);
 

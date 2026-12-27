@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// Sets up and shuts down the object system, handles map changes and updates objects as clusters become
-// active or inactive. The game tick starts its object updates at objects_run_tick_updates.
+// Sets up and shuts down the object system, handles map changes and updates objects as clusters
+// (regions of the level joined by portals) become active or inactive.
+// The game tick starts its object updates at objects_run_tick_updates.
 // Also reports weapon noise to the AI and records the time of the last loud shot.
 
 #include "ai_clumps.h"
@@ -75,8 +76,9 @@ s_cluster_partition g_light_visibility_clusters;
 bool g_object_storage_needs_disposal;
 s_loop_allocator *g_object_memory;
 
-// Dispose of widgets and object types before dropping their storage. The game state
-// owns the usual pools, so only separately allocated pools need to be freed here.
+// Shuts down the object system by disposing of its widgets and object types before
+// releasing their storage. The widgets are antennas, cloth and liquids attached to objects.
+// The game state owns the usual pools, so only separately allocated pools need to be freed here.
 // @retail 0xb68c0
 void objects_system_shut_down(void)
 {
@@ -154,6 +156,7 @@ void objects_system_shut_down(void)
 	}
 }
 
+// Returns whether the bit for this cluster is set.
 static __forceinline bool object_cluster_mask_test(dword const *clusters, long index)
 {
 	long word_index = index >> (long)k_cluster_word_shift;
@@ -169,7 +172,8 @@ static __forceinline bool object_cluster_mask_test(dword const *clusters, long i
 // @retail 0xb6d60
 bool object_is_in_clusters(long object_index, dword const *clusters)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+	s_object_header_datum *header =
+		&((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	s_object_common_datum *object = header->object;
 	bool result = false;
 	if ((bool)((object->object_flags >> _object_always_active_bit) & 1))
@@ -204,12 +208,12 @@ void objects_system_begin_map(void)
 	memset(g_object_indices_by_name, k_empty_index_byte, k_scenario_object_name_count * sizeof(long));
 	memset(g_partition_colliding_storage.cluster_first_data_references, k_empty_index_byte,
 		k_maximum_clusters * sizeof(long));
-	data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.cluster_references);
-	data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.data_references);
+	data_make_valid_inlined(g_partition_colliding_storage.cluster_references);
+	data_make_valid_inlined(g_partition_colliding_storage.data_references);
 	memset(g_partition_noncolliding_storage.cluster_first_data_references, k_empty_index_byte,
 		k_maximum_clusters * sizeof(long));
-	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.cluster_references);
-	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.data_references);
+	data_make_valid_inlined(g_partition_noncolliding_storage.cluster_references);
+	data_make_valid_inlined(g_partition_noncolliding_storage.data_references);
 
 	// Reset per-map counters and script settings. The game clears unknown0c and unknown10
 	// at the start of each map and never reads either field.
@@ -224,6 +228,7 @@ void objects_system_begin_map(void)
 	state->first_garbage_index = NONE;
 }
 
+// Marks the pool invalid without releasing its storage.
 static inline void invalidate_record_pool(void *storage)
 {
 	s_record_pool *pool = (s_record_pool *)storage;
@@ -254,7 +259,7 @@ void objects_system_end_map(void)
 		while (index != NONE)
 		{
 			object_free(index);
-			long next = index == NONE ? 0 : (index & 0xffff) + 1;
+			long next = index == NONE ? 0 : (index & k_record_pool_index_mask) + 1;
 			index = data_datum_index(pool, record_pool_get_next_used_index(pool, next));
 		}
 		pool->valid = false;
@@ -299,7 +304,8 @@ void objects_update_after_physics()
 	for (long i = 0; i < carrier_count; i++)
 	{
 		long object_index = carrier_indices[i];
-		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+		s_object_header_datum *header =
+			&((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 		if ((header->flags & k_object_header_late_update) && !(header->flags & k_object_header_deferred))
 		{
 			object_update_after_physics(object_index);
@@ -332,7 +338,8 @@ void objects_run_tick_updates()
 	for (long i = 0; i < carrier_count; i++)
 	{
 		long object_index = carrier_indices[i];
-		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+		s_object_header_datum *header =
+			&((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 		if ((header->flags & k_object_header_active) && (header->flags & k_object_header_awake) &&
 			!(header->flags & k_object_header_deferred))
 		{
@@ -353,7 +360,8 @@ void objects_run_tick_updates()
 		if ((header->flags & k_object_header_active) && (header->flags & k_object_header_awake) &&
 			!(header->flags & k_object_header_deferred))
 		{
-			s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[iterator.datum_index & 0xffff].object;
+			s_object_common_datum *object =
+				((s_object_header_datum *)g_object_headers->data)[iterator.datum_index & k_object_pool_index_mask].object;
 			if (!TEST_FIELD_BIT(object->in_carrier_list_word))
 				object_tick_before_physics(iterator.datum_index);
 		}
@@ -403,8 +411,10 @@ void objects_finish_tick()
 	objects_collect_garbage();
 }
 
-// Activates registered objects that pass the active cluster test, including those in clusters that stayed active.
-// It deactivates active objects that fail the test or marks them for deletion, except for client copies.
+// Checks each registered object against the current set of active clusters, even if its cluster stayed active.
+// An inactive object that passes becomes active if it has a cluster and no parent.
+// An active object that fails becomes inactive or gets marked for deletion, except for client copies.
+// The previous set and the count are unused callback arguments.
 // @retail 0xb6df0
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count)
 {
@@ -423,7 +433,8 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
 			{
 				if (!active)
 				{
-					s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].object;
+					s_object_common_datum *object =
+						((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 					if (!simulation_object_is_client_copy(object_index))
 					{
 						if ((bool)((object->object_flags >> _object_delete_on_deactivation_bit) & 1))
@@ -438,7 +449,8 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
 			}
 			else if (active)
 			{
-				s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].object;
+				s_object_common_datum *object =
+					((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 				object_make_active(object_index);
 				havok_component_mark_islands_cluster_entered(object->havok_component_index);
 			}
@@ -468,7 +480,8 @@ void unit_report_weapon_noise(long unit_index, long loudness, long priority)
 	long const *priority_reference = &priority;
 	if (unit_index != NONE)
 	{
-		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[unit_index & 0xffff];
+		s_object_header_datum *header =
+			&((s_object_header_datum *)g_object_headers->data)[unit_index & k_object_pool_index_mask];
 		long type_mask = 1;
 		if ((type_mask << header->type) & k_object_unit_mask)
 			ai_report_weapon_noise(unit_index, *priority_reference, loudness);

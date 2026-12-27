@@ -488,8 +488,9 @@ bool decal_update_lifetime(long decal_index)
 	return result;
 }
 
-// Updates the first decal. If the group survives, its copies receive the first decal's opacity from
-// before this update, so their fade lags by one update.
+// Updates the group's lifetime and fade if decal_index names the group head. Does nothing for a copy.
+// If the group survives, its copies receive the head's opacity from before this update, so their
+// fade lags by one update.
 // @retail 0x17cc60
 void decal_group_update_fade(long decal_index)
 {

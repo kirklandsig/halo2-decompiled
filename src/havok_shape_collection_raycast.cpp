@@ -4,6 +4,7 @@
 
 #include "havok_timer_marks.h"
 #include "havok_shape_collection.h"
+#include "havok_tree_commands.h"
 
 // Returns true if the ray hits any child that the filter accepts.
 // The cast continues after a hit, and every child gets the same hit record. Most shapes report a hit only up to the
@@ -13,7 +14,7 @@
 c_havok_ray_test_result c_havok_shape_collection::havok_collection_cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
 	havok_timer_try_append("TthkShapeCollection::castRay");
-	__declspec(align(16)) char buffer[0x100];
+	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
 	c_havok_ray_test_result result;
 	result.value = 0;
 	if (ray->filter == 0)

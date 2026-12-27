@@ -215,7 +215,7 @@ struct s_game_variant
 			dword tiebreaker_enabled : 1;
 			dword allows_no_team : 1;
 			dword allows_team_switching : 1;
-			dword flags_bits7 : 25;
+			dword remaining_rule_flags : 25;  /* bits 7 through 31, starting with friendly fire */
 		};
 	};
 	long round_limit;  /* 0..3 play 1, 2, 4 or 6 rounds. 4..6 end at 2, 3 or 4 wins. */
@@ -322,10 +322,10 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 
 	// The saved name has less room than the translation buffer.
 	name[0] = 0;
-	if (g_globals_tag && g_globals_tag->index != NONE)
+	if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE)
 	{
 		s_multiplayer_globals_element *elements =
-			((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes)->universal;
+			((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->universal;
 
 		if (elements->string_list_tag_index != NONE)
 		{

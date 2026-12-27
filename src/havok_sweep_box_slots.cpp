@@ -3,6 +3,13 @@
 // Inserting or removing a box can shift each remaining endpoint by up to two slots.
 // Each true comparison contributes -1 to a slot's change. Insertion subtracts the sum and removal adds it.
 #include <mmintrin.h>
+#include "havok_axis_sweep.h"
+
+enum
+{
+	k_havok_sweep_keep_x_change = 0xffff,
+	k_havok_sweep_discard_owner_change = 0
+};
 
 // The first four words hold lower y, lower z, upper y and upper z. The second half holds both
 // x slots followed by the owner. In both loops, 0xffff keeps the changes in the two x lanes.
@@ -25,25 +32,26 @@ void c_havok_sweep_index_updater::havok_sweep_shift_slots_up(s_havok_sweep_box_s
 {
 	s_havok_sweep_box_slots lower, upper;
 	__declspec(align(16)) __m64 mask;
-	lower.words[5] = lower.words[4] = limits[4] - 1;
-	lower.words[2] = lower.words[0] = limits[0] - 1;
-	lower.words[3] = lower.words[1] = limits[1] - 1;
-	upper.words[5] = upper.words[4] = limits[5] - 2;
+	lower.words[5] = lower.words[4] = limits[_havok_sweep_slot_lower_x] - 1;
+	lower.words[2] = lower.words[0] = limits[_havok_sweep_slot_lower_y] - 1;
+	lower.words[3] = lower.words[1] = limits[_havok_sweep_slot_lower_z] - 1;
+	upper.words[5] = upper.words[4] = limits[_havok_sweep_slot_upper_x] - 2;
 	unsigned short upper_y;
-	upper_y = limits[2] - 2;
+	upper_y = limits[_havok_sweep_slot_upper_y] - 2;
 	upper.words[0] = upper_y;
-	upper.words[1] = limits[3] - 2;
-	upper.words[3] = limits[3] - 2;
+	upper.words[1] = limits[_havok_sweep_slot_upper_z] - 2;
+	upper.words[3] = limits[_havok_sweep_slot_upper_z] - 2;
 	upper.words[2] = upper_y;
-	s_havok_sweep_box_slots *end = (s_havok_sweep_box_slots *)boxes + count;
+
+	s_havok_sweep_box_slots *end = boxes + count;
 	s_havok_sweep_box_slots *input = boxes;
 	s_havok_sweep_box_slots *output;
 	output = boxes;
 	for (; !(input >= end); ++input, ++output)
 	{
-		mask.m64_u16[1] = mask.m64_u16[0] = 0xffff;
+		mask.m64_u16[1] = mask.m64_u16[0] = k_havok_sweep_keep_x_change;
 		__m64 x_changes = _m_pcmpgtw(input->x_and_owner(), lower.x_and_owner());
-		mask.m64_u16[3] = mask.m64_u16[2] = 0;
+		mask.m64_u16[3] = mask.m64_u16[2] = k_havok_sweep_discard_owner_change;
 		x_changes = _m_paddw(x_changes, _m_pcmpgtw(input->x_and_owner(), upper.x_and_owner()));
 		x_changes = _m_pand(x_changes, mask);
 		__m64 yz_changes = _m_paddw(_m_pcmpgtw(input->yz_slots(), lower.yz_slots()),
@@ -60,27 +68,29 @@ void c_havok_sweep_index_updater::havok_sweep_shift_slots_down(s_havok_sweep_box
 {
 	s_havok_sweep_box_slots lower, upper;
 	__declspec(align(16)) __m64 mask;
-	lower.words[5] = lower.words[4] = limits[4];
-	lower.words[2] = lower.words[0] = limits[0];
-	lower.words[3] = lower.words[1] = limits[1];
-	upper.words[5] = upper.words[4] = limits[5];
+	lower.words[5] = lower.words[4] = limits[_havok_sweep_slot_lower_x];
+	lower.words[2] = lower.words[0] = limits[_havok_sweep_slot_lower_y];
+	lower.words[3] = lower.words[1] = limits[_havok_sweep_slot_lower_z];
+	upper.words[5] = upper.words[4] = limits[_havok_sweep_slot_upper_x];
 	unsigned short upper_y;
-	upper_y = limits[2];
+	upper_y = limits[_havok_sweep_slot_upper_y];
 	upper.words[0] = upper_y;
+	// The mask discards both comparisons against the owner word.
 	lower.x_and_owner().m64_i32[1] = -1;
-	upper.words[1] = limits[3];
-	upper.words[3] = limits[3];
+	upper.words[1] = limits[_havok_sweep_slot_upper_z];
+	upper.words[3] = limits[_havok_sweep_slot_upper_z];
 	upper.words[2] = upper_y;
 	upper.x_and_owner().m64_i32[1] = -1;
-	s_havok_sweep_box_slots *end = (s_havok_sweep_box_slots *)boxes + count;
+
+	s_havok_sweep_box_slots *end = boxes + count;
 	s_havok_sweep_box_slots *input = boxes;
 	s_havok_sweep_box_slots *output;
 	output = boxes;
 	for (; !(input >= end); ++input, ++output)
 	{
-		mask.m64_u16[1] = mask.m64_u16[0] = 0xffff;
+		mask.m64_u16[1] = mask.m64_u16[0] = k_havok_sweep_keep_x_change;
 		__m64 x_changes = _m_pcmpgtw(input->x_and_owner(), lower.x_and_owner());
-		mask.m64_u16[3] = mask.m64_u16[2] = 0;
+		mask.m64_u16[3] = mask.m64_u16[2] = k_havok_sweep_discard_owner_change;
 		x_changes = _m_paddw(x_changes, _m_pcmpgtw(input->x_and_owner(), upper.x_and_owner()));
 		x_changes = _m_pand(x_changes, mask);
 		__m64 yz_changes = _m_paddw(_m_pcmpgtw(input->yz_slots(), lower.yz_slots()),

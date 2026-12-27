@@ -1,4 +1,4 @@
-/* When the game builds a local matchmaking file, it fills seven slots with built-in hoppers. */
+/* When the game builds a local matchmaking file, it fills seven slots with built-in hoppers (matchmaking playlists). */
 
 #ifndef MATCHMAKING_HOPPER_DEFAULTS_H
 #define MATCHMAKING_HOPPER_DEFAULTS_H

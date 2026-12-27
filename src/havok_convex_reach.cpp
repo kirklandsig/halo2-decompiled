@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A convex shape's reach along a unit direction is the projection of its support vertex plus its radius.
+// A convex shape's reach along a unit direction is the projection of its support vertex
+// (the vertex farthest along the direction) plus its radius.
 
 #include "convex_shape_queries.h"
 #include "havok_shuffle_orders.h"

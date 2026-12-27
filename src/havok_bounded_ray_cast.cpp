@@ -24,24 +24,22 @@ struct s_havok_shape_local_ray
 	void const *filter;
 };
 
-// A collision shape reports ray hits through its tenth virtual method, called cast_ray here.
-// The nine slots keep its place in the table. In order they stand for the destructor, copy_name,
-// set_name, get_type_descriptor, add_referenced_object, shape_kind, get_bounds, reach and the
-// single-hit cast_ray. See c_shape_query_base in shape_query_base.h.
+// collect_hit reports hits to a callback. single_hit_cast tests for one hit. The earlier entries only hold their places here,
+// so their signatures are omitted. c_shape_query_base declares the full interface.
 class c_havok_bounded_ray_target
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	// casts a ray against the shape and reports the hits to the callback
-	virtual void cast_ray(s_havok_shape_local_ray const *ray, s_havok_bounded_ray_body const *body, c_query_callback *callback) const {}
+	virtual void destructor_slot() {}
+	virtual void copy_name() {}
+	virtual void set_name() {}
+	virtual void get_type_descriptor() {}
+	virtual void add_referenced_object() {}
+	virtual void shape_kind() {}
+	virtual void get_bounds() {}
+	virtual void reach() {}
+	virtual void single_hit_cast() {}
+	// Reports ray hits on this shape to the callback.
+	virtual void collect_hit(s_havok_shape_local_ray const *ray, s_havok_bounded_ray_body const *body, c_query_callback *callback) const {}
 };
 
 struct s_havok_bounded_ray_body
@@ -103,7 +101,7 @@ void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query
 			c_query_transform const &transform = (*body)->motion->transform;
 			local.from = havok_ray_endpoint_to_local(transform, ray->from);
 			local.to = havok_ray_endpoint_to_local(transform, ray->to);
-			shape->cast_ray(&local, *body, callback);
+			shape->collect_hit(&local, *body, callback);
 		}
 	}
 }

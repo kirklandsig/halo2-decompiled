@@ -42,7 +42,8 @@ struct s_saved_weapon_state
 CHECK_SIZE(s_saved_weapon_state, 8);
 
 /* Each player carries two campaign loadouts. The first starting location selects the alternate loadout
-   if its representation_index is 1. Otherwise, including when there are no starting locations, use slot 0. */
+   if its campaign player model (representation_index) is 1. Otherwise, including when there are no
+   starting locations, use slot 0. */
 struct s_player_loadout
 {
 	byte valid; /* false leaves the unit's starting equipment alone */
@@ -99,7 +100,7 @@ struct s_game_options
 	long campaign_id; /* NONE until a campaign is selected */
 	long map_id; /* NONE until a map is selected */
 	char map_path[k_map_path_length];
-	short starting_bsp_index; /* first structure to load, 0 to 15 */
+	short starting_bsp_index; /* first section of the level's geometry (structure BSP) to load, 0 to 15 */
 	byte unknown122[2];
 	/* The running game never tests this flag. */
 	bool unused_option_flag; /* cleared by game_options_apply */

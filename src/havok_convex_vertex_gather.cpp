@@ -25,13 +25,13 @@ void c_convex_shape::get_first_vertex(__m128 *out) const
 // Offsets start after the 16-byte shape header. The low bits of each vertex's fourth lane
 // carry its offset back to the search as a vertex ID.
 // @retail 0x2dddb0
-void c_convex_shape::gather(const unsigned short *offsets, int count, __m128 *out) const
+void c_convex_shape::gather(const unsigned short *vertex_ids, int count, __m128 *out) const
 {
 	for (int remaining = count - 1; remaining >= 0; remaining--)
 	{
-		*out = *(const __m128 *)((const char *)this + (long)sizeof(c_convex_shape) + *offsets);
-		((unsigned long *)out)[3] = *offsets | k_havok_vertex_id_float_tag;
+		*out = *(const __m128 *)((const char *)this + (long)sizeof(c_convex_shape) + *vertex_ids);
+		((unsigned long *)out)[3] = *vertex_ids | k_havok_vertex_id_float_tag;
 		out++;
-		offsets++;
+		vertex_ids++;
 	}
 }

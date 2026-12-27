@@ -46,23 +46,22 @@ void __stdcall biped_get_autoaim_capsule(point3f *bottom, vector3f *axis, long, 
 }
 bool __stdcall collision_trace_line(long, point3f const *, vector3f const *, long, long, s_collision_test_result *hit)
 {
-	((s_view_ray_collision *)hit)->point = { k_shot_view_ray_length, 0, 0 };
+	hit->point = { k_shot_view_ray_length, 0, 0 };
 	return false;
 }
 
 static void port_test(void)
 {
-	static s_aim_player player;
+	static s_player_datum player;
 	static s_record_pool players, objects;
-	static s_aim_object_header headers[3];
-	static s_aim_object units[NUMBEROF(headers)];
+	static s_object_header_datum headers[3];
+	static s_unit_record units[NUMBEROF(headers)];
 	static s_tag_instance tag;
 	/* Tag zero supplies both the weapon limits and the target biped's flags and range. */
 	static union
 	{
 		s_aim_assist_weapon_definition weapon;
-		s_target_link_definition target;
-		s_candidate_unit_definition biped;
+		s_biped_definition biped;
 	} definition;
 	static s_current_game game;
 	static s_game_time_globals time;
@@ -77,14 +76,14 @@ static void port_test(void)
 	for (int i = 0; i < NUMBEROF(headers); i++)
 	{
 		headers[i].object = &units[i];
-		((s_unit_view *)&units[i])->parent_index = NONE;
+		units[i].parent_index = NONE;
 	}
 
 	/* Object 0 is the shooter, object 1 its weapon and object 2 the target. */
 	g_tag_instances = &tag;
 	tag.bytes = (byte *)&definition;
-	s_aim_assist_unit_weapons *unit = (s_aim_assist_unit_weapons *)units;
-	unit->weapons[0] = 1;
+	s_unit_record *unit = units;
+	unit->weapon_object_indices[0] = 1;
 	unit->secondary_weapon_index = NONE;
 	s_unit_aim_target aim = {};
 	aim.target_object_index = 2;

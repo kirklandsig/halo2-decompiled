@@ -2,10 +2,14 @@
 // The builders of joints and contacts give the physics solver rows, which describe the constraints, and a
 // stream of operations, which tells how to use the rows. The writers here append joint headers, contact
 // modifiers and callbacks to the stream. The row cursors let the solver walk over the rows apart from it.
+// The spring error writer counts backward from the next free vector to update an earlier linear row.
 // An opcode is the first word of an operation. It packs the rows that the operation uses above bit 15, the
 // size in bytes in bits 8 through 15 and the kind in the low byte. havok_solver_rows.h has the values.
 #include "havok_solver_operation_writers.h"
 #include "havok_solver_dispatch.h"
+#include "layout_checks.h"
+
+#define k_havok_operation_size_shift 8
 
 // This view of s_havok_constraint_operation_header takes the results and the bodies as the numbers that the
 // writers get.
@@ -60,7 +64,7 @@ void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, lon
 	void const *input, s_havok_contact_operation_cursors *output)
 {
 	s_havok_callback_operation *ops = (s_havok_callback_operation *)output->ops;
-	ops->opcode = ((payload_bytes + (long)offsetof(s_havok_callback_operation, data)) << 8) | k_havok_callback_opcode;
+	ops->opcode = ((payload_bytes + (long)offsetof(s_havok_callback_operation, data)) << k_havok_operation_size_shift) | k_havok_callback_opcode;
 	ops->function = (void *)callback;
 	unsigned char *payload = (unsigned char *)ops->data;
 	output->ops = (unsigned long *)(payload + payload_bytes);
@@ -69,12 +73,13 @@ void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, lon
 
 // Scales the spring length error and writes it into an earlier linear constraint row.
 // The row count runs backward from the next free row. The error is the rest length minus the measured distance.
-// The fourth component of a row's first vector is its error. solver_input is an s_havok_constraint_row_input,
+// The fourth component of a linear row's first vector is its error. solver_input is an s_havok_constraint_row_input,
 // whose fourth word is the error scale.
 // @retail 0x31e740
 void __cdecl havok_solver_set_spring_error(float length_error, __m128 const *solver_input, s_havok_joint_operation_cursors const *output, long rows_back)
 {
-	(output->term - rows_back * k_havok_linear_row_vectors)->m128_f32[3] = length_error * solver_input->m128_f32[3];
+	(output->term - rows_back * k_havok_linear_row_vectors)->m128_f32[k_havok_row_error_lane] =
+		length_error * ((s_havok_constraint_row_input const *)solver_input)->error_scale;
 }
 
 // Writes the header that starts a joint and moves the operation cursor past it. The header names the two

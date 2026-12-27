@@ -2,11 +2,13 @@
 /* Tag functions: curves in the tags that turn an input into a number or a color. A function is a block of
    bytes: a header (s_function_header), then the parameters of its type, once for each range. A function has
    one range, or two that the caller blends between.
-   tag_function_evaluate_fraction holds the curves themselves and gives a fraction from 0 to 1.
+   The public calls also accept generic tag blocks (s_tag_data). The s_function_data view names the header
+   at the same address. tag_function_evaluate_fraction holds the curves themselves and gives a fraction from 0 to 1.
    tag_function_evaluate turns that into a number, tag_function_get_packed_color into a color. */
 
 #include "square_root_estimate.h"
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "x87_round.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -16,6 +18,7 @@
 #include "shader_pass_parameters.h"
 #include "color_conversion.h"
 #include "tag_function_data.h"
+#include "estimate_instructions.h"
 
 // How many reals each type of function has per range, and the numbers that go with the points and the colors.
 // A linear range starts with two points.
@@ -88,11 +91,7 @@ static __forceinline real square_root_ratio_approximate(real numerator, real div
 
 	__asm
 	{
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the PC version's own routine for this instruction */
-		PORT_RSQRTSS_XMM0_FROM(denominator)
-#else
-		rsqrtss xmm0, denominator
-#endif
+		ESTIMATE_INVERSE_ROOT_XMM0_FROM(denominator)
 		movss reciprocal, xmm0
 	}
 	return root * reciprocal;
@@ -113,12 +112,12 @@ static inline real interpolate_linear(real first, real second, real fraction)
 // Finds a control point of one range of a function whose parameters start with points: the linear types and
 // the splines. Returns NULL for other types.
 // @retail 0x13bec0
-point2f *tag_function_get_control_point(s_tag_data const *function, byte range_index, byte point_index)
+point2f *tag_function_get_control_point(s_function_data const *function, byte range_index, byte point_index)
 {
-	byte type = ((s_function_header *)function->address)->type;
+	byte type = function->header->type;
 	if (type >= _function_linear && (type <= _function_multi_spline || type == _function_spline_with_input_power))
 	{
-		s_function_header *header = (s_function_header *)function->address;
+		s_function_header *header = function->header;
 		return (point2f *)((real *)(header + 1) + g_tag_function_parameter_count_table[header->type] * range_index +
 			point_index * (long)k_control_point_width);
 	}
@@ -131,12 +130,12 @@ point2f *tag_function_get_control_point(s_tag_data const *function, byte range_i
 // @retail 0x13b390
 real tag_function_evaluate_fraction(void const *function, real input, real range)
 {
-	s_tag_data const *tag_data = (s_tag_data const *)function;
+	s_function_data const *tag_data = (s_function_data const *)function;
 	real result = 0.0f;
 
-	if (tag_data->address && tag_data->size > 0)
+	if (tag_data->header && tag_data->size > 0)
 	{
-		s_function_header const *header = (s_function_header const *)tag_data->address;
+		s_function_header const *header = tag_data->header;
 		real const *parameters = (real const *)(header + 1);
 
 		// Evaluate the first range, then blend in the second if the tag supplies one.
@@ -166,8 +165,8 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			{
 				parameters += (long)k_transition_parameters;
 				transition = curve_evaluate_transition(input, header->curve_types[1]);
-				real high = (parameters[1] - parameters[0]) * transition + parameters[0];
-				result = interpolate_linear(result, high, range);
+				real second_result = (parameters[1] - parameters[0]) * transition + parameters[0];
+				result = interpolate_linear(result, second_result, range);
 			}
 			break;
 		}
@@ -188,17 +187,17 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				parameters += (long)k_exponent_parameters;
-				real high;
+				real second_result;
 				exponent = parameters[2];
 				if (fabs(exponent) < k_function_epsilon || (0.0f > exponent && fabs(input) < k_function_epsilon))
 				{
-					high = 1.0f;
+					second_result = 1.0f;
 				}
 				else
 				{
-					high = (real)((parameters[1] - parameters[0]) * pow(input, exponent) + parameters[0]);
+					second_result = (real)((parameters[1] - parameters[0]) * pow(input, exponent) + parameters[0]);
 				}
-				result = interpolate_linear(result, high, range);
+				result = interpolate_linear(result, second_result, range);
 			}
 			break;
 		}
@@ -212,8 +211,8 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			{
 				parameters += (long)k_periodic_parameters;
 				wave = curve_evaluate_periodic(header->curve_types[1], parameters[0] * input + parameters[1]);
-				real high = (parameters[3] - parameters[2]) * wave + parameters[2];
-				result = interpolate_linear(result, high, range);
+				real second_result = (parameters[3] - parameters[2]) * wave + parameters[2];
+				result = interpolate_linear(result, second_result, range);
 			}
 			break;
 		}
@@ -249,9 +248,9 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 				second_fraction = 0.0f > progress ? 0.0f : (progress > 1.0f ? 1.0f : progress);
 				progress = (input - KEY_TERM(starts, 3)) * KEY_TERM(inverse_lengths, 3);
 				third_fraction = 0.0f > progress ? 0.0f : (progress > 1.0f ? 1.0f : progress);
-				real high = KEY_TERM(heights, 3) * third_fraction + KEY_TERM(heights, 2) * second_fraction +
+				real second_result = KEY_TERM(heights, 3) * third_fraction + KEY_TERM(heights, 2) * second_fraction +
 					KEY_TERM(heights, 1) * first_fraction + KEY_TERM(heights, 0);
-				result = interpolate_linear(result, high, range);
+				result = interpolate_linear(result, second_result, range);
 			}
 			break;
 		}
@@ -320,8 +319,8 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 					t2 = t * t;
 					t3 = t2 * t;
 				}
-				real high = coefficients[1] * t2 + coefficients[2] * t + coefficients[0] * t3 + coefficients[3];
-				result = interpolate_linear(result, high, range);
+				real second_result = coefficients[1] * t2 + coefficients[2] * t + coefficients[0] * t3 + coefficients[3];
+				result = interpolate_linear(result, second_result, range);
 			}
 			break;
 		}
@@ -342,7 +341,7 @@ done:
 // @retail 0x13bb40
 real tag_function_scale_to_bounds(s_tag_data const *function, real fraction)
 {
-	s_function_header const *header = (s_function_header const *)function->address;
+	s_function_header const *header = ((s_function_data const *)function)->header;
 	if (!(header->flags & k_function_output_kind_mask))
 	{
 		real lo = header->bounds.lo;
@@ -361,7 +360,7 @@ real tag_function_evaluate(s_tag_data const *function, real input, real range)
 	if (function->address && function->size > 0)
 	{
 		real value = tag_function_evaluate_fraction(function, input, range);
-		s_function_header const *header = (s_function_header const *)function->address;
+		s_function_header const *header = ((s_function_data const *)function)->header;
 		if (!(header->flags & k_function_output_kind_mask))
 		{
 			real lo = header->bounds.lo;
@@ -414,10 +413,10 @@ static __forceinline dword pixel32_interpolate(real fraction, dword second, dwor
 // Two colors use entries 0 and 3. Three use 0, 1 and 3. The colors are spaced evenly.
 // Returns white if the function has no data.
 // @retail 0x13bc00
-dword tag_function_get_packed_color(s_tag_data const *function, real input)
+dword tag_function_get_packed_color(s_tag_data const *function, real fraction)
 {
 	dword result = k_opaque_white;
-	s_function_header const *header = (s_function_header const *)function->address;
+	s_function_header const *header = ((s_function_data const *)function)->header;
 
 	if (header && function->size > 0)
 	{
@@ -430,7 +429,7 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 			goto done;
 		}
 
-		input = 0.0f > input ? 0.0f : (input > 1.0f ? 1.0f : input);
+		fraction = 0.0f > fraction ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
 
 		// Scalar output uses equal RGB channels. Color output interpolates between adjacent stops.
 		switch (header->flags >> k_function_output_shift)
@@ -438,7 +437,7 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 
 		case _function_output_scalar:
 		{
-			byte intensity = (byte)real_to_long(input * k_color_channel_max);
+			byte intensity = (byte)real_to_long(fraction * k_color_channel_max);
 			result = k_opaque_black | (intensity << (long)k_red_shift) | (intensity << (long)k_green_shift) | intensity;
 			goto done;
 		}
@@ -448,20 +447,20 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 			goto done;
 
 		case _function_output_color_2:
-			result = pixel32_interpolate(input, header->colors[3], header->colors[0]);
+			result = pixel32_interpolate(fraction, header->colors[3], header->colors[0]);
 			goto done;
 
 		case _function_output_color_3:
 		{
 			// The middle stop uses slot one. The last stop skips slot two.
-			input *= k_three_color_input_scale;
-			long segment = real_floored_to_long(input);
-			input -= segment;
+			fraction *= k_three_color_input_scale;
+			long segment = real_floored_to_long(fraction);
+			fraction -= segment;
 			dword start_color;
 			dword end_color;
 			if (segment >= k_three_color_segments)
 			{
-				input = 1.0f;
+				fraction = 1.0f;
 				goto upper;
 			}
 			if (segment == 0)
@@ -475,22 +474,22 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 				start_color = header->colors[1];
 				end_color = header->colors[3];
 			}
-			result = pixel32_interpolate(input, end_color, start_color);
+			result = pixel32_interpolate(fraction, end_color, start_color);
 			goto done;
 		}
 
 		case _function_output_color_4:
 		{
 			// At the upper endpoint use the end of the last segment.
-			input *= k_four_color_input_scale;
-			long segment = real_floored_to_long(input);
-			input -= segment;
+			fraction *= k_four_color_input_scale;
+			long segment = real_floored_to_long(fraction);
+			fraction -= segment;
 			if (segment >= k_four_color_segments)
 			{
-				input = 1.0f;
+				fraction = 1.0f;
 				segment = k_four_color_segments - 1;
 			}
-			result = pixel32_interpolate(input, header->colors[segment + 1], header->colors[segment]);
+			result = pixel32_interpolate(fraction, header->colors[segment + 1], header->colors[segment]);
 			goto done;
 		}
 		}
@@ -506,11 +505,11 @@ color4f const *g_color_argb_white = &g_color_opaque_white;
 
 // Maps a fraction to a color as tag_function_get_packed_color does, but gives it as three reals.
 // @retail 0x13be80
-void tag_function_get_color(s_tag_data const *function, real input, color3f *color)
+void tag_function_get_color(s_tag_data const *function, real fraction, color3f *color)
 {
 	if (function->address && function->size > 0)
 	{
-		unpack_color3f(tag_function_get_packed_color(function, input), color);
+		unpack_color3f(tag_function_get_packed_color(function, fraction), color);
 	}
 	else
 	{

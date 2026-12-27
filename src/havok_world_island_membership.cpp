@@ -29,7 +29,8 @@ struct s_havok_island_member_entity
 	c_havok_entity_island *island;
 };
 
-// The seventh virtual function lists the entities that the action connects.
+// Only the last two slots have known action methods. The island calls apply_action before bodies move.
+// The seventh method lists the entities that the action connects.
 class c_havok_world_action
 {
 public:
@@ -38,7 +39,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void apply_action_slot() {}
 	virtual void entities(void *list) {}
 
 	unsigned short size_and_flags;
@@ -99,7 +100,7 @@ void c_havok_world_island_membership::havok_entity_detach_from_island(c_havok_in
 			active_islands.data[island->index]->index = island->index;
 			active_islands.size--;
 		}
-		((c_havok_island_cleanup_target *)island)->destroy(1);
+		((c_havok_island_cleanup_target *)island)->destroy(k_havok_island_destructor_free_flag);
 	}
 	// The queue holds each entity until its listener, constraint and action lists are compacted.
 	for (int i = 0; i < pending_compactions.size; i++)
@@ -115,7 +116,7 @@ void c_havok_world_island_membership::havok_entity_detach_from_island(c_havok_in
 			}
 			else
 			{
-				((c_havok_island_cleanup_target *)object)->destroy(1);
+				((c_havok_island_cleanup_target *)object)->destroy(k_havok_island_destructor_free_flag);
 			}
 		}
 	}

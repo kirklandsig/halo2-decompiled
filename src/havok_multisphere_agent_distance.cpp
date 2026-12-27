@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
 #include "havok_multisphere_query.h"
 
-// Each child agent finds the closest points between its sphere and the other shape.
+// Finds the closest points between each stored sphere of the multisphere and the other body.
+// Each child agent tests a temporary sphere placed at its world center.
 // The entry selects the sphere, but the child key counts down as the entries advance.
 // @retail 0x2e7f30
 void c_havok_multisphere_agent::havok_multisphere_agent_closest_points(s_havok_transform_agent_side const *multisphere_body,

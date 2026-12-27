@@ -213,7 +213,7 @@ short transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, s
 	return result;
 }
 
-// Keep the connected send out of line in the original compiler.
+// Send bytes to the connected peer. Keep this function out of line in the original compiler.
 __declspec(noinline) short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
 // Sends bytes to the connected peer. Returns the byte count or an e_transport_result.

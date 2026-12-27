@@ -1,13 +1,14 @@
 // @flags /O2 /GL-
 // A sphere accumulates forces and torques until the next step. The step applies gravity and damping
-// and clears both accumulators.
+// and clears both accumulators. When the solver runs, write_state also supplies the new velocities.
+#include "havok_shuffle_orders.h"
 #include "sphere_motion.h"
 #include <xmmintrin.h>
 
 inline __m128 havok_sphere_step_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
 inline float havok_sphere_damping_maximum(float a, float b)
@@ -18,8 +19,8 @@ inline float havok_sphere_damping_maximum(float a, float b)
 inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_yzx), _mm_shuffle_ps(b, b, k_shuffle_zxy)),
+		_mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_zxy), _mm_shuffle_ps(b, b, k_shuffle_yzx)));
 }
 
 // Adds a force that acts at a point of the world. It turns the sphere only if its line of action misses the
@@ -56,7 +57,7 @@ void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *g
 	angular_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - delta_time * angular_damping)));
 }
 
-// A point force adds its moment directly to the sphere's torque accumulator.
+// Add the torque that push_at calculates from the force and its point of application.
 inline void c_havok_sphere_motion::add_point_torque(__m128 const &added_torque)
 {
 	c_havok_sphere_motion::add_torque(added_torque);
@@ -69,6 +70,7 @@ void c_havok_sphere_motion::add_force(__m128 const &vector)
 	((c_motion_solver_view *)this)->add_force(vector);
 }
 
+// Applies the accumulated forces, writes this sphere's solver state and returns the next output slot.
 void *c_havok_sphere_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	return ((c_motion_solver_view *)this)->write_state(step, gravity, out);

@@ -23,12 +23,11 @@
 #include "font_character_loading.h"
 #include "fixed_hash_table.h"
 #include "fixed_hash_table_layout.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
 
 CHECK_OFFSET(hash_table, allocator, 0x34);
 
+// Allocates an empty hash table for up to maximum_count entries and returns NULL if allocation fails.
 // Keep the allocation call out of line as in fixed_hash_table.cpp.
 __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	dword (__stdcall *hash_proc)(const void *key), bool (__stdcall *compare_proc)(const void *key_a, const void *key_b),
@@ -42,6 +41,7 @@ enum
 	k_maximum_cached_characters = 0x200,
 	k_maximum_predicted_characters = 0x100,
 	k_character_hash_bucket_count = 0x400,
+	k_character_hash_file_multiplier = 3,
 	k_byte_alignment_bits = 0,
 	k_font_cache_protected_age = 1, /* a character or its pixels stay if last used this many frames ago or fewer */
 	k_font_pixels_page_shift = 4,
@@ -95,6 +95,7 @@ long g_font_cache_frame_count;
 #define PHYSICAL_BLOCK(datum_index) \
 	(&((s_physical_block *)g_font_cache_pixel_allocator->blocks->data)[(datum_index) & k_record_pool_index_mask])
 
+// Yields to other threads until the background read finishes.
 static __forceinline void async_wait(bool volatile *done)
 {
 	if (!*done)
@@ -143,7 +144,8 @@ PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index);
 PRIVATE long font_cache_read(long file_index, void *buffer, long size, dword offset, long priority, dword *bytes_read,
 	bool volatile *done);
 
-// Allow failed allocations to retry this frame. The font cache resets the limits in a loop.
+// Advances the pixel cache clock and lets failed allocations retry this frame.
+// The loop differs from the unrolled reset in physical_memory_new_frame to match the original code.
 static inline void font_pixels_memory_new_frame(s_page_cache_allocator *physical)
 {
 	if (physical->time == k_page_cache_maximum_time)
@@ -192,7 +194,8 @@ void font_cache_update(void)
 	}
 }
 
-// Looks up a character by font table slot and character code. The create flag allows a new entry.
+// Returns the cache index for a font slot and character code, or NONE if unavailable.
+// The create flag allows a new entry.
 // With wait set, loading continues until the header is ready. Otherwise an unfinished read returns NONE.
 // @retail 0x1407d0
 long font_cache_get_character(long font_slot, long character, s_font_cache_flags flags)
@@ -265,7 +268,8 @@ bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags
 	return result;
 }
 
-// Gets a character's header once both the header and the pixels are loaded, or else NULL.
+// Returns the checked character header once the pixel read finishes, or NULL until then.
+// A short pixel read also counts as finished.
 // @retail 0x140900
 s_font_character_header *font_cache_get_character_header(long font_slot, long character, s_font_cache_flags flags)
 {
@@ -294,15 +298,11 @@ bool font_cache_character_copy_pixels(long datum_index, void *destination)
 	{
 		s_font_character *character = font_character_at_index(datum_index);
 
-#if GAME_BUILD /* The console's code writes them all, and the caller reads as many as the header's size asks for. */
-		if (character->header.width * character->header.height > k_font_character_pixel_limit ||
+		// The console writes them all, and the caller reads as many as the header's size asks for.
+		PORT_RETURN_WITH_NOTE_IF(character->header.width * character->header.height > k_font_character_pixel_limit ||
 			font_character_decode_pixels(character->header.pixels_size,
-				font_cache_pixels_get_buffer(character->pixels_index), NULL) > k_font_character_pixel_limit)
-		{
-			port_game_note("a font has a letter of more than 4,096 dots: it is not drawn");
-			return false;
-		}
-#endif
+				font_cache_pixels_get_buffer(character->pixels_index), NULL) > k_font_character_pixel_limit,
+			false, "a font has a letter of more than 4,096 dots: it is not drawn");
 		font_character_decode_pixels(character->header.pixels_size,
 			font_cache_pixels_get_buffer(character->pixels_index), destination);
 	}
@@ -368,8 +368,9 @@ PRIVATE long font_cache_find_character(long file_index, long character)
 	return datum_index;
 }
 
-// Adds a character to the cache. When the cache is full, it takes the place of the least recently used
-// character that can give up its slot, keeping its datum index. Returns NONE if all of them are in use.
+// Returns the character's cache index, adding the character if it is missing.
+// When the cache is full, it reuses the datum index of the least recently used character
+// that can give up its slot. Returns NONE if every slot is in use.
 // @retail 0x140b80
 PRIVATE long font_cache_new_character(long file_index, long character)
 {
@@ -592,7 +593,7 @@ PRIVATE dword __stdcall font_cache_hash(const void *key)
 {
 	s_font_character_key const *character_key = (s_font_character_key const *)key;
 
-	return character_key->file_index * 3 + character_key->character;
+	return character_key->file_index * k_character_hash_file_multiplier + character_key->character;
 }
 
 // Tells the lookup table whether two keys name the same character of the same font file.
@@ -653,7 +654,7 @@ void font_cache_pixels_dispose(void)
 {
 	if (g_font_cache_pixel_allocator)
 	{
-		// the allocator field, read this way to match the original's code
+		// This reads g_font_cache_pixel_allocator->allocator by offset to match the original's code.
 		(*(c_data_allocator **)((byte *)g_font_cache_pixel_allocator + offsetof(s_page_cache_allocator,
 			allocator)))->deallocate(g_font_cache_pixel_allocator);
 		g_font_cache_pixel_allocator = NULL;
@@ -683,7 +684,7 @@ PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index)
 	record_pool_release(g_font_cache_pixel_records, pixels_index);
 }
 
-// Tells the allocator that a block has to stay because its pixels are still being read.
+// Returns true while the pixel read is unfinished. The allocator must keep the block until then.
 // @retail 0x141290
 PRIVATE bool __stdcall font_cache_pixels_locked(long pixels_index)
 {

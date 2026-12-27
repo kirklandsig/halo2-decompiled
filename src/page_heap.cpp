@@ -2,7 +2,7 @@
 
 #include "base_definitions.h"
 #include "bit_vector.h"
-#include "ring_buffer_and_page_heap.h"
+#include "page_heap.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 

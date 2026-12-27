@@ -60,7 +60,8 @@ enum { k_texture_cache_initial_frame_index = 4 };
 enum { k_texture_loan_short_updates = 30 };
 #define k_texture_loan_short_seconds 0.1f
 
-/* Wait for the map's shared pixels, if present. They stand in for missing levels. */
+/* Allocate memory for the map's shared pixels, read them and wait for the read to finish.
+   Skip this work if the map has no shared pixels. They stand in for missing levels. */
 void __fastcall texture_cache_load_shared_data(void);
 
 /* Borrow size bytes as in texture_cache_borrow_memory, retrying according to e_texture_loan_patience.

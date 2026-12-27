@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Cloths are object widgets that hang from markers and move with the object, pulled by gravity and the wind.
 // Start at cloths_update for the simulation and cloth_draw_transparent_layers for drawing.
-// cloth_pool.cpp has their pool.
+// cloth_pool.cpp has their pool. Object lighting also uses vector3f_limit_steepness
+// to keep a direction away from vertical.
 
 #include "square_root_estimate.h"
 #include "tag_groups.h"
@@ -153,19 +154,22 @@ CHECK_OFFSET(s_surface_definition, material_index, 0xc);
 CHECK_OFFSET(s_surface_definition, vertices, 0x50);
 CHECK_SIZE(s_surface_link, 0x10);
 
+// Returns the live cloth from the pool. Its tag holds the shared rest shape and material.
 static inline s_surface_record *surface_record(long index)
 {
 	return (s_surface_record *)(g_cloths->data + (index & k_record_pool_index_mask) * (long)sizeof(s_surface_record));
 }
 
+// Returns the cloth tag that all instances of this cloth share.
 static inline s_surface_definition *surface_definition(s_surface_record *record)
 {
 	return (s_surface_definition *)g_tag_instances[record->tag_index & k_tag_index_mask].bytes;
 }
 
+// Returns the header of the cloth owner or one of its parents.
 static inline s_object_header_datum *surface_object_header(long index)
 {
-	return (s_object_header_datum *)(g_object_headers->data + (index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum));
+	return (s_object_header_datum *)(g_object_headers->data + (index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum));
 }
 
 // Scales the horizontal part of a vector to length 1 and returns its old length, or 0 if it is almost zero.
@@ -217,7 +221,8 @@ void __stdcall cloths_update(real elapsed)
 	}
 }
 
-// Creates a cloth on an object, or returns -1 if a named marker is missing. An empty name allows the first node.
+// Creates a cloth and returns its index or NONE for a missing tag, object, pool slot or attachment.
+// An empty marker name allows the first node.
 // @retail 0x116980
 long __stdcall cloth_new(long tag_index, long object_index)
 {
@@ -274,7 +279,8 @@ bool cloth_is_visible(long index)
 	if (header->type == _object_kind_biped && g_render_view_storage.view_context.local_user != NONE &&
 		camera_get_view_type(g_render_view_storage.view_context.local_user) == _camera_view_first_person)
 	{
-		s_unit_record *unit = (s_unit_record *)header->object;
+		// The root is a biped, so its header points to a unit record.
+		s_unit_record *unit = ((s_unit_header *)header)->unit;
 		if (player_get_index(g_render_view_storage.view_context.local_user) == unit->controlling_player)
 			result = false;
 	}
@@ -659,6 +665,7 @@ void __stdcall cloth_reset_to_rest_shape(long index)
 
 byte *g_render_globals_definition;
 
+// Returns the tag bytes for a material, template, pass or shader in the cloth draw.
 static inline byte *surface_tag(long index)
 {
 	return g_tag_instances[index & k_tag_index_mask].bytes;

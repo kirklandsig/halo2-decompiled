@@ -43,9 +43,9 @@
 #include "game_allegiances.h"
 #include "render_view_records.h"
 
-// True if the weapon has nothing left to fire, so that the prompt can suggest another one.
-// An empty first magazine with capacity and no reserve rounds counts as depleted even if the weapon has
-// no reserve capacity. A fully spent battery also qualifies.
+// Returns true if the HUD counts the weapon as depleted when deciding whether to suggest another one.
+// The first magazine must have capacity but no loaded or reserve rounds. Reserve capacity does not matter.
+// A fully spent battery also counts as depleted, regardless of the magazine.
 // @retail 0x1916dc
 bool weapon_status_is_depleted(s_weapon_status const *status)
 {
@@ -69,7 +69,7 @@ void __stdcall hud_message_item_announce_single(long definition_index, long loca
 	if (local_player_index != NONE)
 	{
 		s_item_definition *definition =
-			(s_item_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+			(s_item_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 		word text[k_hud_message_text_length];
 		word plural_text[k_hud_message_text_length];
 
@@ -89,7 +89,7 @@ void __stdcall hud_message_item_announce_quantity(long local_player_index, long 
 	if (local_player_index != NONE)
 	{
 		s_item_definition *definition =
-			(s_item_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+			(s_item_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 		word text[k_hud_message_text_length];
 		word plural_text[k_hud_message_text_length];
 
@@ -109,7 +109,7 @@ void __stdcall hud_message_expire_item_count(long local_player_index, long defin
 	if (local_player_index != NONE)
 	{
 		s_item_definition *definition =
-			(s_item_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+			(s_item_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 		word text[k_hud_message_text_length];
 		word plural_text[k_hud_message_text_length];
 
@@ -128,7 +128,7 @@ void __stdcall hud_message_show_item_pickup(long definition_index, long local_pl
 	if (local_player_index != NONE)
 	{
 		s_item_definition *definition =
-			(s_item_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+			(s_item_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 
 		hud_message_queue_string_id(local_player_index, definition->message);
 	}
@@ -142,7 +142,7 @@ enum e_hud_prompt_key
 	k_prompt_key_respawn_blocked_by_unit = 0x1,
 	k_prompt_key_respawn_blocked_by_enemies = 0x2,
 	k_prompt_key_respawn_blocked_by_airborne_teammate = 0x4,
-	k_prompt_key_respawn_blocked_7 = 0x8,
+	k_prompt_key_respawn_blocked_unused = 0x8,
 	k_prompt_key_switch_weapon = 0x10,
 	k_prompt_key_pickup_or_second_hand = 0x20,
 	k_prompt_key_swap_or_second_hand = 0x40,
@@ -162,7 +162,7 @@ enum
 	_hud_string_respawn_blocked_by_unit = 0x1a0006a6,
 	_hud_string_respawn_blocked_by_enemies = 0x1a0006a7,
 	_hud_string_respawn_blocked_by_airborne_teammate = 0x1a0006a8,
-	_hud_string_respawn_blocked_7 = 0x1b0006a9
+	_hud_string_respawn_blocked_unused = 0x1b0006a9
 };
 
 /* Where the interaction target of the first user lies in the player controls. */
@@ -179,9 +179,10 @@ static __forceinline s_object_common_datum *hud_prompt_get_object(long index)
 	return OBJECT_DATUM_AT(index);
 }
 
+// Returns the tag data. The action determines whether it describes an item, a unit or a vehicle.
 static __forceinline byte *hud_prompt_get_object_definition(long index)
 {
-	return g_tag_instances[hud_prompt_get_object(index)->definition_index & 0xffff].bytes;
+	return g_tag_instances[hud_prompt_get_object(index)->definition_index & k_tag_index_mask].bytes;
 }
 
 // Chooses the prompt for what the player can do now. Some respawn delays leave the prompt unchanged. The current
@@ -193,6 +194,7 @@ void hud_update_action_prompt(long user_index)
 	// Keep the returned index in a stack slot for the player lookup.
 	long const &player_index = player_get_index(user_index);
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
+	// The shared respawn reason follows the local assignments in s_players_globals.
 	short respawn_block_reason = ((s_players_globals *)g_local_player_assignments)->respawn_block_reason;
 	// The user's interaction target is located by byte offset in the player controls to match the original's code.
 	s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals +
@@ -215,9 +217,9 @@ void hud_update_action_prompt(long user_index)
 			hud_prompt_set_from_string(user_index, _hud_string_respawn_blocked_by_airborne_teammate,
 				k_prompt_key_respawn_blocked_by_airborne_teammate, g_hud_tag_settings->prompt_sound);
 			break;
-		case _respawn_blocked_7:
-			hud_prompt_set_from_string(user_index, _hud_string_respawn_blocked_7,
-				k_prompt_key_respawn_blocked_7, g_hud_tag_settings->prompt_sound);
+		case _respawn_blocked_unused:
+			hud_prompt_set_from_string(user_index, _hud_string_respawn_blocked_unused,
+				k_prompt_key_respawn_blocked_unused, g_hud_tag_settings->prompt_sound);
 			break;
 		}
 		return;
@@ -263,14 +265,14 @@ void hud_update_action_prompt(long user_index)
 					if (message)
 					{
 						hud_prompt_set_from_string(user_index, message,
-							(unit->parent_index & 0xffff) + k_prompt_key_board_with_grenade,
+							(unit->parent_index & k_object_pool_index_mask) + k_prompt_key_board_with_grenade,
 								g_hud_tag_settings->alternate_prompt_sound);
 						return;
 					}
 					if (seat_message)
 					{
 						hud_prompt_set_from_string(user_index, seat_message,
-							(unit->parent_index & 0xffff) + k_prompt_key_board,
+							(unit->parent_index & k_object_pool_index_mask) + k_prompt_key_board,
 								g_hud_tag_settings->alternate_prompt_sound);
 						return;
 					}
@@ -301,7 +303,7 @@ void hud_update_action_prompt(long user_index)
 							{
 								hud_prompt_set_from_string(user_index,
 									((s_item_definition *)hud_prompt_get_object_definition(weapon))->switch_prompt,
-									(weapon & 0xffff) + k_prompt_key_switch_weapon,
+									(weapon & k_object_pool_index_mask) + k_prompt_key_switch_weapon,
 										g_hud_tag_settings->alternate_prompt_sound);
 								return;
 							}
@@ -324,7 +326,7 @@ void hud_update_action_prompt(long user_index)
 			long object_index = candidate->object_index;
 			hud_prompt_set_from_string(user_index,
 				((s_vehicle_tag_definition *)hud_prompt_get_object_definition(object_index))->flip_prompt,
-				(object_index & 0xffff) + k_prompt_key_flip_vehicle, g_hud_tag_settings->prompt_sound);
+				(object_index & k_object_pool_index_mask) + k_prompt_key_flip_vehicle, g_hud_tag_settings->prompt_sound);
 		}
 		break;
 	case _interaction_friendly_occupied_seat:
@@ -339,7 +341,7 @@ void hud_update_action_prompt(long user_index)
 			if (seat_index >= 0 && seat_index < definition->unit.seats.count)
 				message = ((s_unit_seat_definition *)definition->unit.seats.address)[seat_index].entry_message;
 			hud_prompt_set_from_string(user_index, message,
-				(object_index & 0xffff) + k_prompt_key_seat, g_hud_tag_settings->prompt_sound);
+				(object_index & k_object_pool_index_mask) + k_prompt_key_seat, g_hud_tag_settings->prompt_sound);
 		}
 		break;
 	case _interaction_control:
@@ -349,7 +351,7 @@ void hud_update_action_prompt(long user_index)
 			long message = control_get_prompt_text(object_index);
 			if (message)
 				hud_prompt_set_from_string(user_index, message,
-					(object_index & 0xffff) + k_prompt_key_control, g_hud_tag_settings->prompt_sound);
+					(object_index & k_object_pool_index_mask) + k_prompt_key_control, g_hud_tag_settings->prompt_sound);
 		}
 		break;
 	// An ally offers the weapon in its primary hand for trade.
@@ -363,7 +365,7 @@ void hud_update_action_prompt(long user_index)
 				long message = ((s_item_definition *)hud_prompt_get_object_definition(weapon))->trade_prompt;
 				if (message && message != NONE)
 					hud_prompt_set_from_string(user_index, message,
-						(candidate->object_index & 0xffff) + k_prompt_key_trade, g_hud_tag_settings->prompt_sound);
+						(candidate->object_index & k_object_pool_index_mask) + k_prompt_key_trade, g_hud_tag_settings->prompt_sound);
 			}
 		}
 		break;
@@ -378,7 +380,7 @@ void hud_update_action_prompt(long user_index)
 			   five item prompts. */
 			byte *definition = hud_prompt_get_object_definition(object_index);
 			long message;
-			long prompt_key = object_index & 0xffff;
+			long prompt_key = object_index & k_object_pool_index_mask;
 			long sound_tag_index = NONE;
 			if (!(flags & (k_interaction_second_hand_pickup_flag | k_interaction_second_hand_swap_flag)))
 			{
@@ -447,13 +449,15 @@ enum { _interface_tag_teammate_marker = 9 };
 // @retail 0x191fd8
 void hud_draw_teammate_marker(long player_index)
 {
-	s_camera const *camera = (s_camera const *)&g_render_view_storage.projection.camera;
+	s_camera const *camera = &g_render_view_storage.projection.camera;
+	// Projection uses the view fields at the start of camera storage.
 	s_view const *view = (s_view const *)&g_render_view_storage.camera;
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	point3f position, transformed;
 	point2f projected;
 	unit_locate_head(player->unit_index, &position);
 	position.z += k_teammate_marker_height;
+	// The first transform in the projection takes the head position into camera space.
 	transform4x3f_apply_point((transform4x3f const *)camera, &position, &transformed);
 	if (render_project_point_to_screen(camera, NULL, (vector3f const *)&transformed, &projected, view))
 	{

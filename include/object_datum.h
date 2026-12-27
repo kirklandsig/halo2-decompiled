@@ -106,7 +106,8 @@ struct s_object_common_datum
 	vector3f angular_velocity;  /* radians per second */
 	real scale;
 
-	/* These two 32-bit fields form the s_placement_identifier. */
+	/* These two 32-bit fields form the s_placement_identifier.
+	   The origin BSP is the section of the level the placement comes from. */
 	long identifier;
 	union
 	{

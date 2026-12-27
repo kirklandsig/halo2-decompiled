@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Havok uses the materials on both sides of a contact to set friction and restitution.
+// Havok uses the materials on both sides of a contact to set friction and restitution (how much the bodies bounce).
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -75,8 +75,9 @@ void havok_combine_contact_materials(real *friction, real *restitution, short *o
 	{
 		s_havok_component *own = havok_component_get(component_index);
 		s_havok_component *other = havok_component_get(other_component_index);
-		long own_type = ((s_object_header_datum *)g_object_headers->data)[own->object_index & 0xffff].type;
-		long other_type = ((s_object_header_datum *)g_object_headers->data)[other->object_index & 0xffff].type;
+		// The pool stores the object type in the header, separate from the object.
+		long own_type = ((s_object_header_datum *)g_object_headers->data)[own->object_index & k_object_pool_index_mask].type;
+		long other_type = ((s_object_header_datum *)g_object_headers->data)[other->object_index & k_object_pool_index_mask].type;
 		if (own_type == _object_kind_biped && other_type == _object_kind_vehicle ||
 			other_type == _object_kind_biped && own_type == _object_kind_vehicle)
 		{

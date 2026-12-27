@@ -53,7 +53,7 @@ static void port_test(void)
 	static s_game_time_globals time;
 	static s_random_globals seeds;
 	static s_liquid_arc_noise noise;
-	static s_noise_basis ends[k_liquid_arc_endpoint_count];
+	static transform4x3f ends[k_liquid_arc_endpoint_count];
 
 	limit_seconds(3);
 	g_liquids = new_pool("liquid", 1, sizeof(s_liquid_instance));
@@ -76,7 +76,8 @@ static void port_test(void)
 
 	arcs[0].subdivision_exponent = -1;
 	arcs[0].active_levels = 0xffff;
-	s_noise_point *points = (s_noise_point *)memory_before_a_wall(k_liquid_maximum_arc_points * sizeof(s_noise_point));
+	s_sprite_strip_point *points = (s_sprite_strip_point *)memory_before_a_wall(
+		k_liquid_maximum_arc_points * sizeof(s_sprite_strip_point));
 	long count = liquid_build_noise_arc(false, 0, &arcs[0], &noise, ends, 0.0f, points);
 	limit_check(count == k_liquid_base_segment_count + 1, "an arc whose segments are numbered below zero has the first four");
 }

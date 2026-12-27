@@ -50,12 +50,12 @@ inline s_unit_weapon_view *unit_weapon_view_get(long object_index)
 inline long unit_get_current_weapon(long unit_index)
 {
 	s_unit_weapon_view *unit = unit_weapon_view_get(unit_index);
-	short weapon = unit->current_weapon_index;
+	short slot_index = unit->current_weapon_index;
 	long result = NONE;
 
-	if (weapon != NONE)
+	if (slot_index != NONE)
 	{
-		result = unit->weapon_indices[weapon];
+		result = unit->weapon_indices[slot_index];
 	}
 	return result;
 }
@@ -64,13 +64,13 @@ inline long unit_get_current_weapon(long unit_index)
    The caller passes the object pool, and the unit is looked up twice, to match the original's code. */
 inline long unit_action_pool_hand_weapon_get(s_record_pool *objects, long unit_index, long hand)
 {
-	short index = ((s_unit_weapon_view *)((s_object_header_weapon_view *)objects->data)
+	short slot_index = ((s_unit_weapon_view *)((s_object_header_weapon_view *)objects->data)
 		[unit_index & k_record_pool_index_mask].object)->current_weapon_indices[hand];
 	long weapon_index = NONE;
 
-	if (index != NONE)
+	if (slot_index != NONE)
 		weapon_index = ((s_unit_weapon_view *)((s_object_header_weapon_view *)objects->data)
-			[unit_index & k_record_pool_index_mask].object)->weapon_indices[index];
+			[unit_index & k_record_pool_index_mask].object)->weapon_indices[slot_index];
 	return weapon_index;
 }
 

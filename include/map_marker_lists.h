@@ -46,7 +46,7 @@ struct s_marker_icon
 
 /* player_marker_build and ctf_build_goal_marker fill this 0x90-byte list for hud_marker_draw_list.
    ctf_marker_add_item_icon can add a flag or bomb with its return or fuse timer.
-   s_hud_marker_pointer_view reads the color bits as real components when drawing the pointer. */
+   hud_marker_draw_pointer reads the color bits as real components when drawing the pointer. */
 struct s_marker_list
 {
 	byte never_fades; /* Skip the pointer and border fade. HUD opacity and alpha still apply. */
@@ -74,12 +74,13 @@ __declspec(noinline) s_color_bits *player_get_marker_color(long local_player_ind
 
 /* Builds a player's HUD marker and returns true if the marker has a position.
    Uses the unit's head marker, falling back to its first node. Without a unit, uses the last
-   death position if the death marker has a nonzero duration. Otherwise returns false after
-   filling part of the list. */
+   death position only if a death marker is available and its duration is nonzero.
+   Otherwise returns false after filling part of the list. */
 bool player_marker_build(long player_index, s_marker_list *list);
 
-/* Projects the lifted world position and draws the pointer, icons and border. At the screen edge only
-   icons with an edge sequence qualify, the pointer is visible only with never_fades and the border is omitted. */
+/* Projects the lifted world position and draws the pointer, icons and border.
+   At the screen edge an icon needs a bitmap sequence for offscreen targets.
+   The pointer is visible there only with never_fades. The border is omitted. */
 void __stdcall hud_marker_draw_list(s_marker_list *list);
 
 #endif

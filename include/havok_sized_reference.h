@@ -1,4 +1,5 @@
-/* Physics services and collision agents can keep a reference count supplied by their owner. */
+/* Reference-counted base class for physics services and collision agents, with a stored block size for
+   deletion. An instance starts with one reference or can keep a count supplied by its owner. */
 
 #ifndef HAVOK_SIZED_REFERENCE_H
 #define HAVOK_SIZED_REFERENCE_H

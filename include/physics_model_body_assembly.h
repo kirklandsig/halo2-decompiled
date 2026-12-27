@@ -1,5 +1,6 @@
-/* Damage can loosen or break the joints between an object's nodes. The game combines bodies
-   that still move together and builds a collision shape, mass and inertia for each group. */
+/* The game combines bodies that still move together after damage loosens or breaks joints.
+   It builds a collision shape, mass and inertia for each group. The object's kind and the
+   group's motion help choose a collision layer that determines what the group can hit. */
 
 #ifndef PHYSICS_MODEL_BODY_ASSEMBLY_H
 #define PHYSICS_MODEL_BODY_ASSEMBLY_H
@@ -101,7 +102,9 @@ long __fastcall havok_component_select_collision_layer(
 
 /* Builds the shape, mass and inertia of the bodies that move together starting at node_index.
    NONE selects bodies without a node. Writes the model body indices after any replacements.
-   The caller clears visited_nodes once for the model and starts each group at an unvisited node.
+   The caller supplies room in body_indices for up to 64 model bodies. The walk does not check
+   the limit. The caller clears visited_nodes once for the model and starts each group at an
+   unvisited node.
    The walk marks each node with bodies it reaches. It skips visited neighbors and neighbors
    whose first body is keyframed. It does not test the starting node. motion_kinds has one entry per model body.
    A link without constraints joins nodes only if neither first body is fixed. A constrained link

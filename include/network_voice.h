@@ -162,7 +162,8 @@ void __fastcall voice_mail_stop_if_present(long port);
    Returns NULL when chat is disabled or the session has no current roster. */
 void *__fastcall voice_get_membership(void);
 
-/* One bit per session player on this machine, zero without a roster. */
+/* Returns a mask with one bit set for each session player on this machine.
+   Returns zero without a roster. */
 dword __fastcall voice_get_local_player_mask(void);
 
 /* Finds the session player using this controller, or NONE. */
@@ -192,8 +193,9 @@ bool __fastcall voice_player_is_in_world(long player_index);
 /* Returns that player's s_player_datum, or NULL if voice_player_is_in_world fails. */
 byte *__fastcall voice_get_world_player(long player_index);
 
-/* A player in the world counts as alive with a unit or no previous unit. After death, the previous
-   unit keeps the player in live chat for up to one second. */
+/* Returns true if a player in the world counts as alive for voice chat.
+   A player with a unit or no previous unit counts as alive.
+   After death, the previous unit keeps the player in live chat for up to one second. */
 bool __fastcall voice_player_is_alive(long player_index);
 
 /* Returns true if the first player is local, the second is remote and voice treats them as allies.
@@ -208,13 +210,15 @@ bool __fastcall voice_member_is_route_target(long member);
 /* True when chat is enabled and at least one channel has speech queued for the member with this index. */
 bool __fastcall voice_member_has_channel(long member_index);
 
-/* Bytes needed for all queued speech for this member, including headers and any relay masks.
+/* Returns the byte count for all speech queued for this member, including headers and any relay masks.
    Returns zero with chat disabled or nothing queued. */
 long __fastcall voice_member_get_bandwidth(long member_index);
 
 /* Packs as many whole entries as fit in capacity bytes, removing this member from their destinations.
    Returns the byte count, or zero if chat is disabled or no entry could be sent.
-   One entry needs 15 bytes, or 17 for the relay. A short relay packet can change the header and return zero. */
+   The packet and each channel have a 2-byte header. Each entry takes 11 bytes, or 13 for the relay.
+   A packet with one entry needs 15 bytes, or 17 for the relay.
+   A short relay packet can change the header and return zero. */
 long __stdcall voice_write_packet(long member_index, byte *output, long capacity);
 
 #endif

@@ -65,7 +65,8 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 	if (flock_definition->creature.tag_index != NONE &&
 		flock_definition->source_count > 0 && flock->signed_active_spawn_mask > 0)
 	{
-		// Only spawn points in active clusters enter the draw. The signed test above excludes
+		// Only spawn points in active clusters (regions of the level visible to players, with awake
+		// actors or visible from the scripted focus) enter the draw. The signed test above excludes
 		// the whole flock when bit 15 is set, even if other points are active.
 		real accumulated_weight = 0.0f;
 		real total_weight = 0.0f;

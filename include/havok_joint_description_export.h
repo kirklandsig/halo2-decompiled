@@ -1,5 +1,5 @@
-/* Hinge and ragdoll descriptions save the bodies, priority, pivots and axes. Ragdolls and limited hinges
-   also save their limits and friction. */
+/* Declares the physics type descriptors and description export callbacks for hinge, limited hinge and ragdoll joints.
+   Each export saves the bodies, priority, pivots and axes. Ragdolls and limited hinges also save limits and friction. */
 
 #ifndef HAVOK_JOINT_DESCRIPTION_EXPORT_H
 #define HAVOK_JOINT_DESCRIPTION_EXPORT_H

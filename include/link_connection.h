@@ -262,7 +262,8 @@ bool link_remove_entry(c_packet_link *link, long connection_index);
 void __stdcall message_stream_queue_message(
 	void *header, long message_type, long message_size, void const *message_data);
 
-/* Reset the first free stream and record its owner. Both return NONE if networking is off
+/* Both functions allocate the first free stream and return its pool index.
+   They reset the stream and record its owner. Both return NONE if networking is off
    or the pool is full. The message stream also takes the shared message type table. */
 long network_acknowledgement_stream_allocate(long owner);
 long network_message_stream_allocate(long owner);
@@ -339,14 +340,17 @@ void __fastcall link_connection_establish(s_link_connection *connection, long re
 bool __fastcall link_connection_read_packet(
 	s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
 
-/* Starts a handshake with address: installs a route and resets the streams. Only the initiator sends requests. At
-   the same address and receiving endpoint, a different local sequence replaces the old connection. An equal
-   sequence on another connection or a full route table closes this one with the no-route reason. */
+/* Starts a handshake with the machine at address. Installs a route and resets the streams.
+   Only the initiator sends requests. At the same address and receiving endpoint, a different
+   local sequence replaces the old connection. An equal sequence on another connection closes
+   this one with the no-route reason. So does a full route table when a new slot is needed.
+   A route already assigned to this connection needs no new slot. */
 void __fastcall link_connection_connect(
 	s_network_address_and_port const *address, s_link_connection *connection, bool initiator);
 
-/* Try the first free slot and acquire the streams requested by flags. Return its index, or NONE
-   if networking is off, no slot is free or setup fails. The formatted connection name is unused. */
+/* Allocates a connection with the streams requested by flags and returns its pool index.
+   Only the first free slot is tried. Returns NONE if networking is off, no slot is free
+   or setup fails. The formatted connection name is unused. */
 long __fastcall link_connection_allocate(long unused_connection_name, dword flags);
 
 /* Check handshake deadlines and client requests to close. While establishing or established,

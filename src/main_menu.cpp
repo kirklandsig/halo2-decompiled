@@ -104,6 +104,7 @@ c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 	return screen;
 }
 
+// Builds the notice with its own list of choices.
 // @retail 0x147459
 c_legalese_screen::c_legalese_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_legalese, channel, window_slot, user_flags, &list),
@@ -111,12 +112,14 @@ c_legalese_screen::c_legalese_screen(long channel, long window_slot, word user_f
 {
 }
 
+// Returns the function that reopens the legal notice.
 // @retail 0x14748e
 screen_load_proc c_legalese_screen::get_load_proc()
 {
 	return legalese_open;
 }
 
+// Queues the main menu in the requested window and returns the new screen.
 // @retail 0x14752c
 c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 {
@@ -128,6 +131,7 @@ c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 	return screen;
 }
 
+// Builds the main menu with no pending Xbox Live choice.
 // @retail 0x14756a
 c_main_menu_screen::c_main_menu_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_top_menu, channel, window_slot, user_flags, &list),
@@ -136,12 +140,14 @@ c_main_menu_screen::c_main_menu_screen(long channel, long window_slot, word user
 {
 }
 
+// Returns the function that reopens the main menu.
 // @retail 0x1475a3
 screen_load_proc c_main_menu_screen::get_load_proc()
 {
 	return main_menu_open;
 }
 
+// Creates the Decline and Accept rows and connects them to the notice handler.
 // @retail 0x2304d2
 c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -157,6 +163,7 @@ c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 	accepted = false;
 }
 
+// Allocates one record per menu choice and connects the list to its selection handler.
 // @retail 0x230738
 c_main_menu_list::c_main_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -197,7 +204,8 @@ void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-/* Declining opens the dashboard. Accepting continues to the initial screen. */
+/* Handles the player's choice on the legal notice.
+   Decline opens the dashboard. Accept opens the initial screen. */
 // @retail 0x2305d0
 void c_legalese_acceptance_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -284,7 +292,7 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 		s_screen_parameters parameters;
 
 		parameters.unused0c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+		screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index,
 			_window_channel_submenu, k_window_channel_shared_window, (long)campaign_options_dialog_load);
 		parameters.load(&parameters);
 		g_window_manager.was_campaign_chosen = true;
@@ -303,7 +311,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 	parameters.unused0c = 0;
 	if (player_slots_has_online_user())
 	{
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+		screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index,
 			_window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_xbox_live);
 		parameters.load(&parameters);
 	}
@@ -319,7 +327,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 		{
 			slot_profile->initialize(reference->controller_index);
 			slot_profile->set_profile_index(profile_index);
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+			screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index,
 				_window_channel_submenu, k_window_channel_shared_window, (long)online_open_account_picker);
 			parameters.load(&parameters);
 			screen->pending_live_controller_index = (*controller)->controller_index;
@@ -359,7 +367,7 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 		}
 		else
 		{
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+			screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index,
 				_window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_split_screen);
 			parameters.load(&parameters);
 		}
@@ -390,7 +398,7 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 		}
 		else if (connected)
 		{
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+			screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index,
 				_window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_system_link);
 			parameters.load(&parameters);
 		}
@@ -402,13 +410,14 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 	}
 }
 
+// Opens Settings for the controller that selected it.
 // @retail 0x230aff
 void main_menu_list_choose_settings(s_controller_reference **controller)
 {
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+	screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index,
 		_window_channel_menu, k_window_channel_shared_window, (long)settings_screen_load);
 	parameters.load(&parameters);
 }
@@ -453,8 +462,9 @@ void __stdcall main_menu_screen_sign_out_done(long player, bool succeeded_immedi
 
 short player_slot_count_active(void);
 
-/* Returning to the menu ends profile editing, updates the lobby names and restores the last choice.
-   If there is no longer exactly one active player, the menu ends the online logon and reopens the initial screen. */
+/* Sets up the main menu when it loads. Ends profile editing, updates the lobby names and restores
+   the last choice if it is a valid menu row.
+   If the number of active players is not one, the menu ends the online logon and reopens the initial screen. */
 // @retail 0x230b32
 void c_main_menu_screen::on_loaded()
 {
@@ -500,6 +510,8 @@ void c_main_menu_screen::update_tree()
 			s_controller_event press;
 			s_controller_event *reference = &press;
 
+			// The menu handler reads the controller index from this simulated A press.
+			// Its first two fields have the same layout as s_controller_reference.
 			press.type = _widget_event_button;
 			press.controller_index = controller_index;
 			press.param = _gamepad_button_a;
@@ -524,15 +536,15 @@ bool c_main_menu_screen::handle_event(s_widget_event *event)
 {
 	long controller_index = event->controller_index;
 
-	// The slot already has a signed_in bit. The view in player_slot_sign_in.h also
-	// names the pending sign-in profile that opens the confirmation dialog.
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) &&
+	if (TEST_FIELD_BIT(g_player_slots[controller_index].signed_in) &&
 		event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
+			// The sign-in view adds the pending profile. The lookup stays written out
+			// for the original compiler.
 			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].sign_in_profile.show_dialog(
 				main_menu_screen_sign_out_done, _dialog_sign_out);
 			return true;

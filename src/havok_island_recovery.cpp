@@ -2,8 +2,11 @@
 // Recovery gives selected client copies fixed motion and requests deletion of other selected objects.
 // Bipeds and machines are set aside for reinsertion if a movable body on the island
 // belongs to another kind of object.
-// A change in overflow memory use during collision detection or an island merge marks an island for recovery.
-// Cleanup checks both island lists and counts each object with movable bodies once per island.
+// An island groups bodies that the solver processes together. When the main pool runs short,
+// physics can borrow extra memory. A change in this overflow memory use
+// during collision detection or an island merge marks an island for recovery.
+// Cleanup checks both island lists. Each pass lists an object with movable bodies
+// at most once on that island, even if several bodies belong to it.
 #include "object_kinds.h"
 #include "havok_components.h"
 #include "havok_island_recovery.h"
@@ -35,6 +38,8 @@ enum
 // Testing the word bit field directly widens both operations.
 #define k_havok_object_counted_flag 1
 
+// This view of c_havok_body_group gives the bodies their rigid body fields and
+// reaches the recovery flag beyond the group's entity count.
 struct s_havok_pending_island
 {
 	byte unknown0[0x3c];
@@ -44,21 +49,14 @@ struct s_havok_pending_island
 	bool needs_recovery;
 };
 
-// Both world lists use the same array layout. This view exposes the bodies and recovery flag.
-struct s_havok_island_array
-{
-	s_havok_pending_island **islands;
-	long island_count;
-	long capacity_and_flags;
-};
-
-// This view exposes the motion and activity bits in the object's rigid body flags.
+// These are s_object_attachment_view::has_fixed_motion and s_object_common_datum::physics_active.
+// One view lets the branches share a word load. Separate views narrow the fixed-motion update to a byte.
 struct s_havok_object_recovery_flags
 {
 	byte unknown0[0xc0];
 	word : 5;
 	word has_fixed_motion : 1;
-	word is_physics_active : 1;
+	word physics_active : 1;
 	word : 9;
 	byte unknownc2[0x12];
 	long replication_entity_index;
@@ -78,14 +76,14 @@ void havok_recover_pending_islands()
 		// Check the active and inactive island lists for islands marked during overflow.
 		for (long list_index = _island_list_active; list_index < k_island_list_count; list_index++)
 		{
-			s_havok_island_array *island_list;
+			s_havok_simulation_island_list *island_list;
 			if (list_index == _island_list_active)
-				island_list = (s_havok_island_array *)&((c_havok_world *)g_physics_simulation_world)->active_islands;
+				island_list = &g_physics_simulation_world->active_islands;
 			else
-				island_list = (s_havok_island_array *)&((c_havok_world *)g_physics_simulation_world)->inactive_islands;
-			for (long island_index = 0; island_index < island_list->island_count; island_index++)
+				island_list = &g_physics_simulation_world->inactive_islands;
+			for (long island_index = 0; island_index < island_list->size; island_index++)
 			{
-				s_havok_pending_island *island = island_list->islands[island_index];
+				s_havok_pending_island *island = (s_havok_pending_island *)island_list->data[island_index];
 				if (!island->needs_recovery)
 					continue;
 				// Cleanup can change the island list. Check this slot again on the next iteration.
@@ -163,7 +161,7 @@ void havok_recover_pending_islands()
 						}
 						else
 						{
-							bool was_physics_active = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)object)->is_physics_active);
+							bool was_physics_active = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)object)->physics_active);
 							if (was_physics_active)
 								havok_memory_relieve_pressure();
 							object = havok_object_get(object_index);
@@ -206,7 +204,7 @@ void havok_recover_pending_islands()
 						s_havok_object *object = havok_object_get(object_index);
 						if (object->havok_component_index != NONE)
 							havok_component_remove_from_world(havok_component_get(object->havok_component_index));
-						((s_havok_object_recovery_flags *)object)->is_physics_active = false;
+						((s_havok_object_recovery_flags *)object)->physics_active = false;
 						object_physics_add_to_world(object_index);
 					}
 				} while (false);

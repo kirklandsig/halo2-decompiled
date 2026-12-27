@@ -82,7 +82,7 @@ public:
 		void *collector, void *start_collector);
 	virtual void process_collision(
 		s_havok_child_query_body const *bounded_body, void const *other_body, void const *input,
-		void *collector);
+		void *collision_output);
 	/* Releases the bounding agent and any inner agent before deleting itself. */
 	virtual void cleanup();
 	/* Reports whether the agent swaps the two bodies. */
@@ -119,7 +119,7 @@ public:
 		void *collector, void *start_collector);
 	virtual void process_collision(
 		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input,
-		void *collector);
+		void *collision_output);
 	virtual void is_swapped(bool *result);
 	virtual void update_filter(
 		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input);
@@ -150,7 +150,9 @@ void __cdecl havok_bounding_volume_query_penetrations_swapped(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body,
 	s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);
 
-/* These handlers take the bounded body second and turn the results back. */
+/* Find closest points or sweep the first shape against the second body's bounded shape.
+   Both queries report hits in the caller's body order. The factory below creates an agent
+   that accepts the same order. */
 void __cdecl havok_bounding_volume_query_closest_points_swapped(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body,
 	s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);

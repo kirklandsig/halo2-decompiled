@@ -66,7 +66,7 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 
 // Returns true if the actor meets the conditions for a chance roll for this kind of special attack.
 // The conditions depend on the firing target, the tracked threat and, for a gunner attack, the actor's role.
-// A prop is an object or swarm the actor knows about.
+// A prop is an object or swarm the actor knows about. Its reference holds the actor's observations.
 // @retail 0x1fdbf0
 bool actor_can_attempt_special_fire(long actor_index, short special_type)
 {
@@ -125,17 +125,17 @@ s_weapon_definition *actor_lookup_equipped_weapon_tag(long actor_index)
 // the remembered threshold skip the delay and return false. Otherwise missing settings give
 // zero ticks but still return true.
 // @retail 0x1fee20
-bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *delay)
+bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *weapon_settings)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool skip_delay = actor->is_fire_forced;
 
 	if (actor->target_type == k_actor_target_prop && prop_node_get(actor->target_prop_ref_index)->state >= _prop_remembered)
 		skip_delay = true;
-	if (!skip_delay && delay)
+	if (!skip_delay && weapon_settings)
 	{
 		real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
-			delay->initial_fire_delay_lower, delay->initial_fire_delay_upper);
+			weapon_settings->initial_fire_delay_lower, weapon_settings->initial_fire_delay_upper);
 		seconds *= game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ?
 			g_current_game->difficulty : _game_difficulty_normal, k_initial_fire_delay_row);
 		actor->firing_state_ticks = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
@@ -190,8 +190,9 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 	unit_clamp_aim_direction(object_index, direction, false);
 }
 
-// Gives the firing pattern for the current weapon. With two or more patterns the first two are blended,
-// from the first at blend 0 to the second at 1. False when the character has no pattern for the weapon.
+// Returns true if it writes the current weapon's firing pattern to pattern_out.
+// Copies a lone pattern or blends the first two, from the first at blend 0 to the second at 1.
+// Without an active weapon or a matching pattern, returns false and leaves pattern_out alone.
 // @retail 0x1fe1e0
 bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out)
 {
@@ -244,8 +245,8 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = prop_node_get(actor->target_prop_ref_index);
-	s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
+	s_prop_datum *node = (s_prop_datum *)prop_node_get(actor->target_prop_ref_index); // Node lookup retained for inlining.
+	s_actor_object_observation *state = prop_state_get_from_ref(node); // Takes the full prop reference.
 	if (state->vehicle_index != NONE)
 		return true;
 	s_ai_prop *prop = prop_get(node->prop_index);
@@ -257,7 +258,7 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 	return result;
 }
 
-// Tests the target once more before a special attack is used; only gunner attacks have a condition.
+// Returns true if the special attack passes the final target check. Only gunner attacks need a valid target reference.
 // @retail 0x1fdce0
 bool actor_can_commit_special_fire(long actor_index, short special_type)
 {
@@ -269,8 +270,8 @@ bool actor_can_commit_special_fire(long actor_index, short special_type)
 	return result;
 }
 
-// Moves the target of the pending grenade throw, unless the actor has no grenade settings or a nonhostile
-// actor or player is inside the friendly blast radius.
+// Returns true if the actor redirects the pending grenade throw. The old target stands if grenade
+// settings are missing or a nonhostile actor or player is inside the friendly blast radius.
 // @retail 0x1fef40
 bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index)
 {
@@ -278,9 +279,9 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_grenade_settings *ranges = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	point3f point;
-	if (target->output_index != NONE)
+	if (target->binding_index != NONE)
 	{
-		if (!path_node_point_to_world(target->output_index, &target->point, &point))
+		if (!path_node_point_to_world(target->binding_index, &target->point, &point))
 			point = target->point;
 	}
 	else

@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The behavior that keeps the actors of a squad near the object that leads it. The actor takes firing
-   positions near the leader to catch up when it has fallen too far behind. */
+   positions near the leader to catch up when it has fallen too far behind. actor_behavior_follow_priority
+   tests the gap. The movement reset also starts the behavior that follows a search.
+   The squad lookups stay written out to match the original code. */
 
 #include "base_definitions.h"
 #include "game_loop.h"
@@ -29,8 +31,8 @@ enum
 #define k_follow_on_foot_distance_squared 16.0f
 #define k_fall_behind_distance_scale_squared 2.25f
 
-// Try to send the actor to a firing position near the leader. Return true even if none is found. The volatile
-// accesses are written this way to match the original's code.
+// Try to send the actor to a firing position near the leader and always return true,
+// even if none is found. The volatile accesses are written this way to match the original's code.
 // @retail 0x1b0ab0
 bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 {
@@ -43,7 +45,7 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 		{
 			s_slot_object_view *leader = object_get(squad->target_object_index);
 			s_firing_position_request request;
-			// The search context names the fields that score positions relative to the leader.
+			// Only the scoring view names the flag for following a leader.
 			s_firing_position_search_context *context = (s_firing_position_search_context *)&request;
 			memset(&request, 0, sizeof(request));
 			*(short volatile *)&request.type = _firing_position_search_search;
@@ -51,12 +53,13 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 			object_get_world_position(((volatile s_squad_datum *)squad)->target_object_index, &request.explicit_point);
 			s_location_view *location = &request.explicit_location;
 			location->sector_index = NONE;
+			// The location view supplies the cluster missing from the slot object view.
 			request.explicit_cluster_index = ((s_object_location_view *)leader)->location.cluster_index;
 			context->is_following_leader = true;
 			request.allows_perches = true;
-			context->has_preferred_direction = true;
-			context->preferred_direction = leader->velocity;
-			vector3f_normalize_get_length(&context->preferred_direction);
+			request.has_preferred_direction = true;
+			request.preferred_direction = leader->velocity;
+			vector3f_normalize_get_length(&request.preferred_direction);
 
 			// Use the leader's path location if it has an actor, otherwise find the ground below it.
 			if (leader->actor_index != NONE)
@@ -136,7 +139,7 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 					&firing_position_resolve_reference(actor->claimed_firing_position)->point,
 					&actor->position) > maximum_distance_squared))
 			{
-				s_firing_position_candidate_view entries[k_behavior_candidate_limit];
+				s_firing_position_candidate_view entries[k_maximum_firing_position_candidates];
 				short count = firing_position_collect_candidates(actor_index, entries, (long)NUMBEROF(entries), NULL);
 
 				for (short i = 0; i < count; i++)

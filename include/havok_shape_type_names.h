@@ -44,7 +44,8 @@ enum e_havok_shape_type
 	_havok_shape_type_user7 = 31
 };
 
-/* A capsule has two end points. Sphere and triangle agents cache four barycentric terms from the three corners.
+/* A capsule has two end points. Sphere and triangle agents cache four barycentric terms
+   from the three corners to determine where a point lies on the triangle.
    A multisphere agent keeps one contact ID per sphere. An unused ID is 0xffff. */
 enum
 {
@@ -57,7 +58,8 @@ enum
 
 /* Returns the diagnostic name of a shape type, including "HK_SHAPE_ALL" for the wildcard -1.
    Types 24 through 31 have names from "HK_SHAPE_USER0" through "HK_SHAPE_USER7".
-   Types without a diagnostic name, including the welding wrapper type 20, return "unknown". */
+   Types without a diagnostic name return "unknown". These include type 20, which wraps
+   a collision tree for welding agents that discard contacts hidden by neighboring shapes. */
 char const *__cdecl havok_shape_type_get_name(long type);
 
 #endif

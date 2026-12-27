@@ -1,9 +1,11 @@
 // @flags /O2 /Ob1 /GL- /GX
 // Havok builds a motion deactivator from an entity or from saved settings.
+// The deactivator checks whether a body has moved little enough to sleep.
 // Both constructors start fresh position and rotation histories for the strict and relaxed sleep tests.
 // Each sleep test multiplies the squared change in rotation by the shape's squared radius.
 
 #include "havok_motion_deactivator.h"
+#include "havok_shuffle_orders.h"
 #include <float.h>
 #include "havok_deactivator_construction.h"
 #include "havok_world_object_descriptions.h"
@@ -15,14 +17,16 @@
 
 s_havok_type_descriptor_storage g_havok_motion_deactivator_type;
 
+// Returns the shared type descriptor for motion deactivators.
 // @retail 0x314370
 void *c_havok_motion_deactivator::get_type_descriptor()
 {
 	return &g_havok_motion_deactivator_type;
 }
 
-// Destroys the motion deactivator. When the storage is released, havok_deactivator_free
-// returns the block to the physics allocator under tag 0x26 after the base destructor runs.
+// Destroys the motion deactivator. If deletion releases the storage, operator delete returns
+// the block to the physics allocator under tag 0x26 after the base destructor runs.
+// If construction fails, havok_deactivator_free returns the block under the same tag.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator
 
 // Initializes the entity's motion deactivator with default sleep limits and fresh pose histories.
@@ -36,13 +40,14 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 	relaxed_distance_limit = k_default_relaxed_distance_limit;
 	relaxed_rotation_distance_limit = k_default_relaxed_rotation_distance_limit;
 	__m128 outside = _mm_set_ss(FLT_MAX);
-	outside = _mm_shuffle_ps(outside, outside, 0);
+	outside = _mm_shuffle_ps(outside, outside, k_shuffle_splat_x);
 	_mm_store_ps(strict_position.m128_f32, outside);
 	_mm_store_ps(relaxed_position.m128_f32, outside);
 	_mm_store_ps(strict_rotation.m128_f32, _mm_setzero_ps());
 	strict_rotation.m128_f32[3] = 1.0f;
 	_mm_store_ps(relaxed_rotation.m128_f32, _mm_setzero_ps());
 	relaxed_rotation.m128_f32[3] = 1.0f;
+	// The configuration view exposes the entity's shape for the bounds query.
 	update_radius_squared((c_havok_deactivation_shape const *)((c_havok_entity_configuration const *)entity)->collision_shape);
 }
 
@@ -56,7 +61,7 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(s_havok_deactivation_sett
 	relaxed_distance_limit = description->relaxed_distance_limit;
 	relaxed_rotation_distance_limit = description->relaxed_rotation_distance_limit;
 	__m128 outside = _mm_set_ss(FLT_MAX);
-	outside = _mm_shuffle_ps(outside, outside, 0);
+	outside = _mm_shuffle_ps(outside, outside, k_shuffle_splat_x);
 	_mm_store_ps(strict_position.m128_f32, outside);
 	_mm_store_ps(relaxed_position.m128_f32, outside);
 	_mm_store_ps(strict_rotation.m128_f32, _mm_setzero_ps());

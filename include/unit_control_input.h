@@ -35,6 +35,8 @@ struct s_unit_control_input
 	short grenade_index; /* grenade type 0 or 1, NONE keeps the current selection */
 	short magnification_step; /* player zoom level 0 to 3, NONE for no zoom */
 	byte unknown0e[2];
+	/* Button bits follow s_player_action_buttons (player_action.h), _input_*_bit
+	   (player_control_gamepad_input.h) and _unit_input_*_bit (unit_object_type.h). */
 	dword buttons;
 	union
 	{
@@ -52,7 +54,7 @@ struct s_unit_control_input
 	vector3f desired_heading; /* direction to face */
 	vector3f target_direction; /* direction to aim */
 	vector3f head_direction; /* direction to look */
-	vector3f eye_target_point; /* world position for the eyes when input bit 15 is set */
+	vector3f eye_target_point; /* world position for the eyes when bit 15 of buttons (k_unit_eye_target_high in unit_animation_control.cpp) is set */
 	s_unit_aim_target aim_target; /* the target and its aim assist scores, copied into the unit's aim_target */
 };
 

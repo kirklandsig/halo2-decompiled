@@ -24,10 +24,10 @@ struct s_draw_sprite_context
 };
 
 /* Draws a particle as a quad at the world position, using the world velocity as direction. A fixed quad takes its
-   shape and texture coordinates from the tag. Otherwise they follow the animation of the sequence in
-   s_draw_sprite_context, or show the whole image without one. For an animated quad with the random sequence flag
-   and a sprite bitmap, the particle's seed selects the sequence and stores it in the context.
-   The bitmap then needs at least one sequence. */
+   shape and texture coordinates from the tag. Otherwise a sprite bitmap supplies the animation if the sequence
+   in s_draw_sprite_context has at least one frame. Without such a sequence or a sprite bitmap, the quad shows
+   the whole image. For an animated quad with the random sequence flag and a sprite bitmap, the particle's seed
+   selects the sequence and stores it in the context. The bitmap then needs at least one sequence. */
 void __stdcall particle_on_sprite_draw(
 	s_particle_datum *particle, s_particle_input_cache *inputs, point3f const *position, vector3f const *velocity,
 	real scale, color4f const *color, void *context);

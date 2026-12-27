@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // A placed query shape takes its filter, properties and pose from a description.
-// This file also supplies a volume destructor, the type descriptors for overlap volumes and
-// placed shapes, and the PC callbacks for the overlap volume interface.
+// This file also supplies a volume destructor and the type descriptors for overlap volumes and
+// placed shapes.
 
 #include "placed_query_shape.h"
 #include "havok_components.h"
@@ -51,20 +51,3 @@ void *c_havok_placed_query_shape::get_type_descriptor()
 {
 	return havok_placed_shape_get_class();
 }
-
-#if GAME_BUILD
-// The PC version supplies the virtual methods the world calls through the overlap volume interface.
-void callback_empty();
-
-// The base volume does nothing in slot 9. The event that triggers it is unknown.
-void c_havok_overlap_volume::empty_overlap_callback()
-{
-	callback_empty();
-}
-
-// The output vectors are the minimum and maximum corners, in that order.
-void c_havok_placed_query_shape::get_bounds(__m128 *out) const
-{
-	havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);
-}
-#endif

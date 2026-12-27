@@ -106,6 +106,7 @@ class c_sound_driver_effects
 public:
 	virtual void initialize(void *settings, void *buffers, bool rear) = 0;
 	virtual void dispose() = 0;	/* empty in c_sound_effects */
+	/* Sets the reverb, obstruction and occlusion (which the device calls I3DL2) and the filter of the sends. */
 	virtual void set_i3dl2(void *parameters, long unused) = 0;
 };
 
@@ -142,7 +143,7 @@ struct s_sound_driver_globals
 	LPDIRECTSOUNDBUFFER plain_effect_buffers[k_sound_effect_send_count]; /* used for left and right */
 	LPDIRECTSOUNDBUFFER spatial_effect_buffers[k_sound_effect_send_count]; /* 3D buffers, used for reverb */
 	LPDIRECTSOUNDBUFFER submix_buffers[k_sound_driver_reverb_count * k_reverb_output_count];
-	LPDIRECTSOUNDBUFFER impulse_buffers[k_sound_driver_impulse_count];
+	LPDIRECTSOUNDBUFFER impulse_buffers[k_sound_driver_impulse_count]; /* looping buffers that repeat a sound effect's curve */
 	long impulse_ids[k_sound_driver_impulse_count]; /* last curve, initially NONE */
 	DSCAPS caps;
 	LPDIRECTSOUND direct_sound;

@@ -1,4 +1,5 @@
 // @flags /O1 /Oi /Ob1 /Gr
+/* Loads built-in multiplayer game variants from the presets in the game variant settings tag. */
 
 #include "base_definitions.h"
 #include "game_variant_validation.h"

@@ -24,7 +24,6 @@ enum
 {
 	k_maximum_widget_sets = 32,
 	k_front_layer = 0x7fff,
-	k_screen_label_default_font = 1,
 	k_screen_label_half_width = 100,
 	k_default_title_top = 100,
 	k_default_title_bottom = 80,
@@ -284,7 +283,7 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 			{
 				for (i = 0; i < pane->button_count; i++)
 				{
-					c_ui_widget *button = layout->lists[screen->current_pane_index].widget[i];
+					c_ui_widget *button = layout->panes[screen->current_pane_index].buttons[i];
 
 					if (!button)
 					{
@@ -292,20 +291,20 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 					}
 					screen->add_child(button);
 					widget_button_apply_definition(
-						(c_menu_push_button *)layout->lists[screen->current_pane_index].widget[i]);
+						(c_menu_push_button *)layout->panes[screen->current_pane_index].buttons[i]);
 				}
 				if (pane->list_count > 0)
 				{
-					screen->add_child(layout->lists[screen->current_pane_index].list);
-					list_layout_items(layout->lists[screen->current_pane_index].list, rebuild);
+					screen->add_child(layout->panes[screen->current_pane_index].list);
+					list_layout_items(layout->panes[screen->current_pane_index].list, rebuild);
 					goto configure_list;
 				}
 			}
-			else if (layout->lists[screen->current_pane_index].button_count > 0)
+			else if (layout->panes[screen->current_pane_index].button_count > 0)
 			{
 				// The smaller of the layout and current pane counts limits how many buttons to attach.
 				// widget_button_apply_definition looks up each button in the first pane.
-				long button_count = layout->lists[screen->current_pane_index].button_count;
+				long button_count = layout->panes[screen->current_pane_index].button_count;
 
 				if (pane->button_count <= button_count)
 				{
@@ -313,22 +312,22 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 				}
 				for (i = 0; i < button_count; i++)
 				{
-					screen->add_child(layout->lists[screen->current_pane_index].widget[i]);
+					screen->add_child(layout->panes[screen->current_pane_index].buttons[i]);
 					widget_button_apply_definition(
-						(c_menu_push_button *)layout->lists[screen->current_pane_index].widget[i]);
+						(c_menu_push_button *)layout->panes[screen->current_pane_index].buttons[i]);
 				}
 			}
-			else if (layout->lists[screen->current_pane_index].list)
+			else if (layout->panes[screen->current_pane_index].list)
 			{
-				screen->add_child(layout->lists[screen->current_pane_index].list);
-				list_layout_items(layout->lists[screen->current_pane_index].list, false);
+				screen->add_child(layout->panes[screen->current_pane_index].list);
+				list_layout_items(layout->panes[screen->current_pane_index].list, false);
 
 configure_list:
 				/* select_pane adds the low 16 bits of the focused record's index to first_pane_index. */
 				if (definition->has_dynamic_panes)
 				{
-					layout->lists[screen->current_pane_index].list->notify_screen = true;
-					s_list_head *head = &layout->lists[screen->current_pane_index].list->focus_handlers;
+					layout->panes[screen->current_pane_index].list->notify_screen = true;
+					s_list_head *head = &layout->panes[screen->current_pane_index].list->focus_handlers;
 					/* The extra pointer matches the original's code. */
 					s_list_head *const *head_reference = &head;
 					delegate_register(*head_reference, (c_list_item_delegate *)&screen->delegate);
@@ -360,7 +359,7 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 	color.red = k_screen_label_gray;
 	color.green = k_screen_label_gray;
 	color.blue = k_screen_label_gray;
-	font = k_screen_label_default_font;
+	font = k_ui_default_label_font;
 
 	if (definition ? (bool)(definition->no_title == 0) : true)
 	{
@@ -470,7 +469,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	}
 
 	// Styling clears the localized subtitle too.
-	widget_text_set_style(&screen->subtitle, animation_index, k_screen_label_default_font,
+	widget_text_set_style(&screen->subtitle, animation_index, k_ui_default_label_font,
 		k_text_block_align_right_flag, &color, &bounds);
 	screen->subtitle.widget_get_text_buffer()->set_text(subtitle_text);
 	screen->subtitle.layer = k_front_layer;

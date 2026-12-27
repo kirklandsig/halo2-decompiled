@@ -29,8 +29,10 @@ enum e_score_warning_event
 	_score_warning_team_ten = 0x30
 };
 
-// Steps to the next player who has not left the game, including one waiting for a unit.
-// Returns false when there are no more.
+// Both iterators take the caller's storage as words. The pool cursor starts just after the player pointer.
+
+// Returns true if the iterator advances to a player who has not left the game.
+// A player waiting for a unit counts. Returns false when there are no more.
 // @retail 0x19f240
 bool player_iterator_next(long *iterator_storage)
 {
@@ -44,8 +46,8 @@ bool player_iterator_next(long *iterator_storage)
 	return iterator->player != 0;
 }
 
-/* Steps to the next player who has a unit, even if the player has left the game.
-   Returns false when there are no more. */
+/* Returns true if the iterator advances to a player who has a unit.
+   A player who has left the game still counts. Returns false when there are no more. */
 // @retail 0x19f300
 bool player_iterator_next_with_unit(long *iterator_storage)
 {
@@ -70,7 +72,7 @@ long player_find_unit_item_of_type(long player_index, long objective_type)
 	if (player->unit_index != NONE)
 	{
 		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-		s_unit_record *unit = (s_unit_record *)headers[player->unit_index & 0xffff].object;
+		s_unit_record *unit = (s_unit_record *)headers[player->unit_index & k_object_pool_index_mask].object;
 		long i;
 
 		for (i = 0; i < k_weapon_slot_count; i++)
@@ -79,9 +81,9 @@ long player_find_unit_item_of_type(long player_index, long objective_type)
 
 			if (item_index != NONE)
 			{
-				s_object_common_datum *item = headers[item_index & 0xffff].object;
+				s_object_common_datum *item = headers[item_index & k_object_pool_index_mask].object;
 				s_weapon_definition *tag =
-					(s_weapon_definition *)g_tag_instances[item->definition_index & 0xffff].bytes;
+					(s_weapon_definition *)g_tag_instances[item->definition_index & k_tag_index_mask].bytes;
 
 				if (tag->objective_type == objective_type)
 				{
@@ -95,10 +97,11 @@ long player_find_unit_item_of_type(long player_index, long objective_type)
 	return result;
 }
 
+// Identifies both the scorer and the team in the announcement.
 static inline void score_event_set_cause_player(s_event *event, long player_index)
 {
 	event->cause_player_index = player_index;
-	event->cause_team = ((s_player_datum *)g_player_records->data)[player_index & 0xffff].team;
+	event->cause_team = ((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask].team;
 }
 
 /* Announces exactly 10, 30 or 60 points left to win. In a team game the caller supplies the team's

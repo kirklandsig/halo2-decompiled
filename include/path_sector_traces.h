@@ -1,5 +1,6 @@
-/* How far an actor can go in a straight line across sectors, which edge or obstacle blocks
-   the way and which sector lies under a point. */
+/* How far an actor can go in a straight line across sectors (patches of ground), which edge or obstacle blocks
+   the way and which sector lies under a point. The line and plane test gives the signed multiplier
+   along a direction to the crossing. */
 
 #ifndef PATH_SECTOR_TRACES_H
 #define PATH_SECTOR_TRACES_H
@@ -26,13 +27,14 @@ struct s_avoidance_trace
 struct s_collision_test_result;
 
 /* Callers provide this storage for a sector trace. s_sector_trace_result below shows how
-   to read the indices and jump data. */
+   to read the jump data. */
 struct s_path_trace_result
 {
 	bool blocked;
 	byte unknown01[3];
 	point3f point;
-	byte sector_and_edge_indices[2 * sizeof(long)];
+	long sector_index;
+	long edge_index;
 	real distance;
 	byte jump_transition_data[0x24 - 0x1c];
 };
@@ -58,11 +60,16 @@ struct s_sector_trace_result
 	real jump_transition_distance;
 };
 
-/* Traces from origin, which lies in sector_index, along direction up to distance or until it reaches
-   target_sector_index (NONE for no target). Returns true for a blockage, including a target missed
-   at the distance limit. Two tolerances apply at the limit. A crossing up to 0.0001 units beyond it is still tested for
-   a blockage like any other. Farther out only a crossing into the target counts, as clear, if it is less than 0.01
-   units beyond the limit.
+CHECK_SIZE(s_path_trace_result, sizeof(s_sector_trace_result));
+CHECK_OFFSET(s_path_trace_result, sector_index, offsetof(s_sector_trace_result, sector_index));
+CHECK_OFFSET(s_path_trace_result, edge_index, offsetof(s_sector_trace_result, edge_index));
+
+/* Traces across sectors and returns true for a blockage, a missing exit or a target missed
+   at the distance limit. Start at origin in sector_index and follow direction up to distance
+   or until the trace reaches target_sector_index (NONE for no target).
+   Two tolerances apply at the limit. A crossing up to 0.0001 units beyond it is still tested
+   for a blockage like any other. Farther out only a crossing into the target counts, as clear,
+   if it is less than 0.01 units beyond the limit.
    An optional location can rule out edges with bit 7 set. A crossing more than 0.1 units behind
    the previous one or another clear crossing after 201 crossings ends the trace as clear.
    The trace is clear if pathfinding is null, the start sector is invalid
@@ -72,13 +79,13 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 	s_path_trace_result *trace);
 
 /* Traces from position across sectors and returns true if the way is blocked.
-   node_index and target_node_index identify the start and target sectors.
+   sector_index and target_sector_index identify the start and target sectors.
    location holds an optional s_path_location address. */
-inline bool path_trace_sectors(long node_index, point3f const *unused, s_path_trace_result *result,
-	s_pathfinding_data *pathfinding, point3f const *position, long target_node_index,
+inline bool path_trace_sectors(long sector_index, point3f const *unused, s_path_trace_result *result,
+	s_pathfinding_data *pathfinding, point3f const *position, long target_sector_index,
 	vector3f const *direction, real distance, long location)
 {
-	return path_trace_sectors(pathfinding, position, node_index, target_node_index, direction, distance,
+	return path_trace_sectors(pathfinding, position, sector_index, target_sector_index, direction, distance,
 		(s_path_location const *)location, result);
 }
 
@@ -93,10 +100,11 @@ bool path_trace_horizontal_segment(
    If the absolute dot product with the plane normal is at most 0.01, returns false and leaves
    the output unchanged. */
 bool __fastcall line_plane_intersection_parameter(
-	point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
+	point3f const *point, vector3f const *direction, plane3f const *plane, real *parameter);
 
 /* Returns true for a missing start sector or a blocked route. Unless skip_edge_checks is set,
-   requires a +z start sector and tests the center and both sides at radius. A side hit counts only
+   the starting sector must face upward along +z. The trace then tests the center and both
+   sides at radius. A side hit counts only
    if the center or the way from the hit to the end is blocked. Obstacle tests still run with edge
    checks off. They skip ignored_obstacle and, with ignore_flagged, obstacles with bit 0 set.
    stop_at_goal discounts the last radius except for a blocked center outside the requested sector.
@@ -114,10 +122,10 @@ bool __fastcall path_find_reachable_sector(
 
 /* Casts four units down from half a unit above point along the supplied axis. Uses the ray start
    for the sector lookup and returns the sector or NONE. collision holds the collision test result.
-   If supplied, point_out receives the hit as an s_path_node_position relative to the object's node
+   If supplied, ground_point_out receives the hit as an s_path_node_position relative to the object's node
    when possible, otherwise in world space. On a miss it receives the original point. */
 long __fastcall path_probe_ground_along_axis(
-	vector3f const *up, point3f const *point, long *point_out, s_collision_test_result *collision);
+	vector3f const *up, point3f const *point, s_path_node_position *ground_point_out, s_collision_test_result *collision);
 
 /* Returns the sector below point or NONE. Casts four units down from half a unit above point
    along the world's vertical axis. The optional output receives the path point for the hit,

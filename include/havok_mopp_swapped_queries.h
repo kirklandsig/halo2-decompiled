@@ -6,8 +6,8 @@
 
 /* Casts the first body, which has the tree, against the second. The search needs the tree as the resting
    second body, so the other body moves along the reversed path instead.
-   Move each sweep hit by the original displacement times its hit fraction.
-   The optional start collector uses the same calculation with the signed separation in place of the fraction. */
+   Shifts each sweep hit by the original displacement times its hit fraction before forwarding it.
+   For the optional start collector, it uses the same shift with the signed separation in place of the fraction. */
 void __cdecl havok_mopp_query_linear_cast_swapped(
 	void const *mopp_body, void const *other_body, void const *input, void *collector, void *start_collector);
 

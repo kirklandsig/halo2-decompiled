@@ -23,6 +23,7 @@
 #include "window_manager.h"
 #include "game_loop.h"
 #include "local_players.h"
+#include "window_manager_variables.h"
 
 // Switches to the section of the map (BSP) that was asked for and clears the request.
 // The first local campaign player gets the same message as for a cancelled switch.
@@ -59,9 +60,6 @@ void main_perform_change_bsp(void)
 #include "screen_widgets.h"
 #include "party_and_match_sessions.h"
 #include "settings_and_options_screens.h"
-#if !GAME_BUILD // The PC version keeps the interface clock in the window manager.
-extern dword g_window_manager_time_ms;
-#endif
 
 // Allocates space on the interface heap and returns null if both attempts fail.
 // If the first attempt fails, the window manager closes old screens before the retry.
@@ -79,6 +77,7 @@ static inline void *loop_allocate_with_retry(long size)
 	return pointer;
 }
 
+// Starts the save timer and returns the group with all request slots empty.
 static inline c_saved_game_request_group *quit_save_slots_construct(c_saved_game_request_group *object)
 {
 	object->start_time = g_window_manager_time_ms;
@@ -87,7 +86,9 @@ static inline c_saved_game_request_group *quit_save_slots_construct(c_saved_game
 	return object;
 }
 
-// Quitting saves changed profiles and, for a solo campaign, the game state after trying to restore the last checkpoint.
+// Starts the saves, pauses play behind the progress screen and requests the campaign lobby
+// for cooperative play or the main menu otherwise. It saves changed profiles. In a solo
+// campaign it first tries to restore the last checkpoint and saves the resulting game state.
 // The menu request can be made immediately because a map load waits for outstanding saves.
 // @retail 0x12bbd0
 void main_perform_quit(void)
@@ -111,12 +112,13 @@ void main_perform_quit(void)
 		g_game_time_globals->is_paused = true;
 	s_screen_parameters parameters;
 	parameters.unused0c = 0;
-	parameters.type = 0;
+	parameters.open_flags = 0;
 	#pragma inline_depth(0)
 	parameters.user_flags = player_slots_signed_in_mask();
 	#pragma inline_depth()
 	parameters.channel = _window_channel_dialog;
 	parameters.window_slot = k_window_channel_shared_window;
+	// The progress screen starts with NONE in every saved focus entry.
 	memset(parameters.id, 0xff, sizeof(parameters.id));
 	parameters.load = progress_screen_load;
 	#pragma inline_depth(0)

@@ -1,4 +1,5 @@
-/* Of five seat entry animations, the game chooses the usable one that starts nearest the rider. */
+/* Lists the five seat entry animations and declares the test for whether a unit is playing one.
+   Of these five, the game chooses the usable one that starts nearest the rider. */
 
 #ifndef UNIT_SEAT_ENTRY_ANIMATION_H
 #define UNIT_SEAT_ENTRY_ANIMATION_H

@@ -76,7 +76,7 @@ public:
 	virtual void inverse_inertia_local(__m128 *columns) const;
 	virtual void inverse_inertia_world(__m128 *out) const;
 
-	/* Impulses change velocity immediately. The point is in world space. */
+	/* Change velocity immediately with a linear impulse at a world point or an angular impulse. */
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point);
 	virtual void push_angular_change(__m128 const &angular_impulse);
 
@@ -99,8 +99,8 @@ protected:
 		havok_motion_step_with_quaternion(&step->delta_time);
 	}
 
-	/* Replay the saved velocities for duration times fraction seconds. Negative times rewind. */
-	void havok_sphere_motion_replay_velocities(float duration, float fraction);
+	/* Replay the saved velocities for the product of the two time factors in seconds. Negative times rewind. */
+	void havok_sphere_motion_replay_velocities(float first_time_factor, float second_time_factor);
 
 	/* Add the torque of a force that acts at a point (push_at). */
 	void add_point_torque(__m128 const &added_torque);

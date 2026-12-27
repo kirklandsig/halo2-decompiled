@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // When a query volume changes bounds, the broad phase reports which overlaps begin and end.
+// The broad phase compares bounding boxes before the game tests the shapes themselves.
 // The volume closes gaps in its listener list once the callbacks finish.
 #include "placed_query_shape.h"
 
@@ -21,11 +22,12 @@ static void havok_volume_compact_overlap_listeners(s_havok_volume_pointer_array 
 	}
 }
 
+// Sends both lists to the dispatcher. Only added pairs go through the filter.
 inline void __cdecl havok_volume_dispatch_pair_changes(c_havok_overlap_dispatcher *dispatcher,
 	s_havok_stack_pair_array const &added, s_havok_stack_pair_array const &removed,
-	c_havok_pair_filter_interface *listener)
+	c_havok_pair_filter_interface *pair_filter)
 {
-	dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, removed.data, removed.size, listener);
+	dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, removed.data, removed.size, pair_filter);
 }
 
 // Updates the volume's bounds in the broad phase and reports overlaps that begin or end.
@@ -38,7 +40,8 @@ void c_havok_overlap_volume::havok_volume_update_overlaps(s_havok_query_volume_b
 	{
 		s_havok_stack_pair_array added(((s_havok_volume_overlap_world *)world)->pair_capacity);
 		s_havok_stack_pair_array removed(((s_havok_volume_overlap_world *)world)->pair_capacity);
-		// The collidable starts at body.shape. Conversion to its second base skips the body
+		// This form stands to match the original's code.
+		// The collision record (collidable) starts at body.shape. Conversion to its second base skips the body
 		// and reaches c_havok_world_object::handle.
 		s_havok_volume_broadphase_entry *handle = (s_havok_volume_collidable *)&body.shape;
 		((s_havok_volume_overlap_world *)world)->pair_finder->update_bounds((void **)&handle, bounds, 1, &added, &removed);

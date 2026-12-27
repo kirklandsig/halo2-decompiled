@@ -1,11 +1,14 @@
 // @flags /O2 /Gr
 // Takes the bodies, joints and query volumes of an object's physics component out of the physics world.
+// Query volumes detect overlaps. Removal also ends tracked contacts and phantom overlaps.
 #include "object_kinds.h"
 #include "havok_component_impact_list.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "unit_record.h"
+#include "object_datum.h"
+#include "tag_links.h"
 #include "havok_components.h"
 #include "havok_world_object_dispatch.h"
 #include "globals.h"
@@ -13,37 +16,28 @@
 #include "havok_constraint_entities.h"
 #include "physics_model_blocks.h"
 
-/* A slot in g_object_headers, s_object_header_datum, with the object as bytes. */
-struct s_havok_overlap_object_header
-{
-	short identifier;
-	byte flags;
-	byte object_kind;
-	byte unknown04[4];
-	byte *instance;
-};
-
 extern hkWorld *g_physics_simulation_world;
 extern byte *g_havok_component_listener;
 extern long g_havok_world_entity_count;
 /* The order of the next two declarations matches the original's code. */
 void __fastcall impact_delete(long impact_index);
 void havok_recover_pending_islands();
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 
 // Returns the object for this index, or NULL if the index is NONE or no longer valid.
-PRIVATE __forceinline byte *havok_object_get_if_valid(long object_index)
+// The high half must match the slot identifier, which changes when the slot is reused.
+PRIVATE __forceinline s_object_common_datum *havok_object_get_if_valid(long object_index)
 {
-	byte *object = NULL;
+	s_object_common_datum *object = NULL;
 	if (object_index != NONE)
 	{
-		long slot_index = object_index & 0xffff;
+		long slot_index = object_index & k_record_pool_index_mask;
 		if (slot_index < g_object_headers->high_water_index)
 		{
-			s_havok_overlap_object_header *header =
-				(s_havok_overlap_object_header *)(g_object_headers->data + slot_index * g_object_headers->size);
-			if (header->identifier && header->identifier == object_index >> 16 && (1 << header->object_kind))
-				object = header->instance;
+			s_object_header_datum *header =
+				(s_object_header_datum *)(g_object_headers->data + slot_index * g_object_headers->size);
+			if (header->identifier && header->identifier == object_index >> k_record_pool_salt_shift && (1 << header->type))
+				object = header->object;
 		}
 	}
 	return object;
@@ -77,12 +71,12 @@ void havok_component_remove_from_world(s_havok_component *component)
 	}
 	if (component->phantom_overlaps)
 	{
-		s_object_common_datum *owner_object = (s_object_common_datum *)
-			((s_havok_overlap_object_header *)g_object_headers->data)[component->object_index & 0xffff].instance;
-		byte *tag_data = g_tag_instances[owner_object->definition_index & 0xffff].bytes;
+		s_object_common_datum *owner_object =
+			((s_object_header_datum *)g_object_headers->data)[component->object_index & k_record_pool_index_mask].object;
+		byte *tag_data = g_tag_instances[owner_object->definition_index & k_tag_index_mask].bytes;
 		// The object's model links to the physics model that defines the phantoms.
-		tag_data = g_tag_instances[((s_object_definition *)tag_data)->model_tag_index & 0xffff].bytes;
-		tag_data = g_tag_instances[((s_model_tag_view *)tag_data)->physics_model_index & 0xffff].bytes;
+		tag_data = g_tag_instances[((s_object_definition *)tag_data)->model_tag_index & k_tag_index_mask].bytes;
+		tag_data = g_tag_instances[((s_model_tag_view *)tag_data)->physics_model_index & k_tag_index_mask].bytes;
 		for (long overlap_index = component->phantom_overlaps->size - 1; overlap_index >= 0; --overlap_index)
 		{
 			s_havok_component_phantom_overlap *overlap = &component->phantom_overlaps->data[overlap_index];
@@ -94,11 +88,11 @@ void havok_component_remove_from_world(s_havok_component *component)
 				object_set_physics_at_rest(overlap->object_index, false);
 				if (rule->flags & k_phantom_rule_sets_biped_carrier_flag)
 				{
-					s_havok_overlap_object_header *other_header =
-						&((s_havok_overlap_object_header *)g_object_headers->data)[overlap->object_index & 0xffff];
-					if ((1 << other_header->object_kind) & k_object_biped_flag)
+					s_object_header_datum *other_header =
+						&((s_object_header_datum *)g_object_headers->data)[overlap->object_index & k_record_pool_index_mask];
+					if ((1 << other_header->type) & k_object_biped_flag)
 					{
-						s_biped_record *other_object = (s_biped_record *)other_header->instance;
+						s_biped_record *other_object = (s_biped_record *)other_header->object;
 						if (other_object->physics_mode == _biped_physics_walking &&
 							other_object->carrier_object_index == component->object_index)
 							other_object->carrier_object_index = NONE;
@@ -112,9 +106,9 @@ void havok_component_remove_from_world(s_havok_component *component)
 	{
 		// impact_delete fills the gap with the last impact and frees the list when it empties.
 		while ((component->impact_list_index == NONE ? 0 :
-			((s_havok_impact_list *)g_impact_arrays->data)[component->impact_list_index & 0xffff].count) != 0)
+			((s_havok_impact_list *)g_impact_arrays->data)[component->impact_list_index & k_record_pool_index_mask].count) != 0)
 			impact_delete(
-				((s_havok_impact_list *)g_impact_arrays->data)[component->impact_list_index & 0xffff].impact_indices[0]);
+				((s_havok_impact_list *)g_impact_arrays->data)[component->impact_list_index & k_record_pool_index_mask].impact_indices[0]);
 
 		if (!(component->contacts.capacity_and_flags & k_havok_array_unowned_flag))
 			g_havok_memory_allocator->release_block((long)component->contacts.data,

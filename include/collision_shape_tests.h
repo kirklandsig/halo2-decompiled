@@ -106,9 +106,10 @@ CHECK_SIZE(s_collision_shape_collection, 0xb808);
 
 struct s_shape_result;
 
-/* Finds the shape that the point lies deepest in, and writes its header, the penetration depth and the plane.
+/* Returns true if the point lies inside a shape and writes the header, depth and plane of the deepest hit.
    Equal depths favor the first shape tested, in sphere, cylinder, then prism order. Returns false and
-   leaves the result untouched if the point is outside all shapes. */
+   leaves the result untouched if the point is outside all shapes.
+   The caller supplies space for the full s_shape_result defined in collision_shape_tests.cpp. */
 bool __fastcall collision_find_deepest_penetration(
 	s_collision_shape_collection const *shapes, point3f const *point, s_shape_result *result);
 

@@ -1,4 +1,5 @@
-/* The gateway and connection streams use a shared table to check message sizes and select codecs.
+/* The gateway and connection streams use a shared table to check message sizes and select the functions that
+   write and read each message.
    Session settings, player actions and results can also travel as parts of larger messages. */
 
 #ifndef NETWORK_MESSAGE_TYPES_H
@@ -113,7 +114,7 @@ public:
 
 void network_message_types_register_discovery(c_network_message_type_table *collection);
 void network_message_types_register_connection(c_network_message_type_table *collection);
-void network_message_join_and_host_messages(c_network_message_type_table *collection);
+void network_message_types_register_join_and_host(c_network_message_type_table *collection);
 void network_message_types_register_session_membership(c_network_message_type_table *collection);
 void network_message_types_register_session_parameters(c_network_message_type_table *collection);
 void network_message_types_register_view_establishment(c_network_message_type_table *collection);
@@ -159,7 +160,8 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
    Stop at the first action that fails and keep earlier copies in destination. */
 bool simulation_update_actions_are_close(void *source, void *destination);
 
-/* Pack the selected standings and counters. Decoding checks counter ranges and stream overflow. */
+/* Pack the selected standings and counters. The decoder returns true if every counter
+   is in range and the stream has enough data. */
 void game_results_update_encode(s_bitstream *stream, void *results);
 byte game_results_update_decode(s_bitstream *stream, void *results);
 

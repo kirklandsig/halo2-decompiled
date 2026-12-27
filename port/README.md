@@ -91,9 +91,9 @@ Use `--linux ~/halo2` in place of `--windows ~/halo2-windows` for a Linux folder
 
 ## How the pieces fit together
 
-The port builds the same `src/` and `include/` as the console build. Where the two need different code, the source
-uses `GAME_BUILD`. The game still calls the console's libraries by their names. Each folder here answers one family
-of those calls.
+The port builds the same `src/` and `include/` as the console build. Where the two need different code, one line of the
+source says so by a name of `include/port_differences.h`. The game still calls the console's libraries by their names.
+Each folder here answers one family of those calls.
 
     src/, include/                       the game, as it was written for the console
         |   compat/                      lets today's compiler read it and gives the console's numbers
@@ -222,8 +222,12 @@ Play it, try what stands under [What a person looks at](docs/windows_by_hand.md#
 [For another game of the same console](docs/another_game.md). For code,
 [CONTRIBUTING.md](../CONTRIBUTING.md) says how a change is sent, and these rules hold in `port/`:
 
-- **Keep the matching build intact.** Change `src/` or `include/` only where the game would not run or would give a
-  different result, and guard the change with `#if GAME_BUILD`.
+- **Keep the matching build intact.** Change `src/` or `include/` only where the game would not run, where a player would
+  notice the difference, or where a processor cannot run the original's form. A last digit is no reason, except in what
+  moves bodies, vehicles and players.
+- **One line in the game's source for each such place.** It uses a name of `include/port_differences.h` or
+  `include/float_rounding.h`, which is nothing at all, or the plain expression, in the matching build. Longer code of the
+  port's goes into a header of its own under `include/`, inside `#if GAME_BUILD`.
 - **The platform layer declares only what the game uses.** Each name, field and number comes from the game's own calls
   or from the console program's bytes, and nothing from the console SDK's headers or documents.
 - **Libraries are replaced, not decompiled.** Where the port's own differs, a page here says so.

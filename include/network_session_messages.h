@@ -37,7 +37,7 @@ enum
 	k_simulation_kind_bits = 2,
 	k_language_bits = 4,
 	k_engine_type_bits = 4,                /* e_match_engine */
-	k_hopper_index_bits = 5,               /* an index plus one */
+	k_hopper_index_bits = 5,               /* A hopper is a matchmaking playlist. Its index travels as index plus one. */
 	k_lobby_status_bits = 5,
 	k_difficulty_bits = 3,                 /* a difficulty plus one */
 	k_countdown_delay_bits = 2,

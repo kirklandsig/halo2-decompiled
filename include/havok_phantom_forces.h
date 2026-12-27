@@ -1,6 +1,6 @@
 /* Phantom shapes change the linear and angular velocities of overlapping bodies according to
-   the rules in the physics model. Machine functions can read whether the forces are enabled,
-   the component's activity and its speed ratio. */
+   the rules in the physics model. A machine object can use three properties of its physics
+   component as function values. They give the enabled state, activity and speed ratio. */
 
 #ifndef HAVOK_PHANTOM_FORCES_H
 #define HAVOK_PHANTOM_FORCES_H
@@ -14,8 +14,8 @@ struct s_havok_component;
    The highest qualifying ratio sets the target. With forces disabled, activity and speed ratio decay. */
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale);
 
-/* Machine functions use this view of s_havok_component to read whether phantom forces
-   are enabled, their activity or their speed ratio. */
+/* machine_query_function_value uses this view of s_havok_component to read whether
+   phantom forces are enabled, their activity or their speed ratio. */
 struct s_component_property_view
 {
 	byte unknown00[4];

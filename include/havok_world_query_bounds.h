@@ -9,9 +9,10 @@
 #include "layout_checks.h"
 
 /* This view of c_contact_query_bounds_info in havok_bounds_description.h has the game's vectors and releases
-   its own properties, unless the capacity is marked as storage that someone else owns. Each property takes
-   eight bytes. The view in havok_component_query_volumes.h has a name for that 8. The number stands here
-   to match the original's code. */
+   its own properties, unless the capacity is marked as storage that someone else owns. The broad phase, the
+   rough search for overlapping bounding boxes, uses broadphase_type to tell a body (1) from a query volume (2).
+   A box volume ignores collision_shape. Each property takes eight bytes. The view in
+   havok_component_query_volumes.h has a name for that 8. The number stands here to match the original's code. */
 #define c_contact_query_world_bounds_info_view c_contact_query_bounds_info
 struct c_contact_query_world_bounds_info_view
 {

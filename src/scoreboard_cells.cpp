@@ -6,6 +6,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "unicode_characters.h"
+#include <string.h>
 #include <stdarg.h>
 #include <wchar.h>
 #include "multiplayer_starting_weapons.h"
@@ -17,7 +18,7 @@
 
 enum
 {
-	k_text_buffer_maximum_length = 0x4f,
+	k_text_buffer_maximum_length = k_scoreboard_title_capacity - 1,
 	k_connection_minimum_bars = 1,
 	k_connection_fair_bars = 2,
 	k_connection_good_bars = 4,
@@ -30,35 +31,39 @@ enum
 #define k_connection_first_bar_top_offset 3
 #define k_connection_bar_step 3
 
-/* The tag that an icon field of the runtime block names. The byte offset stands to match the original's code. */
+/* Gives the icon shader or bitmap index, definition->data->field.tag_index in the multiplayer globals.
+   The byte offset stands to match the original's code. */
 #define SCOREBOARD_ICON_TAG(runtime_globals, field) \
 	(*(long *)((runtime_globals) + (long)offsetof(s_multiplayer_globals_data, field.tag_index)))
 
 // Draws the icon in a scoreboard row with the opacity of the cell's text, in the colors of icon_player_index.
 // In text[0], _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
-// Other codes draw nothing. The cell's bounds are relative to the camera's rectangle.
+// The cell stores icon_player_index as the four bytes of a long. Other codes draw nothing.
+// The cell's bounds are relative to the camera's rectangle.
 // @retail 0x163400
 void score_row_draw_icon(s_scoreboard_value_cell const *cell)
 {
-	if (g_globals_tag && g_globals_tag->index != NONE && cell->valid)
+	if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE && cell->valid)
 	{
+		// Both rectangles store top, left, bottom and right as shorts. A copy of each alone changes the code.
 		s_bitmap_quad_bounds bounds = *(s_bitmap_quad_bounds const *)&cell->bounds;
-		s_multiplayer_globals *definition = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+		s_multiplayer_globals *definition = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 		byte *runtime_globals = (byte *)definition->data;
 		bounds.left += g_render_view_storage.camera.left;
 		bounds.right += g_render_view_storage.camera.left;
 		bounds.top += g_render_view_storage.camera.top;
 		bounds.bottom += g_render_view_storage.camera.top;
+		// The cell stores the player index as four bytes. The icon takes it as one long.
 		if (cell->text[0] == _score_icon_player)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, SCOREBOARD_ICON_TAG(runtime_globals, player_icon_shader),
+			new_hud_draw_player_icon(&bounds, SCOREBOARD_ICON_TAG(runtime_globals, player_icon_shader),
 				SCOREBOARD_ICON_TAG(runtime_globals, player_icon_bitmap), 0, *(long *)cell->icon_player_index, cell->text_color.alpha);
 		else if (cell->text[0] == _score_icon_dead)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, SCOREBOARD_ICON_TAG(runtime_globals, dead_icon_shader),
+			new_hud_draw_player_icon(&bounds, SCOREBOARD_ICON_TAG(runtime_globals, dead_icon_shader),
 				SCOREBOARD_ICON_TAG(runtime_globals, dead_icon_bitmap), 0, *(long *)cell->icon_player_index, cell->text_color.alpha);
 	}
 }
 
-// Formats a text into a buffer, which cuts it off after 79 characters.
+// Formats up to 79 characters of wide text, terminates it and returns the buffer.
 // @retail 0x163110
 s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...)
 {
@@ -90,6 +95,7 @@ void s_scoreboard_value_cell::initialize(const short_rectangle2d *rectangle, con
 	valid = 1;
 }
 
+// Sets up a label cell for a player name or column heading.
 // @retail 0x1631f0
 void s_scoreboard_label_cell::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
 {
@@ -108,6 +114,7 @@ void s_scoreboard_label_cell::initialize(const short_rectangle2d *rectangle, con
 	valid = 1;
 }
 
+// Sets up the connection cell whose first character gives the number of bars.
 // @retail 0x1632a0
 void s_scoreboard_connection_cell::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
 {
@@ -126,6 +133,7 @@ void s_scoreboard_connection_cell::initialize(const short_rectangle2d *rectangle
 	valid = 1;
 }
 
+// Sets up the title cell above the table.
 // @retail 0x163350
 void s_scoreboard_title_cell::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
 {
@@ -174,6 +182,7 @@ void connection_cell_draw(s_scoreboard_connection_cell const *cell)
 			bar_count = cell->text[0];
 		}
 		// The black background fades with the scoreboard text.
+		// The default color starts with the four components of a color4f.
 		color = *(color4f *)g_color_argb_black;
 		bounds.left = cell->bounds.left + k_connection_border_inset;
 		bounds.right = cell->bounds.right - k_connection_border_inset;

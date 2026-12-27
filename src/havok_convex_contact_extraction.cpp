@@ -1,18 +1,21 @@
 // @flags /O2 /GL-
-// The convex contact builder turns a separating plane and the closest features into a contact.
+// The convex contact builder turns a separating plane and the closest vertices, edges or faces into a contact.
 // It reverses the plane normal and keeps the signed distance.
 #include "havok_convex_pair.h"
+#include "havok_collection_queries.h"
 
-#define k_float_sign_bit_mask 0x80000000
-
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {k_float_sign_bit_mask, k_float_sign_bit_mask, k_float_sign_bit_mask, k_float_sign_bit_mask};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
+{
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask
+};
 
 struct s_havok_separating_plane
 {
-	__m128 normal;
+	__m128 normal; // The search packs the signed distance after x, y and z.
 	float distance()
 	{
-		return ((float *)&normal)[3];
+		return normal.m128_f32[3];
 	}
 };
 
@@ -35,7 +38,8 @@ void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, 
 	else if (second_vertex_count == 1)
 	{
 		__m128 const distance_scalar = _mm_set_ss(plane->distance());
-		out->point = _mm_add_ps(second_origin, _mm_mul_ps(_mm_shuffle_ps(distance_scalar, distance_scalar, 0), normal));
+		out->point = _mm_add_ps(second_vertex_in_first_frame,
+			_mm_mul_ps(_mm_shuffle_ps(distance_scalar, distance_scalar, k_pair_shuffle_splat_x), normal));
 		out->weight = 0.0f;
 	}
 	else

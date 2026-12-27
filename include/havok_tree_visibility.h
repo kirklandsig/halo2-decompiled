@@ -6,6 +6,7 @@
 #include <xmmintrin.h>
 #include "real_math_types.h"
 #include "havok_growable_array.h"
+#include "havok_tree_commands.h"
 
 enum { k_havok_maximum_plane_groups = 8 };
 
@@ -20,7 +21,8 @@ struct s_visibility_plane_query
 	plane3f const *planes;
 };
 
-/* Append individual leaf indices to leaf_indices and pairs of first and last leaf indices to
+/* Collects the leaves that the volume bounded by the planes may touch. Appends individual leaf
+   indices to leaf_indices and pairs of first and last leaf indices, both inclusive, to
    enclosed_ranges for branches entirely inside the planes. Both counts are numbers of indices. */
 void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_query const *query,
 	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges);
@@ -33,16 +35,13 @@ void __cdecl havok_tree_collect_in_sphere(
 	void *visibility_tree, s_visibility_sphere_query const *query, s_visibility_query_list *leaf_indices,
 	s_visibility_query_list *enclosed_ranges);
 
-/* A fully enclosed branch contributes its first and last leaf offsets. The two walks use
-   only the offset and value at the start of s_havok_tree_walk_state. */
+/* A fully enclosed branch contributes its first and last leaf offsets.
+   havok_tree_append_first_leaf and havok_tree_append_last_leaf use only the offset and
+   value slots at the start of s_havok_tree_walk_state. */
 struct s_havok_tree_position
 {
 	long offset;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long values[4];
-#else
-	long values[1];
-#endif
+	long values[HAVOK_TREE_VALUE_SLOTS];
 };
 
 HAVOK_GROWABLE_ARRAY(s_havok_tree_leaf_offsets, long);

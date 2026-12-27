@@ -27,5 +27,5 @@ static void port_direct(vector3f *out, real const *given)
 static void port_test(void)
 {
 	port_make_player(NONE); /* Skip the seat's transformation of the facing vector. */
-	port_check_directions(port_direct, "the direction a player faces");
+	port_check_directions(port_direct, NULL, "the direction a player faces");
 }

@@ -5,6 +5,7 @@
    animation sounds, boost strength and how recently the other hand fired. */
 
 #include "object_kinds.h"
+#include "object_datum.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -95,8 +96,8 @@ struct s_unit_or_weapon_header_view
 	s_unit_or_weapon_view *object;
 };
 
-#define OBJECT_FROM_INDEX(index) (((s_unit_or_weapon_header_view *)g_object_headers->data)[(index) & 0xffff].object)
-#define TAG_FROM_OBJECT(object) ((s_unit_or_weapon_tag_view *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
+#define OBJECT_FROM_INDEX(index) (((s_unit_or_weapon_header_view *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
+#define TAG_FROM_OBJECT(object) ((s_unit_or_weapon_tag_view *)g_tag_instances[(object)->definition_index & k_tag_index_mask].bytes)
 
 /* Advances to the next rider and returns true when the iterator holds its index, parent and seat.
    Visits bipeds and vehicles attached to the root unit first, then those attached to each unit
@@ -237,8 +238,8 @@ void unit_update_weapon_ammunition(long object_index, long loaded_rounds, long r
 void unit_animation_clear_sound_trigger(long object_index, long sound_tag_index)
 {
 	s_unit_or_weapon_view *object = OBJECT_FROM_INDEX(object_index);
-	s_unit_animation_periodic_layer *layer = (s_unit_animation_periodic_layer *)((byte *)object +
-		object->animation_control_offset + (long)offsetof(s_unit_animation_control, periodic_layer));
+	s_unit_animation_periodic_layer *layer = &((s_unit_animation_control *)((byte *)object +
+		object->animation_control_offset))->periodic_layer;
 
 	if (layer->sound_tag_index == sound_tag_index)
 		layer->sound_tag_index = NONE;
@@ -268,9 +269,13 @@ real unit_get_boost_fraction(long object_index)
 	return 0.0f;
 }
 
-// Returns the other hand's firing blend: 1 right after a shot or a failed shot, falling to 0 in 0.3 seconds. The
-// weapon in the current slot looks at the second hand's timer, any other weapon at the first hand's. Returns
-// 1 without a unit or weapon.
+/* The firing blend falls by one in 0.3 seconds. */
+#define k_unit_barrel_blend_rate (10.0f / 3.0f)
+
+// Returns the weight of the weapon's alternate spread and damage settings. It is 1 just after
+// the other hand fires or fails to fire and falls to 0 in 0.3 seconds. The weapon in the current
+// slot uses the second hand's timer. Any other weapon uses the first hand's timer.
+// Returns 1 without a unit or weapon.
 // @retail 0xd1490
 real unit_weapon_get_barrel_blend(long object_index, long weapon_index)
 {
@@ -290,7 +295,7 @@ real unit_weapon_get_barrel_blend(long object_index, long weapon_index)
 			counter = object->secondary_fire_ticks;
 			if (counter > 0)
 			{
-				real value = (real)counter * g_game_time_globals->seconds_per_tick * (10.0f / 3.0f);
+				real value = (real)counter * g_game_time_globals->seconds_per_tick * k_unit_barrel_blend_rate;
 				if (0.0f > value)
 					result = 0.0f;
 				else if (value > 1.0f)
@@ -305,7 +310,7 @@ real unit_weapon_get_barrel_blend(long object_index, long weapon_index)
 		counter = object->primary_fire_ticks;
 		if (counter > 0)
 		{
-			real value = (real)counter * g_game_time_globals->seconds_per_tick * (10.0f / 3.0f);
+			real value = (real)counter * g_game_time_globals->seconds_per_tick * k_unit_barrel_blend_rate;
 			if (0.0f > value)
 				result = 0.0f;
 			else if (value > 1.0f)

@@ -23,20 +23,22 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 	if (actor->threat_prop_ref_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->threat_prop_ref_index);
+		// The memory test takes the full prop reference behind the node view.
 		if (prop_ref_can_be_remembered((s_prop_datum *)prop) && prop->visual_detection_level > _detection_none)
 			result = k_retreat_priority;
 	}
 	return result;
 }
 
-// Starts the retreat if the actor has a current threat or a remembered threat actor.
+// Starts the retreat and returns true if the actor has a current threat or a remembered threat actor.
+// A remembered actor alone requires an initialized route.
 // Preserves the threat actor and minimum duration set by provoke ally. Otherwise uses the current threat
 // and sets no minimum. Even a failed start stops the actor using search areas.
 // @retail 0x1afe50
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_retreat_route *state = (s_actor_retreat_route *)slot->local_variables;
+	s_actor_retreat_route *state = &((s_retreat_slot_state *)slot)->route;
 	bool result = false;
 
 	actor->uses_search_areas = false;
@@ -46,8 +48,10 @@ bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 		state->destination_reference = g_firing_position_none;
 		if (!state->is_initialized)
 		{
+			// The reference names a shared prop, the record for the threatening object.
+			// The pool lookup stays inline to match the original code.
 			state->threat_actor_index = ((s_ai_prop *)g_props->data)
-				[prop_node_get(actor->threat_prop_ref_index)->prop_index & 0xffff].actor_index;
+				[prop_node_get(actor->threat_prop_ref_index)->prop_index & k_record_pool_index_mask].actor_index;
 			state->forced_retreat_ticks = 0;
 			state->is_initialized = true;
 		}

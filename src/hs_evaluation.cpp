@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
 /* The script interpreter looks up built-in functions here and converts their results for callers.
    Verbose evaluation formats values as text. Scripts can also wake sleeping threads here.
+   The table g_hs_functions_table maps a compiled call's index to its signature,
+   which lists the evaluator (the function that runs the call), result type and argument types.
    The function hs_thread_return_value handles results near the end of the file. */
 
 #include "base_definitions.h"
@@ -15,6 +17,8 @@
 #include "hs_game_evaluators.h"
 #include "string_format.h"
 #include "object_base_type.h"
+#include "hs_returned_value.h"
+#include "port_differences.h"
 
 enum
 {
@@ -74,6 +78,7 @@ __declspec(align(8)) s_hs_enum_names const g_hs_symbolic_value_table[k_hs_enum_t
 	{ k_hs_network_event_count, g_hs_network_event_names }
 };
 
+// Writes "true" or "false" and terminates the text. The formatters need room for at least the terminator.
 // @retail 0x208cc0
 void __stdcall hs_boolean_format(long type, bool value, char *buffer, long maximum_count)
 {
@@ -97,18 +102,21 @@ void __stdcall hs_real_format(long type, long value, char *buffer, long maximum_
 	string_format_bounded(buffer, maximum_count, "%f", (double)*(real *)&value);
 }
 
+// Writes a signed short as decimal text.
 // @retail 0x208d40
 void __stdcall hs_short_integer_format(long type, short value, char *buffer, long maximum_count)
 {
 	string_format_bounded(buffer, maximum_count, "%d", (long)value);
 }
 
+// Writes a signed long as decimal text.
 // @retail 0x208d70
 void __stdcall hs_long_integer_format(long type, long value, char *buffer, long maximum_count)
 {
 	string_format_bounded(buffer, maximum_count, "%ld", value);
 }
 
+// Copies the string, truncating it if necessary to leave a terminator.
 // @retail 0x208da0
 void __stdcall hs_string_format(long type, const char *value, char *buffer, long maximum_count)
 {
@@ -116,6 +124,7 @@ void __stdcall hs_string_format(long type, const char *value, char *buffer, long
 	buffer[maximum_count - 1] = 0;
 }
 
+// Writes the name of an enumerated value. The caller supplies a type and value with a name.
 // @retail 0x208dd0
 void __stdcall hs_enum_format(short type, short value, char *buffer, long maximum_count)
 {
@@ -474,7 +483,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_300_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_301_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_set_deaf_signature,
-	(s_hs_builtin_signature *)&g_hs_ai_suppress_perception_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_set_blindness_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_reveal_actors_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_reveal_object_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_set_camouflage_signature,
@@ -489,13 +498,15 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_ai_relocate_disabled_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_replenish_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_keep_active_signature,
-	(s_hs_builtin_signature *)&g_hs_command_318_signature, // hs_ai_set_unassigned_actor_flag
+	// hs_ai_set_unassigned_actor_flag sets or clears the flag while the unit's actor is unassigned.
+	(s_hs_builtin_signature *)&g_hs_ai_set_unassigned_actor_flag_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_319_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_320_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_enable_pursuit_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_set_team_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_323_signature,
-	(s_hs_builtin_signature *)&g_hs_command_324_signature, // hs_ai_query_return_false
+	// hs_ai_query_return_false evaluates the AI argument first.
+	(s_hs_builtin_signature *)&g_hs_ai_query_return_false_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_combatants_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_population_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_population_ratio_signature,
@@ -508,7 +519,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_ai_spawn_count_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_from_object_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_trigger_test_signature,
-	(s_hs_builtin_signature *)&g_hs_command_337_signature, // hs_return_constant_false
+	// hs_return_constant_false takes no arguments.
+	(s_hs_builtin_signature *)&g_hs_constant_false_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_338_signature,
 
 	// AI vehicles, flocks and dialogue
@@ -692,7 +704,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_506_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_507_signature,
 
-	// BSP changes and game speed
+	// Level section (BSP) changes and game speed
 	(s_hs_builtin_signature *)&g_hs_bsp_switch_index_signature,
 	(s_hs_builtin_signature *)&g_hs_bsp_switch_reference_signature,
 	(s_hs_builtin_signature *)&g_hs_current_bsp_signature,
@@ -757,7 +769,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_game_revert_countdown_signature,
 	(s_hs_builtin_signature *)&g_hs_game_request_revert_signature,
 	(s_hs_builtin_signature *)&g_hs_game_shared_campaign_signature,
-	(s_hs_builtin_signature *)&g_hs_command_570_signature, // hs_game_get_script_flag
+	// hs_game_get_script_flag reads script_flag_570 from the current game.
+	(s_hs_builtin_signature *)&g_hs_game_get_script_flag_signature,
 	(s_hs_builtin_signature *)&g_hs_lights_set_switch_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_572_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_573_signature,
@@ -775,7 +788,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 
 	// Checkpoints
 	(s_hs_builtin_signature *)&g_hs_checkpoint_can_save_signature,
-	(s_hs_builtin_signature *)&g_hs_checkpoint_projectile_check_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_no_projectiles_or_dead_players_signature,
 	(s_hs_builtin_signature *)&g_hs_checkpoint_combat_check_signature,
 	(s_hs_builtin_signature *)&g_hs_checkpoint_request_signature,
 	(s_hs_builtin_signature *)&g_hs_checkpoint_cancel_signature,
@@ -815,7 +828,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 
 	// Vehicle motion and biped ragdoll death
 	(s_hs_builtin_signature *)&g_hs_vehicle_fixed_motion_signature,
-	(s_hs_builtin_signature *)&g_hs_command_622_signature, // hs_vehicle_get_script_value
+	// hs_vehicle_get_script_value returns zero for NONE.
+	(s_hs_builtin_signature *)&g_hs_vehicle_get_script_value_signature,
 	(s_hs_builtin_signature *)&g_hs_biped_ragdoll_death_signature,
 
 	// HUD, waypoints and camera shake
@@ -921,7 +935,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_discard_three_reals_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_720_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_721_signature,
-	(s_hs_builtin_signature *)&g_hs_command_722_signature, // hs_return_constant_false
+	// hs_return_constant_false takes no arguments.
+	(s_hs_builtin_signature *)&g_hs_constant_false_alias_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_long_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_724_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_725_signature,
@@ -1097,7 +1112,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_structure_request_resources_signature,
 	(s_hs_builtin_signature *)&g_hs_lightmap_vertex_colors_signature,
 	(s_hs_builtin_signature *)&g_hs_bitmap_request_image_signature,
-	(s_hs_builtin_signature *)&g_hs_command_888_signature, // hs_return_constant_55
+	// hs_return_constant_55 returns a long.
+	(s_hs_builtin_signature *)&g_hs_constant_55_signature,
 
 	// Bloom, resource wait, sound refresh, shadows and animation lookup
 	(s_hs_builtin_signature *)&g_hs_bloom_enable_overrides_signature,
@@ -1127,10 +1143,6 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 /* hs_cast_table_initialize fills the table by requested type (row) and source type (column). */
 t_hs_type_cast_proc g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
-#if GAME_BUILD
-extern short const g_hs_type_size_table[k_hs_type_count];
-#endif
-
 /* Converts the result to the type the caller expects, stores it in the caller's result slot
    and pops the call frame. A passthrough function forwards its result without conversion. */
 // @retail 0x209ae0
@@ -1150,18 +1162,7 @@ void hs_thread_return_value(long thread_index, long value)
 		returned_type = g_scenario->scripts[node->script_index].return_type;
 	wanted_type = node->type;
 
-#if GAME_BUILD
-	/* Some console evaluators leave the upper bytes untouched. The PC version uses the same byte
-	   counts as script comparisons to zero-extend bytes and sign-extend shorts consistently.
-	   Script calls and passthrough functions skip this extension. Script results can still need a cast. */
-	if (!(node->flags & _hs_expression_node_flag_script_call))
-	{
-		if (g_hs_type_size_table[returned_type] == (long)sizeof(byte))
-			value = (byte)value;
-		else if (g_hs_type_size_table[returned_type] == (long)sizeof(short))
-			value = (short)value;
-	}
-#endif
+	PORT_SET_IF(!(node->flags & _hs_expression_node_flag_script_call), value, hs_returned_value_widen(returned_type, value));
 
 	if (returned_type != wanted_type && returned_type != _hs_type_passthrough)
 	{

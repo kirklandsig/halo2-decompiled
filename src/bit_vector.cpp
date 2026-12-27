@@ -1,4 +1,5 @@
 // @flags /O2 /Gr
+// Intersects two bit vectors (arrays of dwords, one bit per element).
 
 #include "bit_vector.h"
 

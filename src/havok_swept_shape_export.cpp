@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The swept shape description includes the user value and radius from the base shape,
-// the child shape, the speed threshold and the speed reduction.
+// Copies a swept shape's settings into a description record. The description includes the user
+// value and radius from the base shape, the child shape, the speed threshold and the speed reduction.
 // This view of s_havok_sweep_settings copies the radius and both speeds bit for bit.
 #include "havok_swept_shape_create.h"
 

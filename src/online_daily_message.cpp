@@ -15,7 +15,7 @@
 #include "name_buffer.h"
 #include "texture_cache_bitmaps.h"
 #include "xbox_texture_cache_update.h"
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 #include "zlib_block_compress.h"
 #include "zlib_block_decompress.h"
 #include "texture_cache_allocation_retry.h"
@@ -188,9 +188,9 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 	return result;
 }
 
-/* Always returns true to suppress a retry at this stage after a failed or rejected download.
-   The menus can still use the saved file. An incomplete transfer may already have queued
-   another attempt. */
+/* Reports that defaults are available after a failed or rejected download. Always returns true,
+   so the request sets its has-data flag and skips a retry at this stage. The menus can still
+   use the saved file. An incomplete transfer may already have queued another attempt. */
 static bool __stdcall message_of_the_day_skip_retry(s_pending_request *request)
 {
 	return true;
@@ -222,7 +222,7 @@ bool __stdcall message_of_the_day_received(s_pending_request *request)
 			if (source && size > 0 && zlib_block_get_unpacked_size(source, size) == sizeof(s_daily_message_data))
 			{
 				byte *allocation = (byte *)texture_cache_borrow_with_timeout(sizeof(s_daily_message_data),
-					0, 0, 0, k_texture_cache_borrow_attempts, k_texture_cache_borrow_timeout_seconds);
+					0, 0, 0, k_texture_cache_borrow_maximum_updates, k_texture_cache_borrow_timeout_seconds);
 				if (allocation)
 				{
 					long decompressed = 0;

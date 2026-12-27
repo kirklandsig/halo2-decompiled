@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The world reports the end of collision detection after it processes pending island merges
-// and removals. Listeners receive the world and the timing of the current step.
+// and removes queued entities and constraints. An island is a group of bodies simulated together.
+// Listeners receive the world and the timing of the current step.
 
 #include "havok_world_post_collision.h"
 
@@ -8,7 +9,7 @@
 class c_havok_post_collision_listener
 {
 public:
-	virtual void slot0(void *, void *) = 0;
+	virtual void unused_first_method_slot(void *, void *) = 0;
 	virtual void on_post_collision(void *world, void *step_timing) = 0;
 };
 
@@ -16,7 +17,7 @@ struct s_havok_post_collision_listeners
 {
 	c_havok_post_collision_listener **data;
 	int size;
-	int capacity;
+	int capacity_and_flags; // A set high bit marks borrowed storage.
 };
 
 struct s_havok_post_collision_world

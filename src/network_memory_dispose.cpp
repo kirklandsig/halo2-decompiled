@@ -19,11 +19,9 @@
 #include "simulation_vehicle_entity.h"
 #include "simulation_item_events.h"
 
-#if GAME_BUILD // The PC game uses the class constructors to restore both virtual tables.
-#include <new.h>
 #include "simulation_entity_table.h"
-#endif
 #include "simulation_event_dispatch_and_controls.h"
+#include "port_differences.h"
 #include <new>
 
 /* Disposal restores the virtual tables of the two objects built by s_simulation_distribution_storage.
@@ -32,16 +30,15 @@ struct s_simulation_distribution_dispatchers
 {
 	byte unknown0000[offsetof(s_simulation_distribution, replicated_entries)];
 	void *entity_table_vtable;
-	byte unknown209c[offsetof(s_simulation_distribution, events) - offsetof(s_simulation_distribution, replicated_entries) - 4];
+	byte unknown209c[offsetof(s_simulation_distribution, events) -
+		offsetof(s_simulation_distribution, replicated_entries) - sizeof(void *)];
 	void *event_dispatcher_vtable;
 };
 CHECK_OFFSET(s_simulation_distribution_dispatchers, entity_table_vtable, offsetof(s_simulation_distribution, replicated_entries));
 CHECK_OFFSET(s_simulation_distribution_dispatchers, event_dispatcher_vtable, offsetof(s_simulation_distribution, events));
 
-#if !GAME_BUILD // These arrays supply table addresses only. They contain no callable entries.
-byte g_simulation_event_dispatcher_stub_table[sizeof(void *)];
-byte g_simulation_entity_stub_table[sizeof(void *)];
-#endif
+CONSOLE_ONLY(byte g_simulation_event_dispatcher_stub_table[sizeof(void *)];) /* for the table's address alone */
+CONSOLE_ONLY(byte g_simulation_entity_stub_table[sizeof(void *)];)
 s_simulation_distribution_dispatchers *g_simulation_distribution;
 s_record_pool *g_simulation_distributed_views;
 s_record_pool *g_simulation_views;
@@ -67,14 +64,11 @@ void network_memory_dispose(void)
 	// Restore both dispatch tables before dropping the distribution and its views.
 	if (g_simulation_distribution)
 	{
-#if GAME_BUILD
-		// Virtual calls in the PC game need the tables of the event dispatcher and entity table.
-		new (&g_simulation_distribution->event_dispatcher_vtable) c_simulation_event_dispatcher();
-		new (&g_simulation_distribution->entity_table_vtable) c_simulation_entity_database();
-#else
-		g_simulation_distribution->event_dispatcher_vtable = g_simulation_event_dispatcher_stub_table;
-		g_simulation_distribution->entity_table_vtable = g_simulation_entity_stub_table;
-#endif
+		// Virtual calls need the tables of the two classes. The matching build stores addresses that stand for them.
+		PORT_ONLY(new (&g_simulation_distribution->event_dispatcher_vtable) c_simulation_event_dispatcher();)
+		PORT_ONLY(new (&g_simulation_distribution->entity_table_vtable) c_simulation_entity_database();)
+		CONSOLE_ONLY(g_simulation_distribution->event_dispatcher_vtable = g_simulation_event_dispatcher_stub_table;)
+		CONSOLE_ONLY(g_simulation_distribution->entity_table_vtable = g_simulation_entity_stub_table;)
 		g_simulation_distribution = 0;
 	}
 	if (g_simulation_distributed_views)
@@ -160,7 +154,7 @@ long simulation_view_allocate(void **allocated_view, c_replication_view_storage 
 }
 
 // Fills the registry's tables with the definitions of 17 entity types and 26 event types.
-// Returns the two counts for the caller to store in the registry.
+// Writes the two counts through entity_count and event_count for the caller to store in the registry.
 // A definition's slot is its type number. The simulation uses the same numbers to look up priorities and
 // timeouts in the network configuration.
 // @retail 0x82240

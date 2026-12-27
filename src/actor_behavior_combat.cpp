@@ -33,10 +33,7 @@
 
 enum
 {
-	k_combat_priority = 3,
 	k_combat_child_count = 27,
-	_dialogue_ranged_attack = 0x96,
-	_vehicle_board_timer = 13,
 	_first_weapon_range_override = 1,
 	_second_weapon_range_override = 2,
 	_aim_origin_near_ground = 0
@@ -54,7 +51,6 @@ enum
 #define k_attack_callout_maximum_seconds 10.0f
 #define k_attack_callout_target_delay_seconds 10.0f
 #define k_aim_near_goal_distance 2.0f
-#define k_board_retry_seconds 1.0f
 #define k_ground_shot_height 0.05f
 
 struct s_combat_slot
@@ -83,7 +79,7 @@ short __stdcall actor_behavior_combat_priority(long actor_index)
 	short result = 0;
 
 	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->type == _prop_enemy)
-		result = k_combat_priority;
+		result = k_actor_priority_high;
 	return result;
 }
 
@@ -94,7 +90,7 @@ short __stdcall actor_behavior_combat_evaluate(long actor_index, s_slot *slot, b
 	return actor_behavior_combat_priority(actor_index) > 0 ? g_actor_behavior_result_continue : g_actor_behavior_result_none;
 }
 
-// Begin combat with an empty history so the actor can retry old firing positions.
+// Starts combat and always returns true. Clears the firing position history so the actor can retry old positions.
 // @retail 0x1aebd0
 bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 {
@@ -225,7 +221,7 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 		if (*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) >= _prop_perceived &&
 			*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) <= _prop_just_lost &&
 			prop->visual_detection_level >= _detection_faint)
-			result = k_combat_priority;
+			result = k_actor_priority_high;
 	}
 	return result;
 }
@@ -243,7 +239,7 @@ PRIVATE __forceinline void actor_round_timer_ticks(real tick_count, short *timer
 	*timer = (short)rounded_ticks;
 }
 
-// Starts a ranged attack and schedules a dialogue attempt in three to ten seconds.
+// Starts a ranged attack and always returns true. Schedules a dialogue attempt in three to ten seconds.
 // When the 0.2-second timer expires, the actor clears its movement goal only if it has reached
 // a firing position and is not flying. An actor that starts standing suppresses crouching at rest.
 // @retail 0x1aefc0
@@ -307,9 +303,9 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Writes the weapon's minimum and maximum engagement ranges as real values through long pointers.
-// Returns false without weapon settings. The style can override the weapon's default ranges with a
-// one-based choice or its zero-based default.
+// Returns true if it finds weapon settings and writes both engagement limits as real values through
+// long pointers. Without settings it returns false and leaves both outputs alone.
+// The style can override the weapon's default ranges with a one-based choice or its zero-based default.
 // @retail 0x1af530
 bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long *maximum_range)
 {
@@ -505,6 +501,7 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop = prop_node_get(prop_ref_index);
+	// The observation lookup takes the full prop reference behind the node view.
 	s_actor_object_observation *observation = prop_state_get_from_ref((s_prop_datum *)prop);
 	long target_object_index = prop->object_index;
 	s_object_header_view *target_header =
@@ -518,7 +515,7 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 		point3f base_position = *firing_position;
 
 		// Refresh the object index and header after sampling, but use the original parent link.
-		prop_sample_object_motion(target_object_index, (s_prop_motion_sample *)&target_motion);
+		prop_sample_object_motion(target_object_index, &target_motion.sample);
 		target_object_index = prop->object_index;
 		target_header =
 			&((s_object_header_view *)g_object_headers->data)[target_object_index & k_record_pool_index_mask];

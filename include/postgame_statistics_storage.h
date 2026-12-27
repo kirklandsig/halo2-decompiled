@@ -33,7 +33,7 @@ struct s_postgame_player
 	short team_index;
 	/* The row uses default colors when the results list no team for this player. */
 	bool has_no_team;
-	byte unknown75[3];
+	byte unused_before_level[3];
 	/* The player's online level from the final results. It is NONE unless the live party's playlist
 	   limits party size when the report is built (session_hopper_has_party_limits).
 	   A playlist for solo players is one example. */
@@ -51,7 +51,7 @@ struct s_postgame_player
 	/* Each entry counts this player's kills against the player at that row in the sorted list. */
 	long kills_against_player[k_postgame_row_limit];
 	/* The row uses the player's emblem and colors. */
-	dword appearance[sizeof(s_game_results_appearance) / sizeof(dword)];
+	s_game_results_appearance appearance;
 	word standing_text[k_postgame_text_length];
 	/* The player's online identity. The low two bits of id.xuid_flags give the guest number. */
 	s_id_triplet id;
@@ -76,6 +76,7 @@ struct s_postgame_team
 };
 
 CHECK_SIZE(s_postgame_player, 0x114);
+CHECK_OFFSET(s_postgame_player, appearance, 0xd0);
 CHECK_SIZE(s_postgame_team, 0x84);
 
 extern s_postgame_player g_postgame_players[k_postgame_row_limit];

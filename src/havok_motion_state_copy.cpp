@@ -43,8 +43,6 @@ inline void c_motion_transform::copy_from(c_query_transform const &other)
 	position = other.position;
 }
 
-enum { k_havok_sweep_fraction_lane = 3 };
-
 // Store the supplied transform and use it to update the orientation and world center of mass.
 // Add one million to the angular sweep distance and reset the sweep fraction.
 // @retail 0x3199c0
@@ -55,5 +53,6 @@ void c_motion_dispatch::store_transform(c_query_transform const *given_transform
 	// The three rotation columns come first. The world centre stores the sweep fraction in its fourth lane.
 	rotation.set(*(hkRotation const *)given_transform);
 	point_in_world.transform(&transform, &local_point);
-	((long *)&point_in_world.value)[k_havok_sweep_fraction_lane] = 0;
+	// The original clears the fraction with a 32-bit integer store.
+	*(long *)&sweep_fraction = 0;
 }

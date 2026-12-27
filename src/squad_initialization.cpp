@@ -4,6 +4,7 @@
 
 #include "scenario_squads.h"
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include "globals.h"
 #include "squads.h"
 #include <string.h>
@@ -29,7 +30,7 @@ void squad_initialize_orders_and_activity(long squad_index)
 	{
 		s_squad_group_datum *group = NULL;
 		// One bit for each group that has its orders.
-		dword handled_groups[(k_maximum_squad_groups + 31) / 32];
+		dword handled_groups[(k_maximum_squad_groups + k_bit_vector_dword_mask) / k_bit_vector_dword_bits];
 		memset(handled_groups, 0, sizeof(handled_groups));
 		// Mark the squad first so a parent initializing its orders can pass them down to it.
 		squad->flags |= k_squad_orders_initialized_flag;

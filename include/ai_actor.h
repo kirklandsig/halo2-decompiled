@@ -18,7 +18,7 @@ struct s_ai_object
 	byte unknown004[0x19 - 0x4];
 	byte ai_combat_flags; /* Damage can restrict melee with bit 0 and block firing with bit 1. */
 	byte unknown01a[0x30 - 0x1a];
-	point3f position; /* Center of the object's bounding sphere. */
+	point3f bounds_center; /* Center of the object's bounding sphere. */
 	byte unknown03c[0x88 - 0x3c];
 	vector3f velocity;
 	byte unknown094[0x134 - 0x94];
@@ -56,6 +56,7 @@ struct s_slot_type_bits
 
 #define SLOT_TYPE_BITS ((s_slot_type_bits *)g_actor_behavior_allowed_types)
 
+// Returns the object in a live slot. The lookup skips the generation check.
 inline s_ai_object *ai_object_get(long object_index)
 {
 	return ((s_ai_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;

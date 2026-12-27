@@ -481,7 +481,8 @@ long __fastcall character_get_player_stare_delays(long character_index);
 long __fastcall character_vehicle_settings_get(long character_index);
 long __fastcall character_taunt_settings_get(long character_index);
 
-/* These ten lookups use the first nonempty style block in the inheritance chain, or return NULL.
+/* Each of these ten lookups returns a pointer to the entry selected by the actor's style.
+   It uses the first nonempty block in the inheritance chain and returns NULL if none exists.
    A style choice counts from one. Zero selects the style's zero-based default. A missing style
    or an index past the block selects its first entry. */
 void *__fastcall actor_get_character_swarm_settings(long actor_index);

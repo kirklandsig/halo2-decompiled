@@ -8,7 +8,9 @@
 #include "tag_links.h"
 
 /* Touching _equipment_none does nothing. A player can consume _equipment_no_effect and get the
-   pickup message and sound without gaining a power. */
+   pickup message and sound without gaining a power.
+   _equipment_second_timed_effect adds time to the player's second powerup timer.
+   Both timers count down, but only camouflage changes the unit when it starts, extends or expires. */
 enum e_equipment_kind
 {
 	_equipment_none = 0,
@@ -53,7 +55,9 @@ struct s_equipment_type_definition_view;
 
 extern s_equipment_type_definition_view g_object_type_equipment;
 
-/* Both calls play a nonspatial sound at full volume unless the pickup sound is NONE. */
+/* Play the equipment's pickup sound at full volume without a world position, unless the pickup sound
+   is NONE. The first looks up the tag from an equipment object index; the second takes the equipment
+   tag index directly. */
 void __fastcall equipment_play_object_pickup_sound(long equipment_index);
 void __fastcall equipment_play_tag_pickup_sound(long equipment_definition_index);
 

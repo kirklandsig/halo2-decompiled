@@ -36,14 +36,7 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	// Scale depth along forward by the far distance; projection mode 1 also offsets by origin_offset.
 	real distance;
 	real offset;
-#if GAME_BUILD
-	/* Map lights use mode 1 or 2, but mode 0 occurs between levels. The PC version treats every mode except 1 as
-	   mode 2, as the console's code comes to do, so the distance is always set. */
-	switch (light_definition->projection_mode == (int)_light_depth_from_near_plane ?
-		(int)_light_depth_from_near_plane : (int)_light_depth_from_light)
-#else
-	switch (light_definition->projection_mode)
-#endif
+	switch (LIGHT_DEPTH_MODE(light_definition->projection_mode))
 	{
 	case _light_depth_from_near_plane:
 		offset = light_shape->origin_offset;

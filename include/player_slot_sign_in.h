@@ -33,8 +33,9 @@ struct s_player_slot_profile
 	   A failed load leaves the file index alone. */
 	void set_profile_index(long profile_index);
 
-	/* Signs the slot in locally with a saved profile and remembers or clears its gamertag.
-	   A failed load leaves the slot alone. */
+	/* Signs the slot in locally with a saved profile or with Guest for NONE.
+	   For a non-default profile with a file index, it remembers the online user's gamertag
+	   or clears it if there is no user ID. A failed load leaves the slot alone. */
 	void set_profile(long profile_index);
 
 	/* Asks for confirmation before signing out and keeps the callback for the result. */
@@ -80,7 +81,10 @@ struct s_player_slot_profile
    The full view in player_slots.h embeds s_player_slot_profile. */
 struct s_player_slot_sign_in_view
 {
-	dword flags0 : 4;  /* Controller, two memory units and voice. */
+	dword connected : 1;
+	dword first_memory_unit : 1;  /* A memory card is present in the controller's first slot. */
+	dword second_memory_unit : 1;
+	dword can_talk : 1;
 	dword signed_in : 1;
 	dword live : 1;
 	dword : 26;
@@ -89,6 +93,9 @@ struct s_player_slot_sign_in_view
 	s_player_slot_profile sign_in_profile;
 	byte unknown46c[sizeof(s_player_slot) - 0x46c];
 };
+
+CHECK_SIZE(s_player_slot_sign_in_view, sizeof(s_player_slot));
+CHECK_OFFSET(s_player_slot_sign_in_view, sign_in_profile, 0x208);
 
 /* Returns the pending choice for a controller index from 0 through 3. */
 inline s_player_slot_profile *player_slot_profile_get(long player)

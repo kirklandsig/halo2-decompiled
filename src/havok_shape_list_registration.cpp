@@ -15,28 +15,29 @@
 class c_havok_shape_list_agent_swapped : public c_havok_shape_list_agent
 {
 public:
-	c_havok_shape_list_agent_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long pair_contact_manager) :
-		c_havok_shape_list_agent(description, other, context, pair_contact_manager)
+	c_havok_shape_list_agent_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *list_body, s_havok_list_agent_context const *context, long pair_contact_manager) :
+		c_havok_shape_list_agent(list_body, other, context, pair_contact_manager)
 	{
 	}
 
-	// Each query receives the list as the second body.
-	// The swapped methods take the other body's address and the collector addresses as words.
-	virtual void get_penetrations(void const *other, s_havok_shape_list_side const *description, void const *input, void *collector)
+	// Forward queries with the list second to the swapped methods.
+	// These methods report results in the caller's body order.
+	// They take the other body's address and the collector addresses as words.
+	virtual void get_penetrations(void const *other, s_havok_shape_list_side const *list_body, void const *input, void *collector)
 	{
-		havok_shape_list_agent_penetrations_swapped((long)other, description, (long)input, (long)collector);
+		havok_shape_list_agent_penetrations_swapped((long)other, list_body, (long)input, (long)collector);
 	}
-	virtual void get_closest_points(void const *other, s_havok_shape_list_side const *description, void const *input, void *collector)
+	virtual void get_closest_points(void const *other, s_havok_shape_list_side const *list_body, void const *input, void *collector)
 	{
-		havok_shape_list_agent_closest_points_swapped((long)other, description, (long)input, (long)collector);
+		havok_shape_list_agent_closest_points_swapped((long)other, list_body, (long)input, (long)collector);
 	}
-	virtual void cast_pair(void const *other, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query, void *collector, void *start)
+	virtual void cast_pair(void const *other, s_havok_shape_list_side const *list_body, s_havok_shape_list_cast_query const *query, void *collector, void *start)
 	{
-		havok_shape_list_agent_linear_cast_swapped((long)other, description, query, (long)collector, (long)start);
+		havok_shape_list_agent_linear_cast_swapped((long)other, list_body, query, (long)collector, (long)start);
 	}
-	virtual void process_contacts(void const *other, s_havok_shape_list_side const *description, void const *input, s_havok_shape_list_contact_array **hits)
+	virtual void process_contacts(void const *other, s_havok_shape_list_side const *list_body, void const *input, s_havok_shape_list_contact_array **hits)
 	{
-		havok_shape_list_agent_collect_contacts_swapped((long)other, description, (long)input, hits);
+		havok_shape_list_agent_collect_contacts_swapped((long)other, list_body, (long)input, hits);
 	}
 	virtual void cleanup()
 	{
@@ -46,9 +47,9 @@ public:
 	{
 		c_havok_pair_order_query::havok_pair_agent_is_swapped(result);
 	}
-	virtual void update_filter(s_havok_shape_list_other_shape **other, s_havok_shape_list_side const *description, s_havok_shape_list_query_input const *context)
+	virtual void update_filter(s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_side const *list_body, s_havok_shape_list_query_input const *context)
 	{
-		havok_shape_list_agent_update_filter_swapped(other, description, context);
+		havok_shape_list_agent_update_filter_swapped(other, list_body, context);
 	}
 };
 
@@ -66,10 +67,10 @@ CHECK_LAYOUT(offsetof(c_havok_shape_list_agent_swapped, children) +
 // Creates the agent for a pair whose second body holds the list.
 // @retail 0x2ee1d0
 c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(
-	c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description,
+	c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *list_body,
 	s_havok_list_agent_context const *context, long pair_contact_manager)
 {
-	return new c_havok_shape_list_agent_swapped(other, description, context, pair_contact_manager);
+	return new c_havok_shape_list_agent_swapped(other, list_body, context, pair_contact_manager);
 }
 
 // Registers list agent factories and one-time collection queries for both body orders.

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* King of the Hill tracks who stands inside the active hill and keeps a timer for each player.
+   The marker shows control on the HUD and the ring outlines the scoring area.
    The host announces changes of control and tries to move the hill when the variant's timer expires.
    Start at c_hill_game_engine::update, at the end. The polygon and scoring rules are in hill_and_territories.cpp. */
 
@@ -12,7 +13,7 @@
 #include "multiplayer_mode_classes.h"
 #include "game_engine_events.h"
 #include "game_engine_interface.h"
-#include "hill_and_territories.h"
+#include "hill_polygon_and_scoring.h"
 #include "map_marker_lists.h"
 #include "game_engine_event_responses.h"
 #include "player_queries.h"
@@ -145,6 +146,7 @@ void c_hill_game_engine::on_player_ready(long player_index)
 	game_engine_event_send_inline(&event);
 }
 
+// Returns whether the engine considers the teams enemies, or false without an active engine.
 static inline bool hill_teams_are_hostile(short team, short other_team)
 {
 	bool result = false;
@@ -157,17 +159,17 @@ static inline bool hill_teams_are_hostile(short team, short other_team)
 	return result;
 }
 
-/* Draws the hill marker for this view. A local player with a unit also sees teammate markers. */
+/* Draws the hill marker for this view. A local player with a unit also sees markers for nonhostile players. */
 // @retail 0x2bd820
-void c_hill_game_engine::draw_player_hud(long local_player)
+void c_hill_game_engine::draw_player_hud(long local_user)
 {
 	long player_index = NONE;
 
-	if (local_player != NONE)
+	if (local_user != NONE)
 	{
-		player_index = g_local_player_assignments->entries[local_player];
+		player_index = g_local_player_assignments->entries[local_user];
 	}
-	hill_marker(local_player, (s_hill_polygon *)g_hill_game_state);
+	hill_marker(local_user, &((s_hill_move_state *)g_hill_game_state)->polygon);
 	if (player_index != NONE)
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -208,7 +210,7 @@ void c_hill_game_engine::update_player(long player_index)
 	if (player->unit_index != NONE &&
 		!g_current_game->finish_countdown_started &&
 		g_current_game->simulation_mode != _simulation_distributed_client &&
-		hill_has_player_in_bounds(player_index, (s_hill_polygon *)g_hill_game_state))
+		hill_has_player_in_bounds(player_index, &((s_hill_move_state *)g_hill_game_state)->polygon))
 	{
 		player->ticks_in_hill++;
 	}
@@ -327,13 +329,14 @@ void hill_announce_control_change(long before_players, long after_players)
 // @retail 0x2bd240
 void c_hill_game_engine::draw_objective_markers(long player_index)
 {
-	long count = ((s_hill_polygon *)g_hill_game_state)->count;
+	long count = ((s_hill_move_state *)g_hill_game_state)->polygon.count;
 
 	if (count >= k_hill_minimum_markers && !(count & 1))
-		hill_queue_ring((s_hill_polygon *)g_hill_game_state);
+		hill_queue_ring(&((s_hill_move_state *)g_hill_game_state)->polygon);
 }
 
-// The host tracks control, awards points and moves the hill on the variant's schedule.
+// Update hill control and scoring on the host. Try to move the hill when the variant's timer expires.
+// If no other hill is available, restart the timer and request an update without moving the hill.
 // @retail 0x2bd680
 void c_hill_game_engine::update()
 {

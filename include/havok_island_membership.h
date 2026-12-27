@@ -1,5 +1,6 @@
-/* The world tracks which bodies belong to each island. Constraints, actions and contacts
-   can queue a pair of bodies whose islands must merge. */
+/* Views of the physics world for island membership and merges. The world tracks which bodies belong
+   to each island, a group of bodies simulated together. Constraints, contacts and actions
+   (per-step callbacks on bodies) can queue a pair of bodies whose islands must merge. */
 
 #ifndef HAVOK_ISLAND_MEMBERSHIP_H
 #define HAVOK_ISLAND_MEMBERSHIP_H
@@ -44,7 +45,8 @@ public:
 	char unknown0[0x20];
 	s_havok_island_merge_requests pairs;
 
-	void havok_world_queue_island_merge(long first, long second);
+	/* Queues the body addresses. Earlier merges can change their islands before this pair is processed. */
+	void havok_world_queue_island_merge(long first_body_address, long second_body_address);
 };
 CHECK_OFFSET(c_havok_island_merge_queue, pairs, 0x20);
 
@@ -53,7 +55,8 @@ struct s_havok_queued_entity_pair;
 
 HAVOK_GROWABLE_ARRAY(s_havok_active_island_list, c_havok_body_group_merge_view *);
 
-/* The first island takes the bodies of the second. The world removes the second from the active list. */
+/* The first island takes the bodies, actions, constraints and collision pairs of the second.
+   The world removes the second island from the active list. havok_world_merge_islands returns the first island. */
 class c_havok_island_merger
 {
 public:

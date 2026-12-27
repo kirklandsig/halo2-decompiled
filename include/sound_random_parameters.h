@@ -1,4 +1,5 @@
-/* sound_driver_apply_channel_effects varies filter and modulation settings for each channel. */
+/* Evaluates a sound parameter by interpolating between bounds and adding a fixed offset and a random variation.
+   sound_driver_apply_channel_effects uses this to vary filter and modulation settings for each channel. */
 
 #ifndef SOUND_RANDOM_PARAMETERS_H
 #define SOUND_RANDOM_PARAMETERS_H

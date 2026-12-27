@@ -123,7 +123,8 @@ struct s_unit_request
 			point3f point;
 			vector3f facing;
 		} perch_pose;
-		/* The seat index belongs to object_index, which may be a variant child. */
+		/* The seat index belongs to object_index. This can be a child unit that the vehicle's
+		   model variant attaches to it. */
 		struct
 		{
 			long object_index;
@@ -163,7 +164,8 @@ struct s_unit_request
 			point2f facing;
 			byte immediate;
 		} vertical;
-		/* The pose mode and the name of the animation state to enter. */
+		/* mode is the pose code stored in the unit's action block. state_name names the
+		   animation mode in which the unit tries the entry animation. */
 		struct
 		{
 			long mode;

@@ -47,7 +47,10 @@ enum string_handle
 	/* Unit and vehicle function. */
 	_unit_function_boost = 0x5000581,
 
-	/* Dialogue gesture slots in g_vocalization_animation_table. */
+	/* Dialogue gestures in g_vocalization_animation_table. The number is the table slot.
+	   For a directed gesture the speaker turns toward the target first. Without a target it plays
+	   at once, as an immediate gesture does. */
+	_animation_gesture_directed_1 = 0x900077e,
 	_animation_gesture_immediate_2 = 0x5000768,
 	_animation_gesture_directed_5 = 0x5000769,
 	_animation_gesture_directed_6 = 0x500076a,

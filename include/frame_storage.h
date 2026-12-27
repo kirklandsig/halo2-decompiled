@@ -61,8 +61,8 @@ struct s_frame_camera
 CHECK_SIZE(s_frame_camera, 0x74);
 
 /* view_stack_activate_frame copies an s_saved_frame_view here. The camera rectangle also has
-   an unsigned view. The projection starts with the world-to-camera matrix. The field named
-   transform takes points back to world space. */
+   an unsigned view. The projection starts with the world-to-camera matrix. Its inverse,
+   camera_to_world, takes points back to world space. */
 struct s_frame_storage
 {
 	union
@@ -81,7 +81,7 @@ struct s_frame_storage
 				s_frame_camera camera;
 				struct
 				{
-					byte unknown18[0x30]; /* Start of camera through scale. */
+					byte camera_before_rectangle[0x30]; /* Start of camera through scale. */
 					word top;
 					word left;
 					word bottom;
@@ -96,7 +96,7 @@ struct s_frame_storage
 					transform4x3f world_to_camera;
 					union
 					{
-						transform4x3f transform;
+						transform4x3f camera_to_world;
 						struct
 						{
 							byte camera_to_world_scale[4];
@@ -117,7 +117,7 @@ struct s_frame_storage
 			byte background_color[0xc];
 			byte is_sky_visible;
 			byte covers_sky;
-			byte unknown15e[0xa]; /* Includes the far clip distance and its enable flag. */
+			byte far_clip_settings[0xa]; /* Includes the far clip distance and its enable flag. */
 			vector3f first_layer_color;
 			real first_layer_amount;
 			real first_layer_start;
@@ -162,10 +162,10 @@ struct s_frame_storage
 			long flash_blend_mode;
 			real flash_amount;
 			color4f flash_color;
-			byte unknown288[8];
+			byte unknown288[8]; /* The first four bytes are cleared and never read. */
 			/* The view can have no exposure state, in which case this pointer is NULL. */
 			s_exposure_state *exposure;
-			byte unknown294[4]; /* The first byte holds unused_effect_flag. */
+			byte unused_effect_flag_and_padding[4]; /* The first byte holds unused_effect_flag. */
 		};
 	};
 };
@@ -175,7 +175,7 @@ CHECK_LAYOUT(offsetof(s_frame_storage, camera) == 0x18 &&
 	offsetof(s_frame_storage, camera.angle) == 0x40 &&
 	offsetof(s_frame_storage, top) == 0x48 &&
 	offsetof(s_frame_storage, projection) == 0x8c &&
-	offsetof(s_frame_storage, transform) == 0xc0 &&
+	offsetof(s_frame_storage, camera_to_world) == 0xc0 &&
 	offsetof(s_frame_storage, rotation) == 0xc4 &&
 	offsetof(s_frame_storage, view_left_edge) == 0xf4 &&
 	offsetof(s_frame_storage, fog_mode) == 0x14c &&

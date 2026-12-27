@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // These conversions give a script expression the scalar type its caller expects.
-// The boolean casts return true for zero or an empty string.
+// The boolean casts return true for an integer zero, a positive real zero or an empty string.
+// A negative real zero gives false because its sign bit is set.
 
 #include "hs.h"
 #include "hs_scalar_casts.h"
@@ -20,10 +21,11 @@ script_value __stdcall hs_cast_short_is_zero(script_value integer)
 	return integer;
 }
 
+// Returns true in the low byte if the string is empty. The other bytes retain the high bits of its length.
 // @retail 0x20a040
 script_value __stdcall hs_cast_string_is_empty(script_value string_value)
 {
-	const char *cursor = (const char *)string_value.bits;
+	const char *cursor = string_value.string;
 	const char *after_first = cursor + 1;
 	char character;
 	do

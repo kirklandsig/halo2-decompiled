@@ -25,7 +25,8 @@ long __stdcall hs_cast_name_to_list(script_value object_name)
 		if (object_index != NONE)
 		{
 			list_index = object_list_create();
-			// After a failed retry, prepend gets NONE. The console indexes slot 0xffff. The port skips it.
+			// If object_list_create still returns NONE after freeing unreferenced lists, prepend gets NONE.
+			// The console indexes slot 0xffff. The port skips it.
 			object_list_prepend(list_index, object_index);
 		}
 	}
@@ -42,7 +43,8 @@ long __stdcall hs_cast_create_singleton_list(long object_index)
 	if (object_index != NONE)
 	{
 		list_index = object_list_create();
-		// After a failed retry, prepend gets NONE. The console indexes slot 0xffff. The port skips it.
+		// If object_list_create still returns NONE after freeing unreferenced lists, prepend gets NONE.
+		// The console indexes slot 0xffff. The port skips it.
 		object_list_prepend(list_index, object_index);
 	}
 	return list_index;
@@ -55,7 +57,8 @@ extern t_runtime_cast g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 #define SCRIPT_VALUE_CONVERSION(destination, source) g_hs_type_cast_table[(destination) * k_hs_type_count + (source)]
 
 // Fills the script type conversion table for void, boolean, numeric and object list results.
-// Only the listed pairs have a conversion.
+// Only the listed pairs have entries in this table. The interpreter converts a scenario name
+// to an object directly when the caller requests an object.
 // @retail 0x20a1a0
 void hs_cast_table_initialize(void)
 {

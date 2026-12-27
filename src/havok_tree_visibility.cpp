@@ -5,8 +5,18 @@
 // One list receives individual leaf indices. The other receives pairs of first and last
 // leaf indices for branches wholly inside the query volume.
 #include <xmmintrin.h>
+#include "havok_matrix_compare.h"
+#include "sphere_box_contact.h" // Float sign and magnitude masks.
 #include "havok_tree_visibility.h"
 #include "havok_query_transform.h"
+#include "havok_tree_commands.h"
+#include "port_differences.h"
+
+enum
+{
+	k_havok_tree_root_shift = 0x10,
+	k_havok_planes_per_group = 4
+};
 
 #define k_havok_tree_root_span 16777216.0f
 
@@ -24,7 +34,7 @@ struct s_visibility_sphere_vector_view
 struct s_havok_tree_header
 {
 	__m128 origin;
-	char unknown10[0x20];
+	char tree_header_after_origin[0x20]; // Includes the byte size at offset 0x20 used by visible_geometry_frustums.cpp.
 	char root[1];
 };
 
@@ -36,9 +46,7 @@ struct s_havok_tree_root_state_view
 {
 	long offset;
 	long command_value;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long other_command_values[3];
-#endif
+	PORT_ONLY(long other_command_values[HAVOK_TREE_VALUE_SLOTS - 1];)
 	long corner_x;
 	long corner_y;
 	long corner_z;
@@ -49,7 +57,7 @@ struct s_havok_tree_root_state_view
 		corner_x = 0;
 		corner_y = 0;
 		corner_z = 0;
-		shift = 0x10;
+		shift = k_havok_tree_root_shift;
 		offset = 0;
 		command_value = 0;
 	}
@@ -70,11 +78,11 @@ class c_havok_tree_sphere_setup_view
 {
 public:
 	s_visibility_query_list *leaf_indices;
-	char unknown4[0xc];
+	char space_after_leaf_indices[0xc];
 	float scale;
-	char unknown14[0xc];
+	char space_after_scale[0xc];
 	s_visibility_query_list *enclosed_ranges;
-	char unknown24[0xc];
+	char space_after_ranges[0xc];
 	s_havok_sphere_walk_center centre;
 	float diameter;
 	__m128 root_lower;
@@ -84,12 +92,13 @@ public:
 };
 #undef c_havok_tree_sphere_setup_view
 
-static inline void havok_tree_pack_plane_terms(__m128 &vector, float a, float b, float c, float e)
+// Packs one coefficient from each of four planes into a vector.
+static inline void havok_tree_pack_plane_terms(__m128 &vector, float lane0, float lane1, float lane2, float lane3)
 {
-	vector.m128_f32[0] = a;
-	vector.m128_f32[1] = b;
-	vector.m128_f32[2] = c;
-	vector.m128_f32[3] = e;
+	vector.m128_f32[0] = lane0;
+	vector.m128_f32[1] = lane1;
+	vector.m128_f32[2] = lane2;
+	vector.m128_f32[3] = lane3;
 }
 
 // Each vector holds one coefficient from four planes. Each lane represents the same plane throughout.
@@ -100,16 +109,21 @@ struct s_havok_plane_quad
 	__m128 z;
 	__m128 d;
 
-	void set(plane3f const *a, plane3f const *b, plane3f const *c, plane3f const *e)
+	void set(plane3f const *plane0, plane3f const *plane1, plane3f const *plane2, plane3f const *plane3)
 	{
-		havok_tree_pack_plane_terms(x, a->i, b->i, c->i, e->i);
-		havok_tree_pack_plane_terms(y, a->j, b->j, c->j, e->j);
-		havok_tree_pack_plane_terms(z, a->k, b->k, c->k, e->k);
-		havok_tree_pack_plane_terms(d, a->d, b->d, c->d, e->d);
+		havok_tree_pack_plane_terms(x, plane0->i, plane1->i, plane2->i, plane3->i);
+		havok_tree_pack_plane_terms(y, plane0->j, plane1->j, plane2->j, plane3->j);
+		havok_tree_pack_plane_terms(z, plane0->k, plane1->k, plane2->k, plane3->k);
+		havok_tree_pack_plane_terms(d, plane0->d, plane1->d, plane2->d, plane3->d);
 	}
 };
 
-static __declspec(align(16)) const unsigned long normal_magnitude_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+// Clearing the sign bit gives each normal component its absolute value.
+static __declspec(align(16)) const unsigned long normal_magnitude_mask[4] =
+{
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask,
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask
+};
 
 // This view of c_havok_tree_plane_query in havok_bounds_tree_volume_queries.cpp has the parts of
 // its test as fields of its own.
@@ -118,13 +132,13 @@ class c_havok_tree_plane_setup_view
 {
 public:
 	s_visibility_query_list *leaf_indices;
-	char unknown4[0xc];
+	char space_after_leaf_indices[0xc];
 	float scale;
-	char unknown14[0xc];
+	char space_after_scale[0xc];
 	s_visibility_query_list *enclosed_ranges;
-	char unknown24[0xc];
+	char space_after_ranges[0xc];
 	long group_count;
-	char unknown34[0xc];
+	char space_after_group_count[0xc];
 	s_havok_plane_quad groups[k_havok_maximum_plane_groups];
 	s_havok_plane_quad magnitudes[k_havok_maximum_plane_groups];
 
@@ -134,7 +148,7 @@ public:
 	__forceinline void finish_groups(s_havok_plane_quad *&group, s_havok_tree_header const *tree)
 	{
 		s_havok_plane_quad *last_magnitude = &magnitudes[group_count - 1];
-		s_havok_plane_quad *&magnitude = last_magnitude;
+		s_havok_plane_quad *&magnitude = last_magnitude; // Both names follow the same cursor back through the groups.
 		--group;
 		for (; group >= groups; --group, --magnitude)
 		{
@@ -146,9 +160,9 @@ public:
 			// respectively, across all four planes.
 			__m128 const origin = tree->origin;
 			_mm_store_ps(group->d.m128_f32, _mm_add_ps(group->d, _mm_add_ps(_mm_add_ps(
-				_mm_mul_ps(group->x, _mm_shuffle_ps(origin, origin, 0x00)),
-				_mm_mul_ps(group->y, _mm_shuffle_ps(origin, origin, 0x55))),
-				_mm_mul_ps(group->z, _mm_shuffle_ps(origin, origin, 0xaa)))));
+				_mm_mul_ps(group->x, _mm_shuffle_ps(origin, origin, k_havok_splat_x)),
+				_mm_mul_ps(group->y, _mm_shuffle_ps(origin, origin, k_havok_splat_y))),
+				_mm_mul_ps(group->z, _mm_shuffle_ps(origin, origin, k_havok_splat_z)))));
 			__m128 const &distance = group->d;
 			group->d = _mm_add_ps(distance, group->d);
 		}
@@ -178,11 +192,12 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 	root_box.upper = _mm_set_ps1(walk.scale * k_havok_tree_root_span);
 	long planes_packed = 0;
 	plane3f const *plane = query->planes;
-	for (; planes_packed < (count & ~3); planes_packed += 4)
+	// Each complete group fills four lanes. The remaining planes form one partial group.
+	for (; planes_packed < (count & ~(k_havok_planes_per_group - 1)); planes_packed += k_havok_planes_per_group)
 	{
 		group->set(plane, plane + 1, plane + 2, plane + 3);
 		group++;
-		plane += 4;
+		plane += k_havok_planes_per_group;
 		walk.group_count++;
 	}
 	plane3f const *second_plane = plane + 1;

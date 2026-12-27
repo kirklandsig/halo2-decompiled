@@ -16,9 +16,6 @@
 #include "saved_game_profile_references.h"
 #include "game_memory_stage_callbacks.h"
 
-// The c_physical_memory_source constructor sets unknown04 to 2. Both callers set it again to match the original's code.
-enum { k_physical_memory_source_default = 2 };
-
 void *g_saved_game_storage_cache;
 
 // Packs a file index for a slot on the hard disk or among the built-in files. The device bits stay zero, which
@@ -74,7 +71,7 @@ long saved_game_refresh_profile_index(long file_index)
 				iterator.table = &saved_game_storage_get_cache()->locations;
 				iterator.index = 0;
 				s_saved_game_file_location location;
-				location.name[0] = 0;
+				location.directory[0] = 0;
 				location.display_name[0] = 0;
 				while (saved_game_location_iterator_get(&iterator, &location))
 				{
@@ -82,7 +79,7 @@ long saved_game_refresh_profile_index(long file_index)
 
 					if (location.type != type)
 						continue;
-					if (strncmp(cached->location.name, location.name, sizeof(location.name)))
+					if (strncmp(cached->location.directory, location.directory, sizeof(location.directory)))
 						continue;
 					result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)slot,
 						false, type);
@@ -127,7 +124,7 @@ void __stdcall saved_game_memory_initialize(long stage)
 	case _game_memory_stage_shared:
 		{
 			c_physical_memory_source source;
-			source.unknown04 = k_physical_memory_source_default;
+			source.unused_value = k_physical_memory_source_default; // The repeated store matches the original's code.
 			saved_game_cache_allocate(&source);
 		}
 		break;
@@ -156,7 +153,7 @@ void saved_game_memory_dispose(void)
 	}
 
 	c_physical_memory_source source;
-	source.unknown04 = k_physical_memory_source_default;
+	source.unused_value = k_physical_memory_source_default; // The repeated store matches the original's code.
 	// The release goes through a pointer to match the original's code. It does nothing for this source.
 	c_physical_memory_source *reference = &source;
 	if (cache)

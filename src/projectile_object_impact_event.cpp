@@ -9,9 +9,8 @@
 #include "map_tags_and_load_progress.h"
 #include "projectiles.h"
 #include "simulation_entity_object.h"
-#if GAME_BUILD // whether an object has the node that a message names
-#include "object_nodes_access.h"
-#endif
+#include "message_checks.h"
+#include "port_differences.h"
 
 // Playback reads the position and node in s_projectile_impact_payload as a point and a signed index.
 // The first scale can come from the angle or damage, the second from the target's vitality.
@@ -59,12 +58,9 @@ bool c_projectile_object_impact_effect_event::apply(
 		{
 			projectile_play_impact_effects(event->definition_index, event->first_scale, event->second_scale,
 				&event->direction, &event->position, &event->normal, event->material_index, true,
-#if GAME_BUILD /* Without such a node (a hit without one arrives as 255) the effect follows the object's first. */
-				object_index, object_has_node(object_index, event->node_index) ? event->node_index : NONE,
+				// Without such a node (a hit without one arrives as 255) the effect follows the object's first.
+				object_index, PORT_ONLY(!object_has_node(object_index, event->node_index) ? NONE :) event->node_index,
 				event->use_attached_effect);
-#else
-				object_index, event->node_index, event->use_attached_effect);
-#endif
 		}
 	}
 	return true;

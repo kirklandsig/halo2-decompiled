@@ -6,6 +6,8 @@
 #include "globals.h"
 #include "object_interpolated_values_setup.h"
 #include "object_interpolated_values.h"
+#include "object_datum.h"
+#include "layout_checks.h"
 
 /* Later than any start of a blend. The search for the oldest blend begins with it. */
 enum { k_latest_blend_start_tick = 0x7fffffff };
@@ -52,7 +54,7 @@ bool object_interpolated_value_get(long object_index, long name, real *value, lo
 // The header view below puts the object pointer at offset 8, as in s_object_header_datum.
 struct s_interpolating_object_view
 {
-	byte unknown000[0xc1];
+	byte unknown000[offsetof(s_object_common_datum, motion_state_flags)];
 	byte : _object_may_have_interpolated_values_bit - 8;
 	byte may_have_interpolated_values : 1;
 	byte : 6;
@@ -60,7 +62,7 @@ struct s_interpolating_object_view
 
 struct s_interpolating_object_header
 {
-	byte unknown00[8];
+	byte unknown00[offsetof(s_object_header_datum, object)];
 	s_interpolating_object_view *object;
 };
 
@@ -96,6 +98,7 @@ void object_interpolated_value_start(long object_index, long name, real target, 
 		real initial_value = object_interpolated_value_get(object_index, name, &current_value, &index)
 			? current_value : target;
 
+		// A new blend takes the first free slot, or the oldest occupied slot if the table is full.
 		if (index == NONE)
 		{
 			long oldest_index = NONE;

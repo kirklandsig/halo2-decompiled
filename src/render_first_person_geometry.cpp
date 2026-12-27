@@ -40,12 +40,17 @@
 
 struct s_planar_camera_source;
 
+// The radius in world units selects a search through portals between clusters of the level.
+#define k_camera_search_radius 1024.0f
+#define k_all_depth_layers_mask (~0UL)
+
 // Builds the list of geometry that the camera sees. Adds the viewer's unit if the search missed it and the
 // list has room before its last slot. Depth blur splits the view into a near and a far layer. plane_offset
 // places the plane between them, measured from the near plane. The search uses the view's cluster and
 // ignores cluster_index.
 // @retail 0x3f2c0
-void visibility_build_for_camera(s_planar_camera_source const *source, byte const *view, long object_index, long cluster_index)
+void visibility_build_for_camera(
+	s_planar_camera_source const *camera_source, byte const *projection, long object_index, long cluster_index)
 {
 	// Nothing uses this copy. It stands to match the original's code.
 	long const *cluster_index_reference = &cluster_index;
@@ -53,7 +58,7 @@ void visibility_build_for_camera(s_planar_camera_source const *source, byte cons
 	(void)cluster_index_copy;
 	s_planar_camera camera;
 	real plane_offset = 0.0f;
-	planar_camera_from_view(source, &camera, view);
+	planar_camera_from_view(camera_source, &camera, projection);
 	s_timed_effect_globals *effect = timed_effect_update(0);
 	bool is_split = effect && effect->is_depth_blur_active;
 	if (is_split)
@@ -62,7 +67,7 @@ void visibility_build_for_camera(s_planar_camera_source const *source, byte cons
 	}
 	first_person_models_request_resources();
 	s_visibility_query *query = visibility_query_run(_visibility_query_camera, 0, &camera, 1,
-		&camera.matrix.position, 1024.0f, NULL, is_split, plane_offset, g_render_view_storage.view_context.cluster);
+		&camera.matrix.position, k_camera_search_radius, NULL, is_split, plane_offset, g_render_view_storage.view_context.cluster);
 	if (object_index != NONE)
 	{
 		c_entry_list *list = query->lists[_visibility_list_objects];
@@ -90,6 +95,7 @@ extern long g_render_active_mode, g_render_mode_target;
 extern byte g_transparent_objects_rendering, g_first_person_rendering, g_light_pass_active;
 extern real g_render_near_depth, g_render_far_depth;
 
+// The section lookup returns an untyped pointer to the draw geometry of a model or instance.
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
 /* The first-person geometry cached for one light. Block 0 overlaps other storage, so the lights start at
@@ -118,7 +124,7 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 			FIRST_PERSON_LIGHT_BLOCK(cache_index).count * sizeof(s_visible_geometry_entry));
 		g_visible_geometry.list.current += FIRST_PERSON_LIGHT_BLOCK(cache_index).count;
 
-		dword selection = !mode ? ~0UL :
+		dword selection = !mode ? k_all_depth_layers_mask :
 			mode == _depth_layer_near ? VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) :
 			VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit);
 
@@ -156,7 +162,8 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 								if (material != NONE)
 									chosen = material;
 								if (chosen != NONE)
-									render_queue_add_visible_part(index, part, _render_queue_lit, weight, &context, chosen, true, ~0UL, 0);
+									render_queue_add_visible_part(index, part, _render_queue_lit, weight, &context, chosen, true,
+										k_keep_all_pass_flags, k_add_no_pass_flags);
 							}
 						}
 					}
@@ -166,16 +173,18 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 	}
 }
 
-// Draws the light of each cached light on the first-person geometry of a depth layer, without shadows. mode is
-// an e_depth_layer_mode. The result is always true.
+// Lights the first-person geometry of a depth layer with the cached lights and always returns true.
+// Skips lights with no geometry and draws no shadows. mode is an e_depth_layer_mode.
 // @retail 0x404b0
 bool first_person_geometry_draw_lights(long mode)
 {
+	// Starting at the first light keeps the block offset out of the loop, as in the original.
+	s_render_index_cache_block const *lights = &FIRST_PERSON_LIGHT_BLOCK(0);
 	for (long cache_index = 0; cache_index < g_first_person_light_count; ++cache_index)
 	{
-		if (FIRST_PERSON_LIGHT_RECORDS[cache_index].count <= 0)
+		if (lights[cache_index].count <= 0)
 			continue;
-		long light_index = FIRST_PERSON_LIGHT_RECORDS[cache_index].index;
+		long light_index = lights[cache_index].index;
 		s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & k_record_pool_index_mask) * (long)sizeof(s_light_datum));
 		byte *definition = g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 		s_light_shape shape;
@@ -188,8 +197,10 @@ bool first_person_geometry_draw_lights(long mode)
 				parent = OBJECT_DATUM_AT(parent)->parent_index;
 		}
 		first_person_geometry_queue_lit(cache_index, mode);
+		// The frame view extends past the frame to the light's texture offsets.
+		// The shape view covers the prefix through the far distance. The tag supplies the projection settings.
 		light_begin_rendering(light_index, (s_light_frame_view *)&light->frame, (s_light_shape_view *)&shape,
-			(s_light_projection_definition *)definition, 1024.0f, false, 1.0f);
+			(s_light_projection_definition *)definition, k_unused_light_render_scale, false, 1.0f);
 		g_render_view_storage.is_rendering_light = true;
 		dword flags = (short)shape.kind == _light_kind_sphere ? 1 << _view_light_is_omnidirectional_bit : 0;
 		bit_vector_set(&flags, _view_light_has_second_color_bit,
@@ -214,15 +225,15 @@ bool first_person_geometry_draw_lights(long mode)
 	return true;
 }
 
-// Queues the visible first-person parts and particles of a depth layer and draws their passes, or only their fog
-// with only_fog set. Each layer calls it twice, before and after the lights. mode chooses the layer, as in
-// first_person_geometry_queue_lit. The result is always true.
+// Queues and draws the visible first-person parts and particles of a depth layer and always returns true.
+// Each layer calls it twice. The first call draws the passes before lighting. The second sets only_fog
+// and draws just the fog after lighting. mode chooses the layer, as in first_person_geometry_queue_lit.
 // @retail 0x3fdf0
 bool first_person_geometry_draw(long mode, bool only_fog)
 {
 	// First-person draws start after the entries already queued.
 	g_transparent_queue.first_draw_index = g_transparent_queue.count;
-	dword selection = !mode ? ~0UL :
+	dword selection = !mode ? k_all_depth_layers_mask :
 		mode == _depth_layer_near ? VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) :
 		VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit);
 	g_render_queues.groups[_render_queue_view].saved_flags = g_render_queues.groups[_render_queue_view].flags;
@@ -233,7 +244,7 @@ bool first_person_geometry_draw(long mode, bool only_fog)
 	{
 		// These are the entries of g_first_person_light_cache.records.indices. The array follows the last light
 		// block, where it reads as the values of the eighth record. As a short, an empty entry equals NONE.
-		short index_bits = ((short const *)FIRST_PERSON_LIGHT_RECORDS[k_first_person_light_limit - 1].values)[n];
+		short index_bits = (short)g_first_person_light_cache.records.indices[n];
 		if (index_bits == NONE)
 			continue;
 		long index = (short)index_bits;
@@ -265,7 +276,8 @@ bool first_person_geometry_draw(long mode, bool only_fog)
 				if (material != NONE)
 					chosen = material;
 				if (chosen != NONE)
-					render_queue_add_visible_part(index, part, _render_queue_view, weight, &context, chosen, false, ~0UL, 0);
+					render_queue_add_visible_part(index, part, _render_queue_view, weight, &context, chosen, false,
+						k_keep_all_pass_flags, k_add_no_pass_flags);
 			}
 		}
 	}

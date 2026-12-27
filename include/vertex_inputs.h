@@ -18,12 +18,13 @@ enum
 	k_vertex_attribute_decal_second_color = 11,  /* black */
 };
 
-/* First register of each block of vertex constants. Different programs reuse registers.
+/* Register numbers for individual vertex constants and the starts of blocks of constants.
+   The device numbers its 192 constant registers from -96 to 95. Different programs reuse registers.
    For example, the weather offsets occupy three of the shader pass's eight texture transform rows. */
 enum e_vertex_constant
 {
 	_vertex_constant_view = -96,  /* 12 rows from render_view_set_constants, projection first */
-	_vertex_constant_fog = -81,
+	_vertex_constant_fog = -81,  /* fourth of the six fog rows from -84, updated by fog_set_vertex_constants */
 	_vertex_constant_of_shader_pass = -78,  /* starts with the four stages' texture transforms */
 	_vertex_constant_weather_offsets = -75,  /* one row for each of the three layers */
 	_vertex_constant_light = -65,  /* s_light_projection_constants */
@@ -37,7 +38,8 @@ enum e_vertex_constant
 };
 
 /* Each row of g_vertex_stream_descriptor_table starts with its layout number.
-   Pairs of attribute and format follow in vertex order. An attribute of -1 ends the list. */
+   Pairs of input type (e_vertex_input_type, not a k_vertex_attribute register) and format follow
+   in vertex order. An input type of -1 ends the list. */
 enum
 {
 	k_vertex_layout_element_limit = 10,
@@ -74,8 +76,8 @@ enum e_vertex_layout
 	_vertex_layout_packed_position = 2,
 	_vertex_layout_position_and_node = 3,
 	_vertex_layout_packed_position_and_node = 4,
-	_vertex_layout_texture_coordinates = 24,  /* two reals for attribute 3 */
-	_vertex_layout_lightmap_coordinates = 30,  /* two reals for attribute 9 */
+	_vertex_layout_texture_coordinates = 24,  /* two reals for input type 3 */
+	_vertex_layout_lightmap_coordinates = 30,  /* two reals for input type 9 */
 	_vertex_layout_packed_lightmap_coordinates = 31,  /* two 16-bit values for -1 to 1 */
 	_vertex_layout_screen_quad = 36,  /* position, texture coordinates, both as two numbers, and color */
 	_vertex_layout_sprite = 39,  /* screen sprite with a 3D position, packed texture coordinates and color */

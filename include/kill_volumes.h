@@ -1,4 +1,5 @@
-/* Kill volumes start enabled on each map. Scripts can disable individual volumes and turn them back on. */
+/* Tracks which kill volumes on a map are switched on and tests whether an object is inside one.
+   Kill volumes start enabled on each map, and scripts can disable individual volumes and turn them back on. */
 
 #ifndef KILL_VOLUMES_H
 #define KILL_VOLUMES_H
@@ -31,7 +32,7 @@ void kill_volumes_initialize(void);
 /* Drops the game state pointer. */
 void kill_volumes_dispose(void);
 
-/* Every kill volume of a new map starts switched on. */
+/* Clears all disable bits so every kill volume of a new map starts switched on, and sets the map's enabled flag. */
 void kill_volumes_begin_map(void);
 
 /* Clears the map's enabled flag. The containment test ignores this flag and checks the individual disable bits. */
@@ -40,8 +41,9 @@ void kill_volumes_end_map(void);
 /* Enables the trigger's kill volume. Does nothing for NONE or a trigger without a kill volume. */
 void __fastcall kill_volume_clear_disable_flag(long trigger_volume_index);
 
-/* Tests an object against one kill volume per tick, so a result of false says nothing about the others.
-   The tick and the object's index choose the volume. Volumes that are switched off are skipped. */
+/* Returns true if the object's center is inside the enabled kill volume selected for this tick.
+   The tick and the object's pool slot choose one volume. A disabled volume is skipped.
+   A false result says nothing about the other volumes. */
 bool __fastcall kill_volume_is_object_inside(long object_index);
 
 #endif

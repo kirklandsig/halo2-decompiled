@@ -34,7 +34,7 @@ class c_havok_typed_object;
 class c_havok_type_check : public c_havok_type_chain_entry
 {
 public:
-	s_havok_type_check_result is_in(c_havok_typed_object *owner) const;
+	s_havok_type_check_result is_in(c_havok_typed_object *object) const;
 };
 
 struct s_havok_volume_class;
@@ -43,7 +43,7 @@ struct s_havok_filter_class;
 extern s_havok_volume_class g_havok_query_volume_type;
 extern s_havok_filter_class g_havok_filter_type;
 
-/* The world keeps a reference to each query volume while it tracks overlaps. */
+/* A query volume tracks overlapping bodies in a box or shape. The world holds a reference until removal. */
 class c_contact_query_world
 {
 public:
@@ -59,9 +59,10 @@ public:
 
 struct s_havok_world_constraint_view
 {
-	/* Adds the constraint to the island of its first movable body, waking the island if needed, and returns
-	   the same constraint. At least one of the two bodies must be movable. If they belong to different
-	   islands and neither island is the fixed one, the world queues a merge. */
+	/* Adds the constraint to the first movable body's island and returns the same constraint.
+	   An island is a group of bodies simulated together. The fixed island holds immovable bodies.
+	   At least one of the two bodies must be movable. The world wakes the receiving island if needed.
+	   If the bodies belong to different islands and neither island is fixed, the world queues a merge. */
 	void *havok_world_add_constraint(void *constraint);
 	void *havok_world_add_constraint(dword address) { return havok_world_add_constraint((void *)address); }
 };

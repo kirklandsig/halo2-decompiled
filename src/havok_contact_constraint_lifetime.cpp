@@ -20,7 +20,8 @@ enum
 	k_initial_tangent_w_bits = 0x3f4d41b3
 };
 
-// An array starts in the buffer inside its object, which it does not own, until it grows.
+// Initializes an empty array in the buffer inside its object.
+// The array borrows that buffer until it grows and never frees it.
 static __forceinline void initialize_contact_array(s_havok_growable_array *array, void *buffer, long capacity)
 {
 	array->data = buffer;

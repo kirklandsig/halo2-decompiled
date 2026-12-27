@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "actor_behavior.h"
 #include "actor_movement.h"
+#include "actor_threat_assessment.h"
 #include "props.h"
 #include "path_sector_traces.h"
 #include "object_tag_definitions.h"
@@ -30,11 +31,7 @@
 
 enum
 {
-	_behavior_priority_none = 0,
-	_behavior_priority_minimum = 1,
-	_behavior_priority_high = 3,
 	_firing_position_search_avoid_hazard = 6,
-	k_evasion_fire_threat = 6,
 	k_alert_driver_mask = 0xbfe,
 	k_evade_on_foot_states = 0x780,
 	_evade_timer = 10,
@@ -63,7 +60,7 @@ struct s_driver_evasion_slot
 {
 	s_slot_header header;
 	short clear_ticks;
-	byte unknown0e[0x40 - 0xe];
+	byte unknown0e[sizeof(s_slot) - 0xe];
 };
 
 CHECK_SIZE(s_driver_evasion_slot, 0x40);
@@ -171,7 +168,7 @@ void actor_check_threat_path(long actor_index, real extra_clearance, bool *near_
 short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = _behavior_priority_none;
+	short result = k_actor_priority_none;
 
 	if (actor->hazard_type != _hazard_none &&
 		prop_node_get(actor->hazard_prop_ref_index)->state >= _prop_perceived &&
@@ -184,7 +181,7 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 			bool near_actor;
 			bool near_segment;
 
-			result = _behavior_priority_minimum;
+			result = k_actor_priority_minimum;
 			actor_check_threat_path(actor_index, 0.0f, &near_point, &near_actor, &near_segment);
 			if (near_point || (near_segment && !near_actor))
 			{
@@ -192,13 +189,13 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 					actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 			}
 			if (near_actor || near_segment)
-				result = _behavior_priority_high;
+				result = k_actor_priority_high;
 		}
 	}
 	return result;
 }
 
-// Ends avoidance when the hazard is gone or sticks to the actor.
+// Returns NONE when the hazard is gone or sticks to the actor and continue otherwise.
 // @retail 0x1a93c0
 short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -210,8 +207,8 @@ short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Searches for a firing position away from the hazard and sends the actor there.
-// Returns true even if no position is found.
+// Try to move to a firing position away from the hazard and always return true.
+// If the search finds no position, the actor holds still and releases its claim.
 // @retail 0x1a9400
 bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 {
@@ -243,12 +240,13 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 // @retail 0x1a94b0
 void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slot)
 {
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	// With inlining off, the actor lookup stays written out to match the original code.
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_ref_index);
-		if (view && view->threat_level >= k_evasion_fire_threat)
+		if (view && view->threat_level >= _threat_perceived)
 		{
 			actor->wants_to_fire = true;
 			actor->aiming_mode = _actor_aim_to_fire;
@@ -274,7 +272,7 @@ void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slo
 // @retail 0x1a9540
 short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 {
-	short result = _behavior_priority_none;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->steering_mode == _actor_steer_strafing_vehicle &&
@@ -289,7 +287,7 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 			bool near_actor;
 			bool near_segment;
 
-			result = _behavior_priority_minimum;
+			result = k_actor_priority_minimum;
 			actor_check_threat_path(actor_index, k_driver_extra_clearance, &near_point, &near_actor, &near_segment);
 			if (near_point || (near_segment && !near_actor))
 			{
@@ -297,7 +295,7 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 					actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 			}
 			if (near_actor || near_segment)
-				result = _behavior_priority_high;
+				result = k_actor_priority_high;
 		}
 	}
 	return result;
@@ -404,7 +402,7 @@ bool actor_try_evade_sideways(long actor_index)
 		goto done;
 	{
 		s_unit_definition *unit_definition = (s_unit_definition *)
-			g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
+			g_tag_instances[ai_object_get(actor->unit_index)->definition_index & k_tag_index_mask].bytes;
 		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
 		if (!view || !(unit_definition->unit.distance_of_evade_anim > g_math_real_zero))
 			goto done;
@@ -431,13 +429,14 @@ choose_side:
 		{
 			heading = actor->forward.xy;
 		}
-		bool is_over_drop;
+		bool has_clear_horizontal_trace;
 		s_path_trace_result trace;
-		// The whole dodge must fit on the chosen side.
+		// The whole dodge must fit on the chosen side. The test writes the low short of side.
 		if (actor_choose_evasion_direction(&heading, actor_index, unit_definition->unit.distance_of_evade_anim, (short *)&side,
-			0.0f, &is_over_drop, &trace))
+			0.0f, &has_clear_horizontal_trace, &trace))
 		{
 			long animation_name = (short)side == _evade_right ? _animation_evade_right : _animation_evade_left;
+			// The animation request takes the two facing coordinates as 32-bit values.
 			if (actor_can_play_animation(actor_index, animation_name))
 				result = actor_request_animation(actor_index, animation_name, (long const *)&heading);
 		}
@@ -521,12 +520,14 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)
 {
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	// With inlining off, the actor lookup stays written out to match the original code.
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	bool result = false;
-	bool is_over_drop;
+	// A clear horizontal trace through open space can still end above a drop with no landing.
+	bool has_clear_horizontal_trace;
 	s_path_trace_result trace;
 	if (actor->vehicle_index == NONE &&
-		actor_choose_evasion_direction(heading, actor_index, distance, &side, vertical_distance, &is_over_drop, &trace))
+		actor_choose_evasion_direction(heading, actor_index, distance, &side, vertical_distance, &has_clear_horizontal_trace, &trace))
 	{
 		point2f dive_direction;
 		switch (side)

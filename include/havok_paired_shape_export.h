@@ -1,4 +1,6 @@
-/* A paired collision shape uses one child for bounds and another for ray tests. */
+/* Declares the description record and export functions for a paired collision shape.
+   The first child supplies the bounds and screens contacts and casts for the second child,
+   which also handles ray queries directly. */
 
 #ifndef HAVOK_PAIRED_SHAPE_EXPORT_H
 #define HAVOK_PAIRED_SHAPE_EXPORT_H

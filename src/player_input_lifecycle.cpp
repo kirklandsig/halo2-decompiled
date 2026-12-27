@@ -8,6 +8,7 @@
 #include "globals.h"
 #include "player_input_lifecycle.h"
 #include "input_gamepad_preferences.h"
+#include "gamepad_change_grace.h"
 
 byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
 
@@ -18,10 +19,6 @@ void player_input_clear_all(void)
 {
 	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
 }
-
-#if !GAME_BUILD // in the PC version this is a field of g_input_gamepad_globals (globals.h)
-extern dword g_input_gamepad_change_grace_start_time;
-#endif
 
 /* Written this way to match the original's code: input_preferences_set_defaults is called, not expanded. */
 #pragma inline_depth(0)

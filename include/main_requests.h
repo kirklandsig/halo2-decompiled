@@ -25,7 +25,8 @@ void __fastcall main_perform_level_restart(void);
 
 /* Checks the player's request and returns true if it schedules a revert.
    The cutscene must allow the revert and any required wait for the next map must be over.
-   The player request is always cleared. An accepted request keeps revert sounds and drops cinematic music. */
+   The player request is always cleared. An accepted request keeps ordinary music and looping sounds
+   whose class uses separate front and rear effect levels. It drops cinematic music. */
 bool __fastcall main_start_player_revert(void);
 
 /* Records a load error and requests an unload without a replacement map. Resets the session manager during a

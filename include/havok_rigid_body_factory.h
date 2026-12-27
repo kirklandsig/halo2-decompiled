@@ -30,9 +30,10 @@ struct hkVector4;
 struct hkRotation;
 struct hkTransform;
 
-/* Return a new body. Unless keep_tree is set, unwrap a shape tree first. If fold_transform is set and
-   the resulting shape wraps a transform, compose it with the world pose and move the center of mass
-   into the child's frame. Save the inverse on the component and set bit 6 so pose queries use it.
+/* Return a new rigid body for the component. Unless keep_tree is set, replace a MOPP search tree
+   with the shape it wraps. If fold_transform is set and the resulting shape wraps a transform,
+   compose it with the world pose and move the center of mass into the child's frame.
+   Save the inverse on the component and set bit 6 so pose queries use it.
    Fixed objects force motion mode 7. Bodies in the same filter group pass through each other.
    Fallen characters on layer 10 share group 0x802. Other layers use the object slot plus one.
    Overriding the layer selects layer 2 without changing the group. */

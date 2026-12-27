@@ -1,3 +1,7 @@
+/* A box manifold saves two words identifying the features that touch and a third for the
+   contact ID. Lookup, insertion and the test for a complete manifold use different views
+   of these same entries. */
+
 #ifndef HAVOK_BOX_MANIFOLD_ENTRY_H
 #define HAVOK_BOX_MANIFOLD_ENTRY_H
 
@@ -12,15 +16,12 @@ enum
 	k_havok_box_normal_cache_min_contacts = 2
 };
 
+#define k_havok_box_second_face_axis_base 3
 #define k_havok_box_edge_axis_mask 0xf
 #define k_havok_box_corner_bit_shift 4
 #define k_havok_box_corner_row_offset_mask 0xf0
 
-/* A box manifold saves two words identifying the features that touch and a third for the
-   contact ID. Lookup, insertion and the test for a complete manifold use different views
-   of these same entries.
-
-   For a corner touching a face, first gives the face axis (0 to 2 on the first box, 3 to 5 on the
+/* For a corner touching a face, first gives the face axis (0 to 2 on the first box, 3 to 5 on the
    second). Bits 4 to 6 of second select the other box's corner. Bit 11 is set when the offset from
    the first center to the second is negative along the face axis. For two edges, first has 0x4000
    set. Each word gives its box's edge axis in bits 0 to 3 and a corner in bits 4 to 6. */
@@ -87,12 +88,12 @@ CHECK_OFFSET(c_havok_box_feature_set, face_contact_count, 0x50);
 CHECK_OFFSET(c_havok_box_feature_set, count, 0x54);
 CHECK_SIZE(c_havok_box_feature_set, 0x58);
 
-// For a face contact, index selects the face axis and corner_or_edge gives the opposite corner
-// and the face sign. For an edge pair, index has bit 14 set and each word identifies one edge.
+// A face axis goes with the opposite corner and the face sign in corner_or_edge.
+// For an edge pair, bit 14 of the first word is set and each word identifies one edge.
 // The contact manager supplies id when it accepts the contact.
 struct s_havok_box_feature_key
 {
-	unsigned short index;
+	unsigned short face_axis_or_first_edge;
 	unsigned short corner_or_edge;
 	unsigned short id;
 };
@@ -101,8 +102,9 @@ CHECK_SIZE(s_havok_box_feature_key, 0x6);
 CHECK_OFFSET(s_havok_box_feature_key, corner_or_edge, 0x2);
 CHECK_OFFSET(s_havok_box_feature_key, id, 0x4);
 
-// The search reads the same entries as c_havok_box_feature_set and marks the manifold full
-// when it has enough face contacts or edge coverage.
+// The search reads the same entries as c_havok_box_feature_set.
+// Four face contacts make the manifold full. With at least three contacts,
+// it is also full if no edge of either box has exactly one contact counted against it.
 class c_havok_box_feature_table
 {
 public:

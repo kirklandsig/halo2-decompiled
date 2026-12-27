@@ -1,11 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* These callbacks in g_object_type_biped adjust a biped's placement and orientation, report its state
-   to object functions and clear references when objects or scenery disappear. */
+   to object functions, clear references when objects or scenery disappear and drop removed bodies
+   from the count of active ragdolls (bodies moved by physics). The object slot holds the
+   biped's current state. Its tag supplies the shared settings for that kind of biped. */
 
 #include "string_handles.h"
 #include <math.h>
 #include "base_definitions.h"
 #include "globals.h"
+#include "tag_links.h"
 #include "biped_object_callbacks.h"
 #include "bipeds.h"
 #include "vector_magnitudes.h"
@@ -41,7 +44,7 @@ void __stdcall biped_on_bsp_unload(long biped_index)
 // @retail 0xdc4c0
 void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement)
 {
-	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[placement->tag_index & 0xffff].bytes;
+	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[placement->tag_index & k_tag_index_mask].bytes;
 
 	// The first flag is read as a byte to match the original's code.
 	if ((*(byte *)&definition->biped.physics.flags & k_biped_centered_shape) &&
@@ -66,7 +69,7 @@ void __stdcall biped_on_remove(long biped_index)
 		g_current_game->active_ragdoll_count--;
 }
 
-// Clear the lunge target before the object slot can be reused.
+// Clears the lunge target if it is the removed object, before its slot can be reused.
 // @retail 0xdc580
 void __stdcall biped_on_object_removed(long biped_index, long removed_object_index)
 {
@@ -84,7 +87,7 @@ void __stdcall biped_on_object_removed(long biped_index, long removed_object_ind
 bool __stdcall biped_query_function_value(long biped_index, long function_name, real *magnitude, bool *active)
 {
 	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
-	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
+	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & k_tag_index_mask].bytes;
 	bool has_value = false;
 	real raw_magnitude = 0.0f;
 	real clamped_magnitude;
@@ -138,7 +141,7 @@ void __stdcall biped_stay_upright_on_move(long biped_index, long position_addres
 
 	if (biped->parent_index == NONE)
 	{
-		s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
+		s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & k_tag_index_mask].bytes;
 
 		if (!TEST_FIELD_BIT((definition->biped.physics.flags >> _biped_align_to_surface_bit) & 1) &&
 			biped->physics_mode != _biped_physics_ragdoll)

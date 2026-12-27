@@ -3,7 +3,8 @@
 #ifndef SAVED_GAME_REQUEST_RELEASE_H
 #define SAVED_GAME_REQUEST_RELEASE_H
 
-/* Returns a non-null request to the pool and decreases the outstanding count. Does not wait for a write. */
+/* Frees the request in the interface memory pool and decreases the outstanding count.
+   Does nothing for NULL. Does not wait for a write. */
 void __stdcall saved_game_request_free(void *request);
 
 #endif

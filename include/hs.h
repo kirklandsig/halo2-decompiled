@@ -1,5 +1,5 @@
 /* The script interpreter uses type numbers to read values and convert arguments and results.
-   Each built-in function has a signature that tells the interpreter which evaluator to call. */
+   Each built-in function has a signature that identifies its evaluator, the routine that runs it. */
 
 #ifndef HS_H
 #define HS_H
@@ -105,7 +105,7 @@ struct s_hs_builtin_signature
 	short return_type; /* A passthrough result goes to the caller without a cast. */
 	word flags;
 	hs_evaluate_proc evaluate;
-	void const *parse; /* With k_hs_signature_with_usage, this points to the usage string. */
+	void const *usage_string; /* Argument syntax for k_hs_signature_with_usage, otherwise NULL. */
 	short parameter_count;
 	short parameter_types[k_maximum_hs_function_parameters];
 };

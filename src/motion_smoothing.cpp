@@ -10,9 +10,10 @@
 #include "vector_magnitudes.h"
 #include "clamped_arccosine.h"
 
-// Moves position toward target for one time step, within the limits on speed and acceleration. Returns true
-// when it arrives: position is then the target, clamped to the interval from lo to hi, and velocity is zero.
-// With wrap set, the interval is a circle, such as a full turn, and the shorter way around it counts.
+// Moves position toward target for one time step and returns true if it snaps to the target and stops.
+// The step uses limits on speed and acceleration. On success, position is the target clamped to the
+// interval from lo to hi and velocity is zero. With wrap set, the interval is a circle, such as a
+// full turn, and the shorter way around it counts.
 // @retail 0x11eed0
 bool real_approach_with_acceleration(
 	real *position,

@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
+// A convex hull is the smallest convex shape enclosing its vertices.
 // A hull description stores the user value, radius and face planes alongside one vector per vertex.
 
 #include "havok_shape_export.h"
+#include "havok_matrix_compare.h"
 #include "havok_hull_export.h"
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
@@ -27,22 +29,23 @@ struct s_havok_hull_export_block
 	__m128 z;
 };
 
+// Returns one coordinate of the vertex in this lane. Each shuffle repeats it in all four lanes.
 inline float havok_hull_extract_lane(__m128 const &vector, int lane)
 {
 	__m128 shuffled;
 	switch (lane)
 	{
 	case 0:
-		shuffled = _mm_shuffle_ps(vector, vector, 0x00);
+		shuffled = _mm_shuffle_ps(vector, vector, k_havok_splat_x);
 		break;
 	case 1:
-		shuffled = _mm_shuffle_ps(vector, vector, 0x55);
+		shuffled = _mm_shuffle_ps(vector, vector, k_havok_splat_y);
 		break;
 	case 2:
-		shuffled = _mm_shuffle_ps(vector, vector, 0xaa);
+		shuffled = _mm_shuffle_ps(vector, vector, k_havok_splat_z);
 		break;
 	default:
-		shuffled = _mm_shuffle_ps(vector, vector, 0xff);
+		shuffled = _mm_shuffle_ps(vector, vector, k_havok_splat_w);
 		break;
 	}
 	float value;
@@ -80,6 +83,7 @@ union s_havok_hull_export_point
 // @retail 0x2fd8d0
 void c_havok_hull_description_source::havok_hull_export_description(s_havok_convex_hull_description *out) const
 {
+	// The common shape view names the user value and radius in shape_fields.
 	((c_havok_shape_export_view const *)this)->havok_shape_export_common_fields(out);
 	long capacity = out->planes.capacity_and_flags & k_havok_array_capacity_mask;
 	if (capacity < plane_count)

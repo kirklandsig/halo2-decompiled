@@ -15,7 +15,8 @@ void __fastcall oddball_spawn_ball(long ball_index);
 
 /* Runs one tick of a ball: returns it home when it was lost, and scores the time that a player carries it.
    A ball counts as lost after 40 consecutive seconds without a carrier more than half a world unit from home, or
-   when it falls below the kill plane, a height that the map sets. To be returned it must also be unattached, uncarried and in a cluster.
+   when it falls below the kill plane, a height that the map sets. To be returned it must also be unattached,
+   uncarried and in a cluster, a region of the level.
    Each second of possession can earn a point during an active round. The ball announces every fifth
    completed interval even if the round prevents scoring. Its count resets when an update finds no
    player carrying it. Does nothing if the ball is missing. */

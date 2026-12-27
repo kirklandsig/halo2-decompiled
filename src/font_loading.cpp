@@ -40,12 +40,14 @@ char const *g_font_maps_directory;
 long g_font_index_table[k_font_table_slot_count];
 bool g_font_table_load_attempted;
 
+// Copies a name and terminates it even if it fills the buffer.
 static inline void csstrncpy(char *destination, char const *source, long size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
 }
 
+// Initializes a file reference with no location or path.
 static inline void file_ref_clear(s_file_location *reference)
 {
 	memset(reference, 0, sizeof(*reference));
@@ -53,6 +55,7 @@ static inline void file_ref_clear(s_file_location *reference)
 	reference->location = NONE;
 }
 
+// Appends a file name to a directory or replaces the file name already there.
 static inline void file_ref_set_name(s_file_location *reference, char const *name)
 {
 	if (reference->flags & _file_reference_flag_is_file)
@@ -157,6 +160,7 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
+// Folds only ASCII capitals so file names can be compared byte by byte.
 static inline void lowercase_ascii(char *string, dword size)
 {
 	for (char *c = string; *c && size-- > 0; c++)
@@ -281,10 +285,12 @@ static __forceinline long font_table_get_language(void)
 	return g_font_active_locale;
 }
 
-// Returns true if the cached table's time and language match or if the font copies finish successfully.
-// When either changes, copies the table and its fonts anew. First deletes up to 11 files from the
-// cache directory, regardless of name. Clearing the saved language makes an interrupted copy retry
-// at startup. Failure to read the table's time or text or to open or copy a font returns false.
+// Returns true if the disc table's time and language match the saved preferences or if every
+// font copy reports success. A match skips the copy without checking the files on the utility drive.
+// When either value changes, copies the table and its fonts anew. First deletes up to 11 files
+// from the cache directory, regardless of name. Clearing the saved language makes an interrupted
+// copy retry at startup. Failure to read the table's time or text or to open a font returns false.
+// A reported font copy failure also returns false. A short write can count as a successful copy.
 // Whether the table was written is not checked.
 // @retail 0x121b00
 bool fonts_copy_to_utility_drive(void)
@@ -418,7 +424,8 @@ failed:
 	return result;
 }
 
-// Open on the first turn and read the header on the second. A failed open ends the task early.
+// Opens the font on the first call and reads the header on the second.
+// Returns _async_callback_continue only after a successful open. All other calls finish the task.
 // @retail 0x1222d0
 long __stdcall font_header_read_work(s_async_task *task)
 {
@@ -596,7 +603,7 @@ enum e_font_short_run
 };
 
 // Decodes size bytes to 16-bit pixels and returns the pixel count. A null destination only counts.
-// The initial color is white.
+// The initial color is white. A three-bit alpha of zero is clear and all bits set means opaque.
 // @retail 0x122610
 long font_character_decode_pixels(long size, void const *pixels, void *destination)
 {
@@ -706,7 +713,7 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 				// An ordinary run repeats the current color without changing it.
 				if (output)
 				{
-					byte alpha = type == _font_pixels_clear_run ? 0 : 7;
+					byte alpha = type == _font_pixels_clear_run ? 0 : k_font_alpha_mask;
 					word pixel = font_character_pixel(alpha, color);
 
 					for (long i = 0; i < run; i++)

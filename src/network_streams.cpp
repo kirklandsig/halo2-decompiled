@@ -2,6 +2,8 @@
 /* A connection numbers packets so the two machines can report which ones arrived.
    The acknowledgement stream records gaps and times out missing replies. The message stream
    uses those reports to resend missing fragments and rebuild messages in order.
+   A window tracks a range of sequence numbers, including gaps. Both streams start with the same
+   header. Functions that receive just the header cast it back to the stream that owns it.
    Start at message_stream_queue_message and message_stream_read_message near the end. */
 
 #include "base_definitions.h"
@@ -69,11 +71,13 @@ static inline long sequence_window_count(s_sequence_window const *window)
 	return window->newest - window->last_retired;
 }
 
+// Returns the oldest slot in the ring buffer, or NONE for an empty window.
 static inline long sequence_window_first(s_sequence_window const *window)
 {
 	return window->count == 0 ? NONE : window->head;
 }
 
+// Returns the slot for a sequence, or NONE outside the window.
 static inline long sequence_window_index(s_sequence_window const *window, long sequence)
 {
 	long index = NONE;
@@ -85,6 +89,7 @@ static inline long sequence_window_index(s_sequence_window const *window, long s
 	return index;
 }
 
+// Empties the window and treats the given sequence as the last one retired.
 static inline void sequence_window_reset(s_sequence_window *window, long sequence)
 {
 	window->newest = sequence;
@@ -93,12 +98,14 @@ static inline void sequence_window_reset(s_sequence_window *window, long sequenc
 	window->count = 0;
 }
 
+// Opens an empty window immediately after the given sequence.
 static inline void sequence_window_initialize(s_sequence_window *window, long sequence)
 {
 	sequence_window_reset(window, sequence);
 	window->valid = true;
 }
 
+// Adds slots up to and including a newer sequence, leaving space for any gaps.
 static inline void sequence_window_extend(s_sequence_window *window, long sequence)
 {
 	if (sequence > window->newest)
@@ -139,6 +146,7 @@ bool c_network_acknowledgement_stream::should_close(long *reason)
 	return result;
 }
 
+// Returns true for an active stream with a message error and supplies the close reason if requested.
 // @retail 0x814c0
 bool c_network_message_stream::should_close(long *reason)
 {
@@ -256,7 +264,7 @@ void message_stream_reset(s_network_stream_header *header)
 
 // Tells whether any fragment waits to be sent. It needs a numbered packet so the stream can track its delivery.
 // @retail 0x94df0
-bool c_network_message_stream::has_data(bool *pending)
+bool c_network_message_stream::has_data(bool *reliable)
 {
 	bool result = false;
 	if (sequence_window_count(&m_message_window))
@@ -276,7 +284,7 @@ bool c_network_message_stream::has_data(bool *pending)
 		}
 	}
 	if (result)
-		*pending = true;
+		*reliable = true;
 	return result;
 }
 
@@ -435,7 +443,7 @@ bool c_network_message_stream::write_packet(
 }
 
 // Reads a numbered packet's message fragments into the receive window unless the bitstream is skipping.
-// Later fragments can give their sequence relative to the previous one.
+// Returns an e_packet_read_result. Later fragments can give their sequence relative to the previous one.
 // Rejection leaves earlier fragments in the receive window.
 // @retail 0x951c0
 long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream)
@@ -447,21 +455,18 @@ long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream
 	{
 		for (;;)
 		{
-			// Read both prefix bits against the same limit. The inclusive test allows a bit at the limit.
+			// Read both prefix bits against the same limit.
 			long prefix_capacity = stream->size_in_bytes;
 			prefix_capacity <<= k_bits_per_byte_shift;
-#if GAME_BUILD /* The bit at the limit is the first behind the data. */
-			prefix_capacity--;
-#endif
 			long position = stream->bit_position;
 			bool relative = false;
-			if (position <= prefix_capacity)
+			if (STREAM_HOLDS_BIT(position, prefix_capacity))
 				relative = (stream->data[position / k_stream_bits_per_byte] &
 					(1 << (position % k_stream_bits_per_byte))) != 0;
 			stream->bit_position = position + 1;
 			long second_position = stream->bit_position;
 			bool second_bit = false;
-			if (second_position <= prefix_capacity)
+			if (STREAM_HOLDS_BIT(second_position, prefix_capacity))
 				second_bit = (stream->data[second_position / k_stream_bits_per_byte] &
 					(1 << (second_position % k_stream_bits_per_byte))) != 0;
 			stream->bit_position = second_position + 1;
@@ -517,12 +522,9 @@ long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream
 			// A final fragment carries its bit count minus one, even for a full block.
 			long length_capacity = stream->size_in_bytes;
 			length_capacity <<= k_bits_per_byte_shift;
-#if GAME_BUILD
-			length_capacity--;
-#endif
 			long last_flag_position = stream->bit_position;
 			bool is_final_fragment = false;
-			if (last_flag_position <= length_capacity)
+			if (STREAM_HOLDS_BIT(last_flag_position, length_capacity))
 				is_final_fragment = (stream->data[last_flag_position / k_stream_bits_per_byte] &
 					(1 << (last_flag_position % k_stream_bits_per_byte))) != 0;
 			stream->bit_position = last_flag_position + 1;
@@ -531,7 +533,7 @@ long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream
 			if (is_final_fragment)
 			{
 				fragment_bits = bitstream_read_number(stream, k_fragment_length_bits) + 1;
-				fragment_size = (fragment_bits + 7) / k_stream_bits_per_byte;
+				fragment_size = (fragment_bits + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 			}
 			else
 			{
@@ -595,7 +597,7 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 // Tells whether receipts or unfinished sends give a reason to send a packet.
 // Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
-bool c_network_acknowledgement_stream::has_data(bool *pending)
+bool c_network_acknowledgement_stream::has_data(bool *reliable)
 {
 	bool result = false;
 	if (m_acknowledgement_window.valid &&
@@ -608,7 +610,7 @@ bool c_network_acknowledgement_stream::has_data(bool *pending)
 	return result;
 }
 
-// The window advances past received packets until it reaches the first gap.
+// Advance the receive window past consecutive received packets. Stop at the first gap.
 // @retail 0x96c50
 void c_network_acknowledgement_stream::advance_acknowledgements()
 {
@@ -645,7 +647,7 @@ long c_network_acknowledgement_stream::reserve_bits(long capacity, long availabl
 		if (sequence_window_count(&m_acknowledgement_window) <= k_gap_mask_bits + 1)
 			return k_packet_header_bits + k_gap_format_bits + k_gap_mask_bits;
 		return sequence_window_count(&m_acknowledgement_window) + k_packet_header_bits +
-			2 + k_packet_distance_bits;
+			(k_extended_gap_format_bits - 1) + k_packet_distance_bits;
 	}
 	return k_packet_header_bits + k_extended_gap_format_bits;
 }
@@ -679,7 +681,7 @@ void acknowledgement_stream_set_message_size(c_network_acknowledgement_stream *s
 
 // Expand the peer's eight-bit sequence around the receive window's upper bound. The distance tells
 // how far back the peer still tracks delivery, even when this packet carries no new sequence.
-// Even a rejected packet can advance the window.
+// Returns _packet_read_done or _packet_read_rejected. Even a rejected packet can advance the window.
 // @retail 0x96710
 long c_network_acknowledgement_stream::read_acknowledgement(
 	long *message_sequence, long sequence, bool has_sequence, long distance)
@@ -754,7 +756,7 @@ void c_network_acknowledgement_stream::mark_received(long sequence)
 
 // Applies the peer's report to the packets sent to it. The packet at the upper bound of the peer's receive window
 // counts as received. Set bits mark missing packets, starting with the packet immediately before it. Each new
-// receipt supplies a round trip time.
+// receipt supplies a round trip time. Reports too far behind the window return _packet_read_rejected.
 // @retail 0x96910
 long c_network_acknowledgement_stream::apply_acknowledgements(
 	long sequence, long bit_count, dword const *missing_bits, bool complete)
@@ -1076,6 +1078,7 @@ long c_network_acknowledgement_stream::allocate_sequence(long send_time)
 	return sequence;
 }
 
+// Returns true and fills in oldest if the first packet can leave the send window.
 static __forceinline bool acknowledgement_stream_can_retire_oldest(
 	c_network_acknowledgement_stream *stream, bool force, long *oldest)
 {
@@ -1098,8 +1101,9 @@ static __forceinline bool acknowledgement_stream_can_retire_oldest(
 	return result;
 }
 
-// Takes the oldest packet out of the send window if the stream is done with it. Returns true with its sequence
-// and _packet_event_forgotten, or false with _packet_event_none. A delivered packet can go at once.
+// Return true if the stream removes the oldest packet from the send window.
+// On success, give its sequence and _packet_event_forgotten. Otherwise return false with
+// _packet_event_none and leave the sequence alone. A delivered packet can go at once.
 // A lost packet can retire on a late acknowledgement or once its age reaches the current timeout
 // plus the extra retention time.
 // Forced retirement skips the wait but still requires the connection to have processed the packet.
@@ -1124,8 +1128,8 @@ bool __stdcall acknowledgement_stream_retire_oldest(
 	return result;
 }
 
-// A packet's outcome applies to every fragment it carried. Lost fragments go back on the queue.
-// Delivered fragments are freed in order so a gap keeps its place in the window.
+// Mark every fragment the packet carried as delivered or queue it again if the packet was lost.
+// Free delivered fragments in order so a gap keeps its place in the window.
 // @retail 0x95410
 void c_network_message_stream::message_retired(long identifier, bool delivered)
 {
@@ -1238,7 +1242,7 @@ void __stdcall message_stream_queue_message(
 	s_bitstream stream;
 	stream_begin_writing(&stream, payload.encoded_message, sizeof(payload.encoded_message));
 	c_network_message_stream *self = (c_network_message_stream *)header;
-	c_network_message_type_table *types = (c_network_message_type_table *)self->codec_table;
+	c_network_message_type_table *types = self->codec_table;
 
 	// Encode the message.
 	network_message_write_header(&stream, message_type, message_size);
@@ -1246,8 +1250,8 @@ void __stdcall message_stream_queue_message(
 
 	// The fragments include the checksum. The bitstream starts after it.
 	long payload_bits = stream.bit_position + k_stream_dword_bits;
-	long payload_bytes = (payload_bits + 7) / k_stream_bits_per_byte;
-	stream.size_in_bytes = (stream.bit_position + 7) / k_stream_bits_per_byte;
+	long payload_bytes = (payload_bits + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
+	stream.size_in_bytes = (stream.bit_position + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 	long remainder = stream.size_in_bytes % stream.byte_alignment;
 	if (remainder)
 		stream.size_in_bytes += stream.byte_alignment - remainder;
@@ -1273,7 +1277,7 @@ void __stdcall message_stream_queue_message(
 			{
 				fragment_bits = remaining_bits;
 				is_last = true;
-				fragment_size = (remaining_bits + 7) / k_stream_bits_per_byte;
+				fragment_size = (remaining_bits + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 			}
 			else
 			{
@@ -1327,7 +1331,7 @@ void __stdcall message_stream_queue_message(
 	}
 }
 
-// Reassembles and decodes the next message from the receive window.
+// Reassembles the next message and returns true if its header and body decode successfully.
 // An incomplete message stays queued and returns false. A bad checksum, header or payload
 // consumes the message, sets the stream error and returns false.
 // @retail 0x95840
@@ -1374,7 +1378,7 @@ bool __stdcall message_stream_read_message(
 				long fragment_size;
 				if (fragment->flags & _stream_fragment_last_flag)
 				{
-					fragment_size = (fragment->bit_count + 7) / k_stream_bits_per_byte;
+					fragment_size = (fragment->bit_count + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 					is_last = true;
 				}
 				else
@@ -1397,7 +1401,7 @@ bool __stdcall message_stream_read_message(
 				stream.size_in_bytes = payload_bytes - (long)sizeof(payload.crc);
 				stream.mode = _bitstream_mode_reading;
 				stream_begin_payload(&stream);
-				c_network_message_type_table *types = (c_network_message_type_table *)self->codec_table;
+				c_network_message_type_table *types = self->codec_table;
 				if (network_message_read_header(&stream, message_type, types, message_size))
 				{
 					s_message_type *type = &types->m_types[*message_type];

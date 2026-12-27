@@ -2,7 +2,9 @@
 /* Draws what is not a player's view of the world: the interface that covers the whole screen, frames that
    hold only the interface or what a callback draws (as the progress text while a map loads), and the scenes with
    models that menus show in a rectangle.
-   Each pushes a view on the view stack, draws and pops it again. */
+   Each pushes a view on the view stack, draws and pops it again. The stack saves the camera and
+   projection as bytes. The projection and viewport routines read that camera as s_camera_storage.
+   The rectangle starting at top supplies the window bounds. */
 
 #include "saved_frames_storage.h"
 #include "timed_effect.h"
@@ -35,12 +37,15 @@
 #include "render_lights_shadows_sky.h"
 #include "dynamic_lights.h"
 #include "screen_widgets.h"
+#include "port_differences.h"
 
 struct s_view_camera_fields;
 struct s_render_camera_viewport;
 
 
 extern dword g_render_frame_number, g_render_default_near_clip, g_render_default_far_clip;
+// Active frames use the positive modes in e_frame_mode.
+enum { k_no_active_frame = 0 };
 long g_render_active_frame_mode;
 long g_render_view_stack_top = NONE;
 
@@ -154,7 +159,7 @@ void __stdcall render_interface_frame(s_render_frame_view const *source)
 	}
 	view_stack_pop();
 	render_device_unbind_resources();
-	g_render_active_frame_mode = 0;
+	g_render_active_frame_mode = k_no_active_frame;
 }
 
 // Draws a menu's scene of models into a rectangle of the screen, seen from position along forward. The menu has
@@ -194,13 +199,11 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	frame.effects.flash_blend_mode = _screen_flash_off;
 	frame.effects.unknown1c = 0;
 	frame.effects.unused_effect_flag = false;
-#if GAME_BUILD
-	/* The console leaves both fields unset. The fog flag reads as true, so the empty fog state clears
-	   the previous view's fog. The PC sets it explicitly and disables scaling. With the scaling flag
-	   set, the shaders get no copy of the screen. */
-	frame.effects.sets_fog = true;
-	frame.scaled = false;
-#endif
+	// The console leaves both unset. If the fog flag reads as true, the empty fog state clears the previous view's
+	// fog. Otherwise the menu scene can keep that fog. With the scaling flag set, the shaders get no copy of the screen.
+	PORT_SET(frame.effects.sets_fog, true);
+	PORT_SET(frame.scaled, false);
+	// Left, right, bottom and top have the same order as the two ranges of a box2f.
 	real clip[4];
 	render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.view, clip);
 	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip, frame.projection);

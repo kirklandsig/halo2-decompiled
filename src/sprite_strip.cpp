@@ -35,7 +35,7 @@ static __forceinline void world_vector_to_view(vector3f const *world_vector, vec
 		g_render_view_storage.projection.camera.world_y_axis.k * y + g_render_view_storage.projection.camera.world_x_axis.k * x;
 }
 
-// Whether the vector is less than twice as far to the side, and up or down, as it is deep.
+// Returns true if the horizontal and vertical offsets are each less than twice the depth in magnitude.
 static __forceinline bool vector_within_depth_cone(vector3f const *view_vector)
 {
 	real limit = view_vector->k * view_vector->k * k_depth_cone_slope_squared;

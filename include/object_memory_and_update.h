@@ -54,7 +54,8 @@ void __fastcall objects_collect_garbage();
 /* Lets an object's type change its finished node matrices, when it has an animated model. */
 void __fastcall object_adjust_node_matrices(long object_index);
 
-/* Reports readiness including lightmaps. Ordinary textures are requested without waiting.
+/* Requests the definition's resources and returns true if all required resources, including
+   lightmap bitmaps, are ready. Ordinary textures can finish loading later.
    A definition of NONE is ready. */
 bool __fastcall object_definition_request_with_bitmaps(long definition_index);
 
@@ -112,7 +113,7 @@ bool __fastcall object_memory_append(long object_index, long block_offset, short
 void __fastcall object_request_late_update(long object_index);
 
 /* Checks the object and its descendants for a player-controlled biped or vehicle or an item held by a
-   player. For ancestors, only player-controlled bipeds and vehicles count. In GAME_BUILD a root unit
+   player. For ancestors, only player-controlled bipeds and vehicles count. In the PC version a root unit
    kept for a campaign player also counts, along with everything attached to it. */
 bool __stdcall object_is_tied_to_player(long object_index);
 

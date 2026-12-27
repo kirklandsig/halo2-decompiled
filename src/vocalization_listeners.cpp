@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 
 // A spoken line can prompt a reply, tell nearby actors about an object and make its target face the speaker.
+// A queued line can also start a response animation on the target.
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -30,7 +31,8 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 {
 	if (g_ai_shared_state->active)
 	{
-		// Find the line definition, if playback supplied one.
+		// Playback can supply a message without a line. This lookup stays separate from
+		// vocalization_get_definitions to preserve the original code.
 		s_slot_object_view *speaker = object_get(speaker_index);
 		s_vocalization_context *context = (s_vocalization_context *)context_data;
 		s_tag_header_globals *globals = g_globals_tag;
@@ -41,7 +43,7 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 		s_ai_event_payload message;
 
 		if (globals && globals->ai_globals_count > 0 && globals->ai_globals->dialogue_tag_index != NONE)
-			dialogue = (s_vocalization_table *)g_tag_instances[globals->ai_globals->dialogue_tag_index & 0xffff].bytes;
+			dialogue = (s_vocalization_table *)g_tag_instances[globals->ai_globals->dialogue_tag_index & k_tag_index_mask].bytes;
 		definition = NULL;
 		if (line_type != NONE && dialogue)
 			definition = &dialogue->entries[line_type];
@@ -50,6 +52,7 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 		if (record_index != NONE)
 		{
 			record = vocalization_record_get(record_index);
+			// The flag store repeats the lookup before the reply uses the saved record.
 			vocalization_record_get(record_index)->listeners_notified = true;
 			vocalization_schedule_reply(speaker_index, record->context.target_index, record_index, NULL, NULL);
 		}

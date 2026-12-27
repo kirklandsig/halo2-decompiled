@@ -151,7 +151,8 @@ bool __fastcall session_lobby_is_custom_game(void);
 bool __fastcall session_lobby_is_matchmaking(void);
 bool __fastcall session_lobby_is_campaign(void);
 
-/* Only local games count as offline. System Link games pass neither the offline nor the online test. */
+/* The offline test returns true for local games. The online test returns true for Xbox Live campaign,
+   custom games and matchmaking. System Link games pass neither test. */
 bool __fastcall session_lobby_is_offline(void);
 bool __fastcall session_lobby_is_online(void);
 
@@ -253,8 +254,9 @@ bool __fastcall session_search_menu_has_result(long index);
    (outside 0 to 16). */
 byte *__fastcall session_search_menu_get_description(long index);
 
-/* Sets the names that this machine and its session show to others. Requires networking and a session name (up to
-   31 characters). A null machine name means an empty name. Otherwise it holds up to 15 characters. */
+/* Returns true if networking is running and it sets the names that this machine and its session show to others.
+   The session name is required and holds up to 31 characters. A null machine name means an empty name.
+   Otherwise it holds up to 15 characters. */
 bool __fastcall session_lobby_set_names(const word *machine_name, const word *session_name);
 
 /* Starts an attempt to join a session from the search results with all local session users. The attempt reads
@@ -340,7 +342,7 @@ bool __fastcall session_lobby_interrupt_countdown(long controller, long seconds)
 long __fastcall session_lobby_countdown_seconds(void);
 
 /* True during the lobby countdown or while a party game starts or runs. Match start and play do not count. */
-bool __fastcall session_lobby_is_starting(void);
+bool __fastcall session_lobby_is_counting_down_starting_or_playing(void);
 
 /* Returns true if the leader sets its editing flag or asks the host to set it.
    Other players see a different waiting message while the leader edits the game settings. */

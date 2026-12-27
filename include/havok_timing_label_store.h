@@ -31,13 +31,13 @@ public:
 };
 
 /* The recorder saves the labels and timing marks for one simulation step.
-   It copies first_recorder_word and second_recorder_word unchanged into each block header.
+   It copies first_header_data_word and second_header_data_word unchanged into each block header.
    The save routine does not interpret either word. */
 class c_havok_timing_recorder : public c_havok_timing_label_store
 {
 public:
-	long first_recorder_word;
-	long second_recorder_word;
+	long first_header_data_word;
+	long second_header_data_word;
 	char const *first_label;
 	char const *second_label;
 

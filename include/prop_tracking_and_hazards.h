@@ -1,7 +1,9 @@
-/* How actors notice nearby objects, remember lost contacts and keep track of hazards. */
+/* How actors notice nearby objects (props), remember lost contacts and keep track of hazards. */
 
 #ifndef PROP_TRACKING_AND_HAZARDS_H
 #define PROP_TRACKING_AND_HAZARDS_H
+
+#include "layout_checks.h"
 
 /* Updates the tracked hazard and advances notice and memory timers for each prop. When sight checks
    are enabled, the first prop to meet the priority threshold uses the tick's only chance, even if
@@ -11,7 +13,7 @@ void __fastcall actor_refresh_sight_and_memory(long actor_index);
 // actor_select_tracked_props sorts these records when there are more props than tracking slots.
 struct s_tracking_candidate
 {
-	long index;
+	long prop_ref_index;
 	short priority;
 };
 CHECK_SIZE(s_tracking_candidate, 8);

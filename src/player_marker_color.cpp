@@ -9,10 +9,10 @@
 // @retail 0x13927e
 s_color_bits *player_get_marker_color(long local_player_index)
 {
-	s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_default].red;
+	s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_default].rgb;
 
 	if (new_hud_is_alternate_style(local_player_index))
-		color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_alternate].red;
+		color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
 
 	return color;
 }

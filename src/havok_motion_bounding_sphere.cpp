@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The sweep radius encloses the shape's local bounding box even when the centre
-// of mass lies away from the centre of the box. The constructor of the sphere motion stands here too.
+// of mass lies away from the centre of the box. The sphere motion initialized below
+// has the same inertia about every axis.
 #include <xmmintrin.h>
 #include "sphere_motion.h"
 #include "havok_body_motion_entity.h"
@@ -24,11 +25,11 @@ class c_havok_shape_bounds_source
 {
 public:
 	// The first five entries hold the places of the functions that every c_havok_object_base has.
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual long shape_kind() { return 0; }
 	// Writes the shape's bounding box after the transform. The tolerance expands the box.
 	virtual void bounds(s_havok_shape_bounds_transform const *transform, float tolerance, s_havok_local_shape_bounds *out) const {}
@@ -46,7 +47,7 @@ struct s_havok_motion_sphere
 inline __m128 havok_vector_broadcast_scalar(float value)
 {
 	__m128 single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
 inline float havok_vector_xyz_length(__m128 const &v)
@@ -65,6 +66,7 @@ inline float havok_vector_xyz_length(__m128 const &v)
 void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
 {
 	s_havok_local_shape_bounds box;
+	// The identity transform gives the box in the shape's own coordinates.
 	shape->bounds((s_havok_shape_bounds_transform const *)g_havok_identity_transform, 0.0f, &box);
 	s_havok_motion_sphere *sphere = bound;
 	float const diagonal = havok_vector_xyz_length(_mm_sub_ps(box.maximum, box.minimum));

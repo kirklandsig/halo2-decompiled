@@ -45,13 +45,14 @@ bool unit_is_facing_point(long unit_index, point3f const *point, real angle)
 bool unit_has_weapon_definition(long unit_index, long definition_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_unit_record *unit = (s_unit_record *)headers[unit_index & 0xffff].object;
+	/* The same header array supplies the unit and its weapons. */
+	s_unit_record *unit = ((s_unit_header *)headers)[unit_index & k_object_pool_index_mask].unit;
 	bool result = false;
 
 	for (long slot = 0; slot < k_unit_weapon_slot_count; slot++)
 	{
 		long weapon_index = unit->weapon_object_indices[slot];
-		if (weapon_index != NONE && headers[weapon_index & 0xffff].object->definition_index == definition_index)
+		if (weapon_index != NONE && headers[weapon_index & k_object_pool_index_mask].object->definition_index == definition_index)
 		{
 			result = true;
 			break;

@@ -10,6 +10,8 @@
 #include "window_channels.h"
 #include "globals.h"
 #include "bitmap_sequences.h"
+#include "bitmap_pixels.h"
+#include "packed_shader_alpha.h"
 #include "render_view_records.h"
 #include "slot_handler.h"
 
@@ -29,6 +31,7 @@
 
 // With this value ui_draw_sprite samples no farther than the right and bottom edges of the image.
 enum { k_button_sprite_clamped = 1 };
+enum { k_widget_debug_number_font = 0 };
 
 color4f const *g_color_argb_blue = &g_color_opaque_blue;
 
@@ -41,7 +44,7 @@ c_menu_push_button::c_menu_push_button(short button_index, word user_flags) :
 {
 }
 
-// Destroying a button detaches its handlers and deletes its children.
+// Detaches the button's handlers and children. Only children allocated on the heap are destroyed.
 // The button's destructors have no code of their own.
 // @retail 0x237623 deleting c_menu_push_button
 // @retail 0x19b8b1 destructor c_menu_push_button
@@ -54,6 +57,7 @@ c_ui_text_base *c_menu_push_button::widget_get_text_buffer()
 }
 
 // Shows a string of the screen's string list on the button; without a screen the text stays.
+// The string loader takes the c_widget view of the screen.
 // @retail 0x2541b2
 void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 {
@@ -70,7 +74,7 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 }
 
 /* Sets up a label's string, bounds, color, font and animation as its definition describes them. A text that is
-   typed out starts at its first character, in font 1 and with the scale typewriter_text_scale of the
+   typed out starts at its first character, in the default label font and with the scale typewriter_text_scale of the
    user interface globals. */
 // @retail 0x253765
 void widget_text_apply_definition(c_label_widget_base *widget, short definition_index, s_text_block const *definition)
@@ -100,7 +104,7 @@ void widget_text_apply_definition(c_label_widget_base *widget, short definition_
 	}
 	widget->animation_index = definition->animation_index - 1;
 	widget->layer = definition->layer;
-	font = (definition->flags & k_text_block_typed_out_flag) ? 1 : definition->font;
+	font = (definition->flags & k_text_block_typed_out_flag) ? k_ui_default_label_font : definition->font;
 	color3f color = definition->color.rgb;
 	buffer.load((c_widget *)screen, definition->string_handle);
 	widget->bounds = definition->bounds;
@@ -192,6 +196,7 @@ void c_menu_push_button::render(long screen_rect_address)
 	short x, y;
 	ui_get_split_screen_offset(screen, &x, &y);
 	short_rectangle2d rectangle;
+	// The widget and text drawing interfaces use the same four shorts for pixel bounds.
 	get_bounds((s_widget_bounds *)&rectangle);
 	rectangle.left += x;
 	rectangle.right += x;
@@ -201,8 +206,8 @@ void c_menu_push_button::render(long screen_rect_address)
 	{
 		short frame = (short)get_image_frame();
 		s_bitmap_tag *bitmaps = g_tag_instances[definition->bitmap_tag_index & k_tag_index_mask].bitmap;
-		s_sprite_element *element = (s_sprite_element *)&bitmaps->bitmaps[frame];
-		long opacity = real_to_long(alpha * 255.0f);
+		s_bitmap_element *element = &bitmaps->bitmaps[frame];
+		long opacity = real_to_long(alpha * k_shader_alpha_scale);
 		s_float_rect from, to;
 		real offset_x, offset_y;
 		from.x0 = from.y0 = 0.0f;
@@ -210,6 +215,7 @@ void c_menu_push_button::render(long screen_rect_address)
 		from.y1 = (real)element->height;
 
 		// The bitmap starts at the button's top left and keeps its own size. Positive offsets move it right and down.
+		// Projection takes the same four coordinates as a floating-point rectangle.
 		get_real_bounds((box2f *)&to);
 		to.x0 += definition->bitmap_offset_x;
 		to.y0 -= definition->bitmap_offset_y;
@@ -222,7 +228,9 @@ void c_menu_push_button::render(long screen_rect_address)
 		to.x1 += offset_x;
 		to.y1 += offset_y;
 		ui_project_rectangle(&to, depth, screen);
-		ui_draw_sprite(element, &from, &to, ((dword)opacity << 24) | 0xffffff, k_button_sprite_clamped, _blend_mode_alpha);
+		// The sprite interface takes the bitmap prefix. White leaves the bitmap colors unchanged.
+		ui_draw_sprite((s_sprite_element *)element, &from, &to, ((dword)opacity << k_ui_alpha_shift) | k_pixel32_rgb_mask,
+			k_button_sprite_clamped, _blend_mode_alpha);
 	}
 	if (debug)
 	{
@@ -230,7 +238,7 @@ void c_menu_push_button::render(long screen_rect_address)
 		word buffer[16];
 		unicode_string_snprintf(buffer, (long)NUMBEROF(buffer), (word const *)L"%d", definition_index);
 		c_ui_text_base *label_text = &label;
-		label_text->setup(buffer, 0, g_color_rgb_blue, 0, NONE, _text_justification_left, NONE);
+		label_text->setup(buffer, k_widget_debug_number_font, g_color_rgb_blue, 0, NONE, _text_justification_left, NONE);
 		widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
 		ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_blue);
 	}
@@ -249,7 +257,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 	long text_flags = 0;
 	word buffer[k_ui_text_capacity];
 	long justification = _text_justification_center;
-	long font = 1;
+	long font = k_ui_default_label_font;
 
 	buffer[0] = 0;
 	color.red = 1.0f;

@@ -98,11 +98,14 @@ inline s_page_cache_allocator *physical_memory_new(const char *name, long page_c
 	return physical;
 }
 
-/* Counts pages in busy blocks and blocks whose age in ticks is at most age. */
+/* Counts pages in busy blocks and blocks at most age ticks old. This function and the reservation
+   function compare the last use plus the age limit with the current tick as unsigned values.
+   A backdated time that stays negative after the addition also counts as recent. */
 long physical_memory_used_pages(s_page_cache_allocator *physical, long age);
 
-/* Reserves enough consecutive pages for size bytes and returns the block handle or NONE. Busy blocks and blocks
-   at most minimum_age ticks old stay in place. If the record pool is still full after making room
+/* Reserves enough consecutive pages for size bytes and returns the block handle or NONE.
+   Busy blocks and blocks that count as recent under the age test above stay in place.
+   The age limit is minimum_age ticks. If the record pool is still full after making room
    for the pages, the oldest eligible block is freed for its record. */
 long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physical, long size, long minimum_age);
 
@@ -110,7 +113,7 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
    are capped at 257 ticks. */
 void physical_memory_reset_time(s_page_cache_allocator *physical);
 
-/* Frees even busy blocks. */
+/* Frees every block in the cache, including busy blocks. */
 void physical_memory_flush(s_page_cache_allocator *physical);
 
 /* Advances the clock and clears all failed request sizes for the new frame. */

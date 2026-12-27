@@ -87,9 +87,10 @@ bool pending_message_request_get_progress(s_pending_request *request, real *prog
 	return result;
 }
 
-/* Returns true if the request already has usable data or queues a download for the given controller
-   and owner. A busy request returns false. An idle request can skip the download if it has a storage
-   kind and nondefault data. A download needs room in both the message table and the receiving queue. */
+/* Returns true if the request queues a download for the given controller and owner or its flags
+   allow it to skip the download. A busy request returns false. An idle request skips the download
+   if it has a storage kind and its flags indicate nondefault data. The data flag can outlast a
+   borrowed buffer. A download needs room in both the message table and the receiving queue. */
 // @retail 0x80f70
 bool pending_message_request_receive(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -271,7 +272,7 @@ bool pending_message_request_allocate(s_pending_request *request, void **output,
 	if ((dword)capacity >= sizeof(s_online_file_header) && !request->data)
 	{
 		void *allocation = (void *)texture_cache_borrow_with_timeout(capacity, (long)request, 0,
-			(long)pending_message_request_release_memory, k_texture_cache_borrow_attempts,
+			(long)pending_message_request_release_memory, k_texture_cache_borrow_maximum_updates,
 			k_texture_cache_borrow_timeout_seconds);
 		request->data = allocation;
 		if (allocation)

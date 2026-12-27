@@ -21,6 +21,7 @@
 #include "sound_emitter.h"
 #include "creature_object_type.h"
 #include "virtual_memory.h"
+#include "port_differences.h"
 
 enum
 {
@@ -35,7 +36,8 @@ extern char const g_map_introduction_path_literal[] = "scenarios\\solo\\00a_intr
 extern char const g_map_campaign_shared_path_literal[] = "scenarios\\shared\\shared\\single_player_shared";
 extern char const g_map_shared_path_literal[] = "scenarios\\shared\\shared\\shared";
 
-/* Constants that other files copy into globals of their own when the game starts. */
+/* Shared real constants: scales, distances in world units and angles in radians. Other files read
+   them directly or copy them into globals of their own when the game starts. */
 extern real const g_real_math_two_pi = 6.2831855f;
 extern real const g_camera_secondary_axis_scale = 0.075f;
 extern real const g_real_math_lowest_float = -3.402823466e+38f;
@@ -164,9 +166,7 @@ s_camera_observer_state_view g_camera_observer_cameras[k_local_player_limit];
 /* The PC version clears and fills the results as one block. The matching build keeps player records
    separate to match the original's code for game_results_rearrange_players. */
 s_game_results g_game_results;
-#if !GAME_BUILD // in the PC version this is a field of g_game_results (game_results_object.h)
-s_game_results_player_records g_game_results_player_records;
-#endif
+CONSOLE_ONLY(s_game_results_player_records g_game_results_player_records;) // in the PC version a field of g_game_results
 
 s_sound_globals *g_sound_globals_definition;
 short g_scenario_loaded_structure = NONE;
@@ -218,6 +218,4 @@ long g_game_language = NONE;
 s_record_pool *g_prop_references;
 s_record_pool *g_props;
 
-#if GAME_BUILD // the matching build has this constant in a file that the PC version leaves out
-extern long const g_sound_source_default_gain = 0;
-#endif
+PORT_ONLY(extern long const g_sound_source_default_gain = 0;) // the matching build has it in src/stubs/constants.cpp

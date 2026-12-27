@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* How objects are created, updated and removed over the network. The host keeps an entity for each object that the other
-   machines must know: its creation data, which is sent once, and its state, of which only the changes are sent. The entity's
+   machines must know. Its creation data is sent once. Later updates usually send only the fields that change. The entity's
    type tells how both are filled from the object, written, read and applied.
    The file has these methods for the common base of the types (c_object_type_definition in simulation_objects.h) and for
    turrets, generic objects, items, projectiles, weapons and devices. For creation, start at capture_creation_data on the
@@ -59,6 +59,7 @@ enum
 	k_device_fraction_maximum = 16383,
 	k_weapon_multiplayer_state_bits = 4,
 	k_objective_slot_bits = 5,
+	k_unsigned_objective_slot_none = 0xffff,
 	/* Bits 8 to 11 of the status of an objective weapon travel as bits 0 to 3 of the update. The code here does not show
 	   what they mean. */
 	k_weapon_multiplayer_shift = 8,
@@ -284,8 +285,8 @@ bool c_turret_entity_definition::read_creation_data(long data_size, s_entity_inf
 	return false;
 }
 
-// Writes the requested common fields. Returns false if the ten presence bits and the reserved bits do not fit. Individual
-// fields may be omitted for lack of space even on success.
+// Writes the requested common fields and returns true if the ten presence bits and the reserved bits fit.
+// Individual fields may be omitted for lack of space even on success.
 // @retail 0xa3cd0
 bool c_object_type_definition::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -299,7 +300,7 @@ bool c_object_type_definition::write_update(long is_creation, long requested_fla
 	return result;
 }
 
-// Decodes the common fields and rejects a read past the end of the packet.
+// Decodes the common fields and returns true if they are valid and the whole read fits in the packet.
 // Even a failed read can change the state and flags.
 // @retail 0xa0960
 bool c_object_type_definition::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
@@ -312,8 +313,8 @@ bool c_object_type_definition::read_update(long is_creation, dword *read_flags, 
 	return false;
 }
 
-// Compares motion, scale and vitality at transmission precision. Clears those fields and the smoothing block in both
-// states, even on failure.
+// Returns true if motion, scale and vitality agree at transmission precision.
+// Clears those fields and the smoothing block in both states, even on failure.
 // @retail 0xa3d10
 bool c_object_type_definition::compare_states(long first_state, long second_state, long unused)
 {
@@ -386,8 +387,9 @@ void c_turret_entity_definition::on_identifier_changed(s_simulation_entity *enti
 	}
 }
 
-// Creates or finds the object of an entity and links the two. place_object clears the flags of the parts of the
-// state that it has used, and the rest is applied as an update.
+// Creates or finds the entity's object and returns true if it links the two.
+// An object pending deletion cannot be linked. place_object clears the flags of the fields it uses.
+// After linking, the remaining fields are applied as an update.
 // @retail 0xa5a60
 bool c_object_type_definition::create_in_game(s_simulation_entity *entity, long data_size, s_entity_info *info, long flags, long state_size, long state)
 {
@@ -415,7 +417,7 @@ bool c_object_type_definition::create_in_game(s_simulation_entity *entity, long 
 	return result;
 }
 
-// Applies a received update to the entity's object. Returns false if the entity no longer has one here.
+// Applies a received update and returns true if the entity still has an object here to receive it.
 // @retail 0xa5b10
 bool c_object_type_definition::apply_update(s_simulation_entity *entity, long flags, long state_size, long state)
 {
@@ -571,7 +573,7 @@ bool c_object_type_definition::get_smoothing(long state_size, s_entity_data *sou
 	return true;
 }
 
-// Copies the smoothed motion into the state, where it stays until the next update.
+// Copies the smoothed motion into the entity's state. Each smoothing step can replace the saved pose.
 // @retail 0x9dcd0
 void c_object_type_definition::set_smoothing(long state_size, s_entity_data *state, long *block)
 {
@@ -682,7 +684,7 @@ void c_device_type::describe_creation(s_creation_request *request, long observer
 long c_item_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
 	s_simulation_item_state *update = (s_simulation_item_state *)state;
-	s_object_common_datum *object = (s_object_common_datum *)OBJECT(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	long result = simulation_object_collect_changes(object_index, requested_flags & k_object_update_mask, state, this);
 	if (requested_flags & k_item_rest_flag)
 	{
@@ -696,7 +698,7 @@ long c_item_type::collect_object_changes(long object_index, long requested_flags
 	return result;
 }
 
-// Collects changes to the requested projectile fields. Like an item, a projectile reports
+// Returns a mask of changes to the requested projectile fields. Like an item, a projectile reports
 // changes in its rest state separately from changes in motion.
 // @retail 0xa0be0
 long c_projectile_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
@@ -705,7 +707,7 @@ long c_projectile_type::collect_object_changes(long object_index, long requested
 	long result = simulation_object_collect_changes(object_index, requested_flags & k_object_update_mask, state, this);
 	if (requested_flags & k_item_rest_flag)
 	{
-		s_object_common_datum *object = (s_object_common_datum *)OBJECT(object_index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		bool at_rest = (object->motion_state_flags & k_motion_at_rest) != 0;
 		if (at_rest != update->at_rest)
 		{
@@ -734,7 +736,7 @@ bool c_projectile_type::can_create_for_view(long entity, long observers)
 	return result;
 }
 
-// Collects changes to the requested device fields. Reports the device's position and its position
+// Returns a mask of changes to the requested device fields. Reports the device's position and its position
 // group's value separately because the device may still be moving toward the group target.
 // @retail 0xa3df0
 long c_device_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
@@ -810,7 +812,7 @@ void c_projectile_impact_effect_event::encode(long data_size, void const *payloa
 	write_seven_bit_fraction(stream, event->first_scale);
 	write_seven_bit_fraction(stream, event->second_scale);
 	bitstream_write_direction(stream, &event->direction);
-	simulation_write_position(stream, (real const *)&event->position, k_impact_position_bits, true);
+	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
 	bitstream_write_direction(stream, &event->normal);
 	bitstream_write_buffer(stream, &event->material_index, k_impact_material_bits);
 }
@@ -824,7 +826,7 @@ void c_projectile_object_impact_effect_event::encode(long data_size, void const 
 	write_seven_bit_fraction(stream, event->first_scale);
 	write_seven_bit_fraction(stream, event->second_scale);
 	bitstream_write_direction(stream, &event->direction);
-	simulation_write_position(stream, (real const *)&event->position, k_impact_position_bits, true);
+	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
 	bitstream_write_direction(stream, &event->normal);
 	bitstream_write_buffer(stream, &event->material_index, k_impact_material_bits);
 	stream_write_checked(stream, event->node_index, k_impact_node_bits);
@@ -841,7 +843,7 @@ bool c_projectile_impact_effect_event::decode(long data_size, void *payload, s_b
 	event->second_scale = read_impact_scale(stream);
 	long packed_direction = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_direction, &event->direction);
-	simulation_read_position(stream, (real *)&event->position, k_impact_position_bits);
+	simulation_read_position(stream, event->position.n, k_impact_position_bits);
 	long packed_normal = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_normal, &event->normal);
 	bitstream_read_buffer(stream, &event->material_index, k_impact_material_bits);
@@ -859,7 +861,7 @@ bool c_projectile_object_impact_effect_event::decode(long data_size, void *paylo
 	event->second_scale = read_impact_scale(stream);
 	long packed_direction = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_direction, &event->direction);
-	simulation_read_position(stream, (real *)&event->position, k_impact_position_bits);
+	simulation_read_position(stream, event->position.n, k_impact_position_bits);
 	long packed_normal = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_normal, &event->normal);
 	bitstream_read_buffer(stream, &event->material_index, k_impact_material_bits);
@@ -896,8 +898,8 @@ void device_apply_network_values(long device_index, bool immediate, bool set_pos
 	}
 }
 
-// Plays the effects of a projectile hitting the world. Ignores invalid projectile tags and
-// out-of-range scales, but still returns true.
+// Plays the effects of a projectile hitting the world and always returns true.
+// Invalid projectile tags and out-of-range scales suppress the effects.
 // @retail 0xa1a80
 bool c_projectile_impact_effect_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -906,21 +908,22 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 		!(event->first_scale < 0.0f || event->first_scale > 1.0f || event->second_scale < 0.0f || event->second_scale > 1.0f))
 	{
 		projectile_play_impact_effects(event->definition_index, event->first_scale, event->second_scale, &event->direction,
-			(point3f const *)&event->position, &event->normal, event->material_index, false, NONE, NONE, false);
+			&event->position.xyz, &event->normal, event->material_index, false, NONE, NONE, false);
 	}
 	return true;
 }
 
-// Collects the requested changes to a weapon's state. Objective weapons also report their multiplayer
-// flags and slot. Empty weapons repeat their ammunition update even when the counts and battery use are unchanged.
+// Updates the saved weapon state and returns a mask of the requested fields to send.
+// Objective weapons also report their multiplayer flags and slot.
+// Empty weapons repeat their ammunition update even when the counts and battery use are unchanged.
 // @retail 0xa1f70
 long c_weapon_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
 	s_simulation_weapon_state *update = (s_simulation_weapon_state *)state;
-	long object_offset = (object_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
+	long header_offset = (object_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
 	s_replicated_weapon *object =
-		(s_replicated_weapon *)((s_simulation_object_header *)(object_offset + g_object_headers->data))->object;
-	long result = ((c_item_type *)this)->c_item_type::collect_object_changes(object_index, requested_flags & k_item_update_mask,
+		(s_replicated_weapon *)((s_simulation_object_header *)(header_offset + g_object_headers->data))->object;
+	long result = c_item_type::collect_object_changes(object_index, requested_flags & k_item_update_mask,
 		sizeof(s_simulation_item_state), state);
 	dword requested_fields = requested_flags;
 	// The weapon tag is read after the item changes.
@@ -983,6 +986,7 @@ long c_weapon_type::collect_object_changes(long object_index, long requested_fla
 	return result;
 }
 
+// Reads an item update and returns true if the common fields are valid and the whole read fits.
 // Weapons call the item reader out of line before reading their own fields to match the original's code.
 __declspec(noinline) bool item_type_read_update(c_object_type_definition *definition, long is_creation, dword *flags, long state, s_bitstream *stream);
 
@@ -1295,7 +1299,7 @@ void c_projectile_type::apply_fields_to_object(long object_index, long flags, lo
 		object_set_physics_at_rest(object_index, update->at_rest);
 }
 
-// Compares motion, scale, vitality and battery use of two weapon states at transmission precision.
+// Returns true if two weapon states agree on motion, scale, vitality and battery use at transmission precision.
 // Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa27f0
 bool c_weapon_type::compare_states(long first_state, long second_state, long unused)
@@ -1323,7 +1327,7 @@ void c_device_type::apply_fields_to_object(long object_index, long flags, long s
 			(bool)(((dword)flags >> k_device_group_field) & 1), update->group_position);
 }
 
-// Compares motion, scale, vitality, device position and group value of two device states at transmission precision.
+// Returns true if motion, scale, vitality, device position and group value agree at transmission precision.
 // Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa4410
 bool c_device_type::compare_states(long first_state, long second_state, long unused)
@@ -1392,7 +1396,7 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 					game_engine_unregister_objective(object_index);
 				word new_slot = update->unsigned_objective_slot;
 				// The slot is read as a word, in which NONE is 0xffff.
-				if (new_slot != 0xffff)
+				if (new_slot != k_unsigned_objective_slot_none)
 					game_engine_register_objective(object_index, new_slot);
 			}
 		}
@@ -1423,7 +1427,7 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 bool c_projectile_type::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
 	bool valid = (unsigned char)simulation_object_read_creation(info, stream, this) != 0;
-	s_projectile_creation_fields *fields = (s_projectile_creation_fields *)info->subtype_data;
+	s_projectile_creation_fields *fields = &((s_projectile_creation_data *)info)->projectile;
 	if (bitstream_read_flag(stream))
 	{
 		fields->firing_player_index = bitstream_read_number(stream, k_firing_player_bits);
@@ -1606,13 +1610,13 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 		projectile_index = object_new_from_placement(creation);
 	if (projectile_index != NONE)
 	{
-		long offset = (projectile_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
-		s_object_view *object = ((s_simulation_object_header *)(g_object_headers->data + offset))->object;
+		long header_offset = (projectile_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
+		s_object_view *object = ((s_simulation_object_header *)(g_object_headers->data + header_offset))->object;
 		// This is object->map_item_index. The store through a byte pointer stands to match the original's code.
 		((byte *)object)[offsetof(s_object_view, map_item_index)] = info->map_item_index;
 		if (fields->projectile.has_speed_override)
 		{
-			object = ((s_simulation_object_header *)(g_object_headers->data + offset))->object;
+			object = ((s_simulation_object_header *)(g_object_headers->data + header_offset))->object;
 			dword_flag_set(&((s_projectile *)object)->projectile.flags, _projectile_speed_override_bit, true);
 		}
 		// The target needs a local object. projectile_get_target_point uses the marker index
@@ -1621,7 +1625,7 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 		if (target_entity != NONE)
 		{
 			s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-			s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, target_entity);
+			s_simulation_entity *entity = simulation_entity_try_get(&world->distribution->table, target_entity);
 			if (entity && entity->object_index != NONE)
 			{
 				s_projectile_target request;
@@ -1633,7 +1637,7 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 		// Creation can set the tracer bit even when the sender left it clear.
 		if (!fields->projectile.is_tracer)
 		{
-			object = ((s_simulation_object_header *)(g_object_headers->data + offset))->object;
+			object = ((s_simulation_object_header *)(g_object_headers->data + header_offset))->object;
 			dword_flag_set(&((s_projectile *)object)->projectile.flags, _projectile_tracer_bit, false);
 		}
 	}
@@ -1645,6 +1649,6 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 // @retail 0xa2120
 long c_weapon_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
-	return ((c_item_type *)this)->c_item_type::place_object(sizeof(s_item_creation_data),
+	return c_item_type::place_object(sizeof(s_item_creation_data),
 		info, flags, sizeof(s_simulation_item_state), state);
 }

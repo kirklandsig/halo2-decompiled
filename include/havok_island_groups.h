@@ -55,7 +55,8 @@ public:
 	/* Join the groups containing two body indices and return the lower root index. */
 	long join(long first, long second);
 
-	/* Point each nonroot body and each pair directly at its final root. Roots keep their negative sizes. */
+	/* Point each nonroot body in parents directly at its final root.
+	   Update each pair's root index in scratch. Roots keep their negative sizes. */
 	void compress_paths();
 
 	/* Group the body_count bodies by their direct and indirect links.

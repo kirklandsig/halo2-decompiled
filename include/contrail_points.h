@@ -1,7 +1,9 @@
 /* A moving object leaves a ribbon of points behind each matching marker. The contrail tag controls
    how often points appear, how they move and how their width and color change with age.
    s_contrail_datum is a contrail in play, s_contrail_point_datum one of its points and
-   s_contrail_definition the tag. contrails_advance_frame does the work of each frame. */
+   s_contrail_definition the tag. Start at contrails_advance_frame for the update each frame.
+   For ribbon orientation, endpoint visibility and shader settings, start at
+   contrails_queue_all_ribbons in contrail_rendering.cpp. */
 
 #ifndef CONTRAIL_POINTS_H
 #define CONTRAIL_POINTS_H
@@ -136,7 +138,7 @@ struct s_contrail_point_datum
 	char state_index; /* NONE until the first update */
 	real state_time;
 	real state_rate;
-	real scale; /* sampled at emission, interpolated between marker positions */
+	real scale; /* sampled at emission, interpolated from the newest point's scale to the marker's current scale */
 	byte unknown10[4];
 	s_location location;
 	point3f position;

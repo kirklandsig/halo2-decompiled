@@ -1,4 +1,5 @@
 // @flags /O2 /Ob1 /Gr
+// Tells whether a unit is dual wielding weapons in both hands.
 #include "globals.h"
 #include "unit_record.h"
 #include "unit_dual_wielding.h"

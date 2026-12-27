@@ -1,5 +1,6 @@
 /* Shader passes combine material values, scene inputs and animation for each draw.
-   The renderer also sets the display bounds and divides the safe area among split-screen views. */
+   This header also declares default render settings, display and split-screen bounds,
+   widescreen and frame-mode queries, and the floor helper real_floored_to_long. */
 
 #ifndef SHADER_PASS_PARAMETERS_H
 #define SHADER_PASS_PARAMETERS_H
@@ -15,9 +16,11 @@ extern __int64 g_render_frame_count;
 extern s_display_setup g_render_display_setup;
 extern byte g_video_widescreen_enabled;
 
-/* Select the material tag, detail group, render stage, pass and variant. A change of material tag,
-   pass definition or variant reloads fixed values. Animated values can override scene inputs.
-   Texture detail bias uses the logarithm of 1 / scale, taking 100000 as the reciprocal if scale is nonpositive. */
+/* Apply a shader pass to the graphics device for the chosen material tag, detail group, render stage,
+   pass and variant, updating fixed values, scene inputs, animations, textures and device states.
+   A change of material tag, pass definition or variant reloads fixed values. Animated values can override
+   scene inputs. Texture detail bias uses the logarithm of 1 / scale, taking 100000 as the reciprocal
+   if scale is nonpositive. */
 void __stdcall shader_pass_apply(
 	s_render_reset_state *shader, long tag, long group, long stage, long pass_index, long variant, real scale);
 
@@ -32,8 +35,10 @@ void __fastcall shader_inputs_mark_view_changed(void);
    HUD widgets also use these masks to refresh their colors between draws. */
 void __fastcall shader_inputs_mark_light_changed(void);
 
-/* Select the object (an s_shader_input_context) whose function values and lighting the inputs read. A change
-   marks both for refresh. Reusing the same non-null context does nothing. Passing NULL always marks both sets. */
+/* Select the context that supplies function values and lighting to the shader inputs.
+   Objects, the HUD and particles can each supply an s_shader_input_context. Beams use s_beam_shader_inputs.
+   A change marks both sets of inputs for refresh. Reusing the same non-null context does nothing.
+   Passing NULL always marks both sets. */
 void __fastcall shader_inputs_set_context(void *context);
 
 /* Set the state that rendering starts with: frame one and clip distances of 1/64 and 1024 units. A display

@@ -1,13 +1,20 @@
 /* Both motion types store diagonal inertia in body coordinates and save velocities for sweep interpolation.
+   In these coordinates each axis has its own moment of inertia, the resistance to turning about that axis.
+   The sweep is the path through one step. Both motions use the mean velocities along it.
    They differ in which velocities they keep after the solver step. */
 
 #ifndef HAVOK_DIAGONAL_MOTION_H
 #define HAVOK_DIAGONAL_MOTION_H
 #include "havok_motion_integration.h"
+#include "havok_motion_kinds.h"
 #include "motion_dispatch.h"
 #include "layout_checks.h"
 
-enum { k_havok_diagonal_motion_kind = 4 };
+enum
+{
+	k_havok_inverse_mass_lane = 3,
+	k_havok_pending_torque_lane = 3
+};
 
 /* The first three entries hold inverse moments about the body axes. The fourth holds inverse mass. */
 struct s_havok_inverse_mass_properties
@@ -21,11 +28,12 @@ struct s_havok_inverse_mass_properties
 		values[0] = 1.0f;
 		values[1] = 1.0f;
 		values[2] = 1.0f;
-		values[3] = 1.0f;
+		values[k_havok_inverse_mass_lane] = 1.0f;
 	}
 };
 
-/* This motion saves the scaled mean velocities for the sweep, then keeps the final solver velocities. */
+/* This motion scales the accumulated velocities to get the means for the sweep.
+   It saves those means and keeps the final solver velocities for the next step. */
 class c_havok_diagonal_inertia_motion : public c_havok_motion_dispatch_base
 {
 public:
@@ -54,10 +62,11 @@ public:
 
 	/* Apply forces, gravity and damping before writing the solver record. Return the next free record. */
 	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
+	/* Advances the pose from the solver result and returns the next record. */
 	virtual void const *read_state(
 		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
-	virtual long kind() { return k_havok_diagonal_motion_kind; }
+	virtual long kind() { return _havok_motion_kind_diagonal_inertia; }
 	/* Store the reciprocal in both inverse mass fields. The mass must be nonzero. */
 	virtual void set_mass(float mass);
 	virtual void havok_motion_set_inverse_mass(float new_inverse_mass);
@@ -66,7 +75,7 @@ public:
 
 	/* Read the diagonal of a matrix stored as three columns of four floats and preserve inverse mass.
 	   set_inertia takes the reciprocals. set_inverse_inertia copies the entries directly. */
-	virtual void set_inertia(float const *rows);
+	virtual void set_inertia(float const *columns);
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix);
 	virtual void inverse_inertia_local(__m128 *columns) const;
 	virtual void inverse_inertia_world(__m128 *out) const;
@@ -82,8 +91,9 @@ public:
 	   Zero is the start and one is the end. The fraction is not clamped. */
 	virtual void interpolate(float fraction, float step_length);
 
-	/* Advance by *step seconds using the scaled sweep velocities, then take the final velocities.
-	   Use the starting rotation for accumulated_angular and the final rotation for next_angular_velocity. Return result + 1. */
+	/* Advance by *step seconds at the mean velocities and return result + 1.
+	   Multiply the accumulated velocities by scale to get the means. Then take the final velocities.
+	   Use the starting rotation for accumulated_angular and the final rotation for next_angular_velocity. */
 	s_havok_solver_motion_result const *havok_diagonal_motion_apply_solution(
 		float const *step, float scale, s_havok_solver_motion_result const *result);
 	void set_inertia_diagonal(hkRotation const &inertia_tensor);
@@ -102,6 +112,7 @@ public:
 	c_havok_mean_velocity_motion(void const *position, void const *orientation);
 	using c_motion_dispatch::operator delete;
 
+	/* Advances the pose from the solver result and returns the next record. */
 	virtual void const *read_state(
 		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result);
 

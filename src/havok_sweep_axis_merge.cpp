@@ -22,7 +22,7 @@ inline void havok_sweep_record_endpoint_slot(s_havok_sweep_endpoint const *out,
 {
 	long const index = out - endpoints;
 	long const offset = g_havok_sweep_endpoint_offsets[axis * 2 + (out->value & (long)k_havok_sweep_upper_flag)];
-	*(unsigned short *)(boxes + out->id * (long)sizeof(s_havok_sweep_box) + offset) = (unsigned short)index;
+	*(unsigned short *)((char *)((s_havok_sweep_box *)boxes)[out->id].slots + offset) = (unsigned short)index;
 }
 
 // Merges two sorted runs of endpoints on one axis and records each moved endpoint's slot in its box.
@@ -32,6 +32,7 @@ inline void havok_sweep_record_endpoint_slot(s_havok_sweep_endpoint const *out,
 // @retail 0x2e2190
 void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *boxes, long first_count, long second_count, long axis)
 {
+	// Each long copies an endpoint coordinate and its box index together.
 	s_havok_stack_long_array first_copy(first_count);
 	first_copy.size = first_count;
 	for (long index = 0; index < first_count; index++)
@@ -43,6 +44,8 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *boxes, long fi
 	s_havok_sweep_endpoint *out = data + 1;
 	s_havok_sweep_endpoint const *first_end = (s_havok_sweep_endpoint const *)first_copy.data + first_count;
 	s_havok_sweep_endpoint const *second_end = data + first_count + second_count;
+
+	// The unchanged prefix already has the right slots.
 	while (first->value < second->value)
 	{
 		first++;
@@ -105,9 +108,11 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_remove_slots(char *boxes, s_hav
 	long index;
 	for (index = 1; index < out; index++)
 	{
-		unsigned short *object = &data[index].id;
-		*object = renumbering->new_index[*object];
+		unsigned short *box_index = &data[index].id;
+		*box_index = renumbering->new_index[*box_index];
 	}
+
+	// Each run after a gap moves down to the first free slot.
 	while (index < count)
 	{
 		long end;
@@ -126,7 +131,7 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_remove_slots(char *boxes, s_hav
 			s_havok_sweep_endpoint *endpoint = &data[out];
 			endpoint->id = renumbering->new_index[endpoint->id];
 			long const offset = g_havok_sweep_endpoint_offsets[axis * 2 + (endpoint->value & (long)k_havok_sweep_upper_flag)];
-			*(unsigned short *)(boxes + endpoint->id * (long)sizeof(s_havok_sweep_box) + offset) = (unsigned short)out;
+			*(unsigned short *)((char *)((s_havok_sweep_box *)boxes)[endpoint->id].slots + offset) = (unsigned short)out;
 		}
 	}
 	long capacity = capacity_and_flags & k_havok_array_capacity_mask;

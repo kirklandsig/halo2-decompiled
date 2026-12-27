@@ -560,7 +560,8 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 					}
 
 					// The script uses each role's index as its participant index.
-					// A failed push clears that actor's entry. The joint script can succeed even if every push fails.
+					// If the script cannot go first in an actor's queue, that actor's entry becomes NONE.
+					// The shared script can start even if no actor gets it.
 					bool started = joint_command_script_start(scene_index, command_script_index,
 						assignment->actor_indices, (short)scene->role_count);
 					result = started;

@@ -34,9 +34,10 @@ enum
 
 struct s_contact_surface_owner;
 
-/* The block of s_pathfinding_data again, for the sectors of objects and of structure instances (pieces of geometry
-   placed in the level). An owner is one object or instance with its sectors. The first short of each mapping pair
-   gives the owner of a structure instance, or NONE. */
+/* Reads the owner and instance tables in the same memory as s_pathfinding_data.
+   An owner is an object or a structure instance with sectors of its own. A structure instance is
+   a piece of geometry placed in the level. Its instance index selects a pair in mapping.
+   The first short of that pair is its index in owners, or NONE if it has no owner. */
 struct s_contact_surface_table
 {
 	long node_count; /* the number of sectors */
@@ -65,6 +66,12 @@ struct s_pathfinding_node
 	};
 };
 
+enum e_pathfinding_surface_type
+{
+	_pathfinding_surface_edge = 0,
+	_pathfinding_surface_breakable = 7
+};
+
 /* A sector's surface records form a chain. Type 0 leads across an edge to another sector.
    Types 1, 2, 5 and 6 describe a jump, vertical move, climb or jump onto a perch respectively.
    Type 7 names the breakable surface under the sector. linked_edge_or_instance_index is the edge that a
@@ -84,11 +91,12 @@ struct s_pathfinding_surface
 			short vertical_mode;
 		};
 	};
-	byte portal_edge_indices[0x14 - 0xc];
+	long portal_edge_indices[k_pathfinding_edge_side_count]; /* Type 0, right then left in the corner walk. */
 };
 
 CHECK_SIZE(s_pathfinding_surface, 0x14);
 CHECK_OFFSET(s_pathfinding_surface, second_vertex, 8);
+CHECK_OFFSET(s_pathfinding_surface, portal_edge_indices, 0xc);
 CHECK_OFFSET(s_pathfinding_surface, vertical_mode, 0xa);
 
 /* A sector edge (16 bytes). nodes gives the sector on each side, k_pathfinding_invalid_index for a missing one.

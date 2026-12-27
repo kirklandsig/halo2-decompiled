@@ -3,14 +3,17 @@
 // listeners in reverse order. If a separate listener is set, it gets the last call.
 
 #include "havok_world_body_access.h"
+#include "havok_world.h"
 #include "havok_world_post_simulation.h"
+#include "layout_checks.h"
 
-struct s_havok_post_simulation_event;
+CHECK_LAYOUT(offsetof(c_havok_world, final_post_simulation_listener) ==
+	offsetof(s_havok_saved_motion_slot, saved_dynamic_motion));
 
 class c_havok_post_simulation_listener
 {
 public:
-	virtual void slot_0() {}
+	virtual void unused_first_method_slot() {}
 	virtual void notify(struct s_havok_post_simulation_world *source, s_havok_post_simulation_event *event) {}
 };
 
@@ -59,7 +62,8 @@ void __cdecl havok_world_notify_post_simulation(s_havok_post_simulation_world *w
 	}
 	// This reads c_havok_world::final_post_simulation_listener. A motion object keeps its saved dynamic
 	// motion at the same offset, 0xc0, and the original reads both fields with this one function.
-	c_havok_post_simulation_listener *last = (c_havok_post_simulation_listener *)((s_havok_saved_motion_slot *)world)->havok_get_saved_dynamic_motion();
+	c_havok_post_simulation_listener *last = (c_havok_post_simulation_listener *)
+		((s_havok_saved_motion_slot *)world)->havok_get_saved_dynamic_motion();
 	if (last)
 	{
 		last->notify(world, step_timing);

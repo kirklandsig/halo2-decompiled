@@ -6,6 +6,7 @@
 #include "havok_shape_type_names.h"
 #include "havok_referenced_objects.h"
 #include "havok_query_transform.h"
+#include "havok_virtual_methods.h"
 #include <xmmintrin.h>
 
 enum
@@ -39,10 +40,10 @@ public:
 	/* Copies up to size bytes and returns the full name length. A name that fills the buffer has no
 	   terminator. An unnamed object returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
-	/* The registry keeps a copy of the name. A null name removes the entry. */
+	/* Registers a copy of the object's name. A null name removes the entry. */
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor();
-	/* This base has no additional references to report. */
+	/* Ignores the request because this base has no additional references to report. */
 	virtual void add_referenced_object(dword unused);
 };
 
@@ -66,39 +67,9 @@ public:
 	/* Both endpoints store the radius in their last lane. */
 	__m128 first_point;
 	__m128 second_point;
-#if GAME_BUILD
-	/* Returns the capsule's type descriptor.
-	   The port calls through the shape's virtual table. The slots after the reference object
-	   delegate to the capsule stored in a tag (c_physics_capsule_shape). */
-	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_type_capsule; }
-	virtual void get_bounds(struct s_havok_shape_transform const &transform, float tolerance,
-		struct s_havok_shape_bounds &out) const;
-	virtual float reach(__m128 const *direction) const;
-	/* Tests whether the segment enters the capsule and reports true on a hit.
-	   A hit writes the fraction along the segment and the outward normal.
-	   A segment starting inside the capsule misses. */
-	virtual struct s_havok_sphere_cast_answer cast_ray(
-		struct s_havok_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
-	virtual void collect_hit(void const *query, struct s_havok_hit_body_view const *body,
-		class c_havok_ray_hit_collector *collector) const;
-	virtual struct s_havok_shape_vertex_layout get_descriptor() const;
-	/* Returns a pointer to the block that holds both endpoints, regardless of index. */
-	virtual long *get_vertex_storage(long index);
-	/* Selects the farther endpoint along direction, the second on a tie. The low 16 bits of the
-	   fourth lane give its byte offset from first_point for gather. */
-	virtual void get_support(__m128 const *direction, __m128 *out) const;
-	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
-	/* Writes the second endpoint to out. It occupies the first vertex's position in the shared layout. */
-	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_limit() const { return k_capsule_endpoint_count; }
 
-	static void operator delete(void *block)
-	{
-		g_havok_memory_allocator->release_block((long)block, ((c_sized_reference *)block)->size_and_flags,
-			k_havok_shape_memory_tag);
-	}
-#endif
+	/* The queries of c_physics_capsule_shape, the capsule of the physics models. */
+	HAVOK_TEMPORARY_CAPSULE_METHODS
 };
 
 #endif

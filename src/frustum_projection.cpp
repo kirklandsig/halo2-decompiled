@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The geometry of view frustums: building one behind a rectangle of a camera, and projecting spheres, line
-   segments and other frustums onto a view. For the projection of a frustum, start at frustum_project_onto_view. */
+   segments and other frustums onto a view. A frustum here starts as a pyramid with the eye at its tip.
+   For the projection of a frustum, start at frustum_project_onto_view. */
 
 #include "angles.h"
 #include "projection_storage.h"
@@ -132,6 +133,7 @@ bool view_project_sphere(const s_planar_camera_view *view, const point3f *center
 	return result;
 }
 
+/* Same normal and distance as plane3f. The ray tests use this spelling for both kinds of plane. */
 struct s_plane
 {
 	vector3f normal;
@@ -162,12 +164,12 @@ CHECK_OFFSET(s_view_frustum, planes, offsetof(s_view_volume, planes));
    If has_plane is set, plane is the near plane. The far plane is at depth. */
 struct s_frustum_camera_view
 {
-	byte unknown00[0x38];
+	byte camera_flags_and_world_to_camera[0x38];
 	transform4x3f matrix;
 	bool has_plane;
-	byte unknown6d[7];
+	byte padding_and_near_distance[7];
 	s_plane plane;
-	byte unknown84[4];
+	byte far_clip_flags_and_padding[4];
 	real depth;
 };
 
@@ -255,6 +257,7 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_
 		matrix4x3_apply_to_point_array(&camera->matrix, k_frustum_corner_count, points, points);
 		result->corners[_pyramid_tip] = camera->matrix.position;
 		result->bounds = *g_real_math_empty_bounds3d;
+		// A box3f stores the same three pairs of bounds.
 		box3f_include_points((box3f *)&result->bounds, k_pyramid_point_count, result->corners);
 
 		// Build the four outward-facing side planes and transform them into world space.
@@ -354,34 +357,38 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_
    That depth sets the margin for near clipping. */
 struct s_projection_clip_bounds
 {
-	byte unknown00[0x10];
+	byte volume_indices_and_padding[0x10];
 	real x0, x1, y0, y1;
 	real margin;
 };
 
-/* Returns the signed distance in units of the ray direction, or zero for a parallel ray. */
-PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const *direction,
+/* Returns the ray parameter at the plane, or zero for a parallel ray.
+   A parameter of 1 reaches the end of the supplied vector.
+   At each intersection vector3f_add_scaled treats the endpoints as position vectors. */
+PRIVATE inline real ray_get_plane_parameter(point3f const *origin, vector3f const *direction,
 	s_plane const *plane)
 {
 	real dot = direction->i * plane->normal.i + direction->j * plane->normal.j + direction->k * plane->normal.k;
-	real distance;
+	real parameter;
 	if (dot != 0.0f)
 	{
 		real offset = origin->y * plane->normal.j + origin->z * plane->normal.k;
 		offset += plane->normal.i * origin->x;
-		distance = (offset - plane->d) * (-1.0f / dot);
+		parameter = (offset - plane->d) * (-1.0f / dot);
 	}
 	else
-		distance = 0.0f;
-	return distance;
+		parameter = 0.0f;
+	return parameter;
 }
 
 // Returns true if at least two frustum edges survive clipping and their projected bounds touch or overlap
 // the clip rectangle. Writes those bounds and trims only x and y to the rectangle.
 // The optional convex hull is the smallest convex outline around the projected points before trimming.
-// Usually the projection uses the eight edges of the source pyramid. A portal is an opening between
-// two rooms of the level. If its plane cuts the pyramid, the four rays from the eye meet that plane
-// at four new corners. The projection then uses the two four-sided outlines and the four edges joining them.
+// The projection uses the eight edges of the source pyramid when plane_index is NONE.
+// Otherwise plane_index names the plane of a portal, an opening between two rooms of the level.
+// The four rays from the eye give four new corners on that plane. The projection uses the two
+// four-sided outlines and the four edges joining them. It does not check whether the intersections
+// lie between the eye and the far corners.
 // @retail 0x1648d0
 bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_view *view,
 	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)
@@ -409,7 +416,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 		s_plane const *plane = (s_plane const *)&g_loaded_level_section->bsp->planes[source->plane_index];
 		for (long i = 0; i < k_frustum_corner_count; i++)
 		{
-			real fraction = ray_get_plane_distance(&source->corners[_pyramid_tip], &source->edges[i], plane);
+			real fraction = ray_get_plane_parameter(&source->corners[_pyramid_tip], &source->edges[i], plane);
 			points[i] = source->corners[i];
 			vector3f_add_scaled((vector3f const *)&source->corners[_pyramid_tip],
 				&source->edges[i], fraction, (vector3f *)&points[i + k_frustum_corner_count]);
@@ -487,7 +494,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 	real near_distance = k_projection_minimum_depth > near_sum ? k_projection_minimum_depth : near_sum;
 
 	vector3f const *near_origin = &view->near_plane_origin;
-	planes[_clip_plane_near].n = *(vector3f const *)&view->backward_direction;
+	planes[_clip_plane_near].n = view->backward_direction;
 	planes[_clip_plane_near].d = near_origin->i * planes[_clip_plane_near].n.i +
 		near_origin->k * planes[_clip_plane_near].n.k +
 		near_origin->j * planes[_clip_plane_near].n.j;
@@ -495,7 +502,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 	planes[_clip_plane_near].d += near_distance;
 
 	vector3f negated;
-	vector3f_negate((vector3f const *)&view->backward_direction, &negated);
+	vector3f_negate(&view->backward_direction, &negated);
 	vector3f const *far_origin = &view->far_plane_origin;
 	planes[_clip_plane_far].n = negated;
 	planes[_clip_plane_far].d = far_origin->i * planes[_clip_plane_far].n.i +
@@ -544,7 +551,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 					point3f *p1 = &local_points[segment * 2 + 1];
 					vector3f delta;
 					vector3d_from_points3d(p0, p1, &delta);
-					real fraction = ray_get_plane_distance(p0, &delta, (s_plane const *)plane);
+					real fraction = ray_get_plane_parameter(p0, &delta, (s_plane const *)plane);
 					point3f intersection;
 					vector3f_add_scaled((vector3f const *)p0, &delta, fraction, (vector3f *)&intersection);
 					if (!inside[segment * 2])

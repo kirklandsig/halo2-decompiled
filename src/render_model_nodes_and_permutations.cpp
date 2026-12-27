@@ -18,16 +18,11 @@
 #include "string_handles.h"
 #include "object_function_lookup.h"
 #include "object_regions.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
 
 enum
 {
-	k_maximum_model_nodes = 255,
 	k_permutation_choice_limit = 32,
-	k_region_damage_default = 0,
-	k_region_no_state_flags = 0,
 	k_permutation_is_not_random_flag = 1,
 };
 
@@ -36,6 +31,7 @@ static inline s_model_tag_view *model_get_tag(long model_index)
 	return (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 }
 
+// Finds the model region that corresponds to a physics region, or returns NONE.
 // The noinline declarations keep these lookups as calls in the original compiler.
 __declspec(noinline) long model_get_region_at(long model_index, long physics_region_index);
 
@@ -300,7 +296,7 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 					}
 					choice_permutation_index = permutation->permutation_index;
 				}
-				else if (damage_state == k_region_damage_default && state_flags == k_region_no_state_flags)
+				else if (damage_state == k_default_region_damage_state && state_flags == k_region_state_flags_clear)
 				{
 					choice_permutation_index = permutation->permutation_index;
 				}
@@ -342,7 +338,7 @@ found:
 		if (*count == 0 && state_flags)
 		{
 			passes++;
-			state_flags = k_region_no_state_flags;
+			state_flags = k_region_state_flags_clear;
 		}
 	}
 	while (passes);
@@ -353,8 +349,8 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
 {
 	choice->permutation_index = permutation_index;
 	choice->variant_permutation_index = NONE;
-	choice->damage_state = k_region_damage_default;
-	choice->state_flags = k_region_no_state_flags;
+	choice->damage_state = k_default_region_damage_state;
+	choice->state_flags = k_region_state_flags_clear;
 	choice->effect_tag_index = NONE;
 	choice->effect_marker_name = _string_id_none;
 	choice->weight = 1.0f;
@@ -375,8 +371,8 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 	{
 		permutation_indices[region_index] = NONE;
 		region_choices[region_index].variant_permutation_index = NONE;
-		region_choices[region_index].damage_state = k_region_damage_default;
-		region_choices[region_index].state_flags = k_region_no_state_flags;
+		region_choices[region_index].damage_state = k_default_region_damage_state;
+		region_choices[region_index].state_flags = k_region_state_flags_clear;
 		region_choices[region_index].effect_index = NONE;
 	}
 
@@ -401,7 +397,7 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 			if (variant_region_index != NONE)
 			{
 				model_variant_region_get_choices(&variant->regions[variant_region_index], NONE,
-					k_region_damage_default, k_region_no_state_flags, true, NUMBEROF(choices), &count, choices);
+					k_default_region_damage_state, k_region_state_flags_clear, true, NUMBEROF(choices), &count, choices);
 			}
 		}
 
@@ -414,17 +410,12 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 			{
 				if (!(region->permutations[permutation_index].flags & k_permutation_is_not_random_flag))
 				{
-#if GAME_BUILD /* The console's code writes a 33rd choice past the end of choices. */
-					if (count >= (long)NUMBEROF(choices))
-					{
-						port_game_note("a part of a model has more than 32 looks to choose from: the rest is never chosen");
-						break;
-					}
-#endif
+					PORT_BREAK_WITH_NOTE_IF(count >= (long)NUMBEROF(choices),
+						"a part of a model has more than 32 looks to choose from: the rest is never chosen");
 					choices[count].permutation_index = permutation_index;
 					choices[count].variant_permutation_index = NONE;
-					choices[count].damage_state = k_region_damage_default;
-					choices[count].state_flags = k_region_no_state_flags;
+					choices[count].damage_state = k_default_region_damage_state;
+					choices[count].state_flags = k_region_state_flags_clear;
 					choices[count].effect_tag_index = NONE;
 					choices[count].effect_marker_name = _string_id_none;
 					choices[count].weight = 1.0f;

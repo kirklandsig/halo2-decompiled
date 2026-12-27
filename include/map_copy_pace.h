@@ -1,0 +1,60 @@
+/* How the PC version shares the time of a loading screen between pictures and the copy of the map from the disc. Without
+   this the disc would stand idle from the end of each piece to the next picture. */
+
+#ifndef MAP_COPY_PACE_H
+#define MAP_COPY_PACE_H
+
+#if GAME_BUILD
+
+#include <xtl.h>
+#include "cache_copy_globals.h"
+#include "cache_copy_state_machine.h"
+#include "globals.h"
+#include "map_copy_signal.h"
+#include "map_types.h"
+
+/* Returns whether the copy is in one of the two steps of cache_copy_advance that copy a map's data, a piece at a time. */
+inline bool map_copy_is_in_data(void)
+{
+	return g_cache_copy_globals.state == _cache_copy_state_copy_piece ||
+		g_cache_copy_globals.state == _cache_copy_state_piece_copied;
+}
+
+/* Advances the map copy for this frame. In the main menu or before a scenario loads, a second step asks for the next piece
+   as soon as the last one has come. */
+inline void map_copy_advance_for_picture(void)
+{
+	s_loaded_scenario *scenario = g_scenario;
+	bool in_menus = !scenario || scenario->type == _map_type_main_menu;
+	bool finished_piece = g_cache_copy_globals.state == _cache_copy_state_piece_copied;
+
+	cache_copy_advance();
+	if (in_menus && finished_piece && map_copy_is_in_data())
+		cache_copy_advance();
+}
+
+/* Draws the progress screen if a picture is due, and otherwise waits for the next piece of the map.
+   was_in_copy_piece_state tells whether the copy was asking for one before its last step: without a buffer nothing would
+   end the wait. Other steps, including retries after a read error, still go on once in each picture. */
+inline void loading_progress_draw_when_due(real progress, bool was_in_copy_piece_state,
+	void (__fastcall *draw)(real progress))
+{
+	enum { k_loading_copy_milliseconds = 12 };
+	static dword last_picture_time;
+	dword const elapsed = GetTickCount() - last_picture_time;
+
+	if (!map_copy_is_in_data() || (was_in_copy_piece_state && !g_cache_copy_globals.buffer) ||
+		elapsed >= k_loading_copy_milliseconds)
+	{
+		draw(progress);
+		last_picture_time = GetTickCount();
+	}
+	else if (!g_cache_copy_globals.done)
+	{
+		port_copy_wait(&g_cache_copy_globals.done, k_loading_copy_milliseconds - elapsed);
+	}
+}
+
+#endif
+
+#endif
