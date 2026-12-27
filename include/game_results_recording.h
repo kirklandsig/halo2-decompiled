@@ -26,13 +26,13 @@ long __fastcall game_results_get_player_level(long index);
    This function and game_results_add_medal take a player slot from 0 through 15, without the high bits of the
    player index. The two functions that record events also accept a full player index. */
 void __fastcall game_results_add_category_statistic(
-	long player_index, long statistic_index, long damage_category, long delta);
+	long player_slot, long statistic_index, long damage_category, long delta);
 
 /* Maps the low six bits of the damage code to a category from 0 through 40. Unmapped codes return zero. */
 long __fastcall game_results_category_from_damage_type(byte damage_code);
 
 /* Adds delta to the player's count of this medal (e_game_medal), clamping the count to its range. */
-void __fastcall game_results_add_medal(long player_index, long medal_index, long delta);
+void __fastcall game_results_add_medal(long player_slot, long medal_index, long delta);
 
 /* The objective_type of the two functions below */
 enum e_result_objective_type

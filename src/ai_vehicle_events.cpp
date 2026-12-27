@@ -65,7 +65,7 @@ void ai_player_vehicle_entered(long player_index, long vehicle_index)
 
 		if (ai_player)
 		{
-			ai_player->unit_index = NONE;
+			ai_player->reserved_vehicle_index = NONE;
 			ai_player->reserved_seat_index = NONE;
 			ai_player->seat_reservation_ticks = 0;
 		}
@@ -108,7 +108,7 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 			long ticks;
 			s_object_child_iterator iterator;
 
-			ai_player->unit_index = vehicle_index;
+			ai_player->reserved_vehicle_index = vehicle_index;
 			ai_player->reserved_seat_index = (short)seat_index;
 			duration_ticks = (real)g_game_time_globals->ticks_per_second * k_player_seat_reservation_seconds;
 			ticks = real_to_long(duration_ticks);

@@ -1255,7 +1255,7 @@ void actor_yield_vehicle_seat(long player_index, long actor_index)
 
 				if (player)
 				{
-					player->unit_index = parent_index;
+					player->reserved_vehicle_index = parent_index;
 					player->reserved_seat_index = (short)seat_index;
 					player->seat_reservation_ticks = g_game_time_globals->ticks_per_second * k_player_reservation_seconds;
 				}

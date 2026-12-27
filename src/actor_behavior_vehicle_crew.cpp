@@ -518,7 +518,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 					if (player)
 					{
 						// As in the original, driver_seat can differ from the reserved seat number on an attached unit.
-						if (player->unit_index == seat_object_index && player->reserved_seat_index == driver_seat &&
+						if (player->reserved_vehicle_index == seat_object_index && player->reserved_seat_index == driver_seat &&
 							player->seat_reservation_ticks > 0)
 							goto done;
 						if (actor->attention_player_index == player_index)

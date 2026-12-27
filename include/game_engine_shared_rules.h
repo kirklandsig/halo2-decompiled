@@ -122,8 +122,8 @@ struct s_game_engine_globals
 	s_score_display previous_standings;
 	short round_time;  /* seconds remaining, or elapsed in an untimed round */
 	byte unknowne2[2];
-	real timers[k_local_player_limit];  /* fade to black, 0 clear to 1 black */
-	byte timer_flags;  /* one bit per local view waiting for geometry */
+	real local_fades[k_local_player_limit];  /* fade to black, 0 clear to 1 black */
+	byte fade_flags;  /* one bit per local view waiting for geometry */
 	byte geometry_wait_draws[k_local_player_limit];  /* draws of each view while waiting for geometry */
 	byte unknownf9;
 	short inactive_ticks;  /* consecutive ticks outside active play */
@@ -452,8 +452,9 @@ void __fastcall game_engine_on_round_state_changed(long round_state);
 /* Sets up the clock, map, respawns, items and scores for the round, then tells the engine. */
 void __fastcall game_engine_prepare_round(void);
 
-/* Draws player names, the black fade and the scoreboard. Missing geometry delays the fade from black until
-   the view has been drawn more times than there are ticks in three seconds. */
+/* Draws player names, the black fade and the scoreboard. After a spawn, the fade from black waits
+   for geometry. The wait ends when the geometry is ready or the number of draws of this view
+   exceeds the number of ticks in three seconds. */
 void __fastcall game_engine_render_overlay(void);
 
 /* Checks each placement once a second and replaces items according to the variant respawn rates. */

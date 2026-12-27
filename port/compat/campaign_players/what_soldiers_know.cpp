@@ -60,14 +60,14 @@ static void a_seat_is_held_for_ten_seconds()
 		level_begins(4);
 		ai_player_vehicle_exited(HANDLE(i), HANDLE(MACHINE), 1);
 		s_ai_player *player = ai_player_get(HANDLE(i));
-		check(player && player->unit_index == HANDLE(MACHINE) && player->reserved_seat_index == 1,
+		check(player && player->reserved_vehicle_index == HANDLE(MACHINE) && player->reserved_seat_index == 1,
 			"a seat is held for each player");
 		units[MACHINE].bounds_center.x = 50.0f;      /* Put the vehicle far enough away for the timer to run. */
 		for (long t = 0; t < 10 * TEST_TICKS_PER_SECOND - 1; ++t)
 			ai_players_update_vehicles();
-		check(player && player->unit_index == HANDLE(MACHINE), "for ten seconds");
+		check(player && player->reserved_vehicle_index == HANDLE(MACHINE), "for ten seconds");
 		ai_players_update_vehicles();
-		check(player && player->unit_index == NONE, "and then no longer");
+		check(player && player->reserved_vehicle_index == NONE, "and then no longer");
 	}
 }
 

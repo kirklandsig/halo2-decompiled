@@ -144,7 +144,7 @@ inline void ai_players_reset(void)
 	for (i = 0; i < MAXIMUM_CAMPAIGN_PLAYERS; i++) // the slots of players who may join later, too
 	{
 		g_ai_player_records[i].player_index = NONE;
-		g_ai_player_records[i].unit_index = NONE;
+		g_ai_player_records[i].reserved_vehicle_index = NONE;
 		g_ai_player_records[i].seat_reservation_ticks = 0;
 	}
 }
@@ -174,7 +174,7 @@ void ai_player_add(long player_index)
 			{
 				memset(player, 0, sizeof(s_ai_player));
 				player->player_index = player_index;
-				player->unit_index = NONE;
+				player->reserved_vehicle_index = NONE;
 				player->reserved_seat_index = NONE;
 				player->seat_reservation_ticks = 0;
 				added = true;
@@ -253,9 +253,9 @@ void ai_players_unit_deleted(long unit_index)
 	{
 		s_ai_player *player = &g_ai_player_records[i];
 
-		if (player->unit_index == unit_index)
+		if (player->reserved_vehicle_index == unit_index)
 		{
-			player->unit_index = NONE;
+			player->reserved_vehicle_index = NONE;
 			player->reserved_seat_index = NONE;
 			player->seat_reservation_ticks = 0;
 		}

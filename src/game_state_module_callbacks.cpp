@@ -323,8 +323,9 @@ void __stdcall game_state_allocator_after_load(dword flags)
 }
 
 // Resets the sound clock and stops playback unless k_load_keep_sounds_flag allows it to continue.
-// That flag keeps music and nonmusic loops whose sound class selects the split mix, which uses
-// separate front and rear effect levels. Cinematic music also needs k_load_keep_cinematic_music_flag.
+// That flag keeps music. Cinematic music also needs k_load_keep_cinematic_music_flag.
+// Other sounds survive only if they loop and their class selects the split mix, which uses
+// separate front and rear effect levels.
 // @retail 0x1264c0
 void __stdcall sounds_after_load(dword flags)
 {
@@ -399,22 +400,21 @@ void __stdcall sounds_after_load(dword flags)
 
 // Matches loaded players to signed-in players and finds free controllers for unmatched local players.
 // Runs only when k_load_rebind_players_flag is set.
-// The two longs in machine_address hold one six-byte Ethernet address. The player_entries buffer
-// holds the s_session_player records for this machine.
+// The player_entries buffer holds the s_session_player records for this machine.
 // @retail 0x14b660
 void __stdcall players_rebind_after_load(dword flags)
 {
 	struct
 	{
-		long machine_address[2];
+		long machine_address_storage[2]; // One six-byte s_machine_address (Ethernet address) and two spare bytes.
 		long player_count;
 		byte player_entries[sizeof(g_current_game->players)];
 	} locals;
 
 	if (flags & k_load_rebind_players_flag)
 	{
-		player_slots_list_local_players(locals.player_entries, locals.machine_address, &locals.player_count);
-		players_rebind_to_controllers(locals.machine_address, locals.player_entries);
+		player_slots_list_local_players(locals.player_entries, locals.machine_address_storage, &locals.player_count);
+		players_rebind_to_controllers(locals.machine_address_storage, locals.player_entries);
 	}
 }
 

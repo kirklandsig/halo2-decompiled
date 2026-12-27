@@ -276,7 +276,7 @@ bool actor_vehicle_seat_is_reserved(long actor_index, long object_index, short s
 		{
 			s_ai_player *entry = &g_ai_player_records[i];
 
-			if (entry->player_index != NONE && entry->unit_index == object_index && entry->reserved_seat_index == seat_index &&
+			if (entry->player_index != NONE && entry->reserved_vehicle_index == object_index && entry->reserved_seat_index == seat_index &&
 				entry->seat_reservation_ticks > 0)
 			{
 				return true;
