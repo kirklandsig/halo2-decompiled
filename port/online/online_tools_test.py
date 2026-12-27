@@ -2,6 +2,7 @@
 
 Run python3 port/online/online_tools_test.py without a game or network.
 """
+import contextlib
 import io
 import struct
 import tempfile
@@ -13,6 +14,9 @@ from unittest.mock import Mock, call, patch
 import home_network_test
 import menu_fight
 import menu_plans
+import menu_report
+import menu_screens
+import online_host_test
 from menu_copies import Copy, png_of_bmp
 from menu_planner import Planner
 from menu_screens import DIALOG_END_GAME, DIALOG_LEAVE, PROFILE_LIST, RESULTS_SCREEN, SESSION_POST_GAME
@@ -62,6 +66,11 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">IIBBBBB", png_of_bmp(bmp), 16), (1, 1, 8, 2, 0, 0, 0))
         self.assertIsNone(png_of_bmp(bmp[:-1]))
 
+    def test_title_steps(self):
+        prefix = [("press", "c_press_start_screen", "start-button", 3), ("profile",)]
+        self.assertEqual(menu_plans.PLANS["title-profile"], prefix + [("stay", 60)])
+        self.assertEqual(menu_plans.TO_MAIN_MENU, prefix + [("accounts", None, "a-button", 2)])
+
     def test_lobby_steps(self):
         browser = "c_network_squad_browser_screen"
         for name, plan in menu_plans.PLANS.items():
@@ -92,6 +101,52 @@ class OnlineTools(unittest.TestCase):
         self.plan.profile_name = "second"
         self.plan.profile_step(0, [PROFILE_LIST], True)
         return view
+
+    def test_create_profile(self):
+        create = dict(index=None, name="create new profile", account="")
+        saved = dict(index=1, name="first", account="")
+        view = dict(items=[create, saved, create], focus=1, data=3)
+        self.plan.profile_want = "new"
+        self.plan.read_list = lambda: view
+        self.plan.guest = [0, "asked", 0, 1]
+        self.plan.since = 0
+        self.assertEqual(self.plan.profile_target(view), (0, None))
+        self.plan.guest_picks(10, [PROFILE_LIST], {}, True, True, None)
+        view.update(items=[saved], focus=0, data=1)
+        self.assertIn('no "create new profile"', self.plan.profile_target(view)[1])
+        self.plan.guest_picks(20, [PROFILE_LIST], {}, True, True, None)
+        self.assertEqual(self.pad.read_text(), "pad 2 tap dpad-up\npad 2 tap a-button\n")
+
+    def test_cached_profile(self):
+        cached = dict(index=(1 << 21) | 3, name="Default", account="")
+        saved = dict(cached, index=3)
+        view = dict(items=[cached, saved], focus=0, data=2)
+        self.plan.profile_want = "kept"
+        self.assertEqual(self.plan.profile_target(view), (1, None))
+        self.assertIn("the game's own, cached 2097155", menu_screens.ProfileList.describe(view))
+        for item, expected in ((cached, "the game's own cached profile 2097155"), (saved, "file 3")):
+            self.plan.profile_item = item
+            self.assertIn(expected, menu_report.describe_profile(self.plan))
+
+    def test_unread_named_profile(self):
+        self.plan.profile_name = "first"
+        self.plan.read_list = lambda: None
+        self.plan.profile_step(0, [PROFILE_LIST], True)
+        self.assertEqual(self.plan.stopped, 1)
+        self.assertFalse(self.pad.exists())
+
+    def test_selection_after_signin_cancel(self):
+        # After returning through the title, the focus may be on a different saved profile.
+        items = [dict(index=1, name="first", account=""), dict(index=2, name="second", account="")]
+        self.plan.profile_want = "kept"
+        self.plan.profile_item = items[0]
+        self.plan.profile = ["retitle", [menu_plans.PROFILE_TITLE], 0, 1]
+        self.plan.read_list = lambda: dict(items=items, focus=1, data=2)
+        self.plan.profile_step(1, [PROFILE_LIST], True)
+        self.plan.profile_step(2, [PROFILE_LIST], True)
+        self.assertTrue(self.plan.profile_retaken)
+        self.assertEqual(self.plan.profile_item, items[1])
+        self.assertEqual(self.pad.read_text(), "press a-button 2\n")
 
     def test_profile_scroll(self):
         view = self.start_scroll()
@@ -154,6 +209,48 @@ class OnlineTools(unittest.TestCase):
         plan.menu = ["chosen", main, 1]
         plan.menu_step(2, ["c_settings_screen"], {}, 3, True)
         self.assertEqual(plan.stopped, 1)
+        self.assertEqual(plan.menu_choice_failures, 4)
+
+    def test_retry_last_menu(self):
+        plan = Planner(self.copy, [("menu", 0), ("menu", 3), ("expect", "browser", 2), ("join", "browser")], self.pad)
+        main = ["c_main_menu_screen"]
+        plan.index = 2
+        plan.expect_step(1, main, True, "browser", 2)
+        self.assertEqual(plan.index, 1)
+        plan.join = ["failed", [], 0]
+        plan.index = 3
+        plan.join_step(2, main, {}, "browser", True)
+        self.assertEqual(plan.index, 1)
+
+    def test_wide_text(self):
+        for raw, size, expected in ((b"", 0, ""), ("é\0x".encode("utf-16-le"), 3, "é"),
+                                    (b"A\0B\0C\0", 2, "AB"), (b"\x00\xd8", 1, "\ufffd")):
+            self.assertEqual(menu_screens.read_wide_text(b"xx" + raw, 2, size), expected)
+
+    def test_session_marks(self):
+        self.assertIsNone(menu_screens.session_state({"=leads": 0}))
+        self.assertEqual(menu_screens.session_state({"=leads": 0, "=state 3": 5}), 3)
+
+    def test_linux_stack_and_steps(self):
+        frame = "port link: frame 0x%08x"
+        self.copy.lines = [(1, frame % 1), (2, "port link: signal 0x0000000b at 0x00000040, address 0x00000000"),
+                           (2, frame % 17), (2, frame % 18), (3, "unrelated"), (3, frame % 33), (3, frame % 17),
+                           (4, "port runtime: gamepad script: start")]
+        names = SimpleNamespace(where={16: "one", 17: "one", 32: "two", 64: "here"}.__getitem__)
+        lines = menu_report.summarise(self.copy, names, 10)
+        self.assertIn("  frame chain: one <- two <- one", lines)
+        self.assertIn("  gamepad script steps: 1", lines)
+        self.assertIn("        4.0 s  start", lines)
+
+    def test_mesh_layers(self):
+        mesh = menu_fight.Mesh()
+        self.assertEqual(mesh.layers(-201, -199.75), 0b111)
+        self.assertEqual(mesh.layers(-199, -200), 0)
+        corners = [(0, 0, -199.75), (1, 0, -199.75), (1, 1, -199.75), (0, 1, -199.75)]
+        mesh.share([([(corners, (0, 0, 1))], None)])
+        self.assertEqual(mesh.solid[0, 0], 0b100)
+        self.assertFalse(mesh.clear((0, 0, -199.75), (1, 1, -199.75)))
+        self.assertTrue(mesh.clear((0, 0, -199.5), (1, 1, -199.5)))
 
     def test_instance_limits(self):
         memory = Mock()
@@ -211,6 +308,37 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual((fighter.players[0].body, fighter.rounds), (0.75, 12))
         memory.file.truncate(unit + 0xf0)  # a partial vitality record
         self.assertIsNone(fighter.player(0, players).at)
+
+        # A missing middle slot must leave the later player's original index intact.
+        third = players + 2 * menu_fight.PLAYER_SIZE
+        struct.pack_into("<I", data, pool + menu_fight.POOL_HIGH_WATER, 3)
+        struct.pack_into("<H", data, third, 1)
+        struct.pack_into("<i", data, third + menu_fight.PLAYER_UNIT, -1)
+        memory.file = io.BytesIO(data)
+        with patch.object(fighter, "player", wraps=fighter.player) as read:
+            self.assertTrue(fighter.look_round())
+            self.assertEqual(list(fighter.players), [0, 2])
+            self.assertEqual(read.call_args_list, [call(i, players) for i in range(3)])
+
+
+class HostChecks(unittest.TestCase):
+    def test_private_restart(self):
+        for arguments in ([], ["unexpected"], ["--alone", "extra"]):
+            with patch.object(online_host_test.sys, "argv", ["test"] + arguments), \
+                    patch.object(online_host_test.subprocess, "run") as run:
+                run.return_value.returncode = 7
+                self.assertEqual(online_host_test.main(), 7)
+                run.assert_called_once_with(["unshare", "-Urn", online_host_test.sys.executable,
+                                             online_host_test.__file__, "--alone"])
+
+    def test_warnings(self):
+        player = Mock()
+        with patch.object(online_host_test, "copy", return_value=contextlib.nullcontext(player)), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            for text, ok in (("a\nb", True), ("b\na", False), ("a\nb\nb", False), ("a\nb private", False)):
+                player.communicate.return_value = ("", text)
+                self.assertEqual(online_host_test.check_warnings({}, ["a", "b"], "case", "private"), ok)
+            self.assertEqual(output.getvalue().count("FAIL: case:"), 3)
 
 
 if __name__ == "__main__":

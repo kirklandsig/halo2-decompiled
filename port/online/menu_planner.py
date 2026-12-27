@@ -18,6 +18,9 @@ from menu_screens import (DIALOG_SCREEN, LOBBY_SCREEN, RESULTS_SCREEN, SESSION_I
                           SESSION_MARK, SESSION_POST_GAME, SESSION_PRE_GAME)
 
 
+GUEST_STEER_READS = 45
+
+
 class Guests(threading.Thread):
     """The guests' play in a map: while their copy is in the game and
     nobody there is ending it, each guest's gamepad gets a steer line
@@ -45,8 +48,9 @@ class Guests(threading.Thread):
             text = ""
             for k in range(self.copy.guests):
                 act = self.ACTS[(turn + 3 * k) % len(self.ACTS)]
-                text += "pad %d steer 45%s left %.2f %.2f right %.2f 0\n" % (
-                    k + 2, "".join(" " + b for b in act), chance.uniform(-0.4, 0.4), chance.choice((1.0, 1.0, 1.0, -0.6)),
+                text += "pad %d steer %d%s left %.2f %.2f right %.2f 0\n" % (
+                    k + 2, GUEST_STEER_READS, "".join(" " + b for b in act),
+                    chance.uniform(-0.4, 0.4), chance.choice((1.0, 1.0, 1.0, -0.6)),
                     chance.uniform(-0.5, 0.5))
             with open(self.copy.planner.pad_file, "a") as f:
                 f.write(text)
@@ -250,6 +254,10 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
                       ", the session's owner state %d since %.1f s" % (state, seen[SESSION_MARK % state])))
             self.index += 1
 
+    def previous_menu_step(self):
+        """Return the index of the last main menu choice before this step."""
+        return max(i for i in range(self.index) if self.steps[i][0] == "menu")
+
     def expect_step(self, t, screens, settled, screen, item):
         if not settled:
             return
@@ -263,7 +271,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
             if self.menu_choice_failures > MENU_CHOICE_RETRIES:
                 self.give_up(t, "%s not shown after three choices" % screen)
             else:
-                self.index = max(i for i in range(self.index) if self.steps[i][0] == "menu")
+                self.index = self.previous_menu_step()
         else:
             self.press(t, "b-button", 2, "%s not shown, back" % screen)
             self.wait_until = t + CHANGE_WAIT / 2
@@ -472,7 +480,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
                 # plan's steps from there to the browser, and this join again
                 self.join = None
                 self.focus = SYSTEM_LINK
-                self.index = max(i for i in range(self.index) if self.steps[i][0] == "menu")
+                self.index = self.previous_menu_step()
                 self.note(t, "the main menu again: system link, then join %d" % (self.join_tries + 1))
 
     def join_asked(self, t, screens):

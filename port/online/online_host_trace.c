@@ -74,14 +74,14 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 	pthread_once(&port_net_trace_once, port_net_trace_setup);
 	if (!port_net_packets_state)
 		return;
-	if (frame && frame->kind >= 1 && frame->kind <= PORT_NET_FRAME_HELLO)
+	if (frame && frame->kind >= PORT_NET_FRAME_PLAIN && frame->kind <= PORT_NET_FRAME_HELLO)
 		snprintf(kind, sizeof(kind), "%s", kinds[frame->kind]);
 	else
 		snprintf(kind, sizeof(kind), "kind %d", frame ? frame->kind : -1);
 	shown = length > PORT_NET_TRACE_BYTES ? PORT_NET_TRACE_BYTES : length;
 	for (i = 0; i < shown && bytes; i++)
 		snprintf(head + i * 2, sizeof(head) - (size_t)i * 2, "%02x", bytes[i]);
-	head[bytes && shown > 0 ? shown * 2 : 0] = 0;
+	head[i * 2] = 0;
 	if (peer && peer->family == PORT_NET_FAMILY_IPV4)
 		snprintf(where, sizeof(where), "%u.%u.%u.%u:%u", peer->address[0], peer->address[1], peer->address[2],
 			peer->address[3], port_read_be16(peer->port));

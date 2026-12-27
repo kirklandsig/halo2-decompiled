@@ -325,6 +325,7 @@ class ScreenReader:
 # The title's list of profiles
 PROFILE_LIST = "c_profile_mode_screen"
 PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_profile_mode_list), after c_screen_with_menu
+PROFILE_CACHED_FLAG = 1 << 21     # saved_game_list_by_type marks cached file locations
 PROFILE_DATUM_MIN_SIZE = 4
 PROFILE_DATUM_MAX_SIZE = 0x100
 DATUM_INDEX = 4                   # s_profile_list_datum::index: the profile's file index, NONE for "create new profile"
@@ -353,9 +354,24 @@ ACCOUNT_NONE = 0x1023             # "Don't sign in"
 ACCOUNT_NEW = 0x1971              # the new account item
 
 
+def read_wide_text(record, offset, characters):
+    """Read a field of UTF-16 code units up to its first zero or its end."""
+    return record[offset:offset + 2 * characters].decode("utf-16-le", "replace").split("\0")[0]
+
+
 def read_gamertag(record, offset):
     """Read the account name up to the first zero or the end of its 16-byte field."""
     return record[offset:offset + 16].split(b"\0")[0].decode("ascii", "replace")
+
+
+def is_cached_profile_index(index):
+    """Return True for a profile in the game's cache, such as Default."""
+    return bool(index & PROFILE_CACHED_FLAG)
+
+
+def create_profile_position(items):
+    """Return the first visible "create new profile" position, or None if absent."""
+    return next((i for i, item in enumerate(items) if item["index"] is None), None)
 
 
 class ProfileList(ScreenReader):
@@ -391,8 +407,7 @@ class ProfileList(ScreenReader):
             entry = self.peek(mem, lst + LIST_ENTRIES + k * LIST_ENTRY_SIZE, LIST_ENTRY_SIZE)
             index = struct.unpack_from("<I", entry, ENTRY_INDEX)[0]
             if index != NONE_WORD:
-                out[index] = (entry[ENTRY_NAME:ENTRY_NAME + 64].decode("utf-16-le", "replace").split("\0")[0],
-                              read_gamertag(entry, ENTRY_ACCOUNT))
+                out[index] = (read_wide_text(entry, ENTRY_NAME, 32), read_gamertag(entry, ENTRY_ACCOUNT))
         return out
 
     @classmethod
@@ -401,8 +416,9 @@ class ProfileList(ScreenReader):
             name = item["name"] if item["name"] is not None else "(no name read)"
             if item["index"] is None:
                 return name
-            return "%s (%s %d%s)" % (name, "the game's own, cached" if (item["index"] >> 21) & 1 else "file", item["index"],
-                                     ", remembers the account %s" % item["account"] if item["account"] else "")
+            source = "the game's own, cached" if is_cached_profile_index(item["index"]) else "file"
+            account = ", remembers the account %s" % item["account"] if item["account"] else ""
+            return "%s (%s %d%s)" % (name, source, item["index"], account)
         return cls.describe_items(view, words) + cls.pool_note(view)
 
 
@@ -562,12 +578,14 @@ SESSION_LIVE_STATES = range(3, 9)
 SLOTS = "g_player_slots"
 SLOT_SIZE = 0xc70
 SLOT_SIGNED_IN = 0x10
+SLOT_USER_INDEX = 4
 # the map the copy has loaded (g_current_game, the game's options: its name)
 MAP_OPTIONS = "g_current_game"
 MAP_NAME = 0x24                   # its name
 SESSION_NAMES = {0: "none", 1: "pre-game (the lobby)", 2: "the game's start", 3: "in the game",
                  4: "post-game (the results)", 5: "joining", 6: "matchmaking"}
-SESSION_MARK = "=state %d"
+SESSION_MARK_PREFIX = "=state "
+SESSION_MARK = SESSION_MARK_PREFIX + "%d"
 SESSION_IN_GAME = 3
 SESSION_POST_GAME = 4
 SESSION_PRE_GAME = 1
@@ -576,7 +594,7 @@ SESSION_PRE_GAME = 1
 def session_state(seen):
     """The session's owner state among what a copy shows (HISTORY's marks), or
     None when it was not read."""
-    marks = [name for name in seen if name.startswith("=state ")]
+    marks = [name for name in seen if name.startswith(SESSION_MARK_PREFIX)]
     return int(marks[0].split()[1]) if marks else None
 
 
@@ -621,7 +639,7 @@ class Session:
                                type=word(session + SESSION_TYPE), teams=word(session + SESSION_TEAMS) & 1)
                 for i in range(4):
                     slot = self.slots + moved + i * SLOT_SIZE
-                    out["local"][i] = bool(word(slot) & SLOT_SIGNED_IN) and word(slot + 4) != -1
+                    out["local"][i] = bool(word(slot) & SLOT_SIGNED_IN) and word(slot + SLOT_USER_INDEX) != -1
         except (OSError, ValueError, OverflowError, struct.error):
             return None
         return out
@@ -683,7 +701,7 @@ class Session:
         if state is None and not copy.state_log:
             return
         copy.state_log.append((t, state))
-        for name in [n for n in seen if n.startswith("=state ")]:
+        for name in [n for n in seen if n.startswith(SESSION_MARK_PREFIX)]:
             del seen[name]
         if state is not None:
             seen[SESSION_MARK % state] = t
@@ -764,11 +782,9 @@ class Results:
                     if len(raw) != RESULTS_ROW_SIZE:
                         return
 
-                    def text(offset, length):
-                        return raw[offset:offset + 2 * length].decode("utf-16-le", "replace").split("\0")[0]
                     rows.append("%s (score %s, place %s, standing %d)" % (
-                        text(RESULTS_ROW_NAME, 32), text(RESULTS_ROW_SCORE, 16) or "-",
-                        text(RESULTS_ROW_PLACE, 16) or "-", struct.unpack_from("<h", raw, RESULTS_ROW_STANDING)[0]))
+                        read_wide_text(raw, RESULTS_ROW_NAME, 32), read_wide_text(raw, RESULTS_ROW_SCORE, 16) or "-",
+                        read_wide_text(raw, RESULTS_ROW_PLACE, 16) or "-", struct.unpack_from("<h", raw, RESULTS_ROW_STANDING)[0]))
         except (OSError, ValueError, OverflowError, struct.error):
             return
         line = "%d player%s, game type %d: %s" % (count, "" if count == 1 else "s", kind, "; ".join(rows) or "no row")

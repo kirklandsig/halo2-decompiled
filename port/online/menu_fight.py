@@ -68,6 +68,7 @@ REQUESTED_ROUND_STATE, FINISHED = 0xc04, 2
 
 CELL = 0.2              # the grid's columns are this wide
 LAYER = 0.1             # and their solid parts are marked in layers this high
+LAYER_ORIGIN = -200.0   # world height at the bottom of layer zero
 STEP = 0.28             # a floor this much higher is walked onto
 JUMP = 0.6              # and this much higher is jumped onto
 DROP = 4.0              # a floor this much lower is dropped onto
@@ -88,6 +89,20 @@ AIM_UP = 0.05           # aimed this far above the target's centre
 WALK_FIRST, HOLD = 300, 600
 FEW_ROUNDS = 30         # with no more than these left, the player walks over the place its last enemy fell at
                         # (the game takes a weapon's rounds when a player with the same one walks over it)
+
+NEAREST_POINTS = 25     # route points to check, starting at the last one reached
+LOOKAHEAD_LIMIT = 14    # stop before this many steps ahead
+IMMEDIATE_STEPS = 2     # take a jump or drop this close, or walk without checking the line
+STUCK_WINDOW_TICKS = 30
+STUCK_MIN_TICKS = 20
+STUCK_MIN_PROGRESS = 0.25
+RECOVERY_JUMP_TICKS = 8
+RECOVERY_SIDESTEP_TICKS = 15
+
+
+def layer_index(height):
+    """Return the bit index for a world height, clamped to zero below the grid."""
+    return max(0, int((height - LAYER_ORIGIN) / LAYER))
 
 
 def flat(a, b):
@@ -146,16 +161,16 @@ class Mesh:
     PARTS = 4           # processes that lay a map's surfaces out side by side
 
     def __init__(self, memory=None):
-        self.floors, self.solid, self.low = {}, {}, -200.0
+        self.floors, self.solid = {}, {}
         self.surfaces = self.instances = 0
         if memory is None:
             return
         self.key = self.where(memory)
         structure = memory.pointer("g_loaded_level_section")
-        lots = [(self.polygons(memory, memory.pointer("g_structure_collision_bsp")), None)]
+        surface_groups = [(self.polygons(memory, memory.pointer("g_structure_collision_bsp")), None)]
         count, data = memory.get(structure + INSTANCES, "<iI") or (0, 0)
         sections = memory.word(structure + SECTIONS)
-        read = {}
+        polygons_by_section = {}
         for i in range(min(count, MAX_INSTANCES)):
             raw = memory.bytes(data + i * INSTANCE_SIZE, INSTANCE_SIZE)
             if raw is None:
@@ -163,30 +178,31 @@ class Mesh:
             section, = struct.unpack_from("<h", raw, INSTANCE_SECTION)
             if section < 0:
                 continue
-            if section not in read:
-                read[section] = self.polygons(memory, sections + section * SECTION_SIZE + SECTION_MESH)
+            if section not in polygons_by_section:
+                polygons_by_section[section] = self.polygons(memory, sections + section * SECTION_SIZE + SECTION_MESH)
             self.instances += 1
-            lots.append((read[section], struct.unpack_from("<13f", raw)))
-        self.surfaces = sum(len(polygons) for polygons, _ in lots)
-        self.share(lots)
+            surface_groups.append((polygons_by_section[section], struct.unpack_from("<13f", raw)))
+        self.surfaces = sum(len(polygons) for polygons, _ in surface_groups)
+        self.share(surface_groups)
         self.stand()
 
-    def share(self, lots):
-        """Lays LOTS ([(polygons, matrix)]) out in PARTS processes of this
-        file (--mesh-part), as the runner's threads share one interpreter."""
+    def share(self, surface_groups):
+        """Split each (polygons, matrix) group among PARTS worker processes
+        and merge their columns. Use processes (--mesh-part) because the
+        runner's threads share one interpreter."""
         parts = [subprocess.Popen([sys.executable, os.path.abspath(__file__), "--mesh-part"],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE) for _ in range(self.PARTS)]
-        got = [None] * len(parts)
+        worker_outputs = [None] * len(parts)
 
         def run(i):
-            mine = [(polygons[i::len(parts)], matrix) for polygons, matrix in lots]
-            got[i] = parts[i].communicate(pickle.dumps(mine))[0]
+            worker_groups = [(polygons[i::len(parts)], matrix) for polygons, matrix in surface_groups]
+            worker_outputs[i] = parts[i].communicate(pickle.dumps(worker_groups))[0]
         threads = [threading.Thread(target=run, args=(i,)) for i in range(len(parts))]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-        for part, data in zip(parts, got):
+        for part, data in zip(parts, worker_outputs):
             if part.returncode or not data:
                 raise RuntimeError("a part of the map's collision mesh was not laid out")
             floors, solid = pickle.loads(data)
@@ -250,7 +266,7 @@ class Mesh:
         nx, ny, nz = normal
         d = nx * corners[0][0] + ny * corners[0][1] + nz * corners[0][2]
         xs = [c[0] for c in corners]
-        floor, solid, floors, low = math.floor, self.solid, self.floors, self.low
+        floor, solid, floors = math.floor, self.solid, self.floors
         for ix in range(int(floor(min(xs) / CELL)), int(floor(max(xs) / CELL)) + 1):
             px = (ix + 0.5) * CELL
             ys = []
@@ -263,7 +279,7 @@ class Mesh:
                             int(floor((max(ys) + 1e-4) / CELL - 0.5)) + 1):
                 z = (d - nx * px - ny * (iy + 0.5) * CELL) / nz
                 key = (ix, iy)
-                solid[key] = solid.get(key, 0) | 1 << max(0, int((z - low) / LAYER))
+                solid[key] = solid.get(key, 0) | 1 << layer_index(z)
                 if nz >= SLOPE:
                     floors.setdefault(key, []).append(z)
 
@@ -305,7 +321,7 @@ class Mesh:
 
     def layers(self, low, high):
         """The bits of the layers from height LOW to HIGH."""
-        a, b = max(0, int((low - self.low) / LAYER)), max(0, int((high - self.low) / LAYER))
+        a, b = layer_index(low), layer_index(high)
         return ((1 << (b - a + 1)) - 1) << a if b >= a else 0
 
     def body(self, x, y, z):
@@ -342,8 +358,8 @@ class Mesh:
         for i in range(n + 1):
             s = (ends + (d - 2.0 * ends) * i / n) / d
             x, y, z = (a[k] + s * (b[k] - a[k]) for k in range(3))
-            if self.solid.get((int(math.floor(x / CELL)), int(math.floor(y / CELL))), 0) >> \
-                    max(0, int((z - self.low) / LAYER)) & 1:
+            column = (math.floor(x / CELL), math.floor(y / CELL))
+            if self.solid.get(column, 0) >> layer_index(z) & 1:
                 return False
         return True
 
@@ -636,7 +652,12 @@ class Fighter:
         if not data or high > SCORE_PLAYERS or me == 0xffffffff:
             return False
         self.me = me & 0xffff
-        self.players = dict((i, p) for i, p in ((i, self.player(i, data)) for i in range(high)) if p is not None)
+        players = {}
+        for i in range(high):
+            player = self.player(i, data)
+            if player is not None:
+                players[i] = player
+        self.players = players
         engine, options = m.pointer("g_multiplayer_match_state"), m.pointer("g_current_game")
         raw = m.bytes(engine + SCORES, SCORE_SIZE * SCORE_PLAYERS) if engine else None
         if raw:
@@ -901,7 +922,7 @@ class Fighter:
         come off it."""
         mine, ways, way = self.players[self.me], self.ways, self.way
         off = None
-        for i in range(self.way_at, min(len(way), self.way_at + 25)):
+        for i in range(self.way_at, min(len(way), self.way_at + NEAREST_POINTS)):
             p = ways.point(way[i][0])
             d = flat(p, mine.at) + 0.7 * abs(p[2] - mine.at[2])
             if off is None or d <= off:
@@ -910,12 +931,12 @@ class Fighter:
         if off > 1.6:
             self.way = None
         ahead, jump = min(here + 1, len(way) - 1), False
-        for i in range(here + 1, min(len(way), here + 14)):
+        for i in range(here + 1, min(len(way), here + LOOKAHEAD_LIMIT)):
             if way[i][1] != "walk":
-                if i <= here + 2:
+                if i <= here + IMMEDIATE_STEPS:
                     ahead, jump = i, way[i][1] == "jump"
                 break
-            if i <= here + 2 or ways.straight(way[here][0], way[i][0]):
+            if i <= here + IMMEDIATE_STEPS or ways.straight(way[here][0], way[i][0]):
                 ahead = i
         return ways.point(way[ahead][0]), jump
 
@@ -923,13 +944,14 @@ class Fighter:
         """A player held in place on its walk towards YAW jumps, and the places
         ahead cost more from then on."""
         mine = self.players[self.me]
-        self.track = [(k, p) for k, p in self.track if self.tick - k <= 30] + [(self.tick, mine.at)]
-        if self.tick - self.track[0][0] < 20 or distance(self.track[0][1], mine.at) >= 0.25:
+        self.track = [(k, p) for k, p in self.track if self.tick - k <= STUCK_WINDOW_TICKS] + [(self.tick, mine.at)]
+        since, start = self.track[0]
+        if self.tick - since < STUCK_MIN_TICKS or distance(start, mine.at) >= STUCK_MIN_PROGRESS:
             return
         self.stuck += 1
         self.ways.blocked((mine.at[0] + 0.35 * math.cos(yaw), mine.at[1] + 0.35 * math.sin(yaw), mine.at[2] + 0.1))
-        self.jump_until = self.tick + 8
-        self.side_until = self.tick + 15
+        self.jump_until = self.tick + RECOVERY_JUMP_TICKS
+        self.side_until = self.tick + RECOVERY_SIDESTEP_TICKS
         self.side = -self.side
         self.track, self.way = [], None
 

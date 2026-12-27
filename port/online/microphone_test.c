@@ -3,6 +3,8 @@
    a device. headset_server_test.py builds and runs it. */
 #include "voice_sound.c"
 
+#define MINIMUM_WORD_BLOCKS 40
+
 /* so many seconds of one level, in decibels, or of the zeros that a muted headset
    gives (0): how many of the blocks were taken for speech */
 static int heard(int seconds, int level)
@@ -41,15 +43,16 @@ int main(void)
 	int level, bad = 0;
 	for (level = 38; level <= 50; level += 4)
 	{
-		int room, word;
+		int room, word, failed;
 		microphone_start();
 		heard(30, level);
 		heard(10, 0);
 		room = heard(5, level);
 		word = heard(1, level + 12);
+		failed = room || word < MINIMUM_WORD_BLOCKS;
 		printf("  %s: a room of %d decibels after ten seconds of the mute switch: %d blocks of 250 taken for speech, "
-			"and %d of 50 of a word\n", room || word < 40 ? "FAIL" : "ok  ", level, room, word);
-		bad |= room || word < 40;
+			"and %d of 50 of a word\n", failed ? "FAIL" : "ok  ", level, room, word);
+		bad |= failed;
 	}
 	port_voice_out_kind = port_voice_sound_device;
 	if (!earpiece_runs_dry())

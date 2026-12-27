@@ -195,8 +195,23 @@ int PORT_NET_CALL port_net_receive(int s, void *buffer, int length)
 	return read < 0 ? port_net_failed() : (int)read;
 }
 
-/* a datagram is the header and the game's bytes, gathered and scattered
-   in one call each, so neither is copied */
+/* Describe a datagram without copying its header or payload. Send uses
+   the destination's length and receive offers room for any source. */
+static void port_net_frame_message(struct msghdr *message, struct iovec parts[2],
+	union port_net_host_address *host, socklen_t host_length,
+	const struct port_net_frame *frame, const void *buffer, int length)
+{
+	parts[0].iov_base = (void *)frame;
+	parts[0].iov_len = PORT_NET_FRAME_SIZE;
+	parts[1].iov_base = (void *)buffer;
+	parts[1].iov_len = (size_t)length;
+	memset(message, 0, sizeof(*message));
+	message->msg_name = &host->any;
+	message->msg_namelen = host_length;
+	message->msg_iov = parts;
+	message->msg_iovlen = 2;
+}
+
 int port_net_host_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
 	int length, const struct port_net_address *to)
 {
@@ -207,15 +222,7 @@ int port_net_host_send_frame(int s, const struct port_net_frame *frame, const vo
 	ssize_t sent;
 	if (!host_length)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	parts[0].iov_base = (void *)frame;
-	parts[0].iov_len = PORT_NET_FRAME_SIZE;
-	parts[1].iov_base = (void *)buffer;
-	parts[1].iov_len = (size_t)length;
-	memset(&message, 0, sizeof(message));
-	message.msg_name = &host.any;
-	message.msg_namelen = host_length;
-	message.msg_iov = parts;
-	message.msg_iovlen = 2;
+	port_net_frame_message(&message, parts, &host, host_length, frame, buffer, length);
 	sent = sendmsg(s, &message, MSG_NOSIGNAL);
 	if (sent < 0)
 		return port_net_failed();
@@ -230,15 +237,7 @@ int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
 	struct msghdr message;
 	ssize_t read;
 	memset(&host, 0, sizeof(host));
-	parts[0].iov_base = frame;
-	parts[0].iov_len = PORT_NET_FRAME_SIZE;
-	parts[1].iov_base = buffer;
-	parts[1].iov_len = (size_t)length;
-	memset(&message, 0, sizeof(message));
-	message.msg_name = &host.any;
-	message.msg_namelen = sizeof(host);
-	message.msg_iov = parts;
-	message.msg_iovlen = 2;
+	port_net_frame_message(&message, parts, &host, sizeof(host), frame, buffer, length);
 	read = recvmsg(s, &message, no_wait ? MSG_DONTWAIT : 0);
 	if (read < 0)
 		return port_net_failed();

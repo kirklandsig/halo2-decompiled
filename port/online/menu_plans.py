@@ -165,9 +165,11 @@ SIGN_IN_SCREEN = "c_4way_signin_screen"
 BROWSER_SCREEN = "c_network_squad_browser_screen"
 MENU_RESULTS = (("c_campaign_options_dialog", 0), ("c_gamertag_select_screen", 1), (SIGN_IN_SCREEN, None),
                 ("c_settings_screen", 4))
-TO_MAIN_MENU = [
-    ("press", "c_press_start_screen", "start-button", 3),
+TO_PROFILE = [
+    ("press", PROFILE_TITLE, "start-button", 3),
     ("profile",),                                                # the list of profiles: a saved one, or a new one and its name
+]
+TO_MAIN_MENU = TO_PROFILE + [
     ("accounts", None, "a-button", 2),                           # the list of accounts: "Don't sign in"
 ]
 TO_SYSTEM_LINK = TO_MAIN_MENU + [
@@ -213,9 +215,7 @@ PLANS = {
     # the title's list of profiles alone, and whatever the game opens after
     # it for 60 s (a profile that remembers an account, with the
     # console's automatic sign-in on, goes to the sign-in at once)
-    "title-profile": [
-        ("press", "c_press_start_screen", "start-button", 3),
-        ("profile",),
+    "title-profile": TO_PROFILE + [
         ("stay", 60),
     ],
     # the sign-in and what the game makes of its end (with the

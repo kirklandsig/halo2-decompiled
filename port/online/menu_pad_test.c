@@ -7,7 +7,7 @@
 #include <string.h>
 #include <time.h>
 
-static int polls, offset_ok, refused, retry;
+static int polls, offset_ok, refused, sleep_attempts;
 static int free_port;                 /* what a claim gives: -1, none is free */
 
 static char crlf_lines[] = "pad 1 plug\r\npad 1 plug\r\n";
@@ -36,7 +36,7 @@ static int pause_for(const struct timespec *duration, struct timespec *left)
 {
 	if (polls == 2)
 		pthread_exit(NULL);
-	if (refused && !retry++)
+	if (refused && !sleep_attempts++)
 	{
 		errno = EINVAL;
 		return -1;
@@ -151,7 +151,7 @@ int main(void)
 	refused = 1;
 	menu_pad_sleep(0.001);
 	refused = 0;
-	printf("%s stop on a permanent sleep error\n", retry == 1 ? "PASS" : "FAIL");
+	printf("%s stop on a permanent sleep error\n", sleep_attempts == 1 ? "PASS" : "FAIL");
 	if (pthread_create(&thread, NULL, read_pad, NULL))
 		return 2;
 	menu_pad_line(line);
@@ -164,5 +164,5 @@ int main(void)
 		fprintf(stderr, "FAIL tap duration or steering release\n");
 	int told = no_port_is_told();
 	printf("%s no port free for a second gamepad\n", told ? "PASS" : "FAIL");
-	return !tapped || !offset_ok || retry != 1 || !told || !released;
+	return !tapped || !offset_ok || sleep_attempts != 1 || !told || !released;
 }

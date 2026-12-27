@@ -98,13 +98,12 @@ int PORT_TEST_CALL port_test_close(int s)
 static int port_test_udp_free(unsigned int port)
 {
 	struct sockaddr_in address;
-	int s = socket(AF_INET, SOCK_DGRAM, 0), result;
-	if (s < 0 || port > 0xffff)
-	{
-		if (s >= 0)
-			close(s);
+	int s, result;
+	if (port > 0xffff)
 		return 0;
-	}
+	s = socket(AF_INET, SOCK_DGRAM, 0);
+	if (s < 0)
+		return 0;
 	memset(&address, 0, sizeof(address));
 	address.sin_family = AF_INET;
 	address.sin_port = htons((unsigned short)port);

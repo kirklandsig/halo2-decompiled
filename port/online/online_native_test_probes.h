@@ -101,12 +101,12 @@ static void qos_listen(void)
 static XNQOS *qos_two_targets(void)
 {
 	XNQOS *probe = NULL;
-	unsigned asked = port_net_milliseconds();
+	const unsigned start = port_net_milliseconds();
 	check(XNetQosLookup(2, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && probe &&
 		probe->cxnqos == 2 && probe->axnqosinfo[0].cProbesXmit == 1, "a lookup of two targets: 0, a result, one probe out");
 	check(qos_wait(probe, 4000), "it completes (qos_is_complete), the unanswered target too");
-	asked = port_net_milliseconds() - asked;
-	check(asked >= 1900 && asked < 3000, "after 2 seconds");
+	const unsigned elapsed = port_net_milliseconds() - start;
+	check(elapsed >= 1900 && elapsed < 3000, "after 2 seconds");
 	if (probe && probe->cxnqosPending == 0)
 	{
 		const XNQOSINFO *info = &probe->axnqosinfo[0];
@@ -251,7 +251,7 @@ static void qos_port_taken(void)
 	XNetCleanup();
 	long other = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 	test_socket_address probe_port = test_ipv4(0, 1002);
-	check(other != -1 && bind(other, (const sockaddr *)&probe_port, 0x10) == 0, "another socket has the probe port");
+	check(other != -1 && bind(other, (const sockaddr *)&probe_port, test_ipv4_size) == 0, "another socket has the probe port");
 	XNetStartupParams parameters = test_parameters();
 	XNetStartup(&parameters);
 	check(XNetRegisterKey(&qos_test.kid, &qos_test.key) == 0 &&

@@ -29,7 +29,7 @@ struct wave_block
 
 #define WAVE_DONE 0x1
 #define WAVE_PREPARED 0x2
-#define WAVE_OUT 0x10
+#define WAVE_IN_QUEUE 0x10
 #define WAVE_ROOM 16                   /* the blocks a device holds at most */
 /* the blocks that the headset keeps out (voice_sound_windows.c): all of them, or 60 ms to play */
 #define WAVE_HEADSET_RECORDS 4
@@ -117,7 +117,7 @@ static int wave_waits(void *stream)
 /* Mark a returned block done without losing its prepared flag. */
 static void wave_mark_done(struct wave_block *block)
 {
-	block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+	block->flags = (block->flags & ~(unsigned long)WAVE_IN_QUEUE) | WAVE_DONE;
 }
 
 /* gives the oldest block back, as done; called with the lock held */
@@ -211,7 +211,7 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 /* a block made ready to be handed over, or let go again; not while it is out */
 static unsigned int wave_prepare(struct wave_block *block, unsigned int size, int on)
 {
-	if (!block || size != sizeof(*block) || (block->flags & WAVE_OUT))
+	if (!block || size != sizeof(*block) || (block->flags & WAVE_IN_QUEUE))
 		return 1;
 	block->flags = on ? WAVE_PREPARED : 0;
 	return 0;
@@ -223,7 +223,7 @@ static unsigned int wave_hand_over(struct wave_device *device, struct wave_block
 {
 	unsigned int result = 1;
 	if (!device || device->recording != recording || !block || size != sizeof(*block) ||
-		!(block->flags & WAVE_PREPARED) || (block->flags & WAVE_OUT))
+		!(block->flags & WAVE_PREPARED) || (block->flags & WAVE_IN_QUEUE))
 		return 1;
 	if (wave_gone() == wave_refuses)
 		return WAVE_NO_DRIVER;
@@ -233,7 +233,7 @@ static unsigned int wave_hand_over(struct wave_device *device, struct wave_block
 		if (!recording)
 			fflush(device->file);
 		device->taken += block->length;
-		block->flags = (block->flags & ~(unsigned long)WAVE_DONE) | WAVE_OUT;
+		block->flags = (block->flags & ~(unsigned long)WAVE_DONE) | WAVE_IN_QUEUE;
 		device->waiting[device->count++] = block;
 		result = 0;
 	}

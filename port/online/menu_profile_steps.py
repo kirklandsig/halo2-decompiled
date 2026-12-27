@@ -5,7 +5,8 @@ Start at accounts_step for the account list. Planner in menu_planner.py
 inherits both methods and keeps the state they use between calls."""
 from menu_plans import (CHANGE_WAIT, MENU_SETTLE, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
                         PROFILE_NAME, PROFILE_TASK, PROFILE_TITLE)
-from menu_screens import AccountList, PROFILE_ACCOUNTS, PROFILE_LIST, ProfileList
+from menu_screens import (AccountList, PROFILE_ACCOUNTS, PROFILE_LIST, ProfileList,
+                          create_profile_position, is_cached_profile_index)
 
 
 def profile_focus(view):
@@ -24,9 +25,6 @@ class ProfileSteps:
         list has more items than it shows. The caller then scrolls down.
         Otherwise return (None, reason) if the selection is impossible."""
         items, focus = view["items"], view["focus"]
-        # the drive's own profiles: not "create new profile", and not the game's cached "Default"
-        # (bit 21 of the file index: saved_game_list_by_type's cached locations)
-        saved = [i for i, item in enumerate(items) if item["index"] is not None and not (item["index"] >> 21) & 1]
         if self.profile_name is not None:
             named = [i for i, item in enumerate(items) if item["name"] == self.profile_name]
             if named:
@@ -35,11 +33,15 @@ class ProfileSteps:
                 return None, "more"      # not shown yet: the list holds more than its items show
             return None, "no item of the list is named %r" % self.profile_name
         if self.profile_want == "new":
-            new = [i for i, item in enumerate(items) if item["index"] is None]
-            return (new[0], None) if new else \
-                (None, "the list has no \"create new profile\" (profile_list_rebuild leaves it out while a session "
-                       "is not ready)")
+            new = create_profile_position(items)
+            if new is None:
+                return None, ('the list has no "create new profile" (profile_list_rebuild leaves it out while a session '
+                              'is not ready)')
+            return new, None
         if self.profile_want == "kept":
+            # Only profiles on the drive qualify. Skip the create entry and the cached Default.
+            saved = [i for i, item in enumerate(items)
+                     if item["index"] is not None and not is_cached_profile_index(item["index"])]
             if focus in saved:
                 return focus, None
             return (saved[0], None) if saved else (None, "the list has no saved profile of the drive")
@@ -227,8 +229,8 @@ class ProfileSteps:
             self.profile = ["title", screens, t, 1]
 
     def after_title(self, t, screens):
-        """START on the title: the list again, for the item under the first, or after
-        an automatic sign-in's Cancel for the same profile."""
+        """Try the second item when the list reopens after cancelling a name.
+        After cancelling automatic sign-in, repeat the profile selection instead."""
         if PROFILE_LIST not in screens:
             return
         if self.profile[0] == "title":

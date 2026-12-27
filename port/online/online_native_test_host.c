@@ -91,24 +91,25 @@ int PORT_TEST_CALL port_test_codec_recovers(void)
 	static struct port_voice_decoder spoiled, fresh;
 	unsigned char frame[PORT_VOICE_CODEC_BYTES];
 	short speech[PORT_VOICE_CODEC_SAMPLES], heard[PORT_VOICE_CODEC_SAMPLES];
+	const int frames_per_second = PORT_VOICE_CODEC_RATE / PORT_VOICE_CODEC_SAMPLES;
 	double after = 0, alone = 0;
 	int i, n;
 	port_voice_encoder_start(&encoder);
 	port_voice_decoder_start(&spoiled);
 	port_voice_decoder_start(&fresh);
 	memset(frame, 0xff, sizeof(frame));
-	for (n = 0; n < 3000; n++)
+	for (n = 0; n < 60 * frames_per_second; n++)
 		port_voice_decode(&spoiled, frame, heard);
-	for (n = 0; n < 100; n++)
+	for (n = 0; n < 2 * frames_per_second; n++)
 	{
 		for (i = 0; i < PORT_VOICE_CODEC_SAMPLES; i++)
 			speech[i] = (short)(8000 * sin((n * PORT_VOICE_CODEC_SAMPLES + i) * 6.28318530718 * 200 / PORT_VOICE_CODEC_RATE));
 		port_voice_encode(&encoder, speech, frame);
 		port_voice_decode(&spoiled, frame, heard);
-		for (i = 0; n >= 50 && i < PORT_VOICE_CODEC_SAMPLES; i++)
+		for (i = 0; n >= frames_per_second && i < PORT_VOICE_CODEC_SAMPLES; i++)
 			after += (double)heard[i] * heard[i];
 		port_voice_decode(&fresh, frame, heard);
-		for (i = 0; n >= 50 && i < PORT_VOICE_CODEC_SAMPLES; i++)
+		for (i = 0; n >= frames_per_second && i < PORT_VOICE_CODEC_SAMPLES; i++)
 			alone += (double)heard[i] * heard[i];
 	}
 	return alone > 0 && after > alone / 2 && after < alone * 2;

@@ -4,11 +4,10 @@
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SOCKETS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SOCKETS_H
 
-/* 0x17 is the console's IPv6, with addresses of 0x1c bytes; only where the host
-   has the loopback address */
+/* Test IPv6 datagrams where the host has an IPv6 loopback address. */
 static void datagrams_on_ipv6(void)
 {
-	long v6 = nonblocking_socket(0x17, SOCK_DGRAM, IPPROTO_UDP);
+	long v6 = nonblocking_socket(test_ipv6_family, SOCK_DGRAM, IPPROTO_UDP);
 	if (v6 == -1)
 	{
 		printf("note: no IPv6 sockets on this host; IPv6 checks skipped\n");
@@ -16,9 +15,9 @@ static void datagrams_on_ipv6(void)
 	}
 	test_socket_address six;
 	memset(&six, 0, sizeof(six));
-	six.family = 0x17;
+	six.family = test_ipv6_family;
 	six.ipv6_address[7] = htons(1);
-	if (bind(v6, (const sockaddr *)&six, 0x1c) != 0)
+	if (bind(v6, (const sockaddr *)&six, test_ipv6_size) != 0)
 	{
 		printf("note: no IPv6 loopback address on this host; IPv6 checks skipped\n");
 		closesocket(v6);
@@ -26,21 +25,22 @@ static void datagrams_on_ipv6(void)
 	}
 	/* the port the host chose is not known to the game's calls, so send to
 	   a second socket on a free port */
-	long v6b = nonblocking_socket(0x17, SOCK_DGRAM, IPPROTO_UDP);
+	long v6b = nonblocking_socket(test_ipv6_family, SOCK_DGRAM, IPPROTO_UDP);
 	unsigned short port_6 = 0;
 	check(port_test_free_udp_port(&port_6) == 0, "free port for IPv6");
 	six.port = htons(port_6);
-	check(v6b != -1 && bind(v6b, (const sockaddr *)&six, 0x1c) == 0, "IPv6 bind");
-	check(sendto(v6, "over six", 5, 0, (const sockaddr *)&six, 0x1c) == 5 && wait_readable(v6b, 2000), "IPv6 sendto");
+	check(v6b != -1 && bind(v6b, (const sockaddr *)&six, test_ipv6_size) == 0, "IPv6 bind");
+	check(sendto(v6, "over six", 5, 0, (const sockaddr *)&six, test_ipv6_size) == 5 && wait_readable(v6b, 2000),
+		"IPv6 sendto");
 	char buffer[64];
-	union { char bytes[0x1c]; test_socket_address address; } from;
+	test_socket_address from;
 	memset(&from, 0, sizeof(from));
 	int from_length = sizeof(from);
 	check(recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == 5 &&
-		from_length == 0x1c && from.address.family == 0x17 && from.address.ipv6_address[7] == htons(1),
+		from_length == test_ipv6_size && from.family == test_ipv6_family && from.ipv6_address[7] == htons(1),
 		"IPv6 recvfrom: 0x1c bytes, family 0x17");
-	from_length = 0x10;
-	check(sendto(v6, "over six", 5, 0, (const sockaddr *)&six, 0x1c) == 5 && wait_readable(v6b, 2000) &&
+	from_length = test_ipv4_size;
+	check(sendto(v6, "over six", 5, 0, (const sockaddr *)&six, test_ipv6_size) == 5 && wait_readable(v6b, 2000) &&
 		recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 && other_reason(),
 		"IPv6 sender in a 0x10-byte buffer fails");
 	closesocket(v6b);
@@ -79,16 +79,16 @@ static void datagram_options(long s)
 static void datagram_read(long a, long b, unsigned short port_b, const test_socket_address *to_a, int room, const char *what)
 {
 	char buffer[64];
-	union { char bytes[0x1c]; test_socket_address address; } from;
+	test_socket_address from;
 	int from_length = sizeof(from);
-	check(sendto(b, test_words, 11, 0, (const sockaddr *)to_a, 0x10) == 11, "sendto: all 11 bytes");
+	check(sendto(b, test_words, 11, 0, (const sockaddr *)to_a, test_ipv4_size) == 11, "sendto: all 11 bytes");
 	check(wait_readable(a, 2000), "select: the datagram is there");
 	memset(buffer, 0, sizeof(buffer));
 	memset(&from, 0xcc, sizeof(from));
 	int read = recvfrom(a, buffer, room, 0, (sockaddr *)&from, &from_length);
 	check(read == (room < 11 ? room : 11) && memcmp(buffer, test_words, read) == 0 && buffer[read] == 0, what);
-	check(from_length == 0x10 && from.address.family == AF_INET && from.address.port == htons(port_b) &&
-		from.address.ipv4_address == htonl(test_loopback), "recvfrom: the sender, as the console writes it");
+	check(from_length == test_ipv4_size && from.family == AF_INET && from.port == htons(port_b) &&
+		from.ipv4_address == htonl(test_loopback), "recvfrom: the sender, as the console writes it");
 	check(nothing_there(a), "recv: nothing more");
 }
 
@@ -101,11 +101,11 @@ static void datagram_to_nobody(long a, long b, unsigned short port_a, unsigned s
 	unsigned short port_c = 0;
 	check(port_test_free_udp_port(&port_c) == 0 && port_c != port_a && port_c != port_b, "a port nobody holds");
 	test_socket_address to_a = test_ipv4(test_loopback, port_a), to_nobody = test_ipv4(test_loopback, port_c);
-	check(sendto(a, test_words, 6, 0, (const sockaddr *)&to_nobody, 0x10) == 6, "sendto a port nobody holds: sent");
+	check(sendto(a, test_words, 6, 0, (const sockaddr *)&to_nobody, test_ipv4_size) == 6, "sendto a port nobody holds: sent");
 	port_test_sleep(50);
 	check(nothing_there(a), "the next read finds nothing, and fails no other way");
 	char buffer[64];
-	check(sendto(b, test_words, 11, 0, (const sockaddr *)&to_a, 0x10) == 11 && wait_readable(a, 2000) &&
+	check(sendto(b, test_words, 11, 0, (const sockaddr *)&to_a, test_ipv4_size) == 11 && wait_readable(a, 2000) &&
 		recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 11, "and the next datagram arrives");
 }
 
@@ -123,8 +123,8 @@ static void datagrams(void)
 
 	test_socket_address any = test_ipv4(0, port_a);
 	test_socket_address to_a = test_ipv4(test_loopback, port_a), to_b = test_ipv4(test_loopback, port_b);
-	check(bind(a, (const sockaddr *)&any, 0x10) == 0, "bind to any address");
-	check(bind(b, (const sockaddr *)&to_b, 0x10) == 0, "bind to the loopback address");
+	check(bind(a, (const sockaddr *)&any, test_ipv4_size) == 0, "bind to any address");
+	check(bind(b, (const sockaddr *)&to_b, test_ipv4_size) == 0, "bind to the loopback address");
 
 	/* transport_endpoint_receive_from 0xb5060: nothing there yet is "try again" (-2) */
 	check(nothing_there(a), "recvfrom with nothing there: WSAEWOULDBLOCK");
@@ -134,11 +134,12 @@ static void datagrams(void)
 
 	/* the other way, from the socket bound to any address */
 	char buffer[64];
-	check(sendto(a, test_words, 6, 0, (const sockaddr *)&to_b, 0x10) == 6 && wait_readable(b, 2000) &&
+	check(sendto(a, test_words, 6, 0, (const sockaddr *)&to_b, test_ipv4_size) == 6 && wait_readable(b, 2000) &&
 		recvfrom(b, buffer, sizeof(buffer), 0, NULL, NULL) == 6, "sendto and recvfrom with no sender asked for");
 	datagram_to_nobody(a, b, port_a, port_b);
 
-	check(sendto(b, test_words, 4, 1, (const sockaddr *)&to_a, 0x10) == -1 && other_reason(), "flags other than 0 are not taken");
+	check(sendto(b, test_words, 4, 1, (const sockaddr *)&to_a, test_ipv4_size) == -1 && other_reason(),
+		"flags other than 0 are not taken");
 	check(sendto(b, test_words, 4, 0, (const sockaddr *)&to_a, 8) == -1 && other_reason(), "a short address is not taken");
 	check(closesocket(a) == 0 && closesocket(b) == 0, "closesocket");
 	check(closesocket(a) == -1 && other_reason(), "closesocket on a closed socket fails");
@@ -158,7 +159,7 @@ static void streams(void)
 	long s = nonblocking_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	check(s != -1, "TCP socket, non-blocking");
 	test_socket_address to = test_ipv4(test_loopback, port);
-	int result = connect(s, (const sockaddr *)&to, 0x10);
+	int result = connect(s, (const sockaddr *)&to, test_ipv4_size);
 	check(result == 0 || WSAGetLastError() == WSAEWOULDBLOCK, "connect: made, or being made");
 	check(test_connection(s, 2000) == 1, "select: in the write set, not the error set");
 	int far = port_test_accept(listener);
@@ -178,7 +179,7 @@ static void streams(void)
 	/* the far end goes away: transport_endpoint_receive 0xb4fa0 reads 0, and
 	   writing fails without stopping the program */
 	s = nonblocking_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-	connect(s, (const sockaddr *)&to, 0x10);
+	connect(s, (const sockaddr *)&to, test_ipv4_size);
 	check(test_connection(s, 2000) == 1, "second connection made");
 	far = port_test_accept(listener);
 	port_test_close(far);
@@ -200,7 +201,7 @@ static void streams(void)
 	   in the error set */
 	port_test_close(listener);
 	s = nonblocking_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-	result = connect(s, (const sockaddr *)&to, 0x10);
+	result = connect(s, (const sockaddr *)&to, test_ipv4_size);
 	bool refused;
 	if (result == 0)
 		refused = false;
