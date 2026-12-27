@@ -30,7 +30,15 @@ enum
 
 enum { _ai_sound_dialogue = 1 };
 
-enum { _dialogue_vehicle_upright = 0x55 };
+/* Events that more than one file names. The number selects a group of rules in the dialogue tag. */
+enum
+{
+	_dialogue_vehicle_upright = 0x55,
+	_dialogue_reached_cover = 0x8a,
+	_dialogue_ranged_attack = 0x96,
+	_dialogue_allegiance_change = 0xc2,
+	_dialogue_alliance_at_peace = 0xc4
+};
 
 /* The speaker can send this message to listeners with a line. In an object report,
    target_index names the object. An invitation to act together starts at target_index and uses

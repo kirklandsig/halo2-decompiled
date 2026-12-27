@@ -44,6 +44,16 @@ CHECK_OFFSET(s_vocalization_context, rule_group_index, 0x0);
 CHECK_OFFSET(s_vocalization_context, target_index, 0x4);
 CHECK_OFFSET(s_vocalization_context, listener_event, 0x8);
 
+/* Priorities with a rule of their own, as s_unit_dialogue_request explains. */
+enum
+{
+	k_first_protected_line_priority = 10,
+	k_wait_for_notification_priority = 12,
+	k_immediate_dialogue_priority = 13, /* from here on a line goes to the unit without waiting in the queue */
+	k_last_tie_interrupt_priority = 14,
+	k_dead_speaker_priority = 15
+};
+
 /* A line for a unit to speak. unit_dialogue_start copies it over the current line without comparing priorities.
    unit_dialogue_can_start and the vocalization queue make that comparison first, but a sound that a unit
    adopts skips it. Higher priority wins. Priorities 13 and 14 also win ties. A pain cry (12) waits for

@@ -37,7 +37,7 @@ static void port_test(void)
 	static s_loaded_scenario scenario;
 	static s_path_object_sectors way;
 	static s_path_object_node node;
-	static s_pair_table table;
+	static s_path_sector_and_object_table table;
 	static s_structure_bsp_tag level;
 	s_pathfinding_object *lift = (s_pathfinding_object *)memory_before_a_wall(sizeof(s_pathfinding_object));
 
@@ -54,7 +54,7 @@ static void port_test(void)
 	level.pathfinding = (s_pathfinding_data *)&table;
 	g_loaded_level_section = &level;
 	g_scenario = &scenario;
-	g_path_node_bindings = (s_output_entry *)memory_before_a_wall(k_path_node_binding_count * sizeof(s_output_entry));
+	g_path_node_bindings = (s_path_node_binding *)memory_before_a_wall(k_path_node_binding_count * sizeof(s_path_node_binding));
 
 	limit_check(finds(0, 1) && finds(ROOM - 1, ROOM), "the way over the first lift and over the 2,000th is found");
 	limit_check(!finds(5, 5), "one that the level does not have is not");

@@ -2351,7 +2351,7 @@ void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, 
 	{
 		dialogue_state->playing_sound_index = playing_sound_index;
 		dialogue_state->started = 1;
-		vocalization_on_playback_start(NONE, unit_index, NONE, (long const *)&dialogue_state->request.context);
+		vocalization_on_playback_start(NONE, unit_index, NONE, &dialogue_state->request.context);
 	}
 }
 
@@ -2455,7 +2455,7 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 				dialogue_state->playing_sound_index = sound_play_on_marker(unit_index, _marker_head, &sound);
 			}
 			vocalization_on_playback_start(dialogue_state->request.record_index, unit_index, dialogue_state->request.entry_word,
-				(long const *)&dialogue_state->request.context);
+				&dialogue_state->request.context);
 			dialogue_state->started = true;
 		}
 		// Count down notification and playback together. The pause begins after playback.

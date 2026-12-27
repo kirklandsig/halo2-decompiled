@@ -198,7 +198,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 						break;
 					}
 					rule.subject = _vocalization_subject_target;
-					vocalization_evaluate_rule(table, (byte const *)&rule, speaker_index, listener ? listener_index : NONE,
+					vocalization_evaluate_rule(table, &rule, speaker_index, listener ? listener_index : NONE,
 						record_index, NONE, _vocalization_any, NONE, NONE, NONE, candidates, (short *)&candidate_count);
 				}
 				else if ((reply->flags & k_reply_uses_listener_event_flag) && reply->event_type != NONE &&

@@ -60,7 +60,8 @@ struct s_path_object_sectors
 	s_path_object_node *nodes;
 };
 
-struct s_pair_table
+// The pathfinding data of the loaded part of the level, as far as this file reads it.
+struct s_path_sector_and_object_table
 {
 	long count;
 	s_path_sector_flags *sectors;
@@ -69,19 +70,19 @@ struct s_pair_table
 	s_path_object_sectors *objects;
 };
 
-s_output_entry *g_path_node_bindings;
+s_path_node_binding *g_path_node_bindings;
 
 /* Returns the binding for a node number, or an entry with no object if the number is out of range.
    The level supplies the numbers. The console does not check that they have entries. */
-static s_output_entry *path_node_binding_at(short index)
+static s_path_node_binding *path_node_binding_at(short index)
 {
-	static s_output_entry nobody = { NONE };
+	static s_path_node_binding nobody = { NONE };
 	return index >= 0 && index < k_path_node_binding_count ? &g_path_node_bindings[index] : &nobody;
 }
 
 // Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false.
 // @retail 0x2101d0
-bool path_bind_object_nodes(s_pair_table *table, long object_index)
+bool path_bind_object_nodes(s_path_sector_and_object_table *table, long object_index)
 {
 	s_pathfinding_object *object = (s_pathfinding_object *)OBJECT_DATUM_AT(object_index);
 	short pathfinding_index = NONE;
@@ -118,7 +119,7 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 							continue;
 						}
 #endif
-						s_output_entry *output = &g_path_node_bindings[node->binding_index];
+						s_path_node_binding *output = &g_path_node_bindings[node->binding_index];
 
 						output->node_index = i;
 						output->object_index = object_index;
@@ -149,7 +150,7 @@ short path_get_object_node_index(long object_index, long bsp_key)
 
 	if (structure->pathfinding_count > 0 && structure->pathfinding)
 	{
-		s_pair_table *table = (s_pair_table *)structure->pathfinding;
+		s_path_sector_and_object_table *table = (s_path_sector_and_object_table *)structure->pathfinding;
 		s_pathfinding_object *object = (s_pathfinding_object *)OBJECT_DATUM_AT(object_index);
 		short pathfinding_index = NONE;
 
@@ -196,7 +197,7 @@ inline short path_get_sector_node_index(long sector_index)
 
 	if (structure->pathfinding_count > 0 && structure->pathfinding)
 	{
-		s_pair_table *table = (s_pair_table *)structure->pathfinding;
+		s_path_sector_and_object_table *table = (s_path_sector_and_object_table *)structure->pathfinding;
 
 		if (sector_index >= 0 && sector_index < table->count)
 		{
@@ -297,9 +298,9 @@ bool path_node_point_to_world(short output_index, point3f const *point, point3f 
 	if (output_index != NONE)
 	{
 #if GAME_BUILD
-		s_output_entry *output = path_node_binding_at(output_index);
+		s_path_node_binding *output = path_node_binding_at(output_index);
 #else
-		s_output_entry *output = &g_path_node_bindings[output_index];
+		s_path_node_binding *output = &g_path_node_bindings[output_index];
 #endif
 
 		if (output->object_index != NONE)
@@ -415,9 +416,9 @@ bool path_node_vector_to_world(short output_index, vector3f const *vector, vecto
 	if (output_index != NONE)
 	{
 #if GAME_BUILD
-		s_output_entry *output = path_node_binding_at(output_index);
+		s_path_node_binding *output = path_node_binding_at(output_index);
 #else
-		s_output_entry *output = &g_path_node_bindings[output_index];
+		s_path_node_binding *output = &g_path_node_bindings[output_index];
 #endif
 
 		if (output->object_index != NONE)
@@ -463,9 +464,9 @@ bool path_node_point_from_world(short output_index, point3f const *point, point3
 	if (output_index != NONE)
 	{
 #if GAME_BUILD
-		s_output_entry *output = path_node_binding_at(output_index);
+		s_path_node_binding *output = path_node_binding_at(output_index);
 #else
-		s_output_entry *output = &g_path_node_bindings[output_index];
+		s_path_node_binding *output = &g_path_node_bindings[output_index];
 #endif
 
 		if (output->object_index != NONE)
@@ -511,9 +512,9 @@ bool path_node_vector_from_world(short output_index, vector3f const *vector, vec
 	if (output_index != NONE)
 	{
 #if GAME_BUILD
-		s_output_entry *output = path_node_binding_at(output_index);
+		s_path_node_binding *output = path_node_binding_at(output_index);
 #else
-		s_output_entry *output = &g_path_node_bindings[output_index];
+		s_path_node_binding *output = &g_path_node_bindings[output_index];
 #endif
 
 		if (output->object_index != NONE)
@@ -651,10 +652,10 @@ void path_rebuild_node_bindings(void)
 		count = k_path_placed_object_limit;
 	}
 #endif
-	s_pair_table *table = NULL;
+	s_path_sector_and_object_table *table = NULL;
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	if (structure->pathfinding_count > 0)
-		table = (s_pair_table *)structure->pathfinding;
+		table = (s_path_sector_and_object_table *)structure->pathfinding;
 	for (long i = 0; i < k_path_node_binding_count; i++)
 		g_path_node_bindings[i].object_index = NONE;
 	if (table)

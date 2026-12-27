@@ -4,9 +4,13 @@
 #ifndef AI_TEAM_SIDES_H
 #define AI_TEAM_SIDES_H
 
+/* The campaign teams have the numbers of their names in g_hs_team_names (hs_evaluation.cpp). */
 enum
 {
 	k_ai_player_team = 1,
+	k_ai_human_team = 2,
+	k_ai_covenant_team = 3,
+	k_ai_prophet_team = 7,
 	_ai_side_player = 0,
 	_ai_side_other = 1,
 	k_ai_side_count = 2

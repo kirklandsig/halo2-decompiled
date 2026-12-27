@@ -55,7 +55,6 @@ enum
 	k_peek_hit_minimum_seconds = 2,
 	k_peek_hit_delay_choices = 3,
 	_line_going_to_cover = 0x47,
-	_line_reached_cover = 0x8a,
 	_firing_position_cover = 2,
 	_firing_position_vehicle_reposition = 7,
 	_vehicle_trick_none = 0,
@@ -1123,7 +1122,7 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 					(unit_index = actor->unit_index, !unit_animation_blocks_new_action(unit_index))))
 			{
 				if (node)
-					ai_dialogue_request_actor_line(_line_reached_cover, actor_index, NULL, node->object_index, NONE);
+					ai_dialogue_request_actor_line(_dialogue_reached_cover, actor_index, NULL, node->object_index, NONE);
 				if (!state->has_requested_reload)
 				{
 					unit_request_by_type(actor->unit_index, _unit_request_reload_0);

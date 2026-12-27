@@ -34,7 +34,6 @@
 enum
 {
 	k_combat_child_count = 27,
-	_dialogue_ranged_attack = 0x96,
 	_first_weapon_range_override = 1,
 	_second_weapon_range_override = 2,
 	_aim_origin_near_ground = 0

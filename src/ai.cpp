@@ -92,7 +92,7 @@ enum e_dialogue_threat_level
 
 enum
 {
-	k_path_node_bindings_size = k_path_node_binding_count * (long)sizeof(s_output_entry),
+	k_path_node_bindings_size = k_path_node_binding_count * (long)sizeof(s_path_node_binding),
 	k_firing_position_owner_buckets = 0x400,
 	k_ai_trigger_latched_flags_size = 0x20,
 	k_maximum_clumps = 20,
@@ -479,7 +479,7 @@ __declspec(noinline) hash_table *fixed_hash_table_allocate(char const *name, lon
 void actor_storage_initialize(void)
 {
 	g_actors = data_new_inlined("actor", k_maximum_actors, sizeof(s_actor_view), 0, g_game_state_allocator);
-	g_path_node_bindings = (s_output_entry *)game_state_reserve_block(NULL, NULL, k_path_node_bindings_size);
+	g_path_node_bindings = (s_path_node_binding *)game_state_reserve_block(NULL, NULL, k_path_node_bindings_size);
 	g_firing_position_owners = (s_firing_position_owner_table *)fixed_hash_table_allocate(
 		"actor firing-position owners", sizeof(long), k_firing_position_owner_buckets,
 		(dword (__stdcall *)(void const *))firing_position_hash_owner_key,

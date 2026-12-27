@@ -15,15 +15,6 @@
 #include "object_tag_definitions.h"
 #include "vocalization_records.h"
 
-// The vocalization queue applies the same interruption rules before starting a queued line.
-enum
-{
-	k_first_protected_line_priority = 10,
-	k_wait_for_notification_priority = 12,
-	k_last_tie_interrupt_priority = 14,
-	k_dead_speaker_priority = 15
-};
-
 #define UNIT_DIALOGUE_STATE(unit) ((s_unit_dialogue_state *)((byte *)(unit) + (unit)->dialogue_offset))
 #define DIALOGUE_DEFINITION(index) ((s_dialogue_definition_sounds *)g_tag_instances[(index) & 0xffff].bytes)
 
@@ -141,7 +132,8 @@ bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
 	if (!TEST_FIELD_BIT(unit->body_depleted) || priority == k_dead_speaker_priority)
 	{
 		// Higher priority wins. Priorities 13 and 14 also win ties. Pain cries (12) can interrupt
-		// priorities 10 and 11 only after listeners have been notified.
+		// priorities 10 and 11 only after listeners have been notified. The vocalization queue applies
+		// the same rules before starting a queued line.
 		short current = state->request.priority;
 		if (!current)
 			result = true;

@@ -25,8 +25,7 @@ enum
 {
 	_incident_single = 0,
 	_incident_triple = 1,
-	_incident_subtract_one = 2,
-	_dialogue_alliance_at_peace = 0xc4
+	_incident_subtract_one = 2
 };
 
 s_game_allegiance_globals *g_game_allegiance_globals;

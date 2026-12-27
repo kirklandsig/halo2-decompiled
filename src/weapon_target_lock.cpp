@@ -32,9 +32,9 @@ CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
 // Gets the object and target marker the unit aims at if it can lock on.
 // A lock requires full primary aim strength and a model target marker that allows locking on.
 // @retail 0x1061c0
-bool unit_get_lock_on_target(long object_index, long *out_object_index, byte *out_marker_index)
+bool unit_get_lock_on_target(long unit_index, long *out_object_index, byte *out_marker_index)
 {
-	s_unit_aim_target *aim = &UNIT_RECORD_AT(object_index)->aim_target;
+	s_unit_aim_target *aim = &UNIT_RECORD_AT(unit_index)->aim_target;
 	bool result = false;
 
 	*out_object_index = NONE;
@@ -68,9 +68,9 @@ bool unit_get_lock_on_target(long object_index, long *out_object_index, byte *ou
 
 // Gets the target the weapon was given within the last second, if it still exists.
 // @retail 0x106280
-bool weapon_get_recent_target(long object_index, long *out_object_index, byte *out_marker_index)
+bool weapon_get_recent_target(long weapon_index, long *out_object_index, byte *out_marker_index)
 {
-	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(object_index);
+	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(weapon_index);
 	s_game_time_globals *time = g_game_time_globals;
 	long now = time->game_time;
 	bool result = false;
@@ -136,9 +136,9 @@ bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 // Tells whether the first trigger charges when held and is fully charged now.
 // With ignore_charge_state set, the trigger need not be charged.
 // @retail 0x106400
-bool weapon_charges_on_hold(long object_index, bool ignore_charge_state)
+bool weapon_charges_on_hold(long weapon_index, bool ignore_charge_state)
 {
-	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(object_index);
+	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(weapon_index);
 	s_weapon_definition *definition = (s_weapon_definition *)TAG_DATA(weapon->definition_index);
 	bool result = false;
 

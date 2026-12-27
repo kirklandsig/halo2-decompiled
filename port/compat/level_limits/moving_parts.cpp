@@ -12,7 +12,7 @@ static long told;
 extern "C" void __cdecl port_game_note(char const *) { told++; }
 
 static s_path_object_node node;
-static s_pair_table table;
+static s_path_sector_and_object_table table;
 
 /* The object that stands behind the last number, when the lift's floor has this one. */
 static long last_has(short number)
@@ -43,7 +43,7 @@ static void port_test(void)
 	way.nodes = &node;
 	table.object_count = 1;
 	table.objects = &way;
-	g_path_node_bindings = (s_output_entry *)memory_before_a_wall(ROOM * sizeof(s_output_entry));
+	g_path_node_bindings = (s_path_node_binding *)memory_before_a_wall(ROOM * sizeof(s_path_node_binding));
 
 	limit_check(last_has(ROOM - 1) == LIFT && told == 0, "the part with number 99 has its place");
 	limit_check(path_node_point_to_world(NONE, &point, &place) && place.y == 2.0f, "a point on the ground is in the world already");

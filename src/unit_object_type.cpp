@@ -351,7 +351,6 @@ enum
 	k_unit_camouflage_toggle = 0x8000,
 	k_unit_entry_marker_count = 4,
 	k_unit_death_cleanup_seconds = 10,
-	k_dead_speaker_priority = 0xf,
 	k_unit_drop_both_weapons = 8,
 	k_unit_hit_lethal_region = 0x8000000,
 	k_forced_primary_fire = 1 << _unit_input_main_primary_bit,

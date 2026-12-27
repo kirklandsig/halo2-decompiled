@@ -48,6 +48,7 @@ enum string_handle
 	_unit_function_boost = 0x5000581,
 
 	/* Dialogue gesture slots in g_vocalization_animation_table. */
+	_animation_gesture_directed_1 = 0x900077e,
 	_animation_gesture_immediate_2 = 0x5000768,
 	_animation_gesture_directed_5 = 0x5000769,
 	_animation_gesture_directed_6 = 0x500076a,

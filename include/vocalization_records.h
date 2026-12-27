@@ -17,7 +17,6 @@ enum
 	k_vocalization_type_limit = 500,
 	k_first_player_representation = 0,
 	k_second_player_representation = 1,
-	k_immediate_dialogue_priority = 13,
 	k_dialogue_look_priority = 0,
 	_dialogue_look_at_object = 6,
 	_vocalization_subject_target = 0,

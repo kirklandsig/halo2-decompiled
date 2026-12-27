@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-struct s_pair_table;
+struct s_path_sector_and_object_table;
 union point3f;
 struct s_path_node_position;
 union vector3f;
@@ -13,7 +13,7 @@ union vector3f;
 enum { k_path_node_binding_count = 100 };
 
 /* Each of the 100 entries in g_path_node_bindings identifies the object and node that path points follow. */
-struct s_output_entry
+struct s_path_node_binding
 {
 	long object_index;
 	short unknown04;
@@ -25,10 +25,10 @@ struct s_output_entry
 };
 
 /* Maps path points to the objects and nodes they move with. */
-extern s_output_entry *g_path_node_bindings;
+extern s_path_node_binding *g_path_node_bindings;
 
 /* Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false. */
-bool __fastcall path_bind_object_nodes(s_pair_table *table, long object_index);
+bool __fastcall path_bind_object_nodes(s_path_sector_and_object_table *table, long object_index);
 
 /* Returns the index in g_path_node_bindings of an object's node, or NONE if the node has none. Unless bsp_key is
    NONE, its low byte selects the node. */

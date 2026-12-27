@@ -92,7 +92,6 @@ enum
 
 enum
 {
-	_dialogue_allegiance_change = 0xc2,
 	_dialogue_surprise = 0x27,
 	_dialogue_reacquired_in_cover = 0x1a,
 	_dialogue_reacquired_retreating = 0x1b,
