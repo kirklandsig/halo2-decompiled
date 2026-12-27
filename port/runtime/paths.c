@@ -16,7 +16,9 @@
      program is in where Windows names none;
    - drive X: is <root>/x (the letter in lower case), or the folder
      $HALO2_PORT_DRIVE_X names (upper-case letter), so the game's disc
-     (d:) can stay where it is;
+     (d:) can stay where it is. d: can also be the image of the disc: then
+     the path goes on behind the image's name, "/games/disc.iso/maps/x.map",
+     and disc_files.c finds the place in it;
    - a path without a drive is on d:, the title's own drive; an empty
      path names nothing, and fails as a path not found;
    - backslashes become slashes; "." is dropped and ".." goes up, never
@@ -54,6 +56,7 @@
 #endif
 
 #include "runtime.h"
+#include "disc_files.h"
 #include "host_settings.h"
 #include "monotonic.h"
 
@@ -325,6 +328,8 @@ static int port_match_case(char *path, char *name)
 	struct port_listed_folder *listed;
 	struct stat status;
 	int result = 0;
+	if (port_disc_in_image(path)) /* (disc_files.c takes a name in any case) */
+		return 0;
 	if (lstat(path, &status) == 0)
 		return 0;
 	name[-1] = 0; /* the folder alone */
@@ -461,10 +466,10 @@ int port_folder_above(char *folder)
 int port_parent_exists(const char *host_path)
 {
 	char folder[1024];
-	struct stat status;
+	struct port_disc_status status;
 	if (snprintf(folder, sizeof(folder), "%s", host_path) >= (int)sizeof(folder))
 		return 0;
 	if (!port_folder_above(folder))
 		return 1;
-	return stat(folder, &status) == 0 && S_ISDIR(status.st_mode);
+	return port_disc_look(folder, &status) == 0 && status.is_folder;
 }

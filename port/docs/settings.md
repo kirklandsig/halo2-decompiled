@@ -43,6 +43,7 @@ put your value behind the `=` and start the game again:
 | --- | --- | --- |
 | **Your files (`runtime/`, `library/`, `link/`)** | | |
 | `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder, and beside that `bink`, the films' folder; it is only read. Or the image of your disc, whose files are copied once. The start files find it themselves: they ask you and remember it |  |
+| `HALO2_PORT_CONTENT` | the folder with your map packs, where the game plays straight from an image; unset: `d/content` with the saves |  |
 | `HALO2_PORT_XBE` | your copy's executable, where it is not `default.xbe` in that folder |  |
 | `HALO2_PORT_ROOT` | the folder for saves and the copies of the maps. In the settings file it moves those and not the file itself |  |
 | `HALO2_PORT_DRIVE_U`, `HALO2_PORT_DRIVE_Z` | one of the console's drives in a folder of its own: `U` has the profiles and saved games, `Z` the copies of the maps; any other letter goes too |  |

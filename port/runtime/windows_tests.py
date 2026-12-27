@@ -23,6 +23,7 @@ import re
 import shutil
 import time
 
+import disc_checks
 import map_pack_checks
 import output_checks
 import pc_check
@@ -43,6 +44,7 @@ FAMILIES = [
     ("console", "console_test.cpp"),
     ("map packs", "map_packs_test.cpp"),
     ("files", "files_test.cpp"),
+    ("drive d: as the image of a disc", "disc_files_test.cpp"),
     ("the copies of the maps", "map_copies_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
@@ -561,6 +563,7 @@ class FamilyTest:
         root.mkdir()
         tools.make_kept_times(root, self.stem)
         output_checks.make_drives_folders(root, self.stem)
+        disc_checks.make_disc_folder(root, self.stem)
         env = self.environment(extra, root, small, letters)
         settings_run = output_checks.SettingsRun(extra, root, "Z:") if self.test == output_checks.SETTINGS_TEST else None
         out_path = self.build.out / (self.stem + (".%s" % mode if mode else ".letters" if letters else "") + ".out")

@@ -19,14 +19,12 @@
 #include "host_windows.h" /* the same calls on Windows */
 #else
 #define _GNU_SOURCE
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #endif
 
+#include "disc_files.h"
 #include "runtime.h"
 #include "map_packs.h"
 
@@ -109,26 +107,20 @@ static unsigned long port_word_at(const unsigned char *bytes)
 
 static unsigned long long port_file_length(const char *path)
 {
-	struct stat status;
-	return stat(path, &status) == 0 ? (unsigned long long)status.st_size : 0;
+	struct port_disc_status status;
+	return port_disc_look(path, &status) == 0 ? (unsigned long long)status.size : 0;
 }
 
 /* the first SIZE bytes of a file: how many were read, -1 when it does not open */
 static long port_read_start(const char *path, unsigned char *bytes, size_t size)
 {
-	size_t used = 0;
-	const int file = open(path, O_RDONLY | O_CLOEXEC);
-	if (file < 0)
+	struct port_disc_file file;
+	long got;
+	if (port_disc_open(path, &file) != 0)
 		return -1;
-	while (used < size)
-	{
-		const long got = (long)read(file, bytes + used, size - used);
-		if (got <= 0)
-			break;
-		used += (size_t)got;
-	}
-	close(file);
-	return (long)used;
+	got = port_disc_read(&file, 0, bytes, size);
+	port_disc_close(&file);
+	return got < 0 ? 0 : got;
 }
 
 static uint64_t port_time_at(const unsigned char *bytes)

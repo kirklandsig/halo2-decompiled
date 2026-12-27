@@ -14,6 +14,7 @@ import subprocess
 import time
 from typing import NamedTuple
 
+import disc_checks
 import map_pack_checks
 import test_tools as tools
 
@@ -956,12 +957,12 @@ def run_settings(extra, root, small, prefix=""):
 
 
 # after a run: from its folder, its output and its mode
-FILE_CHECKS = {"time_stamp_test.cpp": counter_reading_checks,
+FILE_CHECKS = {"time_stamp_test.cpp": counter_reading_checks, "disc_files_test.cpp": disc_checks.image_file_checks,
                "finish_test.cpp": finish_file_checks, "log_test.cpp": log_file_checks}
 # from its output, its standard error and its mode
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks,
                 "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": console_line_checks,
-                "map_packs_test.cpp": map_pack_checks.pack_line_checks,
+                "map_packs_test.cpp": map_pack_checks.pack_line_checks, "disc_files_test.cpp": disc_checks.image_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
                 "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks,
                 "gamepad_twice_test.cpp": closed_gamepad_checks, "gamepad_map_test.cpp": map_line_checks}

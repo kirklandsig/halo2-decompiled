@@ -2167,6 +2167,16 @@ static void test_read_at(const char *path)
 	TEST_CHECK("pread", "a negative offset fails without moving the position or blocking the next read",
 		fd >= 0 && pread(fd, bytes, 1, -1) == -1 && errno != 0 && lseek(fd, 0, SEEK_CUR) == length &&
 		pread(fd, bytes, 3, 5) == 3 && memcmp(bytes, "one", 3) == 0);
+#ifdef _WIN32
+	/* the disc's image is read so (port/runtime/disc_image.c) */
+	int placed = fd >= 0 && port_host_read_at(fd, bytes, 3, 5) == 3 && memcmp(bytes, "one", 3) == 0 &&
+		port_host_read_at(fd, bytes, 8, length - 3) == 3 && memcmp(bytes, tail, 3) == 0;
+	TEST_CHECK("port_host_read_at", "reads at the offset, fewer bytes at the file's end and 0 past it",
+		placed && port_host_read_at(fd, bytes, 8, length) == 0 && port_host_read_at(fd, bytes, 8, length + 100) == 0);
+	errno = 0;
+	TEST_CHECK("port_host_read_at", "a file that is not open fails with a reason",
+		port_host_read_at(-1, bytes, 1, 0) == -1 && errno != 0);
+#endif
 	if (fd >= 0)
 		close(fd);
 }

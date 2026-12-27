@@ -5,8 +5,8 @@ Start at main to see which checks run. Place runs one Linux case in its own fold
 WindowsStarts collects cases and runs them together under Wine.
 
 This script makes disc images and game folders from small files with the headers the program reads.
-It uses no game data. A small program links first_start.c, disc_image.c and data_folder.c and prints
-the folder from which the game would read its files.
+It uses no game data. A small program links first_start.c, disc_copy.c, map_file.c and data_folder.c with the
+runtime's disc_image.c and disc_files.c, and prints the folder from which the game would read its files.
 
 The checks cover:
 
@@ -44,19 +44,12 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "port"))
+from test_discs import (BUILD, ENTRY_HEADER, FAR, MAP_CHECKSUM_OFFSET, MAP_SHARED_FLAG_OFFSET,  # noqa: E402
+                        MAP_SHARED_TIME_OFFSET, SECTOR, WHOLE_DISC, game_files, made_map, make_folder, make_image, taken)
 import test_programs  # noqa: E402  (port/test_programs.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 from linker.commands import load_probe  # noqa: E402
 OUT = ROOT / "build" / "port" / "first-start-test"
-ENTRY_HEADER = struct.Struct("<HHIIBB")  # directory entry before its name
-SECTOR, MARK = 2048, b"MICROSOFT*XBOX*MEDIA"
-# WHOLE_DISC is the byte offset of the game partition. FAR adds 3,200,000 empty sectors before the files.
-WHOLE_DISC, FAR = 0x18300000, 3200000
-BUILD = b"02.09.27.09809"               # the build of the game these sources are (src/version_compatibility.cpp)
-MAP_BUILD_OFFSET, MAP_BUILD_BYTES = 0x120, 0x20
-MAP_SHARED_FLAG_OFFSET, MAP_SHARED_TIME_OFFSET = 0x175, 0x188
-MAP_NAME_OFFSET, MAP_NAME_BYTES = 0x198, 0x20
-MAP_CHECKSUM_OFFSET, MAP_FOOTER_OFFSET = 0x2d0, 0x7fc
 NO_COPY = 6
 # the titles of the two windows (first_start.c)
 QUESTION, CHOOSER = "Halo 2 (native port)", "Your copy of the game: its disc image, or default.xbe in its folder"
@@ -406,139 +399,15 @@ exit "${answer%% *}"
 """
 
 
-# ---- made-up game files ----
-
-def checksum(data):
-    """the game's checksum of a map's contents (src/checksum_mmx.cpp), worked out another way than disc_image.c"""
-    count = len(data) // 8
-    total = 0x8040201008040201 if count & 1 else 0
-    whole = int.from_bytes(data[:count * 8], "little")
-    # the exclusive-or of all 8-byte words, by halving
-    words = 1
-    while words < max(count, 1):
-        words *= 2
-    while words > 1:
-        words //= 2
-        whole = (whole >> (64 * words)) ^ (whole & ((1 << (64 * words)) - 1))
-    total ^= whole
-    return (total ^ (total >> 32)) & 0xffffffff
-
-
-def made_map(extra=100, kind=0, build=BUILD, head=b"daeh", seed=1):
-    body = random.Random(seed).randbytes(extra - 1) + b"\1"
-    data = head + struct.pack("<iI", 8, SECTOR + extra)
-    data = data.ljust(MAP_BUILD_OFFSET, b"\0") + build.ljust(MAP_BUILD_BYTES, b"\0") + struct.pack("<h", kind)
-    data = data.ljust(MAP_NAME_OFFSET, b"\0") + b"level".ljust(MAP_NAME_BYTES, b"\0")
-    data = data.ljust(MAP_CHECKSUM_OFFSET, b"\0") + struct.pack("<I", checksum(body))
-    return data.ljust(MAP_FOOTER_OFFSET, b"\0") + b"toof" + body
-
-
-def game_files():
-    """the files of a made-up disc: {name: bytes}"""
-    return {"default.xbe": b"XBEH" + b"\2" * 5000, "maps/mainmenu.map": made_map(3 * SECTOR, 2, seed=2),
-            "maps/shared.map": made_map(2500001, 3, seed=3), "maps/single_player_shared.map": made_map(1048584, 4, seed=4),
-            "maps/a.map": made_map(70000, 0, seed=5), "maps/b.map": made_map(8, 1, seed=6),
-            "maps/fonts/font_table.txt": b"one-12\r\n", "maps/fonts/one-12": b"\0" * 0x200 +
-            struct.pack("<I", 0xf0000001) + b"\1" * 60, "bink/intro.bik": b"\4" * 300001, "bink/end.bik": b"\5" * 7,
-            "extras/title.bik": b"\3" * 3000, "r\xe9ad me?.txt": b"not taken"}
-
-
-def tree_of(entries, change=None):
-    """Build a balanced directory tree from (name, sector, size, is_folder) entries.
-    The caller sorts by uppercase name so the offsets in places refer to its row numbers."""
-    order, places, at = [], {}, 0
-
-    def visit(low, high):
-        if low >= high:
-            return None
-        middle = (low + high) // 2
-        order.append(middle)
-        return middle, visit(low, middle), visit(middle + 1, high)
-    top = visit(0, len(entries))
-    for i in order:
-        size = (ENTRY_HEADER.size + len(entries[i][0]) + 3) // 4 * 4
-        if at // SECTOR != (at + size - 1) // SECTOR:
-            at = (at // SECTOR + 1) * SECTOR
-        places[i] = at
-        at += size
-    table = bytearray(b"\xff" * ((at + SECTOR - 1) // SECTOR * SECTOR))
-
-    def write(node):
-        if node is None:
-            return 0
-        i, left, right = node
-        name, sector, size, folder = entries[i]
-        data = ENTRY_HEADER.pack(write(left), write(right), sector, size, 0x10 if folder else 0x80, len(name)) + \
-            name.encode("latin-1")
-        table[places[i]:places[i] + len(data)] = data
-        return places[i] // 4
-    write(top)
-    return bytes(change(table, places) if change else table)
-
-
-def make_image(path, files, base=0, change=None, tables=None, last=False, far=0):
-    """Write a disc image and return {file: byte offset in the image}.
-
-    The game partition starts at byte base. Directory tables precede the files unless last is true.
-    Leave a gap of far sectors before the first file. Write the film partition marker if base is nonzero.
-
-    change(folder, table, offsets) returns the table to use, first for sizing, then for writing.
-    Entry offsets are relative to that table.
-    If supplied, tables receives {folder: (byte offset in the image, size in bytes)}.
-    """
-    folders, sector, sectors = {}, 40, {}
-    for name in files:
-        parts = name.split("/")
-        for i in range(len(parts)):
-            folders.setdefault("/".join(parts[:i]), set()).add(parts[i])
-
-    def table(folder):
-        rows = []
-        for part in sorted(folders[folder], key=str.upper):
-            whole = (folder + "/" if folder else "") + part
-            size = sizes.get(whole, 0) if whole in folders else len(files[whole])
-            rows.append((part, sectors.get(whole, 0), size, whole in folders))
-        return tree_of(rows, change and (lambda t, p: change(folder, t, {rows[i][0]: v for i, v in p.items()})))
-    sizes = {}
-    sizes = {folder: len(table(folder)) for folder in folders}
-    for name in sorted(files) + sorted(folders) if last else sorted(folders) + sorted(files):
-        if far and name in files:
-            sector, far = sector + far, 0
-        sectors[name] = sector
-        sector += ((len(files[name]) if name in files else sizes[name]) + SECTOR - 1) // SECTOR + 1
-    with open(path, "wb") as f:
-        for name, data in list(files.items()) + [(folder, table(folder)) for folder in folders]:
-            f.seek(base + sectors[name] * SECTOR)
-            f.write(data)
-        head = (MARK + struct.pack("<II", sectors[""], sizes[""])).ljust(SECTOR - 20, b"\0") + MARK
-        f.seek(base + 32 * SECTOR)
-        f.write(head)
-        if base:
-            f.seek(16 * SECTOR)
-            f.write(b"\1CD001\1")
-        f.truncate(base + sector * SECTOR)
-    if tables is not None:
-        tables.update({folder: (base + sectors[folder] * SECTOR, sizes[folder]) for folder in folders})
-    return {name: base + sectors[name] * SECTOR for name in files}
-
-
-def make_folder(path, files):
-    for name, data in files.items():
-        (path / name).parent.mkdir(parents=True, exist_ok=True)
-        (path / name).write_bytes(data)
-    return path
-
-
 def listing(folder):
     """{name: bytes} of all files under a folder"""
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()} \
         if folder.exists() else {}
 
 
-def taken(files):
-    """what a copy of these files holds"""
-    return {name: data for name, data in files.items() if name.lower() == "default.xbe" or
-            name.lower().startswith(("maps/", "bink/"))}
+# the port's files behind the first start
+SOURCES = ("link/first_start.c", "link/disc_copy.c", "link/map_file.c", "link/data_folder.c", "runtime/disc_image.c",
+           "runtime/disc_files.c")
 
 
 # ---- the program ----
@@ -549,7 +418,7 @@ def build(port, checked=False):
     flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-g"] if checked else ["-O1"]
     q = subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-Wall", "-Werror", "-mstackrealign"] + flags +
                        ["-I" + str(ROOT), "-Wl,--wrap=write,--wrap=statvfs64", "-o", str(image), str(OUT / "host.c")] +
-                       [str(port / "link" / name) for name in ("first_start.c", "disc_image.c", "data_folder.c")],
+                       [str(port / name) for name in SOURCES],
                        capture_output=True, text=True)
     if q.returncode:
         print("the program does not build:\n" + q.stderr[-3000:])
@@ -1168,8 +1037,7 @@ def build_windows(port, defines=()):
     objects = []
     names = ['-DPORT_LINK_WINDOWS_MESSAGES="ask-test.dll"', '-DPORT_LINK_WINDOWS_FILES="ask-test.dll"']
     for cc, src in ((probe.WINDOWS_PORT_CC + names, port / "link" / "first_start.c"),
-                    (probe.WINDOWS_PORT_CC, port / "link" / "disc_image.c"),
-                    (probe.WINDOWS_PORT_CC, port / "link" / "data_folder.c"), (probe.WINDOWS_PORT_CC, OUT / "host.c"),
+                    *((probe.WINDOWS_PORT_CC, port / name) for name in SOURCES[1:]), (probe.WINDOWS_PORT_CC, OUT / "host.c"),
                     *((rt.WINDOWS_CC, ROOT / "port" / "runtime" / name) for name in rt.WINDOWS_HOST_LAYER),
                     (rt.WINDOWS_CC, ROOT / "port" / "runtime" / "settings.c"),
                     (rt.WINDOWS_CC + list(defines), ROOT / "port" / "runtime" / "launch_windows.c"), (probe.WINDOWS_PORT_CC, out / "ask.c"),

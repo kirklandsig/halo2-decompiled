@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
+import test_discs  # noqa: E402  (port/test_discs.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 
 FILE_SIZE = 4861952
@@ -84,6 +85,14 @@ def measure(binary, out):
         (drive / "DEFAULT.XBE").rename(drive / "default.xbe.part")
         run("disc root, another name", MISSING, env)
         (drive / "default.xbe.part").rename(default)
+        # the same file in the image of a disc, with another file behind it, and an image without it
+        disc, others = folder / "disc.iso", test_discs.taken(test_discs.game_files())
+        del others["default.xbe"]
+        for label, answer, name in (("disc image", "valid", "default.xbe"), ("disc image, capital letters", "valid", "DEFAULT.XBE"),
+                                    ("disc image without it", MISSING, "other.xbe")):
+            test_discs.make_image(disc, dict(others, **{name: default}), test_discs.WHOLE_DISC)
+            run(label, answer, dict(env, HALO2_PORT_DRIVE_D=str(disc)))
+        run("explicit path beside a disc image", "valid", dict(env, HALO2_PORT_XBE=str(selected), HALO2_PORT_DRIVE_D=str(disc)))
         run("explicit path", "valid", dict(env, HALO2_PORT_XBE=str(selected), HALO2_PORT_DRIVE_D=str(missing)))
         run("missing explicit path takes precedence", MISSING, dict(env, HALO2_PORT_XBE=str(missing)))
         run("empty explicit path takes precedence", MISSING, dict(env, HALO2_PORT_XBE=""))

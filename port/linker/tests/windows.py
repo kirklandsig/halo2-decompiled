@@ -111,7 +111,7 @@ def check_windows_names(link, probe, out, jobs):
     faults = ["%s, which %s refers to, is in no object, not the game's, and not in %s" % row for _, row in sorted(made.lacked().items())]
     if faults:
         return verdict("winnames", faults, "")
-    file, planted = "port/link/disc_image.c", folder / "disc-image-cbrt.c"
+    file, planted = "port/link/disc_copy.c", folder / "disc-copy-cbrt.c"
     planted.write_text((ROOT / file).read_text() + "\ndouble port_link_test_cbrt(double x) { return __builtin_cbrt(x); }\n")
     got = made.lacked(sources={file: str(planted)})
     if list(got.values()) != [("cbrt", file, "msvcrt")]:

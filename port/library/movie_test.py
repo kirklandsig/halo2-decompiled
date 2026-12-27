@@ -28,6 +28,7 @@ import subprocess
 import sys
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
+import test_discs  # noqa: E402  (port/test_discs.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 
 SKIP, FILL, RAW = 0, 6, 9
@@ -1165,6 +1166,25 @@ def real_films(cases, drive):
 
 
 # Run the film checks in log order and report any failures together.
+def check_film_in_a_disc_image(cases, plain, sound_file):
+    """Play a film out of the image of a disc: the same pictures at the same times and the same sound as from its own file.
+    Another file follows it in the image, so that a read past its end would show."""
+    disc = cases.films / "disc.iso"
+    test_discs.make_image(disc, dict(test_discs.game_files(), **{"bink/plain.bik": plain, "bink/plain.bik2": b"\xff" * 9000}),
+                          test_discs.WHOLE_DISC)
+    cases.made.append(disc)
+    said, sounds = [], []
+    for path, settings in ((plain, {}), (disc / "bink" / "PLAIN.bik", {"HALO2_PORT_DRIVE_D": str(disc)}), (disc / "bink" / "none.bik", {
+            "HALO2_PORT_DRIVE_D": str(disc)})):
+        said.append(cases.play(path, "played=%s" % sound_file, environment=settings))
+        sounds.append(sound_file.read_bytes() if sound_file.exists() else b"")
+    own, inside, none = said
+    cases.check("a film in the image of a disc plays as from its own file", own["done"] and len(own["pictures"]) == PLAIN_COUNT and
+                [p["pixels"] for p in inside["pictures"]] == [p["pixels"] for p in own["pictures"]] and
+                inside["film_notifications"] == own["film_notifications"] and sounds[0] and sounds[1] == sounds[0] and not inside["errors"])
+    cases.check("a film that is not in the image is not there", none.get("open") == "no" and "the file is not there" in none["errors"])
+
+
 def run_cases(cases, drive, mac):
     plain = cases.write("plain.film", plain_film())
     sound_file = cases.films / "played.raw"
@@ -1203,6 +1223,7 @@ def run_cases(cases, drive, mac):
     whole_bytes = plain.read_bytes()
     check_unreadable_films(cases, whole_bytes)
     check_damaged_frames(cases, whole_bytes, sound_file)
+    check_film_in_a_disc_image(cases, plain, sound_file)
 
     check_film_close_messages(cases, plain)
     check_decoder_search_starts_beside_program(cases, plain)

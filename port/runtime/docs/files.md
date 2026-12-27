@@ -25,6 +25,27 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
   which is the player's own copy of the game, and one that was there while the program ran and has gone (its disk was
   pulled out).
 
+## The disc drive, as a folder or an image
+
+`d:` is a folder with the disc's files, or the image of the disc itself: `HALO2_PORT_DRIVE_D` names one or the other.
+Everything of the port that reads the disc's files goes through `disc_files.c`, which answers for both: the game's own
+file calls, its searches in a folder, the films and the music, the start-up loader, and the looks at the maps.
+
+- **A file on an image** is a place in it: a descriptor of the image, where the file begins and its size. A host path
+  goes on behind the image's name, as `/games/disc.iso/maps/fonts`. The layer knows by the setting that the first part
+  is an image, so nothing else has to.
+- **What is the same as with a folder**: opening, reading at any offset, sizes, searches, names in any case, and the
+  errors for a name that is not there. The image shows what a copy of it would hold: `maps`, `bink` and `default.xbe`.
+  Every file has the date of the image file.
+- **Writing** is refused, as on a disc (`EROFS`), and is no fault of the drive.
+- **Reads are at a place** (`pread`, on Windows a read with an offset), so the threads never share a position.
+- **The image's list** is read once and kept. Each file that is opened gets a descriptor of its own and holds the
+  image to its length and its first sector. So a drive that was pulled out and put back works again, and another image
+  of the same name is not taken for this one.
+- `disc_image.c` is the one reader of the format. It trusts nothing in an image
+  ([The first start](../../link/docs/first_start.md)).
+- **Map packs beside an image** go into the folder `d/content` with the saves, or where `HALO2_PORT_CONTENT` says.
+
 ## The copies of the maps
 
 At startup the game opens six files on `z:` and `n:`. Each is a slot for one map copied from `d:` as needed.
@@ -76,7 +97,7 @@ in the Windows terminal or a Linux message when nobody reads the log.
 | the drives' folder may not be written to | the same | the folder, and what to do |
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
 | the profiles' folder may not be listed | no profile and no saved game | that your account has no right to it, or that another program holds it |
-| the folder of the game's files goes away | problems reading the disc; that map is not tried again until the next start | that the folder is no longer there |
+| the folder of the game's files, or the disc image, goes away | problems reading the disc; that map is not tried again until the next start | that the folder or the image is no longer there |
 | too little room for a save, and the player takes the game's offer to make some (its first choice) | nothing more: the program ends | which folder's disk is full, how much the game wants, how much is free and missing, and how many saves lie there and their size |
 | the same page, for as many saves as the game can list (4,096) | the same | their number, and how to get rid of some |
 | another copy of the game has one of the folders | nothing: this copy ends with status 2 | which folder, and which setting gives this copy another one |

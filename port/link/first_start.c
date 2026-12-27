@@ -19,7 +19,7 @@
 
    The desktop dialogs choose either files or folders, so the program asks
    for one file. The player chooses a disc image or default.xbe in the
-   folder that holds the disc's files. For an image, port_disc_check first
+   folder that holds the disc's files. For an image, port_disc_image_check first
    checks the files and reports any problem. The program copies the maps
    folder, the films folder if present and the executable to the folder d
    beside the saves. It keeps complete files from an earlier copy.
@@ -66,7 +66,7 @@ extern char **environ;
 #endif
 
 #include "../runtime/host_player.h"
-#include "disc_image.h"
+#include "disc_copy.h"
 
 /* the program's status when no copy of the game was given */
 #define PORT_NO_COPY_STATUS 6
@@ -611,7 +611,7 @@ static int say_progress(void *user, long long done, long long all)
 static int take(const char *name, char *folder, size_t size, char *why, size_t why_size, enum port_disc_kind *file_kind)
 {
 	static char fault[PORT_DISC_WHY], text[NAME + 512];
-	struct port_disc disc;
+	struct port_disc_image disc;
 	enum port_disc_kind kind;
 	const char *last = name + strlen(name);
 	int answer;
@@ -623,7 +623,7 @@ static int take(const char *name, char *folder, size_t size, char *why, size_t w
 		snprintf(why, why_size, "There is no maps folder in %s.", name);
 		return -1;
 	}
-	kind = port_disc_open(&disc, name, fault, sizeof(fault));
+	kind = port_disc_image_open(&disc, name, fault, sizeof(fault));
 	if (file_kind)
 		*file_kind = kind;
 	switch (kind)
@@ -643,9 +643,9 @@ static int take(const char *name, char *folder, size_t size, char *why, size_t w
 	}
 	while (last > name && !strchr(SEPARATORS, last[-1]))
 		last--;
-	if (port_disc_check(&disc, fault, sizeof(fault)) != 0)
+	if (port_disc_image_check(&disc, fault, sizeof(fault)) != 0)
 	{
-		port_disc_close(&disc);
+		port_disc_image_close(&disc);
 		snprintf(why, why_size, "%s cannot be used: %s", last, fault);
 		return -1;
 	}
@@ -656,9 +656,9 @@ static int take(const char *name, char *folder, size_t size, char *why, size_t w
 	text[0] = 'T';
 	progress_begin(text);
 	last_reported_percent = -1;
-	answer = port_disc_copy(&disc, disc_folder, say_progress, NULL, fault, sizeof(fault));
+	answer = port_disc_image_copy(&disc, disc_folder, say_progress, NULL, fault, sizeof(fault));
 	progress_end();
-	port_disc_close(&disc);
+	port_disc_image_close(&disc);
 	if (answer == 0)
 		port_host_player_note(COPY_SPEAKER, "all files are copied, and whole");
 	else if (answer < 0)

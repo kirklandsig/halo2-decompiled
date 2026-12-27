@@ -101,11 +101,12 @@ static int port_copy_has_signature(const void *header)
    begins with "daeh". Otherwise returns 0. */
 static int port_copy_header(const char *path, char *host_path, char *header)
 {
-	int file, good;
-	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0 || (file = open(host_path, O_RDONLY | O_CLOEXEC)) < 0)
+	struct port_disc_file file;
+	int good;
+	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0 || port_disc_open(host_path, &file) != 0)
 		return 0;
-	good = read(file, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && port_copy_has_signature(header);
-	close(file);
+	good = port_disc_read(&file, 0, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && port_copy_has_signature(header);
+	port_disc_close(&file);
 	return good;
 }
 

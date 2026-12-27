@@ -190,6 +190,7 @@ int *__cdecl _errno(void);
 #define ENFILE 23
 #define EMFILE 24
 #define ENOSPC 28
+#define ESPIPE 29
 #define EROFS 30
 #define ENAMETOOLONG 38
 #define ENOTEMPTY 41
@@ -300,6 +301,10 @@ ssize_t port_host_write(int handle, const void *data, size_t size);
    its position meanwhile */
 ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset);
 ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset);
+/* a read at an offset for a file whose position nobody uses: it leaves the
+   position anywhere and waits for no read of another file, so each thread
+   that reads through a file of its own goes on at its own pace */
+ssize_t port_host_read_at(int handle, void *data, size_t size, off_t offset);
 /* POSIX's names as functions of this file, not macros, so a structure
    member or a variable of the same name (a sink's write, a count called
    read) is left alone */

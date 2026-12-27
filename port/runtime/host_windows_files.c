@@ -65,6 +65,15 @@ PORT_IMPORT void __stdcall RtlSetLastWin32Error(unsigned long error);
 /* the system's own word for the last failure, which tells apart what the
    last error does not (port_name_error, below) */
 PORT_IMPORT long __stdcall RtlGetLastNtStatus(void);
+PORT_IMPORT unsigned long __stdcall RtlNtStatusToDosError(long status);
+/* a read with its place in the call, through ntdll.dll, since ReadFile is among the runtime's own names */
+struct port_read_result
+{
+	intptr_t status;
+	uintptr_t bytes;
+};
+PORT_IMPORT long __stdcall NtReadFile(void *file, void *event, void *routine, void *context, struct port_read_result *result,
+	void *data, unsigned long size, const int64_t *offset, unsigned long *key);
 
 /* ---- the C library's ---- */
 
@@ -887,6 +896,21 @@ ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset)
 	got = read(handle, data, size);
 	port_restore_position(handle, position);
 	return got;
+}
+
+ssize_t port_host_read_at(int handle, void *data, size_t size, off_t offset)
+{
+	enum { END_OF_FILE = (int)0xc0000011 };
+	struct port_read_result result = {0, 0};
+	void *file = (void *)_get_osfhandle(handle);
+	const int64_t place = offset;
+	long status;
+	if (file == PORT_INVALID_HANDLE)
+		return -1; /* errno: the C library's */
+	status = NtReadFile(file, NULL, NULL, NULL, &result, data, (unsigned long)size, &place, NULL);
+	if (status >= 0)
+		return (ssize_t)result.bytes;
+	return status == END_OF_FILE ? 0 : port_fails_with(RtlNtStatusToDosError(status));
 }
 
 /* a status from the C library's, with the last write time from the system

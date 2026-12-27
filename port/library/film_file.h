@@ -3,9 +3,13 @@
    then the picture. Numbers are little-endian.
    Opening checks that the file has room for the whole index.
    Reading the index checks that at least one frame is complete.
-   Playback checks packet lengths as it reads each frame. */
+   Playback checks packet lengths as it reads each frame.
+   The film is a file in the folder of the player's copy, or a place in
+   the image of the disc (port/runtime/disc_files.h). */
 #ifndef PORT_LIBRARY_FILM_FILE_H
 #define PORT_LIBRARY_FILM_FILE_H
+
+#include "../runtime/disc_files.h"
 
 /* Width and height follow the decoder's limits. The frame size limit applies
    to the whole frame on disk. The player needs two buffers that large,
@@ -27,7 +31,7 @@ enum {
 enum { film_track_stereo = 0x2000, film_track_cosine = 0x1000 };
 
 struct film_file {
-	FILE *pictures, *sounds;          /* the file, open once for each of the player's two threads */
+	struct port_disc_file pictures, sounds; /* the file, open once for each of the player's two threads */
 	uint32_t size;                    /* the file's own length */
 	uint32_t tag;                     /* the four bytes it begins with */
 	uint32_t frames;                  /* as many as the header says */
@@ -42,26 +46,43 @@ struct film_file {
 	const uint32_t *index;            /* where each frame begins and, last, where the last one ends */
 };
 
-/* Opens a file by the console's name for it, as the game's own fopen does (compat/). */
-FILE *port_fopen(const char *name, const char *mode);
+/* ELF tests can link the player without the device and runtime.
+   Windows requires all these calls at link time. */
+#ifdef __ELF__
+#define FILM_OPTIONAL __attribute__((weak))
+#define film_has(call) ((call) != NULL)
+#else
+#define FILM_OPTIONAL
+#define film_has(call) 1
+#endif
+
+/* The host's path for the console's name of a file (port/runtime/host_paths.h). A program without the runtime gives the
+   host's own names. */
+extern int port_host_path(const char *console_path, char *host_path, size_t size) FILM_OPTIONAL;
+
+/* Opens a film by the game's name for it. Returns 0, or -1 with errno set. */
+static int film_open_name(const char *name, struct port_disc_file *file)
+{
+	char path[4096];
+	if (!film_has(port_host_path))
+		return port_disc_open(name, file);
+	return port_host_path(name, path, sizeof(path)) != 0 ? -1 : port_disc_open(path, file);
+}
 
 static uint32_t film_word(const uint8_t *p)
 {
 	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-static int film_read(FILE *file, uint32_t offset, void *out, size_t count)
+static int film_read(const struct port_disc_file *file, uint32_t offset, void *out, size_t count)
 {
-	return fseek(file, (long)offset, SEEK_SET) == 0 && fread(out, 1, count, file) == count;
+	return port_disc_read(file, offset, out, count) == (long)count;
 }
 
 static void film_file_close(struct film_file *file)
 {
-	if (file->pictures)
-		fclose(file->pictures);
-	if (file->sounds)
-		fclose(file->sounds);
-	file->pictures = file->sounds = NULL;
+	port_disc_close(&file->pictures);
+	port_disc_close(&file->sounds);
 }
 
 /* The list's length in the file, and the room it takes in memory. */
@@ -77,12 +98,10 @@ static int film_read_header(struct film_file *file, const char **why)
 {
 	uint8_t header[film_header_bytes], track[film_track_entry_bytes];
 	uint32_t revision, extra, table_bytes;
-	long size;
 	*why = "the file is not a film of a kind the port plays";
-	if (fseek(file->pictures, 0, SEEK_END) != 0 || (size = ftell(file->pictures)) < film_header_bytes ||
-		!film_read(file->pictures, 0, header, film_header_bytes))
+	if (file->pictures.size < film_header_bytes || !film_read(&file->pictures, 0, header, film_header_bytes))
 		return 0;
-	file->size = (uint32_t)size;
+	file->size = file->pictures.size > UINT32_MAX ? UINT32_MAX : (uint32_t)file->pictures.size;
 	file->tag = film_word(header);
 	revision = file->tag >> 24;
 	if (header[0] != 'B' || header[1] != 'I' || header[2] != 'K' || !revision || !strchr("bfghik", (int)revision))
@@ -106,7 +125,7 @@ static int film_read_header(struct film_file *file, const char **why)
 	if ((uint64_t)file->index_at + film_file_index_bytes(file) > file->size)
 		return 0;
 	if (file->tracks) {
-		if (!film_read(file->pictures, film_header_bytes + extra + table_bytes, track, sizeof(track)))
+		if (!film_read(&file->pictures, film_header_bytes + extra + table_bytes, track, sizeof(track)))
 			return 0;
 		file->track_rate = (uint32_t)track[0] | ((uint32_t)track[1] << 8);
 		file->track_flags = (uint32_t)track[2] | ((uint32_t)track[3] << 8);
@@ -122,15 +141,13 @@ static int film_read_header(struct film_file *file, const char **why)
 static int film_file_open(struct film_file *file, const char *name, const char **why)
 {
 	memset(file, 0, sizeof(*file));
-	errno = 0;
-	file->pictures = port_fopen(name, "rb");
-	if (!file->pictures) {
+	file->pictures.descriptor = file->sounds.descriptor = -1;
+	if (film_open_name(name, &file->pictures) != 0) {
 		*why = errno == ENOENT || errno == ENOTDIR ? "the file is not there" : "the file cannot be opened";
 		return 0;
 	}
 	*why = "the file cannot be opened";
-	file->sounds = port_fopen(name, "rb");
-	if (file->sounds && film_read_header(file, why))
+	if (film_open_name(name, &file->sounds) == 0 && film_read_header(file, why))
 		return 1;
 	film_file_close(file);
 	return 0;
@@ -146,7 +163,7 @@ static int film_file_read_index(struct film_file *file, uint32_t *buffer, const 
 	uint32_t count = file->frames + 1, i;
 	uint32_t index_end = file->index_at + film_file_index_bytes(file);
 	*why = "the file is damaged: its list of pictures cannot be read";
-	if (!film_read(file->pictures, file->index_at, buffer, film_file_index_bytes(file)))
+	if (!film_read(&file->pictures, file->index_at, buffer, film_file_index_bytes(file)))
 		return 0;
 	file->complete_frames = file->largest = 0;
 	for (i = 0; i < count; ++i) {
@@ -188,7 +205,7 @@ static int film_file_frame(const struct film_file *file, uint32_t frame, uint8_t
 	if (frame >= file->complete_frames)
 		return 0;
 	bytes = file->index[frame + 1] - file->index[frame];
-	if (!film_read(file->pictures, file->index[frame], buffer, bytes))
+	if (!film_read(&file->pictures, file->index[frame], buffer, bytes))
 		return 0;
 	for (track = 0; track < file->tracks; ++track) {
 		uint32_t size;
@@ -216,14 +233,14 @@ static int film_file_sound(const struct film_file *file, uint32_t frame, uint8_t
 	if (frame >= file->complete_frames || !file->tracks)
 		return 0;
 	frame_bytes = file->index[frame + 1] - file->index[frame];
-	if (frame_bytes < 4 || !film_read(file->sounds, file->index[frame], word, 4))
+	if (frame_bytes < 4 || !film_read(&file->sounds, file->index[frame], word, 4))
 		return 0;
 	size = film_word(word);
 	if (size > frame_bytes - 4)
 		return 0;
 	if (size < 4)
 		return 1;
-	if (!film_read(file->sounds, file->index[frame] + 4, buffer, size))
+	if (!film_read(&file->sounds, file->index[frame] + 4, buffer, size))
 		return 0;
 	*bytes = size;
 	return 1;
