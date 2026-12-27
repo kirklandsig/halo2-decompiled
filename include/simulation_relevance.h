@@ -1,4 +1,5 @@
-/* Distance and aim determine how urgently another machine needs an update about an entity or a point. */
+/* Rates how much an entity or a point matters to the players on another machine.
+   These players are the observers. Each supplies a viewpoint, a direction of aim and a zoom level. */
 
 #ifndef SIMULATION_RELEVANCE_H
 #define SIMULATION_RELEVANCE_H

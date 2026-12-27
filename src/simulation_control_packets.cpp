@@ -169,8 +169,9 @@ return_validity:
 // Leaves the other fields alone. Clears these fields even if object_index is NONE.
 // A fire request can also send the shared aim target from source.
 // Each hand has a primary trigger at index 0 and a secondary trigger at index 1.
-// Each trigger can report a fire request or a charge. A dry fire is a pull on an empty weapon. Reading one
-// clears the barrel's flag, and all dry fires for one hand share a single bit in the packet.
+// Each trigger can report a fire request or a charge. A dry fire is a pull on an empty weapon.
+// Only the first barrel of each trigger is checked for dry fire. Reading a dry fire clears that barrel's
+// flag. All dry fires for one hand share a single bit in the packet.
 // @retail 0x82d20
 void simulation_control_read_weapon_triggers(long object_index, s_object_aim_target *source, s_simulation_control_packet *result)
 {
@@ -264,7 +265,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 // The unit supplies the weapon slots and zoom unless the player requests a change.
 // The requested slots take effect only if the request names the current version of the unit's inventory.
 // If both hands select the same weapon slot, the secondary choice is cleared.
-// Reading the weapons clears their pending dry fire flags.
+// Reading the weapons clears pending dry fire flags on the first barrel of each trigger.
 // @retail 0x823d0
 void simulation_control_from_player_action(s_simulation_control_packet *output, const byte *input_data, long object_index)
 {

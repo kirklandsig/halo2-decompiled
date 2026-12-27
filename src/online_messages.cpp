@@ -581,8 +581,9 @@ void online_message_block_set_properties(s_online_message_block *block, long con
 		block->send_state = _online_message_has_properties;
 }
 
-// Starts sending the message as a friend request, to a user id or, without one, to a gamertag. Returns the service's
-// result and leaves the task's index in the block, or NONE there if no task started.
+// Starts sending a friend request by user ID or, without an ID, by gamertag.
+// Returns the service result or E_FAIL if it never calls the service.
+// Leaves the task index in the block, or NONE if no task starts.
 // @retail 0x8f6e0
 HRESULT online_message_block_send_friend_request(const XUID *xuid, s_online_message_block *block, long controller_index,
 	const char *gamertag)

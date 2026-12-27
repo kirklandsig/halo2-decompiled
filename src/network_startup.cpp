@@ -143,12 +143,12 @@ void network_create_subsystems(void)
 			network_observer_initialize(g_network_channel_monitor, g_network_packet_transport,
 				&g_network_configuration.observer, g_network_message_registry, g_network_out_of_band_sender);
 		g_session_message_dispatcher->observer = g_network_channel_monitor;
-		bool sessions_ready = observer_ready && network_session_list_initialize(g_network_session_list);
+		bool session_list_ready = observer_ready && network_session_list_initialize(g_network_session_list);
 		g_session_channel_session_list = g_network_session_list;
 		g_session_message_dispatcher->session_list = g_network_session_list;
 
 		/* the sessions, and then all that works with them */
-		if (sessions_ready &&
+		if (session_list_ready &&
 			network_session_initialize(g_network_game_sessions + _network_session_slot_party, _network_session_slot_party, g_network_channel_monitor, g_network_session_list,
 				_network_session_kind_party, _session_key_party, g_network_out_of_band_sender) &&
 			network_session_initialize(g_network_game_sessions + _network_session_slot_joining, _network_session_slot_joining, g_network_channel_monitor, g_network_session_list,

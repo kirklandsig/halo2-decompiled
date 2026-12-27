@@ -641,8 +641,9 @@ bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *g
 c_animation_in_graph *animation_graph_get_variant_root(
 	s_graph_tag *graph, c_animation_in_graph animation_id, c_animation_in_graph *output);
 
-/* Choose the first weight at least as large as one random draw, falling back to the last clip.
-   A root weight of one or more skips the draw. Return result with the chosen ID. */
+/* Choose a clip variant, write its ID to result and return result.
+   Pick the first variant whose weight reaches a single random draw, or the last clip if none does.
+   A root weight of one or more skips the draw. */
 c_animation_in_graph *animation_graph_choose_variant(
 	s_graph_tag *graph, c_animation_in_graph *result,
 	c_animation_in_graph animation_id, bool use_deterministic_seed);
@@ -654,10 +655,12 @@ byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph an
 void animation_graph_resolve_clip(
 	s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **clip_graph, s_animation **animation);
 
-/* Predict reads for this graph's streamed resources only. */
+/* Request advance reads for every streamed resource in this graph only.
+   The cache handles urgent requests before these predicted reads. */
 void animation_graph_request_local_resources(s_graph_tag *graph);
 
-/* Include each inherited graph in the predicted reads. */
+/* Request advance reads at predicted priority for every streamed resource in this graph
+   and each graph in its inheritance list. */
 void animation_graph_request_all_resources(s_graph_tag *graph);
 
 /* Fill the clip layout and wait for its data if necessary. An empty ID leaves codec_input alone. */

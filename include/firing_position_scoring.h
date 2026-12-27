@@ -121,7 +121,8 @@ struct s_firing_position_search_context
 
 	byte type; /* Low byte of the short in s_firing_position_request and s_firing_position_search. */
 	byte unknown01[3];
-	/* Repositioning distances share storage with the settings for seeking a lost target. */
+	/* Retreat and repositioning use the same distance settings.
+	   These share storage with the settings for seeking a lost target. */
 	union
 	{
 		struct
@@ -232,7 +233,9 @@ struct s_firing_position_search_context
 	bool restricts_default_areas;
 	byte unknown69d;
 	short area_type_mask;
-	long flight_point_cache; /* First four bytes of the request's s_flight_point_list. Pass its address for the list. */
+	long flight_point_cache; /* First four bytes of the request's s_flight_point_list.
+	   Pass this field's address for the list only when the context occupies
+	   a full s_firing_position_request. The rest of the list extends past this field. */
 };
 CHECK_OFFSET(s_firing_position_search_context, cover_markers, 0x64);
 CHECK_OFFSET(s_firing_position_search_context, has_weapon_aim_offset, 0x5fc);

@@ -57,7 +57,7 @@ static __forceinline c_query_transform const *havok_constraint_get_body_transfor
 	return ((s_havok_constraint_body_view const *)body)->transform();
 }
 
-/* Each description of a joint takes the two bodies and the joint's frame in each of them. */
+
 struct s_havok_hinge_frames
 {
 	hkRigidBody *body_a;

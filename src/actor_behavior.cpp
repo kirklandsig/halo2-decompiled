@@ -576,7 +576,7 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 		path_point_get_world_position(destination, &point);
 		distance_squared = actor_behavior_distance_squared3d(&actor->position, &point);
 	}
-	// Stop within one unit of the body.
+	// Request a hold within one unit of the saved visit point.
 	if (state->visit.radius * state->visit.radius > distance_squared)
 		actor_hold_position(actor_index);
 	if (state->visit.prop_ref_index != NONE)
@@ -668,8 +668,8 @@ short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, boo
 	return result;
 }
 
-/* Chooses a child of the wait behavior by priority, stops the actor and has it aim at its target if it has
-   one. */
+/* Chooses a child of the wait behavior by priority. Requests a hold and has the actor aim at its
+   target if it has one. */
 // @retail 0x1bd350
 short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -934,7 +934,7 @@ short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Return the current prop and advance the caller to the next one.
+// Return the current prop reference and advance the caller to the next reference.
 static inline s_prop_node_view *actor_behavior_prop_next(long *prop_ref_index)
 {
 	s_prop_node_view *prop = NULL;
@@ -1038,8 +1038,8 @@ void __stdcall actor_behavior_keep_distance_control(long actor_index, s_slot *sl
 	}
 }
 
-/* Forgets the slot's prop when that prop goes away. Shared by the behaviors that keep a prop index right
-   after the slot header, including body visits and close approach. */
+/* Clears the slot's prop reference when the actor loses that reference. Body visits, close approach
+   and other behaviors share this callback because they store the reference index right after the slot header. */
 // @retail 0x1c1990
 void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_ref_index)
 {

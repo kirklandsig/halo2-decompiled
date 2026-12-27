@@ -76,9 +76,10 @@ struct s_transition_collision
 	s_collision_test_result result;
 };
 
-// Checks whether the jump type can carry the actor from start to end for each supplied pair of points.
-// Tests the high arc at the type's launch speed, or straight aim without gravity or for a straight drop.
-// The larger drop must be strictly below the type's limit. A limit of zero skips the drop test.
+// Returns true if the jump type can carry the actor from start to end and between the alternate
+// points if both are supplied. Tests the high arc at the type's launch speed, or straight aim
+// without gravity or for a straight drop. The larger drop must be strictly below the type's limit.
+// A limit of zero skips the drop test.
 // @retail 0x26f150
 bool path_is_jump_feasible(short jump_type, point3f const *start, point3f const *alternate_start,
 	point3f const *end, point3f const *alternate_end)
@@ -319,8 +320,9 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
 /* For all three choices the movement lookup returns an address as a long.
    The collectors take just the low word of the movement flags. */
 
-// Chooses the upright leap marker whose origin is nearest to the actor. Returns false if none qualifies.
-// Only after choosing does it project the actor onto the span, if a point was requested.
+// Returns true if it finds and copies the upright leap marker whose origin is nearest to the actor.
+// Returns false if none qualifies. Only after choosing does it project the actor onto the span,
+// if a point was requested.
 // @retail 0x26fc80
 bool path_choose_leap_marker(long actor_index, long object_index, real margin, s_object_marker *leap_marker_out, point3f *point)
 {
@@ -418,8 +420,8 @@ static __forceinline real path_point_to_segment_distance_squared(point3f const *
 	return squared_distance;
 }
 
-// Picks the upright climb marker of an object whose span is nearest to the actor. The parameters mean the
-// same as those of path_choose_leap_marker, and out gets the marker. Returns false if none qualifies.
+// Returns true if it finds and copies to out the upright climb marker whose span is nearest to the actor.
+// The parameters mean the same as those of path_choose_leap_marker. Returns false if none qualifies.
 // @retail 0x26fe90
 bool path_choose_climb_marker(long actor_index, long object_index, real margin, s_object_marker *out, point3f *point)
 {
@@ -462,9 +464,10 @@ bool path_choose_climb_marker(long actor_index, long object_index, real margin, 
 	return result;
 }
 
-// Picks the upright vault marker with the lowest weighted distance from the actor to its projection.
-// The distance counts once along either direction of the marker's left axis and three times perpendicular
-// to it. The projection stays at least margin from the ends when the span permits it. Returns false if none qualifies.
+// Returns true if it finds and copies the upright vault marker with the lowest weighted distance
+// from the actor to its projection. The distance counts once along either direction of the marker's
+// left axis and three times perpendicular to it. The projection stays at least margin from the ends
+// when the span permits it. Returns false if none qualifies.
 // @retail 0x26f990
 bool path_choose_vault_marker(long actor_index, long object_index, real margin, s_object_marker *out, point3f *point)
 {
@@ -512,8 +515,9 @@ bool path_choose_vault_marker(long actor_index, long object_index, real margin, 
 	return result;
 }
 
-// Finds the world transform a unit has at the start of an animation that is placed at a position and facing.
-// Tries idle if the mode lacks the requested animation. Returns false if the unit has neither.
+// Returns true if it writes the unit's world transform at the start of the animation for the given
+// position and facing. Tries idle if the mode lacks the requested animation. Returns false if the
+// unit has neither.
 // @retail 0x270240
 bool path_build_animation_start_transform(long unit_index, long mode, long set, point3f const *position,
 	vector3f const *forward, transform4x3f *out)
@@ -534,10 +538,10 @@ bool path_build_animation_start_transform(long unit_index, long mode, long set, 
 	return result;
 }
 
-// Places the second animation so the unit starts both animations at the same position and facing.
+// Returns true if it places the second animation so the unit starts both at the same position and facing.
 // Idle stands in for either animation if its mode lacks it. Returns false if one lookup finds neither.
-// Optional outputs give the second placement and its ground probe. If the probe misses, location gets
-// the placement as an s_path_node_position and ground_sector_out gets NONE.
+// Optional outputs give the second placement and its ground probe. A missed probe still counts as success.
+// In that case location gets the placement as an s_path_node_position and ground_sector_out gets NONE.
 // @retail 0x2702a0
 bool path_align_animation_starts(long actor_index, long mode, long set, long target_mode, long target_set,
 	point3f const *position, vector3f const *forward, point3f *out_position,
@@ -686,7 +690,7 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 	case _path_surface_perch_jump:
 		/* Jumps use the same fraction along the takeoff and landing segments. The parent projects onto
 		   the takeoff segment at least one radius from each end, or halfway if it is too short.
-		   If either segment has zero length, both points come from the first vertex of their segment. */
+		   If either segment is shorter than 0.0001 units, each point comes from its segment's first vertex. */
 		/* The vertex words are unsigned. Widening them to long can never give NONE. */
 		if (parent_point && (long)surface->takeoff_start_vertex_index != NONE && (long)surface->takeoff_end_vertex_index != NONE &&
 			(long)surface->landing_start_vertex_index != NONE && (long)surface->landing_end_vertex_index != NONE)

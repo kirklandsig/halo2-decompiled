@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* An actor can withdraw to a perch when its target gets too close or support an ally
-   fighting the same target. Start at actor_behavior_cover_wait_evaluate for the wait
+   fighting the same target. Each behavior keeps its state in a slot.
+   The evaluators ignore the low byte of the proposed slot address.
+   Start at actor_behavior_cover_wait_evaluate for the wait
    and actor_behavior_support_ally_priority for the decision to help. */
 
 #include "unit_request_dispatch.h"
@@ -77,7 +79,7 @@ CHECK_OFFSET(s_support_ally_slot, ally_index, 0x10);
 // Aimed fire or worse makes it give up the perch and draw both timers again. Otherwise the hold counts
 // down for three to five seconds. Expiry bars take_cover and cover_wait for the rest of this decision.
 // @retail 0x1bf0f0
-short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	// This callback reads the state after the header. The others keep the slot base.
 	s_perch_wait_state *state = &((s_perch_wait_slot *)slot)->wait;
@@ -306,7 +308,7 @@ bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot)
 
 // Returns continue while the ally keeps up its behavior against the same target, or NONE when it stops.
 // @retail 0x1bf590
-short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_support_ally_slot *state = (s_support_ally_slot *)slot;
 	short result = g_actor_behavior_result_none;

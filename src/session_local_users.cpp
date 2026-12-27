@@ -266,7 +266,8 @@ struct s_local_user_identifier;
 inline void local_user_identifier_build(s_local_user_identifier *identifier, long index);
 
 // Takes the first free local slot for a user and returns its index. The caller makes sure that there is one.
-// Without an online ID, the machine address and slot index form a local ID.
+// The caller can supply a local or online ID. A null pointer makes the function build a local ID
+// from the machine address and the new slot index.
 // @retail 0x64610
 long __stdcall network_session_interface_allocate_user(dword *xuid)
 {
@@ -945,8 +946,9 @@ static inline bool session_is_established(c_network_game_session *session)
 	return false;
 }
 
-// Returns true if the leader sets the party's campaign, map and scenario path or asks the host to set them.
-// Other members of a live party also return true without changing the selection.
+// Returns true if the leader sets or requests the map selection or if another member of a live party calls.
+// The selection includes the campaign, map and scenario path. A leader with a remote host asks it to
+// apply the selection. Other members leave the selection unchanged.
 // @retail 0x63f50
 bool network_session_interface_set_map_selection(long campaign_id, long map_id,
 	const char *scenario_path)
@@ -1103,7 +1105,7 @@ static inline long session_interface_time_get(void)
 
 // Requests a place on the session's roster for a local user. A peer can receive a refusal after sending the request.
 // Until the retry interval expires, the interface checks for a refusal instead of sending another request.
-// Once a failure is recorded, the user is not requested again in this session.
+// A recorded failure stops retries until the session resets its refusals or the local slot is cleared.
 // @retail 0x65a60
 void network_session_interface_add_user(c_network_game_session *session, long user_index)
 {
@@ -1331,7 +1333,8 @@ static void network_session_interface_update_local_properties(c_network_game_ses
 // @retail 0x65cb0
 void network_session_interface_update_player_properties(c_network_game_session *session)
 {
-	// Leave the roster alone while this host gives up control.
+	// Leave the roster alone while the host disbands the session or hands it over,
+	// and while the new host waits for the peers to confirm the change.
 	long state = session->state;
 	if (state == _network_session_state_host_handoff || state == _network_session_state_disbanding ||
 		state == _network_session_state_host_transition)

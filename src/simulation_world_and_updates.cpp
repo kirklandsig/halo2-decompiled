@@ -84,8 +84,8 @@ enum
 	_quality_loss = 3
 };
 
-// The fields of c_network_game_session from membership_version on. The quality display reads the
-// members through a pointer to this part to match the original's code.
+// The quality display reads session->member_count through a pointer to membership_version
+// to match the original's code. These are the three consecutive fields of c_network_game_session.
 struct s_connection_quality_members
 {
 	long membership_version;
@@ -1096,8 +1096,8 @@ byte g_simulation_awaiting_first_authority;
 // Set when the authority was joined anew, so that the next update restarts the game.
 byte g_simulation_restart_requested;
 
-/* These destructors run when the world releases a view's channels and packet client.
-   They are defined here to match the original's code. */
+/* Destroy a view's channels and packet client when the world releases them.
+   The four destructors have empty bodies. They are defined here to match the original's code. */
 inline c_control_replicator::~c_control_replicator()
 {
 }
@@ -1760,10 +1760,11 @@ static __forceinline void entity_channel_enable_sending(c_replication_entity_cha
 	channel->can_send = true;
 }
 
-// Advances a client's join by enabling entity replication or queuing the synchronous game state.
-// Reports the join complete once no required entities or queued chunks remain and the client knows
+// Advances a client's join and returns _join_pending, _join_complete or _join_send_failed.
+// A distributed client starts receiving entities. A synchronous client gets a saved game
+// unless game time is still zero, when it skips the transfer.
+// The join is complete once no required entities or queued chunks remain and the client knows
 // every confirmed player. A failed attempt to queue the game state at the retry limit fails the view.
-// Returns _join_pending, _join_complete or _join_send_failed.
 // @retail 0x6a040
 long simulation_world_advance_view_join(c_simulation_world_state *world, c_simulation_view *view)
 {
@@ -1782,7 +1783,8 @@ long simulation_world_advance_view_join(c_simulation_world_state *world, c_simul
 		}
 	}
 
-	// Enable entity replication or send the synchronous game state.
+	// Enable entity replication by setting view->data->can_send_entities,
+	// or prepare the saved game for a synchronous client.
 	state = view->state;
 	if (state == _view_start_transfer)
 	{
@@ -2298,13 +2300,13 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
 	// The world address and machine bytes are the world pointer and machine address
 	// of the same slot in s_simulation_controller.
 	// Advancing from control_mode preserves the original loads.
-	const long *state_cursor = &world->players[0].control_mode;
+	const long *control_mode_cursor = &world->players[0].control_mode;
 	for (long j = 0; j < k_player_control_count; j++,
-		state_cursor = (const long *)((const byte *)state_cursor + sizeof(s_simulation_world_player)))
+		control_mode_cursor = (const long *)((const byte *)control_mode_cursor + sizeof(s_simulation_world_player)))
 	{
 		s_simulation_controller *player =
-			(s_simulation_controller *)((byte *)state_cursor - (long)offsetof(s_simulation_controller, control_mode));
-		if (player->player_index != NONE && *state_cursor == _control_remote_on_host)
+			(s_simulation_controller *)((byte *)control_mode_cursor - (long)offsetof(s_simulation_controller, control_mode));
+		if (player->player_index != NONE && *control_mode_cursor == _control_remote_on_host)
 		{
 			c_simulation_view *view = simulation_world_find_view_by_address(player->world, &player->machine);
 			if (view)
@@ -2343,7 +2345,9 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
 // @retail 0x69260
 void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simulation_block_data *block)
 {
-	// The byte pointer preserves the order of the two machine arguments to match the original's code.
+	// The two machine arguments point to block->has_machine_changes and block->machine_list.
+	// The watcher reads the latter with a signed machine mask.
+	// The byte pointer preserves the argument order to match the original's code.
 	byte *update = (byte *)block;
 	if (world->state != _world_synchronous_client)
 	{

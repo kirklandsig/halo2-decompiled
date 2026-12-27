@@ -2013,8 +2013,9 @@ static inline void hs_thread_stack_adjust(long thread_index)
 }
 
 // Evaluates a constant or global immediately or pushes a new frame for a call.
-// A call saves the result destination in the caller's frame and marks the thread so hs_thread_run
-// initializes the new frame on its first visit.
+// The result pointer must be nonnull. A call saves it in the caller's frame, so the destination
+// must stay valid until the call returns. The call marks the thread so hs_thread_run initializes
+// the new frame on its first visit.
 // @retail 0x2099f0
 void hs_thread_evaluate_expression(long thread_index, long *result, long expression_index)
 {
@@ -2593,8 +2594,10 @@ void hs_evaluate_thread_invoke_script(long thread_index, short script_index, boo
 
 /* Runs a thread until it sleeps, finishes or the scheduler stops. Only a script or command
    thread can start with an empty stack. Other threads must already have a call to evaluate.
-   The old sleep state is cleared first. Outside a running game the interpreter ignores future
-   ticks but honors negative sleep states. It releases finished runtime expression threads.
+   The caller checks whether the thread is due because this function clears sleep_until on entry.
+   Outside a running game the interpreter ignores future ticks but honors negative sleep states.
+   It releases a runtime expression thread when the expression finishes. The caller must then
+   stop using that thread index.
 
    Each pass of the loop visits the evaluator of the top frame. A nested call pushes a frame, which the
    next pass visits first, with initialize set. Returning a value pops the frame and brings the caller
@@ -2667,8 +2670,9 @@ void hs_thread_run(long thread_index)
 	g_hs_running_thread_index = NONE;
 }
 
-// Evaluates an expression on a temporary thread and releases the thread without waiting for it to wake.
+// Evaluates an expression on a temporary thread and returns its value.
 // Returns NONE if evaluation cannot start or zero if the expression sleeps before returning a value.
+// Releases the thread without waiting for it to wake.
 // @retail 0x209490
 long hs_evaluate_expression_immediately(long expression_index)
 {
@@ -2817,9 +2821,11 @@ void hs_scheduler_map_begin(void)
 	}
 }
 
-// Starts a thread to evaluate an expression. A constant or global returns its value immediately.
-// A call returns NONE even if it finishes on its first run. Only verbose expressions format values.
-// If this starts the scheduler, it also stops it before returning.
+// Starts a thread to evaluate an expression and returns the value of a constant or global.
+// Returns NONE on failure or for a call, even if the call finishes on its first run.
+// If a call sleeps, an active scheduler can resume it on a later tick.
+// Only verbose expressions format values. If this function starts the scheduler, it also stops
+// it before returning.
 // @retail 0x2093d0
 long __stdcall hs_start_expression_thread(long expression_index, bool verbose)
 {

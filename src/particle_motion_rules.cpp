@@ -35,7 +35,9 @@
 #include "structure_geometry.h"
 #include "particle_tag_interface.h"
 
-// Fills in an impact. A direction shorter than 0.0001 becomes straight down. Otherwise it is normalized.
+// Records the position, direction, surface normal and material for a particle's birth or collision effect.
+// A direction shorter than 0.0001 becomes straight down. Otherwise it is normalized.
+// The surface normal is copied unchanged.
 // @retail 0x2ba3e0
 void particle_impact_set(s_particle_impact *impact, point3f const *position, vector3f const *direction, vector3f const *normal,
 	c_particle_surface_material material)
@@ -582,7 +584,9 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 	cache.system = 0;
 	cache.location = 0;
 	cache.particle = 0;
-	/* Only constant properties are evaluated, so the others stay zero. */
+	/* Only constant friction and bounce properties are evaluated. The first loop clears their bits
+	   from remaining. The loop at a hit tests the same bits, so properties that vary by particle
+	   stay zero. */
 	real values[k_collision_property_count] = { 0.0f, 0.0f };
 	dword remaining = definition->constant_mask;
 	if (system)

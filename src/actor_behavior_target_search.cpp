@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Actors search for a lost target, share a history of areas checked and can return to a firing position.
+// Each actor keeps its timers in a behavior slot. Its tracking record says whether the search is over.
 // Start at actor_behavior_search_choose to see how the search cycles through its children.
 // One child, actor_behavior_request_support_trigger, asks a nearby searcher for covering fire.
 
@@ -58,7 +59,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 // back to a firing position. The actor requests the search announcement only on the scheduled tick
 // and with the approval of its clump, the group of nearby actors on its team.
 // @retail 0x1b5aa0
-short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
@@ -114,7 +115,7 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 	state->duration_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * duration_seconds);
 	state->start_time = g_game_time_globals->game_time;
 	// The search clears this slot flag but never tests it.
-	state->unknown0c = false;
+	state->unused_search_flag = false;
 	state->prop_ref_index = NONE;
 	actor->is_searching = true;
 	actor->can_share_sightings = slot_type_enabled(_behavior_share_sightings);
@@ -147,9 +148,10 @@ void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
 	actor->can_share_sightings = false;
 }
 
-// Go back to target search if a target calls for one again, even on arrival.
+// Returns the target search behavior if another search is due, even on arrival.
+// Otherwise the return to a firing position continues until arrival, then ends with NONE.
 // @retail 0x1b5ee0
-short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_continue;
 
@@ -343,8 +345,9 @@ enum
 
 #define k_support_radius 4.0f
 
-// Ask the nearest clump member within four units searching the same prop's last known position
-// for covering fire. Skip the request if one of those searchers already gives support.
+// Requests covering fire from the nearest searcher within four units and always returns no behavior.
+// Only clump members searching the same prop's last known position qualify.
+// If one already gives support, the actor makes no request.
 // @retail 0x1b57f0
 short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot *slot)
 {

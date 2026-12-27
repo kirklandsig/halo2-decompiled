@@ -32,7 +32,7 @@ enum { k_level_player_count = 2 };
 /* the same as in players_start_countdown */
 #define k_respawn_delay_seconds 3.0f
 
-void player_reserve_unit_for_respawn(long player_index, long target_index);
+void player_reserve_unit_for_respawn(long player_index, long target_object_index);
 void players_start_countdown(void);
 
 // Returns true when both the campaign limit and the player count exceed two in campaign play.
@@ -321,8 +321,9 @@ void campaign_retry_placement()
 	state->respawn_delay_ticks = 0;
 }
 
-/* Reserves the units outside the script pair if either member heads the list and at least one
-   vehicle entry request was accepted. A later unit on the list can supply that request.
+/* Makes players outside the script pair wait for a ride to end and reserves any units they have.
+   This happens if either member of the pair heads the list and at least one vehicle entry
+   request succeeds. A later unit on the list can supply that request.
    The rider may still be climbing in.
    The countdown waits until at least one player has an unattached unit. Another player
    in a grounded vehicle can still supply the respawn position. An initial spawn can go ahead.

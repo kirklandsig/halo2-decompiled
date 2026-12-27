@@ -96,12 +96,12 @@ struct s_impact
 	char friction_point_index; /* NONE for ordinary contacts and joints. */
 	bool is_shared_sound;
 	byte is_braking_or_locked;
-	char impulse_ticks;
+	char impulse_ticks; // Stays at one after the first hit until the run ends or playback resets it.
 	bool has_pending_impulse;
 	byte unknown12[2];
 	real peak_impulse_strength;
 	real pending_impulse_strength;
-	char impulse_age_ticks;
+	char impulse_age_ticks; // Playback resets this to zero. It counts up to 126 ticks to space out hits.
 	char playback_mode;
 	char active_type_ticks;
 	char pending_type;

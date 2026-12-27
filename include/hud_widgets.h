@@ -209,7 +209,8 @@ CHECK_OFFSET(s_widget_transform_block, address, 0x4);
 /* A widget shows if one of the required conditions holds and none of the excluded ones.
    The limits apply to the weapon of the layout and set three bits of its weapon conditions.
    The depleted flag has a separate test. It requires a spent battery or an empty magazine
-   and empty reserve that both have capacity. The weapon suggestion needs no reserve capacity. */
+   and empty reserve that both have capacity. When the HUD decides whether to suggest a weapon
+   change, weapon_status_is_depleted also accepts an empty reserve with no capacity. */
 struct s_condition_masks
 {
 	word required[k_hud_condition_mask_count];

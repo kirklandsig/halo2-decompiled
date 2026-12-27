@@ -214,10 +214,12 @@ CHECK_SIZE(s_sound_playback_flags, 0x2);
    storage as s_looping_track_sound. Times are in milliseconds on the sound clock. */
 struct s_sound_playback
 {
-	word identifier;	/* pool slot salt */
+	word identifier;	/* distinguishes successive uses of this pool slot */
 	char state;	/* e_sound_playback_state */
-	char synch_count;	/* For a one-shot, the number still waiting when it queues its first chunk, including
-				   itself, or NONE. Tracks save this count in loop.synch_state in s_looping_track_sound. */
+	char synch_count;	/* A one-shot with its own controller index records how many sounds still wait when
+				   it queues its first chunk, including itself. NONE means it has no count.
+				   Tracks keep their count in loop.synch_state in s_looping_track_sound.
+				   A track start or ending that plays once leaves that count at NONE. */
 	union
 	{
 		word flags;
@@ -397,10 +399,11 @@ void __fastcall sound_environments_update(s_sound_environment const *requests);
 long __stdcall sound_source_find_listener(
 	s_sound_source_location const *source, real maximum_distance, real *distance);
 
-/* Tells whether a sound is worth starting, and selects its listener.
+/* Selects a listener and returns true if the sound passes the initial audibility checks.
    Checks availability, format, random skip and the first pitch range before writing listener_index.
    A listener is required. Estimated gain must exceed -64 dB unless the location forces audibility or adds nonspatial
-   output. Optional reason receives an e_sound_start_failure even on success. */
+   output. The rate limit and final gain can still prevent playback.
+   Optional reason receives an e_sound_start_failure even on success. */
 bool __fastcall sound_can_be_heard(
 	s_sound_play_state *state, long tag_index, long *listener_index, long *reason);
 
@@ -436,8 +439,9 @@ void __fastcall sound_system_pause_or_resume(long request);
 void __fastcall sound_playbacks_stop_one_shots(void);
 
 /* Keeps the streams fed while the game waits, for example for a load. If a running game waits longer than one tick
-   since the last update, services the cache and feeds available streams. Skips this work during another update or a
-   pause change. */
+   since the last update, services the cache and feeds available streams.
+   Skips this work while blocks_waiting_update is set. Updates and pause changes set this flag.
+   A frame that resumes playback clears it as soon as the streams restart. */
 void __fastcall sound_system_update_while_waiting(void);
 
 /* Stops all sounds and disables playback until the next map reset. If playback is available,

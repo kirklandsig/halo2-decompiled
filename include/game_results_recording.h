@@ -19,7 +19,8 @@ long __fastcall game_results_get_player_team(long index);
 void __fastcall game_results_get_player_appearance(long index, s_game_results_appearance *appearance);
 
 /* Returns the player's adjusted skill level.
-   The next short holds the player's skill level for the matchmaking playlist (the hopper). */
+   In s_game_results_player_record, hopper_skill_level follows adjusted_skill_level.
+   It holds the player's skill level for the matchmaking playlist (the hopper). */
 long __fastcall game_results_get_player_level(long index);
 
 /* Adds delta to one damage counter, clamped to its range. Statistics run from kills (0) to headshots (6).

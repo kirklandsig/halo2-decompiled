@@ -52,9 +52,10 @@ void __fastcall effect_parameters_set_markers(
 	s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers,
 	long creation_mode);
 
-/* Pauses an effect driven by object functions and begins to finish any other. Both lose their looping
-   sound and hide their liquids. When a paused effect is active again it restarts at the first event, or
-   begins to finish if finishes_on_resume is set. Ignores missing effects. */
+/* Pauses an effect driven by object functions and begins to finish any other. Object functions are
+   named values read from the object to set the effect's scales. Both kinds of effect lose their
+   looping sound and hide their liquids. When a paused effect is active again it restarts at the first
+   event, or begins to finish if finishes_on_resume is set. Ignores missing effects. */
 void __fastcall effect_pause_or_finish(long effect_index, bool finishes_on_resume);
 
 /* Ends an effect and returns true if it is missing or this call deletes it because it has no particle

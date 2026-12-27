@@ -527,22 +527,22 @@ PRIVATE __forceinline void visibility_list_mark_used(dword *valid, long index)
 
 /* Adds a window to the head of a cluster's list.
    The original calls this helper even when a window starts a new list. */
-__declspec(noinline) void short_list_table_push(s_visibility_window_lists *table, short list_index, short value);
+__declspec(noinline) void short_list_table_push(s_visibility_window_lists *table, short cluster_index, short window_number);
 
-// Puts a value at the head of one list in a table of short lists.
+// Puts the window first in the list of views into this cluster.
 // @retail 0x173b00
-void short_list_table_push(s_visibility_window_lists *table, short list_index, short value)
+void short_list_table_push(s_visibility_window_lists *table, short cluster_index, short window_number)
 {
-	if (!visibility_list_is_used(table->valid, list_index))
+	if (!visibility_list_is_used(table->valid, cluster_index))
 	{
-		table->next[value] = NONE;
-		table->heads[list_index] = value;
-		visibility_list_mark_used(table->valid, list_index);
+		table->next[window_number] = NONE;
+		table->heads[cluster_index] = window_number;
+		visibility_list_mark_used(table->valid, cluster_index);
 	}
 	else
 	{
-		table->next[value] = table->heads[list_index];
-		table->heads[list_index] = value;
+		table->next[window_number] = table->heads[cluster_index];
+		table->heads[cluster_index] = window_number;
 	}
 }
 
@@ -556,13 +556,13 @@ struct s_visibility_window_queue
 // Queues a window for the search to follow through the open portals of its cluster.
 // The queue wraps around at the end of its array.
 // @retail 0x173b60
-void visibility_window_queue_push(s_visibility_window_queue *buffer, short value)
+void visibility_window_queue_push(s_visibility_window_queue *buffer, short window_number)
 {
 	long index = buffer->tail++;
 
 	if (buffer->tail == k_visibility_window_limit)
 		buffer->tail = 0;
-	buffer->values[index] = value;
+	buffer->values[index] = window_number;
 }
 
 /* ---- the local players ---- */
@@ -964,9 +964,11 @@ void visibility_windows_merge(s_visibility_window_lists *lists, s_visibility_win
 #define k_standard_aspect 1.3333334f
 #define k_camera_minimum_projection_depth 0.0001f
 
-/* Computes the vertical field of view from the field of view and the aspect, and turns the forward and up
-   vectors by the screen offset, about the world's up and then about the view's right. deviation becomes how
-   far this moves the forward vector, measured on the plane one unit in front of the view. */
+/* Computes the vertical field of view from the horizontal field of view and the aspect ratio.
+   Turns the forward and up vectors by the screen offset, first about the up axis of the current
+   coordinate system and then about the view's right axis. When the camera follows an object,
+   these rotations come before the conversion to world coordinates. deviation measures how far
+   the forward vector moves on the plane one unit in front of the view. */
 // @retail 0x171d90
 void camera_view_update_projection(s_view_setup *view)
 {
@@ -1017,7 +1019,9 @@ void camera_view_build_from_axes(s_view_setup *view, point3f const *position, ve
 	camera_view_update_projection(view);
 }
 
-/* From where a view sees a portal (s_portal_projection::state). At the plane of a portal both sides count. */
+/* The side from which a camera sees a portal (s_portal_projection::state).
+   At the plane, both sides count if the camera is inside the portal or clipping leaves
+   at least one vertex. Otherwise the camera sees neither side. */
 enum e_portal_view_side
 {
 	_portal_not_seen = 0,
@@ -1590,8 +1594,10 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		}
 	}
 	real fraction;
-	/* If an outer trace has a smaller clear fraction than the center, halvings estimate the obstacle's edge. Its
-	   position sets the blend between the two original fractions. */
+	/* If an outer trace has a smaller clear fraction than the center, halve the interval between
+	   them to estimate the obstacle's edge. Its position sets the blend between the two original
+	   fractions. lower is the end toward the center and upper the end toward the outer probe.
+	   These are signed offsets, so upper starts at either 1 or -1. */
 	if (best_offset)
 	{
 		real lower = 0.0f;

@@ -124,11 +124,13 @@ struct s_obstacle_collision_model_view
 	s_obstacle_sphere *spheres;
 };
 
+// Returns the dot product of two horizontal vectors.
 static inline real dot_product2d(point2f const *a, point2f const *b)
 {
 	return a->x * b->x + a->y * b->y;
 }
 
+// Returns the squared length of a horizontal vector.
 static inline real length_sq2f(point2f const *v)
 {
 	return v->x * v->x + v->y * v->y;
@@ -1297,7 +1299,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 			{
 				long edge = k_pathfinding_invalid_index;
 				short next = NONE;
-				bool stopped_before_end = false;
+				bool has_special_link_or_blocked_step = false;
 				short link = NONE;
 				short type = NONE;
 				short binding_index;
@@ -1319,12 +1321,12 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 						{
 							next = end;
 							edge = k_pathfinding_invalid_index;
-							stopped_before_end = true;
+							has_special_link_or_blocked_step = true;
 							break;
 						}
 						++end;
 					}
-					/* Scan backward until a step is clear or has zero horizontal distance.
+					/* Scan backward until a step is clear or its horizontal distance is below 0.0001.
 					   Keep the last blocked step tested so the path can try rounding the corner. */
 					for (short candidate = end - 1; candidate >= index; --candidate)
 					{
@@ -1343,10 +1345,10 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 						}
 						edge = trace.edge;
 						next = candidate;
-						stopped_before_end = true;
+						has_special_link_or_blocked_step = true;
 					}
 					// A clear path to the destination needs no intermediate step.
-					if (!stopped_before_end)
+					if (!has_special_link_or_blocked_step)
 					{
 						result[emitted_count++] = points[count - 1];
 						copied_last = true;
@@ -1361,11 +1363,11 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 						{
 							point2f right_corner;
 							point2f left_corner;
-								// The corner search uses the search state's sector data.
-								// The clearance trace above uses the current structure's sector data.
-							bool has_right_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,
+							// The corner search uses the search state's sector data.
+							// The clearance trace above uses the current structure's sector data.
+							bool has_right_corner = path_find_boundary_corner(query->pathfinding,
 								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, true, &right_corner);
-							bool has_left_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,
+							bool has_left_corner = path_find_boundary_corner(query->pathfinding,
 								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, false, &left_corner);
 							if (has_left_corner && has_right_corner)
 							{
@@ -1420,7 +1422,9 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 					}
 				}
 
-				/* Take the last clear walking step before next, or take the current step and advance by one. */
+				/* Take the walking step before next if there is one in this scan.
+				   It either tests clear or lies too close horizontally to test.
+				   Otherwise take the current step and advance by one. */
 				if (next != 0 && next != index)
 				{
 					origin = *(point2f *)&points[next - 1].point.point;

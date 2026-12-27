@@ -206,8 +206,8 @@ bool c_object_type_definition::has_live_object(s_simulation_entity *entity)
 	return false;
 }
 
-// Tells whether the creation can be sent to the receiving machine now. Ordinary objects need no other entity to arrive
-// first.
+// Returns true to let the sender send the creation data without waiting for another entity.
+// A turret still needs its mount on the receiving machine when place_object looks for it.
 // @retail 0xa5750
 bool c_object_type_definition::can_create_for_view(long entity, long observers)
 {
@@ -501,7 +501,7 @@ bool c_object_type_definition::object_required_for_join(long object_index)
 }
 
 // Finds the turret among the children of the object it is mounted on: the first one with the right
-// definition and without an entity.
+// definition and without an entity. Returns the child's object index or NONE if no child qualifies.
 // @retail 0xa3a20
 long c_turret_entity_definition::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -598,6 +598,7 @@ public:
 };
 c_generic_type g_simulation_entity_generic;
 
+// Returns the name used in reports for crates and scenery.
 // @retail 0xa0690
 const char *c_generic_type::get_name()
 {
@@ -811,8 +812,8 @@ void c_projectile_impact_effect_event::encode(long data_size, void const *payloa
 {
 	s_projectile_impact_payload const *event = (s_projectile_impact_payload const *)payload;
 	scenario_definition_index_encode(event->definition_index, stream);
-	write_seven_bit_fraction(stream, event->first_scale);
-	write_seven_bit_fraction(stream, event->second_scale);
+	write_seven_bit_fraction(stream, event->effect_scale);
+	write_seven_bit_fraction(stream, event->remaining_target_vitality);
 	bitstream_write_direction(stream, &event->direction);
 	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
 	bitstream_write_direction(stream, &event->normal);
@@ -825,8 +826,8 @@ void c_projectile_object_impact_effect_event::encode(long data_size, void const 
 {
 	s_projectile_impact_payload const *event = (s_projectile_impact_payload const *)payload;
 	scenario_definition_index_encode(event->definition_index, stream);
-	write_seven_bit_fraction(stream, event->first_scale);
-	write_seven_bit_fraction(stream, event->second_scale);
+	write_seven_bit_fraction(stream, event->effect_scale);
+	write_seven_bit_fraction(stream, event->remaining_target_vitality);
 	bitstream_write_direction(stream, &event->direction);
 	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
 	bitstream_write_direction(stream, &event->normal);
@@ -841,8 +842,8 @@ bool c_projectile_impact_effect_event::decode(long data_size, void *payload, s_b
 {
 	s_projectile_impact_payload *event = (s_projectile_impact_payload *)payload;
 	event->definition_index = read_impact_definition(stream);
-	event->first_scale = read_impact_scale(stream);
-	event->second_scale = read_impact_scale(stream);
+	event->effect_scale = read_impact_scale(stream);
+	event->remaining_target_vitality = read_impact_scale(stream);
 	long packed_direction = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_direction, &event->direction);
 	simulation_read_position(stream, event->position.n, k_impact_position_bits);
@@ -859,8 +860,8 @@ bool c_projectile_object_impact_effect_event::decode(long data_size, void *paylo
 {
 	s_projectile_impact_payload *event = (s_projectile_impact_payload *)payload;
 	event->definition_index = read_impact_definition(stream);
-	event->first_scale = read_impact_scale(stream);
-	event->second_scale = read_impact_scale(stream);
+	event->effect_scale = read_impact_scale(stream);
+	event->remaining_target_vitality = read_impact_scale(stream);
 	long packed_direction = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_direction, &event->direction);
 	simulation_read_position(stream, event->position.n, k_impact_position_bits);
@@ -907,10 +908,11 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 {
 	s_projectile_impact_payload const *event = (s_projectile_impact_payload const *)payload;
 	if (event->definition_index != NONE && cache_tag_get_in_group(_tag_code_projectile, event->definition_index) &&
-		!(event->first_scale < 0.0f || event->first_scale > 1.0f || event->second_scale < 0.0f || event->second_scale > 1.0f))
+		!(event->effect_scale < 0.0f || event->effect_scale > 1.0f ||
+		event->remaining_target_vitality < 0.0f || event->remaining_target_vitality > 1.0f))
 	{
-		projectile_play_impact_effects(event->definition_index, event->first_scale, event->second_scale, &event->direction,
-			&event->position.xyz, &event->normal, event->material_index, false, NONE, NONE, false);
+		projectile_play_impact_effects(event->definition_index, event->effect_scale, event->remaining_target_vitality,
+			&event->direction, &event->position.xyz, &event->normal, event->material_index, false, NONE, NONE, false);
 	}
 	return true;
 }
@@ -1541,7 +1543,7 @@ void c_projectile_type::write_creation_data(long data_size, s_entity_info *info,
 }
 
 // Creates an item from its scenario placement or from the creation data and state, and clears the flags of the fields that
-// it used. A scenario placement can lose its old replicated object even on failure.
+// it used. Returns the object index or NONE. A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa0350
 long c_item_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -1558,7 +1560,7 @@ long c_item_type::place_object(long data_size, s_entity_info *info, long *flags,
 }
 
 // Creates a device and applies the position and group target immediately. Clears their flags so that the move is not
-// repeated. A scenario placement can lose its old replicated object even on failure.
+// repeated. Returns the object index or NONE. A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa3eb0
 long c_device_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -1584,8 +1586,10 @@ long c_device_type::place_object(long data_size, s_entity_info *info, long *flag
 	return index;
 }
 
-// Creates a projectile from the received data. A known firing player supplies the owner, unit and team.
-// A target needs a local object. Creation from a scenario placement fails for projectile definitions.
+// Creates a projectile from the received data and returns its object index or NONE.
+// A known firing player supplies the owner, unit and team. If the target entity has no local object,
+// the projectile is still created without that target. Creation from a scenario placement fails for
+// projectile definitions.
 // @retail 0xa0c50
 long c_projectile_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -1649,7 +1653,7 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 }
 
 // Creates a weapon through the item creation routine, passing the item sizes.
-// A scenario placement can lose its old replicated object even on failure.
+// Returns the object index or NONE. A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa2120
 long c_weapon_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {

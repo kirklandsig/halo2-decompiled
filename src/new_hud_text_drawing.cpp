@@ -37,7 +37,8 @@ enum
 void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data,
 	real const *input_values)
 {
-	// The layout passes both records as bytes. The shader treats the four widget inputs as one color.
+	// The layout passes both records as bytes. new_hud_prepare_widget_text copies the four inputs
+	// together as a color4f so HUD functions can read each number by name.
 	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
 	s_text_widget const *widget = (s_text_widget const *)widget_data;
 	/* The original keeps these on the stack; taking the address does that here. */

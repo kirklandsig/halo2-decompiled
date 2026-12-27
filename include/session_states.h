@@ -40,7 +40,7 @@ enum e_matchmaking_status
 {
 	_matchmaking_status_none,              /* the lobby has cleared the last one */
 	_matchmaking_status_inactive,          /* not looking for a match, also after an end without a reason */
-	_matchmaking_status_match_started,
+	_matchmaking_status_match_started,     /* matchmaking succeeded, even if the match is starting or already over */
 	_matchmaking_status_running,
 	_matchmaking_status_stopped,           /* a member asked for it */
 	_matchmaking_status_map_copy_failed,
@@ -317,7 +317,7 @@ public:
 	long online_query_index; /* The query and both probe handles are NONE when idle. */
 	long quality_probe_index;
 	long initial_probe_index;
-	long qos_counts[2]; /* Hosts that each probe asked. */
+	long qos_counts[2]; /* Hosts queried by each quality of service probe, first for latency and then for a reply. */
 	long result_count;
 	long result_buffer_size;
 	long search_results; /* Addresses of the current and previous result buffers. */

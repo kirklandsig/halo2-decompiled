@@ -50,8 +50,9 @@
 #include "value_limits.h"
 #include "port_differences.h"
 
-// The creation mask selects which pending updates may accompany unit creation. The sizes in bits are those of the
-// creation data and of the smallest update with each group of fields, presence bits included.
+// The creation mask selects which pending updates may accompany unit creation. The sender estimates the cost
+// of creation and of an update for each group of fields in bits. Update estimates include presence bits.
+// An update can take fewer bits. For example, a unit without a vehicle sends no vehicle identifier or seat.
 enum
 {
 	k_unit_creation_mask = 0x5dcc3f,
@@ -514,7 +515,7 @@ bool c_game_engine_player_entity_definition::initialize_state(long data_size, sh
 // The engine compares the requested fields with the player and replaces the mask with the fields
 // it writes to the state. The mask can be empty on success.
 // @retail 0x9aff0
-bool c_game_engine_player_entity_definition::collect_state_changes(s_entity_slot *entity, long flags, long state_size, long state)
+bool c_game_engine_player_entity_definition::collect_state_changes(s_entity_slot *entity, long flags_address, long state_size, long state)
 {
 	bool result = false;
 	long const &id = entity->id;
@@ -528,7 +529,7 @@ bool c_game_engine_player_entity_definition::collect_state_changes(s_entity_slot
 	}
 	if (index != k_variant_player_limit)
 	{
-		manager->build_player_update(index, (dword *)flags, state_size, (s_replicated_player_state *)state);
+		manager->build_player_update(index, (dword *)flags_address, state_size, (s_replicated_player_state *)state);
 		result = true;
 	}
 	return result;
@@ -1173,6 +1174,7 @@ done:
 	return result;
 }
 
+// Identifies the event that deals melee damage, separate from the request to start the attack.
 // @retail 0x9f550
 long c_unit_melee_damage_event_definition::event_type()
 {
@@ -1247,6 +1249,8 @@ void c_damage_aftermath_event_definition::estimate_bits(void *queued_event, long
 	*bits = k_damage_aftermath_bits;
 }
 
+// The describe methods report an event's relevance to the receiver. The dispatcher uses
+// this score to choose a priority between the event's minimum and maximum.
 // @retail 0x9fa00
 void c_unit_melee_initiate_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
@@ -1582,6 +1586,7 @@ bool c_game_engine_player_entity_definition::read_update(long is_creation, dword
 	return (bool)update_flags;
 }
 
+// Writes the group number that tells the receiver which 32 surface slots the mask describes.
 // @retail 0x9ce90
 void c_breakable_surface_group_entity_definition::write_creation_data(long data_size, void const *creation, long observers, s_bitstream *stream)
 {
@@ -1696,7 +1701,8 @@ bool c_breakable_surface_group_entity_definition::apply_update(s_entity_slot *en
 				long bit = g_breakable_surface_slot_tables.slot_pairs[index].breakable_index;
 				if (instance_index != NONE || bit != instance_index)
 				{
-					if ((byte)breakable_surface_is_intact(instance_index, bit) && *g_breakable_surface_state)
+					if ((byte)breakable_surface_is_intact(instance_index, bit) &&
+						((s_breakable_surface_state *)g_breakable_surface_state)->breaking_enabled)
 					{
 						dword *bits = (dword *)breakable_surface_intact_mask(instance_index);
 						bits[bit >> k_bit_vector_dword_shift] &= ~(1 << (bit & k_bit_vector_dword_mask));
@@ -1991,6 +1997,7 @@ bool c_unit_melee_damage_event_definition::decode(long data_size, void *payload,
 	return true;
 }
 
+// Reports the relevance of the damage aftermath to the receiving machine.
 // @retail 0x9bef0
 void c_damage_aftermath_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {

@@ -122,7 +122,8 @@ struct s_counters_update
 };
 
 /* Each player has 45 statistics and 32 medal counts. Damage categories start eight counters
-   apart in the snapshot, but the update carries only seven counters per category. */
+   apart in the snapshot. The update skips each category's flag word and carries its seven
+   counters. The flag in entries says whether any of those seven counters changed. */
 struct s_counter_group_update
 {
 	byte has_statistic_changes;

@@ -368,9 +368,11 @@ void online_search_update(void)
 	}
 }
 
-// Opens the shared search for one caller and returns true if it runs. While it is open, later callers share the
-// first caller's capacity, allocator and search type. Only successful opens count. A failed first open can leave
-// the list allocated. The next open then uses that list even with another capacity or allocator.
+// Opens the shared search for one caller and returns true if the caller must later close it.
+// An online search stays open to new callers even after its query and probes finish.
+// Later callers share the first caller's capacity, allocator and search type. Only successful opens count.
+// A failed first open can leave the list allocated. The next open then uses that list even with another
+// capacity or allocator.
 // @retail 0xb3570
 bool session_search_open(long count, c_data_allocator *allocator, bool online)
 {

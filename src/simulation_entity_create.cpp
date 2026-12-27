@@ -26,8 +26,9 @@
 #include "simulation_event_dispatch_and_controls.h"
 
 // Creates an entity and returns its identifier, or NONE on failure.
-// Only the distributed host creates one. object_index is the group number for breakable surfaces
-// and NONE for game engine globals. The two tests of the world's state match the original's code.
+// Only the distributed host creates one. handler_index is the entity type from e_simulation_entity_type.
+// It selects the definition that handles the entity. object_index is the group number for breakable
+// surfaces and NONE for game engine globals. The two tests of the world's state match the original's code.
 // @retail 0xb57d0
 long simulation_entity_new(long handler_index, long object_index)
 {
@@ -48,6 +49,7 @@ long simulation_entity_new(long handler_index, long object_index)
 }
 
 // Returns true if it creates the whole chain of entities and records each object's index in its entry.
+// Each entry in handler_indices gives the entity type for the corresponding object in object_indices.
 // Only the distributed host creates the chain. It holds up to four objects whose entities are created
 // and deleted together. No object gets an entity unless the whole chain succeeds.
 // The caller attaches the returned identifiers to the objects.
@@ -167,7 +169,8 @@ PRIVATE __forceinline point3f *transform_parent_point(transform4x3f const *matri
 	return result;
 }
 
-// Gets the object's position in the world, through its parent's node when it is attached.
+// Writes the object's world position to result and returns it. An attached object takes its position
+// from the frame of its parent's node.
 // @retail 0xb9dd0
 point3f *object_get_world_position(long object_index, point3f *result)
 {
@@ -179,6 +182,7 @@ point3f *object_get_world_position(long object_index, point3f *result)
 		return result;
 	}
 	s_object_common_datum *parent = headers[object->parent_index & k_object_pool_index_mask].object;
+	// The node matrices follow the parent's fixed fields at an offset stored in the parent.
 	transform4x3f *matrix = (transform4x3f *)((byte *)parent + parent->node_matrices_offset) + object->attached_node_index;
 	return transform_parent_point(matrix, &object->position, result);
 }

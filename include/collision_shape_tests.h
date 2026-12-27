@@ -52,9 +52,9 @@ struct s_sphere_shape
 	real radius;
 };
 
-/* A slab that rises by thickness from a plane, with a convex polygon on that plane as its outline. The
-   polygon is flattened onto two axes: axis is the one left out, and side is 1 if the plane's normal points
-   along it. */
+/* A prism extends a convex polygon along the plane normal by thickness.
+   The projected vertices in points must run counterclockwise. axis is the coordinate left out
+   of the projection. side is 1 if the normal's component along that axis is positive, otherwise 0. */
 struct s_prism_shape
 {
 	s_shape_header header;

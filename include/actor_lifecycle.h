@@ -76,12 +76,14 @@ void __fastcall actor_radius_iterator_initialize(
 	s_actor_point_request *request, short team, const point3f *point, short filter, real radius);
 
 /* Record the strength and direction of an impulse above the character's threshold.
-   Pass a valid direction pointer. Normalize the direction, using world forward for a zero vector. */
+   Pass a valid direction pointer. The actor stores a unit vector and uses world forward
+   if the supplied direction is shorter than 0.0001. */
 void __fastcall actor_record_impulse(long actor_index, const vector3f *direction, real magnitude);
 
-/* Return true if the actor supplies a nonzero direction and write it to direction_out as a normalized vector3f.
-   Use the steering direction while moving or the direction to the path destination at rest.
-   Return false for a swarm, a stationary actor without a valid path or a zero-length direction. */
+/* Return true if the actor supplies a direction of length at least 0.0001 and write it to direction_out
+   as a normalized vector3f. Use the steering direction while moving or the direction to the path
+   destination at rest. Return false for a swarm, a stationary actor without a valid path or a
+   direction shorter than 0.0001. */
 bool __fastcall actor_get_movement_direction(long actor_index, void *direction_out);
 
 /* Return true for a nonzero combat direction when the actor has a target, runs combat behavior
@@ -127,7 +129,7 @@ void __fastcall actor_update_all();
 long __fastcall actor_spawn_on_unit_death(
 	point3f const *point, long unit_index, long character_index, short creature_count);
 
-/* Adds an attached projectile to the props known to the actor if its configured radius is positive. */
+/* Try to add the attached projectile to the actor's known objects if its hazard radius is positive. */
 void __stdcall actor_on_projectile_attached(long object_index, long actor_index);
 
 /* Adjusts weapon and grenade drops before unlinking the actor and counts a casualty in its clump. */

@@ -80,6 +80,8 @@ public:
 	virtual void add_torque() {}
 	virtual void interpolate() {}
 	// Copies the pose, sweep and transform into another motion, leaving its mass and damping intact.
+	// The sweep records the previous and current centers of mass, the distance swept by rotation
+	// and the fraction of the step covered.
 	// Fixed motion writes zero velocities. Other motions copy their velocities.
 	virtual void snapshot_into(c_havok_body_motion *other) {}
 	// Saves the dynamic motion and copies its sweep radius and centres, keeping inverse mass zero.

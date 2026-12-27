@@ -3,7 +3,7 @@
    and s_decal_globals for the lists and recent placement attempts.
    A cluster is a region of the level that the renderer can test for visibility. Copies in
    neighboring clusters share the original's vertices and follow its fade one update behind.
-   Each view draws the group once, in the layer chosen by the decal tag. */
+   Each view draws the group at most once, in the layer chosen by the decal tag. */
 
 #ifndef DECAL_RECORDS_H
 #define DECAL_RECORDS_H
@@ -162,7 +162,7 @@ struct s_decal_datum
 	};
 	short quad_count;
 	long tag_index;
-	long previous_index;  /* previous and next in the layer and cluster list, or NONE at either end */
+	long previous_index;  /* previous and next in the layer and cluster list or the unassigned list, or NONE at either end */
 	long next_index;
 	long first_index;  /* group head, its own index for the original */
 	long next_in_group_index;  /* NONE after the last copy */

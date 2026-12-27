@@ -47,8 +47,9 @@ extern bool g_immediate_draw_active;
 
 /* Shader passes and device state */
 
-/* Copies the tag, frame and detail bias of each material bitmap selected by the range into the shader state.
-   A missing bitmap selects the default from the render globals. */
+/* Copies the tag, frame and detail bias of material bitmaps into the material's texture slots.
+   The packed range selects entries in fixed_value_targets. Each entry names a source bitmap
+   and a destination texture slot. A missing bitmap selects the default from the render globals. */
 void __fastcall shader_state_load_bitmaps(s_render_reset_state *state, word const *range);
 
 /* Binds stages selected by texture_stage_mask. Animation wraps at the bitmap count.
@@ -102,11 +103,13 @@ void __fastcall spherical_harmonics_interpolate(
 
 /* Blends the nearest light sample with the nearest on the opposite side of the point.
    The point's projection onto the line between the samples sets the blend.
-   source has to be the samples of the current lightmap, since the count comes from there and only the
-   entries from source. Both searches stop at 1024 world units. The first defaults to sample zero.
-   Without an opposite sample, copies the first. Each color gets order squared coefficients, except
-   that animated lighting always copies nine. Animated lighting and the green fallback for missing
-   samples leave direction alone. */
+   source must be the samples of the current lightmap. The count comes from the lightmap
+   and the entries come from source. Both searches stop at 1024 world units. The first
+   defaults to sample zero. Without an opposite sample, the function copies the first.
+   Each stored sample has nine coefficients per color, so keep order at most 3 when
+   reading these samples. Allow order squared coefficients in each output array.
+   Animated lighting always needs room for nine per color, even for a smaller order.
+   Animated lighting and the green fallback for missing samples leave direction alone. */
 void __stdcall light_samples_evaluate_at_point(
 	s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position);
@@ -179,8 +182,10 @@ bool __stdcall luminance_filter_set_states(void *context);
    Nonpositive strength skips the draw. */
 void __stdcall render_filter_fade_saved_frame(real strength, real exponent);
 
-/* Blurs the image along lines through its center. The sampling radius doubles each pass.
-   Different low and high values vary the weights with distance from the center.
+/* Blurs the image along lines through its center. The radius argument sets how far the
+   samples move toward and away from the center. The spread doubles each pass.
+   low and high measure distance from the center, with one at the middle of an edge.
+   When they differ, the spread scales from zero at low to its full value at high.
    Draws to target and alternate in turn (NONE reuses source).
    Copies the result (source for zero passes) to output unless NONE. Returns the target holding the result. */
 long __fastcall render_filter_radial_blur(

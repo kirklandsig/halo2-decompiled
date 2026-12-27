@@ -157,7 +157,7 @@ void __stdcall actor_update_vertical_movement(
 	long actor_index, vector3f const *input, vector3f *facing_out, short *movement_axis_out, vector3f *movement_out,
 	bool *has_reached_waypoint);
 
-/* Return the vehicle's speed multiplier along the path.
+/* Return the speed multiplier for a vehicle or flying unit along the path.
    Multiply the goal and velocity scales by the smallest limit from facing, turning,
    approach and following. ignore_facing skips both facing and velocity adjustments. */
 real __fastcall actor_get_path_speed_scale(
@@ -174,7 +174,9 @@ bool __stdcall actor_try_obstacle_transition(
 
 /* Return the steering correction in radians, negative to the left, for the destination (type 0)
    or an intermediate waypoint (type 1). The outgoing direction gives the final facing or the heading
-   of the next segment. A blocked approach or too little forward clearance gives zero. */
+   of the next segment. Too little forward clearance gives zero.
+   A blocked approach also gives zero when the actor has a starting sector.
+   Without one, the function skips the obstacle trace. */
 real __fastcall actor_get_turn_adjustment(
 	long actor_index, long object_index, short turn_type, point2f const *target, point2f const *origin,
 	point2f const *outgoing_direction, s_obstacle_list const *obstacles);

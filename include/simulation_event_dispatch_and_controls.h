@@ -625,7 +625,8 @@ bool replication_entity_write_creation(
 bool replication_entity_write_deletion(
 	c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
 
-/* Writes one creation message for a chain of linked entities and returns true if the whole message fits.
+/* Writes one creation message for a chain of linked entities and returns true if the owner writes every
+   creation and its allowed pending fields and the message leaves the reserved bits free.
    The head slot identifies the first entity. All creations and their initial updates must fit together. */
 bool replication_entity_write_chain_creation(
 	c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);

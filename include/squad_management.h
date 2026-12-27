@@ -2,7 +2,8 @@
    squads and collects statistics from them. Visibility helps decide which members stay awake.
    Three functions deal with single actors. actor_on_projectile_impact and actor_has_obstructed_fire
    detect blocked fire. actor_blend_dialogue_animation blends a gesture into the animation of
-   a speaker or listener. */
+   a speaker or listener. The last two declarations cover the regular AI tick (squad_update_all)
+   and spawning members and vehicles (squad_spawn). */
 
 #ifndef SQUAD_MANAGEMENT_H
 #define SQUAD_MANAGEMENT_H
@@ -61,6 +62,7 @@ void __fastcall squad_storage_initialize(void);
    A shot counts if it comes from a biped's current stationary burst at a prop, an object the actor knows
    about, and hits at least 0.5 units short. Hits closer to the intended distance or on any object
    that shares the target's root reduce the count by two, down to zero.
+   The root is the topmost object in a chain of attachments.
    Shots that fall under gravity change nothing. */
 void __fastcall actor_on_projectile_impact(long projectile_index, long hit_object_index);
 
@@ -141,14 +143,15 @@ void __fastcall squad_suspend_members(long squad_index);
    probability (squad_roll_character_substitution). Otherwise use forced and ignore probability.
    mode is the squad's substitution_mode. Modes 1 and 2 take the chance for the difficulty from tables of their
    own, 3 disables substitution, 4 forces it if the chance of mode 2 is positive and otherwise gives a
-   probability of zero. Any other mode takes the default table. A character without tables gets no
-   substitute. The campaign modifier overrides all this and forces substitution. */
+   probability of zero. Any other mode takes the default table. The first tables found on the character
+   or its parents supply the chances. Without tables there is no substitute. The campaign modifier
+   overrides all this and forces substitution. */
 void __fastcall squad_get_character_substitution_chance(
-	long definition_index, short mode, bool *enabled, bool *forced, real *probability);
+	long character_tag_index, short mode, bool *enabled, bool *forced, real *probability);
 
-/* Return the distance from the actor to the edge of the squad's nearest area, zero inside one. The largest
-   real stands for none: the squad is in another BSP or hostile or has no eligible area. Mode is the same as
-   for squad_begin_area_search. */
+/* Return the distance from the actor to the edge of the squad's nearest area, zero inside one.
+   Return the largest real if the squad is not bound to the loaded BSP, the actor's team is hostile
+   to the squad's team or the squad has no eligible area. Mode is the same as for squad_begin_area_search. */
 real __fastcall squad_get_nearest_area_distance(long squad_index, long actor_index, short mode);
 
 /* Try to load the other squad's vehicles first, then its actors, into compatible seats of this
@@ -159,8 +162,8 @@ void __fastcall squad_board_transport_vehicles(long squad_index, long other_squa
 
 /* Recount units and combatants and average vitality by actor. Only members tracking a prop contribute
    to peak alertness and set the combat flag at alertness 7 or higher. Only orders that target
-   a player or borrow another squad's areas refresh target areas here, on the first update
-   or after more than two seconds. */
+   a player or borrow another squad's areas refresh target areas here. They do so if the squad
+   has no recorded selection time or the last selection was more than two seconds ago. */
 void __fastcall squad_update_statistics(long squad_index);
 
 /* Add the actor to the squad and give it the squad's team unless keep_team is set.

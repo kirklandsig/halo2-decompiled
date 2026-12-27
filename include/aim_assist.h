@@ -39,8 +39,11 @@ struct s_unit_aim_target;
    Mouse aiming sets k to zero. */
 void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates);
 
-/* Adjusts the shot direction and returns true for a full weapon score without seat cone clipping
-   or for a stored target point used directly in distributed play.
+/* Adjusts the shot direction and returns true if the weapon score is full and the seat
+   allows the resulting direction, or if distributed play uses a stored point directly.
+   For a seated player, the weapon's outer angle limits how far the shot can turn
+   from the direction supplied by the caller. A shot that exceeds this angle stops
+   at the limit and returns false.
    stored_target must point to the unit's full aim_target, including its point, flags and scores.
    Traces a 128-unit ray along the view. The initial shot direction runs from the shot
    origin (point) to the hit or, if the ray misses, to its endpoint. The primary or

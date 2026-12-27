@@ -79,6 +79,8 @@ struct s_clump
 	byte unknown31[3];
 	long last_enemy_sighting_time; /* Game tick, or NONE before the first sighting. */
 	long last_player_contact_time; /* Game tick used to postpone cleanup, or NONE before first contact. */
+	/* Requests a cleanup check. Scripts can withdraw a member's eligibility without
+	   clearing this flag, so clump_cull_marked_actors checks each member again. */
 	bool has_marked_actors;
 	byte unknown3d;
 	union
@@ -180,8 +182,9 @@ long __fastcall clump_ensure_actor_prop_reference(long object_index, long actor_
    It drops other references and gets missing ones as space allows. */
 void __fastcall clump_enroll_member(long clump_index, long actor_index);
 
-/* Removes props for the deleted object. If another creature in its swarm remains, that creature replaces
-   it in the prop and its references. Props and tracking records forget a deleted vehicle. */
+/* Removes props for an object being deleted. Call while the object record still exists.
+   If another creature in its swarm remains, that creature replaces it in the prop and its references.
+   Props and tracking records forget a deleted vehicle. */
 void __fastcall clump_on_object_deleted(long object_index);
 
 #endif

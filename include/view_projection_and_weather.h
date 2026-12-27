@@ -83,7 +83,9 @@ void __fastcall camera_request_visible_resources(transform4x3f const *matrix);
    Skips a fog tag of zero or NONE. */
 void __fastcall layered_fog_update(void);
 
-/* Updates this player's share of an s_weather_particle_volume in a box ahead of the camera and always returns true.
+/* Updates this player's share of the weather particles in a box ahead of the camera and always returns true.
+   state points to an s_weather_particle_volume. definition points to the s_weather_definition
+   that supplies its wind and portal fade distance. Both records are in weather_particles.h.
    If the geometry is unavailable, only elapsed time advances.
    portal_distance is the distance in world units to the nearest portal plane that leads straight from the camera's
    cluster to a visible cluster with this weather. It is -1 if the camera's cluster has this weather itself.

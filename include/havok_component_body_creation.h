@@ -28,6 +28,8 @@ struct s_havok_model_body_result
 };
 
 /* Returns true when it builds one rigid body for a group of model bodies and fills result.
+   The caller supplies the s_physics_node_matrices filled by object_model_bind_transforms
+   as owner. It provides the physics model, the object's root pose and its node transforms.
    The group starts at node_index and follows links that still hold bodies together after damage.
    Marks the visited nodes in the visited_nodes bit vector. NONE selects bodies without a node.
    motion_kinds is indexed by model body. The first body supplies the requested motion unless

@@ -4,7 +4,7 @@
 #include "../../../src/damage.cpp"
 #include "record_pool_test.h"
 
-enum { PLACES = k_maximum_damage_parents, OBJECTS = 60, HIT = 0, DEFINITION = 0, EFFECT = 1 };
+enum { PLACES = k_maximum_damage_objects_in_chain, OBJECTS = 60, HIT = 0, DEFINITION = 0, EFFECT = 1 };
 
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;

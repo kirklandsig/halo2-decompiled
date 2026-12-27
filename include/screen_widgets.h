@@ -315,7 +315,9 @@ struct s_widget_bounds
 	short right;
 };
 
-/* The definition of a text in a pane or a widget group. */
+/* Defines a label in a pane or a widget group. In a pane, string_handle selects a screen string.
+   A group also uses string_handle as an e_widget_role to identify item text and placeholders.
+   See widget_group_apply_item in widget_groups.cpp. */
 struct s_text_block
 {
 	dword flags;
@@ -672,7 +674,9 @@ public:
 	virtual long get_screen_channel();
 	virtual long get_screen_window_slot();
 
-	/* Call on_focus on gaining focus and on_focus_lost when focus leaves the subtree. */
+	/* Notify the widget when it gains focus or focus leaves its subtree.
+	   set_focus calls on_focus on the new widget. It calls on_focus_lost on the old
+	   widget and each ancestor whose subtree loses focus. */
 	virtual void on_focus() {}
 	virtual void on_focus_lost() {}
 	virtual c_ui_text_base *widget_get_text_buffer() = 0;
@@ -732,7 +736,8 @@ public:
 	/* Unlink a direct child and clear its ID without freeing it. */
 	void remove_child(c_ui_widget *widget);
 
-	/* These lookups count only direct children of the requested type, starting at zero. */
+	/* Return the label, image or group at the given index, or NULL if there is none.
+	   Each lookup counts only direct children of the requested type, starting at zero. */
 	c_ui_widget *find_text(long index);
 	c_ui_widget *find_bitmap(long index);
 	c_ui_widget *find_group(short index);
@@ -934,8 +939,8 @@ public:
 	/* Returns true if the widget can draw and, under a tab bar, is the selected tab. */
 	virtual bool can_render();
 
-	/* The window calls before_load before giving the screen focus, then passes the load
-	   request to load to build the contents. */
+	/* before_load prepares the screen before the window gives it focus.
+	   load then builds the screen's contents from the request the window passes in. */
 	virtual void before_load() {}
 	virtual void load(void *parameters) {}
 
@@ -945,7 +950,8 @@ public:
 	virtual long get_channel();
 	virtual long get_window_slot() { return window_slot; }
 
-	/* The window calls these before and after drawing the widgets in depth order. */
+	/* Let the screen draw before and after the window draws the widgets in depth order.
+	   Both calls receive the address of the view rectangle in window. */
 	virtual void before_render(void *window) {}
 	virtual void after_render(void *window) {}
 
@@ -1154,7 +1160,10 @@ struct s_bitmap_block
 		{
 			dword excluded_from_bounds : 1;
 			dword has_focus_frames : 1;
-			dword unknown_bits : 30;
+			/* Bit 2 marks a progress bar (k_bitmap_is_progress_bar_flag).
+			   The remaining 29 bits have no identified use here. */
+			dword is_progress_bar : 1;
+			dword unknown_bits : 29;
 		};
 	};
 	short animation_index; /* One-based, zero for no animation. */

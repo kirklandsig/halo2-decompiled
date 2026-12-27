@@ -58,7 +58,8 @@ struct s_campaign_respawn
 	bool is_retry;
 };
 
-/* Returns whether everyone rides and whether this pass retries placement without the usual checks.
+/* Returns whether no player has an unattached unit and whether this pass retries placement
+   without the usual checks. The first condition also holds when nobody has a unit.
    Call once before respawning anyone, since a spawn can change who is riding. */
 s_campaign_respawn __fastcall campaign_respawn_begin();
 
@@ -91,7 +92,7 @@ void __fastcall campaign_player_follows_to_flag(long follower_unit, long placed_
 /* Hides or shows the unit's extra partner, if any. */
 void __fastcall campaign_players_hide_with_unit(long unit_index, bool hidden);
 
-/* True if a player in the larger campaign is holding this unit for respawn. */
+/* Returns true if the campaign has extra players and a player holds this unit for respawn. */
 bool __fastcall campaign_unit_is_kept(long unit_index);
 
 /* Returns true if a campaign has extra players and this player has neither a current unit nor a kept

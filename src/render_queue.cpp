@@ -213,10 +213,10 @@ D3DTexture *bitmap_predict_texture(s_bitmap_data *bitmap)
 	return fetch_bitmap_texture((s_bitmap_view *)bitmap, k_bitmap_fetch_load_flag | k_bitmap_fetch_full_size_flag | k_bitmap_fetch_raised_priority_flag, 0.0f);
 }
 
-/* A material in a render queue. fill makes its record for a stage, or returns false when there is nothing
-   to draw; draw is the address of the function that draws the record. Bit n of flags is set when it draws
-   in stage n. key is the material's tag. geometry_handle identifies what to draw. pass_index selects
-   the group of passes and stage_entry_index the place in the list of each stage. */
+/* A material in a render queue. Bit n of flags requests stage n. fill makes the record for that stage
+   or returns false when there is nothing to draw. draw is the address of the function that draws the record.
+   key is the material's tag. geometry_handle identifies what to draw. pass_index selects the group of
+   passes and stage_entry_index the place in the list of each stage. */
 struct s_record_source
 {
 	bool (__stdcall *fill)(long, void *, long, long, long, void *, s_sort_record *);
@@ -461,8 +461,8 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 
 
 // Adds a material to a render queue and returns true if it enters the queue. Returns false if the queue is full.
-// The material draws in the stages of its group of passes that and_mask lets through and in those of or_mask.
-// entry is the place of its shader pass in the list of each stage.
+// The source requests the stages of its group of passes that and_mask lets through and those in or_mask.
+// The fill callback can still skip a requested stage. entry is the place of the shader pass in each stage's list.
 // @retail 0x3b9d0
 bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, dword and_mask, dword or_mask,
 	t_record_fill fill, dword draw, void *geometry_handle, byte entry)
@@ -1291,7 +1291,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 	s_draw_geometry const *geometry = visible_entry_geometry((short)index);
 	s_geometry_part_range const *part = TABLE_ENTRY(s_geometry_part_range, geometry->parts, part_index);
 	dword handle = (((dword)weight << k_visible_part_entry_bits) | index) << k_visible_part_index_bits | part_index;
-	real priority = weight * context->priority * g_render_detail_scale * k_pixels_per_screen_size_weight;
+	real scaled_screen_size = weight * context->priority * g_render_detail_scale * k_pixels_per_screen_size_weight;
 	long kind = part->type;
 	if (kind == _geometry_part_not_drawn || kind == _geometry_part_not_drawn_without_lightmap || context->material == NONE)
 		return;
@@ -1301,7 +1301,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 		material = context->material;
 	s_material_shader const *definition = material_get_shader(material);
 	long pass;
-	material_choose_detail_pass(material_shader_get_detail_level(definition), material, priority, &pass);
+	material_choose_detail_pass(material_shader_get_detail_level(definition), material, scaled_screen_size, &pass);
 	s_shader_pass_tables const *tables = material_get_pass_tables(material);
 	dword flags = pass_tables_get_stage_mask(tables, pass);
 	if (material_override != NONE)
@@ -1320,9 +1320,9 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 		bool is_lit = (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_lit_bit)) != 0;
 		bool casts_shadow = (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_casts_shadow_bit)) && group != _render_queue_lit_only;
 		if (is_lit && casts_shadow && group != _render_queue_view)
-			render_queue_add_material(_render_queue_shadow_casters, material, priority, material_shader_get_detail_level(definition), part->type,
+			render_queue_add_material(_render_queue_shadow_casters, material, scaled_screen_size, material_shader_get_detail_level(definition), part->type,
 				and_mask, or_mask, (t_record_fill)visible_part_fill_record, (dword)visible_part_draw_record, (void *)handle);
-		render_queue_add_material((short)render_queue_choose(group, is_lit, casts_shadow), material, priority,
+		render_queue_add_material((short)render_queue_choose(group, is_lit, casts_shadow), material, scaled_screen_size,
 			material_shader_get_detail_level(definition), part->type, and_mask, or_mask,
 			(t_record_fill)visible_part_fill_record, (dword)visible_part_draw_record, (void *)handle);
 	}
@@ -1362,8 +1362,9 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 #define k_geometry_key_model_shift 11
 
 // Builds a draw record for a visible part of a model or the level and returns true if the caller should keep it.
-// The part needs a material variant and a usable vertex program. Light transfer checks the entry's light transfer
-// flag in place of the vertex program test. In the lightmap stage the variant follows the kind of baked light.
+// The part needs a material variant. The function tests whether the vertex program is available.
+// For light transfer, the entry's light transfer flag replaces the result of that test.
+// In the lightmap stage the variant follows the kind of baked light.
 // The stages for transparent objects use the default material from the render globals if the material does not
 // draw transparent objects itself.
 // @retail 0x4cbf0
@@ -1526,7 +1527,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 		out->vertex_shader_variant = (word)shader;
 		out->object = (dword)VISIBLE_ENTRY_OBJECT(source);
 		result = (byte)vertex_shader_has_variant(out->pass->program, (word)shader) != 0;
-		// For light transfer, a flag of the entry replaces the vertex shader availability test.
+		// For light transfer, the entry's flag replaces the result of the vertex shader availability test.
 		if (stage == _render_mode_light_transfer)
 			result = (bool)((source->render_flags >> _visible_entry_has_light_transfer_bit) & 1);
 	}

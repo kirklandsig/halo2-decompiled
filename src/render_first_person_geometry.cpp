@@ -243,8 +243,9 @@ bool first_person_geometry_draw(long mode, bool only_fog)
 	particle_systems_queue_for_view(true);
 	for (long n = 0; n < g_first_person_geometry_count; ++n)
 	{
-		// These are the entries of g_first_person_light_cache.records.indices. The array follows the last light
-		// block, where it reads as the values of the eighth record. As a short, an empty entry equals NONE.
+		// The view indices follow the last light block. FIRST_PERSON_LIGHT_RECORDS starts each record
+		// at a block's light index, so the values of its eighth record start at these view indices.
+		// As a short, an empty entry equals NONE.
 		short index_bits = (short)g_first_person_light_cache.records.indices[n];
 		if (index_bits == NONE)
 			continue;

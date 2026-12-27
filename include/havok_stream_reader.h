@@ -43,8 +43,8 @@ public:
 	virtual s_havok_stream_status seek_supported() = 0;
 	/* Seeks from the start, current position or end. Returns zero on success, 1 on failure.
 	   For a seek from the current position, a buffered reader uses the source position,
-	   which is ahead by the number of unread bytes. Every seek discards the buffer and mark,
-	   even on failure. */
+	   which is ahead by the number of unread bytes. A buffered reader discards its buffer
+	   and mark on every seek, even on failure. A file reader keeps its mark. */
 	virtual long seek(long offset, long origin) = 0;
 	/* Returns the position of the next byte, or -1 if unavailable. */
 	virtual long tell() = 0;

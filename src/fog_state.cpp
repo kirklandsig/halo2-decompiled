@@ -70,9 +70,9 @@ void fog_state_validate_sheets(s_fog_state *fog)
 
 	if (fog->maximum_sheet_amount == 0.0f)
 	{
-		// The vector holds the three channels of g_color_opaque_black.rgb after alpha.
+		// The shader exposes g_color_opaque_black as a vector after alpha.
 		// The pointer load matches the original code.
-		color3f const *black = (color3f const *)&g_color_argb_black->vector;
+		color3f const *black = &((color4f const *)g_color_argb_black)->rgb;
 
 		fog->sheet_color = *black;
 		fog->secondary_sheet_color = *black;
@@ -156,7 +156,7 @@ long fog_state_choose_mode(s_fog_state *fog)
 // The shader reads the same channels as a vector. The pointer load matches the original code.
 static __forceinline color3f const *fog_black(void)
 {
-	return (color3f const *)&g_color_argb_black->vector;
+	return &((color4f const *)g_color_argb_black)->rgb;
 }
 
 /* Limits a layer's color, keeps its end beyond its start and clears a layer that is too faint. */
@@ -275,15 +275,16 @@ __forceinline real fog_pin_unit(real value)
 
 // Computes the viewer's depth in the plane fog, blends the sheet settings and mixes the plane
 // fog with the third layer. Height above the plane controls how much of the first two layers
-// returns. A whole-cluster fog gives full depth. Otherwise a cluster that fails the fog test
-// gives zero depth below the plane.
+// returns. A cluster is a region of the level. Fog that fills the entire cluster gives full
+// depth. Otherwise the viewer gets zero depth below the plane if the cluster fails the fog test.
 // @retail 0x1305d0
 void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_state *fog, bool fills_cluster)
 {
 	if (fog->plane_amount > 0.0f)
 	{
 		// Below the plane, the fog test accepts any fog when plane_tag_index is NONE.
-		// The override accepts every cluster. A missing cluster always fails the test.
+		// The all_clusters flag in g_fog_cluster_flags accepts every cluster.
+		// A missing cluster always fails the test.
 		if (fills_cluster)
 		{
 			fog->plane_distance = 0.0f - fog->plane_full_depth;

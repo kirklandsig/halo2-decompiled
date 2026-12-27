@@ -347,7 +347,9 @@ long light_shadow_caster_pass_variant(bool for_first_person, bool is_model)
 	return _shadow_caster_level;
 }
 
-// Selects the shader variant for the shadow receiver pass (_shadow_receiver_*), which can run without a shadow, or NONE.
+// Selects the shader variant for geometry that receives a shadow (_shadow_receiver_*).
+// NONE skips the pass. First-person lighting or a second color can require the pass
+// even when it draws no shadow.
 // @retail 0x30d10
 long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_shadows, bool for_first_person)
 {
@@ -467,9 +469,11 @@ real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 
 #define SET_FLAG(flags, flag, value) ((value) ? ((flags) |= (flag)) : ((flags) &= ~(flag)))
 
-/* Marks what a light found as lit or not and as casting a shadow or not: the clusters and instances with
-   update_geometry, and with refresh_objects the objects with one of the two indices, or all for NONE.
-   A cluster is a region of the level. An instance is a copy of a piece of level geometry. */
+/* Sets or clears the lighting and shadow casting flags on entries in the light's visibility lists.
+   update_geometry selects all clusters and instances. A cluster is a region of the level.
+   An instance is a copy of a piece of level geometry.
+   refresh_objects selects the objects at parent_index and root_index. If either index is NONE,
+   it selects all objects. */
 // The word pointers let the flag operations work on the bits of signed short entries.
 static __forceinline void light_update_visibility_flags(s_visibility_object_lists *lists, long parent_index,
 	long root_index, bool refresh_objects, bool update_geometry, bool casts_shadow, bool is_lit)

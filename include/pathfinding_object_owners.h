@@ -9,8 +9,9 @@
 
 struct s_path_object_counts;
 
-/* The current BSP assigns a pathfinding owner to scenery and machines at different offsets.
-   The index selects the object's node table, or is NONE if there is no binding. */
+/* Scenery and machines store their pathfinding owner indices at different offsets.
+   The index selects the object's entry in the current BSP's owner table, or is NONE
+   if the object has no owner. An owner can have sectors without node bindings. */
 struct s_pathfinding_object
 {
 	long definition_index;

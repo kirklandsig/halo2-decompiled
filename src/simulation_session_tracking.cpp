@@ -273,7 +273,7 @@ bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *mac
 	return result;
 }
 
-/* Returns the slot of the machine with this address in the watcher's list, or NONE. */
+/* Returns the last slot with this address in the watcher's list, or NONE. */
 // @retail 0x83b80
 long simulation_watcher_find_machine(const s_simulation_world_owner *watcher, const s_machine_address *address)
 {
@@ -632,7 +632,7 @@ bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
 				if (entry[offsetof(s_network_session_member_state, has_channel)])
 					channel = *(long *)(entry + (long)offsetof(s_network_session_member_state, channel_index));
 			}
-			simulation_watcher_create_view(channel, watcher, member, (const XNADDR *)&session->members[member]);
+			simulation_watcher_create_view(channel, watcher, member, (const XNADDR *)&session->members[member].identity);
 		}
 		return true;
 	}
@@ -904,7 +904,7 @@ bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *
 					if (entry->has_channel)
 						channel = entry->channel_index;
 				}
-				simulation_watcher_create_view(channel, watcher, i, (const XNADDR *)&session->members[i]);
+				simulation_watcher_create_view(channel, watcher, i, (const XNADDR *)&session->members[i].identity);
 			}
 		}
 		return true;

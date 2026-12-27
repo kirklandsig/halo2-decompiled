@@ -33,11 +33,11 @@ static __forceinline long event_team(short team)
    Both returns count toward statistics. Only flag returns earn a medal.
    Returning a planted bomb detonates it and can score for the planter. */
 // @retail 0x241620 standard
-void c_game_engine_markers::on_player_at_objective(long player_index, long objective_object_index)
+void c_game_engine_markers::on_player_at_objective(long player_index, long object_index)
 {
 	s_player_datum *player = event_player_get(player_index);
 	long absolute_index = player_index & k_record_pool_index_mask;
-	s_weapon_firing_view *objective_object = (s_weapon_firing_view *)OBJECT_DATUM_AT(objective_object_index);
+	s_weapon_firing_view *objective_object = (s_weapon_firing_view *)OBJECT_DATUM_AT(object_index);
 	long team = objective_object->objective_index;
 	if (team == NONE || team == _objective_slot_neutral)
 		return;
@@ -65,7 +65,7 @@ void c_game_engine_markers::on_player_at_objective(long player_index, long objec
 						_objective_event_returned_by_player, &event));
 				event.effect_team = (short)event_team((short)team);
 				game_engine_event_send(&event);
-				ctf_return_objective_home(objective_object_index, false);
+				ctf_return_objective_home(object_index, false);
 			}
 		}
 		else if (g_ctf_objective_table->flags[team] & k_ctf_slot_away_from_home_flag)

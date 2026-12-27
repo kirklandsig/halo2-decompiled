@@ -75,7 +75,7 @@ enum e_contrail_mode
 {
 	_contrail_upright = 0,
 	_contrail_flat = 1,
-	_contrail_flat_second = 2,  /* the same */
+	_contrail_flat_second = 2,  /* Same vertices as _contrail_flat. The world renderer skips this mode. */
 	_contrail_faces_camera = 4,
 };
 

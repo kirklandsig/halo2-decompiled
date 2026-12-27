@@ -1293,8 +1293,9 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 	}
 
 	// Align the two strides by progress through the clip, even when their frame counts differ.
-	// The base channel has already advanced. If the sending channel changes here, both or neither send
-	// this tick's events.
+	// The base channel gets its turn to advance before we choose which stride sends events.
+	// The slow stride gets its turn here even when the state is frozen. If the event source
+	// changes between the two advances, both strides or neither can send this tick's events.
 	update_blend_flags();
 	if (g_animation_movement_blend_enabled && channel_valid(&channels[_animation_channel_slow_movement]))
 	{

@@ -378,7 +378,8 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 	return result;
 }
 
-// Tries to plan a grenade throw during retreat and returns NONE so the actor keeps its behavior.
+// Tries to plan a grenade throw during retreat and returns NONE.
+// This trigger proposes no change of behavior. The group can still choose another child.
 // The group tries this only on its starting tick. The character must have retreat settings
 // when the trigger reads the throw chance.
 // Aim halfway to the recorded threat or at minimum range, whichever is farther.

@@ -62,7 +62,8 @@ inline __m128 havok_capsule_triangle_place_point(c_query_transform const *frame,
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// A moving body supplies two positions. A placed query uses the same space for its bounds.
+// A moving body supplies its previous and current positions and a coordinate frame.
+// The contact search uses the frame to put the capsule ends and triangle corners in world space.
 struct s_havok_capsule_triangle_placement
 {
 	__m128 previous_position;

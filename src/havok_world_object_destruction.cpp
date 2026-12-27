@@ -82,7 +82,8 @@ CHECK_LAYOUT(offsetof(c_havok_world_object, body) == offsetof(c_havok_world_shap
 CHECK_LAYOUT(offsetof(c_havok_world_object, list) + offsetof(s_havok_world_object_properties, elements) ==
 	offsetof(c_havok_world_shape_owner, elements));
 
-// Both views report the same world object class.
+// Return the class descriptor for the common base of entities and query volumes.
+// Both views return the same descriptor.
 void *c_havok_world_shape_owner::get_type_descriptor()
 {
 	return havok_world_object_get_class();

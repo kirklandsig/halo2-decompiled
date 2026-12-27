@@ -603,8 +603,9 @@ bool __stdcall unit_on_update(long unit_index)
 	return keep_awake;
 }
 
-// Forces the specified buttons for the given number of ticks.
-// The main hand's primary fire button pulses every quarter second. Other forced buttons stay set.
+// Applies the forced button mask for the given number of control ticks.
+// The main hand's primary fire button pulses every quarter second. The other forced buttons stay set.
+// The gunner can still add primary fire after the pulse test.
 // @retail 0xc6f80
 void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long buttons)
 {
@@ -704,7 +705,8 @@ void unit_revive(long unit_index)
 	}
 }
 
-// Gives the world position of the unit's head marker.
+// Writes the world position of the unit's head marker.
+// If the marker is missing, uses the position of the unit's first model node.
 // @retail 0xcaf60
 void unit_locate_head(long unit_index, point3f *position)
 {
@@ -714,7 +716,8 @@ void unit_locate_head(long unit_index, point3f *position)
 	*position = marker.matrix.position;
 }
 
-// Gives the world position of the marker on the unit's body, where others aim at it.
+// Writes the world position of the body marker where others aim at the unit.
+// If the marker is missing, uses the position of the unit's first model node.
 // @retail 0xcaf90
 void unit_get_body_marker_position(long unit_index, point3f *position)
 {
@@ -876,7 +879,8 @@ short unit_grenades_left_of_type(long unit_index, short grenade_type)
 	return 0;
 }
 
-// Gets the type of grenade the unit throws next, or NONE before a selection.
+// Returns the currently selected grenade type, or NONE before a selection.
+// A requested change takes effect when the animation allows a new action.
 // @retail 0xce020
 short unit_get_selected_grenade_type(long unit_index)
 {
@@ -999,8 +1003,10 @@ void unit_weapon_set_advance(long unit_index)
 	}
 }
 
-// Finds the best seat for the unit at the vehicle and returns its rank.
+// Finds the best seat to offer the unit and returns its rank, or _seat_rank_none if none qualifies.
+// A seat occupied by a friendly actor can qualify even when the unit cannot enter it yet.
 // Supplies the seat index and the object that owns the seat, which can be a child of the vehicle.
+// Both indices are NONE if no seat qualifies.
 // @retail 0xc8ef0
 short __stdcall unit_get_enterable_seat(long unit_index, long vehicle_index, long *object_index, short *seat_index)
 {
@@ -1196,8 +1202,9 @@ s_unit_seat_definition *unit_get_seat_definition(long unit_index)
 	return result;
 }
 
-// Frees the unit's hands for a seat. Interrupts weapon changes, first-magazine reloads and melee,
-// requests an offhand drop and stops both action overlays.
+// Prepares the unit's hands for entering or leaving a seat.
+// Interrupts weapon changes, first-magazine reloads and the player's melee attack.
+// Requests an offhand drop and stops both action overlays. The primary weapon can stay in hand.
 // @retail 0xce040
 void unit_free_hands_for_seat(long unit_index)
 {
@@ -1284,31 +1291,31 @@ void unit_follow_network_controller(long unit_index)
 }
 
 /* Drops the second weapon if the weapons in the unit's hands may not be held together.
-   Each weapon lookup reads the unit again. */
+   Each weapon lookup reads the unit again. Both hands use the same object pool. */
 // @retail 0xd1540
 void __stdcall unit_drop_unpaired_second_weapon(long unit_index)
 {
 	if (UNIT_GET(unit_index)->current_weapon_index != NONE && UNIT_GET(unit_index)->secondary_weapon_index != NONE)
 	{
-		s_record_pool *objects = g_object_headers;
-		s_record_pool *other_objects = g_object_headers;
+		s_record_pool *main_hand_pool = g_object_headers;
+		s_record_pool *offhand_pool = g_object_headers;
 
 		short main_hand_slot =
-			((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit->current_weapon_index;
+			((s_unit_header *)main_hand_pool->data)[unit_index & k_object_pool_index_mask].unit->current_weapon_index;
 		long weapon_index = NONE;
 
 		if (main_hand_slot != NONE)
 		{
-			weapon_index = ((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask]
+			weapon_index = ((s_unit_header *)main_hand_pool->data)[unit_index & k_object_pool_index_mask]
 				.unit->weapon_object_indices[main_hand_slot];
 		}
 		short offhand_slot =
-			((s_unit_header *)other_objects->data)[unit_index & k_object_pool_index_mask].unit->secondary_weapon_index;
+			((s_unit_header *)offhand_pool->data)[unit_index & k_object_pool_index_mask].unit->secondary_weapon_index;
 		long offhand_weapon_index = NONE;
 
 		if (offhand_slot != NONE)
 		{
-			offhand_weapon_index = ((s_unit_header *)other_objects->data)[unit_index & k_object_pool_index_mask]
+			offhand_weapon_index = ((s_unit_header *)offhand_pool->data)[unit_index & k_object_pool_index_mask]
 				.unit->weapon_object_indices[offhand_slot];
 		}
 
@@ -1486,7 +1493,7 @@ void __stdcall vehicle_seat_request_closing(long vehicle_index, long seat_index,
 	}
 }
 
-// The dot product of the horizontal parts of two vectors.
+// Returns the dot product of the horizontal parts of two vectors.
 static inline real unit_dot_product2d(vector3f const *left, vector3f const *right)
 {
 	return left->i * right->i + left->j * right->j;
@@ -3031,8 +3038,10 @@ bool __stdcall object_root_is_outside_world(long object_index)
 	return result;
 }
 
-// Updates the team of a living unit. Its player supplies it, or else its actor. A vehicle without either takes
-// the team of an ordinary rider. It has none without such a rider or while a boarder of another team contests it.
+// Updates a living unit's team from its player or, without a player, its actor.
+// A vehicle without either remembers the last team seen for ordinary riders and for boarders separately.
+// The search stops once both teams are known. The vehicle takes the ordinary riders' team unless
+// the two teams differ. Without an ordinary rider's team, or if the teams differ, it has no team.
 // @retail 0xc6990
 void unit_update_team(long unit_index)
 {
@@ -3730,7 +3739,8 @@ bool unit_seat_transform_look_vector(long unit_index, vector3f *look)
 	return result;
 }
 
-// Chooses the unit's reaction to the hit and records it in the damage report unless reactions are suppressed.
+// Chooses the unit's reaction to the hit and records it in the damage report.
+// Suppressing reactions sets the report's reaction_type to _unit_reaction_none.
 // Shield drain can stun a biped even when the hit cannot trigger a flinch.
 // @retail 0xc9e70
 void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *event, s_damage_report *report)
@@ -3741,8 +3751,9 @@ void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event co
 		(s_object_header_datum const *)((byte *)g_object_headers->data + (unit_index & k_object_pool_index_mask) * sizeof(s_object_header_datum));
 	s_unit_definition *unit_definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool is_biped = (1 << header->type) & k_object_biped_flag;
-	// The original keeps a pointer into the tag at side_effect. In this view, flags and flags_low
-	// read the tag's hit_rules and hit_rules_low.
+	// The original keeps a pointer into s_damage_definition at side_effect.
+	// This view reads side_effect and impulse under their own names.
+	// Its flags and flags_low read hit_rules and hit_rules_low in the full definition.
 	s_damage_effect_definition *damage = (s_damage_effect_definition *)
 		&((s_damage_definition *)g_tag_instances[result->definition_index & k_tag_index_mask].bytes)->side_effect;
 	bool fatal = result->flags_low & k_damage_report_body_depleted;
@@ -4139,17 +4150,17 @@ void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 					}
 					if (boarding)
 					{
-						short other_seat_index = seat->boarding_target_seat;
+						short target_seat_index = seat->boarding_target_seat;
 
-						if (other_seat_index != NONE)
+						if (target_seat_index != NONE)
 						{
-							s_unit_seat_definition *other_seat = &seats[other_seat_index];
+							s_unit_seat_definition *target_seat = &seats[target_seat_index];
 
-							if (TEST_FIELD_BIT(other_seat->flags.can_steer))
+							if (TEST_FIELD_BIT(target_seat->flags.can_steer))
 							{
 								driver = true;
 							}
-							if (TEST_FIELD_BIT(other_seat->flags.controls_weapon))
+							if (TEST_FIELD_BIT(target_seat->flags.controls_weapon))
 							{
 								gunner = true;
 							}
@@ -4208,7 +4219,7 @@ void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real spee
 	}
 	// Choose the direction of the turn using half the braking distance.
 	real stop_time = (real)fabs(velocity) / acceleration;
-	bool moving_away = velocity > 0.0f;
+	bool positive_velocity = velocity > 0.0f;
 	if (0.0f > (stop_time * 0.5f) * velocity * 0.5f + angle_offset)
 	{
 		unit_turn_motion_plan(0.0f - angle_offset, 0.0f - velocity, speed_limit, acceleration, motion);
@@ -4233,7 +4244,7 @@ void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real spee
 	}
 	// Find the acceleration time for a turn without a speed limit.
 	real time;
-	if (moving_away)
+	if (positive_velocity)
 	{
 		time = (real)sqrt(stop_position / acceleration);
 	}
@@ -4258,7 +4269,7 @@ void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real spee
 	// A speed cap can force a stretch of constant speed between acceleration and braking.
 	if (speed_limit > 0.0f)
 	{
-		real limit_time = moving_away ? speed_limit / acceleration : (velocity + speed_limit) / acceleration;
+		real limit_time = positive_velocity ? speed_limit / acceleration : (velocity + speed_limit) / acceleration;
 
 		if (0.0f > limit_time)
 		{
@@ -4279,7 +4290,7 @@ void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real spee
 	}
 	motion->acceleration = 0.0f - acceleration;
 	motion->deceleration = acceleration;
-	if (moving_away)
+	if (positive_velocity)
 	{
 		motion->ramp_up_duration = ramp_time + stop_time;
 		motion->braking_duration = ramp_time;
@@ -4406,7 +4417,7 @@ static void unit_direction_from_angles(vector3f *direction, unrounded_real yaw, 
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *vector);
 static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *vector);
 
-/* the angle of a vector above the horizontal plane, in radians */
+/* Returns the angle of a vector above the horizontal plane in radians. */
 static __forceinline real unit_vector_pitch(vector3f const *vector)
 {
 	return (real)atan2(vector->k, sqrt(vector->j * vector->j + vector->i * vector->i));
@@ -5082,7 +5093,7 @@ void unit_cause_area_damage(long unit_index, short type)
 /* Tells whether the unit can take a seat of the vehicle: checks access, occupancy and weapon restrictions.
    Outside multiplayer an ordinary seat is refused while an enemy is aboard. Players need a clear line to the
    vehicle's root. blocker_index receives the occupant and is_boarding_seat identifies a boarding seat, with
-   or without a target seat. */
+   or without a target seat. If there is a target seat, the rider in it must be hostile to the boarder. */
 // @retail 0xc92c0
 bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *is_boarding_seat)
 {
@@ -5093,9 +5104,9 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	long occupant_index = NONE;
 	bool result = true;
 	bool boarding_seat = TEST_FIELD_BIT((seat->flag_bits >> _seat_boarding_bit) & 1);
-	long other_seat_index = boarding_seat ? seat->boarding_target_seat : NONE;
-	bool partner_hostile = false;
-	bool partner_being_boarded = false;
+	long target_seat_index = boarding_seat ? seat->boarding_target_seat : NONE;
+	bool target_occupant_hostile = false;
+	bool target_seat_being_boarded = false;
 	bool enemy_aboard = false;
 
 	if (unit_index == vehicle_index)
@@ -5126,16 +5137,17 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 			occupied = true;
 			occupant_index = iterator.child_index;
 		}
-		else if (boarding_seat && rider->parent_seat_index == other_seat_index && iterator.parent_index == vehicle_index)
+		else if (boarding_seat && rider->parent_seat_index == target_seat_index && iterator.parent_index == vehicle_index)
 		{
 			if (!game_is_team_hostile(unit->team, rider->team))
 			{
-				partner_hostile = false;
+				target_occupant_hostile = false;
 			}
 			else
 			{
-				partner_hostile = true;
-				partner_being_boarded = unit->actor_index == NONE && vehicle_seat_is_being_boarded(vehicle_index, (short)other_seat_index);
+				target_occupant_hostile = true;
+				target_seat_being_boarded = unit->actor_index == NONE &&
+					vehicle_seat_is_being_boarded(vehicle_index, (short)target_seat_index);
 			}
 		}
 		else if (rider->parent_seat_index != NONE && unit->team != NONE &&
@@ -5179,14 +5191,14 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 		{
 			result = false;
 		}
-		else if (other_seat_index == NONE)
+		else if (target_seat_index == NONE)
 		{
 			if (TEST_FIELD_BIT((seat->flag_bits >> _seat_requires_enemy_bit) & 1) && !enemy_aboard)
 			{
 				result = false;
 			}
 		}
-		else if (!partner_hostile || partner_being_boarded)
+		else if (!target_occupant_hostile || target_seat_being_boarded)
 		{
 			result = false;
 		}
@@ -7191,7 +7203,8 @@ CHECK_OFFSET(s_unit_melee_collision, breakable_index, 0x59);
 /* Finds the target of a melee strike and handles the damage and the striker's response.
    A distributed client requests damage for a local strike and can show the striker's camera effect.
    Armed strikes favor bipeds over other objects. Unarmed boarders hit the parent.
-   Suppressing target damage still allows the response. Even a miss starts the player's secondary melee cooldown. */
+   Suppressing target damage still allows the response. Even a miss makes the player wait half a second
+   before attacking again with the melee button. */
 // @retail 0xcf3d0
 void __stdcall unit_strike_melee(long unit_index, long animation_name, byte suppress_target_damage, real scale)
 {
@@ -7421,7 +7434,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 		}
 	}
 
-	// Delay the player's next secondary melee attack.
+	// Delay the player's next attack with the melee button.
 	if (unit->controlling_player != NONE)
 	{
 		// The player's record is reached by its byte address to match the original's code.

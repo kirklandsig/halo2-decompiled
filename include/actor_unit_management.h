@@ -56,8 +56,9 @@ void __fastcall actor_on_ai_disabled(void);
    an object while the game runs. */
 void __fastcall actor_release_position_claims(long actor_index, bool dynamic_only);
 
-/* Clears a removed prop reference from the actor's targets, threats, hazards, goals, aim
-   and gaze, then notifies the swarm and active behaviors. */
+/* Clears a removed prop reference from the actor's targets, threats, hazards, aim
+   and gaze. Cancels a matching prop goal without erasing its stored reference.
+   Then notifies the swarm and active behaviors. */
 void __fastcall actor_on_prop_removed(long actor_index, long prop_ref_index);
 
 /* Clear the actor's location and path and its props' locations when leaving a section

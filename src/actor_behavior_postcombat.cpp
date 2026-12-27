@@ -11,6 +11,7 @@
 #include "actor_datum.h"
 #include "slot_handler.h"
 #include "data_array.h"
+#include "object_datum.h"
 #include "ai_dialogue_requests.h"
 #include "actor_movement_goals.h"
 #include "actor_path_settings.h"
@@ -37,7 +38,7 @@
 enum
 {
 	k_body_claimed_flag = 1,
-	k_body_visit_initial_value = 2, // Both visits write unknown08. Its purpose is unknown.
+	k_body_visit_initial_value = 2, // Both visits write unused_visit_value. Its purpose is unknown.
 	k_postcombat_callout_seconds = 8,
 	k_postcombat_states = 0x1c0f, // Alert states 0 through 3 in any movement mode.
 	k_inspect_states = 0x7fc, // Alert states 2 through 9 on foot.
@@ -159,7 +160,7 @@ short __stdcall actor_behavior_enemy_body_priority(long actor_index)
 // Claims the enemy body, starts the visit and always returns true.
 // The caller must have an enemy body as the actor's current target.
 // The actor has fifteen seconds to reach the body and four to stay.
-// Both kinds of body visit set unknown08 to 2. No callback reads it, so its purpose is unknown.
+// Both kinds of body visit set unused_visit_value to 2. No callback reads it, so its purpose is unknown.
 // @retail 0x1b36e0
 bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 {
@@ -175,7 +176,7 @@ bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 	state->prop_ref_index = actor->prop_ref_index;
 	state->radius = k_enemy_body_radius;
 	prop_update_path_location(actor->prop_ref_index);
-	state->unknown08 = k_body_visit_initial_value;
+	state->unused_visit_value = k_body_visit_initial_value;
 	state->destination = body_state->path_position;
 	long body_sector_index = body_state->sector_index;
 	state->sector_index = body_sector_index;
@@ -251,8 +252,8 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 	}
 }
 
-// Gives an ally body visit high priority if the actor has observed a nearby fallen ally
-// and nobody has claimed the body.
+// Gives an ally body visit high priority if a nearby fallen ally is unclaimed
+// and the actor has its own observation of the body or a shared one.
 // @retail 0x1b39e0
 short __stdcall actor_behavior_ally_body_priority(long actor_index)
 {
@@ -275,8 +276,8 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 			continue;
 		if (prop_node_state(node)->sample_ticks == NONE)
 			continue;
-		if (((s_slot_object_view *)((s_object_header_view *)object_pool->data)
-			[node->object_index & k_record_pool_index_mask].object)->ai_flags & k_body_claimed_flag)
+		if (((s_object_header_datum *)object_pool->data)
+			[node->object_index & k_record_pool_index_mask].object->ai_flags & k_body_claimed_flag)
 			continue;
 		result = k_actor_priority_high;
 		break;
@@ -324,7 +325,7 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 		state->prop_ref_index = body_prop_ref_index;
 		state->radius = k_ally_body_radius;
 		prop_update_path_location(body_prop_ref_index);
-		state->unknown08 = k_body_visit_initial_value;
+		state->unused_visit_value = k_body_visit_initial_value;
 		state->destination = body_state->path_position;
 		state->sector_index = body_state->sector_index;
 		state->vocalized = false;
@@ -422,7 +423,7 @@ bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Leave the enemy body phase once the actor is free to regroup.
+// Returns the allies phase once the actor is free to regroup, or continue while it waits.
 // @retail 0x1b4310
 short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {

@@ -312,8 +312,9 @@ static __forceinline long storage_error(HRESULT error)
 	}
 }
 
-// Starts the task that downloads a file from online storage to a directory; returns an
-// e_online_storage_status.
+// Starts a download from online storage to a local directory and returns an e_online_storage_status.
+// In all four transfer functions, _online_storage_done means the task started. The queue waits
+// for online_file_task_finished to report how the transfer ended.
 // @retail 0xb4810
 long online_storage_download_to_file(long owner_kind, long controller, struct _XUID owner, wchar_t const *filename,
 	char const *directory, long *task_out)

@@ -41,7 +41,10 @@ struct s_biped_movement;
 struct s_animation_state;
 class c_shape_kind_view;
 
-/* The character keeps this header followed by the state of its current physics mode. */
+/* The character keeps this header followed by the state of its current physics mode.
+   An overlap can identify an object as the current carrier before ground contact confirms
+   that it supports the character. The settled carrier is the last one that contact confirms.
+   Losing the current carrier clears the settled carrier. */
 struct s_character_motion_header
 {
 	byte mode; /* e_biped_physics_mode */

@@ -601,8 +601,9 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 /* Allocates the system, location, emitter and particle pools in game state memory. */
 void particle_allocate_pools(void);
 
-/* Updates particle systems that still refer to the old structure. Uses the first location to find
-   the new leaf and cluster, or sets both to NONE if there is no location. Children inherit the result. */
+/* Updates particle systems whose stored level section differs from the one now loaded.
+   Uses the first emitter location to find the leaf and cluster in the new section.
+   Sets both to NONE if there is no location or no section is loaded. Children inherit the result. */
 void particle_systems_update_locations(void);
 
 /* Releases the system, its locations and all descendants. The caller must unlink the system first.

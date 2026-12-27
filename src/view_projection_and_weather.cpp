@@ -659,11 +659,11 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 		havok_scratch_pool_initialize();
 }
 
-/* The layered fog as one view sees it. Four evenly spaced sheets take turns passing the camera.
-   ring indexes the nearest sheet. phase measures travel as a fraction of the spacing between sheets,
-   from 0 to 1. points holds the texture offsets. angle accumulates the rotation of the textures
-   as the camera turns, scaled by heading_scale. The wind gets a new target direction and speed
-   once duration seconds have passed since changed_time. */
+/* The layered fog as one view sees it. Four evenly spaced sheets cycle between the near and far bounds.
+   ring indexes the nearest sheet. phase measures its distance from the near bound as a fraction
+   of the spacing between sheets, from 0 to 1. points holds the texture offsets.
+   angle accumulates the rotation of the textures as the camera turns, scaled by heading_scale.
+   The wind gets a new target direction and speed once duration seconds have passed since changed_time. */
 struct s_layered_fog_state
 {
 	bool initialized;
@@ -733,7 +733,7 @@ static __forceinline dword weather_random_next_word(dword *seed)
 	return *seed >> (long)k_random_result_shift;
 }
 
-// Uses the game's seed and scales the result to the range 0 through 1.
+// Returns a random number from 0 through 1, including both endpoints. Advances the game's shared seed.
 static __forceinline real weather_random_unit_real(void)
 {
 	return (real)weather_random_next_word(&g_random_seeds->seed) * (1.0f / k_random_word_maximum_real);
@@ -1114,7 +1114,8 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 		real radius = MAX(MAX(((s_weather_particle_volume *)state)->extent.width,
 			((s_weather_particle_volume *)state)->extent.height), ((s_weather_particle_volume *)state)->extent.depth);
 
-		// Keep only exclusion volumes close enough to overlap the particle box.
+		// Keep exclusion volumes whose spheres overlap a sphere centered on the camera.
+		// Its radius is the largest dimension of the particle box.
 		s_sphere_plane_volume *nearby[k_nearby_weather_volume_limit];
 		if (structure->weather_exclusion_count > 0)
 		{

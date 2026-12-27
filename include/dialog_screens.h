@@ -21,7 +21,10 @@ enum
 enum e_dialog
 {
 	/* Leaving or quitting a game. A hopper is a matchmaking playlist.
-	   A limited hopper restricts party size. In an open hopper one party can fill the game. */
+	   A limited hopper restricts party size. In an open hopper one party can fill the game.
+	   For quit_online_game_alone and quit_open_hopper_alone, "alone" includes a party
+	   that shares one console. For quit_limited_hopper_alone and quit_network_game_alone,
+	   the party must have just one player. */
 	_dialog_quit_one_of_several_accounts = 0x07,
 	_dialog_leave_game_to_join = 0x09,
 	_dialog_quit_network_game_as_member = 0x37,

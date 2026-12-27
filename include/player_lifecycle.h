@@ -25,10 +25,11 @@ enum e_respawn_block_reason
 };
 
 /* The game state keeps one of these per map. g_local_player_assignments points at its start.
-   The game loop reads the death flags through s_game_players_view. */
+   The game loop reads the death flags through s_local_player_assignments. */
 struct s_players_globals
 {
-	long player_count;  /* excludes players who left their slots reserved */
+	long player_count;  /* Leaving subtracts one. Creation skips a departed player who reserves a slot.
+	                    Rejoining adds one even if the session record says the player has left. */
 	/* players_update_dead_flags sets both for the revert countdown. */
 	bool every_player_is_dead;
 	bool any_player_dead;

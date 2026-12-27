@@ -72,9 +72,10 @@ struct s_unit_record : s_object_common_datum
 		short actor_slot;
 	};
 	/* Bits 0 and 1 mark an active and a controlled unit. Bits 3 and 4 fade camouflage in,
-	   5 makes the actor pursue aggressively and 6 marks a unit placed dead. Bit 18 suppresses
-	   the living function, 19 disables hit reactions, 21 enables wandering and 22 ignores crew
-	   controls. Bits 25 and 26 mark excess ride acceleration, 27 a lethal region hit, 28 extra
+	   5 makes the actor pursue aggressively and 6 marks a unit placed dead. Bit 18 makes
+	   the animation function "living" report zero even when the unit is alive.
+	   Bit 19 disables hit reactions, 21 enables wandering and 22 ignores crew controls.
+	   Bits 25 and 26 mark excess ride acceleration, 27 a lethal region hit, 28 extra
 	   smoothing for one tick and 29 the flashlight. */
 	union
 	{
@@ -418,7 +419,8 @@ struct s_biped_record : s_unit_record
 	point3f camera_head_offset;
 	long character_definition_index;
 	byte physics_mode; /* e_biped_physics_mode selects the motion state after the carrier indices. */
-	byte lunge_countdown; /* Ticks left to ignore impacts with bodies that have a component. */
+	byte lunge_countdown; /* Ticks left to ignore impacts when the other body's physics component index differs from NONE.
+	   A missing index property gives zero, which also passes this test. */
 	byte unknown3de[2];
 	long physics_object_index;
 	long carrier_object_index; /* Current support object, or NONE. */

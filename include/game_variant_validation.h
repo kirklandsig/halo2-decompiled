@@ -137,9 +137,10 @@ enum
 	k_ctf_default_on = 2
 };
 
-/* The weapon sets, values of map_pickup_palette. game_engine_apply_weapon_set replaces the weapons that lie on the map
-   by those of the set. _variant_map_pickups (0) keeps them. The comments tell which weapons a set leaves, by their
-   slots in the list of the multiplayer globals (_listed_weapon_* in multiplayer_starting_weapons.h). */
+/* The weapon sets are the choices for map_pickup_palette. game_engine_apply_weapon_set replaces or removes
+   weapons on the map only if they appear in the multiplayer globals list. _variant_map_pickups (0) keeps
+   every weapon. The comments identify the weapons each set leaves by their slots in that list
+   (_listed_weapon_* in multiplayer_starting_weapons.h). */
 enum e_weapon_set_choice
 {
 	_weapon_set_none = 1,

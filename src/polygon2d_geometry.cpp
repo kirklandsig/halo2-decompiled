@@ -293,7 +293,9 @@ long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hul
 	return hull_count;
 }
 
-/* Finds which points are the corners of the convex hull and returns their number, or zero for points on a line.
+/* Writes the indices of the points visited on the convex hull and returns their count.
+   Returns zero if the points span no area. The walk can also stop with fewer than three
+   indices if it finds no point far enough away to continue.
    Walks counterclockwise from the lowest point, favoring the leftmost within tolerance.
    Each step considers points more than 1/4096 unit away and takes the
    smallest left turn. Ties favor the start point, then the farther point. */

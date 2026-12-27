@@ -119,7 +119,7 @@ void __fastcall unit_animation_stop_overlays(long unit_index);
 bool __fastcall unit_animation_base_is_unfinished(long unit_index);
 
 /* Returns true if the name matches either action overlay's set or the requested base set.
-   The base channel must have a clip, but the graph can supply a different set. */
+   Only a match on the base set requires a base clip. The graph can supply a different set. */
 bool __fastcall unit_animation_is_playing_name(long unit_index, long name);
 
 /* Tells whether the unit's base animation allows gunner control. An opening clip allows control

@@ -35,9 +35,10 @@ __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, lon
 
 extern c_data_allocator *g_memory_virtual_allocator;
 
-/* A pool index holds a slot number in its low bits and a salt in its high bits.
-   A new salt distinguishes successive occupants of a slot. When the character cache is full,
-   font_cache_new_character reuses both the slot and its salt. A zero salt marks a free slot. */
+/* A datum index identifies a record in a pool. Its low 16 bits hold the slot number and
+   its high 16 bits hold a salt. A new salt distinguishes successive occupants of a slot.
+   When the character cache is full, font_cache_new_character reuses both the slot and
+   its salt. A zero salt marks a free slot. */
 
 /* The room in the cache. The pixels are kept in pages of 16 bytes. */
 enum

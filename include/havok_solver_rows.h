@@ -59,9 +59,11 @@ struct s_havok_solver_output_cursors
 #define k_havok_row_mass_lane 3 /* of a in both */
 #define k_havok_row_own_factor_lane 3 /* of b in a linear row that is solved together with another */
 
-/* A row that only turns the bodies. a and b are its axis in the coordinates of body A and, reversed, of body B.
+/* A row that only turns the bodies. a holds the axis for body A and b holds the reversed axis for body B.
+   Each uses the same coordinates as that body's angular velocity. When axes_already_local is set,
+   the builder keeps the axis in world coordinates.
    The fourth component of a usually holds the row's mass, the impulse that changes the velocity along the
-   row by one. Angular limits use half that mass. Turning friction divides it by the contact radius.
+   row by one. Angular limits use half that mass. Friction against spin at a contact divides it by the contact radius.
    The fourth component of b holds the error as the velocity that would make up for it in one iteration. */
 struct s_havok_angular_jacobian_row
 {
@@ -69,9 +71,10 @@ struct s_havok_angular_jacobian_row
 	__m128 b;
 };
 
-/* A row along an axis of the world, which linear holds. a and b tell how an impulse along it turns body A and body B,
-   each in the body's own coordinates. The fourth component of linear is the row's error and that of a its mass, both
-   as above. That of b is one divided by the mass.
+/* A row along a world axis stored in linear. a and b tell how an impulse along it turns body A and body B.
+   Each uses the same coordinates as that body's angular velocity, as in an angular row.
+   The fourth component of linear is the row's error and that of a its mass, both as above.
+   The fourth component of b is one divided by the mass.
    When the solver takes two rows together, an impulse on one also changes the velocity along the other, so each
    impulse depends on both errors. The fourth component of b is then the factor of the row's own error, and the
    operation holds the factor of the other row's error. The impulse is the sum of the two products. */

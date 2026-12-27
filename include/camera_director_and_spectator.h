@@ -26,7 +26,8 @@ struct s_camera_spectator_state
 	long target_player_index; /* Starts with the watcher. A failed search keeps the previous index. */
 	long target_object_index; /* A unit, scenery or NONE. */
 	real target_seconds; /* left until the next target */
-	byte fall_updates; /* Since a fatal fall was detected, capped at 0.33 seconds in game ticks. */
+	byte fall_updates; /* Camera updates since the fatal fall or kill volume flag first appears.
+	                      The limit is the number of game ticks in 0.33 seconds. */
 	char local_index;
 };
 

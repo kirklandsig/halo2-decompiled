@@ -346,8 +346,9 @@ bool __fastcall network_session_initialize(
 	c_network_game_session *session, long owner_index, s_network_observer *observer,
 	s_network_session_list *session_list, long session_kind, long key_index, void *out_of_band_sender);
 
-/* Starts joining another session and returns true once the join starts. The peer still needs the host's
-   first roster and settings. The attempt closes any local copy of the destination session first.
+/* Starts joining another session and returns true when the peer enters the joining state.
+   The peer still needs the host's first roster and settings.
+   The attempt closes any local copy of the destination session first.
    Joining needs secure addresses. With uses_local_addresses set, the host's address cannot be found and the
    join fails. Each player supplies an XUID, playlist level and rating. Missing levels and ratings are NONE.
    The request takes up to MAXIMUM_PLAYERS_PER_SESSION players and optional s_matchmaking_join_details.

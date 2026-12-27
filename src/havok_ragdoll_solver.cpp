@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // A ragdoll joint connects two body parts at a pivot on each.
 // The ragdoll solver keeps the two pivots together and limits swing and twist in world space.
+// Each solver row describes one restriction on the motion of the two parts.
 // Swing tilts the twist axes of the two bodies apart. Twist turns one body against the other around those axes.
 
 #include "havok_joint_solver.h"
@@ -30,6 +31,8 @@ static __forceinline __m128 scale_joint_axis(float factor, __m128 const &axis)
 // The cone limits the angle between the twist axes by setting a lower bound on its cosine.
 // The plane limits use the sine of the angle from B's plane to A's twist axis.
 // B's plane axis is perpendicular to that plane.
+// Both limits pass the measurement in range.error. The row builder reads the solver
+// records as a pair of bodies and the current positions in the output buffers.
 // The solver skips a limit when the cross product is too small to give a stable rotation axis.
 // @retail 0x312e00
 void c_havok_ragdoll::build_swing_limits(__m128 const &world_twist_axis_a, __m128 const &world_twist_axis_b,
@@ -43,10 +46,10 @@ void c_havok_ragdoll::build_swing_limits(__m128 const &world_twist_axis_a, __m12
 		if (!(axis_length_squared < k_minimum_swing_axis_length_squared))
 		{
 			s_havok_angular_limit_input range;
-			float error;
-			_mm_store_ss(&error, joint_sum_three(_mm_mul_ps(world_twist_axis_a, world_twist_axis_b)));
+			float swing_cosine;
+			_mm_store_ss(&swing_cosine, joint_sum_three(_mm_mul_ps(world_twist_axis_a, world_twist_axis_b)));
 			range.axis = scale_joint_axis(1.0f / sqrtf(axis_length_squared), axis);
-			range.error = error;
+			range.error = swing_cosine;
 			range.minimum = cone_limit;
 			range.maximum = k_unreachable_cosine;
 			havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
@@ -59,10 +62,10 @@ void c_havok_ragdoll::build_swing_limits(__m128 const &world_twist_axis_a, __m12
 		if (!(axis_length_squared < k_minimum_swing_axis_length_squared))
 		{
 			s_havok_angular_limit_input range;
-			float error;
-			_mm_store_ss(&error, joint_sum_three(_mm_mul_ps(world_twist_axis_a, world_plane_axis_b)));
+			float plane_angle_sine;
+			_mm_store_ss(&plane_angle_sine, joint_sum_three(_mm_mul_ps(world_twist_axis_a, world_plane_axis_b)));
 			range.axis = scale_joint_axis(1.0f / sqrtf(axis_length_squared), axis);
-			range.error = error;
+			range.error = plane_angle_sine;
 			range.minimum = plane_low;
 			range.maximum = plane_high;
 			havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);

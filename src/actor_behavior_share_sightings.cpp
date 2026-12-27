@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Actors searching for one object exchange investigation points and search directions.
 // The exchange is a joint behavior shared by members of a clump, a group of nearby teammates.
+// The clump keeps a shared record of the object (a prop). Each actor tracks its own sightings.
 // The latest detection supplies the point. An earlier detection can supply the last nonzero direction.
 // Start at actor_behavior_share_sightings_join to see how actors contribute reports.
 // actor_behavior_share_sightings_evaluate ends the exchange and copies the results to each actor.
@@ -234,9 +235,9 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 		// Announce a report once per prop, or keep waiting for replies.
 		if (!waiting_for_reply)
 		{
-			s_sighting_view *view = (s_sighting_view *)prop_node_view(node);
+			s_prop_view_fields *view = prop_node_view(node);
 
-			if (view && view->search_target.search_mode == _search_last_known_position &&
+			if (view && view->search_mode == _search_last_known_position &&
 				clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 			{
 				s_ai_prop *prop = prop_get_search_callout_view(node->prop_index);

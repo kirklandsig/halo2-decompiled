@@ -237,7 +237,8 @@ bool __fastcall joint_command_script_start(
 bool __fastcall command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index);
 
 /* Selects the participant to run the shared thread and returns true if the joint script survives.
-   If the participant's script is gone, the joint script ends and the result is false.
+   If the participant's cs_index is NONE, the joint script ends and the result is false.
+   A failed push leaves cs_index at zero, which passes this test.
    participant_index must be nonnegative. An index at or above the participant count changes
    nothing and returns true. */
 bool __fastcall joint_command_script_set_leader(short participant_index, long joint_index);

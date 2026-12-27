@@ -131,6 +131,7 @@ void creature_mark_pushed(long object_index)
 	flags->was_pushed = true;
 }
 
+// Sets or clears just the creature state bits selected by mask.
 PRIVATE __forceinline void creature_flags_set(s_creature_flags *flags, word mask, bool enabled)
 {
 	if (enabled)
@@ -356,6 +357,7 @@ void creature_apply_impulse(long object_index, vector3f const *impulse)
 	}
 }
 
+// Tests for a forward, backward or sideways step.
 PRIVATE __forceinline bool animation_name_is_directional_move(long name)
 {
 	return name == _animation_move_forward || name == _animation_move_back ||
@@ -637,9 +639,10 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 
 // Creates the creature and returns true if it has animation storage and any required controller block.
 // Initializes physics, controls, team and animation and allocates any swarm or flock data.
-// Only a failure to allocate the controller block sets *failed.
+// *out_of_memory reports a memory shortage. Only a failure to allocate the controller block sets it.
+// Missing animation storage returns false without changing *out_of_memory.
 // @retail 0x118510
-bool __stdcall creature_create(long object_index, s_object_placement_data const *placement, bool *failed)
+bool __stdcall creature_create(long object_index, s_object_placement_data const *placement, bool *out_of_memory)
 {
 	s_creature_datum *creature = CREATURE_GET(object_index);
 	s_creature_definition *definition =
@@ -695,7 +698,7 @@ bool __stdcall creature_create(long object_index, s_object_placement_data const 
 				k_animation_set_tries_default_set_flag);
 		}
 		else
-			*failed = true;
+			*out_of_memory = true;
 	}
 	return result;
 }
@@ -1077,11 +1080,12 @@ enum
 	k_scenario_creature_placements_offset = 0x368,
 	k_scenario_creature_palette_offset = 0x370,
 	k_scenario_creature_placement_size = 0x34,
-	k_creature_callback_count = 29,
-	k_creature_type_count = 2
+	k_creature_callback_count = (offsetof(s_object_type_definition, type_hierarchy) -
+		offsetof(s_object_type_definition, callbacks_before_create)) / sizeof(void *)
 };
 
-/* The type list starts with the base object type and ends with the creature type. */
+/* The type hierarchy starts with the base object type and ends with the creature type.
+   The remaining entries are NULL. next links the definitions in g_object_type_list. */
 struct s_creature_type_definition_view
 {
 	char const *name;
@@ -1091,12 +1095,13 @@ struct s_creature_type_definition_view
 	short scenario_palette_offset;
 	short scenario_datum_size;
 	void *functions[k_creature_callback_count];
-	void *types[k_creature_type_count];
-	byte unknown8c[0xc8 - 0x8c];
+	void *type_hierarchy[k_object_type_hierarchy_size];
+	s_object_type_definition *next;
 };
 
 CHECK_SIZE(s_creature_type_definition_view, 0xc8);
-CHECK_OFFSET(s_creature_type_definition_view, types, 0x84);
+CHECK_OFFSET(s_creature_type_definition_view, type_hierarchy, 0x84);
+CHECK_OFFSET(s_creature_type_definition_view, next, 0xc4);
 
 s_creature_type_definition_view g_object_type_creature =
 {

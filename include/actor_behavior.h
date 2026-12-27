@@ -224,7 +224,7 @@ enum { _dialogue_retreat_default = 0x3d };
 struct s_target_search_slot
 {
 	s_slot_header header;
-	bool unknown0c; // The search clears this flag and never reads it.
+	bool unused_search_flag; // The search clears this flag and never reads it.
 	byte unknown0d;
 	short duration_ticks;
 	short callout_delay_ticks; /* Ticks from the start, or NONE if the actor never saw the target. */
@@ -317,7 +317,7 @@ struct s_actor_body_visit_state
 	long prop_ref_index;
 	short wait_ticks;
 	short timeout_ticks;
-	short unknown08; // Both visits set this to 2. No callback reads it.
+	short unused_visit_value; // Both visits set this to 2. No callback reads it.
 	bool vocalized;
 	bool has_move_goal;
 	bool arrived;
@@ -459,7 +459,7 @@ void __fastcall actor_behavior_current_tick(long actor_index);
 /* Lets the deepest behavior set the actor's controls if it has a control callback. */
 void __fastcall actor_behavior_current_update_controls(long actor_index);
 
-/* Weaves toward the retreat position, aiming along the path. Holds still without a destination. */
+/* Requests weaving toward the retreat position and aims along the path. Requests a hold without a destination. */
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot);
 
 /* Requests a stop inside the visit radius. Within two units of the destination, an actor that still
@@ -470,8 +470,8 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 /* Aims along the approach direction when the boarding behavior supplies one. */
 void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot);
 
-/* Forgets the slot's prop when that prop goes away. Shared by the behaviors that keep a prop index right
-   after the slot header, including body visits and close approach. */
+/* Clears the slot's prop reference when the actor loses that reference. Body visits, close approach
+   and other behaviors share this callback because they store the reference index right after the slot header. */
 void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_ref_index);
 
 #endif

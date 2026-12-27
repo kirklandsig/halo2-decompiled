@@ -1,6 +1,7 @@
-/* What a level may hold more of than the game has room for: parts of a structure, the arcs of a liquid, and the moving
-   parts that characters walk on. The console takes the level's numbers unchecked and writes past its tables. The PC
-   version leaves out what has no room. */
+/* Checks whether the game's tables have room for a level's structures, liquid effects and moving parts
+   that characters walk on. A liquid effect draws strips of sprites along arcs.
+   The console takes the level's numbers unchecked and writes past its tables. The PC version skips
+   what does not fit or draws the arcs with fewer segments. */
 
 #ifndef LEVEL_LIMITS_H
 #define LEVEL_LIMITS_H

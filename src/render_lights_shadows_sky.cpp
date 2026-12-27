@@ -3,6 +3,7 @@
    The file also draws much of what they show: lights, the shadows of objects, the sky, weather, lens flares,
    small placed models and the screen transition.
    A pass draws part of the scene. A cluster is a region of the level tested for visibility.
+   A portal is an opening between two clusters. A marker gives a position and orientation on a model.
    A depth group lets the renderer sort an object and its attachments together for camouflage or an overlay.
    Fade lists limit how many lights and shadows a view keeps at full strength.
    Other functions lower the detail for a split screen, choose detail levels and
@@ -1807,7 +1808,8 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 		if (!(visibility > 0.0f))
 			return 0;
 	}
-	real context_alpha = visibility_slot_get_fraction((s_visibility_slot *)context, true);
+	// Some elements ignore the second visibility test linked to this slot.
+	real own_slot_visibility = visibility_slot_get_fraction((s_visibility_slot *)context, true);
 	color3f animated = { 1.0f, 1.0f, 1.0f };
 	real attenuation = 1.0f;
 	vector3f delta;
@@ -1836,7 +1838,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 		attenuation *= PIN(projection_attenuation, 0.0f, 1.0f);
 	}
 	attenuation *= PIN(alpha, 0.0f, 1.0f);
-	real own_slot_alpha = context_alpha * attenuation;
+	real own_slot_alpha = own_slot_visibility * attenuation;
 	attenuation *= visibility;
 	// Unless the curves start with the level, the place of the slot offsets their time.
 	if (!(definition->timing_flags & k_lens_flare_starts_with_level_flag))
@@ -2058,6 +2060,7 @@ void sky_queue_light_flares()
 			{
 				g_render_shader_state_dirty = true;
 				shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+				// The flare faces the camera from a point along the rotated direction.
 				s_object_marker marker;
 				marker.matrix.position.x = local.i * k_sky_flare_distance + g_render_view_storage.camera.position.x;
 				marker.matrix.position.y = local.j * k_sky_flare_distance + g_render_view_storage.camera.position.y;
@@ -2720,7 +2723,8 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *def
 }
 
 /* Reads the two sides of an s_structure_portal by index.
-   clusters[0] is back_cluster_index and clusters[1] is front_cluster_index. The same plane_index follows both. */
+   clusters[0] is back_cluster_index and clusters[1] is front_cluster_index. The same plane_index follows both.
+   Testing the named fields separately changes the generated code. */
 struct s_weather_portal
 {
 	short clusters[2];
@@ -2728,6 +2732,9 @@ struct s_weather_portal
 	byte unknown08[0x1c];
 };
 CHECK_SIZE(s_weather_portal, sizeof(s_structure_portal));
+CHECK_OFFSET(s_weather_portal, clusters, offsetof(s_structure_portal, back_cluster_index));
+CHECK_OFFSET(s_structure_portal, front_cluster_index, offsetof(s_weather_portal, clusters) + sizeof(short));
+CHECK_OFFSET(s_weather_portal, plane_index, offsetof(s_structure_portal, plane_index));
 
 real g_weather_update_time;
 
@@ -2745,7 +2752,8 @@ void weather_initialize(void)
 			// The volatile read keeps the tag lookup in the loop as in the original.
 			long index = *(long const volatile *)&entry->weather_tag_index;
 			if (index != NONE)
-				weather_definition_initialize((s_weather_groups *)g_tag_instances[index & k_tag_index_mask].bytes);
+				weather_definition_initialize(
+					&((s_weather_definition *)g_tag_instances[index & k_tag_index_mask].bytes)->groups);
 			++i;
 		} while (i < map->weather_count);
 	}
@@ -2827,7 +2835,7 @@ void __stdcall object_submit_attachments(short group, long object_index)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
-		long added = 0;
+		long flare_attempt_count = 0;
 		for (long i = 0; i < definition->attachments.count; ++i)
 		{
 			s_attached_render_entry *entry = ((s_attached_render_entry *)definition->attachments.address) + i;
@@ -2846,14 +2854,16 @@ void __stdcall object_submit_attachments(short group, long object_index)
 					if (entry->group == _tag_code_lens_flare)
 					{
 						// All flare attachments on this object share one limit.
-						if (added < k_attached_flare_limit)
+						if (flare_attempt_count < k_attached_flare_limit)
 						{
 							s_lens_flare_definition *flare = (s_lens_flare_definition *)g_tag_instances[entry->tag_index & k_tag_index_mask].bytes;
 							real scale = 1.0f;
 							if (flare->flags_low & k_lens_flare_stores_scale_flag)
 								scale = markers[j].matrix.scale;
-							lens_flare_queue_for_view(entry->tag_index, object_is_in_first_person_view(object_index), _visibility_slot_object_flare, object_index & k_object_pool_index_mask, added, &markers[j].matrix.position, &markers[j].matrix.forward, &color, 1.0f, amount, scale);
-							++added;
+							lens_flare_queue_for_view(entry->tag_index, object_is_in_first_person_view(object_index),
+								_visibility_slot_object_flare, object_index & k_object_pool_index_mask, flare_attempt_count,
+								&markers[j].matrix.position, &markers[j].matrix.forward, &color, 1.0f, amount, scale);
+							++flare_attempt_count;
 						}
 						else
 						{
@@ -2990,7 +3000,8 @@ s_fade_list g_shadow_view_fade_table[k_local_player_limit];
 
 // Collects the shadow casters of a depth layer (e_depth_layer_mode), ranks the view's entries, including casters
 // seen earlier this frame, and writes them to output with their current strengths. Returns their number.
-// Ranking uses exempt_from_fade as the caller left it in output.
+// This function leaves exempt_from_fade unwritten. object_shadows_render supplies an uninitialized
+// array, so the byte that ranking tests for exemption has no defined initial value.
 // @retail 0x33400
 long shadow_gather_casters(c_entry_list const *list, s_fade_list_input *output, long layer_mode)
 {
@@ -3393,7 +3404,10 @@ void weather_update_and_render()
 									{
 										if (portal->clusters[side] == cluster_index)
 										{
-											real distance = 0.0f - plane_distance_to_point((plane3f const *)&structure->bsp->planes[portal->plane_index], &g_frame_storage.camera.position);
+											// The level stores a normal and distance in the same order as plane3f.
+											real distance = 0.0f - plane_distance_to_point(
+												(plane3f const *)&structure->bsp->planes[portal->plane_index],
+												&g_frame_storage.camera.position);
 											if (0.0f > distance)
 												distance = 0.0f - distance;
 											if (nearest > distance)
@@ -3573,11 +3587,12 @@ long object_choose_detail_level(long object_index, real distance, s_model_distan
 // Gives the width and height scales of one sprite of a beam. group_data is the beam's s_light_beam_group and
 // request its s_light_beam_request.
 // Blends the base scale toward width and height scales sampled at the sprite's position along the beam.
+// Looking along either end of the beam gives the same stretch.
 // The first sprite sets the blend from the viewing angle and, for a positive blend and a nonzero
 // projection, aligns the strip with the beam on screen. Later sprites reuse the blend and rotation.
 // @retail 0x4ff50
 void beam_get_facing_stretch(byte const *group_data, byte const *request, bool is_first_sprite, real position,
-	real cosine, real *stretch_weight, real *rotation_cosine, real *rotation_sine, real *size_scales)
+	real absolute_view_cosine, real *stretch_weight, real *rotation_cosine, real *rotation_sine, real *size_scales)
 {
 	s_light_beam_group const *definition = (s_light_beam_group const *)group_data;
 	if (definition->stretch_count > 0)
@@ -3585,7 +3600,7 @@ void beam_get_facing_stretch(byte const *group_data, byte const *request, bool i
 		s_light_beam_stretch_view const *curve = definition->stretch;
 		if (is_first_sprite)
 		{
-			real angle = PIN(arccosine_clamped(cosine) * k_two_over_pi, 0.0f, 1.0f);
+			real angle = PIN(arccosine_clamped(absolute_view_cosine) * k_two_over_pi, 0.0f, 1.0f);
 			real lower = PIN(curve ? curve->start_angle * k_two_over_pi : 0.0f, 0.0f, 0.9999f);
 			real value = PIN((angle - lower) / (1.0f - lower), 0.0f, 1.0f);
 			*stretch_weight = value;
@@ -4058,7 +4073,8 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				// The first-person models, with a picture of what lies behind the crosshair for weapons that show it
 				g_first_person_rendering = 1;
 				long local_user = g_render_view_storage.view_context.local_user;
-				if (local_user != NONE && !camera_get_view_type(local_user) && local_player_is_active(local_user))
+				if (local_user != NONE && camera_get_view_type(local_user) == _camera_view_first_person &&
+					local_player_is_active(local_user))
 				{
 					long player = player_get_index(local_user);
 					long unit = PLAYER_DATUM_AT(player)->unit_index;
@@ -4232,9 +4248,9 @@ bool screen_transition_render()
 		sliding[3] = k_transition_screen_height;
 		g_screen_transition_drawing.state.final_fade = pow(g_screen_transition_drawing.state.progress,
 			k_transition_final_fade_exponent) - k_transition_final_fade_offset;
-		real c = g_screen_transition_drawing.state.progress * 2.0f - 1.0f;
-		real center = 1.0f - c * c;
-		g_screen_transition_drawing.state.initial_fade = 1.0f - center * center * k_transition_midpoint_dimming;
+		real centered_progress = g_screen_transition_drawing.state.progress * 2.0f - 1.0f;
+		real midpoint_weight = 1.0f - centered_progress * centered_progress;
+		g_screen_transition_drawing.state.initial_fade = 1.0f - midpoint_weight * midpoint_weight * k_transition_midpoint_dimming;
 		// Draw the background, three pairs of turning layers and the moving rings.
 		// The layers start turning when smoothed progress exceeds 0.15.
 		// The first pair speeds up for 1.1 times the time it takes to reach that threshold.

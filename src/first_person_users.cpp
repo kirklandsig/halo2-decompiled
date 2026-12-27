@@ -2,6 +2,7 @@
 /* The first person weapons of the local users, their animations, sounds and recoil, and the models and
    markers built from their poses. A marker is a named attachment point on the model.
    An animation graph lists clips and the nodes (moving parts) that they animate.
+   An overlay adds motion such as a walking gait to the base weapon pose.
    Start at first_person_users_tick_all for the animation update and
    first_person_weapons_get_models at the end for drawing. */
 
@@ -1514,8 +1515,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					(animation_event_callback)first_person_weapon_sound_event_right :
 					(animation_event_callback)first_person_weapon_sound_event_left;
 				real throttle_magnitude;
-				bool is_moving;
-				bool is_sprinting;
+				bool use_movement_overlay;
+				bool use_sprint_overlay;
 				c_animation_channel *channel;
 
 				// Deliver sound events to the correct hand before choosing the next pose.
@@ -1530,22 +1531,24 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					}
 				}
 
-				// Sprinting needs both a moving unit and a sprint animation on this weapon.
+				// Use the movement overlay when throttle input exceeds the threshold.
+				// Use the sprint overlay instead if the unit is sprinting and the weapon has that clip.
+				// Neither overlay plays while the unit is airborne.
 				throttle_magnitude = magnitude3d(&unit->throttle);
-				is_moving = throttle_magnitude > k_movement_overlay_threshold;
-				is_sprinting = is_moving && unit_is_sprinting(user->unit_index);
+				use_movement_overlay = throttle_magnitude > k_movement_overlay_threshold;
+				use_sprint_overlay = use_movement_overlay && unit_is_sprinting(user->unit_index);
 				if (unit_is_airborne(user->unit_index))
 				{
-					is_moving = false;
-					is_sprinting = false;
+					use_movement_overlay = false;
+					use_sprint_overlay = false;
 				}
-				if (is_sprinting)
+				if (use_sprint_overlay)
 				{
 					c_animation_in_graph animation_id = animation->overlay_get(_animation_sprint_overlay);
 
 					if (animation_id.index == NONE)
 					{
-						is_sprinting = false;
+						use_sprint_overlay = false;
 					}
 				}
 
@@ -1554,9 +1557,9 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				{
 					bool should_clear;
 
-					if (is_moving)
+					if (use_movement_overlay)
 					{
-						if (!is_sprinting)
+						if (!use_sprint_overlay)
 						{
 							weapon->movement_overlay.rate = PIN(throttle_magnitude, k_movement_overlay_minimum_rate, 1.0f);
 						}
@@ -1566,12 +1569,12 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 						}
 					}
 					// The original tests sprinting again even though it requires movement.
-					else if (is_sprinting)
+					else if (use_sprint_overlay)
 					{
 						weapon->movement_overlay.rate = 1.0f;
 					}
 					animation->channel_update(&weapon->movement_overlay, NULL, 0);
-					if (!is_moving && !is_sprinting)
+					if (!use_movement_overlay && !use_sprint_overlay)
 					{
 						should_clear = true;
 					}
@@ -1579,13 +1582,13 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					{
 						long current_set = weapon->movement_overlay.set_id;
 
-						should_clear = is_sprinting && current_set != _animation_sprint_overlay || !is_sprinting &&
+						should_clear = use_sprint_overlay && current_set != _animation_sprint_overlay || !use_sprint_overlay &&
 							current_set == _animation_sprint_overlay;
 					}
 					if (should_clear)
 					{
 						weapon->movement_overlay.clear();
-						if (!is_moving && !is_sprinting && weapon->animation.current_set == _animation_idle)
+						if (!use_movement_overlay && !use_sprint_overlay && weapon->animation.current_set == _animation_idle)
 						{
 							first_person_weapon_save_orientations(user_index, equipped_slot_index, k_pose_blend_seconds);
 						}
@@ -1593,15 +1596,15 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 
 				// Blend in a new overlay when movement starts or the gait changes.
-				if ((is_moving || is_sprinting) && !animation_channel_has_animation(&weapon->movement_overlay))
+				if ((use_movement_overlay || use_sprint_overlay) && !animation_channel_has_animation(&weapon->movement_overlay))
 				{
-					if (is_sprinting)
+					if (use_sprint_overlay)
 					{
 						weapon->animation.overlay_play_for_class(&weapon->movement_overlay, k_channel_usual_flags, weapon_class,
 							_string_id_current, _animation_sprint_overlay);
 						first_person_weapon_save_orientations(user_index, equipped_slot_index, k_short_pose_blend_seconds);
 					}
-					else if (is_moving)
+					else if (use_movement_overlay)
 					{
 						weapon->animation.overlay_play_for_class(&weapon->movement_overlay, k_weapon_delayed_overlay_flags,
 							weapon_class, _string_id_current, _animation_movement_overlay);

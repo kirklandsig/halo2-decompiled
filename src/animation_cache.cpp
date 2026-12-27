@@ -59,7 +59,8 @@ dword g_animation_cache_memory;
 long g_animation_cache_memory_size;
 long g_animation_cache_page_count;
 
-// A load and the block it fills share a handle.
+// A load and the block it fills share a pool handle. The load's handle field
+// holds the separate handle of the asynchronous file read.
 s_record_pool *g_animation_cache_loads;
 s_record_pool *g_animation_cache_requests;
 /* The system time in milliseconds from which a full request array is noted again, k_requests_full_interval_ms after the

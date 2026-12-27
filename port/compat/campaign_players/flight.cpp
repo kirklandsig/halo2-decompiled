@@ -5,7 +5,7 @@
 #include "player_interaction.h"
 #include "unit_script_functions.h"
 
-void player_reserve_unit_for_respawn(long player_index, long target_index);
+void player_reserve_unit_for_respawn(long player_index, long target_object_index);
 
 enum
 {

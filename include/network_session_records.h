@@ -297,9 +297,10 @@ struct s_session_parameters
 	long downstream_bandwidth;      /* probe result in bits per second, zero before a result */
 	long estimated_bandwidth;       /* upload in bits per second, zero before the first report, NONE if unknown */
 	long address_translation_mode;  /* e_online_nat_type */
-	/* The mask includes this machine and each peer with a probe result. The next three values
-	   give the minimum, trimmed mean and maximum of the peers' median round-trip times.
-	   Each median is clamped to 50 through k_member_latency_maximum milliseconds. */
+	/* The mask includes this machine and each remote member with a probe result.
+	   The next three values give the minimum, trimmed mean and maximum of the remote
+	   members' median round-trip times. Each median is clamped to 50 through
+	   k_member_latency_maximum milliseconds. */
 	byte member_latency[k_member_latency_word_count * sizeof(long)];
 	long hopper_map_status[k_matchmaking_hopper_count]; /* one e_hopper_map_status per playlist */
 	long online_round_status;                           /* e_online_round_status for the session's round key */
@@ -716,9 +717,9 @@ public:
 	   A departing peer cannot retry even with force set. */
 	bool channel_may_retry_connection(long channel_index, bool force);
 
-	/* Handle a channel opening or closing. A peer announces itself when its channel to the host opens.
-	   On loss, the host clears the peer's saved versions. A peer losing the host resets refusals
-	   and clock requests. The function ignores local_sequence. */
+	/* Handle a channel opening or closing. In a live session, a peer announces itself when
+	   its channel to the host opens. On loss, the host clears the peer's saved versions.
+	   A peer losing the host resets refusals and clock requests. The function ignores local_sequence. */
 	void channel_connection_changed(long channel_index, long local_sequence, bool connected);
 
 	/* Return the index of the member that uses this channel, or NONE if no member does.
@@ -950,9 +951,10 @@ inline void network_session_leave(c_network_game_session *session, bool immediat
 	session->leave(immediately);
 }
 
-/* Both functions return true when the leader of a live session acts on a request to pass leadership
-   to another member or boot that member. A peer requests the change from the host.
-   Both return false for a missing member or the leader's own machine.
+/* Request a transfer of leadership or the removal of a member. Both functions return true
+   if this machine leads a live session and names another member. Both return false for
+   a missing member or the leader's own machine. A peer sends the request to the host
+   if it has a channel. It still returns true without one.
    Delegating leadership leaves the host in place. A handoff or disband can prevent removal
    even when the boot request returns true. */
 bool __stdcall network_session_delegate_leader(

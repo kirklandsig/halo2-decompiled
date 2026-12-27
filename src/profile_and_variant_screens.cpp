@@ -740,7 +740,7 @@ void message_list_ask_block_clan(c_xbox_live_message_list *list, s_controller_re
 		1 << (*controller)->controller_index, message_list_block_clan_confirmed, 0, 0);
 }
 
-// Creates the message screen and queues it in the requested window.
+// Queues the message screen in the requested window and returns it, or NULL if allocation fails.
 // @retail 0x2b54b2
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters)
 {
@@ -1435,7 +1435,7 @@ void c_xbox_live_message_list::handle_item(s_controller_reference **controller, 
 	}
 }
 
-// Creates the screen that lists the settings of a category of the variant being edited.
+// Queues and returns the category screen for the variant being edited.
 // @retail 0x2c7dc3
 c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *parameters)
 {
@@ -1449,7 +1449,7 @@ c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *paramet
 	return screen;
 }
 
-// Creates the screen that lists the settings of a category for the variant of the session.
+// Queues and returns the category screen for the session variant.
 // @retail 0x2c7e0f
 c_ui_screen *__stdcall variant_category_screen_load_session(s_screen_parameters *parameters)
 {
@@ -2280,8 +2280,9 @@ void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long un
 	}
 }
 
-// Changes whether the player appears offline. The controller's own profile is saved immediately
-// and any edit of it resumes with the saved settings. An edit of another profile stays unsaved.
+// Changes whether the player appears offline. For the controller's own profile, requests a save
+// immediately and resumes any edit from the controller's profile without waiting for the save to finish.
+// An edit of another profile stays unsaved.
 // @retail 0x2c5c63
 void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2290,6 +2291,7 @@ void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **contr
 	c_xbox_live_appear_offline_list *list = this;
 	bool end_edit = true;
 	bool resume_edit_after_save = true;
+	// The slot supplies a saved profile. Both calls to profile_edit_begin use the menu view of those bytes.
 	s_player_profile profile;
 	long profile_index;
 
@@ -2506,7 +2508,7 @@ void c_voice_mask_list::initialize()
 	select_item((short)g_window_manager.profile_edit.settings.voice_mask);
 }
 
-// Labels the voice mask as normal or anonymous.
+// Labels the voice mask as None or Anonymous.
 // @retail 0x2c5e02
 void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long unused)
 {
@@ -3374,7 +3376,7 @@ c_difficulty_list::c_difficulty_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_difficulty_list::handle_item),
 	is_for_squad(false),
-	unknown_2a1(false)
+	unused_2a1(false)
 {
 	data = user_interface_data_new("difficulty list", k_game_difficulty_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);

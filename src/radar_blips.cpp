@@ -110,8 +110,8 @@ struct s_sensor_object
 	long gunner_index;
 };
 
-// The fields of an object's tag that the sensor reads. Creatures and units store their blip size at
-// different places in it.
+// An object's tag holds its definition. These are the fields the sensor reads from that definition.
+// Creatures and units store their blip size at different places in it.
 struct s_sensor_definition
 {
 	byte unknown00[0xbc];

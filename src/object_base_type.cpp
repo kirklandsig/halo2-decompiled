@@ -148,9 +148,10 @@ long *g_object_indices_by_name;
 s_object_globals *g_object_globals;
 
 // Writes the requested emblem value and returns true if the object exports emblem values.
-// The foreground is a fraction of 64 and the background a fraction of 32. Other names select the emblem's
-// flags. Campaign maps require the object's export flag. An unknown name still succeeds with zero when
-// exported. A missing object or a disabled export gives zero and returns false.
+// The foreground is a fraction of 64 and the background a fraction of 32. One name gives a constant 1.
+// Three others test individual emblem flags. Campaign maps require the object's export flag.
+// An unknown name still succeeds with zero when exported. A missing object or a disabled export
+// gives zero and returns false.
 // @retail 0xbc970
 bool object_query_emblem_function_value(long object_index, long name, real *value_out)
 {

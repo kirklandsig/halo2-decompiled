@@ -79,7 +79,8 @@ void main_perform_level_restart(void)
 
 /* Checks the player's request and returns true if it queues a revert.
    The cutscene must allow the revert. If it requires a check of the next campaign map,
-   the revert must wait until the map is cached or three copy attempts fail.
+   the check rejects the request while the map is pending. The map stops being pending
+   when it is cached or three copy attempts fail.
    A missing map counts as pending even before its copy enters the queue.
    The original player request is always cleared. An accepted request keeps ordinary music
    and looping sounds whose class uses separate front and rear effect levels.

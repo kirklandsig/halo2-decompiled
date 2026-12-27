@@ -267,7 +267,8 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 }
 
 // Selects a corner and face or a pair of edges for contact, trying axes in order of decreasing separation.
-// Returns 2 for a new contact, 1 for a contact already in the manifold or 0 if no feature qualifies.
+// Returns 2 for a new contact or 1 for a contact already in the manifold.
+// After eight failed attempts it returns 0 without trying the remaining axes.
 // An existing contact leaves feature->separation unset. An existing edge pair also leaves
 // feature->normal unset.
 // @retail 0x307c40

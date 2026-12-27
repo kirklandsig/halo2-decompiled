@@ -130,7 +130,8 @@ public:
 	   B or Back cancels a team choice first. Otherwise it lets the leader stop the countdown or handles leaving.
 	   A or Start confirms a choice or asks to shorten a running countdown. White shows the last results.
 	   The base screen still gets the event after a request to shorten the countdown or show results.
-	   Before the countdown, A or Start on a free controller opens sign-in if the lobby has a free slot. */
+	   A or Start on a free controller opens sign-in if the session is in the lobby, the party has a free
+	   slot and the game is neither counting down, starting nor in progress. */
 	virtual bool handle_event(s_widget_event *event);
 
 	c_menu_push_button start_button;

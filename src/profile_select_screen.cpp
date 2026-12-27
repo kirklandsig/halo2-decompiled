@@ -367,7 +367,7 @@ void profile_list_rebuild(void *profile_list)
 }
 
 extern long g_profile_pending_delete_index;
-bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *name);
+bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *gamertag);
 bool online_user_requires_passcode(XONLINE_USER const *user);
 
 // Prompts for a new name, opens profile actions in edit mode or signs in with the selected profile.
@@ -419,6 +419,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 						if (transport_is_started())
 						{
 							// A matching gamertag can skip the account picker.
+							// The profile stores the account name as bytes. The lookup takes a narrow string.
 							XONLINE_USER matched_user = {0};
 							if (online_find_automatic_signin_user((*controller)->controller_index, &matched_user,
 								(char const *)settings.gamertag))

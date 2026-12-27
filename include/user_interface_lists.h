@@ -377,7 +377,7 @@ public:
 
 	c_ui_list_entry items[k_voice_mask_count];
 	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
-	byte unknown189[0x18c - 0x189];
+	byte padding[0x18c - 0x189];
 	c_list_item_handler handler;
 };
 
@@ -399,7 +399,7 @@ public:
 
 	c_ui_list_entry items[k_voice_output_count];
 	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
-	byte unknown289[0x28c - 0x289];
+	byte padding[0x28c - 0x289];
 	c_list_item_handler handler;
 };
 
@@ -417,7 +417,7 @@ public:
 
 	c_ui_list_entry items[k_stick_layout_count];
 	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
-	byte unknown289[0x28c - 0x289];
+	byte padding[0x28c - 0x289];
 	c_list_item_handler handler;
 };
 
@@ -437,7 +437,7 @@ public:
 
 	c_ui_list_entry items[k_visible_row_count];
 	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
-	byte unknown289[0x28c - 0x289];
+	byte padding[0x28c - 0x289];
 	c_list_item_handler handler;
 };
 
@@ -455,7 +455,7 @@ public:
 
 	c_ui_list_entry items[k_setting_row_count];
 	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
-	byte unknown189[0x18c - 0x189];
+	byte padding[0x18c - 0x189];
 	c_list_item_handler handler;
 };
 
@@ -473,7 +473,7 @@ public:
 
 	c_ui_list_entry items[k_button_layout_count];
 	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
-	byte unknown289[0x28c - 0x289];
+	byte padding[0x28c - 0x289];
 	c_list_item_handler handler;
 };
 
@@ -491,7 +491,7 @@ public:
 
 	c_ui_list_entry items[k_setting_row_count];
 	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
-	byte unknown189[0x18c - 0x189];
+	byte padding[0x18c - 0x189];
 	c_list_item_handler handler;
 };
 
@@ -509,7 +509,7 @@ public:
 
 	c_ui_list_entry items[k_setting_row_count];
 	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
-	byte unknown189[0x18c - 0x189];
+	byte padding[0x18c - 0x189];
 	c_list_item_handler handler;
 };
 
@@ -634,7 +634,7 @@ public:
 	virtual screen_load_proc get_load_proc() = 0;
 
 	bool restore_on_back;
-	byte unknown615[3];
+	byte padding[3];
 	/* a s_player_profile_settings */
 	dword settings[sizeof(s_player_profile_settings) / sizeof(dword)];
 };
@@ -762,11 +762,11 @@ public:
 	c_list_item_handler handler;
 	/* set for the difficulty of a squad's campaign, clear for the solo campaign */
 	bool is_for_squad;
-	bool unknown_2a1;  /* Set to false when the menu opens. */
+	bool unused_2a1;  /* Set to false when the menu opens. */
 };
 
-/* The multiplayer map list preloads map pictures. Downloaded maps appear once a signed-in player
-   has reached the last campaign level. */
+/* The multiplayer map list preloads map pictures. Downloaded maps appear when a signed-in player's
+   profile records the last campaign level as finished or when the campaign has no levels. */
 class c_custom_game_maps_list : public c_ui_item_list
 {
 public:
@@ -785,13 +785,15 @@ public:
 	void select_last_map();
 
 	c_ui_list_entry items[k_visible_row_count];
-	/* After variant selection, choosing a map returns without setting the squad's map. */
+	/* After variant selection, choosing a map requests a return to screen 0xb4.
+	   No screen here has that ID. The list stays open and the squad's map stays unchanged. */
 	bool follows_variant_choice;
 	c_list_item_handler handler;
 };
 
-/* The campaign menu lists levels through the first one no signed-in player has reached.
-   Squad play starts at the first cooperative level. */
+/* The campaign menu lists levels through the one after the furthest level any signed-in player
+   has finished. Squad play starts at the first cooperative level and always offers at least that level
+   if it exists. */
 class c_campaign_level_handles_list : public c_ui_item_list
 {
 public:
@@ -837,7 +839,7 @@ public:
 	void select_variant_engine();
 
 	c_ui_list_entry items[k_visible_row_count];
-	bool edit_settings;  /* Opens the editor for the chosen type. */
+	bool edit_settings;  /* Opens the list of variants of the chosen game type in edit mode. */
 	bool create;  /* Creates a file and asks for a name. */
 	bool chooses_map_next;  /* A variant choice leads to the map list. */
 	c_list_item_handler handler;

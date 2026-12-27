@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* In Juggernaut, a player takes the role by killing a juggernaut and scores by killing players without it.
-   The host fills a vacant role at random and sends the player mask to distributed clients.
+   The host tries to choose a juggernaut at random when nobody holds the role.
+   After a juggernaut's suicide it draws immediately and excludes the victim.
+   The host sends the player mask to distributed clients.
    Start at c_juggernaut_engine::on_player_kill for scoring and c_juggernaut_engine::update for replacements. */
 
 #include "simulation_types.h"

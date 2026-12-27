@@ -48,7 +48,8 @@ bool __fastcall object_find_location(long object_index, s_location *location);
 void __fastcall object_set_collision_exclusion(long object_index, bool excluded);
 
 /* Collects garbage on a script request, when memory runs low or when too many garbage objects
-   are active. Even forced collection waits for the cleanup tick, but it can remove visible objects. */
+   are active. A script request takes effect the next time this function runs.
+   Forced collection can remove visible objects. */
 void __fastcall objects_collect_garbage();
 
 /* Lets an object's type change its finished node matrices, when it has an animated model. */
@@ -59,11 +60,13 @@ void __fastcall object_adjust_node_matrices(long object_index);
    A definition of NONE is ready. */
 bool __fastcall object_definition_request_with_bitmaps(long definition_index);
 
-/* Reports whether the definition's resources other than bitmaps are ready. Requests missing geometry and
-   vertex colors but only checks the cache for sounds. A definition of NONE is ready. */
+/* Returns true if the required resources other than bitmaps are ready.
+   For each version of each model part, only the first detail level must be ready.
+   Requests missing geometry and vertex colors but only checks the cache for sounds.
+   A definition of NONE is ready. */
 bool __fastcall object_definition_request_without_bitmaps(long definition_index);
 
-/* Reads the player, object and team that own an object. */
+/* Reads the player, object and team that get credit for damage this object causes. */
 void __fastcall object_get_owner(long object_index, s_damage_owner *owner);
 
 /* Checks whether an object holds an animation state. */
@@ -114,7 +117,8 @@ bool __fastcall object_memory_append(long object_index, long block_offset, short
 void __fastcall object_request_late_update(long object_index);
 
 /* Returns true if the object or a descendant is a player-controlled biped or vehicle or an item
-   held by a player, or if an ancestor is a player-controlled biped or vehicle.
+   carried by one, or if an ancestor is a player-controlled biped or vehicle.
+   Carried items include stowed items.
    In the PC version a root unit kept for a campaign player also counts, along with everything
    attached to it. */
 bool __stdcall object_is_tied_to_player(long object_index);

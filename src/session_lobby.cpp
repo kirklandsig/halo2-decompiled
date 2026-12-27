@@ -401,8 +401,10 @@ long session_lobby_get_privacy(void)
 	return _lobby_privacy_closed;
 }
 
-// Tells whether the menu lets a player join a friend. It does not while a game starts, while another join
-// is in progress and from the start of matchmaking through the end of the match.
+// Returns true if networking is running and the session state lets the menu offer a join with a friend.
+// The menu blocks the offer while a game starts, during another join and from the start of matchmaking
+// through the end of the match. The session manager checks the state and party leadership again
+// when the player tries to join. It rejects a join during a party game even though this test passes.
 // @retail 0x19a250
 bool session_lobby_can_join_friend(void)
 {

@@ -68,7 +68,7 @@ struct s_object_common_datum
 	long parent_index;  /* NONE for a root object */
 	signed char attached_node_index;  /* node on the parent */
 	byte ai_combat_flags;
-	short scenario_placement_index;  /* NONE for an object created in play */
+	short scenario_placement_index;  /* NONE when the object has no scenario placement */
 
 	long next_garbage_index;  /* next object on the garbage list, from the newest to the oldest, NONE at the end */
 	long garbage_time;  /* earliest game tick for cleanup */

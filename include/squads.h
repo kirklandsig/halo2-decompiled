@@ -257,7 +257,7 @@ struct s_actor_datum
 	byte unknown32a[0x3f4 - 0x32a];
 	long location_record_index;    /* Dynamic firing point record, or NONE. */
 	long location_record_owner_index; // Object supplying dynamic firing points, or NONE.
-	short location_record_update_count; // Failed updates in ticks. Passing the attachment test resets the count.
+	short location_record_failed_update_ticks; // Failed updates in ticks. Passing the attachment test resets the count.
 	byte unknown3fe[0x620 - 0x3fe];
 	short fire_inhibit_ticks;
 	byte unknown622[0x858 - 0x622];

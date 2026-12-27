@@ -389,6 +389,7 @@ void shader_inputs_build_change_masks()
 	g_shader_input_change_masks.view_switch_mask = 0;
 	g_shader_input_change_masks.shader_switch_mask = 0;
 
+	// Each dependency sets the input's bit in every column that can change its value.
 	s_shader_input_dependency *entry = g_shader_input_dependency_table;
 	for (long i = k_shader_input_dependency_count; i > 0; i--, entry++)
 	{
@@ -575,6 +576,7 @@ bool frame_mode_omits_screen_effects()
 	return g_frame_parameters.mode >= k_first_frame_mode_without_screen_effects && g_frame_parameters.mode <= k_last_unused_frame_mode;
 }
 
+// Returns the greatest integer that does not exceed the value.
 // This declaration keeps the rounding operation out of line to match the original code.
 inline __declspec(noinline) long real_floored_to_long(real value);
 
@@ -1754,36 +1756,36 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 	dword scalar_pending[k_shader_input_mask_words];
 	dword vector_pending[k_shader_input_mask_words];
 	dword switches_pending;
-	for (long mask = 0; mask < (long)k_shader_input_mask_words; ++mask)
-		scalar_pending[mask] = shader->dirty_scalar_mask[mask] & shader->scalar_mask[mask];
-	for (long mask = 0; mask < (long)k_shader_input_mask_words; ++mask)
-		vector_pending[mask] = shader->dirty_vector_mask[mask] & shader->vector_mask[mask];
+	for (long word_index = 0; word_index < (long)k_shader_input_mask_words; ++word_index)
+		scalar_pending[word_index] = shader->dirty_scalar_mask[word_index] & shader->scalar_mask[word_index];
+	for (long word_index = 0; word_index < (long)k_shader_input_mask_words; ++word_index)
+		vector_pending[word_index] = shader->dirty_vector_mask[word_index] & shader->vector_mask[word_index];
 	switches_pending = shader->dirty_switch_mask & shader->switch_mask;
 	// Each scalar bit selects one value, such as shadow opacity.
-	for (long mask = 0; mask < (long)k_shader_input_mask_words; ++mask)
+	for (long word_index = 0; word_index < (long)k_shader_input_mask_words; ++word_index)
 	{
-		dword remaining = scalar_pending[mask];
+		dword remaining = scalar_pending[word_index];
 		while (remaining)
 		{
 			long bit;
 			__asm { bsf ecx, remaining }
 			__asm { mov bit, ecx }
-			long index = mask * k_bit_vector_dword_bits + bit;
+			long index = word_index * k_bit_vector_dword_bits + bit;
 			shader->scalars[index] = shader_input_get_scalar(index);
 			remaining &= ~(1 << bit);
 			shader->dirty_scalar_mask[index >> k_bit_vector_dword_shift] &= ~(1 << (index & k_bit_vector_dword_mask));
 		}
 	}
 	// A single bit refreshes all three components of a vector.
-	for (long mask = 0; mask < (long)k_shader_input_mask_words; ++mask)
+	for (long word_index = 0; word_index < (long)k_shader_input_mask_words; ++word_index)
 	{
-		dword remaining = vector_pending[mask];
+		dword remaining = vector_pending[word_index];
 		while (remaining)
 		{
 			long bit;
 			__asm { bsf ecx, remaining }
 			__asm { mov bit, ecx }
-			long index = mask * k_bit_vector_dword_bits + bit;
+			long index = word_index * k_bit_vector_dword_bits + bit;
 			// The same three reals hold a direction or a color.
 			shader_external_vector_get(index, (vector3f *)(shader->vectors + index));
 			remaining &= ~(1 << bit);

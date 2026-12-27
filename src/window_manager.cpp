@@ -1356,7 +1356,8 @@ bool __stdcall window_manager_is_input_captured(long controller_index)
 
 long player_slot_find_session_user(long session_user_index);
 
-/* Tells whether the menus take the input of a session user. */
+/* Returns true if the session user has a signed-in controller and window_manager_can_accept_input
+   finds a ready window whose focused widget accepts that controller. */
 // @retail 0x147da5
 bool session_user_has_ui_focus(long session_user_index)
 {

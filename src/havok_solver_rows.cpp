@@ -483,12 +483,12 @@ static __forceinline __m128 linear_coupling_terms(s_havok_linear_jacobian_row co
 	__m128 linear = _mm_mul_ps(a->linear, b->linear);
 	__m128 inverse_a = _mm_set_ss(body_a->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]);
 	__m128 inverse_b = _mm_set_ss(body_b->inverse_inertia.m128_f32[k_havok_body_inverse_mass_lane]);
-	__m128 mass_b = _mm_mul_ps(_mm_shuffle_ps(inverse_b, inverse_b, k_shuffle_splat_x), linear);
-	__m128 mass_a = _mm_mul_ps(_mm_shuffle_ps(inverse_a, inverse_a, k_shuffle_splat_x), linear);
-	__m128 linear_mass = _mm_add_ps(mass_a, mass_b);
+	__m128 linear_terms_b = _mm_mul_ps(_mm_shuffle_ps(inverse_b, inverse_b, k_shuffle_splat_x), linear);
+	__m128 linear_terms_a = _mm_mul_ps(_mm_shuffle_ps(inverse_a, inverse_a, k_shuffle_splat_x), linear);
+	__m128 linear_terms = _mm_add_ps(linear_terms_a, linear_terms_b);
 	__m128 angular_b = _mm_mul_ps(_mm_mul_ps(a->b, b->b), body_b->inverse_inertia);
 	__m128 angular_a = _mm_mul_ps(_mm_mul_ps(a->a, b->a), body_a->inverse_inertia);
-	return _mm_add_ps(_mm_add_ps(angular_a, angular_b), linear_mass);
+	return _mm_add_ps(_mm_add_ps(angular_a, angular_b), linear_terms);
 }
 
 // Returns the change along one row for a unit impulse along the other.

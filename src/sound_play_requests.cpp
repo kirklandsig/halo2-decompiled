@@ -46,7 +46,8 @@ static inline s_object_header_datum *source_object_header(long object_index)
 	return (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 }
 
-// Tells whether the object is a weapon whose sound shares voice limits with weapons held by the same unit.
+// Returns true if the object is a weapon and its sound counts simultaneous voices by holder.
+// Weapons held by one unit then count as one source. This test does not check for a holder.
 // @retail 0x189010
 bool sound_source_is_weapon_linked(long tag_index, long object_index)
 {
@@ -595,9 +596,11 @@ bool sound_play_projectile_flyby(long local_player_slot, long firing_player_datu
 		}
 
 		// Test the half-open segment so a flyby on a tick boundary plays just once.
-		real along = (displacement->k * projection.k + displacement->j * projection.j + displacement->i * projection.i);
-		if (along >= 0.0f &&
-			(displacement->j * displacement->j + displacement->k * displacement->k + displacement->i * displacement->i) > along)
+		real displacement_dot_projection = (displacement->k * projection.k +
+			displacement->j * projection.j + displacement->i * projection.i);
+		if (displacement_dot_projection >= 0.0f &&
+			(displacement->j * displacement->j + displacement->k * displacement->k + displacement->i * displacement->i) >
+				displacement_dot_projection)
 		{
 			real distance_squared = (perpendicular.k * perpendicular.k +
 				perpendicular.j * perpendicular.j + perpendicular.i * perpendicular.i);

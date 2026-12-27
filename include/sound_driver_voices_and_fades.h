@@ -37,7 +37,8 @@ void __fastcall sound_classes_set_ducking(char const *name, bool enable_ducking)
 
 /* Create a standard voice's 3D buffer and return true if the device creates it.
    Route the buffer to speaker bins 6 through 9 and reverb bin 10.
-   Disable device rolloff and Doppler. Return false if creation fails. */
+   The game computes how distance lowers volume and motion changes pitch.
+   Disable both device effects, called rolloff and Doppler. Return false if creation fails. */
 bool __fastcall sound_driver_voice_create_buffer(long voice_index);
 
 /* Store the game's volume and filter settings and mark each voice for a full update.

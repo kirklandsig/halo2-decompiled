@@ -301,7 +301,8 @@ public:
 	/* Estimates the smallest pending update. bits is the address of the result. */
 	virtual void estimate_update_bits(long entity, long pending_update, long bits);
 
-	/* Write the creation data or read it and return true if it is valid and the whole read fits.
+	/* Write the creation data or read it and return true if the definition is known, any map item
+	   is valid and the whole read fits. The reader does not check the scenario placement index.
 	   The data includes the model variant or the mount for a turret. */
 	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);

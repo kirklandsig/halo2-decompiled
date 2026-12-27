@@ -73,7 +73,8 @@ void __fastcall players_update_dead_flags(void);
 
 /* Returns the player's saved loadout from the game options, or NULL if the player's
    identity is absent. The first starting location selects the alternate loadout
-   for the alternate representation. */
+   if its campaign player model (representation_index) is 1. Otherwise the game
+   uses the default loadout, including when there are no starting locations. */
 s_player_loadout *__fastcall player_get_saved_loadout(long player_index);
 
 /* Clears local aim at a deleted object. For a biped or vehicle, also clears references
@@ -81,14 +82,16 @@ s_player_loadout *__fastcall player_get_saved_loadout(long player_index);
    the kept unit if it was deleted. The game calls this through g_object_deletion_callback_table. */
 void __stdcall players_on_object_deleted(long object_index);
 
-/* Gives the unit neutral controls that keep its present directions, while player input is off. */
+/* Gives the unit neutral controls that preserve its facing, aim and look goals
+   while player input is off. */
 void __fastcall unit_apply_idle_control(long unit_index);
 
 /* Releases the unit, user and controller but keeps the player slot and records the departure tick. */
 void __fastcall player_leave_game(long player_index);
 
-/* Copies both loadouts to the next level's options. For the representation at the first start,
-   saves weapons and grenades by player identity or clears the loadout if there is no unit.
+/* Copies both loadouts to the next level's options. The campaign player model at the
+   first starting location selects which loadout to update, as in player_get_saved_loadout.
+   Saves weapons and grenades by player identity or clears that loadout if there is no unit.
    A seated player keeps only the two most recently readied weapons and the grenades.
    The port uses the kept unit when the player has no current unit. */
 void __fastcall players_save_loadouts(s_game_options *options);

@@ -65,7 +65,8 @@ bool __fastcall network_session_interface_initialize(s_network_session_list *ses
    host the session. */
 bool __fastcall network_session_interface_local_is_lobby_leader(void);
 
-/* Returns the party's e_party_purpose, or _party_purpose_none without a live party. */
+/* Returns the party's e_party_purpose, or _party_purpose_none without a live party.
+   A live session has a roster and settings. It can still be leaving or disbanding. */
 long __fastcall network_session_interface_get_lobby_mode(void);
 
 /* Returns true if the lobby leader requests the game rules, the simulation mode and a stop to the countdown.

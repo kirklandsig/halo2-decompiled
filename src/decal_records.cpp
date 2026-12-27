@@ -300,7 +300,8 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 
 // Tries to reduce the protected count and returns true when it is at or below k_decal_protected_target.
 // Each protected temporary group gets one roll per pass and loses protection regardless of the roll
-// if its head has no cluster. The count includes every copy. Returns false if the last pass still
+// if its head has no cluster. Each protected copy counts separately. decal_create can leave an
+// increment behind when it clears a copy's protection flag. Returns false if the last pass still
 // leaves too many.
 // @retail 0x17ce60
 bool decals_reduce_kept_count(void)

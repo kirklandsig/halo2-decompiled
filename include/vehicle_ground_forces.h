@@ -1,4 +1,6 @@
-/* Hover points lift the vehicle. Wheels and other friction points support it, grip the ground and slip.
+/* Defines the vehicle's driving flags and the ground contacts used in each physics step.
+   The flags track driving and motion and help select which model regions show fast motion.
+   Hover points lift the vehicle. Wheels and other friction points support it, grip the ground and slip.
    Each tick the drive combines the forces at these markers and tests whether the parking brake can hold. */
 
 #ifndef VEHICLE_GROUND_FORCES_H

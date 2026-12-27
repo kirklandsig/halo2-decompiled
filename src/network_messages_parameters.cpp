@@ -105,7 +105,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 		{
 			stream_write_checked(stream, message->search_step, k_search_step_bits);
 			stream_write_checked(stream, message->search_step_limit, k_search_step_bits);
-			stream_write_checked(stream, message->search_result_count, k_search_result_count_bits);
+			stream_write_checked(stream, message->valid_result_count, k_search_result_count_bits);
 			stream_write_checked(stream, message->filled_public_slot_count, k_search_player_count_bits);
 		}
 		if (kind == _matchmaking_progress_gathering)
@@ -315,7 +315,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 		{
 			message->search_step = bitstream_read_number(stream, k_search_step_bits);
 			message->search_step_limit = bitstream_read_number(stream, k_search_step_bits);
-			message->search_result_count = bitstream_read_number(stream, k_search_result_count_bits);
+			message->valid_result_count = bitstream_read_number(stream, k_search_result_count_bits);
 			message->filled_public_slot_count = bitstream_read_number(stream, k_search_player_count_bits);
 		}
 		else if (message->progress_kind == _matchmaking_progress_gathering)
@@ -506,7 +506,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 			valid = valid &&
 				message->search_step >= 0 && message->search_step <= (1 << k_search_step_bits) - 1 &&
 				message->search_step_limit >= 0 && message->search_step_limit <= (1 << k_search_step_bits) - 1 &&
-				message->search_result_count >= 0 && message->search_result_count <= (1 << k_search_result_count_bits) - 1 &&
+				message->valid_result_count >= 0 && message->valid_result_count <= (1 << k_search_result_count_bits) - 1 &&
 				message->filled_public_slot_count >= 0 && message->filled_public_slot_count <= (1 << k_search_player_count_bits) - 1;
 	}
 	if (message->has_matchmaking_result)

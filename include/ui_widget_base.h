@@ -133,10 +133,13 @@ public:
 	virtual void on_focus_lost() {}
 	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 
-	/* These calls use the widget tree shared with c_ui_widget and c_ui_item_list.
-	   widget_type_can_take_focus tests whether the widget's type allows focus.
-	   widget_is_in_focus_chain returns true if this widget or one of its descendants
-	   has the window's focus. */
+	/* Test and change focus and find the screen in the widget tree shared with c_ui_widget and c_ui_item_list.
+	   widget_type_can_take_focus returns true if the widget's type allows focus.
+	   widget_set_focus(true) requests focus for this widget. With false, it requests focus for
+	   the parent or clears focus if there is no parent, but only if this subtree has focus.
+	   widget_is_in_focus_chain returns true if this widget or one of its descendants has the window's focus.
+	   widget_get_screen treats the topmost parent as a screen without checking its type.
+	   With no parent, it returns the widget itself if it is a screen and NULL otherwise. */
 	bool widget_type_can_take_focus() { return ((c_ui_widget *)(void *)this)->type_can_take_focus(); }
 	void widget_set_focus(bool focus) { ((c_ui_widget *)(void *)this)->set_focus(focus); }
 	bool widget_is_in_focus_chain() { return ((c_ui_widget *)(void *)this)->has_focus_in_subtree(); }

@@ -80,7 +80,7 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
 		long other_shape_key = havok_cd_body_shape_key_get((s_havok_cd_body const *)other_side);
 		added_index = NONE;
 		if (TEST_FIELD_BIT(component->tracks_contacts))
-			// The bits of mass_scale occupy the unused contact_data argument.
+			// The pointer argument unused_mass_scale_bits carries the bit pattern of mass_scale.
 			added_index = havok_component_contact_add(component, contact_id, *(void const **)&mass_scale,
 				other_shape_key, other_surface_index, other_object_index, other_surface_flags,
 				own_body, other_body, friction, restitution, own_material.m_index, other_material.m_index);

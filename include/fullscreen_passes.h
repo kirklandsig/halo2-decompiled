@@ -1,7 +1,8 @@
 /* Draws a frame for one or more players. The renderer lights the models in each view, draws fog
    by depth and in moving sheets, copies the picture under the crosshair and blends screen transitions.
-   Start at draw_all_views. Each view keeps its brightness measurements and selects one of two
-   entries in the shared tone curve table. */
+   Start at draw_all_views. Each player view has space for brightness measurements and selects
+   one of two entries in the shared tone curve table. The frame renderer resets the brightness
+   values and writes a curve that leaves every shade unchanged. */
 
 #ifndef FULLSCREEN_PASSES_H
 #define FULLSCREEN_PASSES_H

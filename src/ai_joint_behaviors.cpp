@@ -420,7 +420,8 @@ void joint_limit_participants(long joint_index, short maximum_participants)
 // The leader waits until the timer runs out or no candidate remains marked invited.
 // A candidate can still count even if the actor has no room for the invitation.
 // The joint starts if enough actors have accepted. Otherwise it ends.
-// Guests stop when the joint turns them away.
+// A rejected guest stops while the joint waits for replies or when the guest first sees
+// that the joint is active. Later updates of an active joint skip the rejection test.
 // @retail 0x26e3d0
 bool joint_update_participation(long joint_index, short minimum_participants, short maximum_participants,
 	s_joint_behavior_state *behavior)

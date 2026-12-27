@@ -81,7 +81,7 @@ struct s_object_type_definition
 	/* Tell every object which object or player is being removed so it can drop its references. */
 	void (__stdcall *on_object_removed)(long object_index, long deleted_object_index);
 	void (__stdcall *on_player_removed)(long object_index, long player_index);
-	/* Its purpose is unknown. The unit table puts a function here that ignores all three arguments. */
+	/* Ignores all three arguments in the unit table. The purpose of this callback is unknown. */
 	void (__stdcall *callback_60)(long, long, long);
 	/* Handles the destruction of the object's parent by damage and returns true if the caller
 	   should skip notifying this object's own children. */
@@ -100,7 +100,7 @@ struct s_object_type_definition
 	/* Tells the type which sound starts playing on the object.
 	   sound_tag_index identifies the definition and sound_index identifies the playing sound. */
 	void (__stdcall *on_sound_started)(long object_index, long sound_tag_index, long sound_index);
-	/* Its purpose is unknown. The tables that fill it put a function here that ignores its argument. */
+	/* Ignores its argument in every table that supplies this callback. Its purpose is unknown. */
 	void (__stdcall *callback_80)(dword);
 
 	/* base type first and this type last, followed by NULL */

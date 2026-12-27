@@ -10,7 +10,8 @@ union point3f;
 union vector3f;
 
 /* Each BSP divides space with planes. Its leaves lead to surfaces of the model.
-   The hit keeps the node and region separately as well as in the packed BSP key. */
+   node_index selects the model node whose transform places the BSP in the world.
+   The hit keeps the model node and region separately as well as in the packed BSP key. */
 struct s_lookup_ray_result
 {
 	dword bsp_key;

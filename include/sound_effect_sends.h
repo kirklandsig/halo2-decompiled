@@ -13,9 +13,9 @@ struct s_sound_send_parameters;
 struct s_sound_mixbin_source;
 
 /* The levels of the sends, in decibels. The driver adds stereo_pair_gain_adjustment to both channels
-   in add_send and when they share the reverb buffer. Direct speaker routing with separate left and
-   right gains uses those gains for reverb too. The driver copies unused_mix_level from the mix
-   but never uses it in the sends. */
+   in add_send and when they share the reverb buffer. When the driver routes sound straight to the
+   speakers with separate left and right gains, stereo uses those gains for reverb too. Mono sends
+   the reverb level alone. The driver copies unused_mix_level from the mix but never uses it in the sends. */
 struct s_sound_effect_settings
 {
 	s_decibels direct_front_level;

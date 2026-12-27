@@ -1,6 +1,7 @@
 /* Network games keep units, players and groups of breakable surfaces in sync through entity updates and
-   events for unit actions, vehicles and damage. The records below hold decoded events. The definitions
-   declared at the end tell the simulation how to send and apply them. */
+   events for unit actions, vehicles, damage and pickups. The pickup event also tells a player that a
+   teleporter is blocked. The records below hold decoded events. The definitions declared at the end
+   tell the simulation how to send and apply them. */
 
 #ifndef SIMULATION_UNIT_EVENTS_H
 #define SIMULATION_UNIT_EVENTS_H

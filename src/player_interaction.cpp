@@ -300,6 +300,7 @@ static __forceinline bool player_candidate_has_type(s_target_candidate *candidat
 	return result;
 }
 
+// The declaration keeps the type check out of line for callers that use this entry point.
 __declspec(noinline) bool player_interaction_target_has_type(s_target_candidate *candidate, dword type_mask);
 
 // Tells whether the object of a target still exists and is of one of the types in the mask.
@@ -310,7 +311,7 @@ bool player_interaction_target_has_type(s_target_candidate *candidate, dword typ
 }
 
 // Clears the weapon selection for one local user.
-PRIVATE __forceinline void local_player_view_clear(s_weapon_selection_globals *views, short index)
+PRIVATE __forceinline void local_player_reset_weapon_selection(s_weapon_selection_globals *views, short index)
 {
 	views->entries[index].reset_weapon_selection();
 }
@@ -324,7 +325,7 @@ void player_reset_weapon_selection(long player_index)
 	short local_index = player->user_index;
 
 	if (local_index != NONE)
-		local_player_view_clear((s_weapon_selection_globals *)g_player_control_globals, local_index);
+		local_player_reset_weapon_selection((s_weapon_selection_globals *)g_player_control_globals, local_index);
 }
 
 // Records whether any player is dead and whether all players are dead.
@@ -1221,9 +1222,11 @@ enum
 	k_user_pass_count = 2
 };
 
-// Matches loaded players to active options. Local players get first choice by identity, then by
-// controller, then in any order. Any player can take a remaining option. Unmatched local players
-// prefer their old user and controller slots, with connected controllers taking precedence.
+// Assigns users and controllers to players after the game loads a save.
+// Matches the loaded players to entries for players signed in on this machine.
+// Local players get first choice by identity, then by controller, then in any order.
+// Any player can take a remaining entry. Unmatched local players prefer their old
+// user and controller slots, with connected controllers taking precedence.
 // @retail 0x152f80
 void __stdcall players_rebind_to_controllers(void *local_machine_address, void *player_options)
 {
@@ -1387,6 +1390,8 @@ void __stdcall players_rebind_to_controllers(void *local_machine_address, void *
 		if (user_by_player[index] == NONE)
 			continue;
 		memcpy(player->machine_address.bytes, machine_address, sizeof(s_machine_address));
+		// The binding calls can intervene between iterations. Reusing globals here
+		// removes a pointer load in the port.
 		player->machine_index = (short)((s_players_globals *)g_local_player_assignments)->local_machine_index;
 		if (player->user_index == NONE)
 		{

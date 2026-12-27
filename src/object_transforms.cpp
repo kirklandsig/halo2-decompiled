@@ -281,7 +281,7 @@ void object_refresh_cluster_record(long object_index)
 /* one object in the list of a cluster, with the record kept for it there */
 struct s_cluster_object_link
 {
-	long salt;
+	long salt_and_padding;  // The low word identifies this use of the pool slot.
 	long object_index;
 	long next;
 	s_object_cluster_record record;
@@ -786,9 +786,9 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 	}
 }
 
-// Changes the velocity and spin of an object through the bodies of its root, the outermost object it is attached
-// to. Both objects need physics components. Only a hit on the main body causes this function to wake the owner and
-// store both velocities.
+// Changes an object's velocity and spin through the physics bodies of its root. The root is the outermost
+// object it is attached to, or the object itself if unattached. Both the object and its root need physics
+// components. Only a hit on the main body causes this function to wake the owner and store both velocities.
 // @retail 0xb7880
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
 	vector3f const *velocity_change, vector3f const *spin)

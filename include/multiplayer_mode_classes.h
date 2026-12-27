@@ -32,13 +32,13 @@ public:
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
 
-	/* No mode overrides this method and nothing calls it, so its purpose is unknown. */
+	/* Does nothing. No mode overrides this method and nothing calls it, so its purpose is unknown. */
 	virtual void callback_11() {}
 	virtual void on_game_started() {}
 
 	/* Draw for one view. The game updates each player before calling update for the whole match. */
 	virtual void draw_objective_markers(long player_index) {}
-	virtual void draw_player_hud(long local_player) {}
+	virtual void draw_player_hud(long local_user_index) {}
 	virtual void update_player(long player_index) {}
 	virtual bool can_pick_up_objective(long player_index, long object_index) { return true; }
 	virtual void on_player_at_objective(long player_index, long object_index) {}
@@ -105,7 +105,8 @@ public:
 
 	virtual void initialize_player_state(long player_slot, long state_size, s_player_update *state);
 
-	/* Replace the requested mask with the fields written, or zero for an empty slot.
+	/* Build a player update by comparing the requested fields with the saved state.
+	   Replace the requested mask with the fields written, or zero for an empty slot.
 	   Always write a requested death marker so the client restarts its timer. */
 	virtual void build_player_update(
 		short player_slot, dword *mask, long state_size, s_replicated_player_state *state);
@@ -166,7 +167,8 @@ public:
 	virtual void draw_player_hud(long local_user_index);
 	virtual void update_player(long player_index);
 
-	/* The host updates each ball and replaces missing balls. */
+	/* Update each ball that has a home marker and replace it if it is missing.
+	   In a distributed game the host does this work. */
 	virtual void update();
 	virtual real get_player_speed_multiplier(long player_index);
 
@@ -176,8 +178,8 @@ public:
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 
-		/* Return true if the player has the requested bonus. Ball carriers use the carrier
-		   settings. Other players use the shared variant rules. */
+	/* Return true if the player has the requested bonus. Ball carriers use the carrier
+	   settings. Other players use the shared variant rules. */
 	virtual bool player_has_bonus(long player_index, long bonus_type);
 	virtual long get_player_status_message(long player_index, byte *allow_override);
 };
@@ -192,14 +194,15 @@ public:
 	virtual long get_simulation_entity_type() { return _simulation_entity_king_globals; }
 	virtual bool initialize_for_map();
 
-		/* Select the initial hill, set the timer for its first move and return true.
-		   A move interval of zero seconds keeps the hill in place. */
+	/* Select the initial hill, set the timer for its first move and return true.
+	   A move interval of zero seconds keeps the hill in place. */
 	virtual bool prepare_round();
 	virtual void on_player_ready(long player_index);
 	virtual void draw_objective_markers(long player_index);
 	virtual void draw_player_hud(long local_user);
 
-	/* The host scores control and moves the hill. Clients use the occupant mask from the host. */
+	/* Score control of the hill and move it when the timer expires.
+	   The host sends clients a mask with one bit set for each player inside the hill. */
 	virtual void update();
 	virtual void update_player(long player_index);
 	virtual void on_player_kill(long killer_index, long victim_index, bool kill_uncredited, long award);
@@ -208,9 +211,9 @@ public:
 	virtual void initialize_mode_state(long state_size, s_engine_settings *state_pointer);
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
 
-		/* Apply the selected hill settings on the client and return true if the shared
-		   settings succeed or none are requested. Update the hill and its occupants
-		   as requested. Rebuild the boundary only when the hill index changes. */
+	/* Apply the selected hill settings on the client and return true if the shared
+	   settings succeed or none are requested. Update the hill and its occupants
+	   as requested. Rebuild the boundary only when the hill index changes. */
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address);
 };
 

@@ -21,7 +21,10 @@ enum
 
 enum e_light_sample_result
 {
-	_light_sample_taken = 0,  /* also returned for a level surface that skips lightmapping */
+	_light_sample_taken = 0,  /* A level surface that skips lightmapping also gives this result.
+	                             With hits_objects true it gives a gray sample pointing down.
+	                             Otherwise it leaves the sample untouched. The collision sampler
+	                             always uses this second behavior for such a surface. */
 	_light_sample_not_loaded = 1,  /* The lightmap, vertex colors or light transfer could not be sampled.
 	                                  Light transfer is lighting calculated for an object this frame. */
 	_light_sample_without_surface = 2,  /* No usable triangle. The ray and collision searches exclude models

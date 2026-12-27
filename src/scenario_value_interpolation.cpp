@@ -332,7 +332,7 @@ bool interpolator_select_for_toggle(long name)
 }
 
 // Returns the first ramp with this name, or NULL. A successful lookup also selects it for the next toggle.
-// Unlike interpolator_get, this inline lookup needs no output for the index.
+// This inline version of interpolator_get omits the optional index parameter.
 __forceinline s_interpolator_state *interpolator_find(long name)
 {
 	s_interpolator_state *result = NULL;

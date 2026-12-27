@@ -74,9 +74,10 @@ public:
 		long observers, s_bitstream *stream) {}
 	virtual bool read_creation_data(long creation_size, void *creation_data, s_bitstream *stream) { return false; }
 
-	/* Write or read an entity's state fields and return true on success.
-	   Both directions report the fields actually transferred. The writer leaves reserved_bits
-	   for the rest of the packet. */
+	/* Write an update and return true if it fits with reserved_bits left for the rest of the packet.
+	   The writer can omit requested fields even on success. Read an update and return true if
+	   the data is valid and the read fits in the packet. Both directions report the fields
+	   actually transferred. */
 	virtual bool write_update(bool is_creation, dword mask, dword *written_mask, long state_size, void *state,
 		long observers, s_bitstream *stream, long reserved_bits) { return false; }
 	virtual bool read_update(bool is_creation, dword *read_mask, long state_size, void *state,

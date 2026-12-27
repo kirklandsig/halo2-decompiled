@@ -665,7 +665,7 @@ void projectile_play_detonation_sound(long definition_index, point3f const *poin
 	}
 }
 
-// Starts the projectile's combined, airburst or surface detonation effect at the given point.
+// Starts the projectile's combined, airburst or ordinary detonation effect at the given point.
 // Its markers face forward, down, up and backward.
 // @retail 0xfcbc0
 void projectile_spawn_detonation_effect(long definition_index, point3f const *point, vector3f const *forward,
@@ -2015,7 +2015,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 		{
 			real step_start = remaining;
 			collision.material_type = NONE;
-			bool moved = false;
+			bool traced_path = false;
 			real speed = magnitude3d(&projectile->linear_velocity);
 			real average_speed = speed;
 			vector3f velocity = projectile->linear_velocity;
@@ -2139,7 +2139,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 			{
 				if (projectile->action != _projectile_remove)
 				{
-					moved = true;
+					traced_path = true;
 					hit = projectile_path_has_collision(projectile_index, &end_point, &collision);
 					if (hit)
 					{
@@ -2171,7 +2171,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 			if (!hit)
 				remaining = 0.0f;
 
-			if (!bit_vector_test(&projectile->projectile.flags, _projectile_attached_bit) && moved)
+			if (!bit_vector_test(&projectile->projectile.flags, _projectile_attached_bit) && traced_path)
 			{
 				vector3f movement;
 				vector3f forward = projectile->forward;

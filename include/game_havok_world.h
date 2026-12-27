@@ -41,7 +41,7 @@ bool __fastcall havok_object_type_can_have_component(long definition_index);
    change on an island each tick clears the previous tick's flags. */
 void __fastcall havok_component_mark_islands_cluster_entered(long component_index);
 
-/* Sets bit 1 on the islands of the object's bodies to record that the object left the active clusters.
+/* Records that the object leaves the active clusters. Sets bit 1 on the islands of its bodies.
    An island can record both entry and exit in one tick. */
 void __fastcall havok_component_mark_islands_cluster_exited(long component_index);
 

@@ -552,10 +552,11 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 
 		long packet_sequence;
 		long size;
-		long round_trip_time;
+		// Milliseconds from sending until acknowledgement or loss.
+		long elapsed_time;
 		long event;
-		for (event = stream->get_next_event(&packet_sequence, &size, &round_trip_time); event != _packet_event_none;
-			event = stream->get_next_event(&packet_sequence, &size, &round_trip_time))
+		for (event = stream->get_next_event(&packet_sequence, &size, &elapsed_time); event != _packet_event_none;
+			event = stream->get_next_event(&packet_sequence, &size, &elapsed_time))
 		{
 			if (event == _packet_event_delivered_early || event == _packet_event_delivered)
 			{
@@ -564,7 +565,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 				if (connection->state == _link_connection_state_establishing)
 					connection->state = _link_connection_state_established;
 				if (connection->owner)
-					connection->owner->packet_acknowledged(connection->id, size, round_trip_time);
+					connection->owner->packet_acknowledged(connection->id, size, elapsed_time);
 			}
 
 			// An early notification leaves the packet in the window until its turn.
@@ -596,7 +597,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 							g_network_configuration.late_message_padding_time;
 						if (scaled_limit > late_threshold)
 							late_threshold = scaled_limit;
-						if (round_trip_time >= late_threshold)
+						if (elapsed_time >= late_threshold)
 							late = true;
 					}
 					else

@@ -3005,8 +3005,8 @@ void game_engine_on_player_left(long player_index)
 	}
 }
 
-// Tells the engine about a team change. Outside client mode it also clears the player's score and updates
-// team membership. Changes are announced only after tick 1.
+// Tells the engine about a team change. Except on distributed clients, it also clears the player's round score
+// and updates team membership. Changes are announced only after tick 1.
 // @retail 0x1582d0
 void game_engine_on_player_team_changed(long player_index, short new_team)
 {
@@ -3312,7 +3312,7 @@ void game_engine_update_player_speeds(void)
 }
 
 // Reports a hit to the game engine and requests a damage marker for the player.
-// The host or local game can queue the marker behind another activity.
+// Except on distributed clients, the marker can wait behind another activity.
 // An invalid attacker index becomes NONE.
 // @retail 0x15cbf0
 void game_engine_player_take_hit(long attacker_index, long player_index, bool nonhostile)
@@ -3474,7 +3474,7 @@ real player_name_get_opacity(long player_index, long target_index)
 }
 
 // Sets up a new player and tells the game engine who joined.
-// The host or local game updates team membership, clears the player's statistics and sets starting lives.
+// Except on distributed clients, it updates team membership, clears the player's statistics and sets starting lives.
 // The join announcement plays only after the first second of the game.
 // @retail 0x157be0
 void game_engine_on_player_joined(dword player_index)
@@ -4944,7 +4944,7 @@ void __stdcall game_engine_update_player_timers(long player_index)
 	long absolute_index = player_index & k_player_slot_mask;
 	s_player_timers_view *player = (s_player_timers_view *)engine_player_get(player_index);
 
-	// Count time alive once per second on the authority.
+	// Count time alive once per second during active play, except on distributed clients.
 	if (player->spawn_protection_ticks > 0)
 		--player->spawn_protection_ticks;
 	if (g_current_game->simulation_mode != _simulation_distributed_client && player->unit_index != NONE && game_engine_is_round_active() &&
@@ -4969,7 +4969,7 @@ void __stdcall game_engine_update_player_timers(long player_index)
 	}
 	if (player->unit_index != NONE)
 	{
-		// Detect the first tick of a new life. The host clears the previous betrayer.
+		// Detect the first tick of a new life. All machines except distributed clients clear the previous betrayer.
 		if (player->dead_ticks != NONE && g_current_game->simulation_mode == _simulation_distributed_client)
 			++player->spawn_count;
 		player->dead_ticks = NONE;
@@ -5147,9 +5147,7 @@ class c_text_string;
 enum
 {
 	k_split_screen_name_font = 5,
-	k_fallback_name_height = 10,
-	k_alternate_label_model = 1,
-	k_other_alternate_label_model = 3
+	k_fallback_name_height = 10
 };
 
 // Draws a player's name on the screen, centered above a point. Its opacity is alpha times that of the local view.
@@ -5170,7 +5168,7 @@ void __stdcall player_name_draw_label(c_text_string const *text, real alpha, poi
 		{
 			s_engine_player const *player = engine_player_get(player_index);
 			char model = player->model;
-			if (player->model == k_alternate_label_model || model == k_other_alternate_label_model)
+			if (player->model == _first_person_character_alternate_hud || model == _multiplayer_representation_alternate_hud)
 				rgb = &alternate_score_text_color;
 		}
 	}
@@ -5404,9 +5402,9 @@ enum
 };
 
 // Clears the objects of the last round from the map. The options choose a full or a partial reset.
-// The host or local game frees the players' units with their children and then the other objects. A partial reset
-// skips scenery, machines, controls, light fixtures and sound scenery (k_object_round_cleanup_mask) and keeps objects
-// linked to map placements. Objective weapons stay if neither they nor their root have a placement.
+// Except on distributed clients, the game frees the players' units with their children and then the other objects.
+// A partial reset skips scenery, machines, controls, light fixtures and sound scenery (k_object_round_cleanup_mask)
+// and keeps objects linked to map placements. Objective weapons stay if neither they nor their root have a placement.
 // Distributed clients act only on a full reset. They remove roots without simulation entities and detach replicated
 // children.
 // @retail 0x159e20

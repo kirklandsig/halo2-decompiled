@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 // Constructs the collision shapes that lie inside a physics model's tag data and connects them to each other,
 // finds the material of a rigid body, and reports what enters and leaves the model's phantom shapes. A phantom is a
-// volume that tracks what overlaps it. A shape key selects a block of one kind of shape and an entry in it.
+// volume that tracks what overlaps it. A shape key in the tag selects a block of one kind of shape and an
+// entry in it. A child key identifies a shape within a collection.
 // A MOPP is a collision tree stored as a sequence of commands. Tree queries here pass through to the physics library.
 // Start at physics_model_construct_shapes, at the end.
 #include "base_definitions.h"
@@ -139,8 +140,9 @@ c_shape_reference::~c_shape_reference()
 
 // Both reach functions return an upper bound on how far the shape extends along direction.
 // They project the farthest corner of its local bounding box onto direction.
-// The three tree searches append candidate child keys for a sphere, a transformed box or
-// an axis-aligned box. Each function passes the query to another view of the same object.
+// The three tree searches append the keys of children that may overlap a sphere, a transformed
+// box or an axis-aligned box. The keys identify children in the tree's collection.
+// Each function passes the query to another view of the same object.
 float c_shape_reference::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);

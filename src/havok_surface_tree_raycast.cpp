@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
 // Ray casts use the surface tree's fixed-point grid to find candidate shapes.
-// havok_tree_cast_ray keeps the closest hit. havok_tree_collect_ray_hits reports hits
-// through a callback that can shorten the ray. Both call havok_tree_walk_ray_cells,
+// havok_tree_cast_ray saves the last hit a leaf reports. It relies on each leaf to reject
+// hits beyond the current limit. havok_tree_collect_ray_hits reports hits through a
+// callback that can shorten the ray. Both call havok_tree_walk_ray_cells,
 // where the reached label tests the candidate shape at a leaf.
 // Each grid coordinate has 16 fractional bits. The tree is a stream of commands.
 // A split divides a cell into two children that can overlap.
@@ -206,8 +207,8 @@ __forceinline __m128 havok_tree_ray_lerp(__m128 from, __m128 to, float fraction)
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, t), from), _mm_mul_ps(t, to));
 }
 
-// Tests candidate shapes against the ray and records the closest hit or reports hits
-// through the callback. The walk clips the segment at axis and diagonal splits.
+// Tests candidate shapes against the ray and saves the last hit a leaf reports or
+// passes hits to the callback. The walk clips the segment at axis and diagonal splits.
 // It visits the near child recursively. A hit there can shorten the segment before
 // the walk tests the far child. Each accepted leaf receives the original ray.
 // @retail 0x3009e0
@@ -299,7 +300,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *st
 			projected_from = segment->endpoint[_ray_from](0) - segment->endpoint[_ray_from](1) - segment->endpoint[_ray_from](2);
 			projected_to = segment->endpoint[_ray_to](0) - segment->endpoint[_ray_to](1) - segment->endpoint[_ray_to](2);
 			goto split_4;
-		// With one split plane the children overlap by one cell.
+		// With one split plane the children overlap by one grid step.
 		case _havok_tree_command_split_x_plane:
 		case _havok_tree_command_split_y_plane:
 		case _havok_tree_command_split_z_plane:
@@ -648,7 +649,8 @@ reached:
 	char buffer[k_havok_leaf_shape_buffer_size];
 	// The collection lookup takes a mutable receiver even for a ray query.
 	c_havok_raycast_leaf *leaf = ((c_havok_raycast_collection *)collection)->leaf_at_key(key, buffer);
-	// The closest hit sets the limit for later branches.
+	// A successful leaf test sets the limit for later branches.
+	// The walk takes the new fraction without comparing it to the previous one.
 	if (closest != 0)
 	{
 		if (!leaf->cast_closest(&ray, closest).value)
@@ -681,10 +683,12 @@ inline __m128 havok_tree_ray_splat_scale(float value)
 	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
-// Casts a ray through the surface tree and returns a true hit flag if a leaf supplies
-// a closer hit than the caller's current limit. The caller sets that limit in the output
-// hit fraction before the cast. The walk starts with the full ray and leaves that fraction
-// intact for the first test. Each reported hit updates the walk's cutoff and the output leaf key.
+// Casts a ray through the surface tree and returns a true hit flag if any leaf reports a hit.
+// The caller sets the initial limit in the output hit fraction before the cast.
+// The walk starts with the full ray and leaves that fraction intact for the first test.
+// Each reported hit updates the walk's cutoff and the output leaf key.
+// The result is the closest hit only if the leaves reject hits beyond the current limit.
+// A sphere, for example, overwrites the fraction regardless of its previous value.
 // @retail 0x301720
 s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *collection_, void const *tree_, void const *ray_, void *output_)
 {

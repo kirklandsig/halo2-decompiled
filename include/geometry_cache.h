@@ -14,7 +14,7 @@ enum
 	k_geometry_block_read_flag = 1 << _geometry_block_read_bit,  /* start a read if the block is not in memory */
 	_geometry_block_optional_bit = 2,
 	k_geometry_block_optional_flag = 1 << _geometry_block_optional_bit,
-	_geometry_block_raised_priority_bit = 3,  /* Raises the priority of a read that need not wait. */
+	_geometry_block_raised_priority_bit = 3,  /* Raises the read priority unless the read is urgent or the caller waits for it. */
 	k_geometry_block_raised_priority_flag = 1 << _geometry_block_raised_priority_bit,
 	k_geometry_block_read_and_wait = k_geometry_block_read_flag | k_geometry_block_wait_flag,
 };

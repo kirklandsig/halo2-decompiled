@@ -49,9 +49,11 @@ struct s_visibility_slot;
 struct s_water_plane_view;
 
 /* What one source (a queued material with its geometry) draws in one stage. index is the place of the source in its
-   queue, key the low word of its material's tag index. shader_block is the address of the shader variant, and
-   geometry_key groups records by geometry for sorting. object points to the shader inputs of a visible part or the shared
-   shader input context of a beam. Other sources set it to 0. */
+   queue, key the low word of its material's tag index. material_variant selects a variant of the shader pass.
+   shader_block is the address stored in pass. Visible parts store the selected variant's address.
+   render_queue_fill_surface_record stores the start of the variant array even when it selects another variant.
+   geometry_key groups records by geometry for sorting. object points to the shader inputs of a visible part or the
+   shared shader input context of a beam. Other sources set it to 0. */
 struct s_sort_record
 {
 	word index;
@@ -147,7 +149,8 @@ void __fastcall render_queues_dispose(void);
    screen_size_or_pass supplies the size used to choose a group of shader passes by detail.
    Visible parts use a scaled size in pixels. Some callers supply a fixed size for full detail.
    The selected pass group number replaces the size in the same word.
-   The material draws in the stages (pass group's stages & and_mask) | or_mask.
+   The source requests the stages (pass group's stages & and_mask) | or_mask.
+   The fill callback can still reject a record for a requested stage.
    geometry_handle becomes handle in t_record_fill. The callback gets the queue number in context. */
 void __fastcall render_queue_add_material(
 	short group, long tag, real screen_size_or_pass, long detail_level, long unused_part_type,

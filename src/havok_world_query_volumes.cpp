@@ -18,8 +18,9 @@ public:
 class c_havok_world_query_volume : public c_havok_overlap_volume
 {
 public:
-	// The world asks a volume for its kind and its bounds through these two slots. In the PC version
-	// c_havok_overlap_volume has them.
+	// Report the volume's kind and bounds through these two slots.
+	// A kind of 0 identifies a box and 1 identifies a placed shape.
+	// In the PC version c_havok_overlap_volume has both slots.
 	CONSOLE_ONLY(virtual long kind() { return 0; })
 	CONSOLE_ONLY(virtual void get_bounds(s_havok_query_volume_bounds *bounds) {})
 };

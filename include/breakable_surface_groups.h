@@ -1,4 +1,5 @@
 /* Tracks which breakable surfaces are intact and maps them to network slots in groups of 32.
+   The host shares the state of each group through a network record called a simulation entity.
    The level structure and each placed copy of geometry have their own surface numbers.
    A set bit in the game state means intact. A set bit in a network group means broken. */
 
@@ -21,7 +22,8 @@ struct s_surface_flags
 	byte unknown06[2];
 };
 
-/* Deletes the entities of the groups, except on a client, and forgets them. */
+/* Clears the group identifiers and the active group count. On machines other than clients,
+   it also deletes the groups' simulation entities. */
 void __fastcall breakable_surface_release_groups(void);
 
 /* Rebuilds the groups for a new structure BSP, one section of the level.

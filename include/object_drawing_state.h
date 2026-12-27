@@ -120,7 +120,7 @@ struct s_object_drawing_state
 	s_light_sample light;
 	s_light_sample target_light;
 	s_shader_input_context inputs;
-	signed char detail_levels[k_render_view_limit];  /* NONE where the view has not shown the object */
+	signed char detail_levels[k_render_view_limit];  /* NONE before the first draw or when neither the requested nor the previous level can be drawn */
 	signed char permutations[k_render_view_limit][k_model_region_limit];  /* per region, NONE to omit it */
 };
 CHECK_SIZE(s_object_drawing_state, 0x100);

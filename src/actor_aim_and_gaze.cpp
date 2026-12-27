@@ -174,7 +174,7 @@ struct s_actor_looking_view
 	bool is_moving;
 	bool movement_aiming_valid;
 	byte unknown5d2[0x5ec - 0x5d2];
-	vector3f waypoint_delta;
+	vector3f path_direction; // Vector to the waypoint or the direction supplied by a direct move.
 	vector3f movement_aiming_direction;
 	byte unknown604[0x684 - 0x604];
 	short override_priority;
@@ -243,9 +243,9 @@ bool actor_is_aiming_at_target(long actor_index)
 	return result;
 }
 
-// Returns true if an explicit gaze request names the target or matches its prop reference.
-// Default gaze uses the aim test at k_alert_fast_notice or above. Neither test requires
-// the actor to have a current target.
+// Returns true if an explicit gaze request names the target or its prop, or if default gaze
+// follows an aim at the target. Default gaze uses actor_is_aiming_at_target only at
+// k_alert_fast_notice or above. Neither test requires the actor to have a current target.
 // @retail 0x298bc0
 bool actor_is_looking_at_target(long actor_index)
 {
@@ -673,11 +673,11 @@ bool actor_resolve_direction(long actor_index, s_actor_direction_specification *
 	{
 		if (!actor->is_moving)
 			goto done;
-		*direction = actor->waypoint_delta;
+		*direction = actor->path_direction;
 		// On foot at alert activity, use the next leg within one unit of an intermediate waypoint.
 		if (actor_is_following_path(actor_index) && actor->vehicle_index == NONE &&
 			actor->activity_mode == _activity_alert && actor->route.index < actor->route.count - 1 &&
-			magnitude3d(&actor->waypoint_delta) < k_next_leg_distance)
+			magnitude3d(&actor->path_direction) < k_next_leg_distance)
 		{
 			s_actor_look_path const *route = &actor->route;
 			path_point_vector_between(&route->points[route->index].node,
@@ -1158,7 +1158,7 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 // Chooses aim and gaze for the unit. For aim, cover, firing, an eligible override and the aiming mode take
 // precedence in that order. An out-of-cone aim normally falls back to reference_vector. While peeking,
 // the actor keeps an aim outside the cone for requested aim, aim while moving and aim to fire.
-// It can ask to leave the pose instead.
+// It also asks to leave the pose if the animation allows a new action.
 // @retail 0x298370
 void actor_update_looking(long actor_index)
 {

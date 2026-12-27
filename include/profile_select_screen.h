@@ -141,7 +141,8 @@ public:
 	c_profile_mode_screen(long channel, long window_slot, word user_flags);
 	/* Passes the sign-in mode to the list before it loads. */
 	virtual void before_load();
-	/* Selects the heading according to whether the player is in a party. */
+	/* Shows the second heading while the machine is in a party. Shows the first when the
+	   machine starts leaving or has no party. */
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 

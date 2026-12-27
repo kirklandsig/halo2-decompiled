@@ -49,8 +49,9 @@ enum
 	k_first_detail_label = 2
 };
 
-/* The screen looks a friend's session up again after this time, and moves the names of the players on by one
-   each second when there is no room for all. */
+/* The screen waits more than a minute after it successfully decodes a session description before
+   it looks up the session again. A failed lookup does not restart the timer.
+   When the player names do not all fit, the screen scrolls them one name each second. */
 enum
 {
 	k_session_refresh_milliseconds = 60000,

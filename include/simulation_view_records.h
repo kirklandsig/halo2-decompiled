@@ -510,7 +510,8 @@ void simulation_player_collection_apply_update(
 /* Returns the occupied slots whose players have not left. */
 dword simulation_player_collection_get_active_mask(const s_simulation_player_collection *collection);
 
-/* Checks for an active player with this key in the specified watcher slot. */
+/* Returns true if the watcher slot holds a player with this key who has not left the game.
+   The caller must supply a valid slot number. The function uses player_index directly. */
 bool simulation_watcher_player_valid(
 	long player_index, const s_simulation_world_owner *watcher, const t_player_key *key);
 
@@ -557,7 +558,8 @@ void __stdcall simulation_view_buffer_disposed(byte *buffer, c_simulation_view *
 /* Disposes all views and moves an active world to the disconnected state. */
 void simulation_world_disconnect(c_simulation_world_state *world);
 
-/* Returns the occupied slot selected by the low 16 bits, or NULL. The lookup ignores the salt. */
+/* Returns the occupied slot selected by the low 16 bits, or NULL. The high 16 bits hold the salt,
+   which changes when the slot is reused. The lookup ignores it, so an old handle can find a new player. */
 static __forceinline s_simulation_world_player *world_player_get(c_simulation_world_state *world, long player_index)
 {
 	s_simulation_world_player *result = NULL;

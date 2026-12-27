@@ -15,7 +15,8 @@ enum
 	_child_transform_left,
 	_child_transform_up,
 	_child_transform_position,
-	k_child_transform_column_count
+	k_child_transform_column_count,
+	k_child_transform_floats_per_column = 4
 };
 
 /* The parent shape keeps three axes and a position, each in a four-float column. */
@@ -23,9 +24,10 @@ struct s_havok_child_transform
 {
 	__m128 columns[k_child_transform_column_count];
 
+	/* Returns one component of a column as a writable float. */
 	float &element(int row, int column)
 	{
-		return ((float *)columns)[column * k_child_transform_column_count + row];
+		return ((float *)columns)[column * k_child_transform_floats_per_column + row];
 	}
 
 	/* Aligns all three axes with the parent and clears the translation. */

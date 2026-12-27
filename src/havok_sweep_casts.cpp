@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // Ray and box casts find possible collisions by crossing sorted endpoints in order of travel.
+// Each endpoint marks the low or high face of a box along one axis.
 // havok_sweep_cast_rays follows rays that share one origin. havok_sweep_cast_box follows a moving box,
 // whose leading and trailing faces cross endpoints separately.
 // A collector receives each box and can shorten the cast by returning a smaller fraction of the path.
@@ -559,9 +560,9 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 				low_toggle[i] = 1;
 				high_toggle[i] = 0;
 			}
-			float const start = (lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
-			float const finish = (box_cast->to.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
-			if (magnitude < FLT_EPSILON * start || magnitude < finish * FLT_EPSILON)
+			float const trailing_face_start = (lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
+			float const center_finish = (box_cast->to.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
+			if (magnitude < FLT_EPSILON * trailing_face_start || magnitude < center_finish * FLT_EPSILON)
 			{
 				inverse.terms[i] = 0.0f;
 				low_offset.terms[i] = k_havok_sweep_inactive_offset;

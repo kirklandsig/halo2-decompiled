@@ -638,7 +638,8 @@ void player_slot_raise_level_reached(long index, long difficulty, long map_id)
 	}
 }
 
-// Notes in the slot's profile that it holds a saved campaign game.
+// Sets the saved campaign flag if the profile has a file index.
+// The caller can set it before the campaign save finishes.
 // @retail 0x19048c
 void player_slot_mark_campaign_saved(long index)
 {
@@ -1105,7 +1106,7 @@ void controllers_update_menu_input(dword time)
 		// The pad takes over when neither stick axis reaches the threshold.
 		if (direction.x == 0 && direction.y == 0)
 		{
-			bool pad_pressed = true;
+			bool pad_direction_due = true;
 
 			if (controller_button_is_repeating(state->button_frames_down[DIGITAL_BUTTON(_gamepad_button_pad_right)],
 				state->button_msec_down[DIGITAL_BUTTON(_gamepad_button_pad_right)]))
@@ -1137,11 +1138,11 @@ void controllers_update_menu_input(dword time)
 			}
 			else
 			{
-				pad_pressed = false;
+				pad_direction_due = false;
 			}
 
 			// A pad press acts like a fully deflected stick.
-			if (pad_pressed)
+			if (pad_direction_due)
 			{
 				direction.x *= (long)k_full_stick_deflection;
 				direction.y *= (long)k_full_stick_deflection;
@@ -1315,6 +1316,7 @@ void player_slot_apply_gamepad_settings(long index)
 	}
 	preferences.is_look_inverted = settings->invert_look;
 	preferences.is_flight_look_inverted = settings->invert_flight_controls;
+	// The input system stores the four controllers' preferences in one byte array.
 	((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[index] = preferences;
 }
 
@@ -1405,8 +1407,9 @@ done:
 	return result;
 }
 
-/* Points the open reconnect dialog at the last missing controller that a signed-in slot or a window needs.
-   Campaign play pauses again even if no controller is missing. Returns false, which leaves the dialog open. */
+/* Points the reconnect dialog at the last missing controller that a signed-in slot or a window needs.
+   Returns false so the update never requests a close. The update also runs while the dialog closes.
+   It pauses campaign play again even if no controller is missing. */
 // @retail 0x19119c
 bool __stdcall controller_reconnect_dialog_on_update(c_ui_screen *screen, long dialog_id)
 {

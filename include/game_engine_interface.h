@@ -100,7 +100,7 @@ public:
 	virtual long get_simulation_entity_type() { return _simulation_entity_slayer_globals; }
 	virtual void on_authority_transfer() {}
 
-	/* Clears the shared settings and sets every team's base number to NONE.
+	/* Clears the shared settings and sets the team at each base to NONE.
 	   Each group of three methods sets the initial state for comparison, collects requested changes
 	   and applies them on a client. The groups cover shared settings, the whole game mode and one player.
 	   Sizes are in bytes.

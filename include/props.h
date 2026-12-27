@@ -401,7 +401,7 @@ struct s_prop_datum
 	byte unknown02[2];
 	long actor_index;
 	long prop_index;
-	short sight_check_priority; /* Grows on ticks without a full sight check. */
+	short sight_check_priority; /* Grows until the actor selects this prop for a sight check. Selection resets it to zero. */
 	byte unknown0e[2];
 	real notice_progress; /* Reaching 1 triggers notice. Shared awareness can skip the wait. */
 	long tracking_index; /* NONE when the actor has no private tracking record. */
@@ -449,9 +449,9 @@ CHECK_SIZE(s_prop_tracking, 0x124);
 CHECK_OFFSET(s_prop_tracking, state, 0x4);
 CHECK_OFFSET(s_prop_tracking, view, 0x70);
 
-/* A prop type, indexed by s_prop_datum::type. sight_priority_increment is the priority gained on ticks
-   without a full sight check. Types with tracking_mode _prop_track_by_priority compete for
-   the actor's eight tracking slots. */
+/* A prop type, indexed by s_prop_datum::type. The actor adds sight_priority_increment each tick
+   it does not select this prop for a sight check. The current target gets an extra increase.
+   Types with tracking_mode _prop_track_by_priority compete for the actor's eight tracking slots. */
 struct s_prop_type_entry
 {
 	short id;

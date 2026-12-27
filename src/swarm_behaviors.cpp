@@ -372,7 +372,8 @@ short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_
 	return result;
 }
 
-// Makes the swarm's creatures keep between the minimum and maximum distances in the character tag.
+// Orders the creatures to stay within a range of distances from the target.
+// The character tag, the character definition stored in the map, sets the minimum and maximum distances.
 // @retail 0x256680
 void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_index, s_slot *slot)
 {

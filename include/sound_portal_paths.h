@@ -65,20 +65,20 @@ union point3f;
    Write at most k_maximum_background_sounds indices. Several can name the same loop.
    The local sound has distance zero and keeps the listener's cluster. Its portal is the nearest
    exit to a different sound index, even one with no sound. Its portal is NONE if there is no such exit.
-   Each sound's range takes precedence over maximum_range. Optional outputs give gains (real dB bits),
+   Each sound's range takes precedence over fallback_range. Optional outputs give gains (real dB bits),
    portals, the cluster of each sound and the number found. Without count, fill unused entries up to
    the level's background sound count with NONE and silence. */
 void __stdcall sound_portal_find_ambient_paths(
-	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
+	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real fallback_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);
 
 /* Write the indices of the two nearest sound environments within range, nearest first.
-   Each environment's radius takes precedence over maximum_range.
+   Each environment's radius takes precedence over fallback_range.
    The optional gains, portals, clusters and count work as in sound_portal_find_ambient_paths.
    Write at most two entries, including unused entries when count is NULL, and never more than
    the level's environment count. */
 void __stdcall sound_portal_find_environment_paths(
-	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
+	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real fallback_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);
 
 #endif

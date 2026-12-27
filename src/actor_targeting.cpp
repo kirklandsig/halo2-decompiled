@@ -342,13 +342,13 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 	// Skip player bipeds and only inspect targets within the weapon's marker range.
 	if (object->type != _object_kind_biped || object->player_index == NONE)
 	{
-		point3f center;
-		object_get_world_position(object_index, &center);
+		point3f target_position;
+		object_get_world_position(object_index, &target_position);
 		if (weapon_settings)
 		{
-			real x = center.x - actor->position.x;
-			real y = center.y - actor->position.y;
-			real z = center.z - actor->position.z;
+			real x = target_position.x - actor->position.x;
+			real y = target_position.y - actor->position.y;
+			real z = target_position.z - actor->position.z;
 			real range = weapon_settings->target_marker_range;
 			real distance_squared = z * z;
 			distance_squared += x * x;
@@ -372,6 +372,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 							// A marker without a region qualifies. A specified region must exist and be below full damage.
 							if (region >= 0)
 							{
+								// The common record gives the size and offset of the damage regions.
 								s_object_common_datum *current = (s_object_common_datum *)object_get(object_index);
 								if (region >= (long)(current->region_states_size / sizeof(s_object_region_state)))
 									continue;

@@ -23,8 +23,8 @@ enum
 struct s_projectile_impact_payload
 {
 	long definition_index;
-	real first_scale; /* Effect scale from impact angle or damage, 0 to 1. Defaults to 1. */
-	real second_scale; /* Remaining target vitality, 0 to 1. Defaults to 0. */
+	real effect_scale; /* Effect scale from impact angle or damage, 0 to 1. Defaults to 1. */
+	real remaining_target_vitality; /* Remaining target vitality, 0 to 1. Defaults to 0. */
 	vector3f direction;
 	vector3f position; /* world point of impact */
 	vector3f normal;

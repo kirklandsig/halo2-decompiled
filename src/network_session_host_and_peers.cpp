@@ -2069,8 +2069,9 @@ bool network_session_address_is_leaving_host(c_network_game_session *session, co
 }
 
 // Puts a player in a local slot of a member and returns the player's session index, or NONE on refusal.
-// A repeated request for the same player returns the existing index. A different player
-// in that slot leaves before the host checks whether the replacement can join.
+// The same player in the same slot keeps the existing index. The host refuses a player already
+// in another slot. A different player in the requested slot leaves before the host checks
+// whether the replacement can join.
 // @retail 0x60000
 long network_session_add_local_player(c_network_game_session *session, long member_index, long slot, const XUID *identity)
 {

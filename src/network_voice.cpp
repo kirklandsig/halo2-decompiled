@@ -196,7 +196,7 @@ static inline long voice_port_next_index(long port)
 }
 
 /* Builds the voice engine's identifier for a remote talker.
-   The session player index supplies the user ID. The other fields are zero. */
+   The session player index supplies the user ID in the returned XUID. The other fields are zero. */
 static inline XUID voice_xuid(long player_index)
 {
 	XUID xuid;
@@ -510,6 +510,7 @@ void voice_xhv_record_voice_mail(DWORD port, c_voice_xhv *xhv, DWORD maximum_tim
 void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size);
 
 // Marks this port as speaking when chat data arrives and passes the data to the voice channels.
+// Returns S_OK even for an empty packet, which it ignores.
 // @retail 0x555f0
 HRESULT c_voice_xhv::LocalChatDataReady(DWORD port, DWORD size, VOID *data)
 {
@@ -521,7 +522,7 @@ HRESULT c_voice_xhv::LocalChatDataReady(DWORD port, DWORD size, VOID *data)
 	return S_OK;
 }
 
-// Notes that a headset was plugged in or taken out.
+// Notes that a headset was plugged in or taken out and returns S_OK even for other status changes.
 // @retail 0x555b0
 HRESULT c_voice_xhv::CommunicatorStatusUpdate(DWORD port, XHV_VOICE_COMMUNICATOR_STATUS status)
 {
@@ -532,7 +533,8 @@ HRESULT c_voice_xhv::CommunicatorStatusUpdate(DWORD port, XHV_VOICE_COMMUNICATOR
 	return S_OK;
 }
 
-// Stores the results of a finished recording where voice_xhv_record_voice_mail was told to.
+// Stores the size and duration of a finished recording, clears the busy flag and returns S_OK.
+// voice_xhv_record_voice_mail supplies the two optional output pointers.
 // @retail 0x55640
 HRESULT c_voice_xhv::VoiceMailDataReady(DWORD port, DWORD duration, DWORD size)
 {
@@ -544,7 +546,7 @@ HRESULT c_voice_xhv::VoiceMailDataReady(DWORD port, DWORD duration, DWORD size)
 	return S_OK;
 }
 
-// Clears the port's busy flag when playback or recording stops.
+// Clears the port's busy flag when playback or recording stops and returns S_OK.
 // @retail 0x55680
 HRESULT c_voice_xhv::VoiceMailStopped(DWORD port)
 {
@@ -587,7 +589,8 @@ long voice_get_session_kind(void)
 	return result;
 }
 
-// Returns a mask of local players who can talk and remote players registered as talkers.
+// Returns a mask of local players who can talk and remote players enabled for chat.
+// A remote player loses the bit when the game requests removal, even if the engine refuses.
 // @retail 0x54d00
 long voice_read_enabled_mask(void)
 {
@@ -1594,9 +1597,9 @@ long voice_channels_get_bandwidth(s_voice_channels *channels, long member_index)
 // The writer reads the queue as bytes to match the original's code.
 enum
 {
-	k_voice_entry_relay_members_offset = offsetof(s_voice_packet, route.deferred_members),
-	k_voice_entry_radio_offset = offsetof(s_voice_packet, talks_by_radio),
-	k_voice_entry_members_offset = offsetof(s_voice_packet, pending_members),
+	k_voice_entry_deferred_members_offset = offsetof(s_voice_packet, route.deferred_members),
+	k_voice_entry_talks_by_radio_offset = offsetof(s_voice_packet, talks_by_radio),
+	k_voice_entry_pending_members_offset = offsetof(s_voice_packet, pending_members),
 	k_voice_entry_data_offset = offsetof(s_voice_packet, data)
 };
 
@@ -1652,8 +1655,10 @@ long voice_channel_write_entries(s_voice_channel *queue, byte *cursor, long memb
 				{
 					for (long i = 0; i < queue->queued_entry_count; i++)
 					{
+						// pending_members tracks direct sends. route.deferred_members goes to the relay.
+						// The radio flag is copied as a byte even though talks_by_radio is a bool.
 						byte *entry = (byte *)&queue->entries[i];
-						if (*(word *)(entry + k_voice_entry_members_offset) & member_bit)
+						if (*(word *)(entry + k_voice_entry_pending_members_offset) & member_bit)
 						{
 							if (capacity < entry_size)
 								break;
@@ -1661,25 +1666,25 @@ long voice_channel_write_entries(s_voice_channel *queue, byte *cursor, long memb
 							   between them, defaulting to the relay itself. */
 							if (include_mask)
 							{
-								((s_voice_relay_entry *)cursor)->talks_by_radio = entry[k_voice_entry_radio_offset];
+								((s_voice_relay_entry *)cursor)->talks_by_radio = entry[k_voice_entry_talks_by_radio_offset];
 								((s_voice_relay_entry *)cursor)->members =
-									*(word *)(entry + k_voice_entry_relay_members_offset);
+									*(word *)(entry + k_voice_entry_deferred_members_offset);
 								if (!((s_voice_relay_entry *)cursor)->members)
 									((s_voice_relay_entry *)cursor)->members = (word)(1 << member_index);
 								cursor += (long)offsetof(s_voice_relay_entry, data);
 							}
 							else
 							{
-								((s_voice_direct_entry *)cursor)->talks_by_radio = entry[k_voice_entry_radio_offset];
+								((s_voice_direct_entry *)cursor)->talks_by_radio = entry[k_voice_entry_talks_by_radio_offset];
 								cursor++;
 							}
 							memcpy(cursor, entry + k_voice_entry_data_offset, k_voice_data_size);
 							cursor += k_voice_data_size;
 
 							// The entry stays queued while any direct destination remains.
-							*(word *)(entry + k_voice_entry_members_offset) &= ~(1 << member_index);
+							*(word *)(entry + k_voice_entry_pending_members_offset) &= ~(1 << member_index);
 							queue->member_counts[member_index]--;
-							if (!*(word *)(entry + k_voice_entry_members_offset))
+							if (!*(word *)(entry + k_voice_entry_pending_members_offset))
 								kept &= ~(1 << i);
 							written++;
 							capacity -= entry_size;
@@ -1698,7 +1703,7 @@ long voice_channel_write_entries(s_voice_channel *queue, byte *cursor, long memb
 					queue->member_mask = 0;
 					for (long i = 0; i < queue->queued_entry_count; i++)
 						queue->member_mask |=
-							*(word *)((byte *)&queue->entries[i] + k_voice_entry_members_offset);
+							*(word *)((byte *)&queue->entries[i] + k_voice_entry_pending_members_offset);
 				}
 			}
 		}
@@ -1909,6 +1914,7 @@ void voice_channel_add_packet(s_voice_channel *channel, const s_voice_route *rou
 			memset(channel->entries, 0, sizeof(channel->entries));
 			memset(channel->member_counts, 0, sizeof(channel->member_counts));
 		}
+		// Find &channel->entries[channel->queued_entry_count].
 		// Index from the storage base to keep the compiler's address calculation.
 		s_voice_packet *packet = &((s_voice_packet *)((byte *)channel +
 			(long)offsetof(s_voice_channel, entries)))[channel->queued_entry_count];
@@ -2113,20 +2119,20 @@ static inline bool voice_xhv_chat_data_ready(c_voice_xhv *xhv, long port)
 // Tells if a session player is talking: the port of a local player has given voice in this frame, or the
 // engine is playing the voice of a remote one.
 // @retail 0x53750
-bool voice_player_is_speaking(long player)
+bool voice_player_is_speaking(long player_slot)
 {
 	bool result = false;
 	if (voice_available())
 	{
-		if (voice_get_local_player_mask() & (1 << player))
+		if (voice_get_local_player_mask() & (1 << player_slot))
 		{
-			long port = voice_get_player_controller_index(player);
+			long port = voice_get_player_controller_index(player_slot);
 			if (port != NONE)
 				result = voice_xhv_chat_data_ready(&g_voice_xhv, port);
 		}
 		else
 		{
-			result = voice_xhv_is_talking(&g_voice_xhv, player);
+			result = voice_xhv_is_talking(&g_voice_xhv, player_slot);
 		}
 	}
 	return result;
@@ -2361,7 +2367,9 @@ void voice_update_mode(void)
 	}
 }
 
-// Tells if the lobby lets one player hear another. Only a team lobby requires the same assigned team.
+// Returns true if the lobby allows the listener to hear the talker.
+// Only a team lobby requires the same assigned team.
+// The caller uses true as _voice_route_radio and false as _voice_route_none.
 // @retail 0x57b60
 long voice_lobby_allows_talker(long listener, long talker)
 {
@@ -3393,8 +3401,8 @@ void voice_player_settings_update(s_voice_player_settings *settings)
 	{
 		if (voice_mode_is_active())
 		{
-			// c_voice_observer adds functions to these settings and no fields. The flag and proximity_masks
-			// at the start have the same layout as s_voice_player_masks.
+			// c_voice_observer inherits these settings and adds functions but no fields.
+			// The radio and death cutoff routines use the same settings through that class.
 			voice_observer_play_death_cutoff((c_voice_observer *)settings);
 			voice_player_settings_update_proximity(settings);
 			voice_observer_update_local_talkers((c_voice_observer *)settings);

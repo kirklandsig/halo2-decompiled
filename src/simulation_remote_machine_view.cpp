@@ -91,9 +91,9 @@ union u_view_tick_message
 struct s_view_distribution
 {
 	s_replication_entity_table entities;
-	s_replication_event_queue events;
+	s_replication_event_queue event_queue;
 };
-CHECK_OFFSET(s_view_distribution, events, 0x2048);
+CHECK_OFFSET(s_view_distribution, event_queue, 0x2048);
 
 /* Takes a channel (e_packet_channel) out of the packets of a view and gives back the bits reserved for it. */
 static __forceinline void view_clear_child(c_replication_packet_client *packet_client, long index)
@@ -137,9 +137,9 @@ void simulation_view_close_channel(c_simulation_view *view)
 
 		// Reload the slot after releasing the entities, then detach the event sender.
 		index = view->world_index;
-		replication_event_channel_clear(distribution->events.senders[index]);
-		distribution->events.sender_mask &= ~(1 << index);
-		distribution->events.senders[index] = 0;
+		replication_event_channel_clear(distribution->event_queue.senders[index]);
+		distribution->event_queue.sender_mask &= ~(1 << index);
+		distribution->event_queue.senders[index] = 0;
 		view_clear_updates(&VIEW_STORAGE(view)->control_channel);
 		c_replication_event_channel *sender = &VIEW_STORAGE(view)->event_channel;
 		// Clear the embedded channel too, even when it was the registered sender.
@@ -692,8 +692,10 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 
 // Updates the view's player mask and returns true if the view is established.
 // The first incoming mask includes occupied slots, even those reserved for players who left.
-// The second selects players still in the game. Keep a slot only if it appears in both masks,
-// its key matches both the world and the watcher, and the watcher still lists the player as active.
+// The second selects players still in the game.
+// The watcher (s_simulation_world_owner) tracks the players in the network session.
+// The world keeps its own player list. Keep a slot only if it appears in both incoming masks,
+// the supplied key identifies the same player in both lists and the watcher still lists that player as active.
 // Every confirmed player is required from the start of transfer, or from synchronization for a synchronous client.
 // Missing confirmed players fail the view but still return true.
 // @retail 0x85d00
@@ -869,7 +871,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 		sender->pending = 0;
 		sender->delivered_event_count = 0;
 		sender->in_flight_event_count = 0;
-		s_replication_event_queue *owner = &distribution->events;
+		s_replication_event_queue *owner = &distribution->event_queue;
 		sender->owner = owner;
 		view_add_child(&VIEW_STORAGE(view)->packet_client, _packet_channel_events,
 			&VIEW_STORAGE(view)->event_channel);

@@ -534,9 +534,9 @@ void window_manager_update_online(void)
 	}
 }
 
-/* Handles a button in the campaign. Start opens the shared pause screen if the controller has a user in the network
-   session. Another open screen or a cutscene prevents that. Y closes the menus and opens the online menu if that
-   can open. */
+/* Handles Start and Y in the campaign. Start opens the shared pause screen if the controller has a user
+   in the network session. A current or queued screen in any window or a cutscene prevents that.
+   Y closes the menus and opens the online menu if it can open. */
 // @retail 0x149366
 void window_manager_handle_campaign_event(s_widget_event const *event)
 {
@@ -576,9 +576,9 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 	}
 }
 
-/* Handles a button in multiplayer. Start opens the pause screen in the controller's own window if the controller has a
-   user in the network session. A screen in any window or a simulation waiting to run prevents that. Y works as in
-   the campaign. */
+/* Handles Start and Y in multiplayer. Start opens the pause screen in the controller's own window if the
+   controller has a user in the network session. A current or queued screen in any window or a simulation
+   waiting to run prevents that. Y works as in the campaign. */
 // @retail 0x1493ef
 void window_manager_handle_multiplayer_event(s_widget_event const *event)
 {

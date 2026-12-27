@@ -46,7 +46,7 @@ void camera_reset_player_view(long local_index)
 
 // Tells whether a local player uses the spectator camera.
 // @retail 0x155d60
-bool camera_is_observer(long local_index)
+bool camera_is_spectator(long local_index)
 {
 	return g_camera_modes.entries[local_index].proc == camera_spectator_on_update;
 }
@@ -181,8 +181,10 @@ done:
 
 void camera_install_update_callback(long index, void *proc, bool use_defaults);
 
-// Switches a local player between the first person and the following camera when the seat phase changes. With
-// force, it always sets up the camera and leaves any remaining transition time unchanged.
+// Updates the local player's camera for a change of seat phase. It switches between first person and
+// following only if one of those cameras is already in use. It records the new phase even if another
+// camera stays in control. With force, it always sets up the camera that suits the unit and leaves
+// any remaining transition time unchanged.
 // @retail 0x155920
 void camera_update_seat_view(long local_index, bool force)
 {

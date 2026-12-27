@@ -90,7 +90,7 @@ void entry_table_flush_updates(c_simulation_entity_database *table)
 // Always answers no when the network observer asks whether it may try a connection again. The simulation's watcher,
 // which follows who is in the session, leaves that permission to the other owners of the channel.
 // @retail 0x843e0
-bool c_lifecycle_watcher::channel_may_retry_connection(long channel_index, long force)
+bool c_lifecycle_watcher::channel_may_retry_connection(long channel_index, long was_connected)
 {
 	return false;
 }
@@ -334,9 +334,9 @@ struct s_own_client_view
 	bool read_by_all_clients;
 };
 
-// Writes one bit into the packet: whether all clients of the connection take part in it. The clients are the parts
-// of the game that put data into its packets. All take part once the connection's simulation view is established.
-// Always returns false, so this bit alone does not count as data.
+// Writes one bit to say whether all clients of the connection take part in the packet and always returns false.
+// False means this client has no data to defer to a later packet. The clients are the parts of the game
+// that put data into its packets. All take part once the connection's simulation view is established.
 // @retail 0x89340
 bool c_link_connection_own_client::write_packet(long sequence, s_bitstream *stream, long client_bits, long reserved_bits)
 {
@@ -877,7 +877,7 @@ inline void distribution_events_initialize(s_event_distribution *events, c_simul
 	events->initialized = true;
 }
 
-// Sets up the simulation world for the game's mode before connecting to other machines.
+// Sets up the world for the selected simulation mode before connecting to other machines.
 // Only a distributed game needs the entity table and the event queue.
 // @retail 0x68c00
 void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,

@@ -180,8 +180,10 @@ inline void havok_weld_swap_candidates(s_havok_weld_candidate &first, s_havok_we
 }
 
 // Finds contacts between the first body and the container's parts and discards hidden candidates.
-// For each part in the welding pass, it submits any visible contact for insertion and refreshes
-// the manifold. Insertion can update an existing point or the owner can reject a new one.
+// For each part in the welding pass, it submits any visible contact for insertion.
+// Insertion can update an existing point or the owner can reject a new one.
+// It then refreshes each manifold. This drops points that separate or slide too far
+// and appends the surviving points to collision_output in world space.
 // Keep an entry even if the convex query misses, since the part may still have old contacts to refresh.
 // @retail 0x2fa2f0
 void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void const *first_body_, void const *container_body_, void const *input_, void *collision_output)

@@ -14,6 +14,7 @@
 #include <xtl.h>
 #include <wchar.h>
 #include "recent_players_cache.h"
+#include "layout_checks.h"
 #include "network_session_records.h"
 #include "recent_player_records.h"
 #include "file_search.h"
@@ -230,9 +231,11 @@ struct s_cached_player_source
 	byte emblem_flags;
 	// The rest of s_player_appearance. As a 64-bit field it aligns the record to match the original's code.
 	unsigned __int64 unused_appearance_bytes;
-	byte unused_properties_before_level[0x7f - 0x50];
+	byte unused_properties_before_level[(long)offsetof(s_player_properties, highest_level) -
+		(long)offsetof(s_player_properties, appearance) - (long)sizeof(s_player_appearance)];
 	byte highest_level;
-	byte unused_properties_after_level[0x10];
+	byte unused_properties_after_level[(long)sizeof(s_player_properties) -
+		(long)offsetof(s_player_properties, highest_level) - (long)sizeof(byte)];
 };
 CHECK_SIZE(s_cached_player_source, sizeof(s_player_properties));
 CHECK_OFFSET(s_cached_player_source, colors, offsetof(s_player_properties, appearance));

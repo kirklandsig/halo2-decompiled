@@ -1,5 +1,7 @@
 /* Actors rate what they see and hear, weigh threats and choose a combat target.
-   The group shares a record called a prop for each known object.
+   The group shares a record called a prop for each known object or swarm.
+   Each actor has its own reference to the prop. prop_ref_index identifies
+   that reference, and prop_index identifies the shared prop.
    Actors also check for friendly fire and react to players staring at them.
    Friendly vehicle occupants watch for players approaching on foot. */
 

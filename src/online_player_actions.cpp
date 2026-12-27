@@ -142,7 +142,9 @@ void live_feedback_open_for_message(long controller_index)
 }
 
 /* Declines the selected player's game invitation, using the message and session id. If either is missing, only an
-   online friend with an invitation on record can receive a reply. */
+   online friend with an invitation on record can receive a reply.
+   When replying from a message, the inbox entry supplies a signed title ID. Its two time words
+   occupy the same bytes as times.sent_time in the message screen's s_online_message_view. */
 // @retail 0x23902b
 void __stdcall online_message_decline_game_invite(void *message, long controller_index, unsigned __int64 session_id)
 {
@@ -188,7 +190,8 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 }
 
 /* Invites the selected player to the current game, even if the player is outside the friends list.
-   Requires a live party session with a listing ID. */
+   While connected, online_friends_game_invite needs a live party with a listing ID or it dereferences
+   a null pointer. Offline it sends nothing. */
 // @retail 0x2390f8
 void online_player_send_game_invite(long controller_index)
 {
@@ -352,8 +355,8 @@ enum e_join_prompt
 {
 	_join_prompt_none,
 	_join_prompt_unavailable,	/* joining is not possible during matchmaking and a match */
-	_join_prompt_squad_choice,	/* the user is in another's squad and is asked whether to leave it */
-	_join_prompt_session_choice	/* the user leads a squad and is asked what happens to it */
+	_join_prompt_leave_squad,	/* the user is in another's squad and is asked whether to leave it */
+	_join_prompt_leader_choice	/* the user leads a squad and is asked what happens to it */
 };
 
 // Starts or resumes joining a friend's game. For a squad spread across several machines, the join mode
@@ -396,7 +399,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 					join_type = _pending_join_leave_squad;
 					goto leave;
 				}
-				prompt = _join_prompt_squad_choice;
+				prompt = _join_prompt_leave_squad;
 			}
 		}
 		else if (machine_count > 1)
@@ -424,7 +427,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 			}
 			else
 			{
-				prompt = _join_prompt_session_choice;
+				prompt = _join_prompt_leader_choice;
 			}
 		}
 		break;
@@ -443,12 +446,12 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 		online_friend_show_join_unavailable(controller_index);
 		return;
 	}
-	if (prompt == _join_prompt_squad_choice)
+	if (prompt == _join_prompt_leave_squad)
 	{
 		online_friend_prompt_leave_squad(controller_index);
 		return;
 	}
-	if (prompt == _join_prompt_session_choice)
+	if (prompt == _join_prompt_leader_choice)
 	{
 		online_friend_prompt_squad_leader(controller_index);
 		return;
@@ -508,9 +511,10 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 	}
 }
 
-/* Starts joining the selected friend with an e_friend_join_mode. Marks the join as direct, so the online service gets
-   a join request even if the friend is playing another title. In that case the game shows a notice and skips the
-   lobby join. */
+/* Starts joining the selected friend with an e_friend_join_mode. Marks the join as direct.
+   If the join passes the session checks and any squad prompts, the game reports a direct join
+   to the service even when the friend is playing another title. In that case it shows a notice
+   and skips the lobby join. */
 // @retail 0x238eb5
 void __stdcall online_friend_join_with_mode(long controller_index, long mode)
 {

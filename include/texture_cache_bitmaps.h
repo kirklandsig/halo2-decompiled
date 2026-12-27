@@ -44,9 +44,11 @@ bool __fastcall texture_cache_bitmap_request(s_bitmap_data *bitmap);
    wait until the map closes. */
 void __fastcall texture_cache_bitmap_unload(s_bitmap_data *bitmap);
 
-/* Lend size bytes and return a 4 KB aligned address, or zero on failure. The optional update and release
-   callbacks receive that address and user_data. Release must return the block. Without it the borrower
-   must return the block before the cache empties. */
+/* Lend size bytes and return a 4 KB aligned address, or zero on failure.
+   The optional update and release callbacks both have the signature
+   void __stdcall callback(void *address, long user_data).
+   The cache passes the borrowed address and user_data to each callback.
+   Release must return the block. Without it the borrower must return the block before the cache empties. */
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
 
 /* Set g_texture_cache_map_is_closing so pinned levels can be freed, empty the cache and close
@@ -82,9 +84,10 @@ bool __fastcall texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap);
 /* Returns the texture of a bitmap at the size that suits bias, loading it or waiting for it as the flags in
    bitmap_texture_fetch.h ask. With dynamic scaling, the bitmap and cache biases are added to bias. Adjusted
    values of 1 and 2 allow half and quarter size respectively.
-   Shared pixels can take precedence at the bitmap's minimum_scale, tested against the original bias.
-   A full-size-only miss returns NULL. Otherwise try the smallest resident level, then shared pixels,
-   then a placeholder if still waiting or NULL. Uncached bitmaps supply their own texture. */
+   When reduced sizes are allowed, shared pixels take precedence if the cache prefers them for this
+   format or the original bias reaches the bitmap's minimum_scale.
+   A full-size-only miss returns NULL. On other misses try the smallest resident level, then shared
+   pixels, then a placeholder if still waiting or NULL. Uncached bitmaps supply their own texture. */
 D3DTexture *__fastcall texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 #endif

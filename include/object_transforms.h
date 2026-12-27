@@ -100,8 +100,9 @@ void __stdcall object_apply_function_animations(
    to the bits of the nodes to update. Does nothing without stored orientations, a model or a render model. */
 void __fastcall object_orientations_from_matrices(long object_index, long node_mask);
 
-/* Applies a velocity change and a spin to the physics bodies of the object's root, the outermost object it is
-   attached to. Both objects need physics components. Either vector may be NULL.
+/* Applies a velocity change and a spin to the physics bodies of the object's root. The root is the outermost
+   object it is attached to, or the object itself if unattached. Both the object and its root need physics
+   components. Either vector may be NULL.
    For an attached object whose acceleration scale exceeds 0.001, both vectors are multiplied by the root's
    acceleration scale divided by the object's acceleration scale.
    The resulting velocity change times the body's mass is the impulse. It acts at the world point, or through

@@ -53,7 +53,8 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
 }
 
 // Returns true if the world-space segment from point to point + segment_offset hits the object's collision model.
-// Records the nearest hit. The hit plane is in node space. A miss leaves the fraction at FLT_MAX.
+// Records the nearest hit. Each BSP belongs to a model node whose transform places it in the world.
+// The hit plane uses that model node's local coordinates. A miss leaves the fraction at FLT_MAX.
 // Bit 4 of the flags from collision_flags_to_test_flags skips breakable surfaces. Otherwise they count
 // as intact. The leaf list describes the last BSP tested, even if an earlier BSP supplied the hit.
 // If the walk selects no BSP, the leaf count and list stay untouched.

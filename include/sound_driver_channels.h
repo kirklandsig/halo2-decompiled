@@ -51,8 +51,10 @@ void __stdcall sound_driver_synchronize_controller_streams(long controller_index
    other than 22050 and 44100 Hz use the pitch adjustment for 32000 Hz. */
 real __fastcall sound_driver_channel_playback_rate(long channel_index, long sample_rate_index);
 
-/* Fill in the inclusive channel ranges by type and the channel masks by stream state.
-   Read the free voice mask only up to standard_voice_count. The last word can have spare bits set. */
+/* Fill in the inclusive channel ranges by type, the channel masks by stream state and the mask of
+   standard voices that no active stream uses. Playback checks its own reservations separately.
+   Read only the first SOUND_DRIVER_GLOBALS->standard_voice_count bits of the free voice mask.
+   The last word can have spare bits set. */
 void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage);
 
 /* Stops the channel and saves a nonnegative byte offset for the next ADPCM chunk. WMA ignores it. A
@@ -64,8 +66,9 @@ void __fastcall sound_driver_reset_channel(long channel_index, long offset);
    k_sound_effect_settings_bytes. */
 void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *split_levels, void const *settings);
 
-/* Plays a curve in one of the impulse buffers. The buffer's loop starts again at full volume, always on
-   _mixbin_impulse. A changed identifier resamples the curve at intervals of 0.001 from 0 through 0.999.
+/* Rewinds one impulse buffer and sets it to full volume on _mixbin_impulse. A changed identifier
+   makes the driver pause the buffer, sample the curve at intervals of 0.001 from 0 through 0.999
+   and resume playback. With the same identifier, a paused buffer stays paused.
    Invalid mix bins and buffer indices are ignored. */
 void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *impulse);
 

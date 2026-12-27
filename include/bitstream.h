@@ -63,8 +63,9 @@ void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
    leaves later bytes alone. Check for overflow before using the result. */
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 
-/* Whether the data has a bit at this position. end is the number of its bits. The console lets the first bit past the
-   end through and takes it from the next byte. The PC version does not. */
+/* Returns true if the reader takes a bit from the buffer at this position. end is the number of
+   bits in the data. The console also accepts the first bit past the end and reads it from the
+   next byte. The PC version rejects it. */
 #if GAME_BUILD
 #define STREAM_HOLDS_BIT(position, end) ((position) < (end))
 #else

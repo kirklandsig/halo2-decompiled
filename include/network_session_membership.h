@@ -97,8 +97,9 @@ long __fastcall session_summary_find_party_by_clan(s_session_summary *summary, c
 /* Return the highest playlist level in this party, or NONE if no player has one. */
 long __fastcall session_summary_get_party_highest_level(s_session_summary *summary, long party_index);
 
-/* Returns the level at which a player is matched, or NONE if the level is unknown. For any playlist but the
-   first, the player's level can rise to the lowest level that can match the highest level in the same party. */
+/* Returns the level at which a player is matched, or NONE if the level is unknown.
+   A hopper is a matchmaking playlist. For every playlist except the first, the player's level can
+   rise to the lowest level that can match the highest level in the same party. */
 long __fastcall session_summary_get_adjusted_level(
 	s_session_summary *summary, long player_index, long hopper_index);
 

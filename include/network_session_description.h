@@ -142,12 +142,12 @@ CHECK_OFFSET(s_session_description, teams_byte, 0xb0);
 bool session_description_valid(const s_session_description *description);
 
 /* Pack the browser listing for a search or probe reply. */
-void __stdcall session_description_encode(s_bitstream *stream, void *session);
+void __stdcall session_description_encode(s_bitstream *stream, void *description_data);
 
 /* Unpack a listing and return true if the counts and settings are valid and the stream does not overflow.
    The second player count must cover the first. Store a team score only if both masks include that team.
    Ignore appearance errors. */
-bool __stdcall session_description_decode(s_bitstream *stream, void *session);
+bool __stdcall session_description_decode(s_bitstream *stream, void *description_data);
 
 /* Unpack a probe reply and return true if a valid listing fits in size bytes.
    The listing can end before the buffer does. A missing or empty buffer returns false. */

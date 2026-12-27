@@ -11,8 +11,10 @@
 
 extern long g_havok_world_entity_count;
 
-/* A copy of another machine's object is only built anew when it is sent away. That makes no room, and its new bodies come
-   back to the same place: hence is_running, and a limit for attempts after which the world is as full as before. */
+/* Evicting a copy of an object controlled by another machine rebuilds it with fixed motion.
+   Its new bodies go back into the same world. Inserting them can start another attempt to make room.
+   is_running prevents that nested attempt. The rebuild limit stops repeated attempts that leave
+   the world as full as before. */
 class c_havok_making_room
 {
 public:

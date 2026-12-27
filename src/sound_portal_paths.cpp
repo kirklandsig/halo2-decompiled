@@ -33,7 +33,8 @@ enum
 	k_portal_blocks_sound_bit5_flag = 0x20
 };
 
-/* An s_structure_portal whose two clusters are read by an index: the one behind its plane, then the one in front */
+/* The path's side bit selects back_cluster_index (0) or front_cluster_index (1).
+   This view of s_structure_portal lets the search index the pair and read the flags as unsigned. */
 struct s_portal_path_portal
 {
 	short clusters[2];
@@ -177,7 +178,7 @@ __forceinline long portal_path_gain(real distance, real range)
 // NONE and silence.
 // @retail 0x18d730
 void __stdcall sound_portal_find_ambient_paths(s_structure_bsp_tag *bsp, long cluster_index, point3f const *point,
-	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
+	real fallback_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
 	dword valid[k_background_sound_mask_words];
 	real distances[k_maximum_background_sounds];
@@ -220,7 +221,7 @@ void __stdcall sound_portal_find_ambient_paths(s_structure_bsp_tag *bsp, long cl
 			if (other->sound_index != NONE)
 			{
 				s_loop_path_sound *sound = &bsp->background_sounds[other->sound_index];
-				real limit = sound ? sound->range : maximum_range;
+				real limit = sound ? sound->range : fallback_range;
 				if (limit >= travel)
 				{
 					if (bit_vector_test(valid, other->sound_index))
@@ -296,7 +297,7 @@ void __stdcall sound_portal_find_ambient_paths(s_structure_bsp_tag *bsp, long cl
 // sound_portal_find_ambient_paths lists the ambient loops. Never writes past the level's environment count.
 // @retail 0x18dc90
 void __stdcall sound_portal_find_environment_paths(s_structure_bsp_tag *bsp, long cluster_index, point3f const *point,
-	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
+	real fallback_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
 	dword valid[k_background_sound_mask_words];
 	real distances[k_maximum_background_sounds];
@@ -339,7 +340,7 @@ void __stdcall sound_portal_find_environment_paths(s_structure_bsp_tag *bsp, lon
 			if (other->environment_index != NONE)
 			{
 				s_listener_environment_definition *environment = &bsp->sound_environments[other->environment_index];
-				real limit = environment ? environment->radius : maximum_range;
+				real limit = environment ? environment->radius : fallback_range;
 				if (limit >= travel)
 				{
 					if (bit_vector_test(valid, other->environment_index))

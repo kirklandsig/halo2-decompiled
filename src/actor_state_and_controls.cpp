@@ -166,7 +166,9 @@ bool actor_request_grenade_throw(long actor_index)
 	return result;
 }
 
-// Clears a removed support ally and notifies running behaviors, passing slots to the first four levels.
+// Clear the support ally if it was removed and notify the actor's running behaviors.
+// Each of the first four behaviors receives its slot, the record that holds its state.
+// Callbacks at deeper levels receive NULL instead.
 // @retail 0x1e1740
 void actor_on_actor_removed(long actor_index, long removed_actor_index)
 {

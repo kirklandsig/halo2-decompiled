@@ -1683,7 +1683,8 @@ void __stdcall havok_report_statistics(long flags)
 		havok_printf("\t b%d(%d) (%d / %d (*%d))", i, entry->size, entry->used, entry->count, entry->stride);
 	}
 
-	// One pass over the components gives the totals and the largest individual allocations.
+	// One pass gives the total and the largest byte count for one component in each category.
+	// Contacts count only live entries. Bodies, constraints and phantoms count reserved space.
 	long contacts_total = 0, bodies_total = 0, phantoms_total = 0, constraints_total = 0;
 	long contacts_maximum = 0, bodies_maximum = 0, phantoms_maximum = 0, constraints_maximum = 0;
 	struct

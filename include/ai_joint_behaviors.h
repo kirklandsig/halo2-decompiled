@@ -133,8 +133,9 @@ bool joint_decline(long actor_index, short invitation_index);
 bool joint_add_candidate(long joint_index, long actor_index, short priority, real score);
 
 /* Accepts the invitation for the actor and always returns true.
-   Records the joint and participant indices in the actor's behavior slot,
-   increases the accepted count and clears the invitation. */
+   Records the joint and participant indices in the actor's behavior slot
+   and increases the accepted count. Sets the invitation type to NONE.
+   The caller can still read the joint index until the slot is reused. */
 bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_behavior_state *behavior);
 
 /* Stores an invitation received as a message if the joint lists the actor and the actor has

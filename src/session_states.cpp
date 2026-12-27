@@ -233,7 +233,7 @@ bool c_session_state_pre_game::update()
 	return result;
 }
 
-// Returning to the lobby clears the local countdown timer and leaves any remaining match.
+// Clears the local countdown timer and leaves any remaining match on entry to the lobby.
 // @retail 0x6e310
 void c_session_state_pre_game::enter(long previous_state, long data_size, long data)
 {
@@ -303,7 +303,7 @@ void c_session_state_start_game::enter(long previous_state, long data_size, long
 	has_attempted_handoff = 0;
 }
 
-// Handles the end of the game and changes of map. Returns true when this machine starts leaving
+// Handles the end of the game and changes of map and returns true when this machine starts leaving
 // an unused match, handles a halted simulation or switches the party to post-game mode.
 // On a normal finish the host sets the party's mode to post-game.
 // If the simulation halts, the host sets the party's mode to lobby and peers begin leaving the party.
@@ -394,7 +394,7 @@ void c_session_state_in_game::enter(long previous_state, long data_size, long da
 	session_state_launch_game(party);
 }
 
-// Leaving this state halts only the simulation that still carries the saved game ID.
+// Halts the simulation on exit only if the game is still running and has the saved game ID.
 // @retail 0x6ebe0
 void c_session_state_in_game::leave(long next_state)
 {

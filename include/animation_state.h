@@ -203,7 +203,8 @@ struct s_animation_state
 	/* Return true if the channel starts the clip or a requested variant.
 	   Requires a graph and clip. On success, save the set, indices and source kind.
 	   channel_refresh uses the set and source kind to repeat supported lookups.
-	   It clears indexed hit reactions even though the channel keeps their side and variant. */
+	   For an indexed hit reaction, channel_start saves the side and variant.
+	   channel_refresh clears the clip and both indices. */
 	bool channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long set_id,
 		char item_index, char animation_index, char source_kind, dword channel_flags);
 	/* Apply the transition offset to the root in proportion to playback progress and scale. */

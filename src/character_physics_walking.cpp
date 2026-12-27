@@ -4,6 +4,7 @@
    surface in each tick. Start at character_physics_update_ground_contact for support and
    character_physics_step_walker for movement. */
 
+#include "angles.h"
 #include "object_kinds.h"
 #include "character_physics_records.h"
 #include "base_definitions.h"
@@ -52,7 +53,6 @@ enum
 #define k_contact_surface_priority_bit 1
 #define k_contact_surface_direct_support_flag 4
 
-#define k_cosine_30_degrees 0.8660254f
 #define k_surface_follow_turn_rate_radians_per_second 5.2359877f
 #define k_ground_adhesion_speed 0.234f
 /* Where the ground's normal does not point upward, as on a wall, the vertical part of the movement counts this many
@@ -161,7 +161,9 @@ void character_physics_set_ground_surface(s_walker_state *state, long component_
 		state->material = (short)contact_material.ground_material_index;
 }
 
-// Returns true if the settled carrier supplies a velocity sample at the character's position.
+// Returns true if the last carrier confirmed by ground contact supplies a velocity sample
+// at the character's position. This is the settled carrier. It can differ from the object
+// the character now stands on.
 // Reports the velocity and its change since the previous sample. Saves the new velocity
 // and platform transform on success. havok_component_sample_point_motion returns the
 // identity rotation on success.
@@ -729,15 +731,15 @@ void __stdcall character_physics_step_walker(s_walker_state *history, byte *out,
 	vector3f delta_velocity;
 	/* A sampled platform takes precedence over a body found through contacts. */
 	bool override_velocity = component->rigid_bodies.data->surface_velocity_mode != 0;
-	bool carrier = character_physics_sample_platform_motion(history, input,
+	bool sampled_platform_motion = character_physics_sample_platform_motion(history, input,
 		&carrier_velocity, &delta_velocity, &rotation);
-	bool support;
-	if (!carrier && character_physics_track_support_body(input, history, &velocity, &rotation))
-		support = true;
+	bool sampled_support_body_motion;
+	if (!sampled_platform_motion && character_physics_track_support_body(input, history, &velocity, &rotation))
+		sampled_support_body_motion = true;
 	else
 	{
-		support = false;
-		if (carrier)
+		sampled_support_body_motion = false;
+		if (sampled_platform_motion)
 		{
 			velocity = carrier_velocity;
 			((s_biped_physics_move *)out)->flags |= k_move_on_platform;
@@ -755,7 +757,7 @@ void __stdcall character_physics_step_walker(s_walker_state *history, byte *out,
 		current.j -= ((s_biped_physics_move *)out)->ground_velocity.j;
 		current.k -= ((s_biped_physics_move *)out)->ground_velocity.k;
 	}
-	else if (support || carrier)
+	else if (sampled_support_body_motion || sampled_platform_motion)
 	{
 		current.i -= velocity.i;
 		current.j -= velocity.j;
@@ -763,7 +765,7 @@ void __stdcall character_physics_step_walker(s_walker_state *history, byte *out,
 		((s_biped_physics_move *)out)->ground_velocity = velocity;
 		((s_biped_physics_move *)out)->rotation = rotation;
 		/* From the third walking step on, account for the change in platform velocity. */
-		if (carrier && history->walk_ticks > 1)
+		if (sampled_platform_motion && history->walk_ticks > 1)
 		{
 			current.i += delta_velocity.i;
 			current.j += delta_velocity.j;
@@ -776,7 +778,7 @@ void __stdcall character_physics_step_walker(s_walker_state *history, byte *out,
 		vector3f_add(&((s_biped_physics_move *)out)->velocity, &((s_biped_physics_move *)out)->ground_velocity,
 			&((s_biped_physics_move *)out)->velocity);
 	}
-	else if (support || carrier)
+	else if (sampled_support_body_motion || sampled_platform_motion)
 	{
 		vector3f_add(&velocity, &((s_biped_physics_move *)out)->velocity, &((s_biped_physics_move *)out)->velocity);
 		vector3f_rotate_into_axes(&rotation, &((s_biped_physics_move *)out)->forward, &((s_biped_physics_move *)out)->forward);

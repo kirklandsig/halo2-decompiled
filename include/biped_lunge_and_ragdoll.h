@@ -14,7 +14,9 @@ struct s_biped_physics_move;
 
 /* A fallen biped keeps this state in the space used for a lunge. Contact updates track the ground
    and any platform ride. Movement updates track speed and choose the collision sphere.
-   s_fallen_biped extends the biped only through the contact counters. ground_normal.i lies in its base. */
+   In biped_death_physics.cpp, s_fallen_biped exposes only the start of this state. Its base,
+   s_biped_record, ends with ground_normal.i. The extension holds the other two components
+   and the grounded_ticks and contact_ticks counters. */
 struct s_biped_ragdoll_state
 {
 	vector3f ground_normal;

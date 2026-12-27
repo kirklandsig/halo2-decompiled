@@ -149,8 +149,10 @@ bool unit_animation_seek(long unit_index, real time, bool from_end)
 	return result;
 }
 
-// Tells whether the base animation has reached its primary or secondary event, using the nearest
-// whole frame. Returns _animation_event_absent if there is no clip or no such event.
+// Returns the phase of the base animation relative to its primary or secondary event.
+// Using the nearest whole frame, it returns _before_animation_event before the event and
+// _animation_event_reached from the event frame onward. It returns _animation_event_absent
+// if there is no clip or no such event.
 // @retail 0x10f720
 long unit_animation_get_event_phase(long unit_index, bool primary)
 {

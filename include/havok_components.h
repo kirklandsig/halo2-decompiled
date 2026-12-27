@@ -402,6 +402,20 @@ CHECK_OFFSET(hkWorld, pending_removals, 0xf0);
 CHECK_OFFSET(hkWorld, pending_deactivations, 0x108);
 CHECK_OFFSET(hkWorld, pending_compactions, 0x114);
 
+/* A node is a moving part of a model. Each node stores the indices of its parent, sibling and child.
+   A flag lets its bodies keep their own motion when the other bodies follow the animation. */
+struct s_physics_model_node
+{
+	byte unknown00[4];
+	byte flags;
+	byte unknown05;
+	short parent;
+	short sibling;
+	short child;
+};
+CHECK_SIZE(s_physics_model_node, 0xc);
+CHECK_OFFSET(s_physics_model_node, parent, 6);
+
 /* havok_flag marks objects counted in g_havok_object_count. */
 struct s_havok_object
 {
@@ -757,10 +771,12 @@ struct s_havok_component
 	/* Returns true if it finds a clear placement near target and writes the object position and cluster.
 	   The cluster is the region of the level containing the object position.
 	   Skips downward directions unless allowed. A positive minimum_radius skips the target and vertical
-	   directions and adds a horizontal shift of minimum_radius times radius. The body must fit and the
-	   offset point must lie outside solids. With root_point supplied, the ray to the offset point must
-	   be clear after both ends are clamped to the search box. The ray skips the root object's bodies
-	   if root_object_index names an object with a physics component.
+	   directions and adds a horizontal shift of minimum_radius times radius.
+	   The body must fit at the candidate position. The candidate body position plus offset must lie
+	   outside solids. The returned object position can differ from the candidate body position.
+	   With root_point supplied, the ray to the offset point must be clear after both ends are clamped
+	   to the search box. The ray skips the root object's bodies if root_object_index names an object
+	   with a physics component.
 	   Failed tests can also write the outputs. */
 	bool havok_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer,
 		point3f const *target, vector3f const *offset, struct s_location *location,
@@ -1036,10 +1052,11 @@ void __fastcall havok_contact_remove_by_id(
 	hkEntity const *entity_a, hkEntity const *entity_b, s_havok_component *component,
 	short const *contact_id);
 
-/* Adds a contact and returns its index. A component keeps at most 28 contacts and gives NONE for more, but
-   a biped drops the contact whose normal points up the least to make room. contact_data is not used. */
+/* Adds a contact and returns its index. A component keeps at most 28 contacts and returns NONE
+   for more. A biped makes room by dropping the contact whose normal points up the least.
+   The caller passes the bits of mass_scale in unused_mass_scale_bits. This function never reads them. */
 long __stdcall havok_component_contact_add(
-	s_havok_component *component, short contact_id, void const *contact_data, long key, long surface_index,
+	s_havok_component *component, short contact_id, void const *unused_mass_scale_bits, long key, long surface_index,
 	long object_index, char contact_surface_flags, hkEntity *entity_a, hkEntity *entity_b, real friction,
 	real restitution, short material_a, short material_b);
 

@@ -422,7 +422,8 @@ struct s_team_designator_map
 
 /* The match starts the death marker with the player's respawn delay.
    Each machine counts it down and clears the marker when time runs out. Replication uses unsigned
-   timers and actions. The HUD reads them through the signed fields of s_game_engine_player_info.
+   values for the two death timers and the current action. The HUD reads those three fields as
+   signed values in s_game_engine_player_info.
    Distributed clients receive the current action from the host. Elsewhere, the queued action
    starts when state_ticks reaches zero. A third distinct action brings the queued action
    forward immediately unless the marker shows a hit. */
@@ -786,7 +787,7 @@ enum
 	k_maximum_result_score = 0x7fff,
 	k_results_row_width = 4,
 	k_results_slot_count = k_results_row_width * k_results_row_width,
-	k_results_player_stride = 0x1b5,
+	k_results_player_stride = 0x1b5,  /* 45 statistics + 32 medals + 45 groups of (1 flag word + 7 counters). */
 	k_results_statistic_count = 45,
 	k_results_damage_categories = 45,
 	k_results_category_statistics = 7,
@@ -806,7 +807,8 @@ struct s_game_results_counter
 };
 
 /* The recorder and the network snapshot use the same counter layout (game_results_snapshot.h).
-   A player row holds statistics, medals, then a flag and seven counters per damage category.
+   A player row takes 437 words. It holds 45 statistics and 32 medals, followed by a flag
+   and seven counters for each of 45 damage categories.
    Each pair counts kills and deaths against one opponent. Teams have only the ordinary statistics. */
 struct s_game_results_counters
 {
@@ -2064,7 +2066,9 @@ struct s_ai_globals
 	s_ai_projectile_event_history projectile_history;
 	bool grenades_enabled;
 	byte unit_list_storage[0x364 - 0x341];  /* s_ai_unit_list starts its count one byte in. */
-	long last_spawned_index;  /* Last AI index spawned by a script, initially NONE. */
+	long last_spawned_index;  /* Last script selection for spawning, initially NONE.
+	   A counted request records the selection even if nothing spawns.
+	   ai_spawn_selection records the squad for a single starting location. */
 	short sight_check_cursor;  /* Low half of the last actor index checked. */
 	short awake_actor_count;
 	long last_player_shot_time;  /* Game tick, initially NONE. */
@@ -2220,7 +2224,8 @@ struct s_breakable_surface_slot_tables
 	};
 
 	long assigned_entry_count;  /* Surfaces assigned to slots. */
-	long active_group_count;  /* Groups assigned a surface, even if entity creation fails. */
+	long active_group_count;  /* Counts groups assigned a surface even if entity creation fails.
+	   Distributed clients reset the count to zero after assigning slots. */
 	byte entry_slots[k_surface_slot_count];  /* Slot by surface of the structure. */
 	byte owner_entry_slots[k_structure_instance_limit][k_instance_breakable_surface_limit];
 	long slot_identifiers[k_surface_group_count];  /* Entity or NONE. Clients build with group numbers. */

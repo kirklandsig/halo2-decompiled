@@ -48,6 +48,8 @@ struct s_result_name
 	dword words[sizeof(((s_player_profile *)0)->name) / sizeof(dword)];
 };
 
+// The upload skips menu setting 0x0e and the bytes up to setting 0x0f.
+// What 0x0e controls is unknown.
 struct s_vr_source
 {
 	long variant_header;
@@ -57,12 +59,12 @@ struct s_vr_source
 	long round_limit;
 	long score_limit;
 	long round_time_limit;
-	byte unknown58[0x74 - 0x58];
+	byte skipped_menu_setting_0e_and_gap[0x74 - 0x58];
 	long menu_setting_0f;                      /* 0 through 16, default 16. What it sets is unknown. */
 	long living_player_limit;
 	long starting_lives;
 	long respawn_time;
-	byte unknown84[0xd4 - 0x84];
+	byte skipped_respawn_shield_team_and_vehicle_settings[0xd4 - 0x84];
 	byte map_pickup_palette;
 	byte weapon_respawn_rate;
 	byte primary_starting_weapon;
@@ -145,7 +147,7 @@ struct s_pgd_source
 // It skips the last campaign level and last playlist between them.
 struct s_ppr_source
 {
-	byte unknown00[8];
+	byte skipped_profile_header[8];  // Includes the profile flags.
 	s_result_name name;
 	s_result_gamertag gamertag;
 	byte skipped_campaign_and_playlist_settings[0xec - 0x58];
@@ -418,7 +420,7 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 struct s_result_profile_slot
 {
 	dword flags;
-	byte unknown004[0x14];
+	byte skipped_slot_identity[0x14];
 	s_ppr_source profile;
 	long profile_index;
 };
@@ -429,11 +431,11 @@ CHECK_OFFSET(s_result_profile_slot, profile_index, offsetof(s_player_slot_view, 
 // campaign_advance_to_next_map passes a snapshot starting at s_current_game::game_type.
 struct s_clc_source
 {
-	byte unknown000[0x14];
+	byte skipped_game_type_through_random_state[0x14];
 	long campaign_id;
 	long map_id;
 	s_result_map_path map_path;
-	byte unknown120[0x12a - 0x120];
+	byte skipped_starting_bsp_and_flags[0x12a - 0x120];
 	short difficulty;
 	byte is_cooperative;
 };
@@ -523,7 +525,8 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 }
 
 /* The player rows come first, followed by player pairs and team statistics.
-   Each damage category in a player row starts with a flag word followed by seven counters. */
+   Each damage category starts with a flag byte and a second byte that the packer skips.
+   Seven counters follow these two bytes. */
 struct s_damage_category_stats_source
 {
 	byte category_flag;

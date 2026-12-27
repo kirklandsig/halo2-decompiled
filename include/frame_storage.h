@@ -20,7 +20,8 @@ enum e_view_mode
 {
 	_view_mode_screen = 0,
 	_view_mode_screen_copy = 1,  /* into _render_target_screen_copy, without interface */
-	_view_mode_small = 2,  /* k_small_view_size pixels square, in one pass without interface or effects */
+	_view_mode_small = 2,  /* k_small_view_size pixels square, in one pass without the interface,
+	                         lens flares, bloom or depth blur. Scenario screen effects have their own checks. */
 	k_small_view_size = 128,
 };
 

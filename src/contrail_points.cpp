@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // A contrail leaves a ribbon of points behind each of a moving object's attachment markers.
-// The points move and age through the states in the contrail tag. contrail_rendering.cpp queues the ribbons for
-// drawing. Start at contrails_advance_frame.
+// The contrail tag defines the states the points pass through as they move and age.
+// contrail_rendering.cpp queues the ribbons for drawing. Start at contrails_advance_frame.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,8 +20,7 @@
 #include "object_function_lookup.h"
 #include "data_slot_walk.h"
 #include "random_numbers.h"
-
-#define k_random_fraction_scale (1.f / 65535.f)
+#include "random_fraction.h"
 
 // A contrail uses one attachment entry to find up to four visible markers of the same name.
 #define CONTRAIL_ATTACHMENTS(definition_index) \
@@ -31,7 +30,7 @@
 s_record_pool *g_contrail_points;
 s_record_pool *g_contrails;
 
-void contrail_emit_at_markers(long contrail_index, short count, bool force_emission);
+void contrail_emit_at_markers(long contrail_index, short count, bool allow_coincident_points);
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt);
 
 // Finds the leaf and cluster of the level that hold a point, and notes which structure is loaded. Without a
@@ -48,7 +47,7 @@ static inline void contrail_location_from_point(s_location *location, point3f *p
 	}
 	else
 	{
-		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, point);
+		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0 /* root */, point);
 
 		location->leaf_index = leaf_index;
 		cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
@@ -64,6 +63,7 @@ short contrail_count_due_points(long contrail_index, real dt);
 #define CONTRAIL_POINT(index) ((s_contrail_point_datum *)g_contrail_points->data + ((index) & k_record_pool_index_mask))
 #define CONTRAIL_DEFINITION(index) ((s_contrail_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
+// Marks a pool as usable and releases all its records.
 static inline void contrails_make_valid(s_record_pool *pool)
 {
 	pool->valid = true;
@@ -180,7 +180,7 @@ void contrails_update_locations(void)
 					}
 					else
 					{
-						long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, &point->position);
+						long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0 /* root */, &point->position);
 
 						point->location.leaf_index = leaf_index;
 						point->location.cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
@@ -379,7 +379,7 @@ real contrail_random_value_scaled(dword flags, real scale, real lower, real uppe
 	real range = upper - lower;
 	if (flags & (1 << (byte)(base_bit + 1)))
 		range = range * scale;
-	return base + range * ((real)_random(&g_random_seeds->seed, __FILE__, __LINE__) * k_random_fraction_scale);
+	return base + range * ((real)_random(&g_random_seeds->seed, __FILE__, __LINE__) * (1.f / k_random_word_maximum_real));
 }
 
 // Steps a contrail to its next bitmap frame, or to a random sequence when the current one ends.
@@ -455,10 +455,11 @@ static inline real contrail_scale_if_enabled(word flags, word mask, real scale, 
 }
 
 // Requests count points per marker at evenly spaced positions from the newest point to the marker.
-// A ribbon with no points starts with one. Unless forced, a marker at the newest point's position
-// gets none. Each failed allocation leaves that position out of the ribbon.
+// A zero count emits nothing. Otherwise an empty ribbon starts with one point. A marker at the
+// newest point's position gets none unless allow_coincident_points is set.
+// Each failed allocation leaves that position out of the ribbon.
 // @retail 0x17c0e0
-void contrail_emit_at_markers(long contrail_index, short count, bool force_emission)
+void contrail_emit_at_markers(long contrail_index, short count, bool allow_coincident_points)
 {
 	s_contrail_datum *contrail = CONTRAIL(contrail_index);
 	s_contrail_definition *definition = CONTRAIL_DEFINITION(contrail->tag_index);
@@ -498,7 +499,7 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force_emiss
 					previous = 0;
 					point_count = 1;
 				}
-				if (previous && !memcmp(&marker->matrix.position, &previous->position, sizeof(point3f)) && !force_emission)
+				if (previous && !memcmp(&marker->matrix.position, &previous->position, sizeof(point3f)) && !allow_coincident_points)
 					continue;
 
 				for (short j = 1; j <= point_count; j++)

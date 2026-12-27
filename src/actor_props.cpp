@@ -197,7 +197,8 @@ s_actor_kind_definition *g_actor_types_table[] =
 	&g_actor_kind_brute, &g_actor_kind_prophet, &g_actor_kind_bugger, &g_actor_kind_juggernaut
 };
 
-/* Returns the tracking view for this prop reference or NULL if none exists. */
+/* Returns the tracking view for this prop reference or NULL if none exists.
+   This inline lookup and prop_view_get_from_node have separate callers to match the original's code. */
 inline s_prop_tracking_view *prop_ref_view(s_prop_datum *datum)
 {
 	s_prop_tracking_view *result = NULL;
@@ -1106,8 +1107,9 @@ void actor_remember_prop(long prop_ref_index)
 }
 
 // Returns true if the actor can test its own perception of the prop.
-// Any type qualifies unless the clump currently perceives the prop. In that case only
-// enemies, player-controlled allies and player-controlled projectiles qualify.
+// Any type qualifies unless the clump currently perceives the prop. In that case enemies
+// qualify, and allies and projectiles need the player control flag. The clump clears
+// that flag when it creates a prop for a projectile.
 // The redundant comparison with awareness_state matches the original's code.
 // @retail 0x25d610
 bool prop_ref_can_test_perception(s_prop_datum *datum)
@@ -1155,9 +1157,11 @@ long actor_find_known_prop(long actor_index, long object_index)
 	return NONE;
 }
 
-/* Looks up an object or its swarm even if unnoticed. The actor's own objects return NONE. With create
-   set, an awake actor can add a new prop for the whole clump, even if its own reference fails.
-   A successful lookup after creation bypasses the clump's 50-unit cutoff for 60 seconds. */
+/* Returns the index of the actor's reference to an object or its swarm, even if unnoticed.
+   Returns NONE for the actor's own objects or if the lookup fails.
+   With create set, an awake actor can add a new prop for the whole clump even if it
+   cannot get its own reference. A successful lookup after creation bypasses the
+   clump's 50-unit cutoff for 60 seconds. */
 // @retail 0x25d810
 long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 {
@@ -1632,10 +1636,11 @@ PRIVATE inline void actor_projectile_scale_velocity(vector3f const *vector, real
 	out->k = vector->k * scale;
 }
 
-// Use a hostile projectile's position as a clue to the shooter's location and request line 6
-// if the actor sees the projectile and has a unit.
-// The actor needs an existing reference to the shooter. It updates the position if the shooter
-// is unnoticed or its last tracked detection at level 2 or higher is over three seconds old.
+// Request line 6 for a visible projectile and use a hostile shot to locate its shooter.
+// The callout requires an actor with a unit and does not depend on the shooter's team.
+// To update the shooter's position, the actor needs an existing reference to the shooter.
+// It uses the projectile's position if the shooter is unnoticed or its last tracked
+// detection at level 2 or higher is over three seconds old.
 // If the actor already tracks the shooter and the projectile is unattached, the search direction
 // points against the projectile's horizontal velocity.
 // @retail 0x25b6b0

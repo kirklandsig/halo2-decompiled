@@ -69,8 +69,9 @@ struct s_friend_clan_id
 };
 
 /* Both lists end with an empty entry whose ID is zero. The menu shows the gamertag and may add a clan
-   name or rank. status_flags combines the flags from online_friend_state_get_flags and online presence
-   (e_friend_flag_bit). */
+   name or rank. status_flags uses the bits of e_friend_flag_bit. Friends start with the flags from
+   online_friend_state_get_flags. Clan entries start with the invitation flags from the roster or inbox.
+   Presence updates add flags to both lists. */
 struct s_friend
 {
 	byte salt[2];

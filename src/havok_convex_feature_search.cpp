@@ -336,7 +336,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	if (search_same_position(s.a[1], s.a[2], search_magnitude_mask()) ||
 		search_same_position(s.a[0], s.a[2], search_magnitude_mask()))
 	{
-		s.first_vertex_count = 2;
+		s.first_vertex_count = k_segment_endpoint_count;
 	}
 	if (search_same_position(s.a[0], s.a[1], search_magnitude_mask()))
 	{
@@ -353,7 +353,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	{
 		--s.second_vertex_count;
 	}
-	if (s.second_vertex_count >= 2 && search_same_position(s.source_b[0], s.source_b[1], search_magnitude_mask()))
+	if (s.second_vertex_count >= (int)k_segment_endpoint_count && search_same_position(s.source_b[0], s.source_b[1], search_magnitude_mask()))
 	{
 		__m128 const &last = s.source_b[--s.second_vertex_count];
 		s.source_b[0] = last;
@@ -427,7 +427,7 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 	}
 	switch (count)
 	{
-	case 3:
+	case k_havok_triangle_corner_count:
 	{
 		float third_advance = search_dot(_mm_sub_ps(added, third_corner), along);
 		if (fabs(third_advance) * third_advance < threshold)
@@ -435,7 +435,8 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 			return false;
 		}
 	}
-	case 2:
+	// A triangle must also pass the test at the second corner.
+	case k_segment_endpoint_count:
 	{
 		float second_advance = search_dot(_mm_sub_ps(added, second_corner), along);
 		if (fabs(second_advance) * second_advance < threshold)
@@ -446,6 +447,10 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 	}
 	return true;
 }
+
+// The workspace stores plain vectors. The low 16 bits of the fourth lane hold vertex.id
+// of s_havok_tagged_support_vertex in havok_convex_search_initialization.cpp.
+#define SEARCH_VERTEX_ID(point) (*(unsigned short const *)&(point).m128_f32[k_search_vertex_id_lane])
 
 // Searches for the closest features of two convex shapes, starting from their cached vertices.
 // On success the result packs the unit normal and signed distance into one vector. The search saves both sets
@@ -573,21 +578,18 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 
 	counts->first_count = (signed char)s.first_vertex_count;
 	counts->second_count = (signed char)s.second_vertex_count;
-	// The workspace stores plain vectors. Each cast reads just the low 16 bits of the
-	// fourth lane, the vertex.id of s_havok_tagged_support_vertex in havok_convex_search_initialization.cpp.
-	// The second shape's transformed points have lost those bits, so its IDs come from source_b.
+	// Transforming the second shape overwrites the ID lane, so its IDs come from source_b.
 	int id_index = 0;
 	do
 	{
-		vertex_ids[id_index] = *(unsigned short const *)&s.a[id_index].m128_f32[k_search_vertex_id_lane];
+		vertex_ids[id_index] = SEARCH_VERTEX_ID(s.a[id_index]);
 		++id_index;
 	}
 	while (id_index < s.first_vertex_count);
 	int second_vertex_index = 0;
 	do
 	{
-		vertex_ids[id_index++] =
-			*(unsigned short const *)&s.source_b[second_vertex_index].m128_f32[k_search_vertex_id_lane];
+		vertex_ids[id_index++] = SEARCH_VERTEX_ID(s.source_b[second_vertex_index]);
 		++second_vertex_index;
 	}
 	while (second_vertex_index < s.second_vertex_count);

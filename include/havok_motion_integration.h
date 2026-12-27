@@ -70,9 +70,10 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 	return *(s_havok_motion_vector *)&vector;
 }
 
-/* Advance a sphere or diagonal motion by *step seconds and set the sweep fraction to 1.
-   Both step functions save the velocities for interpolation and normalize the new rotation.
-   They recover the body origin by subtracting the rotated local center from the world center.
+/* havok_motion_integrate_pose advances the center and orientation of a sphere or diagonal
+   motion by *step seconds. It saves the velocities for interpolation and normalizes the new rotation.
+   Both step functions call it, recover the body origin and set the sweep fraction to 1.
+   They subtract the rotated local center from the world center to get the origin.
    havok_motion_step_with_matrix rotates the offset with the rotation matrix.
    havok_motion_step_with_quaternion uses the quaternion directly.
    The quaternion routines share one four-lane rotation, with the scalar in the last lane. */

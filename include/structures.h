@@ -10,7 +10,8 @@ struct s_collision_test_result;
 union point3f;
 union vector3f;
 
-/* A light sample identifies geometry in a level cluster, a placed instance or an object's model.
+/* Identifies the triangle and the point where the game samples the lighting.
+   The triangle belongs to a cluster (a region of the level), a placed copy of geometry or an object's model.
    The second and third corners have weights u and v. The first has weight 1 - u - v. */
 struct s_structure_lightmap_triangle
 {
@@ -32,26 +33,28 @@ struct s_structure_lightmap_triangle
 	real v;
 };
 
-/* Finds the visible triangle at a collision and writes it to the s_structure_lightmap_triangle at
-   triangle_address. Returns false if there is none.
-   Requires a lightmap with bitmaps and the current BSP's checksum. Scenery is eligible only with
-   _scenery_lightmap_policy_without_entry. An eligible object without usable lightmap models takes the level
-   geometry up to one world unit below the hit. */
+/* Returns true if it finds a visible triangle for the collision and writes it to the
+   s_structure_lightmap_triangle at triangle_address. Returns false if it finds none.
+   Requires a lightmap with bitmaps and the checksum of the loaded level section (BSP). Scenery is eligible only with
+   _scenery_lightmap_policy_without_entry. For an eligible object without usable lightmap models,
+   the search looks for level geometry up to one world unit below the hit. */
 bool __fastcall lightmap_triangle_from_collision(s_collision_test_result const *collision, void *triangle_address);
 
-/* Finds the visible triangle at a collision with the level or a placed instance: the first one
-   of the hit leaf that lies on the hit plane and contains the point. Returns false if there is none.
-   Loads the geometry of the cluster or instance if needed. */
+/* Returns true if it finds a visible triangle that contains the hit point on the level or a placed instance.
+   In the hit leaf, the region at the end of a branch of the BSP tree, it takes the first triangle
+   on the hit plane that contains the point.
+   Returns false if there is none. Loads the geometry of the cluster or instance if needed. */
 bool __fastcall structure_get_lightmap_triangle(
 	s_collision_test_result const *collision, s_structure_lightmap_triangle *triangle);
 
-/* Finds the visible triangle that a line hits and writes it to the s_structure_lightmap_triangle at
-   triangle_address. Returns false if there is none. The line starts at point and extends by displacement.
+/* Returns true if the trace finds a visible triangle and writes it to the s_structure_lightmap_triangle
+   at triangle_address. Returns false if it finds none. The line starts at point and extends by displacement.
    The trace ignores the object named by ignore_object_index. Requires the same lightmap and scenery policy as
    lightmap_triangle_from_collision. With include_objects true it can hit any object with lightmap models,
    otherwise only scenery and machines besides the level. The incoming value of excluded_scenery_scratch is ignored.
-   A two-sided hit without a match allows two more tries, each starting 2% of the displacement
-   farther along. probe gets the last start even on failure. */
+   For an eligible object without lightmap models, the trace checks level geometry from the same start
+   and ignores objects thereafter. The start can advance at most twice in all, each time by 2% of the
+   displacement after a two-sided hit without a matching triangle. probe gets the last start even on failure. */
 bool __fastcall lightmap_trace_triangle(
 	bool include_objects, point3f const *point, vector3f const *displacement, long ignore_object_index,
 	bool excluded_scenery_scratch, void *triangle_address, point3f *probe);

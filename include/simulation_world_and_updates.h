@@ -1,4 +1,6 @@
 /* The simulation world tracks the machines in a game, their connections and who hosts.
+   The authority is the host. It sends tick updates to synchronous clients and changes to
+   individual entities to distributed clients. Each view tracks one remote machine.
    The watcher follows changes to session membership. Each tick the world combines player
    and actor controls with changes to the players and machines. It also rates each player's
    connection for the scoreboard.
@@ -67,7 +69,7 @@ bool __fastcall simulation_connection_get_quality(s_player_connection_statistics
 /* Gets the e_connection_stage for the joining screen, or none without a simulation. */
 long __fastcall simulation_get_connection_stage(void);
 
-/* Sets up a player's slot in the world and selects a control mode from the game mode and whether the player
+/* Sets up a player's slot in the world and selects a control mode from the simulation mode and whether the player
    is local. Resets a local player's camera if players control the cameras. */
 void __fastcall simulation_world_add_player(c_simulation_world_state *world, long player_index);
 

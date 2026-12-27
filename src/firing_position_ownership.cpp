@@ -242,8 +242,9 @@ PRIVATE inline void reference_table_replace(hash_table *table, void *key, void c
 		memcpy(node->data, owner_index, table->data_size);
 }
 
-// Keeps the previous owner's claim clear before actor_claim_firing_position looks up the table
-// entry to replace its owner. The barrier preserves the order of a store and a load.
+// Prevents the compiler from moving a memory read or write across the barrier.
+// In actor_claim_firing_position the write that clears the previous owner's claim must
+// precede the table lookup that replaces the owner.
 // Written this way to match the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)

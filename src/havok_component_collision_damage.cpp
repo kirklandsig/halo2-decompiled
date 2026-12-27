@@ -242,9 +242,10 @@ void havok_component_apply_collision_damage(long component_index)
 				world_collision_count++;
 			}
 		}
-		/* If the movable object with the strongest impulse is the faster of the two, its damage owner
-		   becomes this object's too. Damage from an object that no actor or player controls is credited
-		   to that owner. Both speeds include that of a recent impact. */
+		/* Copy the damage owner of the movable object with the strongest qualifying impulse
+		   if that object moves faster. Both speeds include the bonus from a recent impact.
+		   When assigning credit for a unit, object_get_damage_owner checks its driver first,
+		   then whether an actor or player controls the unit. Otherwise it uses the stored owner. */
 		if (strongest_other_object_index != NONE)
 		{
 			if (havok_object_get(strongest_other_object_index)->havok_component_index != NONE)

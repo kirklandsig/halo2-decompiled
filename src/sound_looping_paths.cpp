@@ -42,7 +42,7 @@ enum
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
 #define k_silent_gain_threshold 0.0001f
-#define k_farthest_ambient_loop 20.0f	/* world units, used only if the sound definition is missing */
+#define k_ambient_fallback_range 20.0f	/* world units, used only if the sound definition is missing */
 
 extern real g_weather_fade_current;
 
@@ -272,7 +272,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		long portals[k_maximum_background_sounds];
 		long clusters[k_maximum_background_sounds];
 		long count = 0;
-		sound_portal_find_ambient_paths(bsp, cluster, point, k_farthest_ambient_loop,
+		sound_portal_find_ambient_paths(bsp, cluster, point, k_ambient_fallback_range,
 			indices, path_decibel_bits, portals, clusters, &count);
 		// The nearest two different loops are chosen. The shortest path to each supplies its initial gains.
 		s_loop_path_choices choices;
@@ -509,7 +509,8 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		g_object_looping_sound_globals->indices[listener * k_ambient_indices_per_listener] = loop_path_start(g_object_looping_sounds, detail, 1.0f);
 }
 
-// The first local user that has a player, or NONE. A helper of its own to match the original's code.
+// Returns the first local slot with a player assigned, or NONE if all slots are empty.
+// This is a separate helper to match the original's code.
 PRIVATE inline long sound_first_listener()
 {
 	long first = NONE;
@@ -629,6 +630,7 @@ void __stdcall sound_listener_update_environments(real elapsed)
 							requests[i].index = tag;
 							requests[i].fade = 1.0f;
 							s_sound_portal_angles angles;
+							// The helper expects the camera base and reads matrix.rotation at offset 0xc.
 							if (index != NONE)
 								sound_portal_compute_angles((s_sound_listener_rotation *)camera,
 									bsp,

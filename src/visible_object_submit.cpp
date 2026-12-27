@@ -34,7 +34,7 @@ PRIVATE __forceinline real visible_object_get_distance(point3f const *first_poin
 
 // The two pragmas around the function match the original's code.
 #pragma inline_depth(0)
-// Submits the objects found by the query for drawing, starting with models that have light transfer data.
+// Submits the objects found by the query for drawing, starting with models that have vertex lighting data.
 // If a light pass selects first-person models, it revisits the object for the ordinary model's shadow.
 // The first-person models themselves cast no shadow.
 // @retail 0x133720
@@ -62,7 +62,8 @@ void visibility_submit_objects(s_visibility_query *query, bool includes_children
 // Prepares one object for drawing and returns true if it selects first-person models.
 // The result holds even if no models are submitted. The function submits the object
 // and its requested attachments unless it has faded out or a light or shadow pass
-// skips it because of camouflage. group_counter counts the depth groups allocated for overlays.
+// skips it because of camouflage. A depth group keeps transparent surfaces together in the draw order.
+// group_counter counts the depth groups allocated for overlays.
 // @retail 0x133790
 bool visibility_submit_object(s_visibility_query *query, short list_index, bool only_casts_shadow,
 	long *group_counter, long group_index, bool includes_children)
@@ -267,7 +268,9 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 					child_request.camouflage_strength = 0.0f;
 				}
 			}
-			// Accept the child as a whole instead of testing its parts against the parent's cluster mask.
+			// Drop the parent's cluster mask and mark the child as visible in part_visibility_flags.
+			// Function and camouflage overlays also carry the parent's part flags in geometry_flags.
+			// Submission combines both sets of flags.
 			child_request.part_visibility_flags =
 				(child_request.part_visibility_flags & ~VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)) |
 				VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);

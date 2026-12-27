@@ -8,16 +8,16 @@
 class c_session_state;
 class c_session_state_matchmaking;
 
-/* Requests entry to the leader's chosen match for the players on this machine.
+/* Requests entry to the party host's chosen match for the players on this machine.
    The party must be live and have a destination. Each machine closes any other match first.
    A machine already in the chosen match or without local players skips the request.
-   The leader requests places for the whole party, so followers leave their levels and ratings at NONE. */
-void __fastcall matchmaking_follow_leader(c_session_state *context);
+   The party host requests places for the whole party, so followers leave their levels and ratings at NONE. */
+void __fastcall matchmaking_follow_party_host(c_session_state *context);
 
 /* Returns true when this machine requests entry to the match or its postgame screen, asks the match
    to start or reports that the party host does not host the match.
    The party host must also host the match to request the start.
-   Other players keep following the leader while waiting. */
+   Other players keep following the party host while waiting. */
 bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state);
 
 /* Returns true when the party host switches to waiting for the match to start or resumes searching.

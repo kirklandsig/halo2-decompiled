@@ -93,7 +93,7 @@ void dynamic_firing_points_set_owner(long actor_index, long owner_index)
 		if (actor->location_record_index != NONE)
 			dynamic_firing_points_detach_actor(actor_index);
 		actor->location_record_owner_index = owner_index;
-		actor->location_record_update_count = 0;
+		actor->location_record_failed_update_ticks = 0;
 	}
 }
 
@@ -322,8 +322,9 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
 	return result;
 }
 
-// Returns true if the object exists, the actor is close enough and the root object passes the speed test
-// or ignore_speed skips that test. Distance is measured from the root object's bounds center.
+// Returns true if the actor is close enough to the root object's bounds center and either
+// the root moves slowly enough or ignore_speed is set.
+// NONE returns false. Any other object index must name a live object.
 // An actor already using the set can skip the speed test.
 // @retail 0x26df40
 bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed)
@@ -579,7 +580,7 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 		if (valid)
 		{
 			long record_index = actor->location_record_index;
-			actor->location_record_update_count = 0;
+			actor->location_record_failed_update_ticks = 0;
 			if (record_index == NONE)
 			{
 				record_index = dynamic_firing_points_find(actor->location_record_owner_index,
@@ -608,8 +609,8 @@ failure:
 			dynamic_firing_points_detach_actor(actor_index);
 		// A failed allocation or validity check starts the count at one. Only failed attachment
 		// tests let it grow past five seconds.
-		++actor->location_record_update_count;
-		if ((real)actor->location_record_update_count * g_game_time_globals->seconds_per_tick >
+		++actor->location_record_failed_update_ticks;
+		if ((real)actor->location_record_failed_update_ticks * g_game_time_globals->seconds_per_tick >
 			k_dynamic_attach_failure_timeout_seconds)
 		{
 			dynamic_firing_points_set_owner(actor_index, NONE);

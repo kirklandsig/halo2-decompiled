@@ -86,8 +86,10 @@ struct point2f;
 extern point2f *g_real_math_zero_euler2d;
 
 /* Writes up to marker_count named markers in world space and returns the number written.
-   Uses the arms model for the arms marker. Requires a first person camera and the corresponding
-   node map, but the weapon slot can be inactive. */
+   Uses the arms model for the arms marker. Each model has a node map that matches its
+   moving parts by name to nodes in the weapon's animation graph.
+   Requires a first person camera and the selected model's node map.
+   The weapon slot can be inactive. */
 short __fastcall first_person_weapon_get_markers_internal(
 	long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count);
 

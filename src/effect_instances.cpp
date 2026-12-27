@@ -242,7 +242,7 @@ static inline void effect_parameters_initialize_inline(s_effect_parameters *para
 }
 
 bool effect_source_is_in_range(s_effect_parameters *parameters);
-long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force);
+long effect_allocate_and_start_first_event(long tag_index, s_effect_owner const *owner, bool force);
 struct s_effect_marker_source;
 void effect_marker_get_node_transform(s_object_marker *out, s_effect_marker_source const *source, short marker_index);
 long effect_add_location(
@@ -833,7 +833,7 @@ bool effects_delete_one_cosmetic(void)
 // A deterministic tag requires force. When the pool is full it can displace a nondeterministic effect.
 // The original sets has_no_owner and then clears all flags, so that flag is never kept.
 // @retail 0x178120
-long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force)
+long effect_allocate_and_start_first_event(long tag_index, s_effect_owner const *owner, bool force)
 {
 	long effect_index = NONE;
 
@@ -874,7 +874,7 @@ long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force
 				effect->color_b = k_default_effect_color;
 				effect->previous_event_index = NONE;
 				// Clear spawn_half_width and spawn_half_height. Keep both clears relative to the width
-			// so the compiler uses the same stores.
+				// so the compiler uses the same stores.
 				real *first_spawn_extent = &effect->spawn_half_width;
 				first_spawn_extent[0] = 0.0f;
 				first_spawn_extent[1] = 0.0f;
@@ -1265,7 +1265,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 
 	if (force || effect_source_is_in_range(parameters))
 	{
-		long effect_index = effect_create_empty(parameters->tag_index, &parameters->owner, force);
+		long effect_index = effect_allocate_and_start_first_event(parameters->tag_index, &parameters->owner, force);
 		result = effect_index;
 		if (effect_index != NONE)
 		{

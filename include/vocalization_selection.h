@@ -1,7 +1,9 @@
 /* Chooses who speaks which line of dialogue for an event and runs the two queues of waiting lines.
-   One queue serves the player's side and the other serves the opposing side.
+   One queue serves the player's side. The other serves all remaining teams and units without a team.
    Each event rule (s_vocalization_rule in vocalization_records.h) names a line, its tests and who may speak it.
-   Each rule that passes gives one candidate, a speaker with a line. */
+   Each rule that passes gives one candidate, a speaker with a line.
+   The last declaration is separate from dialogue. point3d_interpolate_cubic in level_wind.cpp
+   interpolates four positions for the camera code in unit_cameras.cpp. */
 
 #ifndef VOCALIZATION_SELECTION_H
 #define VOCALIZATION_SELECTION_H

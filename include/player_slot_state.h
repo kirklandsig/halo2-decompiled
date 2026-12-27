@@ -80,10 +80,12 @@ void __fastcall player_slot_set_presence(
    file index. Only the preferences store NONE. */
 void __fastcall player_slots_set_campaign_level(long map_id);
 
-/* Notes in the slot's profile that it holds a saved campaign game, if the profile has a file index. */
+/* Sets the saved campaign flag if the profile has a file index.
+   The caller can set it before the campaign save finishes. */
 void __fastcall player_slot_mark_campaign_saved(long index);
 
-/* Tells whether the slot's profile notes a saved campaign game. Returns false without a file index. */
+/* Returns true if the profile has a file index and its saved campaign flag is set.
+   This does not establish that the save has finished. */
 bool __fastcall player_slot_has_saved_campaign(long index);
 
 /* Writes the furthest known campaign level to best_map_id and its difficulty to best_difficulty.

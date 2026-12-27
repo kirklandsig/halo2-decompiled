@@ -467,8 +467,10 @@ void __fastcall weapon_finish_late_reloads(long weapon_index);
    far as the total allows, and the rest goes into the reserve up to its limit. */
 void __fastcall weapon_assign_ammunition_per_magazine(long weapon_index, short const *rounds);
 
-/* Sets how much ammunition is left, as a fraction clamped to 0 through 1. A battery's use becomes one minus that
-   fraction. Other weapons load that fraction of the first magazine and adjust the reserve within its limits. */
+/* Sets the remaining battery charge or the fill level of the first magazine.
+   The fraction is clamped to 0 through 1. Battery use becomes one minus that fraction.
+   Other weapons load that fraction of the first magazine's capacity. The reserve gets the previous
+   total minus the new load, limited to zero through the reserve capacity. */
 void __fastcall weapon_set_ammunition_fraction(long weapon_index, real fraction);
 
 /* Fills the HUD's snapshot of the weapon: heat, battery, barrel cycle, rounds, charge and lock. */
@@ -488,8 +490,9 @@ bool __stdcall weapon_get_function_value(long weapon_index, long function_name, 
 bool __stdcall weapon_take_ammunition_from_object(
 	long weapon_index, long other_index, long unit_index, long user_index, short *rounds);
 
-/* Pays for one or more shots of a barrel in rounds, heat and charge and queues them for
-   weapon_fire_pending_barrels. A battery failure can prevent a shot after rounds have been spent. */
+/* Accounts for a barrel's shot attempt and queues successful shots for weapon_fire_pending_barrels.
+   Extra shots increase the round cost. An accepted attempt adds heat once and applies any battery
+   cost once, even if the battery fails. A battery failure prevents the shots without refunding rounds. */
 void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index);
 
 /* Creates the projectiles of each barrel with a pending shot. Clears its flag and then the weapon's. */

@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* Drivers choose between forward and reverse arcs on two turning circles.
    Start at actor_vehicle_steer_by_arc near the end. It generates turns, compares their scores
-   and checks the best candidates for clearance. The actor saves the chosen turn between
-   path updates and limits acceleration using the last throttle. */
+   and checks the best candidates for clearance. The sign of the arc angle gives the direction
+   of travel. A negative angle means reverse on either circle.
+   The actor saves the chosen turn between path updates and uses the previous throttle
+   to limit the rise in forward throttle. */
 
 #include "angles.h"
 #include "bitstream_vectors.h"
@@ -708,7 +710,8 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				if (previous_candidate >= 0 && previous_candidate < g_actor_vehicle_turn_candidate_count)
 					g_actor_vehicle_turn_candidates[previous_candidate].score *= k_turn_previous_bonus;
 
-				// Retry the highest score after each penalty. Accept a blocked turn if it wins twice.
+				// Test the highest scoring turn. Accept a clear turn even if one side loses points.
+			// If the turn is blocked, compare scores again. Accept a blocked turn if it wins twice.
 				short penalized_mask = 0;
 				has_turn = false;
 				for (;;)

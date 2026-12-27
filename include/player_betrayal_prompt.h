@@ -1,7 +1,7 @@
 /* Records the first betrayer, checks whether the victim's prompt is active and handles
    removal on the host. A teammate who assists in the kill can be recorded before the killer.
-   player_lifecycle.cpp sends a client's request to the host. The host removes the whole
-   machine. player_betrayal_limits.cpp keeps the scores behind the prompt. */
+   player_lifecycle.cpp sends a client's request to the host. A successful boot removes
+   the whole machine. player_betrayal_limits.cpp keeps the scores behind the prompt. */
 
 #ifndef PLAYER_BETRAYAL_PROMPT_H
 #define PLAYER_BETRAYAL_PROMPT_H

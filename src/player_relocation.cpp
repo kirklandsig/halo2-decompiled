@@ -61,14 +61,15 @@ enum e_teleport_pass
 #define k_space_diagonal_component 0.57735026f
 #define k_wake_speed_squared 0.0001f
 
-bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
+bool __stdcall player_teleport_near_target(long player_index, long target_object_index, point3f const *position, bool play_effect);
 
 // Returns true if it places the player's biped at an acceptable spot.
-// For an attached target the search starts around its root. Otherwise it starts just above
-// the supplied position. A seated player first requests an immediate exit.
+// The caller must supply a position even for an attached target. The search starts around
+// an attached target's root or just above the supplied position otherwise.
+// A seated player first requests an immediate exit.
 // Returns false without a biped or if placement fails. A failed move can leave the player without a unit.
 // @retail 0x14e970
-bool player_teleport_biped(long player_index, long target_index, point3f const *position)
+bool player_teleport_biped(long player_index, long target_object_index, point3f const *position)
 {
 	long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 	s_object_common_datum *unit = (s_object_common_datum *)object_try_get(unit_index, k_object_biped_flag);
@@ -82,7 +83,7 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 		adjusted.x = offset * g_real_math_up3d->i + position->x;
 		adjusted.y = offset * g_real_math_up3d->j + position->y;
 		adjusted.z = offset * g_real_math_up3d->k + position->z;
-		result = player_teleport_near_target(player_index, target_index, &adjusted, false);
+		result = player_teleport_near_target(player_index, target_object_index, &adjusted, false);
 	}
 	return result;
 }
@@ -93,7 +94,7 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 // The console gives up the unit before requesting the exit.
 // A failed move on foot requests a respawn without the usual delay or danger checks.
 // @retail 0x14e0f0
-void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,
+void __stdcall player_relocate_on_bsp_switch(long player_index, long target_object_index, point3f const *position,
 	point3f const *alternate)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -103,7 +104,7 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 		s_object_common_datum *unit = headers[unit_index & k_object_pool_index_mask].object;
 		long parent_index = unit->parent_index;
-		if (parent_index != NONE && object_get_root(parent_index) != object_get_root(target_index))
+		if (parent_index != NONE && object_get_root(parent_index) != object_get_root(target_object_index))
 		{
 			long root = object_get_root(unit_index);
 			bool moved = false;
@@ -116,7 +117,7 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 		}
 		if (unit->parent_index == NONE)
 		{
-			if (!player_teleport_near_target(player_index, target_index, position, true))
+			if (!player_teleport_near_target(player_index, target_object_index, position, true))
 			{
 				// The respawn request follows the local assignments in the full player record.
 				s_players_globals *state = (s_players_globals *)g_local_player_assignments;
@@ -168,7 +169,7 @@ static inline s_object_common_datum *relocation_object(long index)
 // last known cluster, the region of the level the player occupied. It takes the cluster from
 // the target's root or from the hidden unit's root if there is no target.
 // @retail 0x14ee20
-void player_reserve_unit_for_respawn(long player_index, long target_index)
+void player_reserve_unit_for_respawn(long player_index, long target_object_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long unit_index = player->unit_index;
@@ -183,15 +184,15 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
 		players_update_dead_flags();
 		object_make_inactive(unit_index);
 		object_hide_or_show(unit_index, true);
-		if (target_index != NONE)
-			player->previous_unit_index = target_index;
+		if (target_object_index != NONE)
+			player->previous_unit_index = target_object_index;
 		// A hidden unit must not start the countdown to revert the game.
 		s_local_player_assignments *state = g_local_player_assignments;
 		state->every_player_is_dead = false;
 		state->any_player_dead = false;
 		if (unit->parent_index != NONE)
 			object_detach_by_type(unit_index);
-		PORT_LEAVE_IF(campaign_keep_unit(player_index, unit_index, target_index));
+		PORT_LEAVE_IF(campaign_keep_unit(player_index, unit_index, target_object_index));
 		// The full record also holds the unit reserved for the next spawn.
 		((s_players_globals *)g_local_player_assignments)->reserved_unit_index = unit_index;
 	}
@@ -220,7 +221,7 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
 // The move fails if the unit's bounds center is inside a switch volume for the current BSP.
 // A failed move reserves the unit for respawn unless the port can retry with it.
 // @retail 0x14e200
-bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect)
+bool __stdcall player_teleport_near_target(long player_index, long target_object_index, point3f const *position, bool play_effect)
 {
 	// The object header array pointer is read before and after the root lookups to match the original's code.
 	s_record_pool volatile const *objects = g_object_headers;
@@ -230,10 +231,10 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		(s_unit_record *)((s_object_header_datum *)objects->data)[unit_index & k_object_pool_index_mask].object;
 	real horizontal_length_squared;
 	bool result = false;
-	if (target_index != NONE && object_get_root(target_index) != target_index)
+	if (target_object_index != NONE && object_get_root(target_object_index) != target_object_index)
 	{
 		long root = object_get_root(unit_index);
-		long target_root = object_get_root(target_index);
+		long target_root = object_get_root(target_object_index);
 		s_object_header_datum *headers = (s_object_header_datum *)objects->data;
 		s_object_common_datum *target = headers[target_root & k_object_pool_index_mask].object;
 		real minimum_radius =
@@ -244,7 +245,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		// target's forward axis, or opposite its up axis if it faces steeply upward.
 		vector3f direction = target->linear_velocity;
 		// The arriving unit will also take its facing from this root.
-		target_index = target_root;
+		target_object_index = target_root;
 		horizontal_length_squared = direction.j * direction.j;
 		horizontal_length_squared += direction.i * direction.i;
 		if (!(horizontal_length_squared > 0.0f))
@@ -307,7 +308,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 	else
 	{
 		long root = object_get_root(unit_index);
-		result = object_move_to_clear_spot(root, target_index, position, NULL, 0, k_teleport_search_radius, false);
+		result = object_move_to_clear_spot(root, target_object_index, position, NULL, 0, k_teleport_search_radius, false);
 	}
 
 	// Reject a spot that would send the player straight into another BSP switch.
@@ -349,10 +350,10 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 			}
 			while (i < k_sensor_sample_count);
 		}
-		if (target_index != NONE)
+		if (target_object_index != NONE)
 		{
 			// Turn the unit and the local player's view to face the same way as the target's root.
-			s_object_common_datum *target = relocation_object(target_index);
+			s_object_common_datum *target = relocation_object(target_object_index);
 			vector3f direction = target->forward;
 			unit->facing_goal = direction;
 			unit->aim_goal = direction;
@@ -370,15 +371,15 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 			}
 
 			// Copy platform motion only when both the target's root and the arriving unit are bipeds.
-			if (((1 << relocation_header(target_index)->type) & k_object_biped_flag) &&
+			if (((1 << relocation_header(target_object_index)->type) & k_object_biped_flag) &&
 				((1 << relocation_header(player->unit_index)->type) & k_object_biped_flag))
 			{
 				vector3f velocity;
-				if (object_get_platform_velocity(target_index, &velocity, false))
+				if (object_get_platform_velocity(target_object_index, &velocity, false))
 				{
 					// Carry both ticks of contact history over to the arriving biped.
 					s_biped_record *arriving = (s_biped_record *)relocation_object(player->unit_index);
-					target = relocation_object(target_index);
+					target = relocation_object(target_object_index);
 					if ((bool)((target->rigid_body_flags >> (long)_was_carried_by_platform_bit) & 1))
 						PLATFORM_FLAGS(arriving) |= (long)k_was_carried_by_platform;
 					else
@@ -411,11 +412,11 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 	else
 	{
 		// At the start of a level another teammate may still have room.
-		PORT_RETURN_IF(target_index != NONE && !play_effect && player->is_initial_spawn && campaign_has_extra_players(), false);
+		PORT_RETURN_IF(target_object_index != NONE && !play_effect && player->is_initial_spawn && campaign_has_extra_players(), false);
 		// A vehicle without room after a BSP switch: the rider gets out and tries on foot, for which the unit is needed.
 		// The original gives the unit up here and then goes on without one.
 		PORT_RETURN_IF(play_effect && unit->parent_index != NONE, false);
-		player_reserve_unit_for_respawn(player_index, target_index);
+		player_reserve_unit_for_respawn(player_index, target_object_index);
 	}
 	return result;
 }

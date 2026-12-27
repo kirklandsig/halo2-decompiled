@@ -5,6 +5,7 @@
    transformed children and pairs of particular shapes.
    A query collector receives callbacks for hits. A collision update appends points to a shared list.
    Each body supplies a shape, a key identifying it in its parent, a placement and the parent itself.
+   The placement holds the previous and current centers of mass and the shape's world transform.
    Reversed queries return hits in the caller's order. */
 
 #ifndef HAVOK_AGENT_QUERIES_H
