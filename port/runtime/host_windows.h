@@ -14,7 +14,7 @@
    The last two sections cover gamepads that the Windows gamepad library
    misses and the math calls.
 
-   Why the second rule matters. 41 calls the runtime gives the game
+   Why the port avoids certain Windows imports. 41 calls the runtime gives the game
    (CreateFileA, ReadFile, CloseHandle, Sleep, GetTickCount,
    VirtualAlloc ...) are also exported by Windows's kernel32.dll under the
    same names, with other behaviour (the console's paths, handles and
@@ -435,7 +435,7 @@ typedef struct
 } pthread_mutex_t;
 #define PTHREAD_MUTEX_INITIALIZER {0, 0, 0, 0}
 /* every mutex here may be taken again by its owner */
-#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP {0, 0, 0, 0}
+#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP PTHREAD_MUTEX_INITIALIZER
 typedef struct
 {
 	int type;
@@ -695,7 +695,7 @@ static inline float port_host_log10f(float x) { return (float)log10(x); }
 double port_host_exp2(double x);
 static inline float port_host_exp2f(float x) { return (float)port_host_exp2(x); }
 static inline double port_host_log2(double x) { return log(x) * 1.44269504088896340736; }
-static inline float port_host_log2f(float x) { return (float)(log(x) * 1.44269504088896340736); }
+static inline float port_host_log2f(float x) { return (float)port_host_log2(x); }
 static inline double port_host_fmin(double x, double y) { return x != x ? y : y != y ? x : x < y ? x : y; }
 static inline double port_host_fmax(double x, double y) { return x != x ? y : y != y ? x : x > y ? x : y; }
 static inline float port_host_fmaxf(float x, float y) { return x != x ? y : y != y ? x : x > y ? x : y; }

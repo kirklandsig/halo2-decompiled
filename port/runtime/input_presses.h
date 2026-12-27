@@ -45,6 +45,9 @@ static uint64_t port_input_picture = PORT_INPUT_PICTURE_60;
    the full range and treats readings up to this value out of 255 as zero. */
 #define PORT_INPUT_TRIGGER_REST 30
 
+#define PORT_INPUT_RELEASE_MARGIN 0x20
+#define PORT_INPUT_PRESS_MARGIN 0x40
+
 /* Tells whether an analog button is down at its new pressure. The threshold
    follows the pressure with the game's release and press margins, so a
    player can release a trigger partway and pull it again. */
@@ -53,11 +56,11 @@ static int port_input_analog_down(struct port_input_button *button, BYTE value)
 	const int down = value > button->threshold;
 	if (down)
 	{
-		if (value > 0x20 && value - 0x20 > button->threshold)
-			button->threshold = (BYTE)(value - 0x20);
+		if (value - PORT_INPUT_RELEASE_MARGIN > button->threshold)
+			button->threshold = (BYTE)(value - PORT_INPUT_RELEASE_MARGIN);
 	}
-	else if (value + 0x40 < button->threshold)
-		button->threshold = (BYTE)(value + 0x40);
+	else if (value + PORT_INPUT_PRESS_MARGIN < button->threshold)
+		button->threshold = (BYTE)(value + PORT_INPUT_PRESS_MARGIN);
 	return down;
 }
 

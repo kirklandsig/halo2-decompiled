@@ -155,16 +155,27 @@ static bool switch_buttons(HANDLE pad, int number, bool shorter)
 	return read_state(pad) && buttons_are(0, -1, 0) && good;
 }
 
+/* Send four distinct 12-bit axis patterns on one pad and keep the raw positions for the scale check.
+   The two-half test sends two axes to each pad and waits for both reports. */
+static void set_switch_positions(int number, int value, int places[4])
+{
+	places[0] = value;
+	places[1] = 4095 - value;
+	places[2] = value ^ 0x555;
+	places[3] = value ^ 0xaaa;
+	for (int i = 0; i < 4; i++)
+		g_switch_pads[number].place[i] = (unsigned short)places[i];
+	switch_keys(number, 0);
+}
+
 static bool switch_sticks(HANDLE pad, int number, const int ends[4][3])
 {
 	fake_switch_pad &one = g_switch_pads[number];
 	bool good = true;
 	for (int value = 0; value < 4096; value += 13)
 	{
-		const int places[4] = {value, 4095 - value, value ^ 0x555, value ^ 0xaaa};
-		for (int i = 0; i < 4; i++)
-			one.place[i] = (unsigned short)places[i];
-		switch_keys(number, 0);
+		int places[4];
+		set_switch_positions(number, value, places);
 		if (read_state(pad) && sticks_are(
 			switch_place(places[0], ends[0]), switch_place(places[1], ends[1]),
 			switch_place(places[2], ends[2]), switch_place(places[3], ends[3])))
@@ -282,7 +293,9 @@ static void check_switch_wireless()
 	HANDLE pad = open_port(1);
 	if (!pad)
 		return;
-	const int ends[4][3] = {{620, 2101, 3490}, {555, 1987, 3333}, {410, 2011, 3777}, {401, 2077, 3696}};
+	int ends[4][3];
+	for (int axis = 0; axis < 4; axis++)
+		memcpy(ends[axis], axis < 2 ? switch_ends[axis] : switch_player[axis], sizeof(ends[axis]));
 	TEST_CHECK("XInputGetState", "its keys", switch_buttons(pad, 1, false));
 	TEST_CHECK("XInputGetState", "its left stick by the maker's measures and its right one by the player's", switch_sticks(pad, 1, ends));
 	rumble(pad, 0x2000, 0x1000, &feedback);
@@ -417,10 +430,8 @@ static void check_short_reports_give_stick_positions(HANDLE pad, int number)
 	bool good = true;
 	for (int value = 0; value < 4096; value += 65)
 	{
-		const int places[4] = {value, 4095 - value, value ^ 0x555, value ^ 0xaaa};
-		for (int i = 0; i < 4; i++)
-			g_switch_pads[number].place[i] = (unsigned short)places[i];
-		switch_keys(number, 0);
+		int places[4];
+		set_switch_positions(number, value, places);
 		good = read_state(pad) && sticks_are(
 			places[0] * 16 - 32768, places[1] * 16 - 32768,
 			places[2] * 16 - 32768, places[3] * 16 - 32768) && good;

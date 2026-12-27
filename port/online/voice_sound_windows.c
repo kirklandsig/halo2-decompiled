@@ -132,7 +132,7 @@ static void wave_stream_close(struct wave_stream *stream, int record)
 		if (!(wave_flags(block) & PORT_WAVE_PREPARED))
 			continue;
 		/* after one block times out, no more are waited for */
-		if ((wave_flags(block) & PORT_WAVE_OUT) && (kept || wave_wait(block, PORT_WAVE_OUT, 0)))
+		if ((wave_flags(block) & PORT_WAVE_IN_QUEUE) && (kept || wave_wait(block, PORT_WAVE_IN_QUEUE, 0)))
 			kept = 1;
 		if (record)
 			wave->in_unprepare(stream->device, block, sizeof(*block));
@@ -287,7 +287,7 @@ int port_voice_device_write(struct port_voice_device *device, const short *sampl
 	stream = device->stream;
 	block = &stream->blocks[stream->next];
 	/* a block that was handed over comes back with the mark */
-	if (!wave_wait(block, PORT_WAVE_OUT, 0))
+	if (!wave_wait(block, PORT_WAVE_IN_QUEUE, 0))
 	{
 		memcpy(stream->samples[stream->next], samples, sizeof(stream->samples[0]));
 		if (((wave_flags(block) & PORT_WAVE_PREPARED) || !wave->out_prepare(stream->device, block, sizeof(*block))) &&

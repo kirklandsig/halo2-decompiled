@@ -89,6 +89,13 @@ static void port_copy_empty(const char *host_path)
 		unlink(host_path); /* one that may not be written to */
 }
 
+/* The map header starts with the four bytes of "head" in little-endian order. */
+static int port_copy_has_signature(const void *header)
+{
+	static const char signature[] = "daeh";
+	return memcmp(header, signature, sizeof(signature) - 1) == 0;
+}
+
 /* Resolves a map or copy's console path into host_path and reads its
    header into header. Returns 1 only if the full header is read and
    begins with "daeh". Otherwise returns 0. */
@@ -97,7 +104,7 @@ static int port_copy_header(const char *path, char *host_path, char *header)
 	int file, good;
 	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0 || (file = open(host_path, O_RDONLY | O_CLOEXEC)) < 0)
 		return 0;
-	good = read(file, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && memcmp(header, "daeh", 4) == 0;
+	good = read(file, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && port_copy_has_signature(header);
 	close(file);
 	return good;
 }
@@ -204,7 +211,7 @@ void port_copy_promise(struct port_file *file)
 	struct stat status;
 	if (fstat(file->descriptor, &status) == 0 && status.st_size < file->copy_length &&
 		pread(file->descriptor, header, sizeof(header), 0) == (ssize_t)sizeof(header) &&
-		(header[0] != 0x68656164 || header[2] <= status.st_size))
+		(!port_copy_has_signature(header) || header[2] <= status.st_size))
 		file->promised = file->copy_length;
 }
 
@@ -273,10 +280,10 @@ static int port_flusher_state; /* 0 not begun, 1 runs, -1 the host gave no threa
    The game ignores the result of a flush. On the console the write of the
    lost piece fails. Here port_WriteFile fails the next write so the game
    copies the map again. */
-static void port_flush_failed(struct port_file *file, int e, int beside)
+static void port_flush_failed(struct port_file *file, int e, int background_flush)
 {
 	pthread_mutex_lock(&port_flusher_lock);
-	if (!beside || !port_flusher_discard)
+	if (!background_flush || !port_flusher_discard)
 		file->owed = e;
 	pthread_mutex_unlock(&port_flusher_lock);
 	port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
@@ -354,7 +361,7 @@ static int port_flusher_wait(struct port_file *file, int ms)
 /* Counts bytes written to an unbuffered file and requests a flush when enough have accumulated. */
 void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 {
-	int here = 0;
+	int flush_in_caller = 0;
 	pthread_mutex_lock(&port_flusher_lock);
 	file->behind += size;
 	if (file->behind >= PORT_BEHIND_MANY)
@@ -377,10 +384,10 @@ void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 	{
 		/* no background flush available for this file */
 		file->behind = 0;
-		here = 1;
+		flush_in_caller = 1;
 	}
 	pthread_mutex_unlock(&port_flusher_lock);
-	if (here)
+	if (flush_in_caller)
 	{
 		const int e = port_file_flush(file->descriptor);
 		if (e)

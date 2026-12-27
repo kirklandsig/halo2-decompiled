@@ -461,19 +461,19 @@ static int port_delete(const unsigned short *wide);
 #define PORT_O_BINARY 0x8000
 
 /* Opens the file and returns a C library file descriptor, or -1 on failure.
-   flags controls how Windows opens the file. words tells the C library
+   Windows uses flags to open the file. descriptor_flags tells the C library
    how to handle the descriptor, including text, binary and append modes.
    The caller must truncate the file if requested. *made tells the caller
    whether the file is new, so port_opened_undo can remove it if a later
    step fails and leave the disk as it was. */
-static int port_open_place(const unsigned short *wide, int flags, int words, int *made)
+static int port_open_file_descriptor(const unsigned short *wide, int flags, int descriptor_flags, int *made)
 {
 	/* a file is emptied through its handle, which needs the right to write */
 	unsigned long access = (flags & O_RDWR) ? PORT_ACCESS_READ | PORT_ACCESS_WRITE :
 		(flags & O_WRONLY) ? PORT_ACCESS_WRITE : PORT_ACCESS_READ | ((flags & O_TRUNC) ? PORT_ACCESS_WRITE : 0);
 	unsigned long disposition = !(flags & O_CREAT) ? PORT_OPEN_EXISTING : (flags & O_EXCL) ? PORT_MAKE_NEW :
 		PORT_OPEN_ALWAYS;
-	int tries = 0, place;
+	int tries = 0, descriptor;
 	for (;;)
 	{
 		unsigned long error;
@@ -490,23 +490,23 @@ static int port_open_place(const unsigned short *wide, int flags, int words, int
 			return -1;
 		}
 		*made = disposition == PORT_MAKE_NEW || (disposition == PORT_OPEN_ALWAYS && error != PORT_THERE_ALREADY);
-		place = _open_osfhandle((intptr_t)file, words);
-		if (place < 0)
+		descriptor = _open_osfhandle((intptr_t)file, descriptor_flags);
+		if (descriptor < 0)
 		{
 			NtClose(file);
 			if (*made)
 				port_delete(wide);
 			errno = EMFILE;
 		}
-		return place;
+		return descriptor;
 	}
 }
 
-/* gives an open up: its place, its file and, when it was new, its name */
-static void port_opened_undo(const unsigned short *wide, int place, int made)
+/* Close the descriptor and remove a newly created file, preserving the original error. */
+static void port_opened_undo(const unsigned short *wide, int descriptor, int made)
 {
 	int e = errno;
-	_close(place);
+	_close(descriptor);
 	if (made)
 		port_delete(wide);
 	errno = e;
@@ -515,17 +515,17 @@ static void port_opened_undo(const unsigned short *wide, int place, int made)
 int port_host_open(const char *path, int flags, int mode)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
-	int place, made = 0;
+	int descriptor, made = 0;
 	(void)mode;
 	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
 		return -1;
-	place = port_open_place(wide, flags, PORT_O_BINARY, &made);
-	if (place >= 0 && (flags & O_TRUNC) && !made && port_host_ftruncate(place, 0) != 0)
+	descriptor = port_open_file_descriptor(wide, flags, PORT_O_BINARY, &made);
+	if (descriptor >= 0 && (flags & O_TRUNC) && !made && port_host_ftruncate(descriptor, 0) != 0)
 	{
-		port_opened_undo(wide, place, made);
+		port_opened_undo(wide, descriptor, made);
 		return -1;
 	}
-	return place;
+	return descriptor;
 }
 
 /* a stream on a file opened by the layer's own rules: it may be deleted or
@@ -538,7 +538,7 @@ FILE *port_host_fopen(const char *path, const char *mode)
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
 	char plain[4];
 	int both = strchr(mode, '+') != NULL, bytes = strchr(mode, 'b') != NULL, length = 0;
-	int flags, place, made = 0;
+	int flags, descriptor, made = 0;
 	FILE *stream;
 	if (*mode != 'r' && *mode != 'w' && *mode != 'a')
 	{
@@ -556,20 +556,20 @@ FILE *port_host_fopen(const char *path, const char *mode)
 	plain[length] = 0;
 	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
 		return NULL;
-	place = port_open_place(wide, flags, (bytes ? PORT_O_BINARY : PORT_O_TEXT) | (*mode == 'a' ? PORT_O_APPEND : 0),
-		&made);
-	if (place < 0)
+	descriptor = port_open_file_descriptor(wide, flags,
+		(bytes ? PORT_O_BINARY : PORT_O_TEXT) | (*mode == 'a' ? PORT_O_APPEND : 0), &made);
+	if (descriptor < 0)
 		return NULL;
-	stream = _fdopen(place, plain);
+	stream = _fdopen(descriptor, plain);
 	if (!stream)
 	{
 		errno = EMFILE;
-		port_opened_undo(wide, place, made);
+		port_opened_undo(wide, descriptor, made);
 	}
-	else if ((flags & O_TRUNC) && !made && port_host_ftruncate(place, 0) != 0)
+	else if ((flags & O_TRUNC) && !made && port_host_ftruncate(descriptor, 0) != 0)
 	{
 		int e = errno;
-		fclose(stream); /* its place too */
+		fclose(stream); /* closes the descriptor too */
 		errno = e;
 		stream = NULL;
 	}
@@ -709,21 +709,26 @@ void port_host_folder_let_go(intptr_t lock)
 	NtClose((void *)lock);
 }
 
+/* Return true if Windows supplied the status of the file or folder this path leads to. */
+static int port_query_file_data(const unsigned short *wide, struct port_open_file_data *data)
+{
+	void *file = CreateFileW(wide, PORT_ACCESS_STATUS, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, PORT_OPEN_FOLDER_TOO, NULL);
+	int good;
+	if (file == PORT_INVALID_HANDLE)
+		return 0;
+	good = GetFileInformationByHandle(file, data);
+	NtClose(file);
+	return good;
+}
+
 int port_host_folder_identity(const char *folder, uint64_t identity[2])
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
 	struct port_open_file_data data;
-	void *file;
-	int good;
-	if (port_host_wide_name(folder, wide, PORT_HOST_WIDE_SIZE) != 0)
+	if (port_host_wide_name(folder, wide, PORT_HOST_WIDE_SIZE) != 0 || !port_query_file_data(wide, &data))
 		return -1;
-	file = CreateFileW(wide, PORT_ACCESS_STATUS, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, PORT_OPEN_FOLDER_TOO, NULL);
-	if (file == PORT_INVALID_HANDLE)
-		return -1;
-	good = GetFileInformationByHandle(file, &data) && (data.number_high || data.number_low);
-	NtClose(file);
-	if (!good)
-		return -1; /* (some network drives number no folder) */
+	if (!data.number_high && !data.number_low)
+		return -1; /* some network drives number no folder */
 	identity[0] = data.disk;
 	identity[1] = (uint64_t)data.number_high << 32 | data.number_low;
 	return 0;
@@ -841,39 +846,46 @@ ssize_t port_host_write(int handle, const void *data, size_t size)
    file's position and puts it back) */
 static pthread_mutex_t port_offset_calls = PTHREAD_MUTEX_INITIALIZER;
 
-ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset)
+/* Seek under the lock and return the old position, or release the lock and return -1 on failure. */
+static off_t port_seek_for_io(int handle, off_t offset)
 {
-	long long position;
-	int written = -1;
+	off_t position;
 	pthread_mutex_lock(&port_offset_calls);
 	position = _lseeki64(handle, 0, SEEK_CUR);
 	if (position >= 0 && _lseeki64(handle, offset, SEEK_SET) >= 0)
-	{
-		int e;
-		written = (int)write(handle, data, size);
-		e = errno;
-		_lseeki64(handle, position, SEEK_SET);
-		errno = e;
-	}
+		return position;
 	pthread_mutex_unlock(&port_offset_calls);
+	return -1;
+}
+
+/* Put the position back before unlocking, keeping the error from the read or write. */
+static void port_restore_position(int handle, off_t position)
+{
+	int e = errno;
+	_lseeki64(handle, position, SEEK_SET);
+	errno = e;
+	pthread_mutex_unlock(&port_offset_calls);
+}
+
+ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset)
+{
+	off_t position = port_seek_for_io(handle, offset);
+	ssize_t written;
+	if (position < 0)
+		return -1;
+	written = write(handle, data, size);
+	port_restore_position(handle, position);
 	return written;
 }
 
 ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset)
 {
-	long long position;
-	int got = -1;
-	pthread_mutex_lock(&port_offset_calls);
-	position = _lseeki64(handle, 0, SEEK_CUR);
-	if (position >= 0 && _lseeki64(handle, offset, SEEK_SET) >= 0)
-	{
-		int e;
-		got = (int)read(handle, data, size);
-		e = errno;
-		_lseeki64(handle, position, SEEK_SET);
-		errno = e;
-	}
-	pthread_mutex_unlock(&port_offset_calls);
+	off_t position = port_seek_for_io(handle, offset);
+	ssize_t got;
+	if (position < 0)
+		return -1;
+	got = read(handle, data, size);
+	port_restore_position(handle, position);
 	return got;
 }
 
@@ -899,14 +911,7 @@ static void port_status_from(struct stat *status, const struct port_stat64 *host
 static int port_link_status(const unsigned short *wide, struct port_file_data *data)
 {
 	struct port_open_file_data of_file;
-	void *file = CreateFileW(wide, PORT_ACCESS_STATUS, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, PORT_OPEN_FOLDER_TOO,
-		NULL);
-	int good;
-	if (file == PORT_INVALID_HANDLE)
-		return 0;
-	good = GetFileInformationByHandle(file, &of_file);
-	NtClose(file);
-	if (!good)
+	if (!port_query_file_data(wide, &of_file))
 		return 0;
 	data->attributes = of_file.attributes;
 	data->write[0] = of_file.write[0];

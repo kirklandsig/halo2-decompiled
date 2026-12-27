@@ -11,6 +11,10 @@
 /* the runtime's gamepad hooks, which a host input backend calls */
 #include "host_input.h"
 
+/* The digital button bits in host_input.h and one bit per port. */
+enum { TEST_PAD_START = 0x10, TEST_PAD_BACK = 0x20, TEST_PAD_LEFT_THUMB = 0x40, ALL_PORTS = 0xf };
+static const BYTE g_none[8] = {};
+
 /* a backend that reads when asked: before each read of a port it counts
    the call and gives the port a new state, or takes the gamepad out; it
    records the speeds it is told to send */
@@ -19,13 +23,12 @@ static unsigned short g_sent_left = 0xffff, g_sent_right = 0xffff;
 
 static void PORT_HOST_CALL backend_before_read(int port)
 {
-	static const BYTE analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 	g_reads_asked++;
 	g_last_port_asked = port;
 	if (g_unplug_on_read)
 		port_gamepad_disconnect(port);
 	else
-		port_gamepad_set_state(port, (unsigned short)g_reads_asked, analog, 0, 0, 0, 0);
+		port_gamepad_set_state(port, (unsigned short)g_reads_asked, g_none, 0, 0, 0, 0);
 }
 
 /* a call kept for one port: it counts, and notes how many backend reads
@@ -72,14 +75,23 @@ static struct
 /* Report the keyboard's state as window_player.c does. */
 static void walk_keyboard(void)
 {
-	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-	const WORD buttons = (WORD)(g_walk.key ? 16 : 0);
-	if (!g_walk.beside && port_gamepad_lend(g_walk.own, buttons, none, 0, 0, 0, 0))
+	const WORD buttons = (WORD)(g_walk.key ? TEST_PAD_START : 0);
+	if (!g_walk.beside && port_gamepad_lend(g_walk.own, buttons, g_none, 0, 0, 0, 0))
 		g_walk.beside = 1;
 	if (g_walk.beside && (g_walk.key || port_gamepad_beside_there(g_walk.own)))
-		port_gamepad_beside(g_walk.own, buttons, none, 0, 0, 0, 0);
+		port_gamepad_beside(g_walk.own, buttons, g_none, 0, 0, 0, 0);
 	if (g_walk.beside && g_walk.key)
 		g_walk.there = 1;
+}
+
+/* Connect before disconnecting so a keyboard alone on a port goes away too. */
+static void reset_ports()
+{
+	for (int port = 0; port < 4; port++)
+	{
+		port_gamepad_connect(port);
+		port_gamepad_disconnect(port);
+	}
 }
 
 /* Start with the keyboard alone in a port the game has open. */
@@ -91,11 +103,7 @@ static void walk_begins(void)
 	test_fill(&g_walk, 0, sizeof(g_walk));
 	for (i = 0; i < WALK_PADS; i++)
 		g_walk.port[i] = g_walk.last[i] = -1;
-	for (i = 0; i < 4; i++) /* nobody left in a port from the checks before */
-	{
-		port_gamepad_connect(i);
-		port_gamepad_disconnect(i);
-	}
+	reset_ports();
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
 	g_walk.own = port_gamepad_claim();
 	g_walk.there = 1;
@@ -132,7 +140,6 @@ static int walk_pad(int k)
 /* Give each pad a distinct stick position and count the pads with a port. */
 static int walk_sticks(void)
 {
-	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 	int i, held = 0;
 	test_fill(g_walk.plays, 0, sizeof(g_walk.plays));
 	for (i = 0; i < WALK_PADS; i++)
@@ -144,7 +151,7 @@ static int walk_sticks(void)
 			g_walk.wrong = "two gamepads have one port";
 		g_walk.plays[port] = i + 1;
 		held++;
-		port_gamepad_set_state(port, 0, none, (short)(1000 * (i + 1)), 0, 0, 0);
+		port_gamepad_set_state(port, 0, g_none, (short)(1000 * (i + 1)), 0, 0, 0);
 	}
 	return held;
 }
@@ -161,7 +168,7 @@ static void walk_read(int port)
 			g_walk.wrong = "an open port cannot be read";
 	if (!g_walk.wrong && state.Gamepad.sThumbLX != 1000 * g_walk.plays[port])
 		g_walk.wrong = "a port reads another gamepad's stick";
-	if (!g_walk.wrong && (state.Gamepad.wButtons & 16) != (own && g_walk.key ? 16 : 0))
+	if (!g_walk.wrong && (state.Gamepad.wButtons & TEST_PAD_START) != (own && g_walk.key ? TEST_PAD_START : 0))
 		g_walk.wrong = own ? "the key is not down in the keyboard's port, or not up" : "the key is down in a gamepad's port";
 }
 
@@ -183,7 +190,8 @@ static void walk_game(void)
 				g_walk.wrong = "the game is told of a gamepad it has open already";
 			g_walk.open[i] = XInputOpen(XDEVICE_TYPE_GAMEPAD, i, XDEVICE_NO_SLOT, NULL);
 		}
-		if (!g_walk.open[i] != !(g_walk.plays[i] || (i == g_walk.own && g_walk.there)))
+		const bool expected_open = g_walk.plays[i] || (i == g_walk.own && g_walk.there);
+		if ((g_walk.open[i] != NULL) != expected_open)
 			g_walk.wrong = i == g_walk.own ? "the keyboard's port is not open, or open with nobody there" :
 				"a gamepad's port is not open, or open with nobody there";
 		if (g_walk.open[i])
@@ -298,7 +306,7 @@ static void reads(HANDLE pad, char *found, int count)
 		XINPUT_STATE state;
 		memset(&state, 0, sizeof(state));
 		XInputGetState(pad, &state);
-		const int down = (state.Gamepad.wButtons == 0x10) + (state.Gamepad.bAnalogButtons[0] == 255) +
+		const int down = (state.Gamepad.wButtons == TEST_PAD_START) + (state.Gamepad.bAnalogButtons[0] == 255) +
 			(state.Gamepad.bAnalogButtons[6] > 100);
 		found[i] = down == 3 ? 'D' : down ? '?' : '.';
 		if (state.Gamepad.bAnalogButtons[6] > g_trigger_highest)
@@ -313,12 +321,12 @@ static void reads(HANDLE pad, char *found, int count)
    of ms milliseconds. On release it sets the trigger pressure to rest. */
 static void change(int down, unsigned long ms, BYTE rest)
 {
-	BYTE analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+	BYTE analog[8] = {};
 	if (ms)
 		Sleep(ms);
 	analog[0] = down ? 255 : 0;
 	analog[6] = down ? 200 : rest;
-	port_gamepad_set_state(2, down ? 0x10 : 0, analog, 0, 0, 0, 0);
+	port_gamepad_set_state(2, down ? TEST_PAD_START : 0, analog, 0, 0, 0, 0);
 }
 
 /* milliseconds between the end of one press and the next */
@@ -523,7 +531,7 @@ static void picture(HANDLE pad, const int *at, int until, char *found, int count
 	{
 		XINPUT_STATE state;
 		unsigned __int64 before = nanoseconds(), start;
-		BYTE analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+		BYTE analog[8] = {};
 		int down = 0, i;
 		XInputGetState(pad, &state);
 		start = nanoseconds();
@@ -532,7 +540,7 @@ static void picture(HANDLE pad, const int *at, int until, char *found, int count
 			down = !down;
 			analog[0] = down ? 255 : 0;
 			analog[6] = down ? 200 : 0;
-			port_gamepad_set_state_at(2, start + (unsigned __int64)at[i] * 1000000, down ? 0x10 : 0, analog, 0, 0, 0, 0);
+			port_gamepad_set_state_at(2, start + (unsigned __int64)at[i] * 1000000, down ? TEST_PAD_START : 0, analog, 0, 0, 0, 0);
 		}
 		if (until)
 			while (nanoseconds() - start < (unsigned __int64)until * 1000000)
@@ -553,21 +561,21 @@ static void picture(HANDLE pad, const int *at, int until, char *found, int count
 /* a button that is held, let go and pressed again within one long picture */
 static void check_let_go_between(HANDLE pad)
 {
-	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, full[8] = {255, 0, 0, 0, 0, 0, 200, 0};
+	static const BYTE full[8] = {255, 0, 0, 0, 0, 0, 200, 0};
 	char found[16];
 	for (int longer = 0; longer < 2; longer++)
 	{
 		const int up_at = longer ? 24 : 6, down_at = longer ? 43 : 24;
 		bool fit = false;
-		port_gamepad_set_state(2, 0x10, full, 0, 0, 0, 0);
+		port_gamepad_set_state(2, TEST_PAD_START, full, 0, 0, 0, 0);
 		for (int tries = 0; tries < 50 && !fit; tries++)
 		{
 			XINPUT_STATE state;
 			const unsigned __int64 before = nanoseconds();
 			XInputGetState(pad, &state);
 			const unsigned __int64 start = nanoseconds();
-			port_gamepad_set_state_at(2, start + (unsigned __int64)up_at * 1000000, 0, none, 0, 0, 0, 0);
-			port_gamepad_set_state_at(2, start + (unsigned __int64)down_at * 1000000, 0x10, full, 0, 0, 0, 0);
+			port_gamepad_set_state_at(2, start + (unsigned __int64)up_at * 1000000, 0, g_none, 0, 0, 0, 0);
+			port_gamepad_set_state_at(2, start + (unsigned __int64)down_at * 1000000, TEST_PAD_START, full, 0, 0, 0, 0);
 			while (nanoseconds() - start < 60000000)
 				Sleep(1);
 			reads(pad, found, 3);
@@ -581,25 +589,33 @@ static void check_let_go_between(HANDLE pad)
 }
 
 /* the console's pictures last 40 ms with the 50 Hz standard, unless it is told to show 60 */
-static void check_fifty(HANDLE pad)
+static void check_fifty()
 {
-	char found[16];
 	static const int early[] = {30, 36, -1}, late[] = {37, 43, -1};
-	static const char *const standard[] = {"1", "3", "3"}, *const flags[] = {"0", "0", "0x40"};
-	for (int i = 0; i < 3; i++)
+	static const char standard_60[] = "1", standard_50[] = "3", show_60[] = "0x40";
+	static const struct
 	{
-		setenv("HALO2_PORT_VIDEO_STANDARD", standard[i], 1);
-		setenv("HALO2_PORT_VIDEO_FLAGS", flags[i], 1);
-		HANDLE again = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
-		char other[16];
-		picture(again, early, 60, found, 3);
-		picture(again, late, 60, other, 3);
-		TEST_CHECK("port_gamepad_device", i == 1 ? "with the 50 Hz standard the looks are 40 ms apart" :
-			i ? "and 33.4 ms where that console shows 60" : "the looks are 33.4 ms apart",
-			!strcmp(found, i == 1 ? "..." : "D..") && !strcmp(other, i == 1 ? "D.." : "..."));
-		XInputClose(again);
+		const char *standard, *flags;
+		const char *early_reads, *late_reads;
+		const char *description;
+	} cases[] = {
+		{standard_60, "0", "D..", "...", "the looks are 33.4 ms apart"},
+		{standard_50, "0", "...", "D..", "with the 50 Hz standard the looks are 40 ms apart"},
+		{standard_50, show_60, "D..", "...", "and 33.4 ms where that console shows 60"},
+	};
+	for (const auto &sample : cases)
+	{
+		char early_reads[16], late_reads[16];
+		setenv("HALO2_PORT_VIDEO_STANDARD", sample.standard, 1);
+		setenv("HALO2_PORT_VIDEO_FLAGS", sample.flags, 1);
+		HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
+		picture(pad, early, 60, early_reads, 3);
+		picture(pad, late, 60, late_reads, 3);
+		TEST_CHECK("port_gamepad_device", sample.description,
+			!strcmp(early_reads, sample.early_reads) && !strcmp(late_reads, sample.late_reads));
+		XInputClose(pad);
 	}
-	setenv("HALO2_PORT_VIDEO_STANDARD", "1", 1);
+	setenv("HALO2_PORT_VIDEO_STANDARD", standard_60, 1);
 	setenv("HALO2_PORT_VIDEO_FLAGS", "0", 1);
 	/* XInputOpen sets the runtime's sampling interval from the video settings. */
 	XInputClose(XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL));
@@ -613,11 +629,10 @@ static void check_console_looks(HANDLE pad)
 		tap_and_hold[] = {24, 43, 72, -1}, hold[] = {20, -1}, five[] = {20, 45, 90, 110, 160, 180, 220, 240, 290, 310, -1},
 		loading[] = {100, 300, 500, 700, -1}, loading_held[] = {100, 300, 900, -1};
 	char found[16];
-	BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 	port_gamepad_device(2);
 	port_gamepad_device(4);
 	port_gamepad_device(-1);
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	port_gamepad_set_state(2, 0, g_none, 0, 0, 0, 0);
 	reads(pad, found, 2);
 
 	picture(pad, quick, 0, found, 3);
@@ -634,20 +649,20 @@ static void check_console_looks(HANDLE pad)
 	TEST_CHECK("port_gamepad_device", "a button that stays down is down at every read", !strcmp(found, "DDDD"));
 
 	check_let_go_between(pad);
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	port_gamepad_set_state(2, 0, g_none, 0, 0, 0, 0);
 	reads(pad, found, 3);
 	picture(pad, tap_and_hold, 90, found, 4);
 	TEST_CHECK("port_gamepad_device", "a tap and a hold are a press and a hold", !strcmp(found, "D.DD"));
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	port_gamepad_set_state(2, 0, g_none, 0, 0, 0, 0);
 	reads(pad, found, 3);
 	picture(pad, loading, 1100, found, 3);
 	TEST_CHECK("port_gamepad_device", "what is pressed and let go while the game reads nothing for over a second is lost, as in the "
 		"console's loading", !strcmp(found, "..."));
 	picture(pad, loading_held, 1100, found, 3);
 	TEST_CHECK("port_gamepad_device", "and what is held at its end is down", !strcmp(found, "DDD"));
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	port_gamepad_set_state(2, 0, g_none, 0, 0, 0, 0);
 	reads(pad, found, 3);
-	check_fifty(pad);
+	check_fifty();
 }
 
 static DWORD g_insertions, g_removals;
@@ -687,7 +702,7 @@ static HANDLE open_gamepad()
 {
 	port_gamepad_connect(2);
 	TEST_CHECK("XGetDeviceChanges", "a plugged-in gamepad is an insertion on its port",
-		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals) && g_insertions == 4 && g_removals == 0);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals) && g_insertions == (1u << 2) && g_removals == 0);
 	TEST_CHECK("XGetDeviceChanges", "reported once", !XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals));
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("XInputOpen", "opens a plugged-in gamepad", pad != NULL);
@@ -702,40 +717,40 @@ static HANDLE open_gamepad()
    slow frame */
 static void test_presses_between_reads(HANDLE pad)
 {
-	BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, tap[8] = {255, 0, 0, 0, 0, 0, 90, 0}, half[8] = {0, 0, 0, 0, 0, 0, 40, 0};
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	BYTE tap[8] = {255, 0, 0, 0, 0, 0, 90, 0}, half[8] = {0, 0, 0, 0, 0, 0, 40, 0};
+	port_gamepad_set_state(2, 0, g_none, 0, 0, 0, 0);
 	XInputGetState(pad, &g_state);
 	bool read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("XInputGetState", "a button let go after a read saw it is up at the next", read && g_state.Gamepad.wButtons == 0 &&
 		g_state.Gamepad.bAnalogButtons[6] == 0 && g_state.Gamepad.bAnalogButtons[7] == 0);
-	port_gamepad_set_state(2, 0x10, tap, 500, 0, 0, 0);
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	port_gamepad_set_state(2, TEST_PAD_START, tap, 500, 0, 0, 0);
+	port_gamepad_set_state(2, 0, g_none, 0, 0, 0, 0);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("XInputGetState", "buttons pressed and let go between two reads are down at the next one, each analog one at its "
-		"highest", read && g_state.Gamepad.wButtons == 0x10 && g_state.Gamepad.bAnalogButtons[0] == 255 &&
+		"highest", read && g_state.Gamepad.wButtons == TEST_PAD_START && g_state.Gamepad.bAnalogButtons[0] == 255 &&
 		g_state.Gamepad.bAnalogButtons[6] == 90 && g_state.Gamepad.bAnalogButtons[1] == 0);
 	TEST_CHECK("XInputGetState", "a stick is read where it is", g_state.Gamepad.sThumbLX == 0);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("XInputGetState", "and they are up at the one after", read && g_state.Gamepad.wButtons == 0 &&
 		g_state.Gamepad.bAnalogButtons[0] == 0 && g_state.Gamepad.bAnalogButtons[6] == 0);
-	port_gamepad_set_state(2, 0x10, tap, 0, 0, 0, 0);
+	port_gamepad_set_state(2, TEST_PAD_START, tap, 0, 0, 0, 0);
 	XInputGetState(pad, &g_state);
-	port_gamepad_set_state(2, 0x10, half, 0, 0, 0, 0);
+	port_gamepad_set_state(2, TEST_PAD_START, half, 0, 0, 0, 0);
 	XInputGetState(pad, &g_state);
 	TEST_CHECK("XInputGetState", "a trigger let half way up is read where it is", g_state.Gamepad.bAnalogButtons[6] == 40 &&
-		g_state.Gamepad.wButtons == 0x10);
-	port_gamepad_set_state(2, 0x10, tap, 0, 0, 0, 0);
-	port_gamepad_set_state(2, 0x10, half, 0, 0, 0, 0);
+		g_state.Gamepad.wButtons == TEST_PAD_START);
+	port_gamepad_set_state(2, TEST_PAD_START, tap, 0, 0, 0, 0);
+	port_gamepad_set_state(2, TEST_PAD_START, half, 0, 0, 0, 0);
 	XInputGetState(pad, &g_state);
 	TEST_CHECK("XInputGetState", "one pulled and let half way up between two reads has its pull at the next one",
 		g_state.Gamepad.bAnalogButtons[6] == 90);
 	XInputGetState(pad, &g_state);
 	TEST_CHECK("XInputGetState", "and is read where it is at the one after", g_state.Gamepad.bAnalogButtons[6] == 40);
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	port_gamepad_set_state(2, 0, g_none, 0, 0, 0, 0);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("XInputGetState", "a button held over many reads is up at the first after it is let go", read &&
 		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.bAnalogButtons[6] == 0);
-	port_gamepad_set_state(2, 0x10, tap, 0, 0, 0, 0);
+	port_gamepad_set_state(2, TEST_PAD_START, tap, 0, 0, 0, 0);
 	port_gamepad_disconnect(2);
 	port_gamepad_connect(2);
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
@@ -756,7 +771,7 @@ static void test_motors_and_removal(HANDLE pad)
 
 	port_gamepad_disconnect(2);
 	TEST_CHECK("XGetDeviceChanges", "a gamepad taken out is a removal",
-		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals) && g_insertions == 0 && g_removals == 4);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals) && g_insertions == 0 && g_removals == (1u << 2));
 	TEST_CHECK("XInputGetState", "fails once the gamepad is gone (not SUCCEEDED)", !SUCCEEDED(XInputGetState(pad, &g_state)));
 	XInputClose(pad);
 	TEST_CHECK("XInputClose", "closes the handle", XInputGetCapabilities(pad, &capabilities) != ERROR_SUCCESS);
@@ -821,12 +836,12 @@ static void test_backend_that_reads()
 	g_unplug_on_read = 1;
 	TEST_CHECK("XInputGetState", "fails when the backend finds the gamepad gone at the read", !SUCCEEDED(XInputGetState(pad, &g_state)));
 	TEST_CHECK("XGetDeviceChanges", "and the port shows a removal",
-		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals) && g_removals == 2);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals) && g_removals == (1u << 1));
 	XInputClose(pad);
 }
 
-/* the analog buttons of nothing, of a key and of a gamepad's button */
-static const BYTE g_none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, g_key[8] = {200, 0, 0, 0, 0, 0, 0, 90}, g_thumb[8] = {0, 150, 0, 0, 0, 0, 0, 120};
+/* the analog buttons of a key and of a gamepad's button */
+static const BYTE g_key[8] = {200, 0, 0, 0, 0, 0, 0, 90}, g_thumb[8] = {0, 150, 0, 0, 0, 0, 0, 120};
 
 /* Checks that a tap between reads on a shared port reaches the game
    while the player holds a button on the gamepad or a key on the keyboard. */
@@ -834,30 +849,33 @@ static void test_taps_beside(HANDLE pad)
 {
 	port_gamepad_beside(0, 0, g_none, 0, 0, 0, 0);
 	XInputGetState(pad, &g_state);
-	port_gamepad_set_state(0, 32, g_thumb, 0, 0, 0, 0);
+	port_gamepad_set_state(0, TEST_PAD_BACK, g_thumb, 0, 0, 0, 0);
 	XInputGetState(pad, &g_state);
-	port_gamepad_beside(0, 16, g_key, 0, 0, 0, 0);
+	port_gamepad_beside(0, TEST_PAD_START, g_key, 0, 0, 0, 0);
 	TEST_CHECK("port_gamepad_state_read", "a key the game has not read yet is told as such", !port_gamepad_state_read(0));
 	port_gamepad_beside(0, 0, g_none, 0, 0, 0, 0);
 	bool read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("port_gamepad_beside", "a key let go before the next read is down at it, beside a gamepad's held button",
-		read && g_state.Gamepad.wButtons == 48 && g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.bAnalogButtons[1] == 150 &&
+		read && g_state.Gamepad.wButtons == (TEST_PAD_START | TEST_PAD_BACK) &&
+		g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.bAnalogButtons[1] == 150 &&
 		g_state.Gamepad.bAnalogButtons[7] == 120);
 	TEST_CHECK("port_gamepad_state_read", "and then the game has read it", port_gamepad_state_read(0));
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("port_gamepad_beside", "and up at the one after, the gamepad's button still held", read &&
-		g_state.Gamepad.wButtons == 32 && g_state.Gamepad.bAnalogButtons[0] == 0 && g_state.Gamepad.bAnalogButtons[1] == 150);
-	port_gamepad_beside(0, 16, g_key, 0, 0, 0, 0);
+		g_state.Gamepad.wButtons == TEST_PAD_BACK && g_state.Gamepad.bAnalogButtons[0] == 0 && g_state.Gamepad.bAnalogButtons[1] == 150);
+	port_gamepad_beside(0, TEST_PAD_START, g_key, 0, 0, 0, 0);
 	XInputGetState(pad, &g_state);
 	port_gamepad_set_state(0, 0, g_none, 0, 0, 0, 0);
 	XInputGetState(pad, &g_state);
-	port_gamepad_set_state(0, 64, g_thumb, 0, 0, 0, 0);
+	port_gamepad_set_state(0, TEST_PAD_LEFT_THUMB, g_thumb, 0, 0, 0, 0);
 	port_gamepad_set_state(0, 0, g_none, 0, 0, 0, 0);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("port_gamepad_beside", "a gamepad's button tapped between two reads is down at the next one, beside a held "
-		"key", read && g_state.Gamepad.wButtons == 80 && g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.bAnalogButtons[1] == 150);
+		"key", read && g_state.Gamepad.wButtons == (TEST_PAD_START | TEST_PAD_LEFT_THUMB) &&
+		g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.bAnalogButtons[1] == 150);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
-	TEST_CHECK("port_gamepad_beside", "and up at the one after, the key still held", read && g_state.Gamepad.wButtons == 16 &&
+	TEST_CHECK("port_gamepad_beside", "and up at the one after, the key still held",
+		read && g_state.Gamepad.wButtons == TEST_PAD_START &&
 		g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.bAnalogButtons[1] == 0);
 }
 
@@ -871,30 +889,36 @@ static void test_keyboard_beside()
 	TEST_CHECK("port_gamepad_beside", "the keyboard alone plugs its port in", port_gamepad_beside_there(0) &&
 		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals) && g_insertions == 1 && g_removals == 0);
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
-	port_gamepad_beside(0, 16, g_key, 0, 32767, 0, 0);
+	port_gamepad_beside(0, TEST_PAD_START, g_key, 0, 32767, 0, 0);
 	bool read = pad != NULL && SUCCEEDED(XInputGetState(pad, &g_state));
-	TEST_CHECK("port_gamepad_beside", "and the game reads its keys", read && g_state.Gamepad.wButtons == 16 &&
+	TEST_CHECK("port_gamepad_beside", "and the game reads its keys", read && g_state.Gamepad.wButtons == TEST_PAD_START &&
 		g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.sThumbLY == 32767);
 	TEST_CHECK("port_gamepad_beside", "a gamepad that comes gets the keyboard's port, and the game, which has it open, is "
 		"told of no change", port_gamepad_claim() == 0 && !XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals));
 	test_taps_beside(pad);
-	port_gamepad_beside(0, 16, g_key, 0, 32767, 0, 0);
-	port_gamepad_set_state(0, 32, g_thumb, 9000, 0, -8000, 0);
+	port_gamepad_beside(0, TEST_PAD_START, g_key, 0, 32767, 0, 0);
+	port_gamepad_set_state(0, TEST_PAD_BACK, g_thumb, 9000, 0, -8000, 0);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("port_gamepad_beside", "the game reads both: every button, the further push of each",
-		read && g_state.Gamepad.wButtons == 48 && g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.bAnalogButtons[1] == 150 &&
+		read && g_state.Gamepad.wButtons == (TEST_PAD_START | TEST_PAD_BACK) &&
+		g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.bAnalogButtons[1] == 150 &&
 		g_state.Gamepad.bAnalogButtons[7] == 120 && g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 32767 &&
 		g_state.Gamepad.sThumbRX == -8000);
+	port_gamepad_set_state(0, TEST_PAD_BACK, g_thumb, -32768, 0, 0, 30000);
+	port_gamepad_beside(0, TEST_PAD_START, g_key, 16384, -16384, -16000, 16000);
+	TEST_CHECK("port_gamepad_beside", "stick pushes add both axis magnitudes and a tie keeps the gamepad",
+		SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.sThumbLX == -32768 && g_state.Gamepad.sThumbLY == 0 &&
+		g_state.Gamepad.sThumbRX == -16000 && g_state.Gamepad.sThumbRY == 16000);
 	port_gamepad_disconnect(0);
 	TEST_CHECK("port_gamepad_beside", "the gamepad pulled out takes the keyboard along: a removal, and no state",
 		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals) && g_insertions == 0 && g_removals == 1 &&
 		!SUCCEEDED(XInputGetState(pad, &g_state)) && !port_gamepad_beside_there(0));
 	XInputClose(pad);
-	port_gamepad_beside(0, 16, g_none, 0, 0, 0, 0);
+	port_gamepad_beside(0, TEST_PAD_START, g_none, 0, 0, 0, 0);
 	read = XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals) && g_insertions == 1 && g_removals == 0;
 	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("port_gamepad_beside", "its next key plugs it in again, and the game reads that key and nothing the "
-		"gamepad held", read && pad != NULL && SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.wButtons == 16 &&
+		"gamepad held", read && pad != NULL && SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.wButtons == TEST_PAD_START &&
 		g_state.Gamepad.bAnalogButtons[1] == 0 && g_state.Gamepad.sThumbRX == 0);
 	XInputClose(pad);
 }
@@ -920,14 +944,14 @@ static void test_going_away(HANDLE pad)
 	g_feedback.Rumble.wLeftMotorSpeed = 111;
 	g_feedback.Rumble.wRightMotorSpeed = 222;
 	XInputSetState(pad, &g_feedback);
-	port_gamepad_set_state(1, 16, g_held, 0, 32767, 0, -9000);
+	port_gamepad_set_state(1, TEST_PAD_START, g_held, 0, 32767, 0, -9000);
 	bool read = pad != NULL && SUCCEEDED(XInputGetState(pad, &g_state));
-	TEST_CHECK("port_gamepad_away", "(the game reads the gamepad)", read && g_state.Gamepad.wButtons == 16);
+	TEST_CHECK("port_gamepad_away", "(the game reads the gamepad)", read && g_state.Gamepad.wButtons == TEST_PAD_START);
 	int sends = g_sends_asked;
-	port_gamepad_away(15);
+	port_gamepad_away(ALL_PORTS);
 	TEST_CHECK("port_gamepad_away", "the player away from every gamepad: the motors are sent a stop before the call "
 		"returns", g_sends_asked == sends + 1 && g_sent_left == 0 && g_sent_right == 0);
-	port_gamepad_away(15);
+	port_gamepad_away(ALL_PORTS);
 	TEST_CHECK("port_gamepad_away", "told again: nothing is sent", g_sends_asked == sends + 1);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("port_gamepad_away", "the gamepad is there with every button and stick let go", read &&
@@ -939,16 +963,16 @@ static void test_going_away(HANDLE pad)
 static HANDLE test_while_away(HANDLE pad)
 {
 	port_gamepad_set_state(1, 0, g_none, 0, 0, 0, 0);
-	port_gamepad_set_state(1, 32, g_held, 0, 32767, 0, 0);
-	port_gamepad_set_state(1, 16, g_none, 0, 32767, 0, 0);
+	port_gamepad_set_state(1, TEST_PAD_BACK, g_held, 0, 32767, 0, 0);
+	port_gamepad_set_state(1, TEST_PAD_START, g_none, 0, 32767, 0, 0);
 	XInputSetState(pad, &g_feedback);
 	port_gamepad_rumble(1, &g_left, &g_right);
 	TEST_CHECK("port_gamepad_away", "a speed the game asks for meanwhile stays off", g_left == 0 && g_right == 0);
 	port_gamepad_connect(2);
-	port_gamepad_set_state(2, 16, g_held, 0, 32767, 0, 0);
+	port_gamepad_set_state(2, TEST_PAD_START, g_held, 0, 32767, 0, 0);
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
 	HANDLE other = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
-	bool read = g_insertions == 4 && other != NULL && SUCCEEDED(XInputGetState(other, &g_state));
+	bool read = g_insertions == (1u << 2) && other != NULL && SUCCEEDED(XInputGetState(other, &g_state));
 	TEST_CHECK("port_gamepad_away", "a gamepad that comes meanwhile is plugged in, and away too", read &&
 		memcmp(&g_state.Gamepad, &g_empty.Gamepad, sizeof(g_state.Gamepad)) == 0);
 	return other;
@@ -957,7 +981,7 @@ static HANDLE test_while_away(HANDLE pad)
 static void test_coming_back(HANDLE pad, HANDLE other)
 {
 	int sends = g_sends_asked;
-	port_gamepad_away(4);
+	port_gamepad_away(1u << 2);
 	port_gamepad_rumble(1, &g_left, &g_right);
 	TEST_CHECK("port_gamepad_away", "back at the first gamepad: its motors run as the game asks", g_left == 111 &&
 		g_right == 222 && g_sends_asked == sends + 1 && g_sent_left == 111);
@@ -968,11 +992,11 @@ static void test_coming_back(HANDLE pad, HANDLE other)
 	read = SUCCEEDED(XInputGetState(other, &g_state));
 	TEST_CHECK("port_gamepad_away", "the other one is still away", read && g_state.Gamepad.sThumbLY == 0);
 	port_gamepad_set_state(1, 0, g_none, 0, 0, 0, 0);
-	port_gamepad_set_state(1, 16, g_none, 0, 0, 0, 0);
+	port_gamepad_set_state(1, TEST_PAD_START, g_none, 0, 0, 0, 0);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
-	TEST_CHECK("port_gamepad_away", "the button let go and pressed again is", read && g_state.Gamepad.wButtons == 16);
+	TEST_CHECK("port_gamepad_away", "the button let go and pressed again is", read && g_state.Gamepad.wButtons == TEST_PAD_START);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
-	TEST_CHECK("port_gamepad_away", "and stays down while it is held", read && g_state.Gamepad.wButtons == 16);
+	TEST_CHECK("port_gamepad_away", "and stays down while it is held", read && g_state.Gamepad.wButtons == TEST_PAD_START);
 }
 
 /* a real gamepad is looked at as the game reads it: a button that went down after the last read is held over all the
@@ -982,17 +1006,17 @@ static void test_device_away(HANDLE pad)
 	port_gamepad_set_state(1, 0, g_none, 0, 0, 0, 0);
 	port_gamepad_device(1);
 	XInputGetState(pad, &g_state);
-	port_gamepad_away(6);
-	port_gamepad_set_state(1, 16, g_none, 0, 32767, 0, 0);
-	port_gamepad_away(4);
+	port_gamepad_away((1u << 1) | (1u << 2));
+	port_gamepad_set_state(1, TEST_PAD_START, g_none, 0, 32767, 0, 0);
+	port_gamepad_away(1u << 2);
 	bool read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("port_gamepad_away", "a real gamepad whose button went down since the last read: it is not the game's, the "
 		"stick is", read && g_state.Gamepad.wButtons == 0 && g_state.Gamepad.sThumbLY == 32767);
 	port_gamepad_set_state(1, 0, g_none, 0, 0, 0, 0);
 	XInputGetState(pad, &g_state);
-	port_gamepad_set_state(1, 16, g_none, 0, 0, 0, 0);
+	port_gamepad_set_state(1, TEST_PAD_START, g_none, 0, 0, 0, 0);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
-	TEST_CHECK("port_gamepad_away", "let go and pressed again it is", read && g_state.Gamepad.wButtons == 16);
+	TEST_CHECK("port_gamepad_away", "let go and pressed again it is", read && g_state.Gamepad.wButtons == TEST_PAD_START);
 }
 
 static void test_away()
@@ -1059,9 +1083,9 @@ static HANDLE test_fourth_while_away(int own)
 	port_gamepad_lend(own, 0, g_none, 0, 0, 0, 0);
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, own, XDEVICE_NO_SLOT, NULL);
-	port_gamepad_away(15u & ~(1u << own));
+	port_gamepad_away(ALL_PORTS & ~(1u << own));
 	bool read = port_gamepad_claim() == own;
-	port_gamepad_set_state(own, 32, g_thumb, 0, 0, -8000, 0);
+	port_gamepad_set_state(own, TEST_PAD_BACK, g_thumb, 0, 0, -8000, 0);
 	read = read && pad != NULL && SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("port_gamepad_lend", "one that comes while the player is in another program is away too", read &&
 		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.bAnalogButtons[1] == 0 && g_state.Gamepad.sThumbRX == 0);
@@ -1077,11 +1101,7 @@ static HANDLE test_fourth_while_away(int own)
 static void test_lent_port()
 {
 	int own, i, ports = 1;
-	for (i = 0; i < 4; i++)
-	{
-		port_gamepad_connect(i);
-		port_gamepad_disconnect(i);
-	}
+	reset_ports();
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
 	own = port_gamepad_claim();
 	TEST_CHECK("port_gamepad_lend", "a keyboard has its port to itself while none needs it", own == 0 &&
@@ -1089,21 +1109,23 @@ static void test_lent_port()
 	for (i = 1; i < 4; i++)
 		ports = ports && port_gamepad_claim() == i;
 	TEST_CHECK("port_gamepad_lend", "three gamepads get the other ports, and it is still alone in its own", ports &&
-		!port_gamepad_lend(own, 16, g_key, 0, 32767, 0, 0) && !port_gamepad_beside_there(own));
+		!port_gamepad_lend(own, TEST_PAD_START, g_key, 0, 32767, 0, 0) && !port_gamepad_beside_there(own));
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, own, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("port_gamepad_lend", "a fourth gamepad comes in there, and the game, which has it open, is told of no change",
 		port_gamepad_claim() == own && port_gamepad_beside_there(own) && !XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals));
-	port_gamepad_set_state(own, 32, g_thumb, 0, 0, -8000, 0);
+	port_gamepad_set_state(own, TEST_PAD_BACK, g_thumb, 0, 0, -8000, 0);
 	bool read = pad != NULL && SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("port_gamepad_lend", "the key held as it came is still held, beside the gamepad's button", read &&
-		g_state.Gamepad.wButtons == 48 && g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.bAnalogButtons[1] == 150 &&
+		g_state.Gamepad.wButtons == (TEST_PAD_START | TEST_PAD_BACK) &&
+		g_state.Gamepad.bAnalogButtons[0] == 200 && g_state.Gamepad.bAnalogButtons[1] == 150 &&
 		g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.sThumbRX == -8000);
 	TEST_CHECK("port_gamepad_lend", "the keyboard is told so, and nothing it says as the owner reaches the gamepad's state",
-		port_gamepad_lend(own, 0, g_none, 0, 0, 0, 0) && SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.wButtons == 48);
+		port_gamepad_lend(own, 0, g_none, 0, 0, 0, 0) && SUCCEEDED(XInputGetState(pad, &g_state)) &&
+		g_state.Gamepad.wButtons == (TEST_PAD_START | TEST_PAD_BACK));
 	port_gamepad_beside(own, 0, g_none, 0, 0, 0, 0);
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
-	TEST_CHECK("port_gamepad_lend", "its keys go up beside it", read && g_state.Gamepad.wButtons == 32 &&
+	TEST_CHECK("port_gamepad_lend", "its keys go up beside it", read && g_state.Gamepad.wButtons == TEST_PAD_BACK &&
 		g_state.Gamepad.bAnalogButtons[0] == 0 && g_state.Gamepad.bAnalogButtons[1] == 150);
 	TEST_CHECK("port_gamepad_lend", "a fifth gamepad gets none", port_gamepad_claim() == -1);
 	port_gamepad_disconnect(own);
@@ -1127,11 +1149,7 @@ static void test_lent_port()
    between two of the keyboard's states (window_player.c gives one a picture). That port, or -1 */
 static int fourth_passes()
 {
-	for (int i = 0; i < 4; i++) /* nobody left from the check before */
-	{
-		port_gamepad_connect(i);
-		port_gamepad_disconnect(i);
-	}
+	reset_ports();
 	const int own = port_gamepad_claim();
 	port_gamepad_lend(own, 0, g_none, 0, 0, 0, 0);
 	for (int i = 0; i < 3; i++)
@@ -1146,11 +1164,11 @@ static void test_fourth_passes()
 {
 	int own = fourth_passes();
 	TEST_CHECK("port_gamepad_lend", "a fourth gamepad comes and goes between two of the keyboard's states: the next one is told",
-		own >= 0 && port_gamepad_lend(own, 16, g_key, 0, 0, 0, 0));
-	port_gamepad_beside(own, 16, g_key, 0, 0, 0, 0);
+		own >= 0 && port_gamepad_lend(own, TEST_PAD_START, g_key, 0, 0, 0, 0));
+	port_gamepad_beside(own, TEST_PAD_START, g_key, 0, 0, 0, 0);
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, own, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("port_gamepad_lend", "and the player's key plugs the keyboard in again", pad != NULL &&
-		SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.wButtons == 16);
+		SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.wButtons == TEST_PAD_START);
 	XInputClose(pad);
 
 	own = fourth_passes();

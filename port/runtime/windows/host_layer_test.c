@@ -1518,6 +1518,9 @@ static void test_full_disk(const char *root)
 	TEST_CHECK("write", "gives the part that a disk took as it filled up", good && fd >= 0 && write(fd, "12345678", 8) == 5);
 	errno = 0;
 	TEST_CHECK("write", "and fails for want of room after it (ENOSPC)", write(fd, "678", 3) < 0 && errno == ENOSPC);
+	errno = 0;
+	TEST_CHECK("pwrite", "a full disk leaves the write error and the original position",
+		pwrite(fd, "x", 1, 0) == -1 && errno == ENOSPC && lseek(fd, 0, SEEK_CUR) == 5);
 	port_strict_room = -1;
 	TEST_CHECK("write", "the rest goes behind that part once there is room", write(fd, "678", 3) == 3 &&
 		pread(fd, back, sizeof(back), 0) == 8 && memcmp(back, "12345678", 8) == 0);
@@ -1929,6 +1932,13 @@ static void test_strings(void)
 {
 	static const char block[] = "name\0value\0";
 	char text[16] = "abcdefgh";
+	char words[] = " ,one,, two, ", rest[] = "a,b", *next, *word;
+	word = strtok_r(words, " ,", &next);
+	TEST_CHECK("strtok_r", "skips leading and repeated separators", word && !strcmp(word, "one") &&
+		(word = strtok_r(NULL, " ,", &next)) && !strcmp(word, "two") && !strtok_r(NULL, " ,", &next));
+	word = strtok_r(rest, "", &next);
+	TEST_CHECK("strtok_r", "with no separators the whole string is one word",
+		word && !strcmp(word, "a,b") && !strtok_r(NULL, "", &next));
 	memmove(text + 2, text, 6);
 	TEST_CHECK("memmove", "copies overlapping bytes", memcmp(text, "ababcdef", 8) == 0);
 	TEST_CHECK("strstr", "finds a part, or NULL", strstr("gamepad library", "pad") != NULL &&
@@ -2118,6 +2128,10 @@ static void test_read_at(const char *path)
 	TEST_CHECK("O_NONBLOCK", "an open of a plain file with it succeeds", fd >= 0);
 	TEST_CHECK("pread", "reads at the offset and leaves the file's position", moved && got && stayed);
 	TEST_CHECK("pread", "gives fewer bytes at the file's end, 0 past it", short_read && past_end);
+	errno = 0;
+	TEST_CHECK("pread", "a negative offset fails without moving the position or blocking the next read",
+		fd >= 0 && pread(fd, bytes, 1, -1) == -1 && errno != 0 && lseek(fd, 0, SEEK_CUR) == length &&
+		pread(fd, bytes, 3, 5) == 3 && memcmp(bytes, "one", 3) == 0);
 	if (fd >= 0)
 		close(fd);
 }
