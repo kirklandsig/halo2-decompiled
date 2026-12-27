@@ -1,4 +1,5 @@
-/* Facing and cover at a firing position, including positions on moving objects. */
+/* Facing and cover at a firing position, including positions on moving objects.
+   An s_reference selects a position in a scenario zone or a set of positions on an object. */
 
 #ifndef FIRING_POSITION_GEOMETRY_H
 #define FIRING_POSITION_GEOMETRY_H

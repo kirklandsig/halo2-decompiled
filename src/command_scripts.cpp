@@ -64,6 +64,7 @@ enum
 	k_maximum_joint_cs_participants = 10,
 	k_cs_alert_limit_disabled = 10,
 	k_recording_name_stride = 0x28,
+	k_cs_default_grenade_throw_selector = 0,
 	k_cs_grenade_throw_selector_count = 3,
 	k_dialogue_adopted_priority = 14,
 	k_follow_request_ticks = 1,
@@ -1083,6 +1084,7 @@ short command_script_step_behavior(long actor_index, long behavior_parameters, l
 	{
 		short status;
 
+		// A finished or failed order lets the thread issue another order on this tick.
 		if (cs->state == _script_state_running_order)
 		{
 			status = command_script_visit_participants(actor_index, command_script_update_order, cs_index);
@@ -1295,6 +1297,7 @@ bool command_script_set_move_goal(long actor_index, long cs_index)
 
 	bool can_pass_through = cs->type == _script_order_move_to_and_pass || cs->type == _script_order_fly_through;
 
+	// Flight orders use the point directly. Ground orders also need its pathfinding sector.
 	actor->ignores_obstacles = cs->ignores_obstacles;
 	switch (cs->type)
 	{
@@ -1950,7 +1953,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				unit_give_grenades(actor->unit_index, grenade_settings->grenade_type, 1);
 				cs->is_throw_prepared = false;
 				cs->grenade_target = target_point->position;
-				cs->grenade_throw_selector = 0;
+				cs->grenade_throw_selector = k_cs_default_grenade_throw_selector;
 				short throw_selector = command->selector;
 				if (throw_selector >= 0 && throw_selector < k_cs_grenade_throw_selector_count)
 				{

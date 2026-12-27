@@ -2,6 +2,7 @@
 /* The dynamic lights: how they are made for the scenario, for object attachments and for effects, how their
    place, color and radius follow their object, which clusters (regions) of the level they reach, and the shape
    and the projections from which they are drawn. The partition lists the lights that reach each cluster.
+   A marker gives a position and orientation on a model where a light can attach.
    Start at lights_advance_tick, near the end. For drawing, lights_update_distance_fades adjusts
    brightness and shadows for the camera and light_submit_lens_flare queues flares and beams. */
 
@@ -654,6 +655,7 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 	point3f *origin = &shape->origin;
 	shape->origin_offset = 0.0f;
 	*origin = frame->position;
+	// Extending the sides of a widening beam backward locates the tip of its cone.
 	if (shape->kind == _light_kind_widening && cone->slope.i > k_light_minimum_slope)
 	{
 		shape->origin_offset = shape->cone.width / cone->slope.i * 0.5f;
@@ -1209,8 +1211,8 @@ void __stdcall light_connect_to_map(long light_index)
 	if (attachment_index != (word)NONE)
 	{
 		long marker_name = object_definition_attachment_marker(owner_index, attachment_index);
-		bool uses_weapon_marker = (definition->flags_low & k_light_in_first_person_flag) != 0;
-		if (uses_weapon_marker &&
+		bool try_first_person_marker = (definition->flags_low & k_light_in_first_person_flag) != 0;
+		if (try_first_person_marker &&
 			first_person_weapon_get_marker(owner_index, marker_name, &light->frame.position, &light->frame.forward, &light->frame.up))
 		{
 			light_offset_point(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
@@ -1459,13 +1461,13 @@ void __stdcall light_update_color_and_intensity(long light_index)
 	light->camouflage_fade = 0.0f;
 	if (object)
 	{
-		s_unit_record *parent = UNIT_RECORD_AT(object_get_root(object_index));
+		s_unit_record *root = UNIT_RECORD_AT(object_get_root(object_index));
 		// The definition is looked up again here to match the original's code.
-		if (((1 << parent->object_type) & k_object_unit_mask) && parent->camouflage_strength > 0.0f &&
+		if (((1 << root->object_type) & k_object_unit_mask) && root->camouflage_strength > 0.0f &&
 			!(((s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes)->flags_low &
 				k_light_ignores_camouflage_flag))
 		{
-			real fade = PIN(parent->camouflage_strength, 0.0f, 1.0f);
+			real fade = PIN(root->camouflage_strength, 0.0f, 1.0f);
 			light->camouflage_fade = fade;
 			real scale = 1.0f - fade;
 			light->primary_color.red *= scale;

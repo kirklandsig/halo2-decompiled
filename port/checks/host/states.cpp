@@ -378,7 +378,7 @@ STATES_OWN_SEED(void, effect_on_node,
 		real b, point3f const *origin, vector3f const *direction, bool follows),
 	(owner, a, tag, object, node, count, markers, b, origin, direction, follows), 1)
 STATES_OWN_SEED(void, effect_moving,
-	"?effect_new_moving_at_markers@@YIXPBUs_effect_owner@@PBTvector3f@@JPAUs_effect_marker@@JJMMPBTpoint3f@@1J@Z",
+	"?effect_new_at_markers_with_velocity@@YIXPBUs_effect_owner@@PBTvector3f@@JPAUs_effect_marker@@JJMMPBTpoint3f@@1J@Z",
 	(struct s_effect_owner const *owner, vector3f const *velocity, long count, struct s_effect_marker *markers, long tag,
 		long object, real a, real b, point3f const *origin, vector3f const *direction, long mode),
 	(owner, velocity, count, markers, tag, object, a, b, origin, direction, mode), 1)

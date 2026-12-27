@@ -42,6 +42,7 @@
 #include "havok_components.h"
 #include "game_allegiances.h"
 #include "collision_queries.h"
+#include "collision_result.h"
 #include "character_physics_move.h"
 #include "game_engine_defaults.h"
 #include "object_base_type.h"
@@ -800,34 +801,6 @@ void __stdcall creature_late_update(long object_index)
 	}
 }
 
-// The trace takes an s_biped_ground_collision pointer. This view names the hit location,
-// region, node and material used for damage. See s_collision_test_result in collision_result.h
-// for the full record. unknown14 holds the start location. unknown34 holds the rest of the
-// plane and the fog plane and geometry instance indices. unknown48 holds the BSP key,
-// surface references and surface flags.
-struct s_creature_path_collision
-{
-	long hit_kind;
-	real hit_fraction;
-	point3f point;
-	byte unknown14[8];
-	s_location end_location;
-	short material_type;
-	byte unknown26[2];
-	vector3f normal;
-	byte unknown34[0xc];
-	long object_index;
-	short region_index;
-	short node_index;
-	byte unknown48[0x12];
-	short bsp_material_index;
-};
-
-CHECK_SIZE(s_creature_path_collision, 0x5c);
-CHECK_OFFSET(s_creature_path_collision, normal, 0x28);
-CHECK_OFFSET(s_creature_path_collision, object_index, 0x40);
-CHECK_OFFSET(s_creature_path_collision, bsp_material_index, 0x5a);
-
 // Returns the sum of the squared j and k components. The caller adds the squared i component last
 // to preserve the rounding of the strike speed.
 static __inline real squared_length_jk(vector3f const *vector)
@@ -889,24 +862,25 @@ long creature_strike_enemy_in_path(long creature_index)
 				if (!TEST_FIELD_BIT(candidate->body_depleted)
 					&& game_is_team_hostile(creature->team, candidate->team))
 				{
-					s_creature_path_collision collision;
+					s_collision_test_result collision;
 					collision.material_type = NONE;
+					// The trace takes the biped ground probe view of the same result.
 					if (collision_trace_object_list(k_collision_units_both_directions_mask,
 						(s_biped_ground_collision *)&collision, candidate_index,
-						&creature->bounds_center, &movement, NONE, NONE) && collision.hit_kind == _collision_hit_object)
+						&creature->bounds_center, &movement, NONE, NONE) && collision.type == _collision_hit_object)
 					{
 						s_object_header_datum *hit_header = (s_object_header_datum *)(g_object_headers->data +
-							(collision.object_index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum));
-						if (hit_header->type == _object_kind_biped && closest_fraction > collision.hit_fraction)
+							(collision.struck_object_index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum));
+						if (hit_header->type == _object_kind_biped && closest_fraction > collision.t)
 						{
-							target_index = collision.object_index;
+							target_index = collision.struck_object_index;
 							target_node = collision.node_index;
 							target_region = collision.region_index;
 							target_material_index = collision.bsp_material_index;
 							hit_point = collision.point;
-							hit_normal = collision.normal;
+							hit_normal = collision.plane.n;
 							hit_location = collision.end_location;
-							closest_fraction = collision.hit_fraction;
+							closest_fraction = collision.t;
 						}
 					}
 				}

@@ -348,7 +348,7 @@ public:
 
 	/* Returns true if this machine can keep the entity when it becomes the host.
 	   The entity must have an object and accept_object must accept it. */
-	virtual bool is_valid(s_simulation_entity *entity);
+	virtual bool accept_on_host_change(s_simulation_entity *entity);
 
 	/* The entity methods above call these methods to work with the live object, choose how to encode
 	   positions and read or write the entity's local smoothing state. */

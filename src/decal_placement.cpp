@@ -785,7 +785,7 @@ PRIVATE __forceinline void decal_point_to_world(transform4x3f const *matrix,
 }
 
 // Turns and scales a direction from the surface frame into the coordinates used for clipping.
-PRIVATE __forceinline void decal_vector_to_world(transform4x3f const *matrix,
+PRIVATE __forceinline void decal_vector_from_surface_frame(transform4x3f const *matrix,
 	vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -803,7 +803,7 @@ PRIVATE __forceinline void decal_vector_to_world(transform4x3f const *matrix,
 }
 
 // Undoes the scale and rotation to express a direction in the surface frame.
-PRIVATE __forceinline void decal_vector_to_local(transform4x3f const *matrix,
+PRIVATE __forceinline void decal_vector_to_surface_frame(transform4x3f const *matrix,
 	vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -931,7 +931,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 			transform4x3f basis;
 			matrix4x3_on_plane(&placement->plane, &basis);
 			vector3f local;
-			decal_vector_to_local(&basis, direction, &local);
+			decal_vector_to_surface_frame(&basis, direction, &local);
 			long selected = k_decal_snap_positive_y;
 			real minimum = FLT_MAX;
 			for (long k = 0; k < k_decal_snap_direction_count; ++k)
@@ -955,8 +955,8 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 				perpendicular.i = (real)g_decal_snap_axis_y_table[selected];
 				perpendicular.j = (real)-g_decal_snap_axis_x_table[selected];
 				perpendicular.k = 0.0f;
-				decal_vector_to_world(&basis, &tangent, &tangent);
-				decal_vector_to_world(&basis, &perpendicular, &perpendicular);
+				decal_vector_from_surface_frame(&basis, &tangent, &tangent);
+				decal_vector_from_surface_frame(&basis, &perpendicular, &perpendicular);
 			}
 			else
 			{

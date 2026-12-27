@@ -98,16 +98,16 @@ enum
 #define k_collision_sphere_query_padding 0.0625f
 #define k_sphere_fit_normal_threshold 0.01f
 
-// Tells whether a geometry instance takes part in a collision query. Its section's last surface must be collidable.
+// Tells whether a geometry instance takes part in a collision query. The last surface in its collision tree must be collidable.
 // If the level has pathfinding data, k_collision_require_pathfinding_flag also requires an owner index for
 // this instance in the first block.
 // @retail 0x1689b0
-bool collision_instance_passes_filter(s_structure_instance_definition const *section, long instance_index, dword flags)
+bool collision_instance_passes_filter(s_structure_instance_definition const *definition, long instance_index, dword flags)
 {
 	bool valid = true;
 
-	if (section->bsp.surface_count <= 0 ||
-		(section->bsp.surfaces[section->bsp.surface_count - 1].flags_and_material & k_collision_surface_non_collidable_flag))
+	if (definition->bsp.surface_count <= 0 ||
+		(definition->bsp.surfaces[definition->bsp.surface_count - 1].flags_and_material & k_collision_surface_non_collidable_flag))
 	{
 		valid = false;
 	}
@@ -320,7 +320,7 @@ bool __stdcall collision_point_inside_objects(long object_index, bool skip_test,
 	return false;
 }
 
-// Returns the collision BSP that a result refers to: the level, an instance's section, or an object's
+// Returns the collision BSP that a result refers to: the level, an instance's definition, or an object's
 // collision model. It is null for the other result types.
 // @retail 0x168ce0
 inline void *collision_reference_get_data(s_collision_test_result const *reference)
@@ -362,10 +362,10 @@ bool collision_point_inside_instance(long instance_index, point3f const *point, 
 	bool result = false;
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_structure_geometry_instance *instance = &bsp->instances[instance_index];
-	s_structure_instance_definition *section =
+	s_structure_instance_definition *definition =
 		TABLE_ENTRY(s_structure_instance_definition, bsp->instance_definitions, instance->definition_index);
 
-	if (collision_instance_passes_filter(section, instance_index, flags))
+	if (collision_instance_passes_filter(definition, instance_index, flags))
 	{
 		vector3f delta;
 
@@ -375,7 +375,7 @@ bool collision_point_inside_instance(long instance_index, point3f const *point, 
 			point3f local_point;
 
 			matrix4x3_unapply_point(&instance->transform, point, &local_point);
-			if (bsp3d_find_leaf(&section->bsp, 0 /* root */, &local_point) == NONE)
+			if (bsp3d_find_leaf(&definition->bsp, 0 /* root */, &local_point) == NONE)
 				result = true;
 		}
 	}
@@ -1119,9 +1119,9 @@ void collision_gather_instance_shapes(long instance_index, dword flags, point3f 
 	real const &query_radius = radius;
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_structure_geometry_instance *instance = &bsp->instances[instance_index];
-	s_structure_instance_definition *section =
+	s_structure_instance_definition *definition =
 		TABLE_ENTRY(s_structure_instance_definition, bsp->instance_definitions, instance->definition_index);
-	if (collision_instance_passes_filter(section, instance_index, flags))
+	if (collision_instance_passes_filter(definition, instance_index, flags))
 	{
 		// Skip distant instances before searching their surfaces.
 		real extent = instance->radius + query_radius;
@@ -1162,7 +1162,7 @@ void collision_gather_instance_shapes(long instance_index, dword flags, point3f 
 			// Expand the touched features back in world space.
 			// The sphere query reads the instance's intact bits in 32-bit words.
 			s_bsp_sphere_hits hits;
-			s_bsp3d const *geometry = &section->bsp;
+			s_bsp3d const *geometry = &definition->bsp;
 			if (collision_bsp_sphere_gather_hits(geometry, s_breakable_surface_slot_tables::k_instance_breakable_surface_limit,
 				(dword const *)breakable_surface_intact_mask(instance_index), &local_point, scale * query_radius, &hits))
 				collision_bsp_expand_sphere_hits(&hits, (s_collision_bsp_geometry const *)geometry,
@@ -1180,9 +1180,9 @@ bool collision_trace_instance(long instance_index, dword flags, dword test_flags
 	bool found = false;
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_structure_geometry_instance *instance = &bsp->instances[instance_index];
-	s_structure_instance_definition *section =
+	s_structure_instance_definition *definition =
 		TABLE_ENTRY(s_structure_instance_definition, bsp->instance_definitions, instance->definition_index);
-	if (collision_instance_passes_filter(section, instance_index, flags) &&
+	if (collision_instance_passes_filter(definition, instance_index, flags) &&
 		segment_intersects_sphere(point, vector, &instance->center, instance->radius))
 	{
 		transform4x3f inverse;
@@ -1192,7 +1192,8 @@ bool collision_trace_instance(long instance_index, dword flags, dword test_flags
 		sweep_transform_point(&inverse, point, &local_point);
 		sweep_transform_vector(&inverse, vector, &local_vector);
 		s_bsp_trace_result hit;
-		if (collision_bsp_trace_segment(test_flags, (s_collision_surface_list *)&section->bsp, &hit, collision->t,
+		// The segment test takes the surface list view of the collision tree.
+		if (collision_bsp_trace_segment(test_flags, (s_collision_surface_list *)&definition->bsp, &hit, collision->t,
 			s_breakable_surface_slot_tables::k_instance_breakable_surface_limit, breakable_surface_intact_mask(instance_index),
 			&local_point, &local_vector))
 		{

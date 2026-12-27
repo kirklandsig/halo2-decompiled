@@ -1556,7 +1556,7 @@ void effect_new_on_object_node(
 // The optional velocity adds to the launch velocity of objects and of particles that inherit it.
 // The markers stay in place. marker_name replaces _marker_effect_given_at_start in the effect's tag.
 // @retail 0x176ad0
-void effect_new_moving_at_markers(
+void effect_new_at_markers_with_velocity(
 	s_effect_owner const *owner, vector3f const *velocity, long marker_count, s_effect_marker *markers,
 	long tag_index, long marker_name, real scale_a, real scale_b, point3f const *tint_color,
 	vector3f const *direction, long creation_mode)
@@ -1889,7 +1889,7 @@ void effect_emit_particle_system(
 	dword color_b = effect->color_b;
 	spawn.elapsed_seconds = elapsed_seconds;
 	spawn.step_seconds = step_seconds;
-	spawn.location_index = particle_system->location_index;
+	spawn.location_index = particle_system->first_location_index;
 	{
 		s_effect_particle_system_definition *owning_definition = particle_system->find_definition();
 		c_particle_tag_interface *particle_definition = particle_get_tag_interface(owning_definition->tag_index);
@@ -2801,7 +2801,7 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 		dword color_b = effect->color_b;
 		s_effect_location_datum *location;
 
-		spawn.location_index = particle_system->location_index;
+		spawn.location_index = particle_system->first_location_index;
 		{
 			s_effect_particle_system_definition *owning_definition = particle_system->find_definition();
 			c_particle_tag_interface *particle_definition = particle_get_tag_interface(owning_definition->tag_index);

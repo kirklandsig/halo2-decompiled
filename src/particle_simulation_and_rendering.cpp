@@ -201,7 +201,7 @@ void __stdcall particle_system_on_material_draw(long tag_index, long context, lo
 	shader_pass = *shader_pass_argument;
 	system_index = *index_argument;
 	s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, system_index);
-	long index = system->location_index;
+	long index = system->first_location_index;
 	while (index != NONE)
 	{
 		s_particle_location_datum *location = DATUM(g_particle_location_pool, s_particle_location_datum, index);
@@ -254,10 +254,10 @@ void particle_systems_update_locations(void)
 		{
 			s_location location;
 
-			if (particle_system->location_index != NONE)
+			if (particle_system->first_location_index != NONE)
 			{
 				s_particle_location_datum *particle_location =
-					DATUM(g_particle_location_pool, s_particle_location_datum, particle_system->location_index);
+					DATUM(g_particle_location_pool, s_particle_location_datum, particle_system->first_location_index);
 
 				// Keep the inverted test for the original compiler.
 				if (!(bsp_snapshot.index != NONE))
@@ -435,7 +435,7 @@ void s_particle_system_datum::set_location(s_location const *location)
 // @retail 0x1753a0
 long particle_system_count_particles(s_particle_system_datum *particle_system)
 {
-	long location_index = particle_system->location_index;
+	long location_index = particle_system->first_location_index;
 	long count = 0;
 
 	if (location_index != NONE)
@@ -457,7 +457,7 @@ long particle_system_count_particles(s_particle_system_datum *particle_system)
 // @retail 0x1753f0
 void particle_system_clear_locations(s_particle_system_datum *particle_system)
 {
-	long index = particle_system->location_index;
+	long index = particle_system->first_location_index;
 
 	while (index != NONE)
 	{
@@ -466,7 +466,7 @@ void particle_system_clear_locations(s_particle_system_datum *particle_system)
 		particle_location_delete(index);
 		index = next_index;
 	}
-	particle_system->location_index = NONE;
+	particle_system->first_location_index = NONE;
 	particle_system->last_location_index = NONE;
 }
 
@@ -613,21 +613,21 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 		particle_spawn_clamp_component(velocity->k, -k_particle_velocity_limit, k_particle_velocity_limit) != velocity->k)
 		return;
 	s_record_pool *locations = g_particle_location_pool;
-	if (system->location_index == NONE)
+	if (system->first_location_index == NONE)
 	{
 		long index = particle_location_create();
 		if (index == NONE)
 			return;
 		s_particle_location_datum *location = DATUM(locations, s_particle_location_datum, index);
-		particle_system_link_location(location, &system->location_index, &system->last_location_index);
+		particle_system_link_location(location, &system->first_location_index, &system->last_location_index);
 		location->position = *position;
 	}
-	if (system->location_index != NONE)
+	if (system->first_location_index != NONE)
 	{
 		s_particle_input_cache cache;
 		cache.location = 0;
 		cache.particle = 0;
-		s_particle_location_datum *location = DATUM(locations, s_particle_location_datum, system->location_index);
+		s_particle_location_datum *location = DATUM(locations, s_particle_location_datum, system->first_location_index);
 		cache.system = system;
 		cache.mask = 0;
 		if (location != cache.location)
@@ -686,7 +686,7 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 				particle_system->effect_index = effect_index;
 				particle_system->next_index = NONE;
 				particle_system->previous_index = NONE;
-				particle_system->location_index = NONE;
+				particle_system->first_location_index = NONE;
 				particle_system->last_location_index = NONE;
 				particle_system->definition_index = definition_index;
 				particle_system->event_index = event_index;
@@ -754,7 +754,7 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 		if (spawn->location_index == NONE)
 			return;
 		particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, spawn->location_index);
-		particle_system_link_location(particle_location, &particle_system->location_index, &particle_system->last_location_index);
+		particle_system_link_location(particle_location, &particle_system->first_location_index, &particle_system->last_location_index);
 		particle_location->position = matrix->position;
 	}
 	particle_system->normalized_age = (spawn->step_seconds + spawn->elapsed_seconds) * particle_system->inverse_lifetime;
@@ -827,7 +827,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 		!bit_vector_test(g_visible_cluster_mask.bits, particle_system->location.cluster_index))
 		particle_system_clear_locations(particle_system);
 	s_effect_particle_system_definition *definition = particle_system->find_definition();
-	long location_index = particle_system->location_index;
+	long location_index = particle_system->first_location_index;
 	while (location_index != NONE)
 	{
 		s_particle_location_datum *location = DATUM(g_particle_location_pool, s_particle_location_datum, location_index);
@@ -889,7 +889,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 			s_particle_system_spawn spawn;
 			spawn.elapsed_seconds = particle->normalized_age / particle->inverse_lifetime - dt;
 			spawn.step_seconds = dt;
-			spawn.location_index = child->location_index;
+			spawn.location_index = child->first_location_index;
 			s_effect_particle_system_definition *child_definition = child->find_definition();
 			c_particle_tag_interface *child_tag = particle_object_for_tag(child_definition->tag_index);
 			child->particle_system_set_tint(color, k_opaque_white, child_tag->multiplied(), child_tag->tinted());
@@ -950,7 +950,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool first_person_l
 		{
 			s_particle_render_request request;
 			request.system = system;
-			long index = system->location_index;
+			long index = system->first_location_index;
 			real bias = definition->sort_depth_bias * k_particle_sort_depth_unit;
 
 			// Camera-relative effects need the camera axes to find their sort position.
@@ -1095,7 +1095,7 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
 		if (cluster != NONE &&
 			(TEST_FIELD_BIT(definition->ignores_cluster_visibility) ||
 			 bit_vector_test(g_visibility_camera_query.flags, cluster) || cluster_is_in_current_sky(cluster)) &&
-			system->parent_particle_index == NONE && system->location_index != NONE)
+			system->parent_particle_index == NONE && system->first_location_index != NONE)
 		{
 			long effect_index = system->effect_index;
 			definition = system->find_definition();

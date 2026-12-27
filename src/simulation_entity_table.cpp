@@ -102,7 +102,7 @@ bool c_simulation_entity_database::is_entity_valid(dword identifier)
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
 	bool result = false;
 	// The check can change the game state. The new host queues an invalid entity or its whole chain for deletion.
-	if (handler->is_valid(entry))
+	if (handler->accept_on_host_change(entry))
 	{
 		result = true;
 	}

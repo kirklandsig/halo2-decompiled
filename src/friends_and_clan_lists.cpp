@@ -1282,8 +1282,8 @@ bool __stdcall clan_member_compare(void const *a, void const *b, void const *con
 	bool user_invited_b = (bool)((flags_b >> _friend_flag_sent_clan_invite_bit) & 1);
 	bool a_invited_user = (bool)((flags_a >> _friend_flag_received_clan_invite_bit) & 1);
 	bool b_invited_user = (bool)((flags_b >> _friend_flag_received_clan_invite_bit) & 1);
-	bool a_online = (bool)(player_a->online_status & k_friend_is_online_flag);
-	bool b_online = (bool)(player_b->online_status & k_friend_is_online_flag);
+	bool a_online = (bool)(player_a->status_flags_low_byte & k_friend_is_online_flag);
+	bool b_online = (bool)(player_b->status_flags_low_byte & k_friend_is_online_flag);
 
 	/* the players who invited the user to their clan */
 	if (a_invited_user || b_invited_user)

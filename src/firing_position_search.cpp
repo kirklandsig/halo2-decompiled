@@ -304,9 +304,9 @@ bool firing_position_is_eligible(s_firing_position_request const *filter, long a
 }
 
 // Adds eligible positions from a matching area in the loaded structure and returns the new total.
-// Area flag bit 0 marks a vehicle area; with a search context, bit 1 limits the area to actors
-// outside vehicles whose search requires or allows perches. Searches that use flight paths also
-// collect the area's flight points.
+// k_area_vehicle_flag marks a vehicle area. With a search context, k_area_perch_bit limits the area
+// to actors outside vehicles whose search requires or allows perches. Searches that use flight paths
+// also collect the area's flight points.
 // @retail 0x262180
 short __stdcall firing_position_add_area_candidates(long actor_index, long zone_index, long area_index,
 	s_firing_position_candidate_view *entries, short *count, long maximum_count, s_firing_position_search *search, short area_type)
@@ -360,6 +360,7 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long zone_
 										entries[*count].is_in_search_area = true;
 										break;
 									}
+									// The path point starts the definition. Looking it up again through the zone changes the code.
 									entries[*count].is_perch =
 										(bool)(((dword)(char)((s_firing_position_definition_view *)entries[*count].path_position)->flags_low
 											>> k_firing_position_perch_bit) & 1);

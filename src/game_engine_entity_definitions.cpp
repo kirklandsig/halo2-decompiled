@@ -180,7 +180,7 @@ public:
 		long flags, long state_size, long state);
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
 	virtual bool remove_from_game(s_entity_slot *entity);
-	virtual bool is_valid(s_entity_slot *entity);
+	virtual bool accept_on_host_change(s_entity_slot *entity);
 	virtual void describe_update(s_creation_request const *request, s_update_state const *pending_update,
 		long size, char *buffer)
 	{
@@ -344,7 +344,8 @@ public:
 		long flags, long state_size, long state);
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
 	virtual bool remove_from_game(s_entity_slot *entity);
-	virtual bool is_valid(s_entity_slot *entity)
+	// The new host accepts the score table without registering an identifier here.
+	virtual bool accept_on_host_change(s_entity_slot *entity)
 	{
 		return true;
 	}
@@ -1337,7 +1338,7 @@ bool c_game_engine_entity_definition::apply_update(s_entity_slot *entity, long f
 
 // Registers the entity on the new host and returns true if the match still uses this game mode.
 // @retail 0xa47a0
-bool c_game_engine_entity_definition::is_valid(s_entity_slot *entity)
+bool c_game_engine_entity_definition::accept_on_host_change(s_entity_slot *entity)
 {
 	bool result = false;
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];

@@ -717,7 +717,7 @@ bool c_breakable_surface_group_entity_definition::remove_from_game(s_entity_slot
 // Registers the entity as the one for its group and always returns true. Group numbers other than 0 through 7
 // have no place in the table and are ignored.
 // @retail 0x9d1c0
-bool c_breakable_surface_group_entity_definition::register_surface_group(s_entity_slot *entity)
+bool c_breakable_surface_group_entity_definition::accept_on_host_change(s_entity_slot *entity)
 {
 	long slot = entity->slot;
 

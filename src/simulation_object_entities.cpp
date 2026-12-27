@@ -452,7 +452,7 @@ bool c_object_type_definition::remove_from_game(s_simulation_entity *entity)
 // Tells whether this machine can keep the entity when it takes over as host. An entity with no object is rejected.
 // Otherwise accept_object prepares the object.
 // @retail 0xa5b80
-bool c_object_type_definition::is_valid(s_simulation_entity *entity)
+bool c_object_type_definition::accept_on_host_change(s_simulation_entity *entity)
 {
 	long index = entity->object_index;
 	bool result = false;

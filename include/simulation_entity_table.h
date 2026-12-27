@@ -107,7 +107,7 @@ public:
 	virtual bool remove_from_game(s_simulation_entity *entry) { return false; }
 
 	/* Return true if the new host can keep this entity. The check can change the game state. */
-	virtual bool is_valid(void *entry) { return false; }
+	virtual bool accept_on_host_change(void *entry) { return false; }
 };
 
 /* One database slot owns both blocks even when the entity has yet to appear in the game. */
