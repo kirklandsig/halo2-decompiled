@@ -861,7 +861,7 @@ void c_session_client::session_client_member_left(const s_session_id *id)
 	{
 		long member_index = match->local_member_index;
 		long &index = member_index;
-		if (memcmp(&match->members[index].id, id, sizeof(*id)) != 0)
+		if (memcmp(&match->members[index].party_session_id, id, sizeof(*id)) != 0)
 		{
 			session_client_remove_party(this, id);
 		}

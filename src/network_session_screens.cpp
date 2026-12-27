@@ -1010,7 +1010,8 @@ void session_lobby_warn_guests_signed_in(long controller)
 		(word)(1 << controller), 0, 0);
 }
 
-// The leader can cancel the countdown. Other players can delay it by setting it back to its full time.
+// Requests a countdown interruption for this controller. The leader can cancel the countdown.
+// Other players can delay it by setting it back to its full time.
 // @retail 0x25122f
 void session_lobby_stop_or_restart_countdown(long controller)
 {
@@ -1278,20 +1279,26 @@ long matchmaking_screen_get_pane(void)
 	return result;
 }
 
-/* The lobby reads the clan name as wide characters and the levels in s_player_properties as signed values. */
+/* The lobby reads the host's assigned s_player_properties as a row of player details.
+   It treats the clan name as wide characters and the displayed and access levels as signed values. */
 struct s_matchmaking_player
 {
 	word name[k_session_player_name_length];
-	dword appearance[4];
+	dword appearance[sizeof(s_player_appearance) / sizeof(dword)];
 	word group_title[k_clan_name_length];
-	byte unknown70[0x7c - 0x70];
+	long clan_id[sizeof(XUID) / sizeof(long)];
 	char team;
-	byte unknown7d;
+	byte handicap;
 	char displayed_level;
-	byte unknown7f[0x81 - 0x7f];
+	byte highest_level;
+	byte has_reached_betrayal_limit;
 	char access_level;
 };
 CHECK_OFFSET(s_matchmaking_player, group_title, offsetof(s_player_properties, group_title));
+CHECK_OFFSET(s_matchmaking_player, clan_id, offsetof(s_player_properties, clan_id));
+CHECK_OFFSET(s_matchmaking_player, handicap, offsetof(s_player_properties, handicap));
+CHECK_OFFSET(s_matchmaking_player, highest_level, offsetof(s_player_properties, highest_level));
+CHECK_OFFSET(s_matchmaking_player, has_reached_betrayal_limit, offsetof(s_player_properties, has_reached_betrayal_limit));
 CHECK_OFFSET(s_matchmaking_player, displayed_level, offsetof(s_player_properties, displayed_level));
 CHECK_OFFSET(s_matchmaking_player, access_level, offsetof(s_player_properties, access_level));
 
@@ -1374,7 +1381,8 @@ int __cdecl matchmaking_compare_team_and_level(void const *first, void const *se
 	return first_player->displayed_level > second_player->displayed_level ? -1 : 0;
 }
 
-// Sorts players by team alone. Players on the same team compare equal.
+// Compares two match players by team number. Returns -1 if the first player's team number is lower,
+// 1 if it is higher and 0 for teammates.
 // @retail 0x2513c9
 int __cdecl matchmaking_compare_team(void const *first, void const *second)
 {
@@ -2032,7 +2040,7 @@ void c_session_lobby_screen::show_session_state()
 	}
 }
 
-/* Update the countdown and play a sound as each of the last three seconds passes, including zero.
+/* Updates the countdown and plays a sound when the displayed value changes to 3, 2, 1 or 0.
    The party leader tries to stop the countdown through the first local controller with a session user
    unless the lobby is loading the map, ready to start or counting down. */
 // @retail 0x250a8b

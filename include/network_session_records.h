@@ -2,6 +2,7 @@
    c_network_game_session. Its state tells how this machine is linked to the session (e_network_session_state),
    its session_mode what all the members do together (e_network_session_mode).
    A session has one member per machine and up to four players per member.
+   A peer is a member other than the host. The session uses one channel per remote machine.
    The leader chooses what to play. The host sends the roster and settings to the other machines.
    If the host leaves, it can hand the session over or the remaining machines can elect a successor. */
 
@@ -255,7 +256,8 @@ struct s_message_header
 	byte data[sizeof(s_session_id)];
 };
 
-/* The party host publishes the new session's address and key so the other machines can follow. */
+/* The party host publishes the new session's address and key so the other machines can follow.
+   The byte arrays hold the session ID (XNKID), its key (XNKEY) and the host's network address (XNADDR). */
 struct s_session_join_destination
 {
 	long uses_local_addresses;
@@ -381,7 +383,7 @@ struct s_session_member
 		};
 		byte properties_block[sizeof(dword) + sizeof(s_session_parameters)];
 	};
-	s_session_id id;                /* party that brought this machine, zero if none supplied */
+	s_session_id party_session_id;  /* party that brought this machine, zero if none supplied */
 	long player_count;
 	long player_indices[MAXIMUM_PLAYERS_PER_MACHINE]; /* NONE for an empty local slot */
 };
@@ -503,7 +505,7 @@ CHECK_OFFSET(s_network_session_membership, players, 0x10d4);
 struct s_network_session_member_state
 {
 	byte is_initialized;
-	bool has_channel;
+	bool has_channel;              /* assigned, even while the connection is opening */
 	bool owes_mode_ack;             /* the host is waiting for this member to confirm the new mode */
 	bool needs_reestablishment;     /* hold updates until the peer reestablishes its connection */
 	long channel_index;             /* observer channel, or NONE */
@@ -913,9 +915,10 @@ public:
 	bool is_session_host();
 
 	/* Begin this machine's departure from the session.
-	   A peer cancels a join or asks to leave. A host seeks a successor or disbands if immediately
-	   is set. During a transition the new host waits for it to finish. During an election the machine
-	   sends a refusal if immediately is set and closes the session otherwise.
+	   A peer cancels a join or asks to leave. A host seeks a successor unless immediately is set
+	   or there are no peers, in which case it disbands. A new host waits out the transition.
+	   During an election leave(true) only sends a refusal. Otherwise the machine closes the session,
+	   which calls leave(true) to send the refusal before closing.
 	   Closed sessions, pending departures and membership errors do nothing. */
 	void leave(bool immediately);
 };
@@ -938,6 +941,7 @@ static inline void network_session_enter_state_with_data(
 	session->state = state;
 }
 
+/* Begins this machine's departure. An immediate request can disband a hosted session. */
 inline void network_session_leave(c_network_game_session *session, bool immediately)
 {
 	session->leave(immediately);
@@ -984,7 +988,7 @@ bool network_session_stop_countdown(c_network_game_session *session);
 /* Request a change to the countdown before a game and return true if the session is live.
    A peer sends the request only if it has a channel to the host. True does not mean that
    the countdown changed. Only the leader can start or stop the countdown. Other members
-   can delay it. Supply seconds remaining, an e_countdown_delay and, for a player delay,
+   can shorten or delay it. Supply seconds remaining, an e_countdown_delay and, for a player delay,
    a pointer to that player's XUID. */
 bool network_session_request_countdown_change(
 	c_network_game_session *session, bool start, long countdown, long mode, const long *delaying_player_id);

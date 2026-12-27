@@ -264,7 +264,7 @@ void message_stream_reset(s_network_stream_header *header)
 
 // Tells whether any fragment waits to be sent. It needs a numbered packet so the stream can track its delivery.
 // @retail 0x94df0
-bool c_network_message_stream::has_data(bool *pending)
+bool c_network_message_stream::has_data(bool *reliable)
 {
 	bool result = false;
 	if (sequence_window_count(&m_message_window))
@@ -284,7 +284,7 @@ bool c_network_message_stream::has_data(bool *pending)
 		}
 	}
 	if (result)
-		*pending = true;
+		*reliable = true;
 	return result;
 }
 
@@ -603,7 +603,7 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 // Tells whether receipts or unfinished sends give a reason to send a packet.
 // Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
-bool c_network_acknowledgement_stream::has_data(bool *pending)
+bool c_network_acknowledgement_stream::has_data(bool *reliable)
 {
 	bool result = false;
 	if (m_acknowledgement_window.valid &&

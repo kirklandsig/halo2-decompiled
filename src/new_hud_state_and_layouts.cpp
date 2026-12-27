@@ -3,6 +3,8 @@
    sounds, player colors, score text and the conditions and inputs that decide what each widget shows.
    A status (s_hud_player_status) is a snapshot of one player's unit, weapons and score. A layout is a tag
    that lists widgets: the images, texts and screen effects shown for a weapon, the score, the unit or its seat.
+   The layout code passes the status and widget records as bytes. Each widget selects four numbers
+   that its shader reads together as a color.
    Start at new_hud_update at the end for the state, or at new_hud_status_is_loaded and new_hud_status_draw
    for the layouts. */
 
@@ -137,7 +139,7 @@ void new_hud_lower_shown_shield(long player_index, real amount)
 	}
 }
 
-// Clears the HUD status last drawn for a local player, which is drawn again while a new one still loads.
+// Clears the saved display for a local player, leaving no old layouts to draw while the new ones load.
 // @retail 0x13ac42
 void new_hud_clear_drawn_status(long user_index)
 {
@@ -220,12 +222,13 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 	status->target_flags = 0;
 	if (aim->target_object_index != NONE)
 	{
-		s_unit_record *target = (s_unit_record *)object_try_get(aim->target_object_index, NONE);
+		s_object_common_datum *target = (s_object_common_datum *)object_try_get(aim->target_object_index, NONE);
 		if (target)
 		{
 			s_object_definition *definition =
 				(s_object_definition *)g_tag_instances[target->definition_index & k_tag_index_mask].bytes;
-			if (((1 << target->object_type) & k_object_unit_mask) && !game_is_team_hostile(unit->team, target->team))
+			if (((1 << target->object_type) & k_object_unit_mask) &&
+				!game_is_team_hostile(unit->team, ((s_unit_record *)target)->team))
 				status->target_flags |= k_hud_target_not_hostile_flag;
 			long model_index = definition->model_tag_index;
 			if (model_index != NONE && aim->target_marker_index != NONE &&
@@ -252,7 +255,7 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 }
 
 // Reads the four numbers that a widget selects from the status and from its weapon. A weapon that is missing and
-// a selector without a case give zero.
+// a selector without a case give zero. The two conditional clocks give game time or zero.
 // @retail 0x13ad48
 void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *values, byte const *status_data,
 	s_hud_weapon_record const *weapon)
@@ -275,6 +278,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case _hud_input_opacity:
 			value = new_hud_get_opacity(user_index);
 			break;
+		// These values come from the player's status even when the widget has no weapon.
 		case _hud_input_shield:
 			value = status->shield_vitality;
 			break;
@@ -293,7 +297,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case _hud_input_second_grenade_count:
 			value = status->second_grenade_count;
 			break;
-		case _hud_input_seconds_while_shield_low:
+		case _hud_input_game_seconds_if_shield_low:
 			value = status->shield_vitality < k_low_shield_blink_fraction ?
 				g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 			break;
@@ -306,6 +310,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case _hud_input_zero_33:
 			value = 0.0f;
 			break;
+		// Weapon inputs fall back to zero when the weapon is absent.
 		case _hud_input_loaded_rounds:
 			value = weapon ? weapon->loaded_round_count : 0.0f;
 			break;
@@ -328,7 +333,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 			value = weapon && weapon->magazine_capacity ? (real)weapon->loaded_round_count / weapon->magazine_capacity :
 				0.0f;
 			break;
-		case _hud_input_seconds_while_overheated:
+		case _hud_input_game_seconds_if_overheated:
 			value = (weapon ? weapon->is_overheated : false) ?
 				g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 			break;
@@ -338,6 +343,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case _hud_input_target_fraction:
 			value = weapon ? weapon->target_fraction : 0.0f;
 			break;
+		// Scores come from the status, but the lead is the value currently shown on screen.
 		case _hud_input_score_fraction:
 			value = status->score_fraction;
 			break;

@@ -129,7 +129,9 @@ public:
 	/* Both derived streams return true to request closure when active and in error.
 	   They supply a reason if asked. The base implementation always returns false. */
 	virtual bool should_close(long *reason) { return false; }
-	virtual bool has_data(bool *pending) { return false; }
+	/* A true result asks for a packet. Setting reliable asks for a sequence number
+	   so the sender can track delivery. The base stream requests neither. */
+	virtual bool has_data(bool *reliable) { return false; }
 	virtual long reserve_bits(long capacity, long available) { return 0; }
 	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits)
 	{
@@ -148,9 +150,9 @@ class c_network_message_stream : public c_network_stream
 public:
 	virtual bool should_close(long *reason);
 
-	/* Return true and set pending only when a fragment waits to be sent.
+	/* Returns true and sets reliable only when a fragment waits to be sent.
 	   Queued fragments need a numbered packet. */
-	virtual bool has_data(bool *pending);
+	virtual bool has_data(bool *reliable);
 
 	/* Reserve the two bits that end the fragment list. */
 	virtual long reserve_bits(long capacity, long available);
@@ -189,7 +191,7 @@ public:
 
 	/* Return true if outstanding sends or receipts give the connection a reason to send a packet.
 	   Leave the output unchanged. This stream does not request a new packet number. */
-	virtual bool has_data(bool *pending);
+	virtual bool has_data(bool *reliable);
 
 	/* Advance past received packets and estimate the bits for the header and gaps. The estimate omits
 	   the acknowledged sequence and, with no gaps, the bit reporting an empty peer window. */

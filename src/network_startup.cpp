@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* The packet link, message handlers and channel observer share one set of network objects.
-   Startup connects them to the sessions used for parties, joining and matchmaking. */
+   Startup connects them to the sessions used for parties, joining and matchmaking.
+   The observer manages a channel to each remote machine. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -41,6 +42,7 @@ struct s_network_gateway_setup : public s_network_message_gateway
 	bool initialize(c_packet_link *link_to_use, c_network_message_type_table *messages)
 	{
 		link = link_to_use;
+		// The link calls the gateway through its first virtual method, read_packet.
 		link->m_out_of_band_consumer = (c_out_of_band_packet_consumer *)this;
 		codec_table = messages;
 		handler = NULL;
@@ -115,7 +117,7 @@ void network_create_subsystems(void)
 	if (startup_pending)
 	{
 		network_configuration_initialize();
-		bool link_ready = network_memory_base_initialize(&g_network_packet_transport, &g_network_message_registry,
+		bool link_initialized = network_memory_base_initialize(&g_network_packet_transport, &g_network_message_registry,
 				&g_network_out_of_band_sender, &g_session_message_dispatcher, &g_network_channel_monitor,
 				&g_network_game_sessions, &g_network_session_list) &&
 			network_link_initialize(g_network_packet_transport);
@@ -132,8 +134,8 @@ void network_create_subsystems(void)
 		network_message_types_register_game_results(g_network_message_registry);
 		network_message_types_register_test(g_network_message_registry);
 
-		/* the gateway, the message handler and the observer of the channels */
-		bool observer_ready = link_ready &&
+		// The setup view adds initialization to the gateway without adding any fields.
+		bool observer_ready = link_initialized &&
 			((s_network_gateway_setup *)g_network_out_of_band_sender)->initialize(g_network_packet_transport, g_network_message_registry) &&
 			network_message_handler_initialize(g_session_message_dispatcher, g_network_packet_transport,
 				g_network_message_registry, (s_network_gateway_setup *)g_network_out_of_band_sender) &&

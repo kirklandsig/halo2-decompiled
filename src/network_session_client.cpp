@@ -50,7 +50,7 @@ void __stdcall session_client_remove_party(c_session_client *client, const s_ses
 		s_session_member_identity members[MAXIMUM_PLAYERS_PER_SESSION];
 		for (long i = 0; i < count; i++)
 		{
-			if (i != local_index && !memcmp(&session->members[i].id, id, sizeof(*id)))
+			if (i != local_index && !memcmp(&session->members[i].party_session_id, id, sizeof(*id)))
 			{
 				memcpy(&members[found], &session->members[i].identity, sizeof(members[found]));
 				found++;
