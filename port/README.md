@@ -28,7 +28,7 @@ what it leaves out, under the terms of the [LICENSE](../LICENSE).
 | Sound, music, films | stereo or six speakers. [Music](sound/docs/music.md) and films need decoders. The Windows and Android downloads include the film decoder |
 | Linux and Windows | both programs are built on Linux from the same source |
 | [Mac](macos/README.md) | Apple Silicon, built on a Mac. Early, no network play yet |
-| [Android](android/README.md) | 64-bit ARM, touch or gamepads. Early, no network play |
+| [Android](android/README.md) | 64-bit ARM, touch or gamepads, and aiming by tilting the phone if you like. Early, no network play |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
 
 People play it on Windows 10 and 11 with cards of two makers, at a steady 30 pictures a second. The port's own tests run
@@ -191,7 +191,7 @@ bytes.
 | A save is whole or not made at all | a PC can lose its power or fill its disk in the middle of one ([how, and the one exception on a full disk](runtime/docs/saves.md)) |
 | Closing the window once in a solo campaign level saves the last checkpoint first | on the console nobody closes a window ([how](window/docs/closing.md)) |
 | The port reports a place marked `__assume(0)` the first time the game reaches it | by default execution continues at the next statement. Where the game needs the case the console ran, the source gives it explicitly ([more](compat/docs/source_checks.md)) |
-| Four settings change the game itself, each off until you ask | the wide picture, which the console had among its own settings; full detail in split screen; aiming with the mouse itself; and, as an experiment, a campaign for three or four on one screen |
+| Five settings change the game itself, each off until you ask | the wide picture, which the console had among its own settings; full detail in split screen; aiming with the mouse itself; [aiming by tilting a phone](android/docs/playing.md#aim-by-tilting-the-phone); and, as an experiment, a campaign for three or four on one screen |
 
 Optimised builds, for a PC and for ARM, have an extra step to [round floats as on the
 console](compat/docs/float_rounding.md).
@@ -228,7 +228,7 @@ Play it, try what stands under [What a person looks at](docs/windows_by_hand.md#
   or from the console program's bytes, and nothing from the console SDK's headers or documents.
 - **Libraries are replaced, not decompiled.** Where the port's own differs, a page here says so.
 - **The port shows and plays what the console did.** What makes the picture finer, the frame rate higher or the game
-  another one does not go in. A setting for the player is for what a PC needs and the console did not have. The four
+  another one does not go in. A setting for the player is for what a PC needs and the console did not have. The five
   [above](#how-it-differs-from-the-original-and-why) are the exceptions.
 - **A setting is one line of `runtime/settings_table.h`** ([how to add one](docs/settings.md#adding-one)).
 - **Your copy of the game is only read.** No file of it, and nothing out of one, goes into the repository, a log or a

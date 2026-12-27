@@ -39,7 +39,7 @@ everyone who did it.
   puts native code in the place of the console's libraries (the Xbox SDK's, the
   movie player and so on, which are not decompiled). The port is the original
   game only, as it was on the console: campaign, split screen, system link and
-  films. [Four settings](port/README.md#how-it-differs-from-the-original-and-why)
+  films. [Five settings](port/README.md#how-it-differs-from-the-original-and-why)
   change the game itself, and each is off until you ask.
 - **It is for you to build on.** Better graphics, new platforms, mods, online
   play, tools, research: all of that belongs in projects of your own. Fork the

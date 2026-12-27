@@ -3,7 +3,7 @@
 What an app has to keep to when it loads the game's library, `libgame.so`, and steers it: for work on this app's Java
 and its bridge, or on an app of your own around the library. [app.h](../../compat/not_x86/app.h) declares the calls.
 Six are the same on every system: `port_start`, `port_status`, `port_pause`, `port_resume`, `port_stop` and
-`port_last`. Android has four more: `port_window`, `port_pad`, `port_rumble` and `port_film`.
+`port_last`. Android has five more: `port_window`, `port_pad`, `port_rumble`, `port_film` and `port_tilt`.
 [A library loaded by a running app](../../compat/not_x86/docs/app_library.md) says how the library is made and where
 the game finds its memory.
 
@@ -21,6 +21,8 @@ the game finds its memory.
   faster. The game's own sensitivity, acceleration and zoom come on top.
 - [Pads](../app/java/Pads.java) reads the gamepads. The first player's slot stays connected when a gamepad takes over
   from touch or the other way round, and each begins with nothing held.
+
+- [Tilt](../app/java/Tilt.java) runs the gyroscope while the game asks for it ([below](#the-phones-turn)).
 
 What Android itself does, and what the app makes of it:
 
@@ -43,6 +45,8 @@ Link the bridge to the library, as this app does, or open the library with `RTLD
   of the maps, and room for the saves.
 
 Hand on `HALO2_PORT_XBE` unchanged when you have one. The library copies the settings before `port_start` returns.
+Any [player's setting](../../docs/settings.md#the-players-settings) can go along in the same way and goes before
+`settings.txt`. This app sends what the player chose on its page Settings, once that was saved.
 
 ## The calls in their order
 
@@ -62,6 +66,7 @@ ANativeWindow_release(window);
 
 port_pad(0, &snapshot);           /* connect and update */
 struct port_motors m = port_rumble(0);
+int turns = port_tilt(0, 0);      /* whether the gyroscope has to run */
 port_pad(0, NULL);                /* disconnected */
 
 /* Leaving the foreground. Surface loss can also come first. */
@@ -110,6 +115,8 @@ port_last(tail, sizeof tail);
   vibration when a gamepad goes, at a pause and at a stop.
 * **`port_film(0)`** says whether a film plays, and the app hides its controls then. Call `port_film(1)` when a finger
   comes down: it returns true when a film takes the tap, and the game reads one press of A.
+* **`port_tilt`** takes how far the phone was turned since the last call and returns whether the game takes such turns
+  now. Poll it with two zeros, run the gyroscope only while it returns true, and stop that at a pause.
 * **`port_last`** can be read at any time. Save what it gives before the next start. The same lines go to logcat under
   `halo2-port`.
 
@@ -125,6 +132,31 @@ When there was no room, `port_last` also lists what lies below 4 GB, each range 
 hexadecimal, and the larger ones of the Java runtime with Android's names for them. A long list is cut. The game
 [borrows its place](../../compat/not_x86/docs/app_library.md) from the Java runtime's range for large objects where
 that range covers it. The game's process still has a Java heap, so an allocation there can meet the borrowed pages.
+
+## The phone's turn
+
+Aiming by tilting goes the way of [the mouse that aims itself](../../window/docs/mouse_aim.md), not that of a stick. A
+stick says how fast the view turns, behind a dead zone, and the game speeds it up. A turn of the phone is an angle, and
+the view turns by that angle at any frame rate.
+
+1. **`Tilt.java`** multiplies the gyroscope's rates by the time between two events. It takes them along the edges of the
+   picture, for each way the phone can be held. Turning the phone like a steering wheel does nothing. Less than 0.3
+   degrees a second counts as a still hand; everything else goes on at once and in full, with no smoothing. The first
+   event after a start, one after a gap of more than 0.1 seconds and one as the picture turns round only tell the time.
+2. **`port_tilt`** adds the angles up until the game reads the first player's pad. They wait beside the pad's state and
+   do not change it, so touch and a gamepad work on.
+3. **`host/tilt.c`** takes the sum at that read, multiplies it by the player's speed and swaps the directions that the
+   player swapped. If the game did not read for a quarter of a second, it was loading or stood still, and the sum is
+   dropped.
+4. **`mouse_look.cpp`** adds it once to the turn that the sticks made of that picture, under the game's rules: smaller
+   by the zoom's magnification, slower for a stunned player, and nothing in a pause or while a script holds the view.
+
+**When the gyroscope runs.** `port_tilt` returns true while the setting is on and the game has asked for a turn within
+the last half second. So the sensor rests in menus, films and scenes that hold the view, while a level loads,
+and whenever the app is not in front. With `zoomed` it runs in the whole level, since it takes a moment to start.
+
+**The help with the aim stays**, unlike with the mouse. The player's thumb is still on a stick, whose help the game
+gives as before: the view slows down on a target only for the stick's part of the turn, and a shot bends towards it.
 
 ## Driver checks
 
