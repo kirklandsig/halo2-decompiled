@@ -36,7 +36,8 @@ HERE = ROOT / "port" / "compat"
 FLAGS = ["--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2", "-std=gnu++11",
          "-fms-extensions", "-fms-compatibility", "-fno-exceptions", "-fno-rtti", "-fwrapv",
          "-fno-strict-aliasing", "-w", "-DGAME_BUILD=1", "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude"]
-# pattern: (a file with SSE, one without), as the console's compiler's code gives them
+# pattern: (a file with SSE, one without), as the console's compiler's code gives them. Those from "differences_ahead_of_a_branch" on
+# are worked out by hand after that code of a function of the game with the same steps; None where the game has no such function
 EXPECTED = {
     "root_times": ("8c977ad0", "8c977ad0"),
     "root_and_root": ("5f84b49b", "5f84b49b"),
@@ -201,6 +202,23 @@ EXPECTED = {
     "results_of_two_calls": ("7ce18002", "9cf89531"),
     # (by hand, step by step as the console's code of the game's c_havok_motion_force_view::interpolate_sweep has it)
     "product_through_a_vector_root": ("077fa5f3", "caf306f9"),
+    "differences_ahead_of_a_branch": ("c955faec", None),
+    "quotient_in_double": ("98b1a733", "98b1a733"),
+    "difference_against_a_double": ("ed3dca48", "ed3dca48"),
+    "doubled_under_a_root": ("57b206f4", "57b206f4"),
+    "remainder_and_a_call": ("b5ea8648", None),
+    "product_beside_a_root": ("52741865", "52741865"),
+    "half_an_edge_under_a_root": ("63f12dfd", None),
+    "record_shortened_in_an_arm": ("95a7dacd", None),
+    "own_vector_shortened": ("08431eda", None),
+    "products_through_a_vector": ("2cb4d435", None),
+    "four_products_of_columns": ("0463c41d", None),
+    "four_squares_of_a_blend": ("7cb65eb4", None),
+    "four_squares_read_again": ("9b4f087e", None),
+    "fields_of_a_copied_record": ("5e345e0b", None),
+    "vector_shortened_in_an_arm": ("6c871cdc", None),
+    "root_with_a_sign": ("f7e38993", "f7e38993"),
+    "total_beside_a_vector": ("c31b658c", "c31b658c"),
 }
 PROGRAM = r"""
 #include <pthread.h>
@@ -216,6 +234,8 @@ static unsigned state;
 static float next(void) { state = state * 1664525u + 1013904223u; return (float)((state >> 8) / 16777216.0 * 3.0 + 0.01); }
 extern "C" void test_fill(float *p) __asm__("?fill@@YAXPAUv3@@@Z");
 extern "C" void test_fill(float *p) { p[0] = next(); p[1] = next(); p[2] = next(); }
+extern "C" void test_keep(float const *p, float *o) __asm__("?keep@@YAXPBUv3@@PAM@Z");
+extern "C" void test_keep(float const *p, float *o) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; }
 static unsigned sum;
 /* Give each NaN in the output array the negative sign that x86 gives the square root
    of a negative number. The checksum includes the sign bit. */
@@ -383,6 +403,7 @@ def not_of_the_game():
 
 def judge(what, names, which, got):
     """Says how many patterns have the console's checksums; the number of those that have not"""
+    names = [name for name in names if EXPECTED.get(name, ("", ""))[which] is not None]
     wrong = [name for name in names if got.get(name) != EXPECTED.get(name, ("", ""))[which]]
     print("%s, a file %s SSE: %d of %d as the console's compiler has them%s" % (
         what, ("with", "without")[which], len(names) - len(wrong), len(names), ": not " + ", ".join(wrong) if wrong else ""))

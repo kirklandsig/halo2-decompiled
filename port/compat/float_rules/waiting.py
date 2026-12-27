@@ -4,7 +4,7 @@ values' liveness, for the unit's registers, which are a stack."""
 
 import re
 
-from float_rules.forms import EDGE, EDGES, IN_DOUBLE, LOAD, MATHS, NAME, PLACE, STORE
+from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LOAD, MATHS, NAME, PLACE, STORE
 
 
 def find_expression_end(f, i):
@@ -17,11 +17,10 @@ def find_expression_end(f, i):
     return i
 
 
-def resolve_stack(f, on, values, memory, whole):
-    """Add to memory the values that cannot wait on the stack while other values are used or discarded."""
+def resolve_stack(f, on, values, across_blocks, memory, whole):
+    """Add to memory the values that cannot wait on the stack while other values are used or discarded.
+    ACROSS_BLOCKS: those of the values that another basic block uses."""
     last_local_use = {i: max((u for u in f.reads(i) if f.used_in_block(i, u)), default=i) for i in values}
-    across_blocks = {i for i in values if any(not f.used_in_block(i, u) for u in f.reads(i))}
-    memory |= {i for i in across_blocks - memory if f.steps[i][0] != "phi" and len(f.dropped(i)) > 1}
     # a variable that an arm works on in place (t *= x) and that is live behind it lies at the bottom on every path
     carried = carried_on(f, on, memory) if whole else set()
     memory |= summed_in_field(f, on) if whole else set()
@@ -49,8 +48,9 @@ def resolve_stack(f, on, values, memory, whole):
                     break
 
 
-def find_unrounded_uses(f, on, memory, lasts):
-    """Find the uses that can read a value directly from the float unit, even just after a store."""
+def find_unrounded_uses(f, on, memory, copied, lasts):
+    """Find the uses that can read a value directly from the float unit, even just after a store.
+    COPIED: the fields of records that the source copies as a whole."""
     direct = set()
 
     def opens_sum(i, u):
@@ -72,7 +72,7 @@ def find_unrounded_uses(f, on, memory, lasts):
         if not near or any(f.stores[i + 1:near[0]]):
             continue
         copy = next((u for u in near if STORE.match(f.lines[u])), None)
-        if copy is not None and not any(u in f.steps and u not in on for u in near if u < copy):
+        if copy is not None and i not in copied and not any(u in f.steps and u not in on for u in near if u < copy):
             direct.update((i, u) for u in near if u < copy)
         u = near[0]
         if begins(f, i, u, on, memory) and not any(k in on or MATHS.match(f.lines[k]) or IN_DOUBLE.match(f.lines[k]) or
@@ -117,8 +117,29 @@ def in_memory(function, on, stored, availability):
         if len(reads) > 1 or reads and not f.used_in_block(i, reads[0]):
             values.append(i)
     memory |= {i for i in values if not all(lasts(i, u) for u in f.reads(i))}
-    resolve_stack(f, on, values, memory, whole)
-    return memory, find_unrounded_uses(f, on, memory, lasts)
+    # The fields of a record that the source copies as a whole: they are read from memory, for the copy too. (If the record lies
+    # in memory itself, the store to the field comes first, and the value stays on the unit.)
+    fields = {i: [bool(STORE.match(f.lines[u])) for u in f.reads(i)] for i in values if FIELD in f.steps[i][1].group(1)}
+    copied = {i for i, stores in fields.items() if any(stores) and not stores[0]}
+    memory |= copied
+    across_blocks = {i for i in values if any(not f.used_in_block(i, u) for u in f.reads(i))}
+    memory |= {i for i in across_blocks - memory if f.steps[i][0] != "phi" and len(f.dropped(i)) > 1}
+    # a field that lies in memory is read from there behind a branch
+    memory |= {i for i in across_blocks if fields.get(i, [False])[0]}
+    # a variable that lies in memory while a loop runs: its new value goes there, and what follows the loop reads it there
+    if whole:
+        for phi in on:
+            if f.steps[phi][0] == "phi" and not all(lasts(phi, u) for u in f.reads(phi)):
+                memory |= turned(f, phi) & across_blocks
+    resolve_stack(f, on, values, across_blocks, memory, whole)
+    return memory, find_unrounded_uses(f, on, memory, copied, lasts)
+
+
+def turned(function, phi):
+    """The values that a loop's variable, the phi of line PHI, takes for the next turn."""
+    inside = function.loops(-1)
+    return {i for i in (function.defined.get(x) for x, _ in EDGE.findall(function.lines[phi]))
+            if i is not None and i > phi and function.block[i] in inside and function.block[phi] in inside}
 
 
 def carried_on(function, on, memory):

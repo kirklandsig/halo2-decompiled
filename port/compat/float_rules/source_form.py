@@ -8,8 +8,8 @@ import re
 import struct
 
 from float_rules.forms import (
-    CHOICE, EDGE, EDGES, IN_DOUBLE, LABEL, LEADS, MATHS, NARROW, ONE_ARM, PHI, PLAIN, RESULT, STEP_OF_TWO, TOKEN, WIDENED,
-    number, plain)
+    BITS_READ, BITS_TAKEN, CHOICE, EDGE, EDGES, IN_DOUBLE, LABEL, LEADS, MATHS, NARROW, NEGATE, ONE_ARM, PHI, PLAIN, RESULT,
+    STEP_OF_TWO, TOKEN, WIDENED, number, plain)
 from float_rules.function import Function, dominators
 
 
@@ -22,6 +22,27 @@ def named(lines):
         # the first basic block has a number and no label
         lines.insert(1, "n%d:" % len(arguments))
     return [re.sub(r"^(\d+):", r"n\1:", line) for line in lines]
+
+
+def bits_as_floats(lines):
+    """The function with each float that is read from memory as a whole number read as a float. clang does so for ARM where a vector
+    call takes the same number's bits, and turns it into a float behind that; the rules ask which floats lie in memory."""
+    taken = {}                                           # {the whole number: the floats that its bits are taken for}
+    for m in filter(None, map(BITS_TAKEN.match, lines)):
+        taken.setdefault(m.group(2), []).append(m.group(1))
+    out, instead = [], {}
+    for line in lines:
+        m = BITS_READ.match(line)
+        if m and m.group(1) in taken:
+            name = '%%"%s.float"' % plain(m.group(1))
+            instead.update(dict.fromkeys(taken[m.group(1)], name))
+            out += ["  %s = load float, %s" % (name, m.group(2)), "  %s = bitcast float %s to i32" % (m.group(1), name)]
+        else:
+            out.append(line)
+    if not instead:
+        return lines
+    return [TOKEN.sub(lambda m: instead.get(m.group(0), m.group(0)), line) for line in out
+            if not (BITS_TAKEN.match(line) and BITS_TAKEN.match(line).group(1) in instead)]
 
 
 def returns(lines):
@@ -73,14 +94,18 @@ def index_names(lines):
 
 def arms(lines):
     """The function with each step back in the arm of a branch that it stood in. Of `if (c) x *= y;` clang makes one step for both
-    arms, x * (c ? y : 1); here it becomes a choice again, between x and x * y."""
+    arms, x * (c ? y : 1), and one such choice serves several steps: `if (c) { x *= y; z *= y; }`. Here each of them becomes a
+    choice again, between x and x * y."""
     uses = index_names(lines)
     folded = {}                                          # {the choice's name: (its line, the step's word, the number)}
-    for line in lines:
+    for i, line in enumerate(lines):
         choice = CHOICE.match(line)
         kind = choice and ONE_ARM.get(re.match(r"%([a-z]*)", choice.group(1)).group(1))
-        if kind and kind[1] in choice.groups()[3:5] and len(uses[choice.group(1)]) == 2:  # definition and step
-            folded[choice.group(1)] = (choice,) + kind
+        if kind and kind[1] in choice.groups()[3:5]:
+            own = {choice.group(1): (choice,) + kind}
+            steps = [STEP_OF_TWO.match(lines[u]) for u in uses[choice.group(1)] if u != i]
+            if steps and all(step and folded_operand(step, own) for step in steps):
+                folded.update(own)
     out, gone = [], set()
     for line in lines:
         step = STEP_OF_TWO.match(line)
@@ -93,9 +118,10 @@ def arms(lines):
         x = right if name == left else left
         _, _, condition, first, second = choice.groups()[:5]
         y = second if first == nothing else first
-        out.append("  %s = %s %sfloat %s, %s" % (name, word, flags, y if name == left else left, y if name == right else right))
+        in_arm = '%%"%s.of.%s"' % (plain(name), plain(result))
+        out.append("  %s = %s %sfloat %s, %s" % (in_arm, word, flags, y if name == left else left, y if name == right else right))
         out.append("  %s = select i1 %s, float %s, float %s" % (
-            (result, condition) + ((x, name) if first == nothing else (name, x))))
+            (result, condition) + ((x, in_arm) if first == nothing else (in_arm, x))))
         gone.add(choice.group(0))
     return [line for line in out if line not in gone]
 
@@ -107,6 +133,36 @@ def folded_operand(step, folded):
         if name in folded and folded[name][1] == word:
             return name
     return None
+
+
+def signs(lines):
+    """The function with each product by a sign as the source has it. Of `sign = c ? 1.0f : -1.0f; ... x * sign` clang makes a choice
+    between x and -x, where the product stands. Here it is x * sign again, and the sign is chosen where c is worked out."""
+    negated = {m.group(1): m.group(4) for m in map(NEGATE.match, lines) if m}
+    made = {m.group(1) for m in map(RESULT.match, lines) if m and " = phi " not in m.string}
+    chosen, out = {}, []                                 # {the condition: the choices that belong behind its line}
+    for line in lines:
+        choice = CHOICE.match(line)
+        name, _, condition, first, second, _ = choice.groups() if choice else [None] * 6
+        minus_first = negated.get(first, "") == second
+        product = name and name.startswith("%mul")         # (the choice has the name that clang gave the product)
+        if product and condition in made and (minus_first or negated.get(second, "") == first):
+            sign = '%%"%s.%s"' % (plain(condition), "minus" if minus_first else "plus")
+            chosen.setdefault(condition, {})[sign] = "  %s = select i1 %s, float %s, float %s" % (
+                (sign, condition) + (("-1.000000e+00", "1.000000e+00") if minus_first else ("1.000000e+00", "-1.000000e+00")))
+            line = "  %s = fmul contract float %s, %s" % (name, second if minus_first else first, sign)
+        out.append(line)
+    if not chosen:
+        return lines
+    read = {name for line in out for name in TOKEN.findall(line)[NEGATE.match(line) is not None:]}
+    behind = []
+    for line in out:
+        if NEGATE.match(line) and NEGATE.match(line).group(1) not in read:
+            continue
+        behind.append(line)
+        m = RESULT.match(line)
+        behind += chosen.get(m.group(1), {}).values() if m else ()
+    return behind
 
 
 def branches(lines):

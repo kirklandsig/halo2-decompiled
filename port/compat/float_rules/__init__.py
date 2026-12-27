@@ -19,9 +19,16 @@ where it is made to its last use, and an edge leads from one block to another:
   conversion from a double, an unsigned 32-bit integer or a 64-bit integer; what is worked out from such a value
   in the same basic block; an expression that serves nothing but one of these, or a return; and a variable that nothing
   else reads in the block where it is made. A return ends its block, also where clang leads several to one place: each has
-  its own value on the float unit, where a variable that is returned has one place in memory. Numbers read from memory for several
-  uses, and parts of a function's own variable that it has written, are SSE's, but a variable of the float unit may start
-  from them;
+  its own value on the float unit, where a variable that is returned has one place in memory. Numbers read from memory for
+  several uses, and parts of a function's own variable that it has written, are SSE's, but a variable of the float unit may
+  start from them;
+- a variable that nothing but the float unit reads is SSE's all the same if it starts from a value that SSE has at hand. What
+  lies in memory does not count, the float unit reads it from there: a number loaded for several uses, a variable that the
+  arms of a branch set, a result that has been stored. So it is with what is stored, or set in an arm, and has a value of the
+  float unit in it. A result that goes through a field of a record is a variable, though clang takes the record apart; and
+  if the source then copies the record as a whole, its fields are read from memory;
+- a comparison is made on the float unit, with both its sides, if one of them is a result of the unit or the source compares
+  doubles (a - b > 0.0); and a step in double, (real)(1.0 / x), is worked out there, though clang does both in float;
 - a value waits on the float unit for its next use while nothing but the unit reads it. The unit is a stack. A value is
   stored instead, and so rounded, when a call of another function lies between, when SSE or a loop reads it, when one that
   was put there before it has to go first, used up or thrown away (of three that take turns the third is stored), or when
@@ -29,18 +36,20 @@ where it is made to its last use, and an edge leads from one block to another:
   bottom on every path and does not count, nor does an arm that gives the variable another value. A step right behind the
   store that begins with the value still finds it unrounded, and a sum of squares begins with the square of the value made
   last. A function defined in a class or marked inline is no call if it calls none itself and is not in
-  float_returns.txt. The root of a vector
-  call (sqrtss) is none either, unless the value has to last over a branch as well;
+  float_returns.txt. The root of a vector call (sqrtss) is none either, unless the value has to last over a branch as well.
+  But fmod is one, where a root and a sine are instructions and are worked out where their only reader stands;
 - what is made of a call's result cannot wait on the unit while another call runs: it is stored;
+- in a file without SSE a variable that a loop changes lies in memory if the loop calls a function: its new value is stored in
+  each turn, and what follows the loop reads it there;
 - in a file with SSE a variable that the arms of a branch set is in memory where they meet, so each arm rounds what it sets;
   and behind a branch the float unit reads a field that the function has stored from memory, where a variable is SSE's;
 - a choice between two floats, a step that one arm alone has, and the truth of a comparison that is kept or is one part of a
-  condition, are branches on the console, though clang folds them: a basic block ends there;
+  condition, are branches on the console, though clang folds them: a basic block ends there. A product by a sign that such
+  a choice made is a product, though clang chooses between x and -x;
 - a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
   one that becomes a signed number is SSE's unless only its low byte is used;
 - in a file without SSE a field that a value read through another pointer was added to (field += *step) is read back
-  from memory, but for the step
-  right behind the store; and so is, in each turn, a field that a loop adds up.
+  from memory, but for the step right behind the store; and so is, in each turn, a field that a loop adds up.
 
 Divisions are done the console's way too: by a constant they are a multiplication by its inverse, and several by one number
 are one division, of 1, and as many products, but not where whole numbers are divided by a whole number. The inverse is
@@ -60,12 +69,12 @@ lets a function hand its float back in a register of SSE where it was worked out
 rounded: for its callers it is a variable of SSE, and its returns are stores. A caller in another file cannot see which kind
 a function is of, so float_returns.txt names these.
 
-float_order.py puts sums of three products in the console's order, in files that the console builds with SSE. For that
+float_order.py puts sums of three and more products in the console's order, in files that the console builds with SSE. For that
 clang's first run is two: up to its optimiser, and the optimiser.
 
-The files, in the order in which a function goes through them: source_form.py puts back what clang has folded or joined,
-divisions.py makes the console's products of its divisions, on_the_unit.py finds the results that are worked out on the
-float unit, waiting.py how long each stays there, and unrounded.py writes them in double. forms.py and function.py are what
-these read a function with, and compiling.py runs clang before and after."""
+The files, in the order in which a function goes through them: source_form.py puts back what clang has folded, joined or
+read as a whole number, divisions.py makes the console's products of its divisions, on_the_unit.py finds the results that
+are worked out on the float unit, waiting.py how long each stays there, and unrounded.py writes them in double. forms.py and
+function.py are what these read a function with, and compiling.py runs clang before and after."""
 
 from float_rules.compiling import compile_rounded, list_one

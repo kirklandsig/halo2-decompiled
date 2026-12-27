@@ -13,7 +13,6 @@ the made-up data names a kind, a curve or a side that the game does not have, an
 	light_animation_apply
 	object_body_capacity
 	object_shield_capacity
-	particle_evaluate_color_property
 	particle_evaluate_scalar_property
 	particle_initialize_at_point
 	sound_permutation_duration
@@ -50,7 +49,6 @@ last digits: the console adds the numbers of a sum, or multiplies those of a pro
 	spherical_harmonics_rotate
 
 last digits: the console keeps a number unrounded on the float unit, or rounds it, where the port does not
-	actor_formation_place_member
 	camera_view_update_projection
 	looping_sound_choose_offset
 	quaternion_blend_spherical
@@ -62,7 +60,6 @@ last digits: the console keeps a number unrounded on the float unit, or rounds i
 	sound_speaker_get_gain
 	spherical_harmonics_evaluate_direction
 	view_project_sphere
-	weapon_projectile_spread_direction
 
 a zero with the other sign
 	unit_snap_facing_to_axis
@@ -70,8 +67,6 @@ a zero with the other sign
 last digits: the cause has not been looked for
 	actor_solve_grenade_trajectory
 	actor_vehicle_generate_turns
-	animation_blend_node_orientations
-	avoidance_search_begin
 	beam_get_facing_stretch
 	biped_ragdoll_align_to_ground
 	biped_update_tumble_rotation
@@ -84,11 +79,9 @@ last digits: the cause has not been looked for
 	character_physics_steer_flight
 	effect_part_scatter_direction
 	frustum_project_onto_view
-	havok_parts_sum_mass_and_inertia
 	light_build_projection_constants
 	light_shape_build_projections
 	light_transfer_sample_triangle
-	looping_sound_pitch_attenuation
 	new_hud_apply_widget_transform
 	object_lighting_apply_parameters
 	obstacle_tangent_directions
@@ -96,7 +89,6 @@ last digits: the cause has not been looked for
 	quaternion_transform_multiply
 	s_animation_state::orientations_blend
 	shader_input_get_components
-	simulation_object_blend_orientation
 	simulation_read_player_motion
 	sound_class_apply_ducking
 	sound_portal_compute_angles

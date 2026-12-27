@@ -17,6 +17,7 @@ float callee(float x);
 void other_call(void);
 struct v3 { float i, j, k; };
 void fill(v3 *p);
+void keep(v3 const *p, float *o);
 inline void scale(v3 const *a, float s, v3 *r) { r->i = a->i * s; r->j = a->j * s; r->k = a->k * s; }
 
 /* a result of the float unit in an expression: neither the cast nor the name rounds it */
@@ -244,3 +245,42 @@ T results_of_two_calls(float *o, float a, float b, float c) { float x = callee(a
 
 /* the root of a vector call is an instruction beside the float unit, and a value waits through it */
 T product_through_a_vector_root(float *o, float const *v, float a, float b) { float m = a * b; o[0] = m; o[1] = _mm_sqrt_ss(_mm_set_ss(v[0])).m128_f32[0] * v[1] * m; }
+
+/* what clang's optimiser moves or rewrites: a step that stands ahead of a branch, a quotient in double, a comparison with a
+   double, x * 2, and a remainder, which the console calls a function for at its place */
+T differences_ahead_of_a_branch(float *o, float const *v, float c) { v3 d = { v[0] - v[3], v[1] - v[4], v[2] - v[5] }; if (c > 1.0f) o[0] = (float)sqrt(d.k * d.k + d.j * d.j + d.i * d.i); }
+T quotient_in_double(float *o, float const *v) { o[0] = (float)(1.0 / (v[0] * v[1] + v[2] * v[3] + 0.1f)); }
+T difference_against_a_double(float *o, float a, float b, float c) { if (a * b * c - c * b * a > 0.0) o[0] = 1.0f; }
+T doubled_under_a_root(float *o, float a, float b) { o[0] = (float)sqrt(a * b * 2.0f); }
+T remainder_and_a_call(float *o, float a, float b, float c) { float x = a * 1023.0f, r = (float)fmod(x, 1.0f); o[1] = x - 0.1f; other_call(); if (c > 1.0f) o[0] = b * (1.0f - r) + c * r; }
+
+/* a comparison with a result of the float unit is made there, with both its sides */
+T product_beside_a_root(float *o, float a, float b) { if (a * b < (float)sqrt(a * a * b * b)) o[0] = 1.0f; }
+
+/* what the float unit reads from memory does not keep an expression in SSE, but what SSE has at hand does */
+T half_an_edge_under_a_root(float *o, float const *v) { float m = (v[0] + v[1]) * 0.5f, d = v[1] - m; o[0] = (float)sqrt(d * d + v[2] * v[2]); o[1] = m * v[3] + v[4]; }
+T record_shortened_in_an_arm(float *o, float const *v, float a, float b) { v3 x = *(v3 const *)v; float s = x.i * x.i + x.j * x.j; if (s > 1.0f) { float f = 1.0f / (float)sqrt(s); x.i *= f; x.j *= f; } o[0] = x.i * a + b; o[1] = x.j * b + a; }
+T own_vector_shortened(float *o, float a) { v3 x; fill(&x); float s = x.i * x.i + x.j * x.j + x.k * x.k; if (s > 1.0f) { float f = a / (float)sqrt(s); x.i *= f; x.j *= f; x.k *= f; } keep(&x, o); fill(&x); o[3] = x.i * a + x.j; }
+T products_through_a_vector(float *o, float const *v, float a) { float k = (float)sqrt(a) * 1.5f; v3 r; scale((v3 const *)v, k, &r); o[0] = v[3] + r.i; o[1] = v[4] + r.j; o[2] = v[5] + r.k; }
+
+/* four products in one expression are added from the last to the first if each ranks above the one before; squares that the source
+   reads through a pointer are read again, in the source's order */
+struct four { float i, j, k, w; };
+T four_products_of_columns(float *o, float const *v, float a, float b, float c, float e) { v3 const *p = (v3 const *)v; o[0] = p[0].i * a + p[1].i * b + p[2].i * c + p[3].i * e; }
+T four_squares_of_a_blend(float *o, float const *v, float a) { four q; q.i = v[0] * a + v[4]; q.j = v[1] * a + v[5]; q.k = v[2] * a + v[6]; q.w = v[3] * a + v[7]; o[0] = q.i * q.i + q.j * q.j + q.k * q.k + q.w * q.w; }
+T four_squares_read_again(float *o, float a, float b) { four *q = (four *)(o + 8); q->i = q->i * a + b; q->j = q->j * a + b; q->k = q->k * a + b; q->w = q->w * a + b; o[0] = q->i * q->i + q->j * q->j + q->k * q->k + q->w * q->w; }
+
+/* the fields of a record that is copied as a whole lie in memory */
+T fields_of_a_copied_record(float *o, float a, float b) { v3 d; d.i = (float)cos(a); d.j = (float)sin(a); d.k = b; o[0] = d.i * b - d.j * a; *(v3 *)(o + 4) = d; }
+
+/* one branch of the source whose arm shortens three numbers: clang makes one choice of the factor */
+T vector_shortened_in_an_arm(float *o, float const *v, float a, float b, float c) { v3 d = *(v3 const *)v; float s = (float)sqrt(d.k * d.k + d.j * d.j + d.i * d.i); if (s > 0.01f) { float f = 1.0f / s; d.i *= f; d.j *= f; d.k *= f; } o[0] = (float)((double)(d.k * c + d.j * b + d.i * a) - s * 0.3); }
+
+/* a sign that the source chooses first and multiplies with later: clang makes a choice between two results */
+T root_with_a_sign(float *o, float a, float b, float c) { float sign = c > 1.0f ? 1.0f : -1.0f; o[0] = (float)sqrt(a * b) * sign * c; }
+
+/* a total that a loop adds up is stored ahead of each call and read back; so it is if a vector call takes the same number */
+struct weighed { struct { float volume, mass; } of; };
+struct pile { v3 place; weighed const *parts; int count; };
+static inline __m128 four_of(float x) { __m128 one = _mm_set_ss(x); return _mm_shuffle_ps(one, one, 0); }
+T total_beside_a_vector(float *o, float const *v) { pile p; p.parts = (weighed const *)v; p.count = 5; __m128 sum = _mm_setzero_ps(); float mass = 0.0f, volume = 0.0f; for (int i = 0; i < p.count; i++) { fill(&p.place); sum = _mm_add_ps(sum, four_of(p.parts[i].of.mass)); mass += p.parts[i].of.mass; volume += p.parts[i].of.volume; } o[0] = mass; o[1] = 1.0f / mass; o[2] = sum.m128_f32[0]; o[3] = volume; }

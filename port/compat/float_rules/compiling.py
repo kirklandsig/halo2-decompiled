@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 import float_order
-from float_rules.forms import gives_rounded
+from float_rules.forms import FIELD, IN_DOUBLES, NAME, TOKEN, VALUE, WIDENED, gives_rounded
 from float_rules.unrounded import convert
 
 
@@ -41,12 +41,35 @@ def free_to_inline(text):
     return re.sub(r"^attributes #(\d+) =(.*)", group, text, flags=re.M)
 
 
+# in what clang reads out of the source: a float that a step or a cast makes, a store of one, the place of a field, a
+# comparison of doubles
+MADE = re.compile(r"^  (%[A-Za-z][-\w$.]*) = f(?:add|sub|mul|div|neg|ptrunc) ", re.M)
+PLACED = re.compile(r"^  store float (%s), ptr (%s)," % (NAME, NAME), re.M)
+MEMBER = re.compile(r"^  (%s) = getelementptr " % NAME, re.M)
+COMPARED = re.compile(r"^  %s = fcmp [^\n]*\bdouble (%s), (%s)" % (NAME, VALUE, VALUE), re.M)
+
+
+def with_uses_named(text):
+    """The text with a longer name for each float of which the source does what the optimiser hides from the rules. Behind one that
+    it stores in a field of a record stands FIELD: the optimiser takes the records of a function apart. Behind one that it
+    compares as a double, (a - b > 0.0), stands IN_DOUBLES: the optimiser compares the floats."""
+    def one(m):
+        body = m.group(0)
+        members, wide = set(MEMBER.findall(body)), dict(WIDENED.findall(body))
+        stored = {value for value, place in PLACED.findall(body) if place in members}
+        compared = {wide.get(value) for pair in COMPARED.findall(body) for value in pair}
+        names = {x: x + FIELD * (x in stored) + IN_DOUBLES * (x in compared) for x in MADE.findall(body)}
+        return TOKEN.sub(lambda t: names.get(t.group(0), t.group(0)), body)
+
+    return re.sub(r"^define [^\n]*\{\n.*?^\}", one, text, flags=re.M | re.S)
+
+
 # What clang is told when it reads the source. (It makes the same of an absolute value and of a sign that the source clears in
 # memory: by the last word the first stays a call)
 READING = ["-fno-discard-value-names", "-finline-hint-functions", "-fno-builtin-fabs"]
 # what its optimiser is told ahead of the roundings: compile_rounded says why
 FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-full-max-count=0", "-unroll-threshold=0",
-             "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine")
+             "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine", "-instcombine-code-sinking=0")
 # A shared LLVM attribute group keeps its number on functions that must stay calls.
 # The copy that allows inlining gets a number in a separate range.
 INLINE_GROUP_OFFSET = 100000
@@ -55,7 +78,7 @@ A_CALL = '"port-a-call"'         # what as_calls() marks a function with
 
 def before_optimiser(text, whole):
     """What clang reads out of a file of the game, as its optimiser is to get it."""
-    return text if whole else as_calls(float_order.before(text))
+    return text if whole else as_calls(with_uses_named(float_order.before(text)))
 
 
 def after_optimiser(text, whole):
@@ -90,10 +113,11 @@ def compile_rounded(command, whole, rule=None):
     """Compiles as command says, by way of LLVM's text form. Returns clang's exit status. RULE: a file for clang's list
     of what it read.
 
-    The first run stops short of three things, which the last does when the roundings are settled. The optimiser's own
+    The first run stops short of four things, which the last does when the roundings are settled. The optimiser's own
     vectors would hide which steps are whose. A function it takes into its caller by itself would hand its result over
     unrounded where the console's compiler made a call and a store: only what the source marks inline or defines in a
-    class is taken in. And a loop written out would show the same division several times.
+    class is taken in. A loop written out would show the same division several times. And a step that stands ahead of a
+    branch in the source would move behind it, to the one that uses it.
     Where the file may use SSE, sums are put in the console's order before the optimiser, sums of squares after it."""
     target = command[command.index("-o") + 1]
     handle, middle = tempfile.mkstemp(suffix=".ll", prefix=".float-unit-", dir=os.path.dirname(target) or ".")

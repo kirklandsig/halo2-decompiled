@@ -8,9 +8,9 @@ block control comes from."""
 import re
 
 from float_rules.forms import (
-    BINARY, CALL, CALLEE, CHOICE, COMPARE, EDGE, EDGES, FROM_INTEGER, INTRINSIC, IN_PLACE, LABEL, LOW_BYTE, MATHS,
-    MERGED, NARROW, NEGATE, PHI, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, WIDEN, gives_rounded, is_call,
-    is_vector_root, plain)
+    BINARY, CALL, CALLEE, CHOICE, COMPARE, DOUBLED, EDGE, EDGES, FROM_INTEGER, INTRINSIC, IN_DOUBLE, IN_PLACE, LABEL,
+    LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PHI, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, WIDEN, gives_rounded,
+    is_call, is_vector_root, plain)
 
 
 class Function:
@@ -51,6 +51,8 @@ class Function:
             if m:
                 self.defined[m.group(1)] = i
                 found = found[1:]
+            if DOUBLED.match(line):
+                found = found[:1]
             for name in found:
                 self.uses.setdefault(name, []).append(i)
             if "float" in line:
@@ -115,7 +117,7 @@ class Function:
                     continue
                 if " = load " in self.lines[d]:
                     return True
-                if d in self.steps or MATHS.match(self.lines[d]):
+                if d in self.steps or MATHS.match(self.lines[d]) or IN_DOUBLE.match(self.lines[d]):
                     seen.add(d)
                     todo.append(d)
         return False
@@ -127,10 +129,11 @@ class Function:
 
     def sink(self):
         """Sinks a root, a sine or a step that one other basic block alone uses, once, into that block, as the console does: a
-        step only if a path leads past that block. clang leaves the call where it is."""
+        step only if a path leads past that block. clang leaves the call where it is. (fmod is a function on the console as
+        well, called at its own place.)"""
         for i in sorted(self.defined.values(), reverse=True):
             reads = self.reads(i)
-            if len(reads) != 1 or self.block[reads[0]] == self.block[i] or not (
+            if len(reads) != 1 or self.block[reads[0]] == self.block[i] or "@fmod(" in self.lines[i] or not (
                     MATHS.match(self.lines[i]) or self.steps.get(i, ("call",))[0] not in
                     ("call", "phi", "choice", "compare", "to", "return")):
                 continue
@@ -246,6 +249,12 @@ class Function:
         if kind == "intrinsic":
             return "contract" in m.group(3)      # (a fabs without it is a sign bit the source clears in memory)
         return False
+
+    def narrowed(self, i):
+        """Is line i a step that the source does in double, (real)(1.0 / x): clang does it in float where that gives the same
+        number, and leaves it the name of the cast"""
+        kind, m = self.steps[i]
+        return kind == "binary" and self.of_the_source(i) and plain(m.group(1)).startswith("conv")
 
     def cut_on_the_unit(self, i):
         """Is line i a float made an unsigned number, or a number of which only the low byte is used"""
