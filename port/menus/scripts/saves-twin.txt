@@ -1,0 +1,35 @@
+# port/menus/scripts/saves-twin.txt: a scripted gamepad (port/runtime's
+# format) for two profiles of one name, as a player's own copying makes them:
+# the program starts on the profile that profile-pick.txt made and a copy of
+# it in a folder of its own. The second one signs in, the settings' list opens
+# on it, and its stick layout is changed; then the first one is still in the
+# list, with the layout it had. Each step's comment names the screen the press
+# is meant for and, in brackets, the screen id the game source gives it, with
+# the row in focus (port/menus/README.md).
+# menus: --seconds 900 --saves one --saves-harm twin
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   tap dpad-up             # choose profile [0xa 1/4]: focus up from the new profile to the built-in one, the last (the list wraps)
+117   tap dpad-up             # choose profile [0xa 4/4]: focus up to the second of the two
+129   press a-button 8        # choose profile [0xa 3/4]: A on it, which signs in
+190   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+202   press a-button 8        # main menu [0x6 5/5]: A on settings
+227   press a-button 8        # settings [0x13 1/2]: A on its first entry (the profiles)
+252   press a-button 8        # settings, profiles [0xc1 3/3]: A on the focused profile (the signed-in one, the second)
+277   press a-button 8        # profile actions [0xc2 1/3]: A on the first action (edit)
+302   press a-button 8        # profile edit menu [0x26 1/6]: A on its first entry (the controller settings)
+327   press a-button 8        # controller settings [0x27 1/6]: A on row 1 (the stick layout)
+352   tap dpad-down           # the stick layout [0x29 1/4]: focus to row 2
+364   press a-button 8        # the stick layout [0x29 2/4]: A sets it and closes the page
+389   press b-button 8        # controller settings [0x27 1/6]: B back to the edit menu
+414   press b-button 8        # profile edit menu [0x26 1/6]: B writes the profile and goes back to the list
+439   tap dpad-up             # settings, profiles [0xc1 3/3]: focus up to the first of the two
+451   press a-button 8        # settings, profiles [0xc1 2/3]: A on it
+476   press a-button 8        # profile actions [0xc2 1/3]: A on the first action (edit)
+501   press a-button 8        # profile edit menu [0x26 1/6]: A on its first entry (the controller settings)
+526   press a-button 8        # controller settings [0x27 1/6]: A on row 1 (the stick layout)
+551   press b-button 8        # the stick layout [0x29 1/4]: it opens on the value the profile had; B back
+576   press b-button 8        # controller settings [0x27 1/6]: B back to the edit menu
+601   press b-button 8        # profile edit menu [0x26 1/6]: B back to the list
+626   press b-button 8        # settings, profiles [0xc1 2/3]: B back to the settings
+651   press b-button 8        # settings [0x13 1/2]: B back to the main menu
+676   tap dpad-up             # main menu [0x6 5/5]: the menu still answers (focus moves up)

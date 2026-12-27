@@ -61,7 +61,8 @@ SIGNATURE = 20
 # other)
 ACTION_MS = 1000
 HARMS = {"cut": "its file ends in the middle", "empty": "its file has no bytes", "zero": "its file is all zeros",
-         "bit": "one bit of its file is changed", "gone": "it has no file", "unnamed": "it has no name"}
+         "bit": "one bit of its file is changed", "gone": "it has no file", "unnamed": "it has no name",
+         "twin": "a whole copy of it stands beside it, in the next free folder"}
 
 
 def signed(data):
@@ -316,11 +317,14 @@ def many(source, target, count):
 
 
 def harm(source, target, kind):
-    """Copy SOURCE to TARGET and damage the save whose folder sorts last by name.
-    Except for "unnamed", this affects every file beside savename.port."""
+    """Copy SOURCE to TARGET and do what KIND says (HARMS) to the save whose folder sorts last by name.
+    Except for "unnamed" and "twin", this affects every file beside savename.port."""
     shutil.copytree(source, target)
     last_folder = max(saves_in(target))
     at = os.path.join(drive_of(target), last_folder)
+    if kind == "twin":
+        shutil.copytree(at, os.path.join(drive_of(target), "%08X" % (int(last_folder, 16) + 1)))
+        return
     if kind == "unnamed":
         os.unlink(os.path.join(at, NAME_FILE))
         return

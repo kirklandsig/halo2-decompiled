@@ -76,6 +76,7 @@ names the reason.
 | `variant-every-a`, `variant-every-b` | a new variant of each of the seven types with every one of its settings changed (92 in all) |
 | `saves-profiles`, `saves-variants` | all that can be done with a saved profile or variant: made with the offered name, a long one and one that is taken, renamed, changed, deleted |
 | `saves-damaged` | the program started on saves of which one, the last by its folder's name, is cut in half |
+| `saves-twin` | the program started on two profiles of one name: the second signs in and is changed, and the first keeps its own settings |
 | `online`, `online-settings` | the online entry with no service there: the dialog, and its other choice, which asks for the dashboard |
 | `online-native`, `system-link`, `system-link-native` | the online entry with the port's own network; system link with the network down and with it up |
 | `split-screen`, `lobby-settings`, `lobby-type-options` | split screen to its lobby; the lobby's map, game type and game options; the options after a change of type |

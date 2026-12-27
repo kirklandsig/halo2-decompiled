@@ -14,8 +14,9 @@
 # it (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
 # game's reads, so it moves the focus once at any frame rate (the runner
 # appends the taps to the followed script once the game runs;
-# port/menus/README.md). The next press comes 12 s after it.
-# menus: --seconds 440
+# port/menus/README.md). The next press comes 12 s after it. The saves stay for
+# saves-twin.txt.
+# menus: --seconds 440 --saves-new one
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
