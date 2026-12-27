@@ -10,6 +10,15 @@ from winplay.report_words import listed, shown, table
 ROWS_SHOWN, LOOK_ROWS_SHOWN = 120, 80
 
 
+def answered(value, way=None):
+    """Show a missing answer as a dash and include the way a look test succeeded when known."""
+    if value is None:
+        return "-"
+    if not value:
+        return "no"
+    return "yes (%s)" % way if way else "yes"
+
+
 def answer_text(a):
     """The lines for the view answer's summary A."""
     lines = ["", "The view answer (--answer-view): %d look pushes, %d answered; %d walk tries; %s" % (
@@ -22,14 +31,11 @@ def answer_text(a):
     if a["second-view reads dropped"]:
         lines.append("Camera reads of the render view's second view, dropped: %d." % a["second-view reads dropped"])
 
-    def answered(r):
-        if r.get("answered") is None:
-            return "-"
-        return "no" if not r["answered"] else "yes (%s)" % r["way"] if r.get("way") else "yes"
     lines += [""] + table(
         ("Run second", "Phase", "What", "Stick", "Answered", "Up-down change", "Point moved"),
-        [["%.0f" % r["run second"], r["phase"], r["what"], shown(r.get("stick"), "%+d"), answered(r),
-          shown(r.get("up-down change"), "%+.1f"), shown(r.get("moved"), "%.2f")] for r in a["rows"]],
+        [["%.0f" % r["run second"], r["phase"], r["what"], shown(r.get("stick"), "%+d"),
+          answered(r.get("answered"), r.get("way")), shown(r.get("up-down change"), "%+.1f"), shown(r.get("moved"), "%.2f")]
+         for r in a["rows"]],
         LOOK_ROWS_SHOWN, "answer.tsv")
     for name, text in (("device", device_text), ("volume", volume_text), ("level", level_text)):
         if a[name]:
@@ -73,7 +79,7 @@ def device_text(d):
                       d["power group value"], d["power group flags"],
                       ", ".join("%g from %.0f s" % (v, t) for t, v in d["power group changes"]) or "-",
                       shown(d["usable from run second"], "usable from run second %.0f", "never usable by the reads"))]
-    rows = [["%.0f" % r["run second"], r["what"], {None: "-", True: "yes", False: "no"}[r.get("answered")]] +
+    rows = [["%.0f" % r["run second"], r["what"], answered(r.get("answered"))] +
             [shown(r.get(k)) for k in DEVICE_ROW_KEYS[3:]] for r in d["rows"]]
     return lines + [""] + table(
         ("Run second", "What", "Answered", "Turned", "Up-down", "Moved", "To the stand point", "To the control", "To the flag",

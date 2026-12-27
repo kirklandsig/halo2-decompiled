@@ -499,26 +499,7 @@ static void mode_renderer()
 /* ---- the picture's filter (docs/picture.md, "Sharp or smooth pixels"), worked
    out here again from its rule ---- */
 
-/* a frame for the filter: every colour byte of every pixel from a hash of
-   its place, so that neighbours differ by much and a blend of the wrong
-   pixels, or at the wrong place, is far from the rule's */
-static void make_noise_frame(unsigned int width, unsigned int height, unsigned int pitch, unsigned int seed)
-{
-	for (unsigned int y = 0; y < height; y++)
-		for (unsigned int x = 0; x < width; x++)
-		{
-			unsigned char *p = g_frame + y * pitch + x * 4;
-			for (unsigned int c = 0; c < 3; c++)
-			{
-				unsigned int h = (x * 73856093u) ^ (y * 19349663u) ^ ((c + 1) * 83492791u) ^ (seed * 2654435761u);
-				h ^= h >> 13;
-				h *= 0x5bd1e995u;
-				h ^= h >> 15;
-				p[c] = (unsigned char)h;
-			}
-			p[3] = 0x5a;
-		}
-}
+#include "window_test_filter.h"
 
 /* the filter the test expects: HALO2_PORT_WINDOW_FILTER's word, nearest
    for any other */
@@ -527,62 +508,7 @@ static int filter_asked()
 	const char *how = host_getenv("HALO2_PORT_WINDOW_FILTER");
 	if (how && test_same(how, "linear"))
 		return PORT_WINDOW_LINEAR;
-	if (how && test_same(how, "sharp"))
-		return PORT_WINDOW_SHARP;
-	return PORT_WINDOW_NEAREST;
-}
-
-/* one colour byte of the magnified frame (each frame pixel factor_x
-   across and factor_y down), its place held to the frame's edges */
-static double magnified_byte(unsigned int width, unsigned int height, unsigned int pitch, unsigned int factor_x,
-	unsigned int factor_y, int i, int j, int c)
-{
-	int last_i = (int)(width * factor_x) - 1, last_j = (int)(height * factor_y) - 1;
-	i = i < 0 ? 0 : i > last_i ? last_i : i;
-	j = j < 0 ? 0 : j > last_j ? last_j : j;
-	return g_frame[(unsigned int)j / factor_y * pitch + (unsigned int)i / factor_x * 4 + (unsigned int)c];
-}
-
-/* the largest whole number not above x, for x above -1 */
-static int whole_below(double x)
-{
-	return (int)(x + 1.0) - 1;
-}
-
-/* the place of a picture pixel's centre in the magnified frame, less a
-   half (so that whole numbers are the magnified pixels' centres); rounded
-   to a 256th of a magnified pixel, halves up, as the window's own drawing
-   places it (docs/picture.md), or exact */
-static double filter_place(unsigned int at, unsigned int magnified, unsigned int count, bool rounded)
-{
-	double place = (at + 0.5) * magnified / count;
-	if (rounded)
-		place = (double)(unsigned long long)(place * 256 + 0.5) / 256;
-	return place - 0.5;
-}
-
-/* Return the expected value of colour byte c at (x, y) in the picture
-   of size across x down. Sharp first magnifies the frame by whole factors
-   on each axis. Linear uses 1 on both. Blend the four pixels around the
-   mapped centre, rounding its coordinates to 1/256 pixel if requested. */
-static double filtered_byte(unsigned int width, unsigned int height, unsigned int pitch, unsigned int across,
-	unsigned int down, int filter, unsigned int x, unsigned int y, int c, bool rounded)
-{
-	unsigned int factor_x = 1, factor_y = 1;
-	if (filter == PORT_WINDOW_SHARP)
-	{
-		factor_x = across / width ? across / width : 1;
-		factor_y = down / height ? down / height : 1;
-	}
-	double u = filter_place(x, width * factor_x, across, rounded);
-	double v = filter_place(y, height * factor_y, down, rounded);
-	int i = whole_below(u), j = whole_below(v);
-	double fu = u - i, fv = v - j;
-	double top = (1 - fu) * magnified_byte(width, height, pitch, factor_x, factor_y, i, j, c) +
-		fu * magnified_byte(width, height, pitch, factor_x, factor_y, i + 1, j, c);
-	double bottom = (1 - fu) * magnified_byte(width, height, pitch, factor_x, factor_y, i, j + 1, c) +
-		fu * magnified_byte(width, height, pitch, factor_x, factor_y, i + 1, j + 1, c);
-	return (1 - fv) * top + fv * bottom;
+	return how && test_same(how, "sharp") ? PORT_WINDOW_SHARP : PORT_WINDOW_NEAREST;
 }
 
 /* an area against the frame filtered into it: the status's picture must be
@@ -597,6 +523,8 @@ static long compare_filtered_area(const drawing &area, unsigned int width, unsig
 	*most = 0;
 	if (!reported_fit_matches(area, f))
 		return (long)area.width * area.height;
+	filter_frame frame = {g_frame, width, height, pitch};
+	prepare_filter_frame(&frame, f.width, f.height, filter, rounded);
 	long wrong = 0;
 	for (unsigned int y = 0; y < area.height; y++)
 		for (unsigned int x = 0; x < area.width; x++)
@@ -611,8 +539,7 @@ static long compare_filtered_area(const drawing &area, unsigned int width, unsig
 			bool out = false;
 			for (int c = 0; c < 3; c++)
 			{
-				double want = filtered_byte(width, height, pitch, f.width, f.height, filter, x - f.x, y - f.y, c,
-					rounded);
+				double want = filtered_byte(&frame, x - f.x, y - f.y, c);
 				double off = s[c] > want ? s[c] - want : want - s[c];
 				if (off > *most)
 					*most = off;
@@ -661,7 +588,7 @@ static bool filtered_right(unsigned int width, unsigned int height, unsigned int
 /* Makes and presents a frame of noise with no padding between rows. */
 static void present_noise(unsigned int width, unsigned int height, unsigned int seed)
 {
-	make_noise_frame(width, height, width * 4, seed);
+	make_noise_frame(g_frame, width, height, width * 4, seed);
 	port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
@@ -742,7 +669,7 @@ static bool matches_filter(int filter, unsigned int width, unsigned int height, 
 static const char *first_noise_frame_opens_window(unsigned int pitch)
 {
 	struct port_window_status status;
-	make_noise_frame(320, 240, pitch, 1);
+	make_noise_frame(g_frame, 320, 240, pitch, 1);
 	int shown = port_window_present(g_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
 	const char *name = port_window_library_renderer();

@@ -69,7 +69,7 @@ def dry_run_text(run):
         lines.append("script threads: read every %g s with port/link.py's reader%s" % (
             args.scripts, ", with every script's body" if args.script_bodies else ""))
     if run.then:
-        lines.append("second script: %s" % then_text(run.settings["then"], run.delay)[len("; then "):])
+        lines.append("second script: %s" % then_text(run.settings["then"], run.delay).removeprefix("; then "))
     if run.follow:
         lines.append(gamepad_text(run))
     if args.fault_record:

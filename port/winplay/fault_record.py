@@ -40,6 +40,7 @@ GENERAL = ("eax", "ebx", "ecx", "edx", "esi", "edi", "ebp",
            "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15")
 SMALL = 0x10000                 # a register under this is told as a number; one that points nowhere is not kept: it may be data
 WINE_SIGNAL = 1 << 9            # the signal Wine stops its own threads with: every thread Wine made leaves it open
+FOLDER_EVERY = 1.0              # seconds between checks of the process's working directory
 NAMES_EVERY, NAMES_MOST = 10.0, 4096    # seconds between two reads of the threads' names, and how many are kept
 
 
@@ -280,7 +281,7 @@ class FaultRecord:
             return
         if self.pid is None:
             self.problem = self.begin(pid, now)
-        elif now - self.checked >= 1.0:
+        elif now - self.checked >= FOLDER_EVERY:
             self.checked = now
             folder = self.own_folder(pid)
             if folder is None:

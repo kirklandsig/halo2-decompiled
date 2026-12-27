@@ -25,13 +25,20 @@ WHOLE_GAME_QUEUE_RE = re.compile(r"\bwhole_game_queue_ms\b")
 WHOLE_GAME_DEFAULT_RE = re.compile(r"\bdefault_queue_ms\s*=\s*(\d+)")
 
 
+def read_host_output(root):
+    """Read the tree's sound output source or return None if it cannot be read."""
+    try:
+        return (root / "port" / "sound" / "host_output.c").read_text(errors="replace")
+    except OSError:
+        return None
+
+
 def queue_limits(root):
     """the least and the most milliseconds the tree's sound takes for its
     queue (HALO2_PORT_SOUND_QUEUE_MS; port/sound/host_output.c clamps
     other values to them), or QUEUE_LIMITS when the file cannot be read"""
-    try:
-        text = (root / "port" / "sound" / "host_output.c").read_text(errors="replace")
-    except OSError:
+    text = read_host_output(root)
+    if text is None:
         return QUEUE_LIMITS
     least = re.search(r"\bleast_queue_ms\s*=\s*(\d+)", text)
     most = re.search(r"\bmost_queue_ms\s*=\s*(\d+)", text)
@@ -44,11 +51,8 @@ def output_default_queue(root):
     """Return the whole-game queue default in milliseconds.
     Return 0 if the marker is present but the number is unknown. Return
     None if the marker or source is missing and demo.py must choose."""
-    try:
-        text = (root / "port" / "sound" / "host_output.c").read_text(errors="replace")
-    except OSError:
-        return None
-    if not WHOLE_GAME_QUEUE_RE.search(text):
+    text = read_host_output(root)
+    if text is None or not WHOLE_GAME_QUEUE_RE.search(text):
         return None
     number = WHOLE_GAME_DEFAULT_RE.search(text)
     return int(number.group(1)) if number else 0

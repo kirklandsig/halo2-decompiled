@@ -198,9 +198,6 @@ static int title_rate(const char *title, double *rate)
 	return 1;
 }
 
-/* ShowWindow commands for the title test. */
-enum { TEST_MINIMIZE = 6, TEST_RESTORE = 9 };
-
 /* Check that the system shows the title the window reports and that
    each displayed rate agrees with the frame count and elapsed time.
    wine_test.py enables HALO2_PORT_WINDOW_TITLE_RATE for this mode.
@@ -219,7 +216,7 @@ static void mode_title(void)
 	{
 		if (i == MINIMISE_AT && test_window)
 		{
-			system_show_window(test_window, TEST_MINIMIZE);
+			system_show_window(test_window, TEST_MINIMISE);
 			minimised = system_iconic(test_window) != 0;
 		}
 		present_sized(320, 240, 40 + (unsigned)i);

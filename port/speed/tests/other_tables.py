@@ -66,10 +66,14 @@ def frames_by(second, rates):
     return rows
 
 
+def thread_samples(main, worker):
+    """Sample the main thread every 100 ms and the worker every 50 ms starting 1 ms later."""
+    return [(i * 100, MAIN, 0x10) for i in range(main)] + [(i * 50 + 1, OTHER, 0x20) for i in range(worker)]
+
+
 def scene():
     """--scene: a run whose middle third has 7 draws a frame and whose ends have 3."""
-    # (a sample of the main thread every 100 ms all through, and one of another every 50)
-    samples = [(i * 100, MAIN, 0x10) for i in range(300)] + [(i * 50 + 1, OTHER, 0x20) for i in range(600)]
+    samples = thread_samples(300, 600)
     run = KeptRun(made_run("scene", samples, progress=frames_by(30, lambda at: (2, 14) if 10 <= at < 20 else (4, 12))))
     found, other = scenes.find_scene(run, 7), scenes.find_scene(run, 3)
     if not found or not other:
@@ -102,7 +106,7 @@ def slowest():
     def rates(at):
         frames = 4 if at < 10 or at >= 30 else 2 if at < 20 else 1 if at < 22 else 0
         return frames, frames * 5
-    samples = [(i * 100, MAIN, 0x10) for i in range(400)] + [(i * 50 + 1, OTHER, 0x20) for i in range(600)]
+    samples = thread_samples(400, 600)
     run = KeptRun(made_run("slowest", samples, progress=frames_by(40, rates)))
     rows = scenes.slowest(run)
     # Each window has 100 main-thread samples. Only the first three have 200 worker samples. Each sample is 2 ms.

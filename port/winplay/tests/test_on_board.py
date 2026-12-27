@@ -46,6 +46,23 @@ class DeckWatcher(FightWatcher):
         return raw if raw is not None and len(raw) == size else None
 
 
+@check
+def carried_box_axes():
+    """A scaled node moves the box and turns its axes without changing their lengths."""
+    class ScaledDeck(DeckWatcher):
+        def read_at(self, address, size):
+            if address == SHIP + 0x200:
+                return struct.pack("<13f", 2, *MATRIX[1:10], 0, 10, -2)
+            return super().read_at(address, size)
+
+    box = {"volume object": 102, "volume position": [1, 2, 3], "volume forward": [1, 0, 0], "volume up": [0, 0, 1]}
+    placed = carriers.carried_box(ScaledDeck(None), 9, box)
+    assert placed["volume position"] == [4, 8, 4] and box["volume position"] == [1, 2, 3]
+    assert placed["volume forward"] == [0, -1, 0] and placed["volume up"] == [0, 0, 1]
+    assert geometry.turn([1, 0, 0], [-1, 0, 0]) == (0, -180)
+    assert geometry.turn([-1, 1, 0], [-1, -1, 0]) == (0, 90)
+
+
 class DeckWorld(FightWorld):
     """FightWorld on board. The one of the crew stands on the lower floor beside the slope's foot; a trigger pulled near the slope's head
     brings it up, 3 s later, to stand in the slope's head."""

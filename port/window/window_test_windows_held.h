@@ -163,7 +163,7 @@ static void *held_player(void *unused)
 		system_adjust(&to, (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX), 0, 0);
 		to.right -= to.left, to.bottom -= to.top, to.left = to.top = 0;
 		system_send(test_window, MESSAGE_DENSITY_CHANGE, 144u << 16 | 144u, (intptr_t)&to);
-		system_send(test_window, MESSAGE_DISPLAY_CHANGE, 32, 768 << 16 | 1024);
+		system_send(test_window, MESSAGE_DISPLAY_CHANGE, TEST_BITS_PER_PIXEL, 768 << 16 | 1024);
 		for (i = 0; i < 6000 && !client_is(640, 480); i++)
 			test_sleep(10);
 		held.redrawn = client_is(640, 480) ? 0 : 1;
@@ -172,13 +172,13 @@ static void *held_player(void *unused)
 	{
 		/* smaller (nothing of the window is uncovered), its inside
 		   wiped, then larger: the last frame drawn again each time */
-		filter_inside(160, 120);
+		drag_inside(160, 120);
 		held.redrawn = held_drawn(160, 120, 1);
 		held_wipe();
 		held.redrawn += compare_window(160, 120, 160 * 4, 1) > 0 ? 0 : 1;
 		system_invalidate(test_window, NULL, 1);
 		held.redrawn += held_drawn(160, 120, 1);
-		filter_inside(480, 360);
+		drag_inside(480, 360);
 		held.redrawn += held_drawn(160, 120, 3);
 	}
 	else if (held.work == HELD_CLOSE)
@@ -204,21 +204,7 @@ static void *held_player(void *unused)
 /* the raw input's data: the mouse moved 40 to the right */
 static uint32_t TEST_SYSTEM_CALL held_raw(void *input, uint32_t command, void *data, uint32_t *size, uint32_t header)
 {
-	struct
-	{
-		uint32_t type, size;
-		void *device;
-		uintptr_t wparam;
-		uint16_t flags, room;
-		uint32_t buttons, raw_buttons;
-		int32_t dx, dy;
-		uint32_t extra;
-	} mouse = {0, sizeof(mouse), NULL, 0, 0, 0, 0, 0, 40, 0, 0};
-	(void)input, (void)command, (void)header;
-	if (*size < sizeof(mouse))
-		return (uint32_t)-1;
-	memcpy(data, &mouse, sizeof(mouse));
-	return sizeof(mouse);
+	return copy_mouse_report(data, *size, 0, 40, 0);
 }
 
 /* a frame and a read, as the game's turn; the longest time between two

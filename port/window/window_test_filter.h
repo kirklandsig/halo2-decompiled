@@ -1,0 +1,87 @@
+/* Test the Windows and Linux picture filters against the same independent
+   rule. Fill the input with make_noise_frame and compare each displayed
+   channel with filtered_byte. Include window_backend.h before this, for the
+   filters' names. */
+
+/* Hash each pixel's position and channel so a misplaced sample gives
+   a conspicuously different colour, even one pixel away. */
+static void make_noise_frame(unsigned char *frame, unsigned width, unsigned height, unsigned pitch, unsigned seed)
+{
+	unsigned x, y, c;
+	for (y = 0; y < height; y++)
+		for (x = 0; x < width; x++)
+		{
+			unsigned char *p = frame + y * pitch + x * 4;
+			for (c = 0; c < 3; c++)
+			{
+				unsigned h = (x * 73856093u) ^ (y * 19349663u) ^ ((c + 1) * 83492791u) ^ (seed * 2654435761u);
+				h ^= h >> 13;
+				h *= 0x5bd1e995u;
+				h ^= h >> 15;
+				p[c] = (unsigned char)h;
+			}
+			p[3] = 0x5a;
+		}
+}
+
+struct filter_frame
+{
+	const unsigned char *pixels;
+	unsigned width, height, pitch;
+	unsigned across, down; /* displayed picture */
+	int rounded;
+	unsigned factor_x, factor_y;
+};
+
+/* Prepare the expected blend once per picture. Sharp repeats each pixel
+   by the largest whole factor that fits each axis, at least once. */
+static void prepare_filter_frame(struct filter_frame *frame, unsigned across, unsigned down, int filter, int rounded)
+{
+	frame->across = across;
+	frame->down = down;
+	frame->rounded = rounded;
+	frame->factor_x = filter == PORT_WINDOW_SHARP && across >= frame->width ? across / frame->width : 1;
+	frame->factor_y = filter == PORT_WINDOW_SHARP && down >= frame->height ? down / frame->height : 1;
+}
+
+/* Read one channel of the magnified frame, clamping to the nearest edge. */
+static inline __attribute__((always_inline)) double magnified_byte(const struct filter_frame *frame, int i, int j, int c)
+{
+	int last_i = (int)(frame->width * frame->factor_x) - 1;
+	int last_j = (int)(frame->height * frame->factor_y) - 1;
+	i = i < 0 ? 0 : i > last_i ? last_i : i;
+	j = j < 0 ? 0 : j > last_j ? last_j : j;
+	return frame->pixels[(unsigned)j / frame->factor_y * frame->pitch + (unsigned)i / frame->factor_x * 4 + (unsigned)c];
+}
+
+/* the place of a picture pixel's centre in the magnified frame, less a
+   half (whole numbers are the magnified pixels' centres), rounded to a
+   256th of a magnified pixel, halves up, for the window's own drawing.
+   The library renderer uses exact coordinates here (docs/picture.md) */
+static inline __attribute__((always_inline)) double filter_place(unsigned at, unsigned magnified, unsigned count, int rounded)
+{
+	double place = (at + 0.5) * magnified / count;
+	if (rounded)
+		place = (double)(unsigned long long)(place * 256 + 0.5) / 256;
+	return place - 0.5;
+}
+
+/* Blend the four pixels around the mapped centre to get channel c at (x, y). */
+static inline __attribute__((always_inline)) double filtered_byte(const struct filter_frame *frame, unsigned x, unsigned y, int c)
+{
+	double u = filter_place(x, frame->width * frame->factor_x, frame->across, frame->rounded);
+	double v = filter_place(y, frame->height * frame->factor_y, frame->down, frame->rounded);
+	double fu, fv, top, bottom;
+	int i, j;
+	/* Shift before truncating to round down even when u or v is
+	   between -0.5 and 0 at the top or left edge. */
+	i = (int)(u + 1.0) - 1;
+	j = (int)(v + 1.0) - 1;
+	fu = u - i;
+	fv = v - j;
+	top = (1 - fu) * magnified_byte(frame, i, j, c) +
+		fu * magnified_byte(frame, i + 1, j, c);
+	bottom = (1 - fu) * magnified_byte(frame, i, j + 1, c) +
+		fu * magnified_byte(frame, i + 1, j + 1, c);
+	return (1 - fv) * top + fv * bottom;
+}

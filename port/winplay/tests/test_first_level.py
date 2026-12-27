@@ -12,6 +12,14 @@ from winplay.tests.stage import Stage
 from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS, VolumeWorld, volume_box
 
 
+@check
+def answer_columns():
+    """Only a successful look test names how the player answered."""
+    assert [player_report.answered(v) for v in (None, False, True)] == ["-", "no", "yes"]
+    assert [player_report.answered(v, "up") for v in (None, False, True)] == ["-", "no", "yes (up)"]
+    assert player_report.answered(True, "") == "yes"
+
+
 class DeviceWatcher:
     """The run's watcher as the device answer reads a group through it: the world's power group's value and flags."""
 

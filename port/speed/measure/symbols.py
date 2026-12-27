@@ -11,6 +11,9 @@ import subprocess
 from measure import stages
 from measure.folders import ROOT
 
+ELF_TYPE_OFFSET = 16
+ELF_TYPE = struct.Struct("<H")  # e_type in a little-endian ELF header
+NM_FUNCTION_TYPES = "tTwWiI"    # nm lists text (t/T), weak (w/W) and indirect (i/I) symbols.
 EXECUTABLE = 2                  # a program at a fixed place, by the type in its ELF header
 NAME_MOST = 90                  # characters of a function's name in a table
 
@@ -22,13 +25,14 @@ def output_of(command, text=None):
 
 
 def elf_type(path):
-    """The type in a file's ELF header, or None."""
+    """Return the ELF type or None for an unreadable file or missing signature.
+    A truncated header with the ELF signature raises struct.error."""
     try:
         with open(path, "rb") as f:
-            head = f.read(18)
+            head = f.read(ELF_TYPE_OFFSET + ELF_TYPE.size)
     except OSError:
         return None
-    return struct.unpack_from("<H", head, 16)[0] if head[:4] == b"\x7fELF" else None
+    return ELF_TYPE.unpack_from(head, ELF_TYPE_OFFSET)[0] if head[:4] == b"\x7fELF" else None
 
 
 # ---- a program and the file of its names
@@ -77,7 +81,7 @@ class Symbols:
             words, size = line.split(), 0
             if len(words) >= 4 and re.match(r"^[0-9a-f]+$", words[1]):
                 size = int(words.pop(1), 16)
-            if len(words) >= 3 and words[1] in "tTwWiI":
+            if len(words) >= 3 and words[1] in NM_FUNCTION_TYPES:
                 try:
                     address = int(words[0], 16)
                 except ValueError:

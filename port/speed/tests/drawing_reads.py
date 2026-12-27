@@ -28,12 +28,11 @@ def level_bound():
     if not runs:
         return
     # cases, cases at the bound, cases where scaling further changes the level, pixels, wrong
-    ok, bad = right(runs[:1], "40000 cases, ")
-    check(what + ": level 0 at every pixel, each case at the bound's edge",
-          ok and runs[0].numbers[1] > 30000 and runs[0].numbers[2] > 25000, bad or runs[0].line)
-    ok, bad = right(runs[1:2], "40000 cases, ")
-    check(what + ": a cube map's stage, each case at the bound's edge",
-          ok and runs[1].numbers[1] > 30000 and runs[1].numbers[2] > 2500, bad or runs[1].line)
+    for run, description, minimum_changed in ((runs[0], "level 0 at every pixel", 25000),
+                                              (runs[1], "a cube map's stage", 2500)):
+        ok, bad = right([run], "40000 cases, ")
+        check(what + ": " + description + ", each case at the bound's edge",
+              ok and run.numbers[1] > 30000 and run.numbers[2] > minimum_changed, bad or run.line)
     check(what + ": the same with the eight done by halves", *right(runs[2:], "40000 cases, "))
 
 
@@ -84,7 +83,7 @@ def row_reads():
         eight = "sse4_1" in f.read().split()
     # draws, by rows, of these larger or smaller, off the grid, with a moved read, of one colour, far away, pixels, wrong
     numbers = [r.numbers for r in runs]
-    wide = [n for n in (numbers[0], numbers[1], numbers[3])] if eight else []
+    wide = (numbers[0], numbers[1], numbers[3]) if eight else ()
     check(what + ": each way taken often, and none where it is turned off",
           all(n[1] > 150 and n[2] > 100 and n[3] > 150 and n[4] > 70 for n in wide) and
           all(n[5] > 150 for n in numbers[:4]) and all(n[6] > 100 for n in numbers[:2]) and

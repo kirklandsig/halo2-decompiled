@@ -20,6 +20,23 @@ from winplay.tests.fight_worlds import (
 
 
 @check
+def wait_without_entry():
+    """A wait with no entry time gives the closest distance, or says there was no reading."""
+    hop = {"script": 1, "index": 2, "extents": [1, 2, 3], "distance": 5, "read at": 1}
+    lines = level_report.waits_text({"hops": [hop, dict(hop, nearest=0)], "distances": [], "left alone": []})
+    assert "never inside (the walk never read)" in lines[0]
+    assert "never inside (the unit's centre 0.00 from its middle at the nearest)" in lines[1]
+
+
+@check
+def fight_endings():
+    """Hunts, retreats and fights keep the time column even when the run ends first."""
+    for reason, second, text in ((None, None, "still going at -"), ("gone", None, "gone at -"),
+                                 ("gone", 0, "gone at 0.0 s"), ("gone", 2.75, "gone at 2.8 s")):
+        assert level_report.ending_text({"ended": reason, "to": second}) == text
+
+
+@check
 def level_vitality():
     """The level answer reads the body and shield of the player's unit and the units near it (the object headers: a unit of
     another team, one of its own), and keeps each hit with the nearest units of another team (distance, height, place) and each

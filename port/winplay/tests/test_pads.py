@@ -16,7 +16,10 @@ def pad_events_in_order():
         script = os.path.join(d, "s.txt")
         with open(script, "w") as f:
             f.write("1 press start-button\n1 stick right 0 1\n2 press a-button 3\n2 down left-trigger 0.5\n3 release\n")
-        events = pad_scripts.pad_events(paths.load_play().read_script(script)[0])
+        steps = paths.load_play().read_script(script)[0]
+        events = pad_scripts.pad_events(steps)
+    assert pad_scripts.script_end(steps[:1]) == 1.5 and pad_scripts.script_end(steps[:1], hold=2) == 3
+    assert pad_scripts.script_end(steps) == 5 and pad_scripts.script_end(steps, hold=4) == 6
     assert [(e[0], e[3], e[4][:1]) for e in events] == [
         (1.0, "down", ["start-button"]), (1.0, "stick", ["right"]), (1.5, "up", ["start-button"]),
         (2.0, "down", ["a-button"]), (2.0, "down", ["left-trigger"]), (3.0, "release", []), (5.0, "up", ["a-button"])], events
@@ -49,10 +52,10 @@ def followed_pieces():
         lines = []
         pad = follow_pad.FollowPad(copy, lines, pad_scripts.pad_events([{"time": 0.5, "line": 1, "action": "press",
                                                           "words": ["start-button", "8"]}]))
-        assert not pad.ready and not pad.attach(None, 10.0, 1.0)
+        assert not pad.ready and not pad.read_script_header(10.0, 1.0)
         lines.append((10.0, "port runtime: gamepad script: Z:%s: 1 lines, 1 steps; a gamepad in the first port; "
                             "the file is followed" % copy))
-        assert pad.attach(None, 10.5, 1.5) and pad.ready and pad.followed and pad.found_at == 1.0
+        assert pad.read_script_header(10.5, 1.5) and pad.ready and pad.followed and pad.found_at == 1.0
         got = pad.play(11.0, [(100001, "stick", ["right", "0", "-1"], "look test 1: the view down"),
                               (100002, "stick", ["left", "0", "0"], "look test 1: the view down")])
         assert got == [2, 3] and pad.where()["lines added"] == 2, (got, pad.where())
@@ -70,7 +73,7 @@ def followed_pieces():
         assert len(text) == 8 and text[5] == text[7] == "+0 tap b-button  # after it" and text[6] == "+0 tap a-button", text
         other = follow_pad.FollowPad(copy, [(1.0, "port runtime: gamepad script: Z:x: 1 lines, 1 steps; a gamepad in "
                                            "the first port")], [])
-        assert other.attach(None, 2.0, 1.0) and other.followed is False and "does not say it follows" in \
+        assert other.read_script_header(2.0, 1.0) and other.followed is False and "does not say it follows" in \
             other.problem, other.where()
     return "2 rounds on the script's clock, 2 answer lines added, a reader that does not follow it named"
 

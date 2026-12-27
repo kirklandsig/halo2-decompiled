@@ -18,11 +18,13 @@ from winplay.image import IMAGE_BASE, image_header, read_map, symbol_address
 WATCH_SPEC_RE = re.compile(r"^(\w+)((?:(?:->|[+@#%!])(?:0x[0-9a-fA-F]+|\d+))*)(?::(\w+))?$")
 WATCH_STEP_RE = re.compile(r"(->|[+@#%!])(0x[0-9a-fA-F]+|\d+)")
 OBJECT_HEADERS = "g_object_headers"
+HEADER_SIZE, HEADER_TYPE, UNIT_CENTRE = 12, 3, 0x30
+TAG_ENTRY_SIZE, TAG_DEFINITION = 16, 8  # bytes per tag and offset of its definition pointer
 # Each entry gives (global, uses pool, record size, pointer offset).
 # For a pool, follow its data pointer at POOL_DATA to find the table.
 # A pointer offset of None selects the record itself. Otherwise follow the pointer at that offset.
-WATCH_RECORDS = {"@": (OBJECT_HEADERS, True, 12, 8), "#": (OBJECT_HEADERS, True, 12, None),
-                 "%": ("g_device_groups", True, 12, None), "!": ("g_tag_instances", False, 16, 8)}
+WATCH_RECORDS = {"@": (OBJECT_HEADERS, True, HEADER_SIZE, 8), "#": (OBJECT_HEADERS, True, HEADER_SIZE, None),
+                 "%": ("g_device_groups", True, 12, None), "!": ("g_tag_instances", False, TAG_ENTRY_SIZE, TAG_DEFINITION)}
 # the kinds of value; "unit" is an object's handle, and its value that object's centre
 WATCH_KINDS = {"u8": "<B", "u16": "<H", "u32": "<I", "i32": "<i", "u64": "<Q", "i16": "<h", "f32": "<f", "f32x2": "<2f",
                "f32x3": "<3f", "f32x4": "<4f", "unit": "<i"}
@@ -38,7 +40,6 @@ OWN_NAMES = tuple(sorted(set(w[0] for w in WATCH_RECORDS.values()))) + (
     NAMED_OBJECTS, "g_globals_tag", "g_input_gamepad_globals", "g_player_control_globals")
 # Offsets in s_record_pool (include/data_array.h). No slot at or above the high-water index is in use.
 POOL_MAXIMUM, POOL_HIGH_WATER, POOL_DATA = 0x20, 0x38, 0x44
-HEADER_SIZE, HEADER_TYPE, UNIT_CENTRE = 12, 3, 0x30
 OBJECT_UNIT_TYPES = (0, 1)      # a biped and a vehicle
 OBJECT_MOST = 4096
 
@@ -81,9 +82,11 @@ def session_processes(session):
         try:
             with open("/proc/%s/stat" % entry) as f:
                 stat = f.read()
-            if int(stat[stat.rindex(")") + 2:].split()[3]) == session:
+            # The process name can contain spaces and closing parentheses.
+            _state, _parent, _group, session_id = stat[stat.rindex(")") + 2:].split()[:4]
+            if int(session_id) == session:
                 got.append(int(entry))
-        except (OSError, ValueError, IndexError):
+        except (OSError, ValueError):
             continue
     return sorted(got, key=lambda p: (p != session, p))
 
@@ -100,6 +103,16 @@ def mapped_bases(pid, image):
     except (OSError, ValueError):
         pass
     return bases
+
+
+def read_exact(mem, address, size):
+    """Read SIZE bytes at ADDRESS from open process memory, or return None for a failed or short read."""
+    try:
+        mem.seek(address)
+        got = mem.read(size)
+        return got if len(got) == size else None
+    except (OSError, ValueError, OverflowError):
+        return None
 
 
 class Watcher:
@@ -176,14 +189,7 @@ class Watcher:
 
     # ---- the reads
 
-    @staticmethod
-    def _read(mem, address, size):
-        try:
-            mem.seek(address)
-            got = mem.read(size)
-            return got if len(got) == size else None
-        except (OSError, ValueError, OverflowError):
-            return None
+    _read = staticmethod(read_exact)  # Tests can supply a reader for simulated objects.
 
     def read_at(self, address, size):
         """SIZE bytes of the process at ADDRESS, or None."""

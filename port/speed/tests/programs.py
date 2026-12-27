@@ -133,7 +133,7 @@ def host_test(what, source, forms, name=None, words=(), host=None, without=()):
     runs = []
     for label, p in going:
         text = p.communicate()[0]
-        line = ([x for x in text.splitlines() if x.startswith(title + ":")] or [""])[-1]
+        line = next((line for line in reversed(text.splitlines()) if line.startswith(title + ":")), "")
         runs.append(Run(label, p.returncode, line, numbers_in(line), text))
     return runs
 

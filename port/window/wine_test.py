@@ -56,6 +56,8 @@ WINE_MODES += tuple(mode + OWN for mode in WINE_MODES if mode not in ("no-displa
 # what a held mode is started with (None: nothing set, the thread is there)
 HELD_MODES = {"held": None, "held-old": "0", "held-pc": "yes", "close-held": None, "close-held-old": "0", "close-stuck": None}
 WINE_MODES += tuple(HELD_MODES)
+COMMON_HOLDS = 4  # title bar, menu, loading and a display scale change
+PICTURE_RESIZE_HOLD = 1  # held_new_size needs the window's own thread
 # the line of the window's own thread and the system's loops, under each
 # line of counts
 THREAD_RE = re.compile(r"^port window: (the window's own thread|no thread of the window's own): (\d+) messages since the "
@@ -67,6 +69,10 @@ THREAD_RE = re.compile(r"^port window: (the window's own thread|no thread of the
 PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,"
           "dpdown:key135,dpleft:key104,dpright:key137,back:key115,-lefty:w,+lefty:s,walk:lshift,"
           "rightx:mousex,righty:mousey,lefttrigger:mouseright,righttrigger:mouseleft,platform:Windows,")
+MIN_KEY_READS = 150
+NO_DIGITAL_BUTTONS = "0000"
+NO_ANALOG_BUTTONS = "0000000000000000"
+B_ALONE = "00ff000000000000"
 WINDOWS_CLOSE_STATUS = 0xC000013A
 # seconds after which a mode is held to stand still: its own watchdog ends it before (window_test_windows.c)
 STANDS_STILL = 700
@@ -195,6 +201,7 @@ class WineResult:
     def __init__(self, mode, text, said, status, out, notes, linux_done):
         self.mode, self.text, self.said, self.status, self.out = mode, text, said, status, out
         self.lines, self.notes, self.linux_done = said.splitlines(), notes, linux_done
+        self.window_lines = [line for line in self.lines if line.startswith("port window: ")]
 
 
 def wine_session_end(r):
@@ -274,7 +281,7 @@ def wine_held(r):
     told = [m for m in map(THREAD_RE.match, r.lines) if m]
     counts = sum(" frames shown (" in line for line in r.lines)
     who = "no thread of the window's own" if mode == "held-old" else "the window's own thread"
-    loops = 4 if mode == "held-old" else 5
+    loops = COMMON_HOLDS if mode == "held-old" else COMMON_HOLDS + PICTURE_RESIZE_HOLD
     checks.append(("PASS" if told and (mode == "held-old" or len(told) == counts) and
                    all(m.group(1) == who for m in told) and
                    int(told[-1].group(4)) in (loops - 1, loops) and
@@ -293,7 +300,7 @@ def wine_held(r):
 def wine_no_display(r):
     """one line says that there is no window"""
     checks = []
-    lines = [line for line in r.lines if line.startswith("port window: ")]
+    lines = r.window_lines
     checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
                    "no-display: one line on the standard error says so (%d)" % len(lines)))
     return checks
@@ -303,7 +310,7 @@ def wine_state_file(r):
     """the file that tells a script whether there is a window"""
     checks = []
     mode = r.mode
-    lines = [line for line in r.lines if line.startswith("port window: ")]
+    lines = r.window_lines
     ok, said = state_said(r.out / (mode + ".state"), lines, "open" if mode == "frames" else "none")
     checks.append(("PASS" if ok else "FAIL", "windows",
                    "%s: the state file (%s, by its Windows path) holds one line, %s (%s)" % (
@@ -347,7 +354,7 @@ def wine_vsync(r):
     """the system's calls add no wait: one line says so, the opening
     line names none, and the counts give no waiting time"""
     checks = []
-    lines = [line for line in r.lines if line.startswith("port window: ")]
+    lines = r.window_lines
     said = [line for line in lines if "the system's own window calls add no wait for the display's refresh"
             in line]
     opening = [line for line in lines if "keyboard and mouse map" in line]
@@ -367,7 +374,7 @@ def wine_title(r):
     """the opening line names the rate in the title, and no line says
     the system lacks the call that sets it"""
     checks = []
-    lines = [line for line in r.lines if line.startswith("port window: ")]
+    lines = r.window_lines
     opening = [line for line in lines if "keyboard and mouse map" in line]
     checks.append(("PASS" if len(opening) == 1 and
                    "the system's own window calls, the game's frame rate in its title; keyboard and mouse "
@@ -415,13 +422,13 @@ def wine_keys(r):
                      "library on this host); the Windows program's %d reads not compared" % (mode, len(theirs)))
     else:
         differ = key_states_differ(ours, theirs)
-        checks.append(("PASS" if differ is None and len(theirs) >= 150 else "FAIL", "windows",
+        checks.append(("PASS" if differ is None and len(theirs) >= MIN_KEY_READS else "FAIL", "windows",
                        "%s: the Windows program's reads of the key script, through the system's own calls, "
                        "give the states the Linux program's reads give, read for read, up to the last step "
                        "timed on the reads (%d reads; %s)" % (
                            mode, len(theirs), differ or "none differs")))
-    held = [state for state in after if state[1] != "0" * 16 or state[0] != "0000"]
-    checks.append(("PASS" if held and all(state[1] == "00ff000000000000" and state[0] == "0000"
+    held = [state for state in after if state[1] != NO_ANALOG_BUTTONS or state[0] != NO_DIGITAL_BUTTONS]
+    checks.append(("PASS" if held and all(state[1] == B_ALONE and state[0] == NO_DIGITAL_BUTTONS
                                           for state in held) else "FAIL", "windows",
                    "%s: the press timed and held in seconds after them: B, for some reads (%d)" % (
                        mode, len(held))))

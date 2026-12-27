@@ -13,8 +13,8 @@ import time
 
 from demo_library import WINDOW_LIBRARY_ADVICE
 from demo_log import (
-    FRAMES_FILE, frame_rows, frame_table, frames_file_text, level_lines, log_text, run_end, run_end_lines,
-    run_lines, run_logs, run_reports, stretch_table)
+    FRAMES_FILE, frame_rows, frame_table, frames_file_text, level_lines, log_text, print_restored_streams,
+    run_end, run_end_lines, run_lines, run_logs, run_reports, stretch_table)
 
 # At the first frame window.c writes "open: " and the opening message or "none: " and the reason.
 # NO_WINDOW_STATUS is demo.py's exit status for the latter.
@@ -256,6 +256,15 @@ def run_link(command, tree, env, out, state=None, window=None, images=("linux",)
             signal.signal(number, handler)
 
 
+def print_folder_lines(lines, prefix, heading):
+    """Print matching folder messages under one heading, decoding the original bytes as UTF-8."""
+    messages = [line[len(prefix):] for line in lines if line.startswith(prefix)]
+    if messages:
+        print(heading)
+        print("\n".join("  " + message.encode("latin-1", "replace").decode("utf-8", "replace")
+                        for message in messages))
+
+
 def report_run(out, began, sound):
     """Summarise logs and reports in out written since began.
     Print window and frame data, graphics and file diagnostics, physics
@@ -265,8 +274,7 @@ def report_run(out, began, sound):
         text, read = log_text(log, began)
         window, said = run_lines(text)
         print("the window's own lines in the run's log (%s):" % log)
-        for whole in read:
-            print("  (its stream read whole from %s: the log keeps only its last part)" % whole)
+        print_restored_streams(read)
         print("\n".join("  " + line for line in window) or "  none: the window did not open")
         rows = frame_rows(text)
         if rows:
@@ -293,21 +301,13 @@ def report_run(out, began, sound):
             if drawn.group(1) == "off":
                 print("  so no graphics device drew it: the game drew with its own software path, on the processor, "
                       "its slowest (--cards lists the devices here)")
-        data = [line for line in text.splitlines() if line.startswith(DATA_LINE)]
-        if data:
-            # the game's own words on its data's folder: a missing map
-            # file's black picture has no other sign
-            print("what is wrong with the folder of the game's data (the game's own lines in the run's log):")
-            # the log is read as single bytes; a folder's name is UTF-8
-            print("\n".join("  " + line[len(DATA_LINE):].encode("latin-1", "replace").decode("utf-8", "replace")
-                            for line in data))
-        drives = [line for line in text.splitlines() if line.startswith(DRIVES_LINE)]
-        if drives:
-            # a full disk, a folder that may not be written to, a second
-            # copy: the game's own screens give other reasons for them
-            print("what is wrong with the folders the game's drives are on (the game's own lines in the run's log):")
-            print("\n".join("  " + line[len(DRIVES_LINE):].encode("latin-1", "replace").decode("utf-8", "replace")
-                            for line in drives))
+        # A missing map can give only a black picture. The game's screens can give other reasons for
+        # a full disk, an unwritable folder or a second copy of the game.
+        lines = text.splitlines()
+        print_folder_lines(lines, DATA_LINE,
+                           "what is wrong with the folder of the game's data (the game's own lines in the run's log):")
+        print_folder_lines(lines, DRIVES_LINE,
+                           "what is wrong with the folders the game's drives are on (the game's own lines in the run's log):")
         level = level_lines(text)
         if level:
             # the start-up values were not found: the first level then stops at its first physics step

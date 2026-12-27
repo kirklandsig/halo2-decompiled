@@ -14,7 +14,7 @@ import re
 import time
 
 from winplay.pad_notes import PAD_STEP_RE
-from winplay.pad_scripts import round_lines
+from winplay.pad_scripts import line_words, round_lines
 from winplay.paths import ROOT
 
 FOLLOW_SETTING = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"
@@ -73,9 +73,11 @@ class FollowPad:
         """The script's own second."""
         return None if self.began is None else (time.time() if now is None else now) - self.began
 
-    def attach(self, pid, now, run_second):
+    def read_script_header(self, now, run_second):
         """Whether the runtime has said that it reads the copy."""
-        for when, text in self.lines[self.seen:] if self.began is None else ():
+        if self.ready:
+            return True
+        for when, text in self.lines[self.seen:]:
             m = PAD_HEAD_RE.match(text)
             if m:
                 self.began, self.found_at = when, run_second - (now - when)
@@ -128,8 +130,8 @@ class FollowPad:
         first = self.append(lines)
         if self.rounds == 2:
             self.later_line = first
-        steps = [(first + k, words[1:2] == ["press"]) for k, words in enumerate(
-            line.partition("#")[0].split() for line in lines) if words]
+        steps = [(first + k, words[1:2] == ["press"])
+                 for k, (words, _) in enumerate(map(line_words, lines)) if words]
         self.steps_added += len(steps)
         self.wait = steps[-1] if steps else (first, False)
 

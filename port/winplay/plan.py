@@ -55,6 +55,7 @@ PORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PORT not in sys.path:
     sys.path.append(PORT)
 
+from winplay.memory import read_exact  # noqa: E402
 from winplay.paths import load_script  # noqa: E402
 from winplay.planning.search import Planner  # noqa: E402
 from winplay.planning.way_check import check_file  # noqa: E402
@@ -70,12 +71,7 @@ class Memory:
         self.symbols = dict((n, a + moved) for n, a in symbols.items())
 
     def bytes(self, address, size):
-        try:
-            self.file.seek(address)
-            data = self.file.read(size)
-        except (OSError, ValueError, OverflowError):
-            return None
-        return data if len(data) == size else None
+        return read_exact(self.file, address, size)
 
     def get(self, address, form):
         data = self.bytes(address, struct.calcsize(form))

@@ -83,8 +83,7 @@ class MainTable:
         windows = [self.window(*cut) for cut in cuts]
         rows = []
         for w in windows:
-            seconds, stage = max(((s, name) for name, s in w["main stages"].items()),
-                                 key=lambda x: x[0], default=(0, None))
+            stage, seconds = max(w["main stages"].items(), key=lambda item: item[1], default=(None, 0))
             rows.append((w["window"], "%.0f-%.0f" % (w["from"], w["to"]), "%d" % w["frames"], "%.2f" % w["fps"],
                          "%.0f" % w["draws per frame"], "%.0f" % w["triangles per frame"],
                          "%.0f%%" % (100 * w["main busy"]),
@@ -142,6 +141,7 @@ class MainTable:
     # ---- the whole of it
 
     def heading(self, settings):
+        """Report the run settings and sample totals. The interval counts CPU time separately for each sampled thread."""
         header = self.run.header
         return ["# port/speed: %s" % self.run.name, "",
                 "Settings: script %s, %s, %s s; samples every %d us of the process's processor time: %d taken "
@@ -170,7 +170,10 @@ class MainTable:
         lines += text if slices else []
         samples = run.samples
         if span:
-            samples = [s for s in samples if span[0] * 1000 <= s[0] < span[1] * 1000]
+            # File order breaks ties. Compare in milliseconds as in run.between. Converting each
+            # sample to seconds as source_lines does can round a boundary differently.
+            start, end = span[0] * 1000, span[1] * 1000
+            samples = [s for s in samples if start <= s[0] < end]
             lines += ["The tables below are of %g to %g s of the run alone (%d samples). The host's count for each thread, "
                       "the drawing's checks and the draws by shape are of the whole run." % (span + (len(samples),)), ""]
 

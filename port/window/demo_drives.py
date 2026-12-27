@@ -11,6 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 # demo.py and its lock, so games_on also checks for running games.
 KEPT_DRIVES = ROOT / "build" / "port" / "window-drives"
 ROOT_SETTING = "HALO2_PORT_ROOT"
+STAT_BLOCK_BYTES = 512          # st_blocks counts disk space in these units.
 GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
 
 
@@ -35,7 +36,7 @@ def drives_summary(path):
                     continue
                 files += 1
                 size += st.st_size
-                disk += getattr(st, "st_blocks", 0) * 512
+                disk += getattr(st, "st_blocks", 0) * STAT_BLOCK_BYTES
     return drives, files, size, disk
 
 
@@ -116,7 +117,10 @@ def games_on(path):
                 continue
             files = [os.readlink("/proc/%d/exe" % pid)]
             with open("/proc/%d/maps" % pid) as f:
-                files += [line.split(None, 5)[5].rstrip("\n") for line in f if len(line.split(None, 5)) == 6]
+                for line in f:
+                    fields = line.split(None, 5)  # The optional file name can contain spaces.
+                    if len(fields) == 6:
+                        files.append(fields[5].rstrip("\n"))
         except (OSError, ValueError):
             continue
         if any(GAME_IMAGE_RE.match(os.path.basename(name)) for name in files):

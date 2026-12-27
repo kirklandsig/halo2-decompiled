@@ -7,6 +7,10 @@ import time
 
 from measure.folders import OUT
 
+# Per-processor counters in /proc/stat, up to the last one that contributes to the total.
+CPU_FIELDS = ("user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal")
+IDLE, IO_WAIT = CPU_FIELDS.index("idle"), CPU_FIELDS.index("iowait")
+
 
 def allowed():
     """The processors this process may use."""
@@ -38,8 +42,9 @@ def processor_times(text=None):
     hz = float(os.sysconf("SC_CLK_TCK"))
     out = {}
     for number, counts in re.findall(r"^cpu(\d+)\s+(.*)$", text, re.M):
-        ticks = [int(x) for x in counts.split()[:8]]
-        out[int(number)] = ((sum(ticks) - ticks[3] - ticks[4]) / hz, sum(ticks) / hz)        # (3 is idle, 4 is I/O wait)
+        ticks = [int(x) for x in counts.split()[:len(CPU_FIELDS)]]
+        total = sum(ticks)
+        out[int(number)] = ((total - ticks[IDLE] - ticks[IO_WAIT]) / hz, total / hz)
     return out
 
 

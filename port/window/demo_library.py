@@ -12,6 +12,13 @@ WINDOW_LIBRARY_SETTING = "HALO2_PORT_WINDOW_LIBRARY"
 LIBRARY_DIRS = ("/lib/i386-linux-gnu", "/usr/lib/i386-linux-gnu", "/lib32", "/usr/lib32", "/lib", "/usr/lib",
                 "/usr/local/lib", "/usr/lib/i686-linux-gnu")
 LDCONFIG_PLACES = ("/sbin/ldconfig", "/usr/sbin/ldconfig")
+# ELF identification bytes and the two-byte e_machine field.
+EI_CLASS, EI_DATA = 4, 5
+ELFCLASS32, ELFCLASS64 = 1, 2
+ELF_BYTE_ORDER = {1: "little", 2: "big"}
+ELF_MACHINE_OFFSET = 18
+ELF_MACHINE_END = ELF_MACHINE_OFFSET + 2
+EM_386, EM_X86_64 = 3, 62
 ELF_32_X86, ELF_64_X86, ELF_OTHER = "32-bit x86", "64-bit x86", "another machine's"
 # what a player does without the library's 32-bit form
 WINDOW_LIBRARY_ADVICE = [
@@ -33,15 +40,15 @@ def elf_kind(path):
     cannot be read or is not an ELF file"""
     try:
         with open(path, "rb") as f:
-            head = f.read(20)
+            head = f.read(ELF_MACHINE_END)
     except OSError:
         return None
-    if len(head) < 20 or head[:4] != b"\x7fELF" or head[5] not in (1, 2):
+    if len(head) < ELF_MACHINE_END or head[:4] != b"\x7fELF" or head[EI_DATA] not in ELF_BYTE_ORDER:
         return None
-    machine = int.from_bytes(head[18:20], "little" if head[5] == 1 else "big")
-    if head[4] == 1 and machine == 3:
+    machine = int.from_bytes(head[ELF_MACHINE_OFFSET:], ELF_BYTE_ORDER[head[EI_DATA]])
+    if head[EI_CLASS] == ELFCLASS32 and machine == EM_386:
         return ELF_32_X86
-    if head[4] == 2 and machine == 62:
+    if head[EI_CLASS] == ELFCLASS64 and machine == EM_X86_64:
         return ELF_64_X86
     return ELF_OTHER
 
@@ -88,13 +95,16 @@ def window_library(environment, cache=None, dirs=LIBRARY_DIRS):
     candidates = [os.path.join(d, name) for d in environment.get("LD_LIBRARY_PATH", "").split(":") if d]
     candidates += loader_cache(name) if cache is None else list(cache)
     candidates += [os.path.join(d, name) for d in dirs]
-    others = []
+    others, seen = [], set()
     for path in candidates:
         kind = elf_kind(path)
         if kind == ELF_32_X86:
             return path, None
+        if kind is None:
+            continue
         real = os.path.realpath(path)
-        if kind and real not in [os.path.realpath(p) for p, _ in others]:
+        if real not in seen:
+            seen.add(real)
             others.append((path, kind))
     if others:
         return None, "the window library %s is on this host only in another form (%s), which the port, a 32-bit " \

@@ -339,6 +339,10 @@ def presses_noted():
         not pad_notes.pad_seconds(lines[:1])
     got = pad_notes.presses(lines, 100.0)
     assert got == [(20.5, 23.5, 9), (30.5, 33.5, 10), (31.5, None, 11), (40.5, None, 12)], got
+    # A note exactly 300 seconds away counts. One second further, its offset expires.
+    boundary = [(t + delay, pad_notes.PAD_LINE + "%d s (line 1): a-button down" % t)
+                for t, delay in ((0, 1), (300, 3), (301, 4))]
+    assert pad_notes.pad_seconds(boundary) == {0: 1, 1: 301, 2: 304}
     # two clocks that go apart, 0.1 s in 1,000: a step is counted from the notes near it, whatever a late one says
     began = lambda t: 100.0 + 1.0001 * t
     times = range(0, 3000, 7)
@@ -363,6 +367,9 @@ def first_press_and_title():
                            (5.0, 8.0, "no frame"),                                      # (over within the pause)
                            (2.0, 12.0, early), (0.9, 2.0, early)):                      # (held across its first frame or not)
         got = pad_notes.first_press_lost(SLOW_START, down, up, title)
+        summary = {}
+        pad_notes.note_presses(summary, SLOW_START, [(down, up, 1)], title)
+        assert summary["presses"][0]["lost"] == summary["title"]["lost"] == got
         assert got is None if lost is None else lost in got, (down, up, got)
 
 

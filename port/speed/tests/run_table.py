@@ -130,8 +130,9 @@ def by_time():
 
 def threads_busy():
     """Each thread's busy share from the sampler's thread rows, over a part of the run, and by group."""
-    def made(*rows):
-        return {thread: {"name": name, "rows": list(rows)} for thread, name, *rows in rows}
+    def made(*records):
+        return {thread: {"name": name, "rows": readings} for thread, name, *readings in records}
+
     name = folders.PROGRAM
     some = made((1000, name, (0, 0, None), (2000, 100, None), (4000, 200, None)),       # the main thread, 50%
                 (1001, name, (0, 0, None), (2000, 40, None), (4000, 80, None)),         # 20%

@@ -176,7 +176,7 @@ class Attempt:
             self.room.poll(watcher.pid, second)
 
     def play_pad(self, now, second):
-        if not self.pad.attach(self.watcher.pid if self.watcher else None, now, second):
+        if not self.pad.read_script_header(now, second):
             return
         self.pad.poll(now)
         if self.answer:

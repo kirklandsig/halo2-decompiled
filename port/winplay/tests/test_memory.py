@@ -2,11 +2,12 @@
 what changes. Start with watch_spec_forms for memory addresses and watch_script_steps for matching samples
 to gamepad actions. address_room checks how much address space remains free below 4 GB."""
 
+import io
 import math
 import os
 import struct
 
-from winplay import image, memory, pad_scripts, room, watched
+from winplay import image, memory, pad_scripts, plan, room, watched
 from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import ScriptMemory
@@ -23,6 +24,21 @@ def watcher_of(mem, **addresses):
     w = memory.Watcher.__new__(memory.Watcher)
     w.mem, w.base, w.addresses = mem, 0x10000000, addresses
     return w, w.base - image.IMAGE_BASE
+
+
+@check
+def watch_and_plan_reads():
+    """Both readers reject short or failed reads. Only the planner can start at offset zero."""
+    data = io.BytesIO(b"abc")
+    watcher, _ = watcher_of(data)
+    planner = plan.Memory.__new__(plan.Memory)
+    planner.file = data
+    assert planner.bytes(0, 1) == b"a" and watcher.read_at(0, 1) is None
+    for read in (watcher.read_at, planner.bytes):
+        assert read(1, 2) == b"bc" and read(3, 0) == b""
+        assert read(1, 3) is None and read(-1, 1) is None and read(1 << 100, 1) is None
+    data.close()
+    assert watcher.read_at(1, 1) is None and planner.bytes(1, 1) is None
 
 
 @check
