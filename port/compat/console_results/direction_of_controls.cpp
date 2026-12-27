@@ -8,10 +8,13 @@
 void unit_control_state_set_defaults(s_unit_control_input *) {}
 static void port_direct(vector3f *out, real const *given)
 {
-	static byte input[0x100], state[0x100];
-	memcpy(input, given, 8);
-	simulation_control_to_actor_state((s_simulation_control_packet const *)input, (s_unit_control_input *)state);
-	memcpy(out, state + offsetof(s_unit_control_input, target_direction), sizeof(*out));
+	static s_simulation_control_packet input;
+	static s_unit_control_input state;
+
+	input.facing_yaw = given[0];
+	input.facing_pitch = given[1];
+	simulation_control_to_actor_state(&input, &state);
+	*out = state.target_direction;
 }
 
 static void port_test(void) { port_check_directions(port_direct); }

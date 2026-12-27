@@ -14,16 +14,18 @@ static unsigned long const port_aims[][5] =
 
 /* Checks each direction computed by direct against the console's.
    direct reads yaw and pitch from given and writes all three direction components to out. */
-static void port_check_directions(void (*direct)(vector3f *out, real const *given))
+static void port_check_directions(void (*direct)(vector3f *out, real const *given),
+	char const *what = "a direction from two angles")
 {
+	int const rows = NUMBEROF(port_aims);
 	int wrong = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < rows; i++)
 	{
 		vector3f direction;
 		direct(&direction, (real const *)port_aims[i]);
-		wrong += memcmp(&direction, &port_aims[i][2], 12) != 0;
+		wrong += memcmp(&direction, &port_aims[i][2], sizeof(direction)) != 0;
 	}
-	printf("%d of 6 directions otherwise than the console's\n", wrong);
-	port_check(!wrong, "a direction from two angles");
+	printf("%d of %d directions otherwise than the console's\n", wrong, rows);
+	port_check(!wrong, what);
 }

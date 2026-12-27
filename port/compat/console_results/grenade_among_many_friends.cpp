@@ -8,6 +8,7 @@
 
 #include "../../../src/ai_projectile_clearance.cpp"
 #include "actor_datum.h"
+#include "game_allegiances.h"
 #include "game_loop.h"
 #include "globals.h"
 #include "object_kinds.h"
@@ -31,12 +32,12 @@ static s_player_datum player_records[k_most_players];
 static dword player_bits;
 static s_object_header_datum headers[k_units];
 static s_unit_record units[k_units];
-static byte all_at_peace[0x100];
-s_game_allegiance_globals *g_game_allegiance_globals = (s_game_allegiance_globals *)all_at_peace;
+static s_game_allegiance_globals all_at_peace;
+s_game_allegiance_globals *g_game_allegiance_globals = &all_at_peace;
 static s_current_game campaign;
 s_current_game *g_current_game = &campaign;
 
-static int tested, players_tested;
+static int capsule_tests, player_capsule_tests;
 
 extern "C" void __cdecl exit(int);
 extern "C" unsigned long __security_cookie = 0x9d2c5681;
@@ -54,7 +55,7 @@ extern "C" __attribute__((fastcall, no_stack_protector)) void __security_check_c
 /* Store the unit index in the capsule's x coordinate so the distance test can count players separately. */
 void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius)
 {
-	center->x = (real)(object_index & 0xffff);
+	center->x = (real)(object_index & k_object_pool_index_mask);
 	center->y = center->z = 0.0f;
 	*height = 0.0f;
 	*radius = 0.25f;
@@ -67,8 +68,8 @@ bool __stdcall collision_trace_line(long, point3f const *, vector3f const *, lon
 }
 long segments_are_within_radius(point3f const *, vector3f const *, point3f const *friend_center, vector3f const *, real)
 {
-	tested++;
-	players_tested += friend_center->x >= (real)k_friends;
+	capsule_tests++;
+	player_capsule_tests += friend_center->x >= (real)k_friends;
 	return 0;
 }
 
@@ -80,18 +81,18 @@ static void throw_beside(long player_count)
 
 	players.high_water_index = players.actual_count = player_count;
 	player_bits = (1 << player_count) - 1;
-	tested = players_tested = 0;
+	capsule_tests = player_capsule_tests = 0;
 	bool is_clear = ai_projectile_path_is_clear(k_actor_salt | k_friends, &origin, &velocity,
-		0.2f, -1.0f, NONE, false);
+		k_projectile_step_seconds, -1.0f, NONE, false);
 	port_check(is_clear, "nobody is in the grenade's way");
-	port_check(tested == k_friend_limit + player_count && players_tested == player_count,
+	port_check(capsule_tests == k_friend_limit + player_count && player_capsule_tests == player_count,
 		"each player is looked at, behind the 32 friends");
 }
 
 static void port_test(void)
 {
 	campaign.game_type = _game_state_campaign;
-	memset(all_at_peace, 0xff, sizeof(all_at_peace));
+	memset(&all_at_peace, 0xff, sizeof(all_at_peace));
 	actors.data = (byte *)friends;
 	clumps.data = (byte *)&group;
 	objects.data = (byte *)headers;

@@ -28,27 +28,30 @@ static void port_test(void)
 		{ 0x4159e320, 0x3f682a07, 370 },
 		{ 0x40c41ed7, 0x4003c015, 378 }
 	};
-	static byte actor[sizeof(s_actor_view)], random[sizeof(s_random_globals)], game[sizeof(s_current_game)];
+	static s_actor_view actor;
+	static s_random_globals random;
+	static s_current_game game;
 	static s_record_pool actors;
 	static s_game_time_globals time;
+	int const rows = NUMBEROF(delays);
 	int wrong = 0;
 
-	actors.data = actor;
+	actors.data = (byte *)&actor;
 	g_actors = &actors;
-	g_random_seeds = (s_random_globals *)random;
-	g_current_game = (s_current_game *)game;
+	g_random_seeds = &random;
+	g_current_game = &game;
 	g_game_time_globals = &time;
 	time.ticks_per_second = 30;
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < rows; i++)
 	{
 		s_character_weapon_settings delay;
 
-		memcpy(&delay.initial_fire_delay_lower, &delays[i].seconds, 4);
+		memcpy(&delay.initial_fire_delay_lower, &delays[i].seconds, sizeof(delay.initial_fire_delay_lower));
 		delay.initial_fire_delay_upper = delay.initial_fire_delay_lower;
-		memcpy(&port_factor, &delays[i].factor, 4);
+		memcpy(&port_factor, &delays[i].factor, sizeof(port_factor));
 		actor_start_initial_fire_delay(0, &delay);
-		wrong += ((s_actor_view *)actor)->firing_state_ticks != delays[i].ticks;
+		wrong += actor.firing_state_ticks != delays[i].ticks;
 	}
-	printf("%d of 6 delays otherwise than the console's\n", wrong);
+	printf("%d of %d delays otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "the ticks before an actor's first shot");
 }

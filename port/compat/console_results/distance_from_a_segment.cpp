@@ -22,14 +22,15 @@ static void port_test(void)
 		{ 0xbf7d17d0, 0xbd8e0d00, 0xc04eddd8, 0xc0ac7c64, 0xbfcc0e10, 0x40e6ed94,
 		  0xc0e3453c, 0xbf64e890, 0xc063fe74, 0x43028b89 }
 	};
+	int const rows = NUMBEROF(distances);
 	int wrong = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < rows; i++)
 	{
 		real squared = point_to_segment_distance_squared((point3f const *)distances[i],
 			(point3f const *)&distances[i][3], (vector3f const *)&distances[i][6]);
-		wrong += memcmp(&squared, &distances[i][9], 4) != 0;
+		wrong += memcmp(&squared, &distances[i][9], sizeof(squared)) != 0;
 	}
-	printf("%d of 6 distances otherwise than the console's\n", wrong);
+	printf("%d of %d distances otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a point's distance from a segment");
 }

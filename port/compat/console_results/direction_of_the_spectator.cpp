@@ -6,11 +6,11 @@
 
 static void port_direct(vector3f *out, real const *given)
 {
-	static byte room[sizeof(s_camera_spectator_state)];
-	s_camera_spectator_state *spectator = (s_camera_spectator_state *)room;
-	spectator->yaw = given[0];
-	spectator->pitch = given[1];
-	camera_spectator_get_forward(spectator, out);
+	static s_camera_spectator_state spectator;
+
+	spectator.yaw = given[0];
+	spectator.pitch = given[1];
+	camera_spectator_get_forward(&spectator, out);
 }
 
 static void port_test(void) { port_check_directions(port_direct); }

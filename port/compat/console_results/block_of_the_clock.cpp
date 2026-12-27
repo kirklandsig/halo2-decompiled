@@ -6,6 +6,8 @@
 
 static void port_test(void)
 {
+	long const expected_clock_bytes = 8, expected_service_tag = 0x13;
+
 	port_make_memory();
-	port_check_block(havok_processor_clock_create(), 8, 0x13, "the clock");
+	port_check_block(havok_processor_clock_create(), expected_clock_bytes, expected_service_tag, "the clock");
 }
